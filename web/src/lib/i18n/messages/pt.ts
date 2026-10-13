@@ -835,6 +835,7 @@ export const pt: Dictionary = {
   "chat.stream.queued": "Aguardando para enviar",
   "chat.pin.label": "Sua mensagem",
   "chat.pin.earlier": "A pergunta está mais atrás · Carregar anteriores",
+  "chat.suggestions.label": "Sugestões",
   "chat.stream.sendNow": "Enviar agora",
   "chat.stream.sendNowAria": "Enviar agora, as mensagens em espera",
   "chat.stream.queuedWaits": "Aguarda o fim do turno.",
