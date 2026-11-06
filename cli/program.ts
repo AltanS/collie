@@ -4,10 +4,11 @@ import { createInterface } from "node:readline";
 
 import { Command as Program, CommanderError } from "commander";
 
-import { agentPidOf, type BeaconEmitDeps, readProcessInfo, runBeaconEmit } from "./beacon.ts";
+import { agentPidOf, type BeaconEmitDeps, readProcessArgs, readProcessInfo, runBeaconEmit } from "./beacon.ts";
 import { cmdBeaconStatusline, runShell, type StatusLineDeps } from "./statusline.ts";
 import { type HoldDeps, netConnect, runBeaconHold } from "./hold.ts";
 import { CODEX_NOTIFY_HARNESS, runCodexNotify } from "./codex-notify.ts";
+import { type CodexHookDeps, runCodexHook } from "./codex-hook.ts";
 import { cmdBuild } from "./build.ts";
 import {
   cmdConfig,
@@ -590,6 +591,23 @@ function beaconDeps(): BeaconEmitDeps {
   };
 }
 
+/**
+ * `beacon codex-hook`: the same world as `beacon emit`, but the agent is found after the payload is
+ * read, because Codex's own window must be told from its shared daemon by its arguments, and that
+ * costs a process read or two (cli/codex-hook.ts).
+ */
+function codexHookDeps(): CodexHookDeps {
+  return {
+    ctx: loadContext(() => {}),
+    files: realFiles,
+    readStdin: () => Bun.stdin.text(),
+    parentPid: process.ppid,
+    readProcess: readProcessInfo,
+    readArgs: readProcessArgs,
+    uid: process.getuid?.(),
+  };
+}
+
 /** The statusLine wrapper's world. The run and its stopping rules live in cli/statusline.ts. */
 function statusLineDeps(): StatusLineDeps {
   return {
@@ -1031,7 +1049,8 @@ export const COMMANDS: readonly Command[] = [
         instanceFlag: "lane",
         summary:
           "register the beacon hooks: `hooks install claude` (add `--hold-permissions` to hold permissions; it also wraps your statusLine, if you have one," +
-          " so the phone shows the context in percent and the 5-hour and 7-day windows, and your command still prints exactly as before; `--no-statusline` keeps it as it is), or `hooks install codex`",
+          " so the phone shows the context in percent and the 5-hour and 7-day windows, and your command still prints exactly as before; `--no-statusline` keeps it as it is), or `hooks install codex`" +
+          " (add `--native` for Codex's own hooks, which name a Codex pane's session on herdr-core)",
         run: (args, s) => cmdHooksInstall(hooksDeps(s.io), args),
       },
       {
@@ -1052,7 +1071,7 @@ export const COMMANDS: readonly Command[] = [
   {
     name: "beacon",
     instanceFlag: "words",
-    summary: "internal: `beacon emit`, `beacon hold`, `beacon asks` and `beacon statusline`, the agent hooks Collie installs",
+    summary: "internal: `beacon emit`, `beacon hold`, `beacon asks`, `beacon statusline` and `beacon codex-hook`, the agent hooks Collie installs",
     internal: true,
     subcommands: [
       {
@@ -1083,6 +1102,11 @@ export const COMMANDS: readonly Command[] = [
         instanceFlag: "words",
         summary: "internal: run the operator's own statusLine, and pass its usage numbers to the phone (.adr/0115)",
         run: (args) => cmdBeaconStatusline(statusLineDeps(), args),
+      },
+      {
+        name: "codex-hook",
+        summary: "internal: a native Codex hook (`hooks install codex --native`): name this pane's Codex session from the payload on stdin",
+        run: () => runCodexHook(codexHookDeps),
       },
     ],
     // A bare `collie beacon`, or a misspelt sub-verb, is still an invocation from a hook — so it gets
