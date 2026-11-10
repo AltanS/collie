@@ -291,6 +291,7 @@ import { SHELL_PROMPT } from "./shell-prompt.ts";
 import { statSync } from "node:fs";
 import { MUX_SHELL_AGENT } from "../mux/agents.ts";
 import type { MuxAck, MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
+import type { AgentStatus } from "../types.ts";
 import { parseAnsi } from "../../web/src/lib/ansi.ts";
 import { splitLines } from "../../web/src/lib/blocks.ts";
 import { noEchoPromptIn } from "../../web/src/lib/no-echo.ts";
@@ -780,6 +781,12 @@ export interface SendDeps {
    * same words in the same colour as empty until it shows anything else. Called inside a try.
    */
   readonly suggestion?: (paneId: string, ghost: { readonly text: string; readonly ink: string }) => void;
+  /**
+   * The status the multiplexer reports for the pane's agent now, or undefined for none. `blocked`
+   * refuses a send Collie cannot prove on the screen before any key (ADR 0199 point 3): the manual
+   * Send and a Submit or Discard confirmed on the rows hash. A throw reads as no report. Absent: none.
+   */
+  readonly muxStatus?: ((paneId: string) => AgentStatus | undefined) | undefined;
   /** Whether an upload path still names a file the harness can attach (`wholePaste`). Absent: a regular file on this disk. */
   readonly imageFile?: (path: string) => boolean;
   readonly now?: () => number;
@@ -2237,6 +2244,8 @@ const NOTICE_DIGIT_LEFT = "The key is still in the box: the notice did not take 
 const NOTICE_NOT_TAKEN = "The notice did not take the number. Check the pane.";
 /** The {@link SendAnswer.cause} of every send the notice digit rule decides. */
 const NOTICE_KEY: SendCause = "notice_key";
+/** The detail of a send the multiplexer's `blocked` refused: the phone shows it under its sentence. */
+const MUX_BLOCKED = "The multiplexer says the agent is waiting on you. Answer it on the screen, then send again.";
 /** The cause of a refusal on a screen whose input box does not take keys (2026-10-25). */
 const STALE_CAUSE: SendCause = "stale_screen";
 /** The cause of that refusal when the box held only Collie's probe characters: they showed late (#623). */
@@ -6302,6 +6311,8 @@ export class SendProtocol {
    *  on the same rows, and the cap may ask for one more confirm. */
   private gateManual(state: RunState, s0: Snap, unconfirmed: string, cause?: SendCause): void {
     const { surface } = s0;
+    // A notice's key answers a screen Collie reads, as the cap below says: the multiplexer's word does not decide it.
+    if (cause !== NOTICE_KEY) this.gateBlocked(state, s0);
     if (state.request.rowsHash === undefined) {
       const note: EndNote = { surface, rowsHash: s0.rowsHash, detail: unconfirmed };
       if (cause !== undefined) note.cause = cause;
@@ -6317,6 +6328,23 @@ export class SendProtocol {
     if (cause !== NOTICE_KEY) this.gateCap(state, s0);
     // The person's word (M102 spec 01): the commit passed the rows check and the cap. Nothing else sets it.
     if (state.request.override === true && state.request.fromPhone === true) state.overrode = true;
+  }
+
+  /**
+   * The multiplexer's `blocked` (ADR 0199 point 3): a send Collie cannot prove on the screen (the
+   * manual Send, a Submit or Discard confirmed on the rows hash) is refused `agent_blocked` before any
+   * key, on either tap. The agent waits on the person, and Enter may answer it. The key pad is the one
+   * offer, and the refusal is never held. Collie's own reading decides every other send. A throw reads
+   * as no report.
+   */
+  private gateBlocked(state: RunState, s0: Snap): void {
+    let status: AgentStatus | undefined;
+    try {
+      status = this.deps.muxStatus?.(state.target.paneId);
+    } catch {
+      status = undefined;
+    }
+    if (status === "blocked") throw new Ended("refused", "agent_blocked", { surface: s0.surface, offers: ["keys"], detail: MUX_BLOCKED });
   }
 
   /**
@@ -6410,6 +6438,7 @@ export class SendProtocol {
       state.heldOther = true;
     }
     if (frame === null && !takesManualSend(surface) && !isFree(surface)) throw new Ended("refused", "not_free", { surface, detail: "The input box is not free." });
+    this.gateBlocked(state, s0);
     const hash = state.request.rowsHash;
     if (hash === undefined) throw new Ended("refused", "not_free", { surface, detail: BOX_CHANGED });
     // A framed box is never clock-marked, so a clock that ticked above or under it is no move (ADR 0199). With

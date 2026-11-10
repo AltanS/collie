@@ -2333,6 +2333,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
           suggestion: (paneId, ghost) => surface?.markSuggestion(paneId, ghost),
           // The data road (M99 spec 03): only with the inside socket open, and read again per send.
           data: insideHub === null ? undefined : { enabled: insideOn, door: insideHub },
+          // The multiplexer's `blocked` on the pane's agent refuses a send Collie cannot prove on the screen.
+          muxStatus: (paneId) => engine.current().agents.find((agent) => agent.paneId === paneId)?.status,
         })
       : undefined;
   // The session's inside record is rebuilt with its holds below (M99 specs 03 and 04).

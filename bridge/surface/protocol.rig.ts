@@ -425,6 +425,8 @@ export function rig(
     clock?: { now: number };
     /** The bridge's ring of blanked shape captures (bridge/report-shape.ts). */
     silhouettes?: SilhouetteRing;
+    /** The status the multiplexer reports for the pane's agent (ADR 0199). */
+    muxStatus?: SendDeps["muxStatus"];
   } = {},
 ): Rig {
   const pane = options.pane ?? new FakePane(options.mode ?? "claude");
@@ -462,6 +464,7 @@ export function rig(
     generation: options.generation ?? (() => "gen-1"),
     ledger: options.ledger,
     silhouettes: options.silhouettes,
+    muxStatus: options.muxStatus,
     holds: options.holds,
     imageFile: (path: string) => (options.imageFiles ?? []).includes(path),
     now,

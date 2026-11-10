@@ -427,6 +427,8 @@ function refusalNote(reason: SendReason | null): SendNote {
     case "busy":
       return "busy";
     case "not_free":
+    // The multiplexer says the agent waits on the person: the box is not free, and the bridge's line says why.
+    case "agent_blocked":
       return "notFree";
     case "turn_running":
       return "agentBusy";
@@ -680,6 +682,8 @@ export function nextStep(reply: SendReply, verdict: Verdict, toCard: boolean, su
     case "menu_open":
     // A code that met no sign-in field: there is no field to enter it again into, so the person reads the screen.
     case "no_secret_field":
+    // The agent waits on the person (the multiplexer's word): they answer it on the screen, with the Keys pad.
+    case "agent_blocked":
       return "screen";
     case "reserved_lead":
     case "multiline":
