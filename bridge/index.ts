@@ -2338,13 +2338,14 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // The session's inside record is rebuilt with its holds below (M99 specs 03 and 04).
   insideSessions.delete(name);
   // Each poll tells the launch window which panes the multiplexer names an agent on now: a newly named
-  // one opens a window, a gone one is forgotten. The poll's Surface ends a window above.
+  // one opens a window, a gone one is forgotten, and one it reports `idle` or `working` ends its window
+  //. The poll's Surface ends a window above.
   if (send !== undefined) {
     engine.onUpdate((s) => {
       // A kept shape goes with its pane.
       silhouetteRing.keepOnly(name, new Set([...s.agents.map((agent) => agent.paneId), ...s.shellPanes.map((shell) => shell.paneId)]));
       launchWindow.observe(name, [
-        ...s.agents.map((agent) => ({ paneId: agent.paneId, agent: agent.kind === "shell" ? null : agent.agent })),
+        ...s.agents.map((agent) => ({ paneId: agent.paneId, agent: agent.kind === "shell" ? null : agent.agent, status: agent.status })),
         ...s.shellPanes.map((shell) => ({ paneId: shell.paneId, agent: null })),
       ]);
     });
