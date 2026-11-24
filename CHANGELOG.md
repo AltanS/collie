@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **The header switcher says Groups, and a group is the level above a space.** A group is a named set of spaces that the app keeps apart from the others on one machine: a Herdr session, or a durable agent. A space is still a group of tabs with a folder, and it sits inside a group. The switcher, its **All groups** row, the group tag on a row of a widened list and the error for a group that does not exist now use the new word, in every language. On tmux, zellij, Rex, Tern, tuios and the Herdr core there is one group, and the app does not show it. The dashboard's Spaces list and filter still list spaces. The file `spaces.toml` keeps its name and now labels groups.
+
 ### Fixed
 
 - **On macOS, a message to Claude Code is sent while its rating question shows.** Claude Code on macOS draws the bullet of its session rating question, and of its question about the session transcript, as `⏺` and not as `●`. Collie did not know the question with that bullet, took it for a dialog it could not read, and refused every message until the question went away. Collie takes either bullet. Thanks @OowhitecatoO (#856). ([bcc014b](https://github.com/AltanS/collie/commit/bcc014b))

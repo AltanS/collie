@@ -5,8 +5,9 @@ Collie shows each session on your phone in a pane. Chat reads the session from t
 record, so you can read it and answer it from your phone. The terminal view is one more way
 to look at the same pane.
 
-tmux, zellij and Rex call their own top-level group a session. Collie shows it as a space. This page
-uses "session" only for the conversation.
+Herdr, tmux, zellij and Rex use the word "session" for a grouping of their own. Collie calls a Herdr
+session a group, and a tmux, zellij or Rex session a space. This page uses "session" only for the
+conversation.
 
 ## Where sessions come from
 
@@ -21,16 +22,17 @@ Sessions come from two places:
 
 ## What the phone shows
 
-Your phone has one URL. Under it, each terminal workspace is a **space**, and each durable agent is a
-space with its own name. A space holds tabs, and a tab holds panes. A pane shows one session. A
+Your phone has one URL. Under it, a **group** holds spaces. A Herdr session is a group, and so is each
+durable agent, with its own name. On tmux, zellij and Rex an instance has one group, and the phone does
+not show it. A space holds tabs, and a tab holds panes. A pane shows one session. A
 durable agent appears in its own Durable agents section, with its name, its runtime and an Experimental badge,
 the count of its open conversations, and how many of them wait on you. The section moves above
 your spaces when a question waits.
 
-A terminal space draws exactly what it always drew. A durable agent space opens on its list of
+A terminal group draws exactly what it always drew. A durable agent opens on its list of
 conversations, and a control appears only when that durable agent says it can do it.
 
-The words are in [Terminology](terminology.md).
+The words are in [Terminology](terminology.md), and its [levels](terminology.md#the-levels) order them from crew to pane.
 
 ## Find a session
 

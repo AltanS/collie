@@ -3,6 +3,42 @@
 The words Collie uses, in plain words. Each entry is short and links to the page that covers it.
 Where another tool uses a different word for the same thing, the entry says so.
 
+## The levels
+
+Collie orders what it shows in levels, from the outside to the inside.
+
+```
+Crew
+└─ Machine              desk
+   └─ Instance          one running Collie
+      └─ Group          work
+         └─ Space       website
+            └─ Tab      main
+               └─ Pane  shows a session: Claude Code
+```
+
+| Level | What it is |
+| --- | --- |
+| [Crew](#crew) | The lead plus its members: the machines that one phone URL reaches together. |
+| Machine | One computer in a crew. It can run several instances. |
+| [Instance](#collie-an-instance) | One running Collie bridge process. |
+| [Group](#group) | A named set of spaces that one instance keeps apart from the others. |
+| [Space](#space) | A group of tabs, with a folder. |
+| [Tab](#tab) | A group of panes. |
+| [Pane](#pane) | One screen you can open. It holds an agent or a plain shell. |
+| [Session](#session) | One run of an agent, with its history. A pane shows it. |
+
+What each terminal calls each level:
+
+| Level | Herdr | tmux | zellij | Rex |
+| --- | --- | --- | --- | --- |
+| Group | session | one, not shown | one, not shown | one, not shown |
+| Space | workspace | session | session (exactly one) | session |
+| Tab | tab | window | tab | window |
+| Pane | pane | pane | terminal pane | block |
+
+A durable agent is a group, and it lays out its own spaces, tabs and panes.
+
 ## Collie (an instance)
 
 One running bridge process. It serves one phone URL and watches one terminal, and it can show
@@ -16,15 +52,29 @@ In a crew, the instances of one host show as one machine
 One run of an agent, with its own history. A pane shows it, and Chat reads it from the harness
 ([Sessions](sessions.md)). In the app and in these docs, "session" alone means this and nothing else.
 
-Herdr, tmux, zellij and Rex call their own top-level group a session too. Collie shows that group as a
-[space](#space), and older versions of the app said "session" for it. A trick's own screen is a
-[page](#page), never a session.
+Herdr, the Herdr core, tmux, zellij, Rex, Tern and tuios use the word "session" for something of
+their own. In Herdr and in the Herdr core it is a [group](#group). In tmux, zellij, Rex, Tern and tuios
+it is a [space](#space). Older versions of the app said "session" for a group, and then "space". A
+trick's own screen is a [page](#page), never a session.
+
+## Group
+
+A named set of spaces that one [instance](#collie-an-instance) keeps apart from the others. On Herdr a
+group is a Herdr session, with its own server and its own socket. One instance serves every Herdr
+session it finds, and the switcher in the header lists them as **Groups** and **All groups**
+([Multi-session](configure.md#multi-session)). A [durable agent](#durable-agent) is a group too: it
+sits in the same list under its own name, and it lays out spaces of its own. On tmux, zellij, Rex,
+Tern, tuios and the Herdr core, an instance has exactly one group, and the app does not show it. The
+Herdr core can run several named sessions, but one instance drives one of them. A group is not a
+[session](#session), and it is not a [space](#space).
 
 ## Space
 
-A group of tabs, with a folder. It is the top level on the phone. A Herdr workspace is a space, a
-tmux session is a space, a zellij session is a space, a Rex session is a space, and a [durable agent](#durable-agent) is a space.
-The switcher in the header says **Spaces** and **All spaces**. A space is not a [session](#session).
+A group of tabs, with a folder. It is the level below a [group](#group) on the phone. A Herdr
+workspace is a space, a tmux session is a space, a zellij session is a space (there is only one), a
+Rex, Tern or tuios session is a space, and a [durable agent](#durable-agent) lays out spaces of its
+own. The **Spaces** list and the filter on the dashboard list spaces. A space is not a
+[session](#session), and it is not a group.
 
 ## Tab
 

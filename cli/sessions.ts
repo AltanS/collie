@@ -278,7 +278,7 @@ export async function cmdSessions(deps: SessionsDeps, args: readonly string[]): 
     const wide = await readSnapshot(deps, `${HOST_PARAM}=${encodeURIComponent(server.id)}&${SESSIONS_PARAM}=${SESSIONS_ALL}`);
     const parsed = wide.kind === "body" ? parseBody(wide.text) : null;
     if (parsed === null) {
-      deps.io.err(`note: could not read ${server.id} wide; its primary session only`);
+      deps.io.err(`note: could not read ${server.id} wide; its primary group only`);
       continue;
     }
     bodies.set(server.id, parsed);

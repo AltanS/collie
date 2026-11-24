@@ -195,7 +195,7 @@ runs the client in your browser against mock data without requiring installation
 | [**Voice input and Web Push**](./docs/voice-and-push.md) | The microphone in the composer, Whistle speech to text on your phone or your computer, and notifications when an agent is waiting on you |
 | [**Manage & update**](./docs/upgrading.md) | Update from the phone or the terminal, roll back, update a crew, cross a major, stop, uninstall, and upgrading a 0.x install to 1.0 |
 | [**Troubleshooting**](./docs/troubleshooting.md) | Symptoms in the words you would actually search for |
-| [**Terminology**](./docs/terminology.md) | Collie's words in plain words, beside the names other tools use: session, space, tab, pane, terminal, durable agent, harness, crew, lead, trick, ask, and more |
+| [**Terminology**](./docs/terminology.md) | Collie's words in plain words, beside the names other tools use, and the levels from crew to pane: session, group, space, tab, pane, terminal, durable agent, harness, crew, lead, trick, ask, and more |
 | **For an AI coding agent in your terminal** | `collie skill` prints a brief on how Collie works, and `collie docs` prints the pages above, both out of the binary and with no network |
 
 Root specifications: [`ARCHITECTURE.md`](./ARCHITECTURE.md),
