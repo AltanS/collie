@@ -14,7 +14,7 @@ import { DoorKeyReceipts, KEY_RECEIPT_MS, type KeyRequest } from "./key-receipts
 import { doorCallerNow, doorCallerOf, markDoor, runAsDoor } from "./mark.ts";
 import { ptr as ptrOf } from "bun:ffi";
 import { loadPeerReader, peerReaderOf } from "./peer.ts";
-import { placeDoorCaller, procParentOf, procUidOf, type DoorTarget, type PlaceDeps } from "./place.ts";
+import { ancestorsOf, placeDoorCaller, procParentOf, procUidOf, type DoorTarget, type PlaceDeps } from "./place.ts";
 import { DOOR_REFUSALS, doorRefusal, type DoorRefusal } from "./refusals.ts";
 import { DOOR_ROUTES, doorLabel, isDoorRoute } from "./routes.ts";
 
@@ -195,6 +195,16 @@ describe("the pane guard", () => {
   test("an unreadable process of our own uid, the caller or an ancestor, makes the caller unreadable", async () => {
     expect(await placeDoorCaller(17, 7, deps({ 17: [1, null] }))).toEqual({ kind: "unreadable", pid: 17 });
     expect(await placeDoorCaller(24, 7, deps({ 24: [25, {}], 25: [1, null] }))).toEqual({ kind: "unreadable", pid: 25 });
+  });
+
+  test("the user's service manager (an unreadable ancestor the bridge shares) ends the walk; writes still pass", async () => {
+    // Found on the rig run: `systemd --user` is not dumpable, and it is above the caller and the bridge.
+    const shared = deps({ 30: [31, {}], 31: [32, env("%2")], 32: [1, null] });
+    expect(await placeDoorCaller(30, 7, { ...shared, sharedAncestors: new Set([32]) })).toEqual({ kind: "pane", session: "default", paneId: "%2" });
+    expect(await placeDoorCaller(30, 7, shared)).toEqual({ kind: "unreadable", pid: 32 });
+    // Below the shared root, an unreadable process of our own uid still makes the caller unreadable.
+    expect(await placeDoorCaller(33, 7, { ...deps({ 33: [34, {}], 34: [32, null], 32: [1, null] }), sharedAncestors: new Set([32]) })).toEqual({ kind: "unreadable", pid: 34 });
+    expect(ancestorsOf(40, (pid) => ({ 40: 41, 41: 42, 42: 1 })[pid] ?? null)).toEqual(new Set([41, 42]));
   });
 
   test("an agent pane below an unreadable ancestor still refuses", async () => {

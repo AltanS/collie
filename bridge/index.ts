@@ -391,7 +391,7 @@ import { walkySocketPath, WalkyServer } from "./walky/socket.ts";
 import { ApiSocket, apiSocketPath, type RunTokenHolder } from "./api/socket.ts";
 import { DoorSocket, doorSocketPath, type DoorHandler } from "./door/listener.ts";
 import { loadPeerReader } from "./door/peer.ts";
-import { placeDoorCaller, procParentOf, procUidOf, type DoorTarget } from "./door/place.ts";
+import { ancestorsOf, placeDoorCaller, procParentOf, procUidOf, type DoorTarget } from "./door/place.ts";
 import { DOOR_SWITCH_POLL_MS, doorSwitchStamp, readDoorSwitch, writeDoorState } from "./door/switch.ts";
 import { LOCAL_TIER_RIGHTS } from "./api/operations.ts";
 import { apiListedPane } from "./api/listed.ts";
@@ -4523,6 +4523,9 @@ const readProcText = (path: string): string | null => {
     return null;
   }
 };
+const doorParentOf = procParentOf(readProcText);
+// The bridge's own ancestors, read once: an unreadable one (the user's `systemd --user`) ends the guard's walk.
+const doorSharedAncestors = ancestorsOf(process.pid, doorParentOf);
 const doorSocket = !cfg.doorAllowed
   ? null
   : new DoorSocket({
@@ -4534,9 +4537,10 @@ const doorSocket = !cfg.doorAllowed
       place: (pid, startTime) =>
         placeDoorCaller(pid, startTime, {
           environOf: (p, names) => doorProc.environOf?.(p, names) ?? null,
-          parentOf: procParentOf(readProcText),
+          parentOf: doorParentOf,
           uidOf: procUidOf(readProcText),
           uid: process.getuid?.() ?? -1,
+          sharedAncestors: doorSharedAncestors,
           startTimeOf: (p) => doorLiveness.startTimeOf(p),
           targets: () => {
             const live = new Set(registry.ordered().map((runtime) => runtime.name));

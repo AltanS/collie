@@ -18,7 +18,11 @@
 // process in the chain whose environment cannot be read is judged by its owner: another uid's (a root
 // `sshd` or `login` above a person's ssh shell) ends the walk with what was found below it, so a person
 // over ssh keeps working; one of the bridge's own uid that hides its environment makes the caller
-// `unreadable`: reads pass, every write is refused (`door.caller_unreadable`). A chain with no markers, or with markers no pane of this bridge carries (another multiplexer,
+// `unreadable`: reads pass, every write is refused (`door.caller_unreadable`). ONE EXCEPTION, found on the
+// rig run of round 2: the user's own service manager (`systemd --user`) is not dumpable, so its environment
+// cannot be read, and it is an ancestor of nearly every process of the user. A process that is also an
+// ancestor of the bridge itself (`sharedAncestors`: the service manager, or the shell that started the
+// bridge by hand) ends the walk as another uid's does. Its markers, when it can be read, still count. A chain with no markers, or with markers no pane of this bridge carries (another multiplexer,
 // a terminal outside it), is `outside`: allowed. A shell pane is `pane`: allowed.
 
 import type { BeaconMatcher } from "../beacon/decorate.ts";
@@ -45,6 +49,8 @@ export interface PlaceDeps {
   uidOf(pid: number): number | null;
   /** The bridge's own uid. */
   readonly uid: number;
+  /** The bridge's own ancestors: an unreadable one ends the walk instead of making the caller unreadable. */
+  readonly sharedAncestors?: ReadonlySet<number>;
   /** The start time of the process holding `pid` now, or null. */
   startTimeOf(pid: number): Promise<number | null>;
   targets(): readonly DoorTarget[];
@@ -93,7 +99,7 @@ export async function placeDoorCaller(pid: number, startTime: number, deps: Plac
         if (current === pid) return { kind: "gone" };
         break;
       }
-      if (owner !== deps.uid) break;
+      if (owner !== deps.uid || deps.sharedAncestors?.has(current) === true) break;
       return { kind: "unreadable", pid: current };
     }
     const markers = readEnvMarkers(env);
@@ -128,4 +134,15 @@ export function procUidOf(readText: (path: string) => string | null): (pid: numb
     const match = /^Uid:\s*(\d+)/mu.exec(status);
     return match === null ? null : Number(match[1]);
   };
+}
+
+/** The ancestors of `pid` (not `pid` itself), up to pid 1: the bridge's own chain, read once at start. */
+export function ancestorsOf(pid: number, parentOf: (pid: number) => number | null): Set<number> {
+  const seen = new Set<number>();
+  let current = parentOf(pid);
+  for (let depth = 0; depth < MAX_DEPTH && current !== null && current > 1 && !seen.has(current); depth++) {
+    seen.add(current);
+    current = parentOf(current);
+  }
+  return seen;
 }
