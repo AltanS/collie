@@ -11,7 +11,7 @@ lives in the README. Security requirements in [docs/security.md](security.md) ap
 - [Front doors, one product at a time](#front-doors-one-product-at-a-time): Tailscale, Cloudflare Tunnel,
   Nginx Proxy Manager, NetBird, Caddy
 - [Serving Collie under a path](#serving-collie-under-a-path)
-- [Several Collies on one host](#several-collies-on-one-host)
+- [One instance per user on one host](#one-instance-per-user-on-one-host)
 - [Multiple Collie instances on one host](#multiple-collie-instances-on-one-host)
 - [The standby door — a crew's failover path](#the-standby-door--a-crews-failover-path)
 
@@ -542,7 +542,7 @@ on its own: it tears down the mapping its record names before it publishes the n
 
 ---
 
-## Several Collies on one host
+## One instance per user on one host
 
 To host independent instances per user on a shared system ([ADR 0001](../.adr/0001-one-managed-front-door.md)):
 
@@ -575,7 +575,7 @@ instance with its own service unit and config on the same host
 Use this setup to run a second, distinct Collie on the same machine. Examples include running a
 stable release alongside a working copy, or running a second multiplexer (`tmux`/`zellij`) next to
 the Herdr-managed default. Each instance gets a dedicated port, config, state directory, and
-service unit. This differs from [Several Collies on one host](#several-collies-on-one-host), which
+service unit. This differs from [One instance per user on one host](#one-instance-per-user-on-one-host), which
 allocates one instance per Unix user. Here, one user runs multiple instances.
 
 ### Create the second instance

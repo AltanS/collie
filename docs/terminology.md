@@ -20,8 +20,8 @@ Crew
 | Level | What it is |
 | --- | --- |
 | [Crew](#crew) | The lead plus its members: the machines that one phone URL reaches together. |
-| Machine | One computer in a crew. It can run several instances. |
-| [Instance](#collie-an-instance) | One running Collie bridge process. |
+| [Machine](#machine) | One computer in a crew. It can run several instances. |
+| [Instance](#instance) | One running Collie bridge process. |
 | [Group](#group) | A named set of spaces that one instance keeps apart from the others. |
 | [Space](#space) | A group of tabs, with a folder. |
 | [Tab](#tab) | A group of panes. |
@@ -39,13 +39,23 @@ What each terminal calls each level:
 
 A durable agent is a group, and it lays out its own spaces, tabs and panes.
 
-## Collie (an instance)
+## Instance
 
-One running bridge process. It serves one phone URL and watches one terminal, and it can show
-durable agents beside it. A host can run more than one, each with its own port and state folder
+One running Collie bridge process. It serves one phone URL and watches one terminal
+([mux](#terminal-mux)), and it can show durable agents beside it. An instance for durable agents alone
+has no terminal. A host can run more than one instance, each with its own port and state folder
 ([Multiple Collie instances on one host](deployment.md#multiple-collie-instances-on-one-host)).
-In a crew, the instances of one host show as one machine
-([A machine can run several Collies](crew.md#a-machine-can-run-several-collies)).
+`COLLIE_INSTANCE` names one. In a crew, each instance is one member, and the instances of one host show
+as one [machine](#machine)
+([A machine can run several instances](crew.md#a-machine-can-run-several-instances)). Older text called
+an instance "a Collie".
+
+## Machine
+
+One computer in a [crew](#crew). It can run several [instances](#instance). The app groups the instances
+that report the same host name into one machine, and the Crew page draws one card per machine, with a line
+for each instance ([A machine can run several instances](crew.md#a-machine-can-run-several-instances)).
+An instance with no crew shows as one machine too.
 
 ## Session
 
@@ -59,7 +69,7 @@ trick's own screen is a [page](#page), never a session.
 
 ## Group
 
-A named set of spaces that one [instance](#collie-an-instance) keeps apart from the others. On Herdr a
+A named set of spaces that one [instance](#instance) keeps apart from the others. On Herdr a
 group is a Herdr session, with its own server and its own socket. One instance serves every Herdr
 session it finds, and the switcher in the header lists them as **Groups** and **All groups**
 ([Multi-session](configure.md#multi-session)). A [durable agent](#durable-agent) is a group too: it
@@ -160,7 +170,7 @@ shells and agents. Other tools call it a multiplexer, or a mux. You choose it wi
 ([Terminals](multiplexers.md#pointing-collie-at-a-multiplexer)).
 
 The Herdr TUI (`herdr`) and the Herdr core (`herdr-core`) are two products. `hc` is the core's
-command line, and herdr-app is the window that draws its terminals. One Collie drives one of them
+command line, and herdr-app is the window that draws its terminals. One instance drives one of them
 ([herdr-core notes](multiplexers.md#herdr-core-notes)).
 
 ## Durable agent
@@ -248,13 +258,13 @@ anything and sounds like "package", while a crew has a lead by nature.
 
 ## Lead
 
-The Collie your phone talks to. It merges the lists of its members and relays their panes
+The instance your phone talks to. It merges the lists of its members and relays their panes
 ([Crews](crew.md)).
 
 ## Member (peer)
 
-One Collie that joined a crew. The two words mean the same thing. "Member" is the crew's word, and
-"peer" is the word for a Collie that runs beside another one
+One instance that joined a crew. The two words mean the same thing. "Member" is the crew's word, and
+"peer" is the word for an instance that runs beside another one
 ([Crews](crew.md#how-a-crew-is-wired)).
 
 ## Deputy
@@ -443,7 +453,7 @@ seconds. A terminal gives a closed pane's id to the next pane, so Collie gives e
 four characters too. A [WalkyTalky](#walkytalky) address carries it after a `#`, for example
 `local/w6:p3#k3f9`, and reaches that pane only. A new pane that takes the same pane id is a new
 pane instance, with a new token and an empty [inbox](#inbox) ([Addresses](walky-talky.md#addresses)).
-It is not a Collie instance: that word means one running bridge ([Collie (an instance)](#collie-an-instance)).
+It is not an [instance](#instance), which is one running bridge.
 
 ## Pair limit
 

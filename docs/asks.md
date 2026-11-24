@@ -17,7 +17,7 @@ question, and tap Send. Your answers come back to the agent's session as one mes
 starts its next turn.
 
 Asks is an experiment. It is off until you switch it on, so no agent or trick can ask before that. See
-[Turn Asks on or off](#turn-asks-on-or-off). A Collie that updates from a release with the same list under
+[Turn Asks on or off](#turn-asks-on-or-off). An [instance](terminology.md#instance) that updates from a release with the same list under
 its old name starts with Asks off and empty ([After an update](#after-an-update)).
 
 ## Turn Asks on or off
@@ -38,7 +38,7 @@ collie asks on
 collie asks off
 ```
 
-The commands move the same switch, for every phone of this Collie, and the bridge reads it with no
+The commands move the same switch, for every phone of this instance, and the bridge reads it with no
 restart. `collie asks on` refuses in a pane where an agent works: switching Asks on is your choice.
 
 With Asks off:
@@ -530,7 +530,7 @@ shows every ask, with the machine it came from. Your answer goes back through th
 ([Asks from any machine](crew.md#asks-from-any-machine)). The lead keeps a copy of its open asks on its
 deputy ([Open asks come along](crew.md#open-asks-come-along)).
 
-The lead must be a Collie that takes asks from other machines. An ask from a member also takes no
+The lead must be an instance that takes asks from other machines. An ask from a member also takes no
 `--file`, and its session gets no reminder. It also closes as gone when its agent exits, as
 before ([When the agent exits](#what-an-ask-is)). [Asks from any machine](crew.md#asks-from-any-machine) has
 the refusals in words.

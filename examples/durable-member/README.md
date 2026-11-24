@@ -80,7 +80,7 @@ Run the app as the same user as Collie. Keep the socket under `$XDG_RUNTIME_DIR`
 runs with a private `/tmp`, so it cannot see a socket in `/tmp`.
 
 A Collie with no terminal, such as a Windows host, can drive the app alone from its `.env` instead
-([A durable agent alone in one Collie](../../docs/durable-agents.md#a-durable-agent-alone-in-one-collie)):
+([A durable agent alone in one instance](../../docs/durable-agents.md#a-durable-agent-alone-in-one-instance)):
 
 ```sh
 COLLIE_MUX=durable

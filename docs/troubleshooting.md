@@ -354,11 +354,11 @@ version and how many terminals it keeps. It reads as an error in two cases.
 A core at another protocol generation reads as an error too, and the row names both numbers. Update
 Collie or the core so they match.
 
-**The phone shows the Herdr TUI's panes, not herdr-app's.** This Collie drives the Herdr TUI. The
+**The phone shows the Herdr TUI's panes, not herdr-app's.** This instance drives the Herdr TUI. The
 `mux` row of `collie status` names the multiplexer and, when nobody named it, why. A machine with the
 Herdr TUI installed never picks the core on its own, and an instance whose `.env` names `herdr`
 keeps it. To see both, run a second instance on the core:
-[Two Collies on one machine](multiplexers.md#two-collies-on-one-machine).
+[Two instances on one machine](multiplexers.md#two-instances-on-one-machine).
 
 ## Herdr core
 
@@ -434,7 +434,7 @@ Six symptoms of WalkyTalky come up most. Each one has a command that shows the c
 outside an agent's pane, in a plain terminal for example. Collie names the sender from the pane's
 own environment. A send with no pane is refused. Run the command in the agent's pane, or send from the
 phone. In an agent pane, `collie walky who` marks your pane with `(you)`. The error "no Collie bridge on
-this machine knows this pane" means another Collie owns the pane. The error "no running Collie bridge
+this machine knows this pane" means another instance owns the pane. The error "no running Collie bridge
 answers" means the bridge is down: run `collie status`.
 
 **The message says "held" and is not typed yet.** `collie walky status <id>` prints "held: draft
@@ -463,7 +463,7 @@ pane holds its id now.
 
 **A header in a pane shows "no log record on this machine".** The phone found a WalkyTalky header in
 the screen text, and this machine's log holds no message with that id. Someone or something typed
-the line, or the log dropped it after 7 days or 2,000 lines, or another Collie holds it. Run
+the line, or the log dropped it after 7 days or 2,000 lines, or another instance holds it. Run
 `collie walky status <id>`: "no record of `<id>` on this machine" confirms it. For a pane on a crew
 member, run it on that member: its log is the one the phone read. Treat the line as plain text, and
 ask the sender if you need it.

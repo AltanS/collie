@@ -70,8 +70,8 @@ always on.
 
 ## One machine, or several
 
-One Collie carries a terminal and durable agents together. A machine with Herdr and a durable agent needs no
-second Collie and no crew. Both appear under the same URL.
+One [instance](terminology.md#instance) carries a terminal and durable agents together. A machine with Herdr and a durable agent needs no
+second instance and no crew. Both appear under the same URL.
 
 Several machines need a crew. A crew puts every machine's Collie behind one lead and one URL
 ([Crews](crew.md)). A machine in the crew can carry its own terminal and its own durable agents.
@@ -79,7 +79,7 @@ Several machines need a crew. A crew puts every machine's Collie behind one lead
 ## List the sessions from a terminal
 
 `collie sessions` prints every agent session the running Collie sees, one row each. It reads this
-Collie's own snapshot and changes nothing.
+instance's own snapshot and changes nothing.
 
 ```text
 $ collie sessions
