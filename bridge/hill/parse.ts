@@ -286,8 +286,11 @@ function readStoredAsk(value: JsonValue | undefined): HillAsk | null {
   // `unchecked`, never as a `carried` nobody set.
   const known = HILL_ASK_MARKS.find((mark) => mark === row.mark);
   const mark = row.mark === undefined ? askMarkOrDefault(undefined, confirmedAt) : (known ?? "unchecked");
-  const ask: HillAsk = { words, files, root, mark };
-  return confirmedAt === undefined ? ask : { ...ask, confirmedAt };
+  const endedAt = row.endedAt === undefined ? undefined : asJsonNumber(row.endedAt);
+  if (row.endedAt !== undefined && (endedAt === undefined || !Number.isSafeInteger(endedAt) || endedAt <= 0)) return null;
+  const marked: HillAsk = { words, files, root, mark };
+  const ask = confirmedAt === undefined ? marked : { ...marked, confirmedAt };
+  return endedAt === undefined ? ask : { ...ask, endedAt };
 }
 
 /** What `readAnswersRequest` answers: the request, or the words of the 400. */

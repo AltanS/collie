@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **An answer from Asks no longer reaches a new agent in the pane of one that asked.** When an agent asked and then exited, and a new agent started in the same pane within about half a minute, your answer was typed into the new agent, which had never asked. Now Collie checks that the conversation that asked is still the one in its pane before it types an answer. This check needs Claude Code with Collie's hooks (`collie hooks install claude`). Asks is experimental: switch it on or off with `collie asks on|off` or in Settings, Tricks.
+
 ## [1.31.0] - 2026-11-24
 
 ### Added
