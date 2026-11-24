@@ -38,7 +38,7 @@ import { markDoor, runAsDoor, type DoorCaller } from "./mark.ts";
 import type { PeerCred, PeerReader, PeerReaderResult } from "./peer.ts";
 import type { DoorPlacement } from "./place.ts";
 import { doorRefusal } from "./refusals.ts";
-import { DOOR_CALLER_HEADER, doorLabel } from "./routes.ts";
+import { DOOR_CALLER_HEADER, DOOR_HOST, doorDropsHeader, doorLabel } from "./routes.ts";
 
 /** The local door's socket of one state dir. */
 export function doorSocketPath(stateDir: string): string {
@@ -77,6 +77,8 @@ export interface DoorSocketDeps {
   readonly pid?: number;
   /** How long a connection may sit with no bytes in. Default {@link DOOR_IDLE_MS}. */
   readonly idleMs?: number;
+  /** Header names to drop beside the fixed list: the configured device header (`cfg.deviceHeader`), when set. */
+  readonly dropHeaders?: readonly string[];
   /** The accepted socket's fd. Default: the `fd` Bun puts on it; a test passes one that finds none. */
   readonly fdOf?: (sock: BunSocket) => number | null;
 }
@@ -372,8 +374,15 @@ export class DoorSocket {
     const method = (req.method ?? "GET").toUpperCase();
     const body = method === "GET" || method === "HEAD" ? null : await readBody(req);
     if (body === "too-large") return new Response("request body too large", { status: 413 });
+    // Only what a door request may carry (routes.ts `doorDropsHeader`), and the one fixed Host.
     const headers = new Headers();
-    for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) headers.append(req.rawHeaders[i]!, req.rawHeaders[i + 1]!);
+    const extra = this.deps.dropHeaders ?? [];
+    for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
+      const name = req.rawHeaders[i]!;
+      if (name.toLowerCase() === "host" || doorDropsHeader(name, extra)) continue;
+      headers.append(name, req.rawHeaders[i + 1]!);
+    }
+    headers.set("host", DOOR_HOST);
     const request = new Request(`http://door${rawUrl}`, { method, headers, body });
     markDoor(request, caller);
     const handler = this.deps.handler();

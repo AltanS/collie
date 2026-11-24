@@ -31,7 +31,9 @@ The door speaks HTTP/1.1 over the socket. With curl:
 curl --unix-socket ~/.local/state/collie/door/sock -H 'Collie-Caller: my-client' http://door/api/health
 ```
 
-The host name in the URL is not read. Send no `Authorization` header: the door does not read one.
+The host name in the URL is not read: the door sets it to `door`. It drops `Authorization`, `Cookie`,
+`Origin`, `Referer`, `Forwarded`, every `X-Forwarded-*`, `Tailscale-*` and `Cf-*` header, and the
+device header the instance names in `COLLIE_DEVICE_HEADER`, before a route sees the request.
 
 ## Who may call
 
@@ -44,7 +46,8 @@ works, the request is refused, reads too, and the audit log gets a `door-refused
 not use the door for itself. A program in a shell pane, or in a terminal outside the multiplexer, may
 call.
 
-This check stops an accident, not an attacker. A process that an agent starts outside its own pane is
+The check knows the panes of this instance only. On tuios, whose processes carry no pane markers, it
+places nobody. This check stops an accident, not an attacker. A process that an agent starts outside its own pane is
 not placed there. [Security](security.md#the-local-door) says what the door does not stop.
 
 ## Name your program
@@ -119,7 +122,7 @@ minutes per id, in memory. A restart of Collie forgets it, so a retry after a re
 minutes presses the keys again.
 
 Keys to a pane that shows a dialog must name the dialog's prompt (`expected_prompt`, the same binding
-the phone may send). Without it, the door refuses them, because an unbound "1, Enter" from a program on a
+the phone may send). Without it, or with a binding that is empty after a trim, the door refuses them, because an unbound "1, Enter" from a program on a
 permission is the accident the binding stops.
 
 ## Refusals

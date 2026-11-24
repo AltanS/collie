@@ -15,7 +15,7 @@ import { DoorKeyReceipts } from "./door/key-receipts.ts";
 import type { DoorHandler } from "./door/listener.ts";
 import { doorCallerOf } from "./door/mark.ts";
 import { doorRefusal } from "./door/refusals.ts";
-import { isDoorRoute } from "./door/routes.ts";
+import { doorBindingNamed, isDoorRoute } from "./door/routes.ts";
 import {
   changesParams,
   type ChangesScope,
@@ -875,7 +875,8 @@ export function isHeldCancel(pathname: string, method: string): boolean {
 export async function doorKeysUnbound(req: Request, engine: Pick<StateEngine, "current">, paneId: string): Promise<Response | null> {
   if (doorCallerOf(req) === null) return null;
   const fields = asJsonRecord(await req.clone().json().catch((): JsonValue => null)) ?? {};
-  if (Object.prototype.hasOwnProperty.call(fields, "expected_prompt")) return null;
+  // An empty or whitespace binding is no binding on the door (doorBindingNamed).
+  if (doorBindingNamed(fields.expected_prompt)) return null;
   const view = engine.current().agents.find((p) => p.paneId === paneId);
   return view !== undefined && isQuestionPane(view) ? doorRefusal("door.keys_unbound") : null;
 }
@@ -5303,7 +5304,7 @@ export function startServer(opts: {
         // Keys to a pane that shows a dialog name its prompt (decision 3; this collie's own pane is checked
         // in the keys route, `doorKeysUnbound`). A member's pane is not read here, so on a `?host=` forward
         // the binding is always needed.
-        const bound = Object.prototype.hasOwnProperty.call(fields, "expected_prompt");
+        const bound = doorBindingNamed(fields.expected_prompt);
         const selector = crewHandler ? selectHostFrom(url) : LOCAL_HOST;
         if (!bound && selector.kind !== "local") return doorRefusal("door.keys_unbound");
         // Keys have no receipt on the phone's path; on the door a retry with the same id answers the first

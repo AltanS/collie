@@ -438,6 +438,10 @@ author. What it stops, and what it does not:
   pane through the multiplexer: none of them runs below the agent's pane. The audit line names its
   process id and the name it gave. The check stops an accident, not an attacker. Your user account is
   the boundary.
+- **The check knows the panes of this instance only.** An agent in a pane of another Collie instance on
+  the same machine, such as a crew member's pane reached through the lead's door with `?host=`, or an
+  instance on another multiplexer, looks like a terminal outside the multiplexer and is allowed. On tuios,
+  whose processes carry no pane markers, the check places nobody.
 - **A container or sandbox that mounts the state folder** can reach the socket. A container whose
   process ids Collie cannot see is refused; one that shares the machine's process ids looks like a
   terminal outside the multiplexer and is allowed. A sandbox meant to keep an agent away from Collie

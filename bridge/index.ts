@@ -4538,6 +4538,7 @@ const doorSocket = !cfg.door
           },
         }),
       audit: (entry) => audit.record(entry),
+      dropHeaders: cfg.deviceHeader === "" ? [] : [cfg.deviceHeader],
     });
 if (!cfg.door) console.log("[door] no local door: COLLIE_DOOR is off");
 

@@ -14,6 +14,9 @@
 // gains an operation of equal power, the door serves it as JSON lines on the same socket, the row is
 // marked `moved`, and one release later it leaves the door. A row with no `op` fails door.test.ts.
 
+import { ACCESS_JWT_HEADER, FORWARDING_HEADERS } from "../access-jwt.ts";
+import { asJsonString, type JsonValue } from "../../web/src/lib/json.ts";
+
 /** One route the door serves. */
 export interface DoorRoute {
   readonly method: "GET" | "POST" | "DELETE";
@@ -68,6 +71,46 @@ export function doorRouteOf(pathname: string, method: string): DoorRoute | undef
 /** Whether the door serves this method and path. */
 export function isDoorRoute(pathname: string, method: string): boolean {
   return doorRouteOf(pathname, method) !== undefined;
+}
+
+/**
+ * What a door request has no business carrying, dropped by the listener before it builds the `Request`
+ * (and `host` is set to the fixed `door`): a credential (`authorization`, `cookie`), a browser's
+ * (`origin`, `referer`), and every proxy identity the TCP gates read: the forwarding headers and the
+ * Access gate's token and edge headers (bridge/access-jwt.ts `FORWARDING_HEADERS`, `ACCESS_JWT_HEADER`),
+ * and Tailscale's identity headers (`trustedUser`). The header device gate reads a name the operator sets
+ * (`COLLIE_DEVICE_HEADER`, `cfg.deviceHeader`), so the listener drops that one by its configured name too.
+ * Why: a Request a route derives from a door request is not in the mark and meets the TCP gates with a
+ * null peer address, which `isLoopbackPeer` reads as loopback; it must then carry no token and no proxy
+ * identity.
+ */
+export const DOOR_DROPPED_HEADERS: readonly string[] = ["authorization", "cookie", "origin", "referer", ...FORWARDING_HEADERS, ACCESS_JWT_HEADER];
+/** Every header whose name starts with one of these is dropped too. */
+export const DOOR_DROPPED_PREFIXES: readonly string[] = ["x-forwarded-", "tailscale-", "cf-"];
+
+/** Whether the listener drops header `name`; `extra` is the configured device header, when set. */
+export function doorDropsHeader(name: string, extra: readonly string[] = []): boolean {
+  const lower = name.toLowerCase();
+  if (DOOR_DROPPED_HEADERS.includes(lower) || extra.some((x) => x.toLowerCase() === lower)) return true;
+  return DOOR_DROPPED_PREFIXES.some((prefix) => lower.startsWith(prefix));
+}
+
+/** The one Host a door request carries. */
+export const DOOR_HOST = "door";
+
+/**
+ * Whether a keys body names a binding the door counts (decision 3): `expected_prompt` as a string that is
+ * not empty after a trim, or a list of strings whose joined text is not empty after a trim. An empty or
+ * whitespace binding, `null`, or any other shape is unbound on the door. The phone's path keeps its own
+ * rule (`expectedPrompt` in bridge/server.ts).
+ */
+export function doorBindingNamed(value: JsonValue | undefined): boolean {
+  const one = asJsonString(value);
+  if (one !== undefined) return one.trim().length > 0;
+  if (!Array.isArray(value)) return false;
+  const parts = value.map((part) => asJsonString(part));
+  if (parts.some((part) => part === undefined)) return false;
+  return parts.join("\n").trim().length > 0;
 }
 
 /** The header that carries the caller's own name: the door's hello. */

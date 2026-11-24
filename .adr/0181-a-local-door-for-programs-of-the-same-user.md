@@ -57,7 +57,11 @@ uid and gid. The durable SDK already serves HTTP that way (`Bun.listen`, a Duple
    socket, the row is marked moved, and one release later it leaves the door. The door becomes the table's
    no-token entry for the same user; `api/sock` stays the run token's entry, and 0155's `read` ceiling for it
    stands.
-9. **The switch** is `COLLIE_DOOR=on|off` in the instance's `.env`, read at start; one constant holds the
+9. **No foreground rule.** The design note also placed a caller by a pane's foreground processes. It is not
+   built: only Herdr and the Herdr core answer `foregroundProcesses`, and both already put pane markers in
+   the environment, so the rule would add one multiplexer call per pane per request and place nobody new.
+   tuios has neither, so the guard places nobody on tuios.
+10. **The switch** is `COLLIE_DOOR=on|off` in the instance's `.env`, read at start; one constant holds the
    default (`bridge/door/default.ts`).
 
 ## The threat table
@@ -70,8 +74,12 @@ uid and gid. The durable SDK already serves HTTP that way (`Bun.listen`, a Duple
 | A container or sandbox that mounts the state folder | Pid 0 is refused | A same-uid container whose pids the host sees: no markers, so allowed |
 | A symlink or a stale socket in the folder | `lstat` checks refuse a symlinked or foreign folder and a non-socket; a dead socket is unlinked; a live one refuses the start | A same-user process that holds the socket before the bridge starts; the health read gives the bridge's pid |
 | A request smuggled from TCP | A separate listener; the mark is object identity, never a header; TCP keeps every gate | A same-user relay from a port to the socket |
+| A Request a route derives from a door request (a crew forward, a rewrite) | It is not in the mark, so `guard` refuses it a write; the listener drops credentials, browser and proxy identity headers (`DOOR_DROPPED_HEADERS`, the configured device header) and sets Host to `door`, so a copy carries no token and no proxy identity to the TCP gates | |
+| An agent in a pane of another instance on this machine (a crew member reached through the lead's door with `?host=`, an instance on another multiplexer) | Nothing: the guard knows the panes of the instance that owns the door only, so that caller reads as outside | Pinned by a test; a cross-instance check is not built |
+| A multiplexer that puts no pane markers in its processes' environment (tuios), or a durable agent's process (no pane) | Nothing: the guard places nobody there | The pane's foreground processes are not read (decision below) |
 | A label that lies | The label decides nothing; pid and uid are the kernel's | A reader of the audit who trusts the label |
 | A replay | The same request id answers the same receipt; keys keep one in memory | Keys after a restart inside ten minutes |
+| An empty binding on keys to a dialog | On the door, `expected_prompt` that is empty after a trim (a string, or a list's joined text) is no binding: `409 door.keys_unbound` | |
 | A program that answers a permission by itself | The ask's hash and the binding; the audit says `via: "door"` | Nothing tells a person from a program at the socket; the client is trusted to show it to a person |
 | Pid reuse after the peer exits | The start time at connect is compared on each request | |
 | Many connections or large bodies | 32 connections, 1 MiB bodies, an idle close after five minutes | A same-user flood |
