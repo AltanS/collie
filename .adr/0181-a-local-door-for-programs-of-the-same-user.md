@@ -41,8 +41,8 @@ and `getsockopt(fd, SOL_SOCKET, SO_PEERCRED)` through `bun:ffi` gives the peer's
    AND the server's identity, so a stale marker of another server places nobody here). A caller under a pane
    where an agent works is refused, reads too, with a `door-refused` audit line that names the pane. A shell
    pane or no pane: allowed. An ancestor whose environment cannot be read: one of another uid (a root `sshd`)
-   ends the walk, so a person over ssh keeps working; one of our own uid makes the caller `unreadable`: reads
-   pass, writes are `door.caller_unreadable`.
+   ends the walk, so a person over ssh keeps working, and so does one the bridge shares (`systemd --user`); any
+   other of our own uid makes the caller `unreadable`: reads pass, writes are `door.caller_unreadable`.
 5. **A door request is a program, never a person's device.** One mark (a `WeakMap` that only the listener
    writes) says a request came through the door; no header, Host or path can set it, and a TCP request is never
    in it. Only an allow-list of headers reaches a route (`content-type`, `accept`, `accept-encoding`,

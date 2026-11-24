@@ -63,7 +63,8 @@ not use the door for itself. A program in a shell pane, or in a terminal outside
 call.
 
 If a process of your own user above the caller hides its environment, Collie cannot tell whether an agent
-started the caller: reads pass, writes are refused with `door.caller_unreadable`. A process of another
+started the caller: reads pass, writes are refused with `door.caller_unreadable`. Your user's service
+manager (`systemd --user`), which hides its environment and runs above Collie too, does not count. A process of another
 user above it, such as the system's `sshd`, ends the check there, so a program you start over ssh works.
 
 The check knows the panes of this instance only. On tuios, whose processes carry no pane markers, it

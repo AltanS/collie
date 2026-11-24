@@ -445,7 +445,7 @@ door](local-door.md) is the page for a client author. What it stops, and what it
 - **Writes are local.** A write through the door reaches this instance's own panes only; one that names a
   crew member is refused. A member would see only the lead's call and could not name your program.
 - **A parent of your own user that hides its environment** makes Collie unsure who started the caller:
-  reads pass, writes are refused. A parent of another user, such as the system's `sshd`, ends the check,
+  reads pass, writes are refused. Your user's service manager, which runs above Collie too, does not count. A parent of another user, such as the system's `sshd`, ends the check,
   so a program you start over ssh works.
 - **A connection belongs to the process that opened it.** A process that inherits it from its parent is
   seen as that parent.
