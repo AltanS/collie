@@ -335,7 +335,7 @@ describe("the lead's list of a member's panes", () => {
 
   test("a member whose list flags no primary: the first session listed is the first group, as the merge narrows to it", () => {
     const targets = crewTargets(
-      [{ memberId: "laptop", name: "laptop", reachable: true, body: { sessions: [{ name: "main", reachable: true, agents: 1, working: 0, blocked: 0 }, { name: "research", reachable: true, agents: 1, working: 0, blocked: 0 }], agents: [wire("w1:p1", { session: "main" }), wire("w1:p5", { session: "research" })], shellPanes: [], workspaces: [], tabs: [] } }],
+      [{ memberId: "laptop", name: "laptop", reachable: true, body: { sessions: [summary("main", false), summary("research", false)], agents: [wire("w1:p1", { session: "main" }), wire("w1:p5", { session: "research" })], shellPanes: [], workspaces: [], tabs: [] } }],
       true,
     );
     expect(targets.map((row) => row.space.key)).toEqual(["work", "research\u0001work"]);
