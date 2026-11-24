@@ -27,7 +27,8 @@ function stateDir(): string {
 function deps(dir: string, env: Record<string, string> = {}, over: Partial<Parameters<typeof cmdDoor>[0]> = {}) {
   const io = capture();
   const audit: string[] = [];
-  return { io, audit, d: { ctx: context(env, { stateDir: dir }), io, platform: "linux" as const, now: () => 1_000_000, waitMs: 0, appendAudit: (line: string) => void audit.push(line), ...over } };
+  const ctx = context(env, { stateDir: dir });
+  return { io, audit, d: { load: () => ctx, known: () => [], ambient: {}, io, platform: "linux" as const, now: () => 1_000_000, waitMs: 0, appendAudit: (line: string) => void audit.push(line), ...over } };
 }
 
 describe("collie door status", () => {
@@ -35,7 +36,7 @@ describe("collie door status", () => {
     const dir = stateDir();
     const { io, d } = deps(dir);
     expect(await cmdDoor(d, ["status"])).toBe(EXIT.OK);
-    expect(io.stdout).toEqual(["local door: off"]);
+    expect(io.stdout).toEqual(['local door of instance "default": off']);
   });
 
   test("on, on but closed with the reason, and the lock", () => {
@@ -54,7 +55,7 @@ describe("collie door status", () => {
     writeDoorState(dir, { pid: process.pid, open: false, reason: "a live socket in the way: x", at: "2026-11-24T00:00:00.000Z" });
     const { io, d } = deps(dir);
     expect(await cmdDoor(d, ["status", "--json"])).toBe(EXIT.OK);
-    expect(parseJsonObject(io.stdout[0] ?? "")).toMatchObject({ status: "on, but closed: a live socket in the way: x", on: true, open: false, reason: "a live socket in the way: x" });
+    expect(parseJsonObject(io.stdout[0] ?? "")).toMatchObject({ instance: "default", status: "on, but closed: a live socket in the way: x", on: true, open: false, reason: "a live socket in the way: x" });
   });
 });
 

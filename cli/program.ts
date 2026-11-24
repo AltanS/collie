@@ -17,7 +17,7 @@ import {
   CONFIG_SUBCOMMANDS,
   type ConfigDeps,
 } from "./config.ts";
-import { collieVersion, loadContext } from "./context.ts";
+import { collieVersion, listInstancesOnDisk, loadContext, resolveHome, type CliContext } from "./context.ts";
 import {
   cmdHooks,
   cmdHooksInstall,
@@ -352,9 +352,9 @@ function skillDeps(io: Io): SkillDeps {
  * question IS the consent (ADR 0029).
  */
 /** `walky`: the context and the filesystem (the socket checks), stdin for a body, and the socket itself. */
-function walkyDeps(io: Io): WalkyDeps {
+function walkyDeps(io: Io, ctx: CliContext = loadContext(io.err)): WalkyDeps {
   return {
-    ctx: loadContext(io.err),
+    ctx,
     files: realFiles,
     uid: process.getuid?.(),
     io,
@@ -1322,12 +1322,21 @@ export const COMMANDS: readonly Command[] = [
   // two seconds; `on` is refused in an agent's pane, as `pair` is.
   {
     name: "door",
-    summary: "experimental, Linux only: the local door, a socket through which a program that runs as you reaches this Collie with no pairing: on, off, status",
+    summary: "experimental, Linux only: the local door, a socket through which a program that runs as you reaches this Collie with no pairing: on, off, status (--instance <name>)",
     usage: () => [DOOR_USAGE],
-    run: async (args, s) => {
-      const ctx = loadContext(s.io.err);
-      return cmdDoor({ ctx, io: s.io, panePlace: () => askPanePlace(walkyDeps(s.io)) }, args);
-    },
+    // `--instance <name>` is read in `cmdDoor`, against this machine's instances, and the lane's own `.env`
+    // decides its state folder, as it does for `doctor`. The pane is asked as that lane (its sockets).
+    run: async (args, s) =>
+      cmdDoor(
+        {
+          io: s.io,
+          load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
+          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          ambient: process.env,
+          panePlace: (ctx) => askPanePlace(walkyDeps(s.io, ctx)),
+        },
+        args,
+      ),
   },
   {
     name: "_door-probe",
