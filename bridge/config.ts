@@ -491,6 +491,12 @@ export interface Config {
    */
   walky: boolean;
   /**
+   * Whether the local door (ADR 0181) MAY open on this instance. The door is off until a person runs
+   * `collie door on` (bridge/door/switch.ts); `COLLIE_DOOR=off` in the instance's `.env` is a lock: with it
+   * the door never opens, whatever the switch says. `COLLIE_DOOR=on` turns nothing on. Read at start.
+   */
+  doorAllowed: boolean;
+  /**
    * Project files (`COLLIE_PROJECT_FILES`, ADR 0160): whether this machine reads a repository's own
    * `collie.toml` at all. On by default; off reads none and serves no project picture. The operator's
    * own config wins over every repository's file.
@@ -927,6 +933,7 @@ export function loadConfig(
     inside: env.COLLIE_INSIDE === undefined || env.COLLIE_INSIDE.trim() === "" ? null : envBool("COLLIE_INSIDE", false, env),
     sendProtocol: envBool("COLLIE_SEND_PROTOCOL", true, env),
     walky: envBool("COLLIE_WALKY", true, env),
+    doorAllowed: envBool("COLLIE_DOOR", true, env),
     projectFiles: envBool("COLLIE_PROJECT_FILES", true, env),
     walkyPairLimit: envInt("COLLIE_WALKY_PAIR_LIMIT", PAIR_LIMIT, { min: 1, max: 100 }, env),
     skipServe: envBool("COLLIE_SKIP_SERVE", false, env),

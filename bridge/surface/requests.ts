@@ -28,6 +28,7 @@ import { MENU_SIGN_KINDS, type MenuSign } from "../../web/src/lib/surface/menu-s
 import { ASK_CHANNELS } from "../../web/src/lib/surface/surface.ts";
 import { readSendCap, readSurfaceWords, RECEIPT_DETAIL_MAX, REQUEST_ID, SEND_LATES, SEND_MODES, SEND_OUTCOMES, SEND_REASONS, SEND_WORDS, type ReadMark, type SendMode, type SendReceipt, type SendStep } from "../../web/src/lib/surface/send.ts";
 import { SENT_MAX_LINE, sentLineOf } from "../secret-line.ts";
+import { doorCallerNow } from "../door/mark.ts";
 
 /** How long a settled request is kept, so a retry after a long network gap still finds its receipt. */
 export const REQUEST_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
@@ -75,7 +76,32 @@ export interface SendRecord {
    * the screen road, as on every record before 1.29 and every send with no data try.
    */
   readonly path?: "data" | "screen";
+  /**
+   * The program that sent it through the local door (ADR 0181): its label (its own word, cleaned) and the
+   * pid and uid the kernel named. Absent on a send from the phone, and on every record an older Collie wrote.
+   */
+  readonly caller?: RecordCaller;
   readonly receipt?: SendReceipt;
+}
+
+/** A door caller as a record keeps it (bridge/door/mark.ts `DoorCallerRecord`). */
+export interface RecordCaller {
+  readonly label: string;
+  readonly pid: number;
+  readonly uid: number;
+  readonly exe?: string;
+}
+
+/** A stored caller read back, every field checked; undefined when it is not one. */
+function parseCaller(value: JsonValue | undefined): RecordCaller | undefined {
+  const node = asJsonObject(value);
+  if (node === undefined) return undefined;
+  const label = asJsonString(node.label);
+  const pid = asJsonNumber(node.pid);
+  const uid = asJsonNumber(node.uid);
+  if (label === undefined || label === "" || label.length > 40 || pid === undefined || uid === undefined) return undefined;
+  const exe = asJsonString(node.exe);
+  return exe === undefined || exe === "" || exe.length > 255 ? { label, pid, uid } : { label, pid, uid, exe };
 }
 
 export interface AcceptInput {
@@ -107,6 +133,8 @@ export interface AskRecord {
   readonly optionId: string;
   readonly acceptedAt: number;
   readonly phase: "accepted" | "settled";
+  /** The door caller that answered (see {@link SendRecord.caller}); absent on the phone's answer. */
+  readonly caller?: RecordCaller;
   readonly receipt?: AskReceipt;
 }
 
@@ -286,6 +314,8 @@ export function parseSendRecord(raw: JsonValue | undefined): SendRecord | null {
   if (runAt !== undefined) record = { ...record, runAt };
   const path = asJsonString(node.path);
   if (path === "data" || path === "screen") record = { ...record, path };
+  const caller = parseCaller(node.caller);
+  if (caller !== undefined) record = { ...record, caller };
   if (node.receipt !== undefined) {
     const receipt = parseReceipt(node.receipt);
     if (receipt === undefined) return null;
@@ -356,7 +386,8 @@ function parseAskRecord(raw: JsonValue | undefined): AskRecord | null {
   const phase = pick(node.phase, ["accepted", "settled"] as const);
   if (id === undefined || session === undefined || paneId === undefined || paneGeneration === undefined) return null;
   if (hash === undefined || optionId === undefined || acceptedAt === undefined || phase === undefined) return null;
-  const record: AskRecord = { id, session, paneId, paneGeneration, hash, optionId, acceptedAt, phase };
+  const caller = parseCaller(node.caller);
+  const record: AskRecord = caller === undefined ? { id, session, paneId, paneGeneration, hash, optionId, acceptedAt, phase } : { id, session, paneId, paneGeneration, hash, optionId, acceptedAt, phase, caller };
   if (node.receipt === undefined) return record;
   const receipt = parseAskReceipt(node.receipt);
   return receipt === undefined ? null : { ...record, receipt };
@@ -434,6 +465,9 @@ export class RequestStore {
     const line = input.secret === true ? null : sentLineOf(input.text);
     if (line !== null) record = { ...record, line };
     if (this.collie !== undefined) record = { ...record, collie: this.collie };
+    // A send through the local door names its caller (ADR 0181), read from the request's context.
+    const caller = doorCallerNow();
+    if (caller !== null) record = { ...record, caller };
     this.write(record);
     return { kind: "new", record };
   }
@@ -665,7 +699,8 @@ export class RequestStore {
       const same = known.hash === input.hash && known.optionId === input.optionId;
       return same ? { kind: "replay", record: known } : { kind: "answered", record: known };
     }
-    const record: AskRecord = { ...input, acceptedAt: this.now(), phase: "accepted" };
+    const caller = doorCallerNow();
+    const record: AskRecord = caller === null ? { ...input, acceptedAt: this.now(), phase: "accepted" } : { ...input, acceptedAt: this.now(), phase: "accepted", caller };
     this.writeAsk(record);
     return { kind: "new", record };
   }

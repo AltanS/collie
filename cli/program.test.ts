@@ -115,6 +115,8 @@ const SESSIONS_VERBS = [SESSIONS_VERB];
 const WALKY_VERBS = ["walky"];
 // The hill (M96), declared right after `walky`: an agent posts a decision over the same socket.
 const HILL_VERBS = ["asks", "hill"];
+/** The local door's switch, and its self-check child (ADR 0181). */
+const DOOR_VERBS = ["door", "_door-probe"];
 // The local API's command face (M105), declared right after `hill`.
 const API_VERBS = ["api"];
 // `theme check` (M59 spec 05), declared after `walky`. It reads files and touches no state.
@@ -147,6 +149,7 @@ describe("the verb table", () => {
       ...SESSIONS_VERBS,
       ...WALKY_VERBS,
       ...HILL_VERBS,
+      ...DOOR_VERBS,
       ...API_VERBS,
       ...THEME_VERBS,
       ...CREW_VERBS,
@@ -166,6 +169,8 @@ describe("the verb table", () => {
       "beacon",
       // `collie hill` is gone (ADR 0179): it only names the new verb of each old one.
       "hill",
+      // The local door's self-check child: the bridge spawns it against its own socket (bridge/door/probe.ts).
+      "_door-probe",
       // The `crew` alias. Dispatchable, but never named in the usage line (ADR 0038).
       "pack",
     ]);
@@ -674,6 +679,9 @@ describe("exit codes", () => {
       // `api` dials the local API socket of this host's own running bridge, when a trick is on there.
       // cli/api.test.ts drives it against a scratch socket.
       ...API_VERBS,
+      // `door` writes the switch in this host's real state dir and waits for its running bridge; `_door-probe`
+      // dials a socket. cli/door.test.ts and bridge/door/ drive both against scratch folders.
+      ...DOOR_VERBS,
       // `sessions` dials this host's own running bridge for its snapshot. cli/sessions.test.ts drives it against a fake fetch.
       ...SESSIONS_VERBS,
     ];

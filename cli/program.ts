@@ -29,6 +29,7 @@ import {
 } from "./hooks.ts";
 import { lifecycleDeps, updateDeps } from "./deps.ts";
 import { cmdDoctor, doctorDeps } from "./doctor.ts";
+import { cmdDoor, DOOR_USAGE } from "./door.ts";
 import { chooseDoctorInstanceHere } from "./doctor-instance.ts";
 import { cmdDocs, cmdSkill } from "./docs.ts";
 import {
@@ -1315,6 +1316,27 @@ export const COMMANDS: readonly Command[] = [
     // A parent with no children: every argv, `--help` included, reaches `run` past the help guard.
     subcommands: [],
     run: (args, s) => cmdOldHill({ io: s.io }, args),
+  },
+  // ── The local door (ADR 0181) ──────────────────────────────────────────────
+  // EXPERIMENTAL, Linux only, off by default. The switch is a file the running bridge reads again within
+  // two seconds; `on` is refused in an agent's pane, as `pair` is.
+  {
+    name: "door",
+    summary: "experimental, Linux only: the local door, a socket through which a program that runs as you reaches this Collie with no pairing: on, off, status",
+    usage: () => [DOOR_USAGE],
+    run: async (args, s) => {
+      const ctx = loadContext(s.io.err);
+      return cmdDoor({ ctx, io: s.io, panePlace: () => askPanePlace(walkyDeps(s.io)) }, args);
+    },
+  },
+  {
+    name: "_door-probe",
+    summary: "internal: the local door's self-check child, for the bridge",
+    internal: true,
+    run: async (args, s) => {
+      const { runDoorProbe } = await import("../bridge/door/probe.ts");
+      return runDoorProbe(args[0], s.io.out);
+    },
   },
   // ── The local API (M105 spec 03) ───────────────────────────────────────────
   // EXPERIMENTAL. One verb, its help generated from the operation table. The local API answers a trick's

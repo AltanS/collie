@@ -263,6 +263,15 @@ export const CONFIG_SETTINGS: readonly ConfigSetting[] = [
     configField: "walky",
   },
   {
+    key: "door",
+    env: "COLLIE_DOOR",
+    section: "bridge",
+    kind: "bool",
+    default: true,
+    doc: "Experimental: off locks the local door shut, so it never opens and `collie door on` says so. On turns nothing on: the door is off until `collie door on`. Read at start.",
+    configField: "doorAllowed",
+  },
+  {
     key: "walky_pair_limit",
     env: "COLLIE_WALKY_PAIR_LIMIT",
     section: "bridge",

@@ -1,5 +1,6 @@
 import type { JsonObject, JsonValue } from "./json.ts";
 import { appendFile, rename, stat } from "node:fs/promises";
+import { doorCallerNow } from "./door/mark.ts";
 
 // Append-only audit trail of write-level actions (a socket call can type into a real terminal, so
 // who-did-what-when is worth recording). One JSONL line per action at `<stateDir>/audit.log`
@@ -109,7 +110,12 @@ export interface AuditEntry {
    * and every line on a solo instance). `"crew"` ⇒ it arrived over a crew link, i.e. a lead forwarded
    * it (CREW_PROTOCOL.md §12) — written on the PEER, whose terminals actually moved.
    */
-  via?: "crew";
+  via?: "crew" | "door";
+  /**
+   * The program that called through the local door (ADR 0181), when `via` is `"door"`: its label (its
+   * own word, cleaned), and the pid and uid the kernel named. Never a paired device of a person.
+   */
+  caller?: { readonly label: string; readonly pid: number; readonly uid: number; readonly exe?: string };
   /**
    * Who forwarded it: the originating crew member id, as proven by the link's two factors (§8.1).
    * Peer-side counterpart of {@link AuditEntry.host}, which is what the LEAD writes on the same event
@@ -232,9 +238,9 @@ function sanitize(
 
 /**
  * Render one entry to a single JSONL line (no trailing newline). Stable field order
- * (ts, action, host?, paneId?, session?, device?, via?, from?, detail) — `host` sits right after
+ * (ts, action, host?, paneId?, session?, device?, via?, caller?, from?, detail) — `host` sits right after
  * `action` since it is the outermost component of the `(host, session, paneId)` triple
- * (CREW_PROTOCOL.md §4), and `via`/`from` sit next to `device` because all three answer "who did
+ * (CREW_PROTOCOL.md §4), and `via`/`caller`/`from` sit next to `device` because all four answer "who did
  * this" — so lines are grep/diff-friendly; optional attribution is omitted (not null) when absent,
  * keeping a zero-peer line byte-identical to today's (CREW_PROTOCOL.md §11). Pure — `now` (epoch ms)
  * is injected so tests are deterministic.
@@ -250,6 +256,10 @@ export function formatAuditLine(
   if (entry.session !== undefined) line.session = entry.session;
   if (entry.device != null) line.device = entry.device;
   if (entry.via !== undefined) line.via = entry.via;
+  if (entry.caller !== undefined) {
+    const { label, pid, uid, exe } = entry.caller;
+    line.caller = exe === undefined ? { label, pid, uid } : { label, pid, uid, exe };
+  }
   if (entry.from !== undefined) line.from = entry.from;
   line.detail = sanitize(entry.detail ?? {}, content);
   return JSON.stringify(line);
@@ -350,6 +360,16 @@ export function fileAuditAppender(
  * to the injected append, swallowing any failure (format or write) so a full disk or a bad entry can
  * never break the user action it was auditing.
  */
+/**
+ * The stamp of a line written while a door request runs (ADR 0181): `via: "door"` and the caller, read
+ * from the request's async context (bridge/door/mark.ts). Empty outside one, so every other line is
+ * byte-identical to before. An entry that names its own `via` keeps it.
+ */
+function doorStamp(): Partial<AuditEntry> {
+  const caller = doorCallerNow();
+  return caller === null ? {} : { via: "door", caller };
+}
+
 export class AuditLog {
   private readonly now: () => number;
   private readonly content: AuditContent;
@@ -394,7 +414,7 @@ export class AuditLog {
   record(entry: AuditEntry): void {
     let line: string;
     try {
-      line = formatAuditLine({ ...this.defaults, ...entry }, this.now(), this.content);
+      line = formatAuditLine({ ...this.defaults, ...doorStamp(), ...entry }, this.now(), this.content);
     } catch (err) {
       console.warn(`[audit] could not format ${entry.action}: ${errorText(err)}`);
       return;

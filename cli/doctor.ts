@@ -1,5 +1,9 @@
 import { readRefusals, refusalLine, refusalsPath } from "../bridge/walky/refusals.ts";
+import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+
+import { doorStatusLine, doorSwitchPath, readDoorState, readDoorSwitch } from "../bridge/door/switch.ts";
+import { doorLocked } from "./door.ts";
 
 import { BEACON_HOOKS } from "./beacon.ts";
 import {
@@ -322,6 +326,9 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
     ...askReminderHook(deps, hookEntries),
     await beacons(deps, hookEntries.length > 0),
     skillWalkyTalky(deps),
+    // The local door (ADR 0181): on, off, or on but closed and why. No row before anyone switched it or a
+    // bridge of this build ran.
+    ...localDoor(deps),
     ...skillOldMorph(deps),
     ...walkyRefusals(deps),
     accountWindowsFinding(deps),
@@ -2030,6 +2037,26 @@ function skillWalkyTalky(deps: DoctorDeps): Finding {
   const refused = report.filter((r) => r.state.kind === "refused").length;
   const left = refused > 0 ? `; ${String(refused)} target${refused === 1 ? "" : "s"} refused, see \`collie skill status\`` : "";
   return ok(check, `current in ${installed.map((r) => r.file.target.harness).join(", ")}${left}`);
+}
+
+/** `local-door`: what `collie door status` says, as a row. */
+function localDoor(deps: DoctorDeps): Finding[] {
+  const check = "local-door";
+  const switched = readDoorSwitch(deps.ctx.stateDir);
+  const state = readDoorState(deps.ctx.stateDir);
+  if (state === null && !existsSync(doorSwitchPath(deps.ctx.stateDir))) return [];
+  let bridgeAlive = false;
+  if (state !== null) {
+    try {
+      process.kill(state.pid, 0);
+      bridgeAlive = true;
+    } catch (err) {
+      bridgeAlive = err instanceof Error && "code" in err && err.code === "EPERM";
+    }
+  }
+  const line = doorStatusLine({ locked: doorLocked(deps.ctx.env), switched, state, bridgeAlive });
+  if (line.startsWith("on, but closed")) return [warn(check, line, "see the bridge log's `[door]` lines; `collie door on` tries again, `collie door off` turns it off")];
+  return [ok(check, line)];
 }
 
 /**

@@ -3650,6 +3650,7 @@ export class SendProtocol {
       if (receipt.detail !== undefined) row.detail = receipt.detail;
       if (receipt.saw !== undefined) row.saw = receipt.saw;
       if (record.line !== undefined) row.line = record.line;
+      if (record.caller !== undefined) row.caller = record.caller;
       rows.push(row);
     }
     return rows;

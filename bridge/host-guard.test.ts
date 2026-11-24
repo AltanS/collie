@@ -68,6 +68,8 @@ const NOT_REACHED_BY_WINDOWS: readonly Allowed[] = [
   { file: "bridge/worktree-branch.ts", pattern: "splitOnSlash", count: 1, why: "the same branch name, cut into its components" },
   { file: "bridge/config.ts", pattern: "splitOnSlash", count: 1, why: "COLLIE_BASE_PATH is a URL mount, always slashes" },
   { file: "bridge/crew/forward.ts", pattern: "splitOnSlash", count: 3, why: "crew route names, URL paths" },
+  { file: "bridge/door/listener.ts", pattern: "startsWithSlash", count: 1, why: "an HTTP request target on the local door, never a path; the door runs on Linux only" },
+  { file: "bridge/door/listener.ts", pattern: "urlPathname", count: 1, why: "the path of an HTTP request target on the local door, as the routes read it; never a file" },
   { file: "bridge/inside/wire.ts", pattern: "startsWithSlash", count: 1, why: "a hello's cwd: an absolute POSIX path or a drive path, both forms checked on every host" },
   { file: "bridge/files-view.ts", pattern: "startsWithSlash", count: 1, why: "the wire's relative path, `/`-separated on every host; joined with host.path" },
   { file: "bridge/math/tar.ts", pattern: "splitOnSlash", count: 2, why: "tar entry names, `/`-separated in every archive; written through path.join" },
