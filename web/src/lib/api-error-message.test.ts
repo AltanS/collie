@@ -97,7 +97,7 @@ describe("describeThrownError", () => {
       ),
     );
     const thrown = await sendReply("w1:p1", "hi").catch(<TThrown,>(e: TThrown) => e);
-    expect(describeThrownError(thrown)).toBe("There is no space called work on this collie.");
+    expect(describeThrownError(thrown)).toBe("There is no group called work on this collie.");
   });
 
   it("keeps a non-JSON refusal's own message — a proxy page is not a bridge body", async () => {

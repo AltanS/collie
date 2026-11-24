@@ -394,7 +394,7 @@ export class SessionRegistry {
         // addresses a session by name alone. Said once per name, not on every refresh.
         if (!this.clashSaid.has(name)) {
           this.clashSaid.add(name);
-          console.warn(`[sessions] a terminal session is named "${name}", like a program in sources.json; the program keeps the name and the terminal session is not shown`);
+          console.warn(`[sessions] a terminal group is named "${name}", like a program in sources.json; the program keeps the name and the terminal group is not shown`);
         }
         continue;
       }

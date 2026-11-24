@@ -285,7 +285,7 @@ export const ERROR_CODES = {
   "cache.no_session": "this pane's agent names no session",
 
   // ── Addressing: the `(host, session)` a request named does not exist ───────────────
-  "session.unknown": "unknown session: {session}",
+  "session.unknown": "unknown group: {session}",
   "host.unknown": "unknown host: {host}",
 
   // ── The crew overview: GET /api/crew ───────────────────────────────────────────────

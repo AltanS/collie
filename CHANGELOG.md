@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **The header switcher says Groups, and a group is the level above a space.** A group is a named set of spaces that the app keeps apart from the others on one machine: a Herdr session, or a durable agent. A space is still a group of tabs with a folder, and it sits inside a group. The switcher, its **All groups** row, the group tag on a row of a widened list and the error for a group that does not exist now use the new word, in every language. On tmux, zellij, Rex, Tern, tuios and the Herdr core there is one group, and the app does not show it. The dashboard's Spaces list and filter still list spaces. The file `spaces.toml` keeps its name and now labels groups.
+
 ## [1.31.0] - 2026-11-24
 
 ### Added

@@ -6,15 +6,16 @@ import { createOperatorFileReader, diskIo, type OperatorFileIo } from "./operato
 import type { SessionEntry } from "./types.ts";
 import { expandHome } from "./worktree-folder.ts";
 
-// The operator's own names for their spaces, read from `spaces.toml` next to their `.env`, the
+// The operator's own names for their groups, read from `spaces.toml` next to their `.env`, the
 // seventh file on the operator-file contract (operator-file.ts owns the discovery rule, the mtime
 // cache and the hold-the-last-good-rows failure posture).
 //
 // WHY `spaces.toml` AND NOT `sessions.toml`. In Collie's public words a "session" is one agent
-// conversation, and a terminal grouping on the phone is a "space". This file labels Herdr sessions,
-// which the phone shows as spaces, so the file carries the phone's word. Inside the code the registry
-// keeps its own name, `SessionEntry`, and the `[labels]` and `[folders]` keys are Herdr session names.
-// (Decided by the owner on 2026-10-29; the file never shipped as `sessions.toml`.)
+// conversation, and the level above a space on the phone is a "group". This file labels Herdr sessions,
+// which the phone shows as groups. It was named when the phone still called them spaces, and the name
+// stays, so no operator's file loses its labels. Inside the code the registry keeps its own name,
+// `SessionEntry`, and the `[labels]` and `[folders]` keys are Herdr session names.
+// (Named by the owner on 2026-10-29; the file never shipped as `sessions.toml`.)
 //
 // WHY THIS FILE EXISTS. A session is named by its endpoint's directory (`sessionNameFor`,
 // bridge/sessions.ts), so a bridge fronting twenty Herdr sessions shows twenty directory names in the
