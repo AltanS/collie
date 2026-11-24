@@ -28,7 +28,7 @@
 // carries the bridge's own pid. A file that is not a socket, a folder that is a symlink or another
 // user's, refuse too. A socket path longer than the system allows keeps the door closed, with the reason.
 
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, unlinkSync, type Stats } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, type Stats } from "node:fs";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import { createConnection } from "node:net";
@@ -38,10 +38,10 @@ import { Duplex } from "node:stream";
 import type { AuditEntry } from "../audit.ts";
 import { doorCallerRecord, markDoor, runAsDoor, type DoorCaller } from "./mark.ts";
 import type { PeerCred, PeerReader, PeerReaderResult } from "./peer.ts";
-import type { DoorPlacement } from "./place.ts";
+import type { DoorAsk, DoorPlacement } from "./place.ts";
 import { spawnDoorProbe, type DoorProbeChild } from "./probe.ts";
 import { doorRefusal, type DoorRefusal, type DoorRefusalDetail } from "./refusals.ts";
-import { DOOR_CALLER_HEADER, DOOR_HOST, doorKeepsHeader, doorLabel, doorRouteOf } from "./routes.ts";
+import { DOOR_CALLER_HEADER, DOOR_HOST, DOOR_MARKERS_HEADER, doorCallerMarkers, doorKeepsHeader, doorLabel, doorRouteOf } from "./routes.ts";
 
 /** The local door's socket of one state dir. */
 export function doorSocketPath(stateDir: string): string {
@@ -76,7 +76,7 @@ export interface DoorSocketDeps {
   /** The bridge's door handler; null until the front door is built, and the door answers 503 then. */
   readonly handler: () => DoorHandler | null;
   /** The pane guard (place.ts `placeDoorCaller`, bound to this bridge's panes). */
-  readonly place: (pid: number, startTime: number) => Promise<DoorPlacement>;
+  readonly place: (pid: number, startTime: number, ask: DoorAsk) => Promise<DoorPlacement>;
   /** The start time of the process holding `pid` now, or null. */
   readonly startTimeOf: (pid: number) => Promise<number | null>;
   /** Where a refusal's audit line goes. */
@@ -94,6 +94,8 @@ export interface DoorSocketDeps {
   readonly probe?: (socketPath: string) => DoorProbeChild;
   /** The base name of a process's binary, or null. Default: `/proc/<pid>/exe`. */
   readonly exeOf?: (pid: number) => string | null;
+  /** The base name of a process's `argv[0]`, or null; read only when `exeOf` answers null. Default: `/proc/<pid>/cmdline`. */
+  readonly argv0Of?: (pid: number) => string | null;
   /** Whether a pid runs now, for the leftover sweep. Default: signal 0. */
   readonly pidAlive?: (pid: number) => boolean;
   /** How long a start waits for a live socket in the way. Default {@link DOOR_IN_THE_WAY_MS}. */
@@ -107,6 +109,8 @@ interface Peer {
   readonly cred: PeerCred;
   readonly startTime: Promise<number | null>;
   readonly exe: string | null;
+  /** The base name of its `argv[0]`, when `exe` could not be read: the caller's own word. */
+  readonly argv0: string | null;
   /** The self-check child's connection: served before the door stands, with no pane guard. */
   readonly probe: boolean;
 }
@@ -213,6 +217,17 @@ interface Live {
 interface Probing {
   pid: number | null;
   seen: boolean;
+}
+
+/** The base name of `argv[0]` in `/proc/<pid>/cmdline`, or null. A process sets it itself. */
+function procArgv0Of(pid: number): string | null {
+  try {
+    const first = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\u0000")[0] ?? "";
+    const name = basename(first).slice(0, 255);
+    return name.length === 0 ? null : name;
+  } catch {
+    return null;
+  }
 }
 
 /** The base name of `/proc/<pid>/exe`, or null. */
@@ -475,7 +490,9 @@ export class DoorSocket {
 
   private hand(sock: BunSocket, http: HttpServer, cred: PeerCred, probe: boolean): void {
     const conn = new DoorConn(sock, this.deps.idleMs ?? DOOR_IDLE_MS);
-    conn.peer = { cred, startTime: this.deps.startTimeOf(cred.pid).catch(() => null), exe: (this.deps.exeOf ?? procExeOf)(cred.pid), probe };
+    const exe = (this.deps.exeOf ?? procExeOf)(cred.pid);
+    const argv0 = exe === null ? (this.deps.argv0Of ?? procArgv0Of)(cred.pid) : null;
+    conn.peer = { cred, startTime: this.deps.startTimeOf(cred.pid).catch(() => null), exe, argv0, probe };
     sock.data = conn;
     this.conns.add(conn);
     this.perPid.set(cred.pid, (this.perPid.get(cred.pid) ?? 0) + 1);
@@ -517,19 +534,22 @@ export class DoorSocket {
     const startTime = await peer.startTime;
     if (startTime === null) return early("door.caller_gone");
     const label = doorLabel(headerOf(req, DOOR_CALLER_HEADER));
-    const caller: DoorCaller = { label, pid: peer.cred.pid, uid: peer.cred.uid, startTime, exe: peer.exe };
+    const caller: DoorCaller = { label, pid: peer.cred.pid, uid: peer.cred.uid, startTime, exe: peer.exe, argv0: peer.argv0 };
     const rawUrl = req.url ?? "";
     if (!rawUrl.startsWith("/") || rawUrl.startsWith("//")) return early("door.bad_request");
     const method = (req.method ?? "GET").toUpperCase();
     // The path as the routes will read it: the URL parser's, `.` and `..` segments resolved.
     const pathname = new URL(`http://door${rawUrl}`).pathname;
-    const placement: DoorPlacement = peer.probe ? { kind: "outside" } : await this.deps.place(caller.pid, caller.startTime);
+    const write = doorRouteOf(pathname, method)?.write === true;
+    const word = doorCallerMarkers(headerOf(req, DOOR_MARKERS_HEADER));
+    const ask: DoorAsk = word === undefined ? { write } : { word, write };
+    const placement: DoorPlacement = peer.probe ? { kind: "outside" } : await this.deps.place(caller.pid, caller.startTime, ask);
     if (placement.kind === "gone") return early("door.caller_gone");
     if (placement.kind === "agent") {
-      this.deps.audit({ action: "door-refused", paneId: placement.paneId, session: placement.session, via: "door", caller: doorCallerRecord(caller), detail: { reason: "agent-pane" } });
+      this.deps.audit({ action: "door-refused", paneId: placement.paneId, session: placement.session, via: "door", caller: doorCallerRecord(caller), detail: { reason: "agent-pane", by: placement.by } });
       return early("door.agent_pane", { paneId: placement.paneId, session: placement.session });
     }
-    if (placement.kind === "unreadable" && doorRouteOf(pathname, method)?.write === true) {
+    if (placement.kind === "unreadable" && write) {
       this.deps.audit({ action: "door-refused", via: "door", caller: doorCallerRecord(caller), detail: { reason: "caller-unreadable", pid: placement.pid } });
       return early("door.caller_unreadable");
     }

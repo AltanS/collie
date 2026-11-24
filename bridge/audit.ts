@@ -115,7 +115,7 @@ export interface AuditEntry {
    * The program that called through the local door (ADR 0181), when `via` is `"door"`: its label (its
    * own word, cleaned), and the pid and uid the kernel named. Never a paired device of a person.
    */
-  caller?: { readonly label: string; readonly pid: number; readonly uid: number; readonly exe?: string };
+  caller?: { readonly label: string; readonly pid: number; readonly uid: number; readonly exe?: string; readonly argv0?: string };
   /**
    * Who forwarded it: the originating crew member id, as proven by the link's two factors (§8.1).
    * Peer-side counterpart of {@link AuditEntry.host}, which is what the LEAD writes on the same event
@@ -257,8 +257,11 @@ export function formatAuditLine(
   if (entry.device != null) line.device = entry.device;
   if (entry.via !== undefined) line.via = entry.via;
   if (entry.caller !== undefined) {
-    const { label, pid, uid, exe } = entry.caller;
-    line.caller = exe === undefined ? { label, pid, uid } : { label, pid, uid, exe };
+    const { label, pid, uid, exe, argv0 } = entry.caller;
+    const who: JsonObject = { label, pid, uid };
+    if (exe !== undefined) who.exe = exe;
+    else if (argv0 !== undefined) who.argv0 = argv0;
+    line.caller = who;
   }
   if (entry.from !== undefined) line.from = entry.from;
   line.detail = sanitize(entry.detail ?? {}, content);

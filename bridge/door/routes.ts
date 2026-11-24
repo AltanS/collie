@@ -15,6 +15,7 @@
 // marked `moved`, and one release later it leaves the door. A row with no `op` fails door.test.ts.
 
 import { asJsonString, type JsonValue } from "../../web/src/lib/json.ts";
+import { MARKER_ENV_NAMES, type MarkerEnv } from "../beacon/env-markers.ts";
 
 /** One route the door serves. */
 export interface DoorRoute {
@@ -86,7 +87,7 @@ export function isDoorRoute(pathname: string, method: string): boolean {
  * with a null peer address, which `isLoopbackPeer` reads as loopback; it must then carry nothing a gate
  * could take as a token or an identity, and a header a later gate learns to read must not pass by default.
  */
-export const DOOR_ALLOWED_HEADERS: readonly string[] = ["content-type", "accept", "accept-encoding", "if-none-match", "collie-caller"];
+export const DOOR_ALLOWED_HEADERS: readonly string[] = ["content-type", "accept", "accept-encoding", "if-none-match", "collie-caller", "collie-caller-markers"];
 
 /** Whether the listener passes header `name` to the routes. */
 export function doorKeepsHeader(name: string): boolean {
@@ -125,4 +126,27 @@ export function doorLabel(raw: string | null | undefined): string {
   const value = (raw ?? "").trim();
   if (value.length === 0 || value.length > DOOR_LABEL_MAX || !/^[A-Za-z0-9._/-]+$/u.test(value)) return "unnamed";
   return value;
+}
+
+/**
+ * The header that carries the caller's own pane markers: the variables of `MARKER_ENV_NAMES` from its
+ * environment, form-encoded (`TMUX_PANE=%253&TMUX=...`). A client sends them so that a client started in an
+ * agent's pane by accident is refused where the bridge cannot read the caller's environment. The caller's
+ * word: it can refuse, never allow.
+ */
+export const DOOR_MARKERS_HEADER = "collie-caller-markers";
+
+/** The longest markers header read; a longer one is ignored. */
+export const DOOR_MARKERS_MAX = 4096;
+
+/** The marker variables a {@link DOOR_MARKERS_HEADER} names, or undefined when it names none. */
+export function doorCallerMarkers(raw: string | null | undefined): MarkerEnv | undefined {
+  if (raw === null || raw === undefined || raw.length === 0 || raw.length > DOOR_MARKERS_MAX) return undefined;
+  const params = new URLSearchParams(raw);
+  const env: Record<string, string> = {};
+  for (const name of MARKER_ENV_NAMES) {
+    const value = params.get(name);
+    if (value !== null && value.length > 0) env[name] = value;
+  }
+  return Object.keys(env).length === 0 ? undefined : env;
 }

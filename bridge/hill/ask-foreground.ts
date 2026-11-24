@@ -72,6 +72,23 @@ export class AskForegroundBook {
     return { kind: "pids", pids: last.pids };
   }
 
+  /**
+   * The pane's foreground pids for the local door's guard (ADR 0181): the last reading when it is at most
+   * `maxAgeMs` old, a failed one included, so a caller that asks often starts at most one read per pane in
+   * that time; else one read now (bounded, one in flight per pane). Null: no fact (no read for this session,
+   * a failed, empty or late read, or a multiplexer with no read). Never throws.
+   */
+  async within(session: string, paneId: string, maxAgeMs: number): Promise<readonly number[] | null> {
+    if (!this.reads.has(session)) return null;
+    const key = keyOf(session, paneId);
+    let last = this.readings.get(key);
+    if (last === undefined || this.now() - last.at > maxAgeMs) {
+      await this.refresh(session, paneId);
+      last = this.readings.get(key);
+    }
+    return last === undefined || last.pids === null || last.pids === "none" ? null : last.pids;
+  }
+
   /** Read the pane's foreground now (one read in flight per pane). Resolves when it landed or failed. */
   refresh(session: string, paneId: string): Promise<void> {
     const read = this.reads.get(session);

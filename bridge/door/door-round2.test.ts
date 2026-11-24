@@ -85,7 +85,7 @@ describe("the pane guard: a stale marker of another server of the same multiplex
       const place = (vars: Record<string, string>) =>
         placeDoorCaller(10, 7, { environOf: () => vars, parentOf: () => 1, uidOf: () => 1000, uid: 1000, startTimeOf: () => Promise.resolve(7), targets: () => [target] });
       const own = mux === "herdr" ? "/run/user/1000/herdr/this.sock" : "/run/user/1000/hc/this.sock";
-      expect(await place(env(own))).toEqual({ kind: "agent", session: "this", paneId: "w1:p1" });
+      expect(await place(env(own))).toEqual({ kind: "agent", session: "this", paneId: "w1:p1", by: "markers" });
       expect(await place(env(own.replace("this", "other")))).toEqual({ kind: "outside" });
     });
   }
@@ -285,7 +285,7 @@ linuxDescribe("the connection's life", () => {
   test("a refusal sent before the body is read closes the connection; bytes after it are never a request", async () => {
     let ran = 0;
     const { door: d, sock } = door({
-      place: () => Promise.resolve({ kind: "agent", session: "default", paneId: "w1:p1" }),
+      place: () => Promise.resolve({ kind: "agent", session: "default", paneId: "w1:p1", by: "markers" }),
       body: () => {
         ran++;
         return new Response("ran");

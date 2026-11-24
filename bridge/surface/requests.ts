@@ -90,6 +90,8 @@ export interface RecordCaller {
   readonly pid: number;
   readonly uid: number;
   readonly exe?: string;
+  /** The caller's `argv[0]` base name, its own word, kept only when `exe` could not be read. */
+  readonly argv0?: string;
 }
 
 /** A stored caller read back, every field checked; undefined when it is not one. */
@@ -101,7 +103,9 @@ function parseCaller(value: JsonValue | undefined): RecordCaller | undefined {
   const uid = asJsonNumber(node.uid);
   if (label === undefined || label === "" || label.length > 40 || pid === undefined || uid === undefined) return undefined;
   const exe = asJsonString(node.exe);
-  return exe === undefined || exe === "" || exe.length > 255 ? { label, pid, uid } : { label, pid, uid, exe };
+  if (exe !== undefined && exe !== "" && exe.length <= 255) return { label, pid, uid, exe };
+  const argv0 = asJsonString(node.argv0);
+  return argv0 === undefined || argv0 === "" || argv0.length > 255 ? { label, pid, uid } : { label, pid, uid, argv0 };
 }
 
 export interface AcceptInput {

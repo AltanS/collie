@@ -417,6 +417,14 @@ export class EdgeRouter {
     return source.record.holds === true ? "holds" : "live";
   }
 
+  /**
+   * The process each live hook source names, with its start time: a pane's agent as its own hooks name it.
+   * The local door's guard refuses a caller that is one of them or descends from one (ADR 0181).
+   */
+  agentProcesses(): readonly { session: string; paneId: string; pid: number; startTime: number }[] {
+    return [...this.sources.values()].map((source) => ({ session: source.target.session, paneId: source.paneId, pid: source.pid, startTime: source.pidStartTime }));
+  }
+
   /** One take: every edge file in the spool, in name order, then the liveness of the sources. Never throws. */
   async tick(): Promise<void> {
     if (this.taking) return;

@@ -274,7 +274,7 @@ linuxDescribe("the peer and the guard on each request", () => {
     const state = scratch();
     let ran = false;
     const { door: d, audit } = door(state, {
-      place: () => Promise.resolve({ kind: "agent", session: "default", paneId: "w1:p1" }),
+      place: () => Promise.resolve({ kind: "agent", session: "default", paneId: "w1:p1", by: "markers" }),
       handler: () => (req) => {
         // The self-check child's health request is served before the door stands; nothing else may run.
         if (new URL(req.url).pathname === "/api/health") return Promise.resolve(Response.json({ caller: { pid: doorCallerOf(req)?.pid ?? null } }));
@@ -286,7 +286,7 @@ linuxDescribe("the peer and the guard on each request", () => {
     const res = await onDoor(state, "/api/snapshot", { headers: { "collie-caller": "probe" } });
     expect(res.status).toBe(403);
     expect(ran).toBe(false);
-    expect(audit).toEqual([{ action: "door-refused", paneId: "w1:p1", session: "default", via: "door", caller: { label: "probe", pid: process.pid, uid: process.getuid!(), exe: basename(readlinkSync("/proc/self/exe")) }, detail: { reason: "agent-pane" } }]);
+    expect(audit).toEqual([{ action: "door-refused", paneId: "w1:p1", session: "default", via: "door", caller: { label: "probe", pid: process.pid, uid: process.getuid!(), exe: basename(readlinkSync("/proc/self/exe")) }, detail: { reason: "agent-pane", by: "markers" } }]);
     // The body names the pane it matched and what to do.
     expect(await res.json()).toMatchObject({ code: "door.agent_pane", paneId: "w1:p1", session: "default", error: expect.stringContaining("run the client in a terminal or a shell pane") });
   });

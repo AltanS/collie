@@ -25,6 +25,12 @@ export interface DoorCaller {
   readonly startTime: number;
   /** The base name of the caller's `/proc/<pid>/exe` at connect, or null when it could not be read. The label is the caller's word; this is not. */
   readonly exe: string | null;
+  /**
+   * The base name of the caller's `argv[0]` (`/proc/<pid>/cmdline`), kept only when `exe` could not be read
+   * (a bridge in its own user namespace, under the standard unit). The caller's own word: a process sets
+   * its `argv[0]` itself.
+   */
+  readonly argv0: string | null;
 }
 
 /** What an audit line and a record keep of a door caller: never the start time. */
@@ -34,12 +40,15 @@ export interface DoorCallerRecord {
   readonly uid: number;
   /** The base name of the caller's binary; absent when it could not be read. */
   readonly exe?: string;
+  /** The base name of the caller's `argv[0]`, its own word; present only when `exe` is absent. */
+  readonly argv0?: string;
 }
 
 /** What a record keeps of a door caller. */
 export function doorCallerRecord(caller: DoorCaller): DoorCallerRecord {
   const base = { label: caller.label, pid: caller.pid, uid: caller.uid };
-  return caller.exe === null ? base : { ...base, exe: caller.exe };
+  if (caller.exe !== null) return { ...base, exe: caller.exe };
+  return caller.argv0 === null ? base : { ...base, argv0: caller.argv0 };
 }
 
 const MARKED = new WeakMap<Request, DoorCaller>();
