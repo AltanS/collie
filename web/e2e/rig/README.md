@@ -379,6 +379,11 @@ With `COLLIE_RIG_OWNER_WATCH=1` a rig dies with the session that ran `up`. `make
 Claude session and followed from a second one then stops when the first one ends. Start the leg from the session
 that will outlive it, from a plain shell, or leave the variable unset. It is off by default.
 
+The rig's bridge and stub take the first free port from 18700, in the 100 ports 18700-18799. A second session's
+rig sets `COLLIE_RIG_BASE_PORT=<1024-65000>` to start the range elsewhere (the 100 ports from that number), so it
+stays off the ports of another session's legs; `up` refuses any other value with one line before it starts or
+removes anything. Check `ss -ltn` first, and use a state folder of its own (`COLLIE_RIG_STATE`) too.
+
 On Linux, `up` starts the rig's daemon in a systemd scope of its own, `rig-<8 hex>-<pid>.scope`, with
 `TasksMax=700` (1400 for `up --crew`, which runs two servers and two bridges; `COLLIE_RIG_TASKS_MAX=<n>`
 overrides both), a stop timeout of 10 s, and core dumps off (`COLLIE_RIG_CORES=1` keeps them). The Herdr
