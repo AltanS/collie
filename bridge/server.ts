@@ -11,6 +11,11 @@ import { type AuditDetail, type AuditEntry, AuditLog } from "./audit.ts";
 import { recordRefusal, withRefusal, type RefusalReason } from "./refusal.ts";
 import { API_VERSION } from "../web/src/lib/api-version.ts";
 import { isLoopbackBindHost, type Config } from "./config.ts";
+import { DoorKeyReceipts } from "./door/key-receipts.ts";
+import type { DoorHandler } from "./door/listener.ts";
+import { doorCallerOf } from "./door/mark.ts";
+import { doorRefusal } from "./door/refusals.ts";
+import { isDoorRoute } from "./door/routes.ts";
 import {
   changesParams,
   type ChangesScope,
@@ -1302,6 +1307,11 @@ export type TelemetryDeps = Pick<Telemetry, "view" | "choose" | "trouble">;
 
 export function startServer(opts: {
   cfg: Config;
+  /**
+   * The local door (ADR 0181): the instance's name for the door's health read, and where the bridge hands
+   * the door its handler once the routes exist. Absent: no door is wired (a test's server, `COLLIE_DOOR=off`).
+   */
+  door?: { readonly instance: string | null; ready(handler: DoorHandler): void };
   registry: SessionRegistry;
   push: Push;
   snooze: Snooze;
@@ -5233,6 +5243,68 @@ export function startServer(opts: {
       // ── Static PWA (with SPA fallback) ───────────────────────────────────
       return serveStatic(pathname, req.headers.get("accept-encoding"), WEB_DIR, cfg.basePath);
   };
+
+  // ── The local door (ADR 0181) ────────────────────────────────────────
+  // The answer to a request the door's listener built (bridge/door/listener.ts) and marked. None of the
+  // front door's gates runs here, on purpose and by position: the crew surface (its own admission), the
+  // TCP peer check (`isLoopbackPeer` reads a null address as loopback, and a door request has no TCP peer,
+  // so it must never meet that check), the Access gate, the health route and `apiFrontGate` (the local key's
+  // list) belong to the TCP listener. The door's admission was the socket's mode, the kernel's uid and the
+  // pane guard; what it may reach is the door's allow-list, asked first here and again in `guard`. Then the
+  // deposed page, the door's own health read, the door's rules for a write, and the same routes a phone gets.
+  const doorKeys = new DoorKeyReceipts();
+  const doorFetch = async (req: Request): Promise<Response> => {
+    const caller = doorCallerOf(req);
+    if (caller === null) return text("not found", 404);
+    const url = new URL(req.url);
+    const { pathname } = url;
+    if (!isDoorRoute(pathname, req.method)) return text("not found", 404);
+    const deposedAnswer = opts.deposed?.(req, url);
+    if (deposedAnswer) return secure(deposedAnswer);
+    if (pathname === "/api/health") {
+      // The same gate every route asks: for a marked door request on its allow-list it lets it through.
+      const denied = guard(req, cfg, "read", pairingGate);
+      if (denied) return denied;
+      const body: DoorHealthBody = {
+        ...healthBody(opts.version, crew.mode, opts.surfaceTotals?.() ?? null),
+        instance: opts.door?.instance ?? null,
+        port: cfg.port,
+        bind: cfg.host,
+        pid: process.pid,
+        caller: { label: caller.label, pid: caller.pid },
+      };
+      return json(body, req.headers.get("accept-encoding"));
+    }
+    const pane = pathname.match(PANE_ROUTE);
+    const action = pane?.[2];
+    if (pane && req.method === "POST" && (action === "reply" || action === "keys")) {
+      const fields = asJsonRecord(await req.clone().json().catch((): JsonValue => null)) ?? {};
+      const id = fields.id;
+      if (typeof id !== "string" || !REQUEST_ID.test(id)) return doorRefusal("door.request_id_required");
+      if (action === "keys") {
+        // Keys to a pane that shows a dialog name its prompt (decision 3): a program's unbound "1, Enter"
+        // on a permission menu is the accident the binding stops. A member's pane is not read here, so on
+        // a `?host=` forward the binding is always needed.
+        const bound = Object.prototype.hasOwnProperty.call(fields, "expected_prompt");
+        if (!bound && doorPaneShowsDialog(url, decodeURIComponent(pane[1]!))) return doorRefusal("door.keys_unbound");
+        // Keys have no receipt on the phone's path; on the door a retry with the same id answers the first
+        // answer and presses nothing (decision 5, in memory for ten minutes).
+        return doorKeys.once(`${caller.uid}:${id}`, () => routes(req, url));
+      }
+    }
+    return routes(req, url);
+  };
+
+  /** Whether the pane a door request names shows a dialog, or cannot be read here (a member's pane). */
+  const doorPaneShowsDialog = (url: URL, paneId: string): boolean => {
+    const selector = crewHandler ? selectHostFrom(url) : LOCAL_HOST;
+    if (selector.kind !== "local") return true;
+    const view = registry.get(url.searchParams.get("session") ?? undefined)?.engine.current().agents.find((p) => p.paneId === paneId);
+    if (view === undefined) return false;
+    // A durable agent's ask is answered by id (`/answer`); its pane refuses raw keys anyway (ADR 0101).
+    return isQuestionPane(view);
+  };
+  opts.door?.ready(doorFetch);
 
   console.log(`[bridge] listening on http://${cfg.host}:${cfg.port}  (poll ${cfg.pollMs}ms)`);
   if (cfg.basePath !== "/") {
@@ -9660,6 +9732,14 @@ export function guard(
   level: GateLevel,
   pairing?: PairingGate,
 ): Response | null {
+  // A request the local door's listener built (ADR 0181): the socket's mode and the kernel's uid check
+  // were its admission, and it carries no Host, Origin or token to check. It still answers only on a route
+  // of the door's allow-list, here as at the door's own dispatch, so a route reached by any other way stays
+  // closed. A TCP request is never in the door's mark (bridge/door/mark.ts).
+  if (doorCallerOf(req) !== null) {
+    const { pathname } = new URL(req.url);
+    return isDoorRoute(pathname, req.method) ? null : text("not found", 404);
+  }
   // `device-read` (ADR 0083) is checked for ACCESS as a read: it changes nothing, so the `Origin`
   // rule for writes (a CSRF defence, and browsers send no `Origin` on a same-origin GET) does not
   // apply, and a cross-site page cannot read the answer anyway. Its DEVICE half is the write's.
@@ -9954,6 +10034,9 @@ export interface PairingGate {
  * `enforced: true`. Without one (a unit test's server) it is exactly what {@link deviceAuth} says.
  */
 export function requestDevice(req: Request, cfg: Config, pairing?: PairingGate): DeviceAuth {
+  // A program through the local door (ADR 0181): no device of a person is named, and it may write on the
+  // door's allow-list. The audit names it by `via: "door"` and its caller (bridge/audit.ts).
+  if (doorCallerOf(req) !== null) return { enforced: true, device: null, authorized: true };
   const header = deviceAuth(req, cfg);
   if (pairing === undefined) return header;
   const token = bearerToken(req.headers);
@@ -9981,7 +10064,7 @@ export function requestDevice(req: Request, cfg: Config, pairing?: PairingGate):
  * ({@link browserPairingGate}'s `local`). A paired phone is never this, nor a request with no token.
  */
 export function isLocalRequest(req: Request, pairing?: PairingGate): boolean {
-  if (pairing === undefined) return false;
+  if (pairing === undefined || doorCallerOf(req) !== null) return false;
   return pairing.local?.(bearerToken(req.headers), req) === true;
 }
 
@@ -9992,7 +10075,8 @@ export function isLocalRequest(req: Request, pairing?: PairingGate): boolean {
  * label the device's owner chose at pairing and never the token, an address or a header value.
  */
 export function pairedLabel(req: Request, pairing?: PairingGate): string | null {
-  if (pairing === undefined) return null;
+  // A door caller is a program, never a paired device of a person (ADR 0181).
+  if (pairing === undefined || doorCallerOf(req) !== null) return null;
   const token = bearerToken(req.headers);
   if (pairing.local?.(token, req) === true) return null;
   try {
@@ -10008,7 +10092,7 @@ export function pairedLabel(req: Request, pairing?: PairingGate): string | null 
  * so an answer still says which pairing gave it after a rename. Attribution, never a signature.
  */
 export function pairedDeviceId(req: Request, pairing?: PairingGate): string | null {
-  if (pairing === undefined) return null;
+  if (pairing === undefined || doorCallerOf(req) !== null) return null;
   const token = bearerToken(req.headers);
   if (pairing.local?.(token, req) === true) return null;
   try {
@@ -11709,6 +11793,19 @@ export interface HealthBody {
    * Protocol off: the reader says "n/a" and never reads absence as zero.
    */
   readonly surface?: SurfaceTotals;
+}
+
+/**
+ * The local door's health read (ADR 0181): the front door's health body, and what a client needs to show
+ * what it found: the instance, the TCP port and bind, the bridge's own pid (a client that cares compares it
+ * with the unit's main pid, against a process that squats the socket), and the caller as the bridge saw it.
+ */
+export interface DoorHealthBody extends HealthBody {
+  readonly instance: string | null;
+  readonly port: number;
+  readonly bind: string;
+  readonly pid: number;
+  readonly caller: { readonly label: string; readonly pid: number };
 }
 
 export function healthBody(version: string, mode: CrewRuntime["mode"], surface: SurfaceTotals | null = null): HealthBody {

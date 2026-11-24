@@ -389,6 +389,9 @@ import { WalkyService } from "./walky/service.ts";
 import { siblingDirsOf, SiblingLogs } from "./walky/siblings.ts";
 import { walkySocketPath, WalkyServer } from "./walky/socket.ts";
 import { ApiSocket, apiSocketPath, type RunTokenHolder } from "./api/socket.ts";
+import { DoorSocket, doorSocketPath, type DoorHandler } from "./door/listener.ts";
+import { loadPeerReader } from "./door/peer.ts";
+import { placeDoorCaller, procParentOf, type DoorTarget } from "./door/place.ts";
 import { LOCAL_TIER_RIGHTS } from "./api/operations.ts";
 import { apiListedPane } from "./api/listed.ts";
 import { apiTable, buildApiWorld } from "./api/world.ts";
@@ -1859,6 +1862,9 @@ let walkyReleaseCheck: ((requestId: string, session: string, paneId: string) => 
 // Surface, so an instance that computes no Surface takes no edge. Each session that can take edges
 // adds its target in `makeSession`; the router reads only the targets of sessions still registered.
 const edgeTargets = new Map<string, HoldTarget>();
+// The local door's pane guard (ADR 0181): every session's panes as the adapter's beacon matcher places a
+// marker on them, with or without hook edges, so the guard sees every pane the bridge drives.
+const doorTargets = new Map<string, DoorTarget>();
 // This bridge's hook target file (bridge/beacon/hook-targets.ts): written once the router takes
 // edges, kept on each liveness tick, removed on a clean stop.
 let hookTarget: HookTargetRegistration | null = null;
@@ -2314,6 +2320,20 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // This session's hook edges (M56 spec 11): a terminal session with a Surface and a beacon matcher.
   // Herdr has a matcher for this alone; tmux and zellij use the one that lifts their agents.
   const edgeFactory = factoryFor(muxRegistry, built.adapter.mux);
+  const doorMatcher = edgeFactory?.beaconMatcher?.(target);
+  if (doorMatcher !== undefined) {
+    doorTargets.set(name, {
+      session: name,
+      matcher: doorMatcher,
+      paneIds: () => {
+        const { agents, shellPanes } = engine.current();
+        return [...agents, ...shellPanes].map((pane) => pane.paneId);
+      },
+      isAgent: (paneId) => engine.current().agents.some((pane) => pane.paneId === paneId && pane.kind !== "shell"),
+    });
+  } else {
+    doorTargets.delete(name);
+  }
   const edgeMatcher = surface === undefined || edgeRouter === null ? undefined : edgeFactory?.beaconMatcher?.(target);
   if (surface !== undefined && edgeRouter !== null && edgeMatcher !== undefined) {
     const foreground = herdr.foregroundProcesses?.bind(herdr);
@@ -4487,8 +4507,43 @@ const repoTricks =
 void officialTricks?.sweep();
 void repoTricks?.sweep();
 
+// The local door (ADR 0181): `<stateDir>/door/sock`, with `COLLIE_DOOR` on (read at start). Built before the
+// front door so `startServer` can hand it the handler, started after it listens. No door on Windows or
+// macOS in this build, and none where the peer credentials cannot be read (fail closed, one log line).
+let doorHandler: DoorHandler | null = null;
+const doorLiveness = procBeaconLiveness();
+const doorProc = procProbe();
+const doorSocket = !cfg.door
+  ? null
+  : new DoorSocket({
+      socketPath: doorSocketPath(cfg.stateDir),
+      platform: HOST.platform,
+      loadReader: () => loadPeerReader(HOST.platform),
+      handler: () => doorHandler,
+      startTimeOf: (pid) => doorLiveness.startTimeOf(pid),
+      place: (pid, startTime) =>
+        placeDoorCaller(pid, startTime, {
+          environOf: (p, names) => doorProc.environOf?.(p, names) ?? null,
+          parentOf: procParentOf((path) => {
+            try {
+              return readFileSync(path, "utf8");
+            } catch {
+              return null;
+            }
+          }),
+          startTimeOf: (p) => doorLiveness.startTimeOf(p),
+          targets: () => {
+            const live = new Set(registry.ordered().map((runtime) => runtime.name));
+            return [...doorTargets].filter(([name]) => live.has(name)).map(([, target]) => target);
+          },
+        }),
+      audit: (entry) => audit.record(entry),
+    });
+if (!cfg.door) console.log("[door] no local door: COLLIE_DOOR is off");
+
 const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer({
   cfg,
+  door: doorSocket === null ? undefined : { instance: collieInstance, ready: (handler) => { doorHandler = handler; } },
   registry,
   push,
   snooze,
@@ -4708,6 +4763,7 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
     return null;
   },
 }));
+if (doorSocket !== null) await doorSocket.start();
 
 const shutdown = async () => {
   console.log("\n[bridge] shutting down");
@@ -4727,6 +4783,7 @@ const shutdown = async () => {
   // Closes the trick runner's file watches and its bus subscription.
   tricks?.stop();
   await localApi?.stop();
+  await doorSocket?.stop();
   registry.disposeAll();
   // The codex speech-to-text provider owns a `codex app-server` child (bridge/stt/codex-auth.ts).
   // A no-op when speech-to-text is off, or configured to a provider that holds nothing open.
