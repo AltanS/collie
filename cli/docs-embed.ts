@@ -33,6 +33,7 @@ import durableWire from "../docs/durable-wire.md" with { type: "text" };
 import fiveMinuteInstall from "../docs/five-minute-install.md" with { type: "text" };
 import install from "../docs/install.md" with { type: "text" };
 import keyboardShortcuts from "../docs/keyboard-shortcuts.md" with { type: "text" };
+import localDoor from "../docs/local-door.md" with { type: "text" };
 import multiplexers from "../docs/multiplexers.md" with { type: "text" };
 import security from "../docs/security.md" with { type: "text" };
 import sessions from "../docs/sessions.md" with { type: "text" };
@@ -117,6 +118,11 @@ export const DOC_PAGES: readonly DocPage[] = [
     name: "keyboard-shortcuts",
     purpose: "Drive Collie from a keyboard: the prefix, every action and its keys, and shortcuts.toml",
     text: keyboardShortcuts,
+  },
+  {
+    name: "local-door",
+    purpose: "The socket a program of your own user uses with no pairing: its path, routes, ids and refusals",
+    text: localDoor,
   },
   {
     name: "commands",

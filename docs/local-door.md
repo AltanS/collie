@@ -1,0 +1,149 @@
+# The local door: a socket for your own programs
+
+The local door is a Unix socket on the machine where Collie runs. A program that runs as your own
+user account can connect to it and use Collie the way a paired phone does: read the list of panes, read
+a screen and the Chat view, send a message, press keys and answer a dialog. It needs no pairing and no
+token. This page is for a person who writes such a program, a terminal client for example.
+
+The door is experimental, and it is on Linux only. On macOS and Windows there is no door in this build,
+and a local client pairs with `collie pair` as before.
+
+## Turn it on or off
+
+The door is on by default. To turn it off, write `COLLIE_DOOR=off` in the instance's `.env` (the file
+[Configure](configure.md) describes) and restart Collie with `collie restart`. `COLLIE_DOOR=on` turns it
+on again. Collie reads the setting when it starts, so a change needs the restart. With the door off,
+there is no socket.
+
+## Where it is
+
+```text
+<state folder>/door/sock
+```
+
+The state folder is `~/.local/state/collie` for the first instance, `~/.local/state/collie-<name>`
+for an instance named `<name>`, or the folder in `COLLIE_STATE_DIR`. The socket has mode `0600` in a
+folder of mode `0700`, so no other user can connect.
+
+The door speaks HTTP/1.1 over the socket. With curl:
+
+```bash
+curl --unix-socket ~/.local/state/collie/door/sock -H 'Collie-Caller: my-client' http://door/api/health
+```
+
+The host name in the URL is not read. Send no `Authorization` header: the door does not read one.
+
+## Who may call
+
+Collie reads the caller's process id and user id from the kernel when the program connects. A caller
+of another user is closed with no answer.
+
+Then each request asks where the caller runs. Collie reads the multiplexer's pane markers from the
+environment of the caller and of every parent process. If one of them runs in a pane where an agent
+works, the request is refused, reads too, and the audit log gets a `door-refused` line. An agent does
+not use the door for itself. A program in a shell pane, or in a terminal outside the multiplexer, may
+call.
+
+This check stops an accident, not an attacker. A process that an agent starts outside its own pane is
+not placed there. [Security](security.md#the-local-door) says what the door does not stop.
+
+## Name your program
+
+Send the header `Collie-Caller: <name>` on every request. The name is letters, digits and `._/-`, at
+most 40 characters; anything else is logged as `unnamed`. The name goes into the audit log and into the
+receipt of each send, beside the process id and the user id that the kernel gave. It decides nothing.
+
+## The health read
+
+`GET /api/health` answers:
+
+```json
+{
+  "ok": true,
+  "version": "x.y.z",
+  "deposed": false,
+  "mode": "solo",
+  "instance": null,
+  "port": 8787,
+  "bind": "127.0.0.1",
+  "pid": 12345,
+  "caller": { "label": "my-client", "pid": 23456 }
+}
+```
+
+`instance` is the instance's name, or `null` for the first instance. `pid` is the process id of the
+Collie bridge. Collie refuses to start the door when another process already listens on the socket, but
+a process that took the socket before Collie started cannot be told apart. A client that cares compares
+`pid` with the main process of Collie's service (`systemctl --user show -p MainPID collie`).
+
+## The routes
+
+The door answers these routes and no others. They take the same query parameters and bodies, and give
+the same answers, as the phone's. Every other path answers `404`.
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/health` | What the client found: version, mode, instance, port, the bridge's pid |
+| `GET /api/snapshot` | The list of spaces, tabs and panes |
+| `POST /api/refresh` | A fresh listing now |
+| `GET /api/pane/<id>` | A pane's screen |
+| `GET /api/pane/<id>/chat`, `/history`, `/pins`, `/claude-commands` | The Chat view and what it needs |
+| `GET /api/blobs/<hash>` | A picture the Chat view names |
+| `GET /api/durable/conversations`, `GET /api/durable/conversation/<id>/items` | A durable agent's conversations |
+| `GET /api/send/receipts?pane=<id>` | The receipts of a pane's recent sends, each with its caller |
+| `GET /api/config` | The bridge's settings, as the phone reads them |
+| `GET /api/crew` | The crew report on a lead; `404` on a member and on a single machine |
+| `POST /api/send?session=<name>` | A send through the Send Protocol |
+| `DELETE /api/send/<id>`, `DELETE /api/pane/<id>/held` | The cancel of a queued send |
+| `POST /api/pane/<id>/reply` | A send to a crew member's pane |
+| `POST /api/pane/<id>/keys` | Keys |
+| `POST /api/pane/<id>/send`, `POST /api/pane/<id>/answer` | A send to a durable agent, an answer to its question |
+| `POST /api/ask/<id>` | An answer to a dialog on a pane |
+
+Pane ids in a path are URL-encoded, as on the phone. Pairing, devices, the crew's trust, updates,
+tricks, Asks, WalkyTalky, uploads, notifications, settings writes, tabs and spaces, and the Files and
+Changes views are not on the door.
+
+A send through the door is your own send. It may steer an agent at work, and it is marked as your turn,
+as a send from the phone is. An answer to a permission through the door is an answer: Collie cannot tell
+a person from a program at the socket, so a client must show a permission to a person before it answers.
+
+## Request ids
+
+A write names its request id, `id`, as the phone's does: the Send Protocol, a reply, keys, an answer.
+A second request with the same id gets the first one's answer and types nothing again. On the door,
+`reply` and `keys` refuse a request with no `id`.
+
+Keys have no stored receipt on the phone's path. On the door, Collie keeps the answer to keys for ten
+minutes per id, in memory. A restart of Collie forgets it, so a retry after a restart inside those ten
+minutes presses the keys again.
+
+Keys to a pane that shows a dialog must name the dialog's prompt (`expected_prompt`, the same binding
+the phone may send). Without it, the door refuses them, because an unbound "1, Enter" from a program on a
+permission is the accident the binding stops.
+
+## Refusals
+
+A refusal of the door has the shape `{ "ok": false, "error": "<sentence>", "code": "<code>" }`.
+
+| Code | Status | Why |
+| --- | --- | --- |
+| `door.agent_pane` | 403 | The caller, or a parent process, runs in a pane where an agent works |
+| `door.caller_gone` | 403 | The process that connected is gone or was replaced; connect again |
+| `door.request_id_required` | 400 | A `reply` or `keys` request has no `id` |
+| `door.keys_unbound` | 409 | Keys to a pane with a dialog name no `expected_prompt` |
+| `door.bad_request` | 400 | The door could not read the request |
+
+A shared route gives its own refusals, the ones the phone gets. A body over 1 MiB answers `413`.
+
+## Limits
+
+At most 32 connections are open at once. A connection with no bytes for five minutes is closed. The
+write routes keep the phone's limits: one send at a time per pane, the Send Protocol's cap on sends, and
+an answer to a dialog only while the dialog is the one its hash names. The door adds no way around one.
+
+## What shows a door caller
+
+`audit.log` in the state folder names every write through the door with `"via": "door"` and the caller,
+and every refused request with `door-refused`. The receipts of `GET /api/send/receipts` carry `caller`.
+The app does not show door callers yet. The off switch is how you revoke the door.

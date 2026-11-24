@@ -361,6 +361,7 @@ The rule today: Tricks that react and the local API stand on one internal event 
 | [0178](./0178-the-reminder-of-open-asks-rides-on-the-prompt.md) | Claude Code's `UserPromptSubmit` and `SessionStart` hooks run `collie beacon asks`, which prints the session's open asks as context next to the prompt; the bridge decides, marks asks fresh, unchecked or carried, closes them on `/clear`, and `collie walky cancel` takes 1 to 5 ids. | Accepted |
 | [0179](./0179-the-hill-and-the-decision-become-asks.md) | The Hill and the Decision become Asks and an ask with no alias (old names fail with one sentence), and an addendum: no priority, no notification for any card, no test card; the crew wire keeps one fixed priority. | Accepted |
 | [0180](./0180-an-ask-outlives-its-agent-process-marked-ended.md) | A Claude Code ask follows its conversation: when its agent exits and the pane stays, it stays open marked ended, the phone mutes it and the bridge refuses an answer; a resume restores it, and it closes only when the pane closes or a new conversation provably took it (a nested run never closes it). Crew members' asks keep the old rule. | Accepted |
+| [0181](./0181-a-local-door-for-programs-of-the-same-user.md) | A local door: `<stateDir>/door/sock` serves a paired device's allow-listed routes with no token to a program of the same user, named by SO_PEERCRED; fail closed, Linux only, a caller in an agent's pane refused; each row names the table operation it moves to, and 0155's `read` ceiling for `api/sock` stands. | Accepted |
 
 ### Process, lint and tests
 

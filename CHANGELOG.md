@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **Experimental: the local door, a socket for programs that run as you.** On Linux, Collie opens `door/sock` in its state folder. A program of your own user account, such as a terminal client, connects there and reads the panes, sends a message, presses keys and answers a dialog the way a paired phone does, with no pairing and no token. Collie reads the caller's user and process from the kernel, refuses a caller in a pane where an agent works, and writes every send and answer to the audit log with the program's name. It is on by default: to turn it off, write `COLLIE_DOOR=off` in the instance's `.env` and run `collie restart`; `COLLIE_DOOR=on` turns it on again. On macOS and Windows there is no door yet, and a local client pairs as before. `docs/local-door.md` is the page for a client author, and `docs/security.md` says what the door does not stop.
+
 ### Changed
 
 - **The header switcher says Groups, and a group is the level above a space.** A group is a named set of spaces that the app keeps apart from the others on one machine: a Herdr session, or a durable agent. A space is still a group of tabs with a folder, and it sits inside a group. The switcher, its **All groups** row, the group tag on a row of a widened list and the error for a group that does not exist now use the new word, in every language. On tmux, zellij, Rex, Tern, tuios and the Herdr core there is one group, and the app does not show it. The dashboard's Spaces list and filter still list spaces. The file `spaces.toml` keeps its name and now labels groups.

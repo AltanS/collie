@@ -400,6 +400,7 @@ facts. It is not a list of fixes. The state folder is `~/.local/state/collie` un
 | `POST /api/pair/request` on loopback | A program can ask for a pairing request, show its code in a pane and send the front door's header to choose the network line the phone shows. It still needs a person to tap the right code on a paired device. |
 | `POST /api/pair` on loopback | It needs a live code. Its `Origin` rule stops a web page, not a local program: a local program writes its own `Origin` and `Host` headers, and a request with no `Origin` is taken from a loopback host name. |
 | `local-secret` in the state folder | The CLI's read credential, on the bridge of the same machine. It reads pane ids, agents, states and space names, the tricks list, each crew member's update verdict, and whether a durable session is loaded. It reads no screen and no message, never writes, and never opens the Files view. |
+| `door/sock` in the state folder | The local door, on Linux, while `COLLIE_DOOR` is on. Its owner-only file mode and the kernel's user id check are its only credential: it asks for no token. It gives a paired device's reads and writes on its list: screens, the Chat view, sends, keys and answers to a dialog, a permission included. A process in a pane where an agent works is refused; one started outside that pane is not ([The local door](#the-local-door)). |
 | `walky/sock` in the state folder | The WalkyTalky socket. Its owner-only file mode is its only credential: it asks for no token. It gives the body of every WalkyTalky message on this bridge, from every session: the newest fifty, or any one by its id. It also gives the list of panes a message can go to. |
 | The profile of a paired browser | The browser keeps its token in local storage. A program that reads the profile files gets a full device token. A program that drives the browser, for example through a debugging port, taps as you. |
 | `tricks/switches.json` in the state folder, and `tricks/.collie-approved/` in the config folder | A program that writes an approved copy and its hash into the switch file switches a trick on, with take changes without asking too. No tap is asked. |
@@ -419,6 +420,37 @@ facts. It is not a list of fixes. The state folder is `~/.local/state/collie` un
 
 Collie's taps protect against a remote party and against an agent that follows the rules. They do
 not sandbox a program that runs as you.
+
+## The local door
+
+The local door is a Unix socket, `door/sock` in the state folder, for programs that run as you: a
+terminal client, for example. It is on Linux only, and on by default; `COLLIE_DOOR=off` in the
+instance's `.env` and a restart remove it. [The local door](local-door.md) is the page for a client
+author. What it stops, and what it does not:
+
+- **Another user on the machine** cannot connect. The socket is `0600` in a `0700` folder, and Collie
+  closes a connection whose user id, read from the kernel, is not its own. root can.
+- **An agent in its own pane** is refused, on every request, reads too, with a `door-refused` line in
+  the audit log. Collie reads the pane markers from the environment of the caller and of every parent
+  process, so a child that cleans its environment is still placed.
+- **A process that an agent starts outside its pane is not refused.** A process that detached with a
+  clean environment, a `systemd-run --user` unit, a cron job, or keys that an agent types into a shell
+  pane through the multiplexer: none of them runs below the agent's pane. The audit line names its
+  process id and the name it gave. The check stops an accident, not an attacker. Your user account is
+  the boundary.
+- **A container or sandbox that mounts the state folder** can reach the socket. A container whose
+  process ids Collie cannot see is refused; one that shares the machine's process ids looks like a
+  terminal outside the multiplexer and is allowed. A sandbox meant to keep an agent away from Collie
+  must not mount the state folder.
+- **A permission can be answered by a program.** Collie cannot tell a person from a program at the
+  socket. The tap that a permission needs holds only as far as you trust the client to show it to you
+  first. The audit line says `"via": "door"`.
+- **A process that takes the socket before Collie starts** makes Collie refuse to open the door, with a
+  log line. A client cannot tell that process from Collie; the door's health read gives the bridge's
+  process id, which a client can compare with the service's main process.
+- **The door gives no more power than you have.** A program that runs as you can already type into any
+  pane through the multiplexer's socket. The door adds a request id, a receipt and an audit line to
+  what it does.
 
 ## Durable agents
 

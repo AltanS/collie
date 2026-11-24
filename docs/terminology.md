@@ -280,6 +280,13 @@ routes and is never published. The lead's silence arms it, and your own pairing 
 exists only when `COLLIE_STANDBY_PORT` is set on the lead and on the deputy
 ([The standby door](deployment.md#the-standby-door--a-crews-failover-path)).
 
+## Local door
+
+A Unix socket in the state folder through which a program of your own user account uses Collie as a
+paired phone does, with no pairing: it reads panes, sends and answers a dialog. Linux only, and
+`COLLIE_DOOR=off` turns it off. A caller in a pane where an agent works is refused
+([The local door](local-door.md)). It is not the standby door.
+
 ## Release line
 
 The kind of release a machine takes. **Stable** is the default and takes final releases only, for
