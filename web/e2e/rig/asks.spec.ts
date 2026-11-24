@@ -17,13 +17,15 @@
 //   `UserPromptSubmit` payload with the pane's markers and ANOTHER `session_id`: it prints nothing and the ask
 //   stays open. The same payload with the pane's own session id prints the reminder with the ask's id (the
 //   control that the call reaches the bridge).
-//   Part 2, the resume. The second ask (turn 4) is open. Claude exits in the same pane, and
-//   `claude --resume <id>` starts there at once, well inside the bridge's 15 s sweep (a pane that reads as a
-//   shell at two sweeps in a row ends its asks). The pane's address is the same, the ask is still open, the
-//   hook answers the resumed session (the control again), and a prompt that settles it (turn 5) gets it closed
-//   `withdrawn` "answered in the session".
+//   Part 2, the exit and the resume. The second ask (turn 4) is open. Claude exits in the same pane, and the
+//   pane stays a shell for two of the bridge's 15 s sweeps and more (.adr/0180, "Keep, mark ended"): the ask is
+//   still open and marked ended (`endedAt`), the phone's row reads `data-state="ended"`, Next up does not offer
+//   it, and a Send to it is refused `session_ended` with nothing typed (no turn). Then `claude --resume <id>`
+//   starts in the same pane: the pane's address is the same, the mark goes, the hook answers the resumed session
+//   (the control again), and a prompt that settles it (turn 5) gets it closed `withdrawn` "answered in the
+//   session".
 //
-// Five Claude turns. The session id for `--resume` is the NAME of the new `<uuid>.jsonl` in the rig's scratch
+// Five Claude turns. The ended stretch spends none, so the recordings of 2026-11-24 still replay it. The session id for `--resume` is the NAME of the new `<uuid>.jsonl` in the rig's scratch
 // Claude folder (the journal root the rig's bridge reads); the case never opens that file.
 //
 // THE REMINDER IN THE REQUEST. Claude Code 2.1.331 sends a hook's context as a `role: system` item after the
@@ -361,22 +363,33 @@ async function theCase(rig: Rig, pane: string, trail: Trail, context: BrowserCon
   const own = await hookAsks(pane, promptPayload(sessionId, "Anything new?"));
   check(`the hook lists the ask for the pane's own session id (control)`, own.includes(id2) && own.includes('"hookEventName":"UserPromptSubmit"'));
 
-  // ── Part 2: the resume, in the same pane ──────────────────────────────────────────────────────
+  // ── Part 2: the exit, the ended mark, and the resume, in the same pane ───────────────────────────
   const exitAt = Date.now();
   await rig.keys(pane, [..."/exit", "Enter"]);
   const shell = await rig.until(() => rig.pane(pane), (p) => p !== null && p.agent !== SETUPS[H].agent, 20_000, 250);
-  const shellAt = Date.now();
-  if (!check(`Claude exited and the pane is a shell (${shell?.agent ?? "?"}) after ${String(shellAt - exitAt)} ms`, shell !== null)) return result();
+  if (!check(`Claude exited and the pane is a shell (${shell?.agent ?? "?"}) after ${String(Date.now() - exitAt)} ms`, shell !== null)) return result();
+  // Two sweeps and more with the pane a shell: before .adr/0180 this closed the ask as "target session ended".
+  await sleep(2 * SWEEP_MS + 2000);
+  const ended = (await asks(rig)).find((d) => d.id === id2);
+  check(`the second ask is still open and marked ended two sweeps after the exit (${askWords(ended)}, endedAt ${String(ended?.ask?.endedAt ?? "none")})`, ended?.state === "open" && ended.ask?.endedAt !== undefined);
+  const board2 = await boardShows(context, rig, SECOND.question, 20_000);
+  const row2 = board2.page.locator(`[data-slot='asks-row'][data-id='${id2}']`);
+  check("the Asks page shows the ask muted as ended", board2.shown && (await row2.getAttribute("data-state").catch(() => null)) === "ended");
+  check("Next up does not offer it", (await board2.page.locator("[data-slot='asks-next']").getByText(SECOND.question, { exact: true }).count()) === 0);
+  captures.push(await capture(board2.page, "asks-38-ended"));
+  await board2.page.close();
+  const refused = await rig.post("/api/hill/answers", { rid: crypto.randomUUID(), answers: [{ id: id2, intent: "friday" }] });
+  check(`a Send to the ended ask is refused as session_ended (${String(refused.status)} ${asJsonString(asJsonObject(refused.json)?.code) ?? "?"})`, refused.status === 409 && asJsonObject(refused.json)?.code === "session_ended");
+  const stillEnded = (await asks(rig)).find((d) => d.id === id2);
+  check(`the refused Send typed nothing and the ask stays open (${askWords(stillEnded)})`, stillEnded?.state === "open");
+
   paneRun(pane, `${sq(harnessDirs(H, "lead", ASKS_FOLDER).start)} --resume ${sessionId}`);
   const back = await rig.until(() => rig.pane(pane), (p) => p !== null && p.agent === SETUPS[H].agent && freeSurface(p), 60_000, 250);
-  const gap = Date.now() - shellAt;
-  check(`claude --resume is up in the same pane ${String(gap)} ms after the shell showed (the sweep needs ${String(SWEEP_MS)} ms twice; margin ${String(SWEEP_MS - gap)} ms)`, back !== null && gap < SWEEP_MS - 3000);
+  check("claude --resume is up in the same pane", back !== null);
   const address1 = await instanceOf(rig, pane);
   check(`the pane's address is the same (#${address0 ?? "?"} then #${address1 ?? "?"})`, address0 !== null && address0 === address1);
-  // Two sweeps after the gap: the ask must still be open, not closed as "target session ended".
-  await sleep(SWEEP_MS + 2000);
-  const afterGap = (await asks(rig)).find((d) => d.id === id2);
-  check(`the second ask is still open a sweep after the resume (${askWords(afterGap)})`, afterGap?.state === "open");
+  const restored = await askUntil(rig, (d) => d.id === id2, (d) => d.ask?.endedAt === undefined, 2 * SWEEP_MS + 2000);
+  check(`the resume takes the ended mark away (${askWords(restored)})`, restored !== null && restored.state === "open");
   const resumed = await rig.until(() => hookAsks(pane, promptPayload(sessionId, "Anything new?")), (out) => out.includes(id2), 10_000, 1000);
   check("the hook lists the ask for the resumed session (control: the resume edge named the same session id)", resumed !== null);
 

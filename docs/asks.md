@@ -106,6 +106,16 @@ An answered ask, and one you answered in the session, stay under **Answered** un
 ask that closed without you, because it was taken back, replaced, cleared or gone, leaves by itself after
 about a minute. The agent can still read its state with `collie walky status`.
 
+**When the agent exits.** An ask from Claude Code with Collie's hooks (`collie hooks install claude`)
+belongs to the conversation that asked, not only to its pane. When that agent exits and its pane stays
+open, the ask stays open too. It turns muted, its screen says "Session ended. Resume it to answer.", and
+the Send of its session is off. Your marked answers and notes stay. Resume the same conversation in that
+pane (`claude --resume`) and the ask can be answered again. The ask closes as gone when the pane closes,
+or when a new conversation starts in that pane after the one that asked is gone. A second Claude Code run
+inside the same pane, such as a nested `claude -p`, changes nothing while the first one runs. Collie never
+types an answer into a conversation other than the one that asked. Asks from other agents and from crew
+members keep the old rule: they close as gone about half a minute after their agent exits.
+
 Three kinds of sender ask. **An agent** asks with `collie walky ask`, and the bridge names the agent from
 its pane. **A trick** asks with its `asks` list ([An ask from a trick](#an-ask-from-a-trick)). **Collie
 itself** sends its own cards: "Use the new version of `<name>`?" asks about a trick's new code
@@ -200,7 +210,8 @@ on the question that Next up shows, your answer as "Answered: Stop it", or a che
 has answers marked ends with a foot: "1 of 2 answered", and **Send 1**, which opens the Send sheet for that
 session. The sessions stand in the order of their cache: warm sessions with the fewest minutes left
 first, then working ones, then the rest. A cold session's card has no fill. The asks that the agent has
-not checked sink to the end of their card and turn muted. With nothing open, the page says
+not checked, and the asks whose session ended, sink to the end of their card and turn muted. Next up
+skips an ask whose session ended. With nothing open, the page says
 "No asks wait on you."
 
 **An ask** opens on its own screen, from top to bottom:
@@ -352,6 +363,7 @@ After a tap on one of these cards, the card says "Sending…", then one line tha
 | "Not accepted" or "Not accepted: `<reason>`" | The bridge refused it. For example "an answer in words is required" |
 | "This ask was already answered" | Someone answered first |
 | "The session that asked has ended" | There is no session to send to. The card closes as undeliverable |
+| "Not accepted: the session ended" | The conversation that asked exited and its pane stays. The ask stays open, muted, until you resume it |
 | "This ask is closed" | It expired or was taken back |
 | "This device may not answer" | The device is read-only |
 | "`<machine>` is not answering. Your answer was not sent." | A crew machine is down. The card stays open, and you can answer again |
@@ -516,7 +528,8 @@ shows every ask, with the machine it came from. Your answer goes back through th
 deputy ([Open asks come along](crew.md#open-asks-come-along)).
 
 The lead must be a Collie that takes asks from other machines. An ask from a member also takes no
-`--file`, and its session gets no reminder. [Asks from any machine](crew.md#asks-from-any-machine) has
+`--file`, and its session gets no reminder. It also closes as gone when its agent exits, as
+before ([When the agent exits](#what-an-ask-is)). [Asks from any machine](crew.md#asks-from-any-machine) has
 the refusals in words.
 
 ## What is not there
