@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **A WalkyTalky message to `here` or a folder stays inside its Herdr session.** One Collie instance can serve several Herdr sessions. Before, a workspace with the same name in two of them counted as one space, so an agent's message to `here`, to a folder or to a pane reached the other session's agents too. Now that other session's workspace is outside the agent's space. `--outside` still reaches it, as it reaches any other space. The same name on two machines of a crew is still one space. tmux, zellij and Rex have one session per instance, so nothing changes there. In a crew, a machine that has not updated yet keeps the old rule for its own panes, and a message to it from a second Herdr session counts as outside until it updates.
+
 ## [1.31.0] - 2026-11-24
 
 ### Added

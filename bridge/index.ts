@@ -2533,7 +2533,8 @@ const walkyRawPanes = (): Omit<WalkyPane, "instance" | "off">[] =>
       const facts = { paneId: view.paneId, cwd: view.cwd, branch: head?.kind === "branch" ? head.name : null, paneLabel: view.paneLabel, terminalTitle: view.terminalTitle };
       // The last status change comes from the activity ledger: the engine's views carry no time (it rides the wire at serialise time).
       const activeAt = activity.get(rt.name, view.paneId)?.activeAt ?? null;
-      const space = spaceOfPane(walkyMemberId ?? LOCAL_MEMBER, view);
+      // A pane outside the instance's first session keys under its group (space.ts, 2026-11-24).
+      const space = spaceOfPane(walkyMemberId ?? LOCAL_MEMBER, view, rt.isPrimary ? null : rt.name);
       const row = { session: rt.name, paneId: view.paneId, agent, harness: agent ? view.agent : null, label: labelOf(facts, !cfg.redact), state: view.status, activeAt, terminal: rt.send !== undefined, space };
       // The session's names ride for `who` (walky/names.ts): the person's name and the agent's own title.
       return withNames(row, namesOfPane(view, !cfg.redact));

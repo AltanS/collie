@@ -226,6 +226,14 @@ knows a space by its name. The same name on two machines of a crew is one space,
 reach the agents of a space on every machine. A message that would leave the space is refused
 `outside your space` ([Leaving your space](#leaving-your-space)).
 
+On one machine, a space also belongs to its group. On Herdr, one Collie instance can serve several Herdr
+sessions, and each Herdr session is a group. A durable agent is a group of its own. A workspace with the
+same name in two Herdr sessions of one instance is two spaces: `here`, a folder or a pane of the other
+session counts as outside your space. tmux, zellij and Rex have one group per instance, so nothing
+changes there. Across machines the group does not count: the same name on two machines is one space,
+whichever Herdr session holds it on each machine. On your own machine, `who` prints a space of a second
+Herdr session or of a durable agent with `(in <name>)` after its label.
+
 **Name your spaces.** A space with no name of its own is unnamed. It stays on its one machine and
 never joins a space of the same name elsewhere. A tmux session whose name is only digits, such as `0`
 or `3`, counts as unnamed. So does a space that the multiplexer names only by its id. Give a space a

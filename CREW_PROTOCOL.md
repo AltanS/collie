@@ -3919,6 +3919,14 @@ sender's word that it may leave that space. Both fields are additive-optional (Â
   `named` must match the key's form: a named key holds no NUL, an unnamed one holds exactly one, after a
   member id. Both strings are at most 1,024 characters. A field that is there and not one fails the
   message: a malformed body, a 400. Absent on a message from a bridge below 1.29.0.
+- **The group in the key** (added 2026-11-24). A pane outside its member's first session (a second
+  Herdr session, or a durable agent's own session) carries that session's name, percent-encoded, and
+  `\u0001` before the rest of the key: `<group>\u0001<name>` named, `<member id>\u0000<group>\u0001<space
+  id>` unnamed. A pane of the first session keys as before, so a member with one session sends the keys it
+  always sent. A named label that holds `\u0001` is unnamed. A lead keys a member's pane the same way from
+  the member's own body: the pane's `session` tag against the session the list flags `isPrimary` (else the
+  first listed); a pane with no tag keys as the first session's. The form needs no new field: a bridge since
+  1.29.0 reads it as a key like any other.
 - **`outside`**: `true`, or absent. Any other value reads as absent.
 
 Both are signed (the optional lines above). A bridge below 1.29.0 drops both fields when it reads a
@@ -3935,6 +3943,21 @@ reads a version like `olderThanWalky`):
 3. **A message signed by a bridge at or above 1.29.0, of kind agent, with no space**, is refused as a
    bad request.
 
+The group in the key (added 2026-11-24) needs no version floor, because the group counts only between two
+panes of one member. Each case fails toward outside, never toward one space:
+
+- **A member before the group** signs a key without it, also from a second session. Another member
+  compares named keys without the group anyway. On its own machine the old member keeps the old rule for
+  its own sends; the one choice its lead makes there, the panes of a scope (`here`, a folder) on the
+  sender's own member, the lead also checks against its own list: the sender's row there must share the
+  target's space, group included, and a sender its list lacks reaches none of its member's panes when any
+  pane of that member keys under a group.
+- **A lead before the group** lists every pane without it. A scope from a member's second session then
+  matches no row, and reaches nobody through that lead; a scope from a first session that the old lead
+  legs into the member's second session meets the member's own check of the pane, which refuses it.
+- **A message from a second session to a member before the group** carries a grouped key that member
+  compares whole, so it is outside there.
+
 ### The border of a message *(added 2026-11-10, M98)*
 
 A message of kind agent reaches only panes of the sender's space, unless the sender said otherwise.
@@ -3946,8 +3969,12 @@ check, the lead's included, on the signed fields above (`bridge/walky/border.ts`
    word. A phone's message is not bound by a space.
 2. **A message with no `from.space` is not checked** when its signer is below 1.29.0 (the skew rule
    above). From a signer at or above 1.29.0 it is a bad request.
-3. **The same space passes**: the sender's `space.key` equals the target pane's, exactly. A named key
-   joins across machines. An unnamed key holds its member id and so never equals a key elsewhere. This
+3. **The same space passes**: the sender's `space.key` equals the target pane's, exactly, when the two
+   panes sit on one member; across members a named key is compared without its group (added
+   2026-11-24), so a named space joins across machines whatever session holds it on each. An unnamed key
+   holds its member id and so never equals a key elsewhere. When the receiving bridge checks a message it
+   logged before, from one of its own panes, the sender pane's session must also be the target's: a key
+   logged by a build before the group joined it cannot tell the sessions apart. This
    check comes before the flag: a message with `outside: true` to a pane of the sender's own space
    passes as `in`, and its header carries no `outside` word.
 4. **`outside: true` passes.** An agent's `all` and `<member>/all` are refused without it. With the flag
