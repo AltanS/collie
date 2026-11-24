@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A long message to Claude Code in a small pane is sent.** Claude Code scrolls its message box once the text is taller than the box, and Collie then lost sight of the box: the message was typed but not sent, and every later message was refused until the box was emptied by hand. Collie now finds the scrolled box, checks the end of the text it typed, and sends it. A draft of your own in such a box is left alone, as before. Thanks @HarderBetterFasterStronger (#857, #855).
+
 ## [1.31.0] - 2026-11-24
 
 ### Added
