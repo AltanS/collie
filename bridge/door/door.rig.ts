@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ActivityLedger } from "../activity.ts";
+import { HOST } from "../host.ts";
 import { AuditLog } from "../audit.ts";
 import { loadConfig } from "../config.ts";
 import { asJsonString, parseJsonObject } from "../../web/src/lib/json.ts";
@@ -96,7 +97,7 @@ export async function rig(lead: boolean): Promise<Rig> {
   const sock = doorSocketPath(stateDir);
   const door = new DoorSocket({
     socketPath: sock,
-    platform: process.platform,
+    platform: HOST.platform,
     loadReader: () => loadPeerReader(),
     handler: () => handler,
     place: () => Promise.resolve({ kind: "outside" }),

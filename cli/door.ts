@@ -10,6 +10,7 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { type AuditEntry, formatAuditLine } from "../bridge/audit.ts";
+import { HOST } from "../bridge/host.ts";
 import { doorDir, doorStatusLine, readDoorState, readDoorSwitch, writeDoorSwitch, type DoorState } from "../bridge/door/switch.ts";
 import type { CliContext } from "./context.ts";
 import { EXIT, type Io } from "./io.ts";
@@ -134,7 +135,7 @@ async function on(deps: DoorDeps, json: boolean): Promise<number> {
     auditRefusal(deps, place);
     return EXIT.REFUSED;
   }
-  if ((deps.platform ?? process.platform) !== "linux") {
+  if ((deps.platform ?? HOST.platform) !== "linux") {
     deps.io.err("error: the local door is Linux only in this build.");
     return EXIT.REFUSED;
   }
