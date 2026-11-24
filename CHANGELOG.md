@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **Messages to omp go through while omp shows its own suggestion for your next message.** After a turn, omp can fill its empty input box with a grey guess at your next message (its prompt suggestion). Collie knew that grey only in omp's default theme, so in most other themes, the built-in `dark` and `light` among them, it took the guess for text you typed and refused every send, Replace and Append from the phone, and Clear left a stray character in the box. Collie now tells the guess apart by how omp handles it: a typed character makes the guess go, and it comes back once the box is empty again, while text you typed stays. Thanks @Kukkerem and @chmryan (#854).
+
 ## [1.31.0] - 2026-11-24
 
 ### Added
