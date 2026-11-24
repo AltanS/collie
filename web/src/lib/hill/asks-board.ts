@@ -63,10 +63,14 @@ export function sessionEnded(asks: readonly AskDecision[]): boolean {
   return asks.some(isEnded);
 }
 
-/** One session's asks, oldest first, the unchecked ones moved to the end of the group (each part keeps its age order). */
+/**
+ * One session's asks, oldest first, the unchecked ones and the ended ones (.adr/0180) moved to the end of the group
+ * together (each part keeps its age order).
+ */
 export function sortSessionAsks(asks: readonly AskDecision[]): AskDecision[] {
   const byAge = asks.toSorted((a, b) => a.at - b.at || a.id.localeCompare(b.id));
-  return [...byAge.filter((ask) => !isUnchecked(ask)), ...byAge.filter(isUnchecked)];
+  const sunk = (ask: AskDecision) => isUnchecked(ask) || isEnded(ask);
+  return [...byAge.filter((ask) => !sunk(ask)), ...byAge.filter(sunk)];
 }
 
 /**
