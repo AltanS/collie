@@ -77,6 +77,19 @@ provably took the pane.**
 
    A short mute is acceptable; a wrong recipient is not. A stopped or nested run never closes an ask.
 
+8. **The restore runs when the conversation is back (amended 2026-11-24, after a red step of the browser leg on
+   the Herdr core).** The edge that named the stamped conversation again decided on the last foreground reading,
+   which was from before the resume (the shell), and the read it started was decided on only by a later sweep.
+   The sweep runs every 15 s and starts a new read only for a reading at least 10 s old, so it decides on a
+   reading up to 15 s old: the mark went two or three sweeps after the resume, up to about 40 s. Now an edge
+   (not an end edge) that names the conversation of an ask marked ended starts a follow: it reads the pane's
+   foreground then (up to 1.5 s) and decides the pane's stamped asks again, at once and after pauses of 1, 2 and
+   2 s, until the mark goes, the pane's edges name another conversation, or four reads are done. The rules of
+   item 7 do not move: `live` still needs the fresh reading to name the edges' process, `unknown` clears
+   nothing, nothing is typed by the follow, and an answer still awaits its own fresh read. The mark goes within
+   about 5 s of the resume's start edge when the reading and the census are in by then (measured on a scratch
+   rig with a stand-in agent: 0.2 to 1.2 s on Herdr and on the core); else the sweep decides as before.
+
 An unstamped ask keeps the old rule: it closes two sweeps after its agent leaves.
 
 ## Consequences
@@ -90,7 +103,8 @@ An unstamped ask keeps the old rule: it closes two sweeps after its agent leaves
   that pane (the nested run is the pane's current conversation). The parent is usually blocked in that tool call.
 - The start source is held in memory. After a bridge restart no ask closes on a new conversation until a new start
   edge is seen; the asks stay ended, never answerable by the wrong conversation.
-- The first liveness reading of a process is unknown, so a restore or a close can wait one sweep.
+- The first liveness reading of a process is unknown, so a close, or a restore that no edge of the conversation
+  starts (item 8), can wait one sweep.
 - On tmux and zellij, a stamped conversation whose edges still name it, running in the background WITHOUT being
   stopped while a hookless agent runs in front, still reads `live`: no read there tells the foreground. A Claude
   Code in the background stops as soon as it touches the terminal, so this needs a background job that never
