@@ -67,7 +67,7 @@ import { wsFree } from "../../web/src/lib/surface/send.ts";
 import { parseAnsi } from "../../web/src/lib/ansi.ts";
 import { splitLines } from "../../web/src/lib/blocks.ts";
 import type { DequeueReason, DequeueReceipt } from "../../web/src/lib/surface/dequeue.ts";
-import type { Frame } from "../../web/src/lib/surface/frame.ts";
+import { wholeDraft, type Frame } from "../../web/src/lib/surface/frame.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { liftAsk, readerBlocks } from "../../web/src/lib/surface/lift.ts";
 import type { ProfileMatch } from "../../web/src/lib/surface/profile.ts";
@@ -187,8 +187,9 @@ function unknownAfterKey(requestId: string, texts: readonly string[] | null): Se
 /** What a clear did: the box read back empty, or it stopped, with whether a key left and the last box it read (null when the last read showed none). */
 type Emptied = { readonly empty: true } | { readonly empty: false; readonly pressed: boolean; readonly box: string | null };
 
-function boxText(frame: Frame): string {
-  return frame.placeholder ? "" : frame.interior.text;
+/** The box's whole draft ("" when empty), or null when the box shows only a tail of it ({@link wholeDraft}). */
+function boxText(frame: Frame): string | null {
+  return wholeDraft(frame);
 }
 
 /** Whether the profile may be trusted to read a screen: not on a revoked version or range. */
@@ -380,7 +381,8 @@ export class DequeueService {
       const look = await this.look(paneId, harness, match);
       if (look === null) return null;
       if (look.surface.modal !== "none" && look.surface.modal !== "unknown") return null;
-      if (look.frame !== null && wsFree(boxText(look.frame)) === want) return look.frame;
+      const box = look.frame === null ? null : boxText(look.frame);
+      if (box !== null && wsFree(box) === want) return look.frame;
     }
     return null;
   }
@@ -394,9 +396,11 @@ export class DequeueService {
    */
   private async empty(paneId: string, harness: string, match: ProfileMatch, shown: Frame, texts: readonly string[], sleep: (ms: number) => Promise<void>, inTime: () => boolean): Promise<Emptied> {
     const clear = match.profile.keys.clear;
-    let length = Math.max([...boxText(shown)].length, [...texts.join("\n")].length);
-    let pressed = false;
     let box: string | null = boxText(shown);
+    // The caller found the box holding exactly the texts, so it shows its whole draft; a tail is never cleared.
+    if (box === null) return { empty: false, pressed: false, box };
+    let length = Math.max([...box].length, [...texts.join("\n")].length);
+    let pressed = false;
     for (let round = 0; round < CLEAR_ROUNDS; round++) {
       if (!inTime()) return { empty: false, pressed, box };
       const count = Math.min(CLEAR_BATCH, length + clear.slack);
@@ -414,6 +418,8 @@ export class DequeueService {
         }
         if (look.surface.composer === "empty") return { empty: true };
         box = boxText(look.frame);
+        // A box that shows only a tail now is read as no box: its length is unknown, so it never shrank.
+        if (box === null) continue;
         left = [...box].length;
         if (count === CLEAR_BATCH && left < length) break;
       }
