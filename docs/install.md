@@ -32,7 +32,7 @@ Collie to the home screen and receive Web Push.
 
 ## Two ways to run it
 
-Every Collie is one of two kinds, and every command on this page is spelled once for each. Pick
+Every instance is one of two kinds, and every command on this page is spelled once for each. Pick
 your column and keep it for the rest of the docs.
 
 | | Herdr plugin | Standalone |
@@ -302,9 +302,9 @@ Machines you add with `hc machine add` show up in `collie crew add` on this mach
 only the core installed joins the crew like any other. Run `hc machine add --install <host>`, then
 `collie crew add`. [Two machines, one crew](crew.md#two-machines-one-crew) has the steps.
 
-A Collie that already drives the Herdr TUI keeps it, because its `.env` names `herdr` and wins over
+An [instance](terminology.md#instance) that already drives the Herdr TUI keeps it, because its `.env` names `herdr` and wins over
 the shell. To mirror the core on that machine too, run a second instance beside it:
-[Two Collies on one machine](multiplexers.md#two-collies-on-one-machine). herdr-app can also show a
+[Two instances on one machine](multiplexers.md#two-instances-on-one-machine). herdr-app can also show a
 Collie panel that pairs a phone. It is experimental and you copy it in by hand:
 [The Collie panel for herdr-app](multiplexers.md#the-collie-panel-for-herdr-app).
 

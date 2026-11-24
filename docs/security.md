@@ -297,7 +297,7 @@ Key security boundaries and risks:
 - **Every paired device can read files under the workspace's folder.** That includes `.env`
   files. Pair only the devices you trust with the shell itself.
 - **Credential files under a workspace's folder are readable.** A workspace opened in `~/.claude`,
-  `~/.codex`, `~/.config/gh` or `~/.ssh` shows what is there. So does the `.env` of a second Collie
+  `~/.codex`, `~/.config/gh` or `~/.ssh` shows what is there. So does the `.env` of a second instance
   whose config folder sits under the workspace. A hard link inside the folder to a file outside it is
   not caught either.
 - **A paired device can add launchers.** With the default `[phone] adds = true` on the lead, a phone
@@ -335,7 +335,7 @@ Key security boundaries and risks:
   the device's name, in `diag-composer.jsonl` in the state folder (mode 0600), the newest 500 lines
   or 256 KB. Nothing leaves the machine, and a paired device can send it, as it can read the panes.
   Delete the file to forget the records.
-- **A single instance exposes all Herdr sessions.** By default, one Collie process fronts every
+- **A single instance exposes all Herdr sessions.** By default, one instance fronts every
   Herdr session discovered under Herdr's configuration root, including sandbox sessions
   ([Multi-session](configure.md#multi-session)).
 - **Writes are recorded to `<state-dir>/audit.log`**, which is `~/.local/state/collie/audit.log`

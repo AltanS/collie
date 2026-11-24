@@ -559,13 +559,13 @@ not done.
 
 One host: Windows 11 on x64, with Herdr as the multiplexer.
 
-A **crew** is several machines that each run a Collie, shown behind one URL ([Crews](crew.md)).
+A **crew** is several machines that each run an [instance](terminology.md#instance), shown behind one URL ([Crews](crew.md)).
 
 | | Supported | Not supported, may work, untested |
 | --- | --- | --- |
 | Windows | Windows 11, x64 | Windows 10, Windows Server and Windows on ARM |
 | Multiplexer | Herdr 0.9.3 or newer for Windows | tmux, zellij and tuios: none has a native Windows build |
-| Service | Task Scheduler, one Collie per machine | A Windows service, winget and MSI |
+| Service | Task Scheduler, one instance per machine | A Windows service, winget and MSI |
 | Crew | Collie on one machine | Joining or leading a crew, [experimental](#crews) behind `COLLIE_CREWS_ON_WINDOWS=1` |
 | Front door | `collie start` publishes it with `tailscale serve`; the by-hand path is the fallback | A reverse proxy or another tunnel |
 | Binary | `collie.exe`, unsigned, with a sha256 | A signed binary |
@@ -711,7 +711,7 @@ Plain list, so nothing here reads as a promise:
 - The Task Scheduler fix on Windows Home. The route was checked with a standard user whose name held
   a space and a non-ASCII letter.
 - A FAT volume with real hardware. The "not checked" answer is covered by unit tests.
-- A second Collie's task being refused, covered by unit tests only.
+- A second instance's task being refused, covered by unit tests only.
 - Whether Explorer sees the new PATH without a sign-out, and a PATH edit by a standard user.
 - The `local-cli` voice provider with a real engine. Its cleanup was tested with a test command:
   Collie ends the command's process tree, but a process started by a helper that has already exited

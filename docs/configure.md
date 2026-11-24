@@ -32,9 +32,9 @@ the machine's file for this one instance.
 
 The instance file wins key by key, never file by file: a key absent from it keeps the machine file's
 value. There is no `config.<instance>.toml`, because on a Herdr-managed install the config dir is
-already per instance, and on a binary install it is `~/.config/collie`. A second Collie on one host
+already per instance, and on a binary install it is `~/.config/collie`. A second instance on one host
 therefore puts its own settings in its own config dir, see
-[docs/deployment.md → Several Collies on one host](deployment.md#several-collies-on-one-host). A
+[docs/deployment.md → One instance per user on one host](deployment.md#one-instance-per-user-on-one-host). A
 `.collie/` inside a project directory is not read at all.
 
 Three verbs drive the file:
@@ -81,7 +81,7 @@ The [`.env.example`](../.env.example) file lists all options, and so does
 
 It includes `COLLIE_PORT`, `COLLIE_SERVE_MODE=http` (for Headscale or `.internal` domains), and
 `COLLIE_SERVE_PORT` (to expose HTTPS on a port other than `:443`; see
-[docs/deployment.md → Several Collies on one host](deployment.md#several-collies-on-one-host)). The
+[docs/deployment.md → One instance per user on one host](deployment.md#one-instance-per-user-on-one-host)). The
 CLI reads the serve parameters to configure `tailscale serve`, rather than passing them to the
 bridge.
 
@@ -94,7 +94,7 @@ The config file groups every setting under a `[section]`. The environment name o
 | --- | --- |
 | `bridge` | poll cadence, how many lines are read, where state lives, telemetry |
 | `network` | the port, the bind address, allowed hosts and origins |
-| `mux` | which multiplexer this collie mirrors, and where it lives |
+| `mux` | which multiplexer this instance mirrors, and where it lives |
 | `access` | the Tailscale identity gate, the device header, the audit trail, the secret mask |
 | `push` | the three Web Push (VAPID) values |
 | `uploads` | the attachment size cap and the extra text types accepted |
@@ -104,7 +104,7 @@ The config file groups every setting under a `[section]`. The environment name o
 | `update` | where releases come from, how many versions stay, a GitHub token for the release check |
 | `serve` | whether Collie publishes the front door, on what, and under which path (`base_path`) |
 
-The durable agents one Collie runs beside its multiplexer are not in `config.toml`. Each is one entry in
+The durable agents one instance runs beside its multiplexer are not in `config.toml`. Each is one entry in
 `sources.json`, in the same folder as `.env` ([Durable agents](durable-agents.md#attach-a-durable-agent)).
 | `stt` | speech-to-text, absent until `collie stt setup` runs |
 
@@ -863,7 +863,7 @@ Three more things need to know the folder, because the bridge reads its own envi
 
 ### Reaching a durable agent (experimental)
 
-Each durable agent a Collie runs beside its terminal is one entry in `sources.json`, written by
+Each durable agent an instance runs beside its terminal is one entry in `sources.json`, written by
 `collie durable attach` ([Durable agents](durable-agents.md#attach-a-durable-agent)). The first three
 variables below are the older form, for a durable-only instance (`COLLIE_MUX=durable`) that drives
 one durable agent, named `default`. Set the socket, or the URL with its token, never both.
@@ -1672,7 +1672,7 @@ session shows its pins again. The machine copies the block from its own log and 
 phone sends. A session keeps at most 100 pins, and a tool card pins with its name, its input and its
 result as Chat shows them, capped as Chat caps them. A pin is a copy that outlives the log, and every
 paired device can read it, tool results included. Unpin it to delete the copy. A reply that is still
-being written, a picture, a shell pane, a read-only device, a saved copy and a machine on a Collie
+being written, a picture, a shell pane, a read-only device, a saved copy and a machine on a build
 older than 1.28.0 offer no Pin. On a crew, a member keeps its own pins and the phone reaches them
 through the lead.
 

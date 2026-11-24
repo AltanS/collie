@@ -62,7 +62,7 @@ durable agent itself or from a process it started.
 On macOS, run it with Node. Bun there needs `callerCheck: "off"`, which this durable agent does not set.
 macOS has no `XDG_RUNTIME_DIR`, so set `COLLIE_DURABLE_SOCKET` to an absolute path first.
 
-In a second terminal, attach it to your Collie, then restart so Collie reads the new entry:
+In a second terminal, attach it to your instance, then restart so Collie reads the new entry:
 
 ```bash
 collie durable attach hello --socket /run/user/1000/hello/app.sock
@@ -171,7 +171,7 @@ packages your agent already uses.
    WORKFLOW_TARGET_WORLD=local WORKFLOW_LOCAL_DATA_DIR=.workflow-data node server.js
    ```
 
-6. Attach it to your Collie, then restart:
+6. Attach it to your instance, then restart:
 
    ```bash
    collie durable attach desk --url http://127.0.0.1:8080/collie --token-env COLLIE_TOKEN
@@ -430,7 +430,7 @@ it is set, `COLLIE_TOKEN_NEXT` ([ADR 0146](../.adr/0146-a-durable-agent-is-a-ses
 Set the new token as `COLLIE_TOKEN_NEXT` on the durable agent, re-run `attach` and restart Collie, then
 move the value to `COLLIE_TOKEN` and unset `COLLIE_TOKEN_NEXT`.
 
-## A durable agent alone in one Collie
+## A durable agent alone in one instance
 
 An instance with no terminal, such as a Windows host or a hosted durable agent, can drive one durable agent
 from its `.env`.

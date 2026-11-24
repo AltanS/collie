@@ -274,9 +274,9 @@ What it does not do:
 - Windows keeps the screen path. `collie harness link` refuses there.
 - When an administrator sets `allowManagedHooksOnly`, Claude Code runs no plugin hooks. The plugin
   then stays idle and Collie types as before. `collie doctor` says so on its `link-claude` line.
-- The link is for your user account, shared by every Collie on the machine. `collie uninstall`
-  removes it only with the last Collie that is installed. `COLLIE_INSIDE=off` in a Collie's `.env`
-  turns sending by data off for that Collie alone.
+- The link is for your user account, shared by every [instance](terminology.md#instance) on the machine. `collie uninstall`
+  removes it only with the last instance that is installed. `COLLIE_INSIDE=off` in an instance's `.env`
+  turns sending by data off for that instance alone.
 
 The `collie harness` verbs need Collie 1.29.0 or later. An older Collie does not know `collie
 harness` and prints its usage error. `collie link` and `collie unlink` with a word after them were

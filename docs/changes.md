@@ -347,9 +347,9 @@ open like any other row.
 - Never a `.git` folder, and never Collie's own state folder or config folder, also when they sit
   inside the workspace's folder. They are left out of the list, and a request for them is refused.
 - Never a file named like a Collie state secret, such as `paired-devices.json` or
-  `crew-trust.json`, wherever it sits. This hides the secrets of a second Collie on the same machine.
+  `crew-trust.json`, wherever it sits. This hides the secrets of a second [instance](terminology.md#instance) on the same machine.
 - Dot-files such as `.env` are shown. They are your own files. This includes the `.env` of a second
-  Collie when the folder holds its config folder.
+  instance when the folder holds its config folder.
 - **Credential files are shown.** A workspace opened in `~/.claude`, `~/.codex`, `~/.config/gh` or
   `~/.ssh` shows the files there, keys and tokens included.
 - **A hard link is not caught.** A hard link inside the folder to a file outside it opens like any
