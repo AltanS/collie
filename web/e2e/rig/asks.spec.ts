@@ -52,6 +52,8 @@ const session: Session = { paneId: null, startNote: "" };
 
 /** The bridge's slow timer (bridge/hill/service.ts `sweep`, every 15 s): a pane absent at two in a row ends its asks. */
 const SWEEP_MS = 15_000;
+/** How long a resume may take to clear an ask's ended mark: the restore's bound (11 s) and a margin. */
+const RESTORE_MS = 15_000;
 
 const FIRST = { question: "Which colour should the new banner use?", options: ['blue="Use blue"', 'green="Use green"'] };
 const SECOND = { question: "Should the release ship on Friday?", options: ['friday="Ship it on Friday"', 'monday="Wait for Monday"'] };
@@ -388,7 +390,10 @@ async function theCase(rig: Rig, pane: string, trail: Trail, context: BrowserCon
   check("claude --resume is up in the same pane", back !== null);
   const address1 = await instanceOf(rig, pane);
   check(`the pane's address is the same (#${address0 ?? "?"} then #${address1 ?? "?"})`, address0 !== null && address0 === address1);
-  const restored = await askUntil(rig, (d) => d.id === id2, (d) => d.ask?.endedAt === undefined, 2 * SWEEP_MS + 2000);
+  // The resume's start edge restores the ask (.adr/0180 item 8, service.ts ASK_RESTORE_PAUSES_MS): reads at once and
+  // after 1, 2 and 2 s, each up to 1.5 s, so at most 11 s after that edge, which came before the pane read as Claude.
+  // A mark that waits for the sweep instead (up to about 40 s) is the defect this step catches.
+  const restored = await askUntil(rig, (d) => d.id === id2, (d) => d.ask?.endedAt === undefined, RESTORE_MS);
   check(`the resume takes the ended mark away (${askWords(restored)})`, restored !== null && restored.state === "open");
   const resumed = await rig.until(() => hookAsks(pane, promptPayload(sessionId, "Anything new?")), (out) => out.includes(id2), 10_000, 1000);
   check("the hook lists the ask for the resumed session (control: the resume edge named the same session id)", resumed !== null);

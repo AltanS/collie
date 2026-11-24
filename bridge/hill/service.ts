@@ -341,8 +341,10 @@ export interface HillServiceDeps {
    * `none` where the multiplexer has no read, `unknown` otherwise. Absent: `none` (no read).
    */
   readonly paneForeground?: (session: string, paneId: string, maxAgeMs: number) => AskForeground;
-  /** Read the pane's foreground now, before an answer is decided. */
+  /** Read the pane's foreground now, before an answer is decided, and when an edge names an ended ask's conversation again. */
   readonly refreshForeground?: (session: string, paneId: string) => Promise<void>;
+  /** Wait `ms` (the restore's pauses, {@link ASK_RESTORE_PAUSES_MS}). Absent: a timer that keeps no process alive. */
+  readonly pause?: (ms: number) => Promise<void>;
   /** The process table: stopped processes and parent chains (.adr/0180). Absent: nothing is proven. */
   readonly ancestry?: AskAncestry;
   readonly audit?: (entry: AuditEntry) => void;
@@ -559,6 +561,15 @@ export const TARGET_ENDED = "target session ended";
  * ask stays open; nothing is typed. The phone says the same in its own words ("Session ended. Resume it to answer.").
  */
 export const ASK_SESSION_ENDED = "the session ended";
+
+/**
+ * THE RESTORE (.adr/0180, 2026-11-24): when a pane's edge names the conversation of an ask marked ended again
+ * (a resume's start edge, its first prompt), the bridge reads the pane's foreground then and decides the ask
+ * again on that reading, instead of waiting for the sweep. These are the pauses before each read: one at
+ * once, then up to three more over about 5 s, for a foreground or a census that trails the edge. The follow
+ * ends early when the mark went, or when the pane's edges name another conversation (or none).
+ */
+export const ASK_RESTORE_PAUSES_MS: readonly number[] = [0, 1_000, 2_000, 2_000];
 /** The closed reason of an expired decision. */
 export const EXPIRED = "expired";
 /** The closed reason of a decision whose answer would go to a crew machine the roster no longer lists. */
@@ -978,6 +989,8 @@ export class HillService {
   private sends = new Map<string, { readonly digest: string; readonly work: Promise<HillAnswersOutcome> }>();
   /** The `/clear`s that wait for the pane's edges to name the new conversation, by pane ({@link askClear}). */
   private readonly clears = new Map<string, PendingClear>();
+  /** The panes whose restore follow runs now ({@link followRestore}), one per pane. */
+  private readonly restoring = new Set<string>();
 
   constructor(private readonly deps: HillServiceDeps) {
     this.now = deps.now ?? Date.now;
@@ -2607,7 +2620,9 @@ export class HillService {
    * `edge` names the conversation the edge's payload named and the process that wrote it (.adr/0180): the
    * stamps of that conversation in this pane take that process, the pane's stamped asks are decided at once
    * (a resume brings them back, a different conversation of the same process closes them), and then a stamp
-   * whose process now names another conversation forgets that process: unknown is never proof.
+   * whose process now names another conversation forgets that process: unknown is never proof. An edge that
+   * names the conversation of an ask still marked ended starts the restore ({@link followRestore}): the pass at
+   * once decided on the last foreground reading, which may be from before the resume.
    */
   askEdge(where: AskPane, kind: string, at: number, hash: string | null, edge: AskEdgeFacts = {}): void {
     try {
@@ -2615,7 +2630,7 @@ export class HillService {
       if (book === undefined) return;
       // A `/clear` that waits for the pane's edges to name the new conversation applies on them.
       this.applyClears(where);
-      this.askEdgeStamps(book, where, edge);
+      this.askEdgeStamps(book, where, kind, edge);
       if (kind === "start" || kind === "end") {
         book.reset(where.session, where.paneId);
         return;
@@ -2647,16 +2662,64 @@ export class HillService {
   }
 
   /** The stamped asks' part of {@link askEdge} (.adr/0180). Never throws to its caller. */
-  private askEdgeStamps(book: AskRemindBook, where: AskPane, edge: AskEdgeFacts): void {
+  private askEdgeStamps(book: AskRemindBook, where: AskPane, kind: string, edge: AskEdgeFacts): void {
     try {
       const process = edge.pid === undefined || edge.pidStartTime === undefined ? null : { pid: edge.pid, startTime: edge.pidStartTime };
       if (process !== null) this.deps.processSeen?.(process);
       if (process !== null && edge.session !== undefined) book.stamps.noteProcess(where.session, where.paneId, edge.session, process);
       this.reconcilePane(where);
       if (process !== null && edge.session !== undefined) book.stamps.processLeft(where.session, where.paneId, edge.session, process);
+      // The pass above decided on the last foreground reading, which may be from before the resume. An edge that
+      // names an ended ask's conversation again starts the restore: a fresh reading, then the same decision.
+      if (kind !== "end" && edge.session !== undefined && this.endedIn(where, edge.session)) void this.followRestore(where, edge.session);
     } catch {
       // A stamp that cannot move stays as it was; the sweep decides again.
     }
+  }
+
+  /** Whether an open ask that `agentSession` posted from the pane is marked ended now (.adr/0180). */
+  private endedIn(where: AskPane, agentSession: string): boolean {
+    const stamps = this.deps.reminders?.stamps;
+    if (stamps === undefined) return false;
+    return stamps.inPane(where.session, where.paneId).some((stamp) => {
+      if (stamp.agentSession !== agentSession) return false;
+      const decision = this.deps.store.get(stamp.id);
+      return decision?.state === "open" && decision.ask?.endedAt !== undefined;
+    });
+  }
+
+  /**
+   * THE RESTORE ({@link ASK_RESTORE_PAUSES_MS}): read the pane's foreground now, and decide the pane's stamped
+   * asks again on that reading, a few times over about 5 s, while the pane's edges still name `agentSession`
+   * and one of its asks is still marked ended. The decision is the one of every pass (ask-ended.ts): `live`
+   * still needs the reading to name the process of those edges, `unknown` still clears nothing, and nothing is
+   * typed here. One follow per pane at a time. Never throws.
+   */
+  private async followRestore(where: AskPane, agentSession: string): Promise<void> {
+    const key = `${where.session}\u0000${where.paneId}`;
+    if (this.restoring.has(key)) return;
+    this.restoring.add(key);
+    try {
+      for (const pause of ASK_RESTORE_PAUSES_MS) {
+        if (pause > 0) await this.pause(pause);
+        if (this.paneSession(where)?.current !== agentSession || !this.endedIn(where, agentSession)) return;
+        await this.deps.refreshForeground?.(where.session, where.paneId).catch(() => undefined);
+        this.reconcilePane(where);
+        if (!this.endedIn(where, agentSession)) return;
+      }
+    } catch {
+      // The sweep decides again.
+    } finally {
+      this.restoring.delete(key);
+    }
+  }
+
+  private pause(ms: number): Promise<void> {
+    if (this.deps.pause !== undefined) return this.deps.pause(ms);
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      timer.unref?.();
+    });
   }
 
   /**
