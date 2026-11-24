@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A permission on Claude Code 2.1.330 in an unattended session takes your tap.** In a session that runs unattended, Claude Code shows a countdown on a permission and answers it by itself when the time is up. Version 2.1.330 changed the words of that countdown ("will automatically block this request in 1:20"). Collie did not know the new words, so each tick of the clock looked like a new question, and a tap from the phone was refused unless it landed in the same second. Collie reads both wordings, and your tap goes through while the clock runs. Thanks @GGGODLIN (#848).
+
 ## [1.31.0] - 2026-11-24
 
 ### Added
