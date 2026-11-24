@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **On the Herdr core, a mode word is no longer the name of a Claude Code session.** This is for the experimental `herdr-core` backend only. Its screen has no colour, so Collie took a mode word in the input box's rule, such as `ultracode`, for the name you gave with `/rename`, and showed it as the session's name. Now a session that Collie can follow in its log takes its name from the log only, and shows none until the log holds one. A session with no log link yet still reads its name from the screen, as before, so a mode word can still show there. Thanks @GGGODLIN (#849).
+
 ## [1.31.0] - 2026-11-24
 
 ### Added
