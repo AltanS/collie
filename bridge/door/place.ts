@@ -14,8 +14,11 @@
 // agent pane above it. This is a speed bump against an agent that grants itself rights by accident, not a
 // wall; the user account is the boundary.
 //
-// A pid that is gone, unreadable, or now held by another process (its start time changed) is `gone`:
-// refused. A chain with no markers, or with markers no pane of this bridge carries (another multiplexer,
+// A pid that is gone, or now held by another process (its start time changed), is `gone`: refused. A
+// process in the chain whose environment cannot be read is judged by its owner: another uid's (a root
+// `sshd` or `login` above a person's ssh shell) ends the walk with what was found below it, so a person
+// over ssh keeps working; one of the bridge's own uid that hides its environment makes the caller
+// `unreadable`: reads pass, every write is refused (`door.caller_unreadable`). A chain with no markers, or with markers no pane of this bridge carries (another multiplexer,
 // a terminal outside it), is `outside`: allowed. A shell pane is `pane`: allowed.
 
 import type { BeaconMatcher } from "../beacon/decorate.ts";
@@ -38,6 +41,10 @@ export interface PlaceDeps {
   environOf(pid: number, names: readonly string[]): Readonly<Record<string, string>> | null;
   /** A process's parent pid, or null when it cannot be read. */
   parentOf(pid: number): number | null;
+  /** A process's real uid, or null when it cannot be read (the process is gone). */
+  uidOf(pid: number): number | null;
+  /** The bridge's own uid. */
+  readonly uid: number;
   /** The start time of the process holding `pid` now, or null. */
   startTimeOf(pid: number): Promise<number | null>;
   targets(): readonly DoorTarget[];
@@ -47,6 +54,7 @@ export type DoorPlacement =
   | { readonly kind: "agent"; readonly session: string; readonly paneId: string }
   | { readonly kind: "pane"; readonly session: string; readonly paneId: string }
   | { readonly kind: "outside" }
+  | { readonly kind: "unreadable"; readonly pid: number }
   | { readonly kind: "gone" };
 
 /** How far up the walk goes: far past any real process tree. */
@@ -77,11 +85,16 @@ export async function placeDoorCaller(pid: number, startTime: number, deps: Plac
   let current = pid;
   for (let depth = 0; depth < MAX_DEPTH; depth++) {
     const env = deps.environOf(current, MARKER_ENV_NAMES);
-    // The caller's own environment must be readable; an ancestor that is not (another user's, a gone one)
-    // ends the walk with what was found below it.
+    // An environment that cannot be read: a gone caller is gone; a process of another uid (a root sshd)
+    // ends the walk with what was found below it; one of our own uid hides what it is: unreadable.
     if (env === null) {
-      if (current === pid) return { kind: "gone" };
-      break;
+      const owner = deps.uidOf(current);
+      if (owner === null) {
+        if (current === pid) return { kind: "gone" };
+        break;
+      }
+      if (owner !== deps.uid) break;
+      return { kind: "unreadable", pid: current };
     }
     const markers = readEnvMarkers(env);
     if (markers.length > 0) {
@@ -103,6 +116,16 @@ export function procParentOf(readText: (path: string) => string | null): (pid: n
     const status = readText(`/proc/${pid}/status`);
     if (status === null) return null;
     const match = /^PPid:\s*(\d+)$/mu.exec(status);
+    return match === null ? null : Number(match[1]);
+  };
+}
+
+/** A process's real uid from Linux's `/proc/<pid>/status`, or null when it cannot be read. */
+export function procUidOf(readText: (path: string) => string | null): (pid: number) => number | null {
+  return (pid) => {
+    const status = readText(`/proc/${pid}/status`);
+    if (status === null) return null;
+    const match = /^Uid:\s*(\d+)/mu.exec(status);
     return match === null ? null : Number(match[1]);
   };
 }

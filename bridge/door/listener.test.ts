@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import type { AuditEntry } from "../audit.ts";
-import { DoorSocket, doorSocketPath, type DoorSocketDeps } from "./listener.ts";
+import { acceptedFd, DoorSocket, doorSocketPath, type DoorSocketDeps } from "./listener.ts";
 import { doorCallerNow, doorCallerOf } from "./mark.ts";
 import { loadPeerReader, type PeerReaderResult } from "./peer.ts";
 
@@ -36,6 +36,8 @@ function door(stateDir: string, over: Partial<DoorSocketDeps> = {}) {
     loadReader: () => loadPeerReader(),
     handler: () => (req) => {
       const caller = doorCallerOf(req);
+      // The self-check child reads `caller.pid` of the health answer and checks it is its own.
+      if (new URL(req.url).pathname === "/api/health") return Promise.resolve(Response.json({ caller: { label: caller?.label ?? null, pid: caller?.pid ?? null } }));
       return Promise.resolve(Response.json({ path: new URL(req.url).pathname, caller: caller?.label ?? null, now: doorCallerNow()?.pid ?? null }));
     },
     place: () => Promise.resolve({ kind: "outside" }),
@@ -59,8 +61,8 @@ linuxDescribe("the door's listener", () => {
     expect(await d.start()).toBe(true);
     expect(lstatSync(doorSocketPath(state)).mode & 0o777).toBe(0o600);
     expect(lstatSync(join(state, "door")).mode & 0o777).toBe(0o700);
-    const res = await onDoor(state, "/api/health", { headers: { "collie-caller": "a-client" } });
-    expect(await res.json()).toEqual({ path: "/api/health", caller: "a-client", now: process.pid });
+    const res = await onDoor(state, "/api/snapshot", { headers: { "collie-caller": "a-client" } });
+    expect(await res.json()).toEqual({ path: "/api/snapshot", caller: "a-client", now: process.pid });
   });
 
   test("a folder of a wider mode is narrowed to 0700", async () => {
@@ -82,14 +84,49 @@ linuxDescribe("the door's listener", () => {
     expect(lstatSync(doorSocketPath(state)).ino).not.toBe(ino);
   });
 
-  test("a socket another process answers on is left alone, and the start refuses with a log line", async () => {
+  test("a socket another process answers on is left alone, and the start refuses with its reason after the wait", async () => {
     const state = scratch();
     expect(await door(state).door.start()).toBe(true);
     const ino = lstatSync(doorSocketPath(state)).ino;
-    const { door: second, log } = door(state);
+    const { door: second, log } = door(state, { inTheWayMs: 600 });
+    const started = Date.now();
     expect(await second.start()).toBe(false);
-    expect(log.join("\n")).toContain("another process listens");
+    expect(Date.now() - started).toBeGreaterThanOrEqual(500);
+    expect(log.join("\n")).toContain("a live socket in the way");
+    expect(second.closedReason()).toContain("a live socket in the way");
     expect(lstatSync(doorSocketPath(state)).ino).toBe(ino);
+  });
+
+  test("a live socket in the way that goes within the wait (a restart's overlap) lets the door open", async () => {
+    const state = scratch();
+    const { door: first } = door(state);
+    expect(await first.start()).toBe(true);
+    const { door: second } = door(state, { inTheWayMs: 5000 });
+    const opening = second.start();
+    await Bun.sleep(400);
+    await first.stop();
+    expect(await opening).toBe(true);
+  });
+
+  test("the door binds sock.<pid> and renames it; a leftover sock.<pid> of a dead bridge is removed at start", async () => {
+    const state = scratch();
+    mkdirSync(join(state, "door"), { mode: 0o700 });
+    const leftover = `${doorSocketPath(state)}.999999`;
+    const bound = Bun.spawnSync(["python3", "-c", "import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])", leftover]);
+    expect(bound.exitCode).toBe(0);
+    const { door: d } = door(state, { pidAlive: (pid) => pid !== 999_999 });
+    expect(await d.start()).toBe(true);
+    expect(() => lstatSync(leftover)).toThrow();
+    expect(() => lstatSync(`${doorSocketPath(state)}.${String(process.pid)}`)).toThrow();
+    expect(lstatSync(doorSocketPath(state)).isSocket()).toBe(true);
+  });
+
+  test("a socket path longer than the system allows keeps the door closed with a clear reason", async () => {
+    const state = join(scratch(), "x".repeat(90));
+    const { door: d, log } = door(state);
+    expect(await d.start()).toBe(false);
+    expect(d.closedReason()).toContain("a path too long");
+    expect(log.join("\n")).toContain("at most 107");
   });
 
   test("a file that is not a socket refuses the start and stays", async () => {
@@ -126,9 +163,21 @@ linuxDescribe("the door's listener", () => {
     expect(() => lstatSync(doorSocketPath(state))).toThrow();
   });
 
-  test("Bun's listener removes the socket path by name on stop (Bun 1.4.4), a replacement included", async () => {
-    // Pinned so a change in Bun is seen: the listener comment names this as the one case the door's own
-    // inode check cannot cover.
+  test("Bun's listener removes the path it bound, by name, on stop (Bun 1.4.4)", () => {
+    // Pinned so a change in Bun is seen: this is why the door binds `sock.<pid>` and renames it.
+    const path = join(scratch(), "pinned.sock");
+    const first = Bun.listen({ unix: path, socket: { data: () => undefined } });
+    rmSync(path);
+    const other = Bun.listen({ unix: path, socket: { data: () => undefined } });
+    try {
+      first.stop(true);
+      expect(() => lstatSync(path)).toThrow();
+    } finally {
+      other.stop(true);
+    }
+  });
+
+  test("a socket another process put at the door's path while it ran survives the door's stop", async () => {
     const state = scratch();
     const { door: d } = door(state);
     expect(await d.start()).toBe(true);
@@ -136,7 +185,7 @@ linuxDescribe("the door's listener", () => {
     const other = Bun.listen({ unix: doorSocketPath(state), socket: { data: () => undefined } });
     try {
       await d.stop();
-      expect(() => lstatSync(doorSocketPath(state))).toThrow();
+      expect(lstatSync(doorSocketPath(state)).isSocket()).toBe(true);
     } finally {
       other.stop(true);
     }
@@ -157,7 +206,7 @@ linuxDescribe("fail closed: no peer reading, no door", () => {
     const state = scratch();
     const { door: d, log } = door(state, { loadReader: () => Promise.resolve({ ok: true, reader: { read: () => null } }) });
     expect(await d.start()).toBe(false);
-    expect(log.join("\n")).toContain("could not be read");
+    expect(log.join("\n")).toContain("did not name the probe child");
     expect(() => lstatSync(doorSocketPath(state))).toThrow();
   });
 
@@ -165,14 +214,37 @@ linuxDescribe("fail closed: no peer reading, no door", () => {
     const state = scratch();
     const { door: d, log } = door(state, { fdOf: () => null });
     expect(await d.start()).toBe(false);
-    expect(log.join("\n")).toContain("has no fd");
+    expect(log.join("\n")).toContain("did not name the probe child");
     expect(() => lstatSync(doorSocketPath(state))).toThrow();
   });
 
-  test("a reading that names another process fails the self-check", async () => {
+  test("an fdOf that returns another socket's fd reads the wrong peer, and the door stays closed", async () => {
+    // A second, unrelated listener and a connection to it from this process: its accepted socket's fd
+    // reads THIS process, never the probe child. A self-connection check would have passed on it.
     const state = scratch();
-    const { door: d } = door(state, { pid: process.pid + 100_000 });
-    expect(await d.start()).toBe(false);
+    const otherPath = join(scratch(), "other.sock");
+    const accepted = Promise.withResolvers<number>();
+    const other = Bun.listen({ unix: otherPath, socket: { open: (sock) => accepted.resolve(acceptedFd(sock) ?? -1), data: () => undefined } });
+    const client = await Bun.connect({ unix: otherPath, socket: { data: () => undefined } });
+    try {
+      const wrongFd = await accepted.promise;
+      const { door: d, log } = door(state, { fdOf: () => wrongFd });
+      expect(await d.start()).toBe(false);
+      expect(log.join("\n")).toContain("did not name the probe child");
+      expect(() => lstatSync(doorSocketPath(state))).toThrow();
+    } finally {
+      client.end();
+      other.stop(true);
+    }
+  });
+
+  test("the self-check runs in a child: its log line names the child's pid, not this one", async () => {
+    const state = scratch();
+    const { door: d, log } = door(state);
+    expect(await d.start()).toBe(true);
+    const line = log.find((l) => l.startsWith("[door] self-check:")) ?? "";
+    expect(line).toContain("read as the child yes, health 200");
+    expect(line).not.toContain(`child pid ${String(process.pid)},`);
   });
 
   test("the real reader loads on Linux and reads this process back through a socket pair", async () => {
@@ -203,7 +275,9 @@ linuxDescribe("the peer and the guard on each request", () => {
     let ran = false;
     const { door: d, audit } = door(state, {
       place: () => Promise.resolve({ kind: "agent", session: "default", paneId: "w1:p1" }),
-      handler: () => () => {
+      handler: () => (req) => {
+        // The self-check child's health request is served before the door stands; nothing else may run.
+        if (new URL(req.url).pathname === "/api/health") return Promise.resolve(Response.json({ caller: { pid: doorCallerOf(req)?.pid ?? null } }));
         ran = true;
         return Promise.resolve(new Response("x"));
       },
@@ -212,12 +286,15 @@ linuxDescribe("the peer and the guard on each request", () => {
     const res = await onDoor(state, "/api/snapshot", { headers: { "collie-caller": "probe" } });
     expect(res.status).toBe(403);
     expect(ran).toBe(false);
-    expect(audit).toEqual([{ action: "door-refused", paneId: "w1:p1", session: "default", via: "door", caller: { label: "probe", pid: process.pid, uid: process.getuid!() }, detail: { reason: "agent-pane" } }]);
+    expect(audit).toEqual([{ action: "door-refused", paneId: "w1:p1", session: "default", via: "door", caller: { label: "probe", pid: process.pid, uid: process.getuid!(), exe: basename(readlinkSync("/proc/self/exe")) }, detail: { reason: "agent-pane" } }]);
+    // The body names the pane it matched and what to do.
+    expect(await res.json()).toMatchObject({ code: "door.agent_pane", paneId: "w1:p1", session: "default", error: expect.stringContaining("run the client in a terminal or a shell pane") });
   });
 
   test("a caller whose start time cannot be read is refused as gone", async () => {
     const state = scratch();
-    const { door: d } = door(state, { startTimeOf: () => Promise.resolve(null) });
+    // The self-check child is another pid; only this test process reads as gone.
+    const { door: d } = door(state, { startTimeOf: (pid) => Promise.resolve(pid === process.pid ? null : 1) });
     expect(await d.start()).toBe(true);
     const res = await onDoor(state, "/api/health");
     expect(res.status).toBe(403);

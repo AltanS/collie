@@ -44,11 +44,28 @@ export interface PeerFfi {
   readonly ptr: (view: Int32Array | Uint32Array) => Pointer;
 }
 
-/** Open libc's `getsockopt` through `bun:ffi`. Throws when it cannot; the caller turns that into a reason. */
-export async function openPeerFfi(): Promise<PeerFfi> {
+/**
+ * The C libraries tried, in order: glibc's, then the names a musl system gives its one library (the
+ * dynamic loader on Alpine, per architecture), then the unversioned name.
+ */
+export const LIBC_NAMES: readonly string[] = ["libc.so.6", "libc.musl-x86_64.so.1", "libc.musl-aarch64.so.1", "libc.so"];
+
+/**
+ * Open libc's `getsockopt` through `bun:ffi`, from the first of {@link LIBC_NAMES} that loads. Throws
+ * with every name's failure when none does; the caller turns that into the door's close reason.
+ */
+export async function openPeerFfi(names: readonly string[] = LIBC_NAMES): Promise<PeerFfi> {
   const ffi = await import("bun:ffi");
-  const lib = ffi.dlopen("libc.so.6", { getsockopt: { args: ["i32", "i32", "i32", "ptr", "ptr"], returns: "i32" } });
-  return { getsockopt: lib.symbols.getsockopt, ptr: (view) => ffi.ptr(view) };
+  const failures: string[] = [];
+  for (const name of names) {
+    try {
+      const lib = ffi.dlopen(name, { getsockopt: { args: ["i32", "i32", "i32", "ptr", "ptr"], returns: "i32" } });
+      return { getsockopt: lib.symbols.getsockopt, ptr: (view) => ffi.ptr(view) };
+    } catch (err) {
+      failures.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  throw new Error(`no C library to read the peer from (${failures.join("; ")})`);
 }
 
 /** A reader over an FFI half: null on a failed call or a short answer. */

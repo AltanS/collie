@@ -19,7 +19,7 @@ afterEach(() => {
   for (const made of stores.splice(0)) rmSync(made, { recursive: true, force: true });
 });
 
-const CALLER = { label: "lab-client", pid: 4242, uid: 1000, startTime: 7 };
+const CALLER = { label: "lab-client", pid: 4242, uid: 1000, startTime: 7, exe: null };
 
 describe("a send through the door", () => {
   test("keeps its caller on the record, across a restart, and on the receipts route", async () => {

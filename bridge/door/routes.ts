@@ -14,7 +14,6 @@
 // gains an operation of equal power, the door serves it as JSON lines on the same socket, the row is
 // marked `moved`, and one release later it leaves the door. A row with no `op` fails door.test.ts.
 
-import { ACCESS_JWT_HEADER, FORWARDING_HEADERS } from "../access-jwt.ts";
 import { asJsonString, type JsonValue } from "../../web/src/lib/json.ts";
 
 /** One route the door serves. */
@@ -74,25 +73,19 @@ export function isDoorRoute(pathname: string, method: string): boolean {
 }
 
 /**
- * What a door request has no business carrying, dropped by the listener before it builds the `Request`
- * (and `host` is set to the fixed `door`): a credential (`authorization`, `cookie`), a browser's
- * (`origin`, `referer`), and every proxy identity the TCP gates read: the forwarding headers and the
- * Access gate's token and edge headers (bridge/access-jwt.ts `FORWARDING_HEADERS`, `ACCESS_JWT_HEADER`),
- * and Tailscale's identity headers (`trustedUser`). The header device gate reads a name the operator sets
- * (`COLLIE_DEVICE_HEADER`, `cfg.deviceHeader`), so the listener drops that one by its configured name too.
- * Why: a Request a route derives from a door request is not in the mark and meets the TCP gates with a
- * null peer address, which `isLoopbackPeer` reads as loopback; it must then carry no token and no proxy
- * identity.
+ * The only headers a door request carries into the routes (round 2 of the review, 2026-11-24): what a
+ * client needs to say what it sends and what it reads, and its own label. Every other header is left
+ * out by the listener, a credential, a browser's and every proxy identity the TCP gates read included;
+ * `host` is set to the fixed `door`, and the length is the length of the body the door read. Why an
+ * allow-list: a Request a route derives from a door request is not in the mark and meets the TCP gates
+ * with a null peer address, which `isLoopbackPeer` reads as loopback; it must then carry nothing a gate
+ * could take as a token or an identity, and a header a later gate learns to read must not pass by default.
  */
-export const DOOR_DROPPED_HEADERS: readonly string[] = ["authorization", "cookie", "origin", "referer", ...FORWARDING_HEADERS, ACCESS_JWT_HEADER];
-/** Every header whose name starts with one of these is dropped too. */
-export const DOOR_DROPPED_PREFIXES: readonly string[] = ["x-forwarded-", "tailscale-", "cf-"];
+export const DOOR_ALLOWED_HEADERS: readonly string[] = ["content-type", "accept", "accept-encoding", "if-none-match", "collie-caller"];
 
-/** Whether the listener drops header `name`; `extra` is the configured device header, when set. */
-export function doorDropsHeader(name: string, extra: readonly string[] = []): boolean {
-  const lower = name.toLowerCase();
-  if (DOOR_DROPPED_HEADERS.includes(lower) || extra.some((x) => x.toLowerCase() === lower)) return true;
-  return DOOR_DROPPED_PREFIXES.some((prefix) => lower.startsWith(prefix));
+/** Whether the listener passes header `name` to the routes. */
+export function doorKeepsHeader(name: string): boolean {
+  return DOOR_ALLOWED_HEADERS.includes(name.toLowerCase());
 }
 
 /** The one Host a door request carries. */

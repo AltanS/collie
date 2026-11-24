@@ -14,31 +14,34 @@
 // and the bridge's door handler (`doorFetch` in bridge/server.ts) answers it.
 //
 // FAIL CLOSED. No peer reader (another platform, no libc, a runtime change) means no door, with one log
-// line. At start the listener also connects to itself and checks that the accepted socket has a numeric
-// fd and that the reading names this very process: if Bun stops putting an `fd` on an accepted socket
-// (proven on Bun 1.4.4), the door does not open.
+// line per reason. At start a CHILD process (probe.ts, this build's CLI in a hidden mode) connects and
+// sends one real health request: the door opens only when the reading of that connection names the
+// child's pid and this uid and the request came back 200 through the real path. A self-connection could
+// not fail on a wrong fd; a child can (round 2 of the review, 2026-11-24).
 //
-// THE SQUATTER. A same-user process that holds `door/sock` before the bridge starts makes the start
-// refuse with a log line; a client cannot tell that process from the bridge, which is why the door's
-// health read carries the bridge's own pid. A file that is not a socket, a folder that is a symlink or
-// another user's, refuse too. A dead socket left behind is unlinked. On `stop`, Bun's listener removes
-// the socket path itself, by name (Bun 1.4.4; listener.test.ts pins it): a socket another process put at the
-// same path while the door ran is removed with it. Only a process of the same user can do that, and it
-// already holds every right the door gives.
+// THE SOCKET'S LIFE. The listener binds `sock.<pid>` in the door folder and renames it to `sock`, so Bun's
+// `stop()`, which unlinks the path it bound by name (Bun 1.4.4; listener.test.ts pins it), unlinks a
+// name that no longer exists; at stop, `sock` is unlinked only when its inode is still the one this
+// listener made. A `sock.<pid>` a dead bridge left is removed at start. A same-user process that holds a
+// live `sock` makes the start wait up to {@link DOOR_IN_THE_WAY_MS} (a restart's overlap) and then refuse
+// with its reason; a client cannot tell that process from the bridge, which is why the door's health read
+// carries the bridge's own pid. A file that is not a socket, a folder that is a symlink or another
+// user's, refuse too. A socket path longer than the system allows keeps the door closed, with the reason.
 
-import { chmodSync, lstatSync, mkdirSync, unlinkSync, type Stats } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, unlinkSync, type Stats } from "node:fs";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import { createConnection } from "node:net";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Duplex } from "node:stream";
 
 import type { AuditEntry } from "../audit.ts";
-import { markDoor, runAsDoor, type DoorCaller } from "./mark.ts";
+import { doorCallerRecord, markDoor, runAsDoor, type DoorCaller } from "./mark.ts";
 import type { PeerCred, PeerReader, PeerReaderResult } from "./peer.ts";
 import type { DoorPlacement } from "./place.ts";
-import { doorRefusal } from "./refusals.ts";
-import { DOOR_CALLER_HEADER, DOOR_HOST, doorDropsHeader, doorLabel } from "./routes.ts";
+import { spawnDoorProbe, type DoorProbeChild } from "./probe.ts";
+import { doorRefusal, type DoorRefusal, type DoorRefusalDetail } from "./refusals.ts";
+import { DOOR_CALLER_HEADER, DOOR_HOST, doorKeepsHeader, doorLabel, doorRouteOf } from "./routes.ts";
 
 /** The local door's socket of one state dir. */
 export function doorSocketPath(stateDir: string): string {
@@ -47,6 +50,14 @@ export function doorSocketPath(stateDir: string): string {
 
 /** At most this many connections are open; one more is closed at once. */
 export const DOOR_CONNECTIONS_MAX = 32;
+/** At most this many of them belong to one caller pid. */
+export const DOOR_CONNECTIONS_PER_PID = 8;
+/** How long a start waits for a live socket in the way to go (a restart's overlap). */
+export const DOOR_IN_THE_WAY_MS = 10_000;
+/** The longest socket path Linux takes: `sun_path` holds 108 bytes, the last one a NUL. */
+export const DOOR_PATH_MAX = 107;
+/** One "refused" log line per kind in this window; the ones in between are counted. */
+export const DOOR_REFUSED_LOG_MS = 10_000;
 /** A request body is at most this large; no route on the door takes an upload. */
 export const DOOR_BODY_MAX = 1024 * 1024;
 /** A connection with no request for this long is closed. */
@@ -77,16 +88,27 @@ export interface DoorSocketDeps {
   readonly pid?: number;
   /** How long a connection may sit with no bytes in. Default {@link DOOR_IDLE_MS}. */
   readonly idleMs?: number;
-  /** Header names to drop beside the fixed list: the configured device header (`cfg.deviceHeader`), when set. */
-  readonly dropHeaders?: readonly string[];
   /** The accepted socket's fd. Default: the `fd` Bun puts on it; a test passes one that finds none. */
   readonly fdOf?: (sock: BunSocket) => number | null;
+  /** Spawn the self-check child (probe.ts). Default {@link spawnDoorProbe}. */
+  readonly probe?: (socketPath: string) => DoorProbeChild;
+  /** The base name of a process's binary, or null. Default: `/proc/<pid>/exe`. */
+  readonly exeOf?: (pid: number) => string | null;
+  /** Whether a pid runs now, for the leftover sweep. Default: signal 0. */
+  readonly pidAlive?: (pid: number) => boolean;
+  /** How long a start waits for a live socket in the way. Default {@link DOOR_IN_THE_WAY_MS}. */
+  readonly inTheWayMs?: number;
+  /** The wall clock for the log's rate limit. */
+  readonly now?: () => number;
 }
 
 /** The peer of one connection, read once at accept. */
 interface Peer {
   readonly cred: PeerCred;
   readonly startTime: Promise<number | null>;
+  readonly exe: string | null;
+  /** The self-check child's connection: served before the door stands, with no pane guard. */
+  readonly probe: boolean;
 }
 
 /**
@@ -174,10 +196,10 @@ interface WithFd {
   readonly fd?: number;
 }
 
-/** The accepted socket's fd, or null when Bun gave none. */
-function fdOf(sock: BunSocket): number | null {
+/** The accepted socket's fd, or null when Bun gave none. Exported for a test that needs another socket's fd. */
+export function acceptedFd<T>(sock: import("bun").Socket<T>): number | null {
   // SAFETY: widens the socket by one optional, undeclared property; its value is checked below before use.
-  const { fd } = sock as BunSocket & WithFd;
+  const { fd } = sock as import("bun").Socket<T> & WithFd;
   return fd !== undefined && Number.isInteger(fd) && fd >= 0 ? fd : null;
 }
 
@@ -187,11 +209,40 @@ interface Live {
   readonly ino: number;
 }
 
+/** The self-check in flight: the child's pid, and whether its connection was read as the child. */
+interface Probing {
+  pid: number | null;
+  seen: boolean;
+}
+
+/** The base name of `/proc/<pid>/exe`, or null. */
+function procExeOf(pid: number): string | null {
+  try {
+    return basename(readlinkSync(`/proc/${pid}/exe`)).replace(/ \(deleted\)$/u, "");
+  } catch {
+    return null;
+  }
+}
+
+function signalAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err instanceof Error && "code" in err && err.code === "EPERM";
+  }
+}
+
 export class DoorSocket {
   private live: Live | null = null;
+  private probing: Probing | null = null;
   private readonly conns = new Set<DoorConn>();
+  private readonly perPid = new Map<number, number>();
   private chain: Promise<unknown> = Promise.resolve();
   private readonly log: (line: string) => void;
+  private reason: string | null = null;
+  private readonly logged = new Set<string>();
+  private readonly refusedAt = new Map<string, { at: number; quiet: number }>();
 
   constructor(private readonly deps: DoorSocketDeps) {
     this.log = deps.log ?? ((line) => console.log(line));
@@ -211,6 +262,11 @@ export class DoorSocket {
     return this.live !== null;
   }
 
+  /** Why the last start left the door closed, or null when it stands or never tried. */
+  closedReason(): string | null {
+    return this.reason;
+  }
+
   /** How many connections are open: for a test. */
   connections(): number {
     return this.conns.size;
@@ -226,43 +282,62 @@ export class DoorSocket {
     return this.deps.uid ?? process.getuid?.();
   }
 
+  private get pid(): number {
+    return this.deps.pid ?? process.pid;
+  }
+
+  /** The door stays closed for `reason`: kept for `closedReason`, logged once per distinct reason. */
+  private closed(reason: string): false {
+    this.reason = reason;
+    if (!this.logged.has(reason)) {
+      this.logged.add(reason);
+      this.log(`[door] no local door: ${reason}`);
+    }
+    return false;
+  }
+
+  /** A refused connection's log line, at most one per kind per {@link DOOR_REFUSED_LOG_MS}. */
+  private refusedLine(kind: string, line: string): void {
+    const now = (this.deps.now ?? Date.now)();
+    const last = this.refusedAt.get(kind);
+    if (last !== undefined && now - last.at < DOOR_REFUSED_LOG_MS) {
+      last.quiet += 1;
+      return;
+    }
+    const quiet = last?.quiet ?? 0;
+    this.refusedAt.set(kind, { at: now, quiet: 0 });
+    this.log(`[door] refused a connection: ${line}${quiet > 0 ? ` (and ${String(quiet)} more like it, not logged)` : ""}`);
+  }
+
   private async open(): Promise<boolean> {
     if (this.live !== null) return true;
     const path = this.deps.socketPath;
-    if (this.deps.platform !== "linux") {
-      this.log(`[door] no local door: it needs Unix peer credentials, and this build reads them on Linux only (${this.deps.platform})`);
-      return false;
-    }
+    if (this.deps.platform !== "linux") return this.closed(`not Linux: it needs Unix peer credentials, and this build reads them on Linux only (${this.deps.platform})`);
     const loaded = await this.deps.loadReader();
-    if (!loaded.ok) {
-      this.log(`[door] no local door: ${loaded.reason}`);
-      return false;
-    }
+    if (!loaded.ok) return this.closed(loaded.reason);
+    const temp = `${path}.${String(this.pid)}`;
+    const length = Buffer.byteLength(temp);
+    if (length > DOOR_PATH_MAX) return this.closed(`a path too long: ${temp} is ${String(length)} bytes, and a socket path holds at most ${String(DOOR_PATH_MAX)}; use a shorter state folder (COLLIE_STATE_DIR)`);
+    let listener: import("bun").UnixSocketListener<DoorConn> | null = null;
+    let ino = -1;
     try {
       const refused = this.ownFolder(dirname(path));
-      if (refused !== null) {
-        this.log(`[door] no local door: ${refused}`);
-        return false;
-      }
-      const held = lstatOrNull(path);
-      if (held !== null) {
-        if (!held.isSocket()) {
-          this.log(`[door] no local door: ${path} exists and is not a socket`);
-          return false;
-        }
-        if (await answers(path)) {
-          this.log(`[door] no local door: another process listens on ${path}`);
-          return false;
-        }
-        unlinkSync(path);
-      }
-      const probe = Promise.withResolvers<string | null>();
+      if (refused !== null) return this.closed(refused);
+      this.sweepLeftovers(dirname(path), basename(path));
+      const inTheWay = await this.clearPath(path);
+      if (inTheWay !== null) return this.closed(inTheWay);
+      if (lstatOrNull(temp) !== null) unlinkSync(temp);
       const http = createServer((req, res) => void this.serve(req, res));
-      const listener = withNarrowUmask(() =>
+      // A request `node:http` cannot parse (a header name it refuses, a broken line) answers 400 and closes.
+      http.on("clientError", (_err, socket) => {
+        socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      });
+      const reader = loaded.reader;
+      listener = withNarrowUmask(() =>
         Bun.listen<DoorConn>({
-          unix: path,
+          unix: temp,
           socket: {
-            open: (sock) => this.accept(sock, loaded.reader, http, probe.resolve),
+            open: (sock) => this.accept(sock, reader, http),
             data: (sock, chunk) => sock.data?.feed(chunk),
             drain: (sock) => sock.data?.drain(),
             end: (sock) => sock.data?.finish(),
@@ -275,65 +350,141 @@ export class DoorSocket {
           },
         }),
       );
-      chmodSync(path, 0o600);
-      const ino = lstatSync(path).ino;
-      // The self-check: connect to the door and read back this very process. No numeric fd, no reading,
-      // or another pid: the runtime does not give what the door stands on, so it does not open.
-      const self = createConnection({ path });
-      self.on("error", () => undefined);
-      const late = setTimeout(() => probe.resolve("the self-check did not connect within 2 s"), 2000);
-      const failed = await probe.promise;
-      clearTimeout(late);
-      self.destroy();
+      chmodSync(temp, 0o600);
+      // Renamed into place: Bun's `stop()` unlinks `temp` by name, which is gone by then.
+      renameSync(temp, path);
+      ino = lstatSync(path).ino;
+      const failed = await this.selfCheck(path);
       if (failed !== null) {
         listener.stop(true);
+        for (const conn of this.conns) conn.destroy();
         unlinkIfOwn(path, ino);
-        this.log(`[door] no local door: ${failed}`);
-        return false;
+        return this.closed(`the self-check failed: ${failed}`);
       }
       this.live = { listener, http, ino };
+      this.reason = null;
       this.log(`[door] local door at ${path}`);
       return true;
     } catch (err) {
-      this.log(`[door] no local door: ${err instanceof Error ? err.message : String(err)}`);
-      return false;
+      listener?.stop(true);
+      if (ino >= 0) unlinkIfOwn(path, ino);
+      return this.closed(err instanceof Error ? err.message : String(err));
+    } finally {
+      this.probing = null;
     }
   }
 
-  /** One accepted connection: read the peer, check the uid, hand the connection to `node:http`. */
-  private accept(sock: BunSocket, reader: PeerReader, http: HttpServer, probe: (failed: string | null) => void): void {
-    const fd = (this.deps.fdOf ?? fdOf)(sock);
+  /**
+   * The self-check: a child process connects and sends one real health request. It passes only when the
+   * child's connection was read as the child (its pid, this uid) and was served, and the child saw 200
+   * with its own pid as the caller. Any other connection in this window is closed unanswered.
+   */
+  private async selfCheck(path: string): Promise<string | null> {
+    const probing: Probing = { pid: null, seen: false };
+    this.probing = probing;
+    let child: DoorProbeChild;
+    try {
+      child = (this.deps.probe ?? spawnDoorProbe)(path);
+    } catch (err) {
+      return `the probe child did not start (${err instanceof Error ? err.message : String(err)})`;
+    }
+    probing.pid = child.pid;
+    const report = await child.report;
+    this.log(`[door] self-check: child pid ${String(child.pid)}, read as the child ${probing.seen ? "yes" : "no"}, health ${String(report.status)}, caller pid ${String(report.callerPid)}`);
+    if (!probing.seen) return "the peer reading of the probe's connection did not name the probe child (a wrong fd, or no reading)";
+    if (report.error !== null) return `the probe could not ask the door (${report.error})`;
+    if (report.status !== 200) return `the probe's health request answered ${String(report.status)}`;
+    if (report.callerPid !== report.pid) return "the door named another caller than the probe child";
+    return null;
+  }
+
+  /** Remove a `sock.<pid>` that a bridge which is no longer running left in the door folder. */
+  private sweepLeftovers(dir: string, name: string): void {
+    const alive = this.deps.pidAlive ?? signalAlive;
+    for (const entry of readdirSync(dir)) {
+      const match = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\.(\\d+)$`, "u").exec(entry);
+      if (match === null) continue;
+      const pid = Number(match[1]);
+      if (pid !== this.pid && alive(pid)) continue;
+      const held = lstatOrNull(join(dir, entry));
+      if (held === null || !held.isSocket()) continue;
+      try {
+        unlinkSync(join(dir, entry));
+      } catch {
+        // Gone already.
+      }
+    }
+  }
+
+  /**
+   * Make `path` free: nothing there, or a dead socket (unlinked). A live socket in the way is asked again
+   * for up to {@link DOOR_IN_THE_WAY_MS}. Null when free, else the reason the door stays closed.
+   */
+  private async clearPath(path: string): Promise<string | null> {
+    const until = Date.now() + (this.deps.inTheWayMs ?? DOOR_IN_THE_WAY_MS);
+    for (;;) {
+      const held = lstatOrNull(path);
+      if (held === null) return null;
+      if (!held.isSocket()) return `${path} exists and is not a socket`;
+      if (!(await answers(path))) {
+        unlinkSync(path);
+        return null;
+      }
+      if (Date.now() >= until) return `a live socket in the way: another process listens on ${path}`;
+      await Bun.sleep(250);
+    }
+  }
+
+  /** One accepted connection: read the peer, check the uid and the caps, hand the connection to `node:http`. */
+  private accept(sock: BunSocket, reader: PeerReader, http: HttpServer): void {
+    const fd = (this.deps.fdOf ?? acceptedFd)(sock);
     const cred = fd === null ? null : reader.read(fd);
+    const probing = this.probing;
     if (this.live === null) {
-      // Before the door stands, only the self-check is expected: a connection from this very process that
-      // proves the reading. A runtime that gives no fd or no reading fails it at once; another process
-      // that connected in this moment is closed, and the check goes on until its own connection comes.
-      const self = this.deps.pid ?? process.pid;
-      if (fd === null) probe("the accepted socket has no fd, so its peer cannot be read (proven on Bun 1.4.4)");
-      else if (cred === null) probe("the peer of the accepted socket could not be read");
-      else if (cred.pid === self && cred.uid === this.uid) probe(null);
-      sock.end();
+      // Before the door stands, only the self-check child is served: a connection whose reading names it.
+      if (probing === null || probing.pid === null || cred === null || cred.pid !== probing.pid || cred.uid !== this.uid) {
+        sock.end();
+        return;
+      }
+      probing.seen = true;
+      this.hand(sock, http, cred, true);
       return;
     }
     if (cred === null) {
-      this.log("[door] refused a connection: its peer could not be read");
+      this.refusedLine("unread", "its peer could not be read");
       sock.end();
       return;
     }
     if (cred.uid !== this.uid || cred.pid <= 0) {
-      this.log(`[door] refused a connection: uid ${cred.uid}, pid ${cred.pid}`);
+      this.refusedLine("uid", `uid ${cred.uid}, pid ${cred.pid}`);
       sock.end();
       return;
     }
     if (this.conns.size >= DOOR_CONNECTIONS_MAX) {
+      this.refusedLine("full", `${String(DOOR_CONNECTIONS_MAX)} connections are open`);
       sock.end();
       return;
     }
+    if ((this.perPid.get(cred.pid) ?? 0) >= DOOR_CONNECTIONS_PER_PID) {
+      this.refusedLine("per-pid", `pid ${cred.pid} holds ${String(DOOR_CONNECTIONS_PER_PID)} connections`);
+      sock.end();
+      return;
+    }
+    this.hand(sock, http, cred, false);
+  }
+
+  private hand(sock: BunSocket, http: HttpServer, cred: PeerCred, probe: boolean): void {
     const conn = new DoorConn(sock, this.deps.idleMs ?? DOOR_IDLE_MS);
-    conn.peer = { cred, startTime: this.deps.startTimeOf(cred.pid).catch(() => null) };
+    conn.peer = { cred, startTime: this.deps.startTimeOf(cred.pid).catch(() => null), exe: (this.deps.exeOf ?? procExeOf)(cred.pid), probe };
     sock.data = conn;
     this.conns.add(conn);
-    conn.once("close", () => this.conns.delete(conn));
+    this.perPid.set(cred.pid, (this.perPid.get(cred.pid) ?? 0) + 1);
+    conn.once("close", () => {
+      this.conns.delete(conn);
+      const left = (this.perPid.get(cred.pid) ?? 1) - 1;
+      if (left <= 0) this.perPid.delete(cred.pid);
+      else this.perPid.set(cred.pid, left);
+    });
     conn.on("error", () => undefined);
     http.emit("connection", conn);
   }
@@ -341,12 +492,13 @@ export class DoorSocket {
   /** One HTTP request on a door connection. */
   private async serve(req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
-      const answer = await this.answer(req);
-      await writeAnswer(res, answer);
+      const { answer, close } = await this.answer(req);
+      await writeAnswer(res, answer, close);
     } catch (err) {
       this.log(`[door] a request failed: ${err instanceof Error ? err.message : String(err)}`);
       if (!res.headersSent) {
         res.statusCode = 500;
+        res.setHeader("connection", "close");
         res.end("door error");
       } else {
         res.destroy();
@@ -354,40 +506,54 @@ export class DoorSocket {
     }
   }
 
-  private async answer(req: IncomingMessage): Promise<Response> {
+  /**
+   * The answer to one request, and whether the connection closes after it: every answer sent BEFORE the
+   * body was read closes it, so unread body bytes are never parsed as the next request.
+   */
+  private async answer(req: IncomingMessage): Promise<DoorAnswer> {
     const conn = req.socket instanceof DoorConn ? req.socket : null;
     const peer = conn?.peer ?? null;
-    if (peer === null) return doorRefusal("door.caller_gone");
+    if (peer === null) return early("door.caller_gone");
     const startTime = await peer.startTime;
-    if (startTime === null) return doorRefusal("door.caller_gone");
+    if (startTime === null) return early("door.caller_gone");
     const label = doorLabel(headerOf(req, DOOR_CALLER_HEADER));
-    const caller: DoorCaller = { label, pid: peer.cred.pid, uid: peer.cred.uid, startTime };
-    const placement = await this.deps.place(caller.pid, caller.startTime);
-    if (placement.kind === "gone") return doorRefusal("door.caller_gone");
-    if (placement.kind === "agent") {
-      const entry: AuditEntry = { action: "door-refused", paneId: placement.paneId, session: placement.session, via: "door", caller: { label, pid: caller.pid, uid: caller.uid }, detail: { reason: "agent-pane" } };
-      this.deps.audit(entry);
-      return doorRefusal("door.agent_pane");
-    }
+    const caller: DoorCaller = { label, pid: peer.cred.pid, uid: peer.cred.uid, startTime, exe: peer.exe };
     const rawUrl = req.url ?? "";
-    if (!rawUrl.startsWith("/") || rawUrl.startsWith("//")) return doorRefusal("door.bad_request");
+    if (!rawUrl.startsWith("/") || rawUrl.startsWith("//")) return early("door.bad_request");
     const method = (req.method ?? "GET").toUpperCase();
-    const body = method === "GET" || method === "HEAD" ? null : await readBody(req);
-    if (body === "too-large") return new Response("request body too large", { status: 413 });
-    // Only what a door request may carry (routes.ts `doorDropsHeader`), and the one fixed Host.
+    // The path as the routes will read it: the URL parser's, `.` and `..` segments resolved.
+    const pathname = new URL(`http://door${rawUrl}`).pathname;
+    const placement: DoorPlacement = peer.probe ? { kind: "outside" } : await this.deps.place(caller.pid, caller.startTime);
+    if (placement.kind === "gone") return early("door.caller_gone");
+    if (placement.kind === "agent") {
+      this.deps.audit({ action: "door-refused", paneId: placement.paneId, session: placement.session, via: "door", caller: doorCallerRecord(caller), detail: { reason: "agent-pane" } });
+      return early("door.agent_pane", { paneId: placement.paneId, session: placement.session });
+    }
+    if (placement.kind === "unreadable" && doorRouteOf(pathname, method)?.write === true) {
+      this.deps.audit({ action: "door-refused", via: "door", caller: doorCallerRecord(caller), detail: { reason: "caller-unreadable", pid: placement.pid } });
+      return early("door.caller_unreadable");
+    }
+    const declared = Number(headerOf(req, "content-length") ?? "0");
+    if (Number.isFinite(declared) && declared > DOOR_BODY_MAX) return { answer: new Response("request body too large", { status: 413 }), close: true };
+    const read = method === "GET" || method === "HEAD" ? ({ kind: "body", body: null } as const) : await readBody(req);
+    if (read.kind === "too-large") return { answer: new Response("request body too large", { status: 413 }), close: true };
+    // Only the allow-listed headers (routes.ts `DOOR_ALLOWED_HEADERS`), the one fixed Host, and the length
+    // the Request takes from the body the door read.
     const headers = new Headers();
-    const extra = this.deps.dropHeaders ?? [];
-    for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
-      const name = req.rawHeaders[i]!;
-      if (name.toLowerCase() === "host" || doorDropsHeader(name, extra)) continue;
-      headers.append(name, req.rawHeaders[i + 1]!);
+    try {
+      for (let i = 0; i + 1 < req.rawHeaders.length; i += 2) {
+        const name = req.rawHeaders[i]!;
+        if (doorKeepsHeader(name)) headers.append(name, req.rawHeaders[i + 1]!);
+      }
+    } catch {
+      return { answer: doorRefusal("door.bad_request"), close: true };
     }
     headers.set("host", DOOR_HOST);
-    const request = new Request(`http://door${rawUrl}`, { method, headers, body });
+    const request = new Request(`http://door${rawUrl}`, { method, headers, body: read.body });
     markDoor(request, caller);
     const handler = this.deps.handler();
-    if (handler === null) return new Response("the bridge is starting", { status: 503, headers: { "retry-after": "1" } });
-    return await runAsDoor(caller, () => handler(request));
+    if (handler === null) return { answer: new Response("the bridge is starting", { status: 503, headers: { "retry-after": "1" } }), close: false };
+    return { answer: await runAsDoor(caller, () => handler(request)), close: false };
   }
 
   private async close(): Promise<void> {
@@ -397,8 +563,10 @@ export class DoorSocket {
     live.listener.stop(true);
     for (const conn of this.conns) conn.destroy();
     this.conns.clear();
+    this.perPid.clear();
     live.http.close();
     unlinkIfOwn(this.deps.socketPath, live.ino);
+    this.reason = null;
     this.log("[door] local door closed");
   }
 
@@ -431,14 +599,28 @@ function headerOf(req: IncomingMessage, name: string): string | null {
   return value ?? null;
 }
 
+/** The door's answer to one request, and whether the connection closes after it. */
+interface DoorAnswer {
+  readonly answer: Response;
+  readonly close: boolean;
+}
+
+/** A refusal sent before the body was read: it closes the connection. */
+function early(code: DoorRefusal, detail?: DoorRefusalDetail): DoorAnswer {
+  return { answer: doorRefusal(code, detail), close: true };
+}
+
+/** A body the door read, or why it stopped reading. */
+type BodyRead = { readonly kind: "body"; readonly body: Uint8Array<ArrayBuffer> | null } | { readonly kind: "too-large" };
+
 /** A request's body, at most {@link DOOR_BODY_MAX} bytes. */
-async function readBody(req: IncomingMessage): Promise<Uint8Array<ArrayBuffer> | "too-large"> {
+async function readBody(req: IncomingMessage): Promise<BodyRead> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
     size += buf.length;
-    if (size > DOOR_BODY_MAX) return "too-large";
+    if (size > DOOR_BODY_MAX) return { kind: "too-large" };
     chunks.push(buf);
   }
   const body = new Uint8Array(new ArrayBuffer(size));
@@ -447,15 +629,20 @@ async function readBody(req: IncomingMessage): Promise<Uint8Array<ArrayBuffer> |
     body.set(chunk, at);
     at += chunk.length;
   }
-  return body;
+  return { kind: "body", body };
 }
 
-/** Write a web Response onto a node response. */
-async function writeAnswer(res: ServerResponse, answer: Response): Promise<void> {
+/** Write a web Response onto a node response; `close` ends the connection after it. */
+async function writeAnswer(res: ServerResponse, answer: Response, close: boolean): Promise<void> {
   const body = Buffer.from(await answer.arrayBuffer());
   res.statusCode = answer.status;
-  answer.headers.forEach((value, key) => res.setHeader(key, value));
+  answer.headers.forEach((value, key) => {
+    // The framing is the door's own: the length of the body read here, and its own connection header.
+    if (key === "content-length" || key === "connection" || key === "transfer-encoding" || key === "keep-alive") return;
+    res.setHeader(key, value);
+  });
   res.setHeader("content-length", String(body.length));
+  if (close) res.setHeader("connection", "close");
   res.end(body);
 }
 

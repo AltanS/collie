@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { lstatSync, mkdtempSync, rmSync } from "node:fs";
+import { lstatSync, mkdtempSync, readlinkSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { ActivityLedger } from "../activity.ts";
 import { AuditLog } from "../audit.ts";
@@ -63,6 +63,9 @@ const parts = (): SessionParts => ({
   poker: plainPart<SessionParts["poker"]>({ stop: () => undefined }),
   notifications: plainPart<SessionParts["notifications"]>({ clearAll: () => undefined }),
 });
+/** The base name of this process's binary, as the door records it for its own caller. */
+const OWN_EXE = process.platform === "linux" ? basename(readlinkSync("/proc/self/exe")) : "";
+
 
 describe.skipIf(process.platform !== "linux")("the local door on the real front door", () => {
   const stateDir = mkdtempSync(join(tmpdir(), "collie-door-server-"));
@@ -195,7 +198,7 @@ describe.skipIf(process.platform !== "linux")("the local door on the real front 
     expect(keyLines).toHaveLength(1);
     expect(keyLines[0]!.via).toBe("door");
     expect(keyLines[0]!.device).toBeUndefined();
-    expect(asJsonObject(keyLines[0]!.caller)).toEqual({ label: "lab-client", pid: process.pid, uid: process.getuid!() });
+    expect(asJsonObject(keyLines[0]!.caller)).toEqual({ label: "lab-client", pid: process.pid, uid: process.getuid!(), exe: OWN_EXE });
   });
 
   test("a caller in an agent's pane is refused on every request, reads too, with an audit line", async () => {

@@ -23,6 +23,8 @@ export interface DoorCaller {
   readonly pid: number;
   readonly uid: number;
   readonly startTime: number;
+  /** The base name of the caller's `/proc/<pid>/exe` at connect, or null when it could not be read. The label is the caller's word; this is not. */
+  readonly exe: string | null;
 }
 
 /** What an audit line and a record keep of a door caller: never the start time. */
@@ -30,6 +32,14 @@ export interface DoorCallerRecord {
   readonly label: string;
   readonly pid: number;
   readonly uid: number;
+  /** The base name of the caller's binary; absent when it could not be read. */
+  readonly exe?: string;
+}
+
+/** What a record keeps of a door caller. */
+export function doorCallerRecord(caller: DoorCaller): DoorCallerRecord {
+  const base = { label: caller.label, pid: caller.pid, uid: caller.uid };
+  return caller.exe === null ? base : { ...base, exe: caller.exe };
 }
 
 const MARKED = new WeakMap<Request, DoorCaller>();
@@ -53,5 +63,5 @@ export function runAsDoor<T>(caller: DoorCaller, work: () => T): T {
 /** The door caller of the running async context, for attribution only; null outside a door request. */
 export function doorCallerNow(): DoorCallerRecord | null {
   const caller = CONTEXT.getStore();
-  return caller === undefined ? null : { label: caller.label, pid: caller.pid, uid: caller.uid };
+  return caller === undefined ? null : doorCallerRecord(caller);
 }

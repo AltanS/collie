@@ -10,12 +10,11 @@ import type { BeaconMarker } from "../beacon/types.ts";
 import { loadConfig } from "../config.ts";
 import { LOCAL_KEY_ROUTES } from "../local-key.ts";
 import { RequestStore } from "../surface/requests.ts";
-import { DOOR_DEFAULT } from "./default.ts";
-import { DoorKeyReceipts, KEY_RECEIPT_MS } from "./key-receipts.ts";
+import { DoorKeyReceipts, KEY_RECEIPT_MS, type KeyRequest } from "./key-receipts.ts";
 import { doorCallerNow, doorCallerOf, markDoor, runAsDoor } from "./mark.ts";
 import { ptr as ptrOf } from "bun:ffi";
 import { loadPeerReader, peerReaderOf } from "./peer.ts";
-import { placeDoorCaller, procParentOf, type DoorTarget, type PlaceDeps } from "./place.ts";
+import { placeDoorCaller, procParentOf, procUidOf, type DoorTarget, type PlaceDeps } from "./place.ts";
 import { DOOR_REFUSALS, doorRefusal, type DoorRefusal } from "./refusals.ts";
 import { DOOR_ROUTES, doorLabel, isDoorRoute } from "./routes.ts";
 
@@ -23,7 +22,7 @@ import { DOOR_ROUTES, doorLabel, isDoorRoute } from "./routes.ts";
 // receipts, the peer reader's failure paths, the switch and the attribution. The socket is
 // listener.test.ts; the door on the real front door is door-server.test.ts.
 
-const CALLER = { label: "lab", pid: 4242, uid: 1000, startTime: 7 };
+const CALLER = { label: "lab", pid: 4242, uid: 1000, startTime: 7, exe: "lab-client" };
 
 describe("the door's allow-list", () => {
   test("every row names its operation, so the path can later move behind an operation table (decision 7)", () => {
@@ -69,7 +68,7 @@ describe("the door's allow-list", () => {
   });
 
   test("every refusal answers its status and code in the shared shape", async () => {
-    const codes = ["door.agent_pane", "door.caller_gone", "door.request_id_required", "door.keys_unbound", "door.bad_request"] as const satisfies readonly DoorRefusal[];
+    const codes = ["door.agent_pane", "door.caller_gone", "door.caller_unreadable", "door.request_id_required", "door.id_reused", "door.keys_unbound", "door.local_only", "door.bad_request"] as const satisfies readonly DoorRefusal[];
     expect(Object.keys(DOOR_REFUSALS).toSorted()).toEqual([...codes].toSorted());
     for (const code of codes) {
       const res = doorRefusal(code);
@@ -114,7 +113,7 @@ describe("the door's mark", () => {
       await Bun.sleep(1);
       return doorCallerNow();
     });
-    expect(inside).toEqual({ label: "lab", pid: 4242, uid: 1000 });
+    expect(inside).toEqual({ label: "lab", pid: 4242, uid: 1000, exe: "lab-client" });
     expect(doorCallerNow()).toBeNull();
   });
 });
@@ -127,7 +126,7 @@ describe("the audit names a door caller", () => {
     audit.record({ action: "keys", paneId: "w1:p1" });
     const [door, phone] = lines.map((line) => parseJsonObject(line) ?? {});
     expect(door!.via).toBe("door");
-    expect(asJsonObject(door!.caller)).toEqual({ label: "lab", pid: 4242, uid: 1000 });
+    expect(asJsonObject(door!.caller)).toEqual({ label: "lab", pid: 4242, uid: 1000, exe: "lab-client" });
     expect(phone!.via).toBeUndefined();
     expect(phone!.caller).toBeUndefined();
   });
@@ -148,11 +147,14 @@ describe("the pane guard", () => {
   const target: DoorTarget = { session: "default", matcher, paneIds: () => ["%1", "%2"], isAgent: (pane) => pane === "%1" };
   const env = (pane: string) => ({ TMUX: `${SCOPE},1,0`, TMUX_PANE: pane });
 
-  /** A process tree: pid → [parent, environment or null]. */
-  function deps(tree: Record<number, [number, Record<string, string> | null]>, start: Record<number, number> = {}): PlaceDeps {
+  const OURS = 1000;
+  /** A process tree: pid → [parent, environment or null, owner uid (default ours)]. */
+  function deps(tree: Record<number, [number, Record<string, string> | null, number?]>, start: Record<number, number> = {}): PlaceDeps {
     return {
       environOf: (pid) => tree[pid]?.[1] ?? null,
       parentOf: (pid) => tree[pid]?.[0] ?? null,
+      uidOf: (pid) => (tree[pid] === undefined ? null : (tree[pid][2] ?? OURS)),
+      uid: OURS,
       startTimeOf: (pid) => Promise.resolve(tree[pid] === undefined ? null : (start[pid] ?? 7)),
       targets: () => [target],
     };
@@ -179,15 +181,24 @@ describe("the pane guard", () => {
     expect(await placeDoorCaller(14, 7, deps({ 14: [1, { TMUX: "/other,1,0", TMUX_PANE: "%1" }] }))).toEqual({ kind: "outside" });
   });
 
-  test("a gone pid, a reused pid or an unreadable caller is gone", async () => {
+  test("gone means only: the process is gone or its start time changed", async () => {
     expect(await placeDoorCaller(15, 7, deps({}))).toEqual({ kind: "gone" });
     expect(await placeDoorCaller(16, 7, deps({ 16: [1, env("%2")] }, { 16: 8 }))).toEqual({ kind: "gone" });
-    expect(await placeDoorCaller(17, 7, deps({ 17: [1, null] }))).toEqual({ kind: "gone" });
     expect(await placeDoorCaller(0, 7, deps({}))).toEqual({ kind: "gone" });
   });
 
-  test("an unreadable ancestor ends the walk with what was found below", async () => {
-    expect(await placeDoorCaller(18, 7, deps({ 18: [19, env("%2")], 19: [1, null] }))).toEqual({ kind: "pane", session: "default", paneId: "%2" });
+  test("a person over ssh keeps working: an unreadable ancestor of another uid (a root sshd) ends the walk", async () => {
+    expect(await placeDoorCaller(18, 7, deps({ 18: [19, env("%2")], 19: [1, null, 0] }))).toEqual({ kind: "pane", session: "default", paneId: "%2" });
+    expect(await placeDoorCaller(22, 7, deps({ 22: [23, {}], 23: [1, null, 0] }))).toEqual({ kind: "outside" });
+  });
+
+  test("an unreadable process of our own uid, the caller or an ancestor, makes the caller unreadable", async () => {
+    expect(await placeDoorCaller(17, 7, deps({ 17: [1, null] }))).toEqual({ kind: "unreadable", pid: 17 });
+    expect(await placeDoorCaller(24, 7, deps({ 24: [25, {}], 25: [1, null] }))).toEqual({ kind: "unreadable", pid: 25 });
+  });
+
+  test("an agent pane below an unreadable ancestor still refuses", async () => {
+    expect(await placeDoorCaller(26, 7, deps({ 26: [27, env("%1")], 27: [1, null] }))).toEqual({ kind: "agent", session: "default", paneId: "%1" });
   });
 
   test("a loop in the tree ends", async () => {
@@ -195,6 +206,9 @@ describe("the pane guard", () => {
   });
 
   test("the parent comes from /proc/<pid>/status", () => {
+    const uidOf = procUidOf((path) => (path === "/proc/5/status" ? "Name:\tx\nUid:\t1000\t1000\t1000\t1000\n" : null));
+    expect(uidOf(5)).toBe(1000);
+    expect(uidOf(6)).toBeNull();
     const parentOf = procParentOf((path) => (path === "/proc/5/status" ? "Name:\tx\nPPid:\t3\n" : null));
     expect(parentOf(5)).toBe(3);
     expect(parentOf(6)).toBeNull();
@@ -209,8 +223,8 @@ describe("the keys receipts", () => {
       presses++;
       return Promise.resolve(Response.json({ ok: true, n: presses }));
     };
-    const first = await receipts.once("a", press);
-    const second = await receipts.once("a", press);
+    const first = await receipts.once(key("a"), press);
+    const second = await receipts.once(key("a"), press);
     expect(await second.json()).toEqual(await first.json());
     expect(presses).toBe(1);
   });
@@ -223,7 +237,7 @@ describe("the keys receipts", () => {
       await Bun.sleep(5);
       return new Response("ok");
     };
-    await Promise.all([receipts.once("b", press), receipts.once("b", press)]);
+    await Promise.all([receipts.once(key("b"), press), receipts.once(key("b"), press)]);
     expect(presses).toBe(1);
   });
 
@@ -232,17 +246,22 @@ describe("the keys receipts", () => {
     const receipts = new DoorKeyReceipts(() => now);
     let presses = 0;
     const press = (): Promise<Response> => Promise.resolve(new Response(String(++presses)));
-    await receipts.once("c", press);
+    await receipts.once(key("c"), press);
     now = KEY_RECEIPT_MS;
-    expect(await (await receipts.once("c", press)).text()).toBe("2");
+    expect(await (await receipts.once(key("c"), press)).text()).toBe("2");
   });
 
   test("a press that throws keeps nothing", async () => {
     const receipts = new DoorKeyReceipts();
-    await expect(receipts.once("d", () => Promise.reject(new Error("x")))).rejects.toThrow("x");
+    await expect(receipts.once(key("d"), () => Promise.reject(new Error("x")))).rejects.toThrow("x");
     expect(receipts.size()).toBe(0);
   });
 });
+
+/** A keys request of one caller on one pane with this id and an empty body. */
+function key(id: string, body = "{}"): KeyRequest {
+  return { uid: 1000, paneId: "w1:p1", id, body };
+}
 
 describe("the peer reader fails closed", () => {
   test("no reader off Linux", async () => {
@@ -262,14 +281,11 @@ describe("the peer reader fails closed", () => {
   });
 });
 
-describe("the switch", () => {
-  test("the default is the one constant, for both values", () => {
-    expect(loadConfig({ HOME: "/nonexistent" }).door).toBe(DOOR_DEFAULT);
-  });
-
-  test("COLLIE_DOOR=off and COLLIE_DOOR=on decide it", () => {
-    expect(loadConfig({ HOME: "/nonexistent", COLLIE_DOOR: "off" }).door).toBe(false);
-    expect(loadConfig({ HOME: "/nonexistent", COLLIE_DOOR: "on" }).door).toBe(true);
+describe("the lock", () => {
+  test("the door may open unless COLLIE_DOOR=off locks it; COLLIE_DOOR=on turns nothing on", () => {
+    expect(loadConfig({ HOME: "/nonexistent" }).doorAllowed).toBe(true);
+    expect(loadConfig({ HOME: "/nonexistent", COLLIE_DOOR: "off" }).doorAllowed).toBe(false);
+    expect(loadConfig({ HOME: "/nonexistent", COLLIE_DOOR: "on" }).doorAllowed).toBe(true);
   });
 });
 
@@ -281,7 +297,7 @@ describe("an answer to a dialog through the door", () => {
       const ask = { session: "main", paneId: "%1", paneGeneration: "g1", hash: "0abc12", optionId: "2" };
       runAsDoor(CALLER, () => store.acceptAsk({ ...ask, id: "ask-0123456789dddd" }));
       store.acceptAsk({ ...ask, id: "ask-0123456789abcd" });
-      expect(new RequestStore(dir, () => 1000).getAsk("ask-0123456789dddd")?.caller).toEqual({ label: "lab", pid: 4242, uid: 1000 });
+      expect(new RequestStore(dir, () => 1000).getAsk("ask-0123456789dddd")?.caller).toEqual({ label: "lab", pid: 4242, uid: 1000, exe: "lab-client" });
       expect(store.getAsk("ask-0123456789abcd")?.caller).toBeUndefined();
     } finally {
       rmSync(dir, { recursive: true, force: true });

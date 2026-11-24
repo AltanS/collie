@@ -31,14 +31,15 @@ import { cmdApplyUpdate } from "./update.ts";
 // away. The two verbs above are dispatched here instead, before it, by plain argv inspection. So is
 // a third, `_whistle-transcribe`, for a different reason: the bridge spawns it once per dictation
 // (bridge/stt/whistle.ts), and the verb table is weight a speech engine's child has no use for. Its
-// module is reached by a dynamic `import()` too, so it adds nothing to this file's import closure.
+// module is reached by a dynamic `import()` too, so it adds nothing to this file's import closure. The
+// local door's self-check child, `_door-probe`, is dispatched here for the same reason.
 
 /**
  * The verbs that must work with no dependencies installed, dispatched from this module rather than
  * from the table in `cli/program.ts`. They are still declared in that table — it is the single
  * declaration, and the usage line is built from it — but this is the path they actually take.
  */
-export const BOOTSTRAP_VERBS = ["build", "_apply-update", "_whistle-transcribe"] as const;
+export const BOOTSTRAP_VERBS = ["build", "_apply-update", "_whistle-transcribe", "_door-probe"] as const;
 
 /**
  * The verb an argv names, for the pre-dispatch. `--plain` is stripped first, exactly as
@@ -75,6 +76,11 @@ export async function main(argv: readonly string[], io: Io, isTTY = false): Prom
     case "_whistle-transcribe": {
       const { cmdWhistleTranscribe } = await import("./whistle-transcribe.ts");
       return await cmdWhistleTranscribe(takePlainFlag(argv).rest.slice(1), { io, env: process.env });
+    }
+    case "_door-probe": {
+      // The local door's self-check child (bridge/door/probe.ts): one health request, one line out.
+      const { runDoorProbe } = await import("../bridge/door/probe.ts");
+      return await runDoorProbe(takePlainFlag(argv).rest[1], io.out);
     }
   }
   let program: typeof import("./program.ts");

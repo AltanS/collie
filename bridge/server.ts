@@ -5,7 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, normalize, sep } from "no
 import { createAccessGate, DOOR_PRESETS, FORWARDING_HEADERS } from "./access-jwt.ts";
 import type { Accounts } from "./accounts-routes.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
-import { asJsonBoolean, asJsonNumber, asJsonObject, asJsonString, parseJsonObject } from "../web/src/lib/json.ts";
+import { asJsonBoolean, asJsonNumber, asJsonObject, asJsonString, parseJson, parseJsonObject } from "../web/src/lib/json.ts";
 import type { ActivityLedger } from "./activity.ts";
 import { type AuditDetail, type AuditEntry, AuditLog } from "./audit.ts";
 import { recordRefusal, withRefusal, type RefusalReason } from "./refusal.ts";
@@ -15,7 +15,7 @@ import { DoorKeyReceipts } from "./door/key-receipts.ts";
 import type { DoorHandler } from "./door/listener.ts";
 import { doorCallerOf } from "./door/mark.ts";
 import { doorRefusal } from "./door/refusals.ts";
-import { doorBindingNamed, isDoorRoute } from "./door/routes.ts";
+import { doorBindingNamed, doorRouteOf, isDoorRoute } from "./door/routes.ts";
 import {
   changesParams,
   type ChangesScope,
@@ -269,7 +269,7 @@ import { placeTrickSessions } from "./tricks/panes.ts";
 import type { TricksSurface } from "./tricks/service.ts";
 import { TRICKS_OFF_LINE } from "../web/src/lib/tricks/schema.ts";
 import { snapshotPlan } from "./crew/merge.ts";
-import { selectHostFrom, type HostSelector } from "./crew/registry.ts";
+import { HOST_PARAM, selectHostFrom, type HostSelector } from "./crew/registry.ts";
 import { crewHerdTagFor } from "./crew/tags.ts";
 import { machineHost } from "./crew/machine-host.ts";
 import type { CrewHandler, CrewSurface } from "./crew/router.ts";
@@ -5294,22 +5294,23 @@ export function startServer(opts: {
       };
       return json(body, req.headers.get("accept-encoding"));
     }
+    // Writes through the door reach this instance's own panes only, in this build (round 2 of the review,
+    // item 12): a member sees only the lead's crew call, so its audit cannot name the door caller, and an
+    // agent in a member's pane on this machine would pass this instance's pane guard. Reads may forward.
+    if (doorRouteOf(pathname, req.method)?.write === true && (url.searchParams.get(HOST_PARAM) ?? "") !== "") return doorRefusal("door.local_only");
     const pane = pathname.match(PANE_ROUTE);
     const action = pane?.[2];
     if (pane && req.method === "POST" && (action === "reply" || action === "keys")) {
-      const fields = asJsonRecord(await req.clone().json().catch((): JsonValue => null)) ?? {};
+      const raw = await req.clone().text();
+      const fields = asJsonRecord(parseJson(raw)) ?? {};
       const id = fields.id;
       if (typeof id !== "string" || !REQUEST_ID.test(id)) return doorRefusal("door.request_id_required");
       if (action === "keys") {
-        // Keys to a pane that shows a dialog name its prompt (decision 3; this collie's own pane is checked
-        // in the keys route, `doorKeysUnbound`). A member's pane is not read here, so on a `?host=` forward
-        // the binding is always needed.
-        const bound = doorBindingNamed(fields.expected_prompt);
-        const selector = crewHandler ? selectHostFrom(url) : LOCAL_HOST;
-        if (!bound && selector.kind !== "local") return doorRefusal("door.keys_unbound");
-        // Keys have no receipt on the phone's path; on the door a retry with the same id answers the first
-        // answer and presses nothing (decision 5, in memory for ten minutes).
-        return doorKeys.once(`${caller.uid}:${id}`, () => routes(req, url));
+        // Keys have no receipt on the phone's path; on the door a retry with the same uid, pane, id and body
+        // answers the first 2xx answer and presses nothing; the same id with another body is refused
+        // (key-receipts.ts, in memory for ten minutes). The dialog's binding is checked in the keys route
+        // (`doorKeysUnbound`).
+        return doorKeys.once({ uid: caller.uid, paneId: pane[1] ?? "", id, body: raw }, () => routes(req, url));
       }
     }
     return routes(req, url);

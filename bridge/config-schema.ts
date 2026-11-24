@@ -19,7 +19,6 @@
 // and holds that no env key a solo `loadConfig` names belongs to the crew.
 
 import { ACCOUNT_WINDOW_HARNESSES } from "./account-windows-setting.ts";
-import { DOOR_DEFAULT } from "./door/default.ts";
 import { DEFAULT_MUX } from "./mux/registry.ts";
 import { DEFAULT_MAX_UPLOAD_MB } from "./uploads.ts";
 import { PAIR_LIMIT } from "./walky/rate.ts";
@@ -268,9 +267,9 @@ export const CONFIG_SETTINGS: readonly ConfigSetting[] = [
     env: "COLLIE_DOOR",
     section: "bridge",
     kind: "bool",
-    default: DOOR_DEFAULT,
-    doc: "Experimental: the local door, a Unix socket at `<stateDir>/door/sock` through which a program of this user reads the panes, sends and answers a dialog with no pairing. Linux only. Off leaves no socket; a restart applies a change.",
-    configField: "door",
+    default: true,
+    doc: "Experimental: off locks the local door shut, so it never opens and `collie door on` says so. On turns nothing on: the door is off until `collie door on`. Read at start.",
+    configField: "doorAllowed",
   },
   {
     key: "walky_pair_limit",

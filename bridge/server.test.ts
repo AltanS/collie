@@ -285,7 +285,7 @@ function cfg(overrides: Partial<Config> = {}): Config {
     inside: false,
     sendProtocol: false,
     walky: true,
-    door: false,
+    doorAllowed: true,
     walkyPairLimit: 12,
     projectFiles: true,
     skipServe: false,

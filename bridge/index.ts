@@ -391,7 +391,8 @@ import { walkySocketPath, WalkyServer } from "./walky/socket.ts";
 import { ApiSocket, apiSocketPath, type RunTokenHolder } from "./api/socket.ts";
 import { DoorSocket, doorSocketPath, type DoorHandler } from "./door/listener.ts";
 import { loadPeerReader } from "./door/peer.ts";
-import { placeDoorCaller, procParentOf, type DoorTarget } from "./door/place.ts";
+import { placeDoorCaller, procParentOf, procUidOf, type DoorTarget } from "./door/place.ts";
+import { DOOR_SWITCH_POLL_MS, doorSwitchStamp, readDoorSwitch, writeDoorState } from "./door/switch.ts";
 import { LOCAL_TIER_RIGHTS } from "./api/operations.ts";
 import { apiListedPane } from "./api/listed.ts";
 import { apiTable, buildApiWorld } from "./api/world.ts";
@@ -4507,13 +4508,22 @@ const repoTricks =
 void officialTricks?.sweep();
 void repoTricks?.sweep();
 
-// The local door (ADR 0181): `<stateDir>/door/sock`, with `COLLIE_DOOR` on (read at start). Built before the
-// front door so `startServer` can hand it the handler, started after it listens. No door on Windows or
-// macOS in this build, and none where the peer credentials cannot be read (fail closed, one log line).
+// The local door (ADR 0181): `<stateDir>/door/sock`. OFF until a person runs `collie door on`; the switch
+// file is read again every two seconds (bridge/door/switch.ts), so the door opens and closes with no
+// restart. `COLLIE_DOOR=off` locks it shut. Built before the front door so `startServer` can hand it the
+// handler, first switched after it listens. No door on Windows or macOS in this build, and none where the
+// peer credentials cannot be read (fail closed, one log line per reason).
 let doorHandler: DoorHandler | null = null;
 const doorLiveness = procBeaconLiveness();
 const doorProc = procProbe();
-const doorSocket = !cfg.door
+const readProcText = (path: string): string | null => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+};
+const doorSocket = !cfg.doorAllowed
   ? null
   : new DoorSocket({
       socketPath: doorSocketPath(cfg.stateDir),
@@ -4524,13 +4534,9 @@ const doorSocket = !cfg.door
       place: (pid, startTime) =>
         placeDoorCaller(pid, startTime, {
           environOf: (p, names) => doorProc.environOf?.(p, names) ?? null,
-          parentOf: procParentOf((path) => {
-            try {
-              return readFileSync(path, "utf8");
-            } catch {
-              return null;
-            }
-          }),
+          parentOf: procParentOf(readProcText),
+          uidOf: procUidOf(readProcText),
+          uid: process.getuid?.() ?? -1,
           startTimeOf: (p) => doorLiveness.startTimeOf(p),
           targets: () => {
             const live = new Set(registry.ordered().map((runtime) => runtime.name));
@@ -4538,9 +4544,35 @@ const doorSocket = !cfg.door
           },
         }),
       audit: (entry) => audit.record(entry),
-      dropHeaders: cfg.deviceHeader === "" ? [] : [cfg.deviceHeader],
     });
-if (!cfg.door) console.log("[door] no local door: COLLIE_DOOR is off");
+if (!cfg.doorAllowed) console.log("[door] no local door: COLLIE_DOOR=off locks it");
+if ((process.env.COLLIE_DOOR ?? "").trim().toLowerCase() === "on") console.log("[door] COLLIE_DOOR=on turns nothing on; the door opens with `collie door on`");
+
+/** Follow the door's switch: open or close the door when it moves, and write what happened for `collie door status`. */
+let doorStamp: string | null | undefined;
+let doorTurning = false;
+const followDoorSwitch = async (): Promise<void> => {
+  if (doorTurning) return;
+  const stamp = doorSwitchStamp(cfg.stateDir);
+  if (stamp === doorStamp) return;
+  doorStamp = stamp;
+  doorTurning = true;
+  try {
+    const on = readDoorSwitch(cfg.stateDir).on;
+    let open = false;
+    let reason: string | null = null;
+    if (doorSocket === null) reason = on ? "COLLIE_DOOR=off locks it" : null;
+    else if (on) {
+      open = await doorSocket.start();
+      reason = open ? null : doorSocket.closedReason();
+    } else await doorSocket.stop();
+    writeDoorState(cfg.stateDir, { pid: process.pid, open, reason, at: new Date().toISOString() });
+  } catch (err) {
+    console.warn(`[door] could not follow the switch: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    doorTurning = false;
+  }
+};
 
 const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer({
   cfg,
@@ -4764,7 +4796,9 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
     return null;
   },
 }));
-if (doorSocket !== null) await doorSocket.start();
+await followDoorSwitch();
+const doorSwitchTimer = setInterval(() => void followDoorSwitch(), DOOR_SWITCH_POLL_MS);
+doorSwitchTimer.unref?.();
 
 const shutdown = async () => {
   console.log("\n[bridge] shutting down");
@@ -4784,7 +4818,13 @@ const shutdown = async () => {
   // Closes the trick runner's file watches and its bus subscription.
   tricks?.stop();
   await localApi?.stop();
+  clearInterval(doorSwitchTimer);
   await doorSocket?.stop();
+  try {
+    writeDoorState(cfg.stateDir, { pid: process.pid, open: false, reason: "this Collie stopped", at: new Date().toISOString() });
+  } catch {
+    // The status reads a dead pid as closed anyway.
+  }
   registry.disposeAll();
   // The codex speech-to-text provider owns a `codex app-server` child (bridge/stt/codex-auth.ts).
   // A no-op when speech-to-text is off, or configured to a provider that holds nothing open.

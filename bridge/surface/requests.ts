@@ -89,6 +89,7 @@ export interface RecordCaller {
   readonly label: string;
   readonly pid: number;
   readonly uid: number;
+  readonly exe?: string;
 }
 
 /** A stored caller read back, every field checked; undefined when it is not one. */
@@ -99,7 +100,8 @@ function parseCaller(value: JsonValue | undefined): RecordCaller | undefined {
   const pid = asJsonNumber(node.pid);
   const uid = asJsonNumber(node.uid);
   if (label === undefined || label === "" || label.length > 40 || pid === undefined || uid === undefined) return undefined;
-  return { label, pid, uid };
+  const exe = asJsonString(node.exe);
+  return exe === undefined || exe === "" || exe.length > 255 ? { label, pid, uid } : { label, pid, uid, exe };
 }
 
 export interface AcceptInput {
