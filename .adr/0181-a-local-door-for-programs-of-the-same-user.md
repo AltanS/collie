@@ -14,11 +14,10 @@
 
 ## Context
 
-A terminal client needs a phone's reach (screen, Chat view, send, keys, an answer to a dialog). The local
-key reads only; a pairing token on disk gives that reach to any process that reads the file, over TCP too.
-The local API's socket (`api/sock`, 0152) needs a trick run's token and stops at `read` (0155). Measured on
-Bun 1.4.4: `Bun.serve({ unix })` gives no peer; a socket accepted by `Bun.listen` carries an undeclared `fd`,
-and `getsockopt(fd, SOL_SOCKET, SO_PEERCRED)` through `bun:ffi` gives the peer's pid, uid and gid.
+A terminal client needs a phone's reach (screen, Chat view, send, keys, an answer to a dialog). The local key reads only; a pairing token on disk
+gives that reach to any process that reads the file, over TCP too. The local API's socket (`api/sock`, 0152) needs a trick run's token and stops at
+`read` (0155). Measured on Bun 1.4.4: `Bun.serve({ unix })` gives no peer; a socket accepted by `Bun.listen` carries an undeclared `fd`, and
+`getsockopt(fd, SOL_SOCKET, SO_PEERCRED)` through `bun:ffi` gives the peer's pid, uid and gid.
 
 ## Decision
 
@@ -53,16 +52,17 @@ and `getsockopt(fd, SOL_SOCKET, SO_PEERCRED)` through `bun:ffi` gives the peer's
    an in-memory receipt for ten minutes, keyed on uid, pane and id with a digest of the body (`409 door.id_reused`), 2xx only. Keys to a pane that
    shows a dialog need a binding that is not empty (`409 door.keys_unbound`). The binding guards against a stale screen; it is not a security control,
    because a program can read the screen first. The phone's path does not change.
-   **Writes are local in this build:** a write with a host selector is `409 door.local_only`. A member sees only
-   the lead's crew call, so its audit could not name the door caller, and an agent in a member's pane on the
-   lead's machine would pass the lead's guard. Reads may forward. The later way: the door caller carried in
-   the crew call, and the member's own guard asked.
+   **Writes are local in this build:** a write with a host selector is `409 door.local_only`. A member sees only the lead's crew call, so its audit
+   could not name the door caller, and an agent in a member's pane on the lead's machine would pass the lead's guard. Reads may forward. The later
+   way: the door caller carried in the crew call, and the member's own guard asked.
 7. **A deputy's door follows the live crew mode** on each request, as its routes do.
 8. **The path back to one API.** Every allow-list row names `op`, the operation of the local API's table it moves to. When the table gains an
    operation of equal power, the door serves it as JSON lines on the same socket, the row is marked moved, and one release later it leaves the door.
    The door becomes the table's no-token entry for the same user; `api/sock` stays the run token's entry, and 0155's `read` ceiling for it stands.
-9. **The foreground** of Herdr and core panes is read (through the asks' book, a reading under 1 s reused) only when an environment in the chain was
-   hidden; a failed read gives no fact. tmux gives `pane_pid` and `pane_tty`, but the pane model carries neither, so no pane's terminal is compared.
+9. **The foreground** of Herdr and core panes is read through the asks' book only when an environment in the chain was hidden and no hook process
+   placed the caller: a read through the door takes a reading up to 30 s old (one new read per pane in that time), a write one at most 3 s old
+   (ADR 0180's ages for a mark and an answer). A failed read gives no fact. tmux gives `pane_pid` and `pane_tty`, but the pane model carries
+   neither, so no pane's terminal is compared.
 10. **Off by default; `collie door on` turns it on.** A switch file written whole, as `collie asks on|off` writes its own; the bridge reads it every
     two seconds, so no restart, and writes its state for `collie door status` and `collie doctor`, never into TCP `/api/health`. `door on` is refused
     in an agent's pane (the placement of `collie pair`, an audit line). `COLLIE_DOOR=off` is a lock; `COLLIE_DOOR=on` turns nothing on.
@@ -91,7 +91,8 @@ and `getsockopt(fd, SOL_SOCKET, SO_PEERCRED)` through `bun:ffi` gives the peer's
 | Pid reuse after the peer exits | The start time at connect is compared on each request | |
 | Many connections or large bodies | 32 connections, 8 per pid, 1 MiB bodies, an idle close after five minutes, no stream | A same-user flood from many pids |
 
-What the guard catches, for a client the agent started in its pane (hooks: `collie hooks install claude|codex`):
+What the guard catches, for a client the agent started in its pane (hooks: `collie hooks install claude|codex`). Under the unit, a READ from the
+pane of a hookless agent on Herdr or the core can pass for up to 30 s after the agent started (an older foreground reading); a write cannot.
 
 | Multiplexer and agent | Bridge started by hand | Bridge under the standard unit |
 |---|---|---|

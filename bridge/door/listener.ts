@@ -36,10 +36,9 @@ import { basename, dirname, join } from "node:path";
 import { Duplex } from "node:stream";
 
 import type { AuditEntry } from "../audit.ts";
-import type { MarkerEnv } from "../beacon/env-markers.ts";
 import { doorCallerRecord, markDoor, runAsDoor, type DoorCaller } from "./mark.ts";
 import type { PeerCred, PeerReader, PeerReaderResult } from "./peer.ts";
-import type { DoorPlacement } from "./place.ts";
+import type { DoorAsk, DoorPlacement } from "./place.ts";
 import { spawnDoorProbe, type DoorProbeChild } from "./probe.ts";
 import { doorRefusal, type DoorRefusal, type DoorRefusalDetail } from "./refusals.ts";
 import { DOOR_CALLER_HEADER, DOOR_HOST, DOOR_MARKERS_HEADER, doorCallerMarkers, doorKeepsHeader, doorLabel, doorRouteOf } from "./routes.ts";
@@ -76,8 +75,8 @@ export interface DoorSocketDeps {
   readonly loadReader: () => Promise<PeerReaderResult>;
   /** The bridge's door handler; null until the front door is built, and the door answers 503 then. */
   readonly handler: () => DoorHandler | null;
-  /** The pane guard (place.ts `placeDoorCaller`, bound to this bridge's panes); `word` is the caller's own markers. */
-  readonly place: (pid: number, startTime: number, word?: MarkerEnv) => Promise<DoorPlacement>;
+  /** The pane guard (place.ts `placeDoorCaller`, bound to this bridge's panes). */
+  readonly place: (pid: number, startTime: number, ask: DoorAsk) => Promise<DoorPlacement>;
   /** The start time of the process holding `pid` now, or null. */
   readonly startTimeOf: (pid: number) => Promise<number | null>;
   /** Where a refusal's audit line goes. */
@@ -541,13 +540,16 @@ export class DoorSocket {
     const method = (req.method ?? "GET").toUpperCase();
     // The path as the routes will read it: the URL parser's, `.` and `..` segments resolved.
     const pathname = new URL(`http://door${rawUrl}`).pathname;
-    const placement: DoorPlacement = peer.probe ? { kind: "outside" } : await this.deps.place(caller.pid, caller.startTime, doorCallerMarkers(headerOf(req, DOOR_MARKERS_HEADER)));
+    const write = doorRouteOf(pathname, method)?.write === true;
+    const word = doorCallerMarkers(headerOf(req, DOOR_MARKERS_HEADER));
+    const ask: DoorAsk = word === undefined ? { write } : { word, write };
+    const placement: DoorPlacement = peer.probe ? { kind: "outside" } : await this.deps.place(caller.pid, caller.startTime, ask);
     if (placement.kind === "gone") return early("door.caller_gone");
     if (placement.kind === "agent") {
       this.deps.audit({ action: "door-refused", paneId: placement.paneId, session: placement.session, via: "door", caller: doorCallerRecord(caller), detail: { reason: "agent-pane", by: placement.by } });
       return early("door.agent_pane", { paneId: placement.paneId, session: placement.session });
     }
-    if (placement.kind === "unreadable" && doorRouteOf(pathname, method)?.write === true) {
+    if (placement.kind === "unreadable" && write) {
       this.deps.audit({ action: "door-refused", via: "door", caller: doorCallerRecord(caller), detail: { reason: "caller-unreadable", pid: placement.pid } });
       return early("door.caller_unreadable");
     }

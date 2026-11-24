@@ -6,6 +6,8 @@ import { join } from "node:path";
 import type { AuditEntry } from "../audit.ts";
 import type { BeaconMatcher } from "../beacon/decorate.ts";
 import type { BeaconMarker } from "../beacon/types.ts";
+import { ASK_FOREGROUND_ANSWER_MS, ASK_FOREGROUND_MARK_MS, AskForegroundBook } from "../hill/ask-foreground.ts";
+import { muxOk } from "../mux/types.ts";
 import { onDoor } from "./door.rig.ts";
 import { DoorSocket, doorSocketPath, type DoorSocketDeps } from "./listener.ts";
 import { doorCallerOf, doorCallerRecord } from "./mark.ts";
@@ -85,14 +87,14 @@ describe("the pane guard by what it can read", () => {
 
   test("markers from the header refuse and never allow", async () => {
     const blind = { ...deps(BLIND), sharedAncestors: SHARED };
-    expect(await placeDoorCaller(50, 7, blind, env("%1"))).toEqual({ kind: "agent", session: "default", paneId: "%1", by: "word" });
+    expect(await placeDoorCaller(50, 7, blind, { word: env("%1") })).toEqual({ kind: "agent", session: "default", paneId: "%1", by: "word" });
     // A shell pane's markers in the header do not make a pane of an outside caller.
-    expect(await placeDoorCaller(50, 7, blind, env("%2"))).toEqual({ kind: "outside" });
+    expect(await placeDoorCaller(50, 7, blind, { word: env("%2") })).toEqual({ kind: "outside" });
     // Nor do they lift a refusal the chain gives: the agent's own markers, its process, or an unreadable ancestor.
-    expect(await placeDoorCaller(60, 7, deps({ 60: { parent: 1, env: env("%1") } }), env("%2"))).toMatchObject({ kind: "agent", by: "markers" });
-    expect(await placeDoorCaller(50, 7, { ...blind, agentProcesses: () => [agentAt(51, 7)] }, env("%2"))).toMatchObject({ kind: "agent", by: "process" });
+    expect(await placeDoorCaller(60, 7, deps({ 60: { parent: 1, env: env("%1") } }), { word: env("%2") })).toMatchObject({ kind: "agent", by: "markers" });
+    expect(await placeDoorCaller(50, 7, { ...blind, agentProcesses: () => [agentAt(51, 7)] }, { word: env("%2") })).toMatchObject({ kind: "agent", by: "process" });
     const hidden = { ...deps({ ...BLIND, 51: { parent: 52, env: null, status: false } }), sharedAncestors: SHARED };
-    expect(await placeDoorCaller(50, 7, hidden, env("%2"))).toEqual({ kind: "unreadable", pid: 51 });
+    expect(await placeDoorCaller(50, 7, hidden, { word: env("%2") })).toEqual({ kind: "unreadable", pid: 51 });
   });
 
   test("a pane's foreground holds a process of the chain: refused; it is read only when an environment was hidden", async () => {
@@ -113,6 +115,63 @@ describe("the pane guard by what it can read", () => {
     const tree = deps({ 70: { parent: 71, env: null }, 71: { parent: 1, env: null } });
     const ofRoot = { ...tree, uidOf: (pid: number) => (pid === 71 ? 0 : OURS) };
     expect(await placeDoorCaller(70, 7, ofRoot)).toEqual({ kind: "outside" });
+  });
+});
+
+describe("the cost of the foreground read", () => {
+  /** The asks' book with a counted read of pane `%1` (agent 51 in front) and a clock the test moves. */
+  function book() {
+    let now = 0;
+    let reads = 0;
+    const made = new AskForegroundBook(() => now);
+    made.setRead("default", () => {
+      reads++;
+      return Promise.resolve(muxOk([{ argv: ["claude"], pid: 51 }]));
+    });
+    const foreground = (pane: string, write: boolean) => made.within("default", pane, write ? ASK_FOREGROUND_ANSWER_MS : ASK_FOREGROUND_MARK_MS);
+    return { foreground, reads: () => reads, at: (ms: number) => void (now = ms) };
+  }
+
+  test("a polling reader makes at most one foreground read per pane in 30 seconds", async () => {
+    const b = book();
+    const guard = { ...deps(BLIND, { foreground: b.foreground }), sharedAncestors: SHARED };
+    for (let second = 0; second <= 30; second++) {
+      b.at(second * 1000);
+      expect(await placeDoorCaller(50, 7, guard, { write: false })).toMatchObject({ kind: "agent", by: "process" });
+    }
+    expect(b.reads()).toBe(1);
+    b.at(30_001);
+    await placeDoorCaller(50, 7, guard, { write: false });
+    expect(b.reads()).toBe(2);
+  });
+
+  test("a write reads the foreground again when the reading is older than 3 seconds", async () => {
+    const b = book();
+    const guard = { ...deps(BLIND, { foreground: b.foreground }), sharedAncestors: SHARED };
+    await placeDoorCaller(50, 7, guard, { write: false });
+    expect(b.reads()).toBe(1);
+    b.at(3_000);
+    expect(await placeDoorCaller(50, 7, guard, { write: true })).toMatchObject({ kind: "agent", by: "process" });
+    expect(b.reads()).toBe(1);
+    b.at(3_001);
+    expect(await placeDoorCaller(50, 7, guard, { write: true })).toMatchObject({ kind: "agent", by: "process" });
+    expect(b.reads()).toBe(2);
+  });
+
+  test("a failed read before a write gives no fact; the other signs still decide", async () => {
+    const made = new AskForegroundBook(() => 0);
+    made.setRead("default", () => Promise.reject(new Error("down")));
+    const foreground = (pane: string) => made.within("default", pane, ASK_FOREGROUND_ANSWER_MS);
+    const guard = { ...deps(BLIND, { foreground }), sharedAncestors: SHARED };
+    expect(await placeDoorCaller(50, 7, guard, { write: true })).toEqual({ kind: "outside" });
+    expect(await placeDoorCaller(50, 7, guard, { word: env("%1"), write: true })).toMatchObject({ kind: "agent", by: "word" });
+  });
+
+  test("a caller the hook process places makes no foreground read", async () => {
+    const b = book();
+    const guard = { ...deps(BLIND, { foreground: b.foreground }), sharedAncestors: SHARED, agentProcesses: () => [agentAt(51, 7)] };
+    expect(await placeDoorCaller(50, 7, guard, { write: true })).toEqual({ kind: "agent", session: "default", paneId: "%1", by: "process" });
+    expect(b.reads()).toBe(0);
   });
 });
 
@@ -156,7 +215,7 @@ function door(tree: (self: number) => Record<number, Proc>, over: Partial<DoorSo
       if (new URL(req.url).pathname === "/api/health") return Promise.resolve(Response.json({ caller: { pid: doorCallerOf(req)?.pid ?? null } }));
       return Promise.resolve(Response.json({ ok: true, caller: doorCallerOf(req) === null ? null : doorCallerRecord(doorCallerOf(req)!) }));
     },
-    place: (pid, startTime, word) => placeDoorCaller(pid, startTime, { ...planted, startTimeOf: () => Promise.resolve(7) }, word),
+    place: (pid, startTime, ask) => placeDoorCaller(pid, startTime, { ...planted, startTimeOf: () => Promise.resolve(7) }, ask),
     startTimeOf: () => Promise.resolve(7),
     exeOf: () => null,
     argv0Of: () => "my-client",

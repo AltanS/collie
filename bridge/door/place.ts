@@ -53,9 +53,10 @@ export interface DoorTarget {
   isAgent(paneId: string): boolean;
   /**
    * The pids in the pane's foreground, where the multiplexer reports them (Herdr, the Herdr core); null when
-   * there is no fact (no such read, a failed or late read). Absent: the multiplexer has no such read.
+   * there is no fact (no such read, a failed or late read). `write`: the request writes, so the reading must
+   * be fresh (3 s); a read takes one up to 30 s old. Absent: the multiplexer has no such read.
    */
-  foreground?(paneId: string): Promise<readonly number[] | null>;
+  foreground?(paneId: string, write: boolean): Promise<readonly number[] | null>;
 }
 
 /** A process the bridge knows as a pane's agent: the pid a pane's hook edges name, and its start time. */
@@ -83,6 +84,14 @@ export interface PlaceDeps {
   targets(): readonly DoorTarget[];
   /** The processes the pane's hook edges name now (surface/edges.ts `EdgeRouter.agentProcesses`). */
   agentProcesses?(): readonly DoorAgentProcess[];
+}
+
+/** What the request adds to the placement: the caller's own markers, and whether it writes. */
+export interface DoorAsk {
+  /** The caller's own markers (the `Collie-Caller-Markers` header): they can refuse, never allow. */
+  readonly word?: MarkerEnv;
+  /** The request writes: a foreground reading must then be fresh. */
+  readonly write?: boolean;
 }
 
 /** Which signal put the caller in an agent's pane: its chain's markers, its chain's processes, or its own word. */
@@ -145,12 +154,12 @@ async function agentByEdges(chain: readonly number[], deps: PlaceDeps): Promise<
 }
 
 /** The agent pane whose foreground holds one of `chain`, or null. Read only where the multiplexer reports it. */
-async function agentByForeground(chain: readonly number[], targets: readonly DoorTarget[]): Promise<{ session: string; paneId: string } | null> {
+async function agentByForeground(chain: readonly number[], targets: readonly DoorTarget[], write: boolean): Promise<{ session: string; paneId: string } | null> {
   const inChain = new Set(chain);
   for (const target of targets) {
     if (target.foreground === undefined) continue;
     for (const paneId of target.paneIds().filter((id) => target.isAgent(id))) {
-      const pids = await target.foreground(paneId).catch(() => null);
+      const pids = await target.foreground(paneId, write).catch(() => null);
       if (pids?.some((pid) => inChain.has(pid)) === true) return { session: target.session, paneId };
     }
   }
@@ -158,10 +167,12 @@ async function agentByForeground(chain: readonly number[], targets: readonly Doo
 }
 
 /**
- * Place the caller `pid`, whose start time was `startTime` when it connected. `word` is the caller's own
- * markers (the `Collie-Caller-Markers` header): they can refuse, never allow.
+ * Place the caller `pid`, whose start time was `startTime` when it connected. The signs are asked in order of
+ * cost: the chain's markers, the hook-edge processes, then the foreground (a multiplexer read), then the
+ * caller's own word ({@link DoorAsk}).
  */
-export async function placeDoorCaller(pid: number, startTime: number, deps: PlaceDeps, word?: MarkerEnv): Promise<DoorPlacement> {
+export async function placeDoorCaller(pid: number, startTime: number, deps: PlaceDeps, ask: DoorAsk = {}): Promise<DoorPlacement> {
+  const { word, write = false } = ask;
   if (!Number.isInteger(pid) || pid <= 0) return { kind: "gone" };
   const now = await deps.startTimeOf(pid).catch(() => null);
   if (now === null || now !== startTime) return { kind: "gone" };
@@ -192,7 +203,7 @@ export async function placeDoorCaller(pid: number, startTime: number, deps: Plac
   const edge = await agentByEdges(chain, deps);
   if (edge !== null) return { kind: "agent", session: edge.session, paneId: edge.paneId, by: "process" };
   if (blind) {
-    const front = await agentByForeground(chain, targets);
+    const front = await agentByForeground(chain, targets, write);
     if (front !== null) return { kind: "agent", ...front, by: "process" };
   }
   if (word !== undefined) {

@@ -450,6 +450,9 @@ door](local-door.md) is the page for a client author. What it stops, and what it
   | tmux, zellij, tern, rex, agent with no hooks | Yes | **No**, unless the program sends its markers |
   | tuios, or a durable agent | No | No |
 
+  On Herdr with no hooks, Collie reuses a foreground reading for up to 30 seconds for a read, so a read
+  from the pane of an agent that started in those 30 seconds can pass. A write needs a reading at most 3
+  seconds old.
   Collie's hooks are `collie hooks install claude` or `collie hooks install codex`. On tmux, zellij,
   tern and rex under the service, an agent with no Collie hooks is not caught: put the hooks in, or
   start Collie by hand if that matters to you.
