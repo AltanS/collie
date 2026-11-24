@@ -9,7 +9,7 @@ import { useLocale } from "@/hooks/use-locale";
 import { useNav } from "@/hooks/use-nav";
 import { useBoundedHold } from "@/hooks/use-bounded-hold";
 import { closedAskWhy, positionOf, reviewOf, sessionFacts } from "@/lib/hill/asks";
-import { askedWords, neighboursOf, sessionClock } from "@/lib/hill/asks-board";
+import { askedWords, neighboursOf, sessionClock, sessionEnded } from "@/lib/hill/asks-board";
 import { NO_DRAFT, setAskDraft, useAskDrafts, type AskDraft } from "@/lib/hill/asks-drafts";
 import { useAskNote } from "@/lib/hill/asks-notes";
 import { useHillClosed, useHillHeld, useHillOpen } from "@/lib/hill/store";
@@ -67,6 +67,7 @@ export function AskRoute() {
         draft={drafts.get(id) ?? NO_DRAFT}
         review={reviewOf(session.asks, drafts)}
         sessionOpen={session.asks.length}
+        sessionEnded={sessionEnded(session.asks)}
         note={note}
         send={send}
         onBack={back}

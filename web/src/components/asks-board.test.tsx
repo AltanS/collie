@@ -172,6 +172,20 @@ describe("the sessions of the board", () => {
     expect(screen.getByRole("dialog", { name: /Send to/u })).toBeInTheDocument();
   });
 
+  it("mutes an ended ask and turns the session's Send off; the marked answer stays", async () => {
+    const ended = [askDecision({ id: "ak_e", title: "Keep it?", address: askAddress("w1:p1"), at: HILL_T0, endedAt: HILL_T0 + 5 }), askDecision({ id: "ak_f", title: "And this?", address: askAddress("w1:p1"), at: HILL_T0 + 1 })];
+    const send = idleSend();
+    board(ended, new Map([["ak_e", { intent: "keep", text: "a note" }]]), { send });
+    expect(row("ak_e")).toHaveAttribute("data-state", "ended");
+    expect(row("ak_e").querySelector(".font-content")).toHaveClass("text-muted-foreground");
+    expect(row("ak_f")).not.toHaveAttribute("data-state", "ended");
+    const button = document.querySelector<HTMLButtonElement>('[data-slot="asks-session-send"]')!;
+    expect(button).toBeDisabled();
+    await userEvent.click(button);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(send.send).not.toHaveBeenCalled();
+  });
+
   it("sends the session's marks from the sheet the ask screen uses, and closes it after", async () => {
     const send = idleSend();
     board(LEAD_ASKS, new Map([["ak_1", { intent: "keep", text: "" }]]), { send });

@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **An ask stays when the agent that asked exits.** Before, an ask closed about half a minute after its agent exited, also when its pane stayed open. Now it stays on the Asks board, greyed, with the line "Session ended. Resume it to answer.", and the Send of its session is off. Your marked answers and notes stay. Resume the same conversation in that pane (`claude --resume`) and the ask is answerable again; close the pane, or start a new conversation there, and it closes. This needs Claude Code with Collie's hooks (`collie hooks install claude`). Asks from other agents and from crew members keep the old rule. Asks is experimental: switch it on or off with `collie asks on|off` or in Settings, Tricks.
+
 ### Fixed
 
 - **An answer from Asks no longer reaches a new agent in the pane of one that asked.** When an agent asked and then exited, and a new agent started in the same pane within about half a minute, your answer was typed into the new agent, which had never asked. Now Collie checks that the conversation that asked is still the one in its pane before it types an answer. This check needs Claude Code with Collie's hooks (`collie hooks install claude`). Asks is experimental: switch it on or off with `collie asks on|off` or in Settings, Tricks.

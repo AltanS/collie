@@ -4098,6 +4098,7 @@ export const ja: Dictionary = {
   "asks.mark.carried": "未対応のままです。エージェントは {time} にこれを見ました",
   "asks.mark.carriedNoTime": "未対応のままです。エージェントはこれを見ました。",
   "asks.mark.unchecked": "その後、このセッションに書き込みました。未確認です。",
+  "asks.mark.ended": "セッションは終了しました。回答するには再開してください。",
   "asks.context.words.one": "{count} 語",
   "asks.context.words.other": "{count} 語",
   "asks.context.images.one": "{count} 枚の画像",

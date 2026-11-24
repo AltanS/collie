@@ -9,7 +9,7 @@ import { Button, FOCUS_RING_INSET, HOVER_FILL } from "@/components/ui/button";
 import type { AsksSend } from "@/hooks/use-asks-send";
 import { useLocale } from "@/hooks/use-locale";
 import { answerLabel, markedAnswer, recommendedOption, reviewOf, sessionFacts, type AskDecision, type AskSession, type SessionFacts } from "@/lib/hill/asks";
-import { boardCountWords, cacheClockOf, isUnchecked, nextUpLine, sectionCountWords, sessionClock } from "@/lib/hill/asks-board";
+import { boardCountWords, cacheClockOf, isEnded, isUnchecked, nextUpLine, sectionCountWords, sessionClock, sessionEnded } from "@/lib/hill/asks-board";
 import { NO_DRAFT, type AskDraft } from "@/lib/hill/asks-drafts";
 import { nextUpOf, openAskCount, type NextUp } from "@/lib/hill/asks-next";
 import { t } from "@/lib/i18n";
@@ -74,6 +74,8 @@ function RowEnd({ answer, next }: { answer: string | null; next: boolean }) {
 
 function AskRow({ ask, number, answer, next, onOpen }: { ask: AskDecision; number: number; answer: string | null; next: boolean; onOpen: (id: string) => void }) {
   const unchecked = isUnchecked(ask);
+  // The session that asked ended (.adr/0180): muted as an unchecked row is, until the session is resumed.
+  const ended = isEnded(ask);
   const answered = answer !== null;
   return (
     <li>
@@ -81,14 +83,14 @@ function AskRow({ ask, number, answer, next, onOpen }: { ask: AskDecision; numbe
         type="button"
         data-slot="asks-row"
         data-id={ask.id}
-        data-state={answered ? "answered" : unchecked ? "unchecked" : next ? "next" : "open"}
+        data-state={ended ? "ended" : answered ? "answered" : unchecked ? "unchecked" : next ? "next" : "open"}
         onClick={() => onOpen(ask.id)}
         className={cn("flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left", FOCUS_RING_INSET, HOVER_FILL)}
       >
         <span data-slot="asks-row-number" className={cn("w-5 shrink-0 text-center text-xs tabular-nums", next ? "font-semibold text-foreground" : "text-muted-foreground")}>
           {number}
         </span>
-        <span className={cn("font-content line-clamp-2 min-w-0 flex-1 text-[15px] leading-snug", (answered || unchecked) && "text-muted-foreground")}>{questionLine(ask)}</span>
+        <span className={cn("font-content line-clamp-2 min-w-0 flex-1 text-[15px] leading-snug", (answered || unchecked || ended) && "text-muted-foreground")}>{questionLine(ask)}</span>
         <RowEnd answer={answer} next={next} />
       </button>
     </li>
@@ -147,7 +149,7 @@ export function SessionCard({
           <span data-slot="asks-session-count" className="min-w-0 text-[13px] text-muted-foreground tabular-nums">
             {boardCountWords(session.asks.length, answered, unchecked)}
           </span>
-          <Button type="button" variant="outline" size="sm" data-slot="asks-session-send" className="shrink-0" onClick={() => onSend(session.key)}>
+          <Button type="button" variant="outline" size="sm" data-slot="asks-session-send" className="shrink-0" disabled={sessionEnded(session.asks)} onClick={() => onSend(session.key)}>
             {t("asks.send.action", { count: answered })}
           </Button>
         </div>
@@ -190,6 +192,7 @@ export function NextUpCard({ next, sessionCount, live, now, onOpen, onSend }: { 
           data-slot="asks-answer-next"
           {...shortcutTarget("answer_next_ask")}
           className="h-11 px-5"
+          disabled={next.kind === "send" && sessionEnded(next.session.asks)}
           onClick={() => (next.kind === "ask" ? onOpen(next.ask.id) : onSend(next.session.key))}
         >
           {next.kind === "ask" ? t("asks.board.answer") : t("asks.send.action", { count: next.answered })}

@@ -32,6 +32,7 @@ describe("the words of a refused Send", () => {
   it("puts a refusal about one ask on that ask", () => {
     expect(refused({ code: "not_an_ask", error: "x", id: "ak_x" })).toEqual({ ask: "ak_x", words: "Collie no longer holds this ask. Nothing was sent." });
     expect(refused({ code: "bad_answer", error: "x", id: "ak_y" }).ask).toBe("ak_y");
+    expect(refused({ code: "session_ended", error: "ak_z: the session ended", id: "ak_z" })).toEqual({ ask: "ak_z", words: "Session ended. Resume it to answer." });
   });
 
   it("says a device that may not answer, and a Send with no readable reason", () => {

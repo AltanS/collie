@@ -6,7 +6,7 @@
 import { cacheOf } from "./asks";
 import type { AskDecision, AskSession } from "./asks";
 import { ageWords } from "./words";
-import type { HillAskMark } from "./wire";
+import { isAskEnded, type HillAskMark } from "./wire";
 import { clockTime } from "../format";
 import { t, tn } from "../i18n";
 import type { AgentView } from "../types";
@@ -51,6 +51,16 @@ function compareClocks(a: SessionClock, b: SessionClock): number {
 /** An ask the agent has not checked since the person wrote in the session. */
 export function isUnchecked(ask: AskDecision): boolean {
   return ask.ask.mark === "unchecked";
+}
+
+/** An ask whose session ended while its pane stays (.adr/0180): muted, and its session's Send is off. */
+export function isEnded(ask: AskDecision): boolean {
+  return isAskEnded(ask);
+}
+
+/** Whether a session holds an ask whose session ended: then its Send is off until the session is resumed. */
+export function sessionEnded(asks: readonly AskDecision[]): boolean {
+  return asks.some(isEnded);
 }
 
 /** One session's asks, oldest first, the unchecked ones moved to the end of the group (each part keeps its age order). */
@@ -204,6 +214,11 @@ export function contextSummary(facts: ContextFacts): string | null {
     facts.files > 0 ? tn("asks.context.files", facts.files) : null,
   ].filter((part): part is string => part !== null);
   return parts.length === 0 ? null : parts.join(" · ");
+}
+
+/** The line under the question: the ended line for an ask whose session ended, else what the bridge knows of its freshness. */
+export function askMarkLine(ask: AskDecision): string {
+  return isEnded(ask) ? t("asks.mark.ended") : markWords(ask.ask.mark, ask);
 }
 
 /** The line under the question that says what the bridge knows of the ask's freshness. */

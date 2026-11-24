@@ -31,6 +31,8 @@ export interface AskOver {
   root?: string | null;
   mark?: "fresh" | "carried" | "unchecked";
   confirmedAt?: number;
+  /** The session that asked ended while its pane stays (.adr/0180). */
+  endedAt?: number;
   media?: HillDecision["media"];
   state?: HillDecision["state"];
   closedReason?: string | null;
@@ -55,6 +57,7 @@ export function askDecision(over: AskOver = {}): AskDecision {
   base.from = { ...base.from, address: over.address ?? base.from.address, label: over.label ?? base.from.label };
   const ask: HillAsk = { words: over.words === true, files: over.files ?? [], root: over.root === undefined ? null : over.root, mark: over.mark ?? "fresh" };
   if (over.confirmedAt !== undefined) ask.confirmedAt = over.confirmedAt;
+  if (over.endedAt !== undefined) ask.endedAt = over.endedAt;
   return Object.assign(base, { ask });
 }
 
