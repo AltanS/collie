@@ -1263,27 +1263,29 @@ GitHub token. What the report holds, and how to read it before you send it, is i
 
 ## Multi-session
 
-By default, one Collie instance serves every Herdr session it finds. The phone calls each one a space.
+By default, one Collie instance serves every Herdr session it finds. The phone calls each one a
+**group**, and the switcher in the header lists them as **Groups**. A group holds spaces.
 
 `COLLIE_MULTI_SESSION=on` (the default) discovers and serves every named Herdr session under your
 config root, switchable from the header. Setting `COLLIE_MULTI_SESSION=off` serves only the primary
 Herdr session. Every discovered Herdr session is accessible through the same URL, including private or sandbox
 sessions. [Security](security.md) lists this behavior as a sharp edge.
 
-### Your own space labels
+### Your own group labels
 
-Give a space a label of your own in `spaces.toml`, next to `keys.toml`:
+Give a group a label of your own in `spaces.toml`, next to `keys.toml`. The file name is older than
+the word: the phone called a group a space when the file first shipped. The file keeps its name, so
+no label is lost.
 
 ```bash
 cp spaces.toml.example ~/.config/collie/spaces.toml
 ```
 
-The phone calls a terminal grouping a space. Herdr calls the same thing a session, and its registry
-names one by the folder its socket lives in, so `<config root>/sessions/project-yt/` shows as
-`project-yt`. In Collie's own words a session is one agent conversation, which is why the file is
-called `spaces.toml`. A label replaces the registry name in the space
-switcher, on its trigger, on the space tag of a row in **All spaces**, and on a durable agent's
-row. The switcher keeps the registry name under the label.
+The phone calls a Herdr session a group. Herdr's registry names one by the folder its socket lives
+in, so `<config root>/sessions/project-yt/` shows as `project-yt`. In Collie's own words a session is
+one agent conversation, so the phone says "group" and not "session". A label replaces the registry name
+in the group switcher, on its trigger, on the group tag of a row in **All groups**, and on a durable
+agent's row. The switcher keeps the registry name under the label.
 
 ```toml
 [labels]
@@ -1291,7 +1293,7 @@ row. The switcher keeps the registry name under the label.
 default = "Home"
 ```
 
-The key is the Herdr session name the switcher shows today, and `default` is the primary space. Quote
+The key is the Herdr session name the switcher shows today, and `default` is the primary group. Quote
 a name that holds anything but letters, digits, `-` and `_`.
 
 > **Note.** A label is display-only. Links (`?s=`), notifications, the crew and the terminal keep
@@ -1301,17 +1303,17 @@ Collie applies a few rules to every row:
 
 | rule | what happens |
 | --- | --- |
-| a name no space has | the row is kept and never shown |
+| a name no group has | the row is kept and never shown |
 | a value that is not a string, or is blank | the row is dropped and logged |
 | a control or invisible format character, tab or line break | replaced by a space |
 | more than 48 characters | cut to 48 and logged |
 
 A dropped row never costs you the rest of the file. Edits show within a few seconds, with no
-restart. In a crew, each machine labels its own spaces in its own `spaces.toml`.
+restart. In a crew, each machine labels its own groups in its own `spaces.toml`.
 
-### A folder for each space
+### A folder for each group
 
-When each space is one project, a launch from the dashboard should start in that project, not in
+When each group is one project, a launch from the dashboard should start in that project, not in
 your home folder. Name the folder in the same file, under the same registry name:
 
 ```toml
@@ -1319,7 +1321,7 @@ your home folder. Name the folder in the same file, under the same registry name
 "project-yt" = "~/projects/yt"
 ```
 
-A launcher row with no `cwd`, or a new space with an empty Where field, opens in the space's
+A launcher row with no `cwd`, or a new space with an empty Where field, opens in the group's
 folder. A row's own `cwd`, a folder typed in Where, and a pane's own folder all still win. The folder
 is absolute or starts with `~/`; a row with a `..` segment or a control character is dropped and
 logged. A folder that is not on disk at launch time falls back to home.

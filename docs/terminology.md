@@ -16,15 +16,29 @@ In a crew, the instances of one host show as one machine
 One run of an agent, with its own history. A pane shows it, and Chat reads it from the harness
 ([Sessions](sessions.md)). In the app and in these docs, "session" alone means this and nothing else.
 
-Herdr, tmux, zellij and Rex call their own top-level group a session too. Collie shows that group as a
-[space](#space), and older versions of the app said "session" for it. A trick's own screen is a
-[page](#page), never a session.
+Herdr, the Herdr core, tmux, zellij, Rex, Tern and tuios use the word "session" for something of
+their own. In Herdr and in the Herdr core it is a [group](#group). In tmux, zellij, Rex, Tern and tuios
+it is a [space](#space). Older versions of the app said "session" for a group, and then "space". A
+trick's own screen is a [page](#page), never a session.
+
+## Group
+
+A named set of spaces that one [instance](#collie-an-instance) keeps apart from the others. On Herdr a
+group is a Herdr session, with its own server and its own socket. One instance serves every Herdr
+session it finds, and the switcher in the header lists them as **Groups** and **All groups**
+([Multi-session](configure.md#multi-session)). A [durable agent](#durable-agent) is a group too: it
+sits in the same list under its own name, and it lays out spaces of its own. On tmux, zellij, Rex,
+Tern, tuios and the Herdr core, an instance has exactly one group, and the app does not show it. The
+Herdr core can run several named sessions, but one instance drives one of them. A group is not a
+[session](#session), and it is not a [space](#space).
 
 ## Space
 
-A group of tabs, with a folder. It is the top level on the phone. A Herdr workspace is a space, a
-tmux session is a space, a zellij session is a space, a Rex session is a space, and a [durable agent](#durable-agent) is a space.
-The switcher in the header says **Spaces** and **All spaces**. A space is not a [session](#session).
+A group of tabs, with a folder. It is the level below a [group](#group) on the phone. A Herdr
+workspace is a space, a tmux session is a space, a zellij session is a space (there is only one), a
+Rex, Tern or tuios session is a space, and a [durable agent](#durable-agent) lays out spaces of its
+own. The **Spaces** list and the filter on the dashboard list spaces. A space is not a
+[session](#session), and it is not a group.
 
 ## Tab
 

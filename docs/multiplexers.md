@@ -6,7 +6,8 @@ the default. This page covers pointing
 Collie at any of them, what each one can answer, and the beacons Collie uses to detect an agent in
 a pane. A durable agent with no screen is not a terminal, and [Durable agents](durable-agents.md) covers it.
 
-tmux, zellij and Rex call their own top-level group a session. Collie shows it as a space.
+Herdr, tmux, zellij and Rex use the word "session" for a grouping of their own. Collie calls a Herdr
+session a group, and a tmux, zellij or Rex session a space.
 
 ## Pointing Collie at a multiplexer
 
@@ -317,7 +318,8 @@ The core's machine list (`hc machine ls`) is a source of candidates for `collie 
 crew member may run the core with no Herdr TUI. See
 [Herdr machines and the crew](crew.md#herdr-machines-and-the-crew).
 
-The core can run several named sessions. Collie drives one of them. It dials the socket that `hc`
+The core can run several named sessions, and Collie calls each one a group. Collie drives one of them,
+so an instance has one group, and the phone does not show it. It dials the socket that `hc`
 would: `HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<session>.sock`, else
 `/run/user/<uid>/herdr-core/<session>.sock` when that directory exists, else
 `${XDG_STATE_HOME:-~/.local/state}/herdr-core/<session>/<session>.sock` (macOS). The session is
