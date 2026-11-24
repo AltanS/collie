@@ -1,4 +1,5 @@
 import { chmodSync, existsSync, readdirSync, statSync } from "node:fs";
+import { DOOR_DEFAULT } from "./door/default.ts";
 import { homedir, networkInterfaces } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -491,6 +492,12 @@ export interface Config {
    */
   walky: boolean;
   /**
+   * The local door (`COLLIE_DOOR`, ADR 0181): a Unix socket at `<stateDir>/door/sock` through which a
+   * program of this user gets a paired device's allow-listed rights with no token. Read at start; a restart
+   * applies a change. The default is {@link DOOR_DEFAULT}. Linux only in this build.
+   */
+  door: boolean;
+  /**
    * Project files (`COLLIE_PROJECT_FILES`, ADR 0160): whether this machine reads a repository's own
    * `collie.toml` at all. On by default; off reads none and serves no project picture. The operator's
    * own config wins over every repository's file.
@@ -927,6 +934,7 @@ export function loadConfig(
     inside: env.COLLIE_INSIDE === undefined || env.COLLIE_INSIDE.trim() === "" ? null : envBool("COLLIE_INSIDE", false, env),
     sendProtocol: envBool("COLLIE_SEND_PROTOCOL", true, env),
     walky: envBool("COLLIE_WALKY", true, env),
+    door: envBool("COLLIE_DOOR", DOOR_DEFAULT, env),
     projectFiles: envBool("COLLIE_PROJECT_FILES", true, env),
     walkyPairLimit: envInt("COLLIE_WALKY_PAIR_LIMIT", PAIR_LIMIT, { min: 1, max: 100 }, env),
     skipServe: envBool("COLLIE_SKIP_SERVE", false, env),
