@@ -3,22 +3,11 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { ActivityLedger } from "../activity.ts";
-import { AuditLog } from "../audit.ts";
 import { loadConfig } from "../config.ts";
-import { asJsonString, parseJsonObject } from "../../web/src/lib/json.ts";
 import type { JsonValue } from "../json.ts";
-import { declareCapabilities } from "../mux/capabilities.ts";
-import { muxOk } from "../mux/types.ts";
-import { NotifyPrefsStore } from "../notify-prefs.ts";
-import { filePairingIo, PairingStore } from "../pairing.ts";
-import { Push } from "../push.ts";
-import { guard, startServer } from "../server.ts";
-import { SessionRegistry, type SessionParts } from "../sessions.ts";
-import { Snooze } from "../snooze.ts";
-import type { AgentView } from "../types.ts";
-import type { UpdateMonitor } from "../update.ts";
-import { DoorSocket, doorSocketPath, type DoorHandler, type DoorSocketDeps } from "./listener.ts";
+import { guard } from "../server.ts";
+import { codeOf, keys, onDoor, rig, type Rig } from "./door.rig.ts";
+import { DoorSocket, doorSocketPath, type DoorSocketDeps } from "./listener.ts";
 import { doorCallerOf, markDoor } from "./mark.ts";
 import { loadPeerReader } from "./peer.ts";
 import { placeDoorCaller, type DoorTarget } from "./place.ts";
@@ -29,99 +18,6 @@ import { DOOR_ALLOWED_HEADERS, DOOR_ROUTES, doorBindingNamed, isDoorRoute } from
 
 /** A door test is a socket test: Linux only, where the door opens. */
 const linuxDescribe = describe.skipIf(process.platform !== "linux");
-
-/** A part with exactly the named methods. */
-function plainPart<T>(impl: Partial<T>): T {
-  // SAFETY: the routes these tests call ask the adapter for `mux`, `capabilities`, `listSessions` and
-  // `writeKeys` and read every other adapter method as optional; they ask the engine for `current`,
-  // `noteAttention` and `noteInput`, and the rest of the parts only for `stop` and `clearAll`.
-  return impl as T;
-}
-
-const PANE_BASE = { workspaceId: "w1", workspaceLabel: "w1", workspaceNumber: 1, tabId: "w1:t1", agent: "claude", kind: "agent", focused: false, cwd: "/tmp" } as const;
-const DIALOG_PANE = { ...PANE_BASE, paneId: "w1:p1", status: "blocked" } satisfies Partial<AgentView>;
-
-interface Rig {
-  readonly sock: string;
-  readonly pressed: string[][];
-  stop(): Promise<void>;
-}
-
-/** The real front door with the door wired; `lead` adds a crew router, so `?host=` names a member. */
-async function rig(lead: boolean): Promise<Rig> {
-  const stateDir = mkdtempSync(join(tmpdir(), "collie-door-review-"));
-  const pressed: string[][] = [];
-  const parts = (): SessionParts => ({
-    herdr: plainPart<SessionParts["herdr"]>({
-      mux: "herdr",
-      capabilities: declareCapabilities({ supports: [], topologyLatency: { kind: "push" } }),
-      listSessions: () => Promise.resolve(muxOk([])),
-      writeKeys: (_pane: string, keys: readonly string[]) => {
-        pressed.push([...keys]);
-        return Promise.resolve(muxOk(undefined));
-      },
-    }),
-    engine: plainPart<SessionParts["engine"]>({
-      // SAFETY: the routes read paneId, status, kind and the space fields of a pane; the rest stay unset.
-      current: () => ({ agents: [DIALOG_PANE as AgentView], shellPanes: [], workspaces: [], tabs: [], bridge: "connected" }),
-      noteAttention: () => undefined,
-      noteInput: () => undefined,
-      stop: () => undefined,
-    }),
-    poker: plainPart<SessionParts["poker"]>({ stop: () => undefined }),
-    notifications: plainPart<SessionParts["notifications"]>({ clearAll: () => undefined }),
-  });
-  const cfg = { ...loadConfig({ HOME: stateDir, COLLIE_STATE_DIR: stateDir }), host: "127.0.0.1", port: 0 };
-  let handler: DoorHandler | null = null;
-  const audit = new AuditLog(() => undefined);
-  const updateMonitor: Pick<UpdateMonitor, "status"> = {
-    status: () => ({ current: "1.0.0", latest: "1.0.0", latestUrl: null, releaseAvailable: false, majorAvailable: null, majorUrl: null, installKind: "binary", dismissedVersion: null, dismissedCrewVersion: null, bridgeStale: false, restartNeeded: false, checkedAt: null }),
-  };
-  const server = startServer({
-    cfg,
-    door: { instance: "lab", ready: (h) => (handler = h) },
-    registry: new SessionRegistry({ configRoot: stateDir, primarySocketPath: join(stateDir, "herdr.sock"), factory: parts, multiSession: false }),
-    push: new Push(cfg),
-    snooze: new Snooze(cfg),
-    notifyPrefs: new NotifyPrefsStore(cfg),
-    // SAFETY: the snapshot route reads `status()` only; no other route of the monitor is asked here.
-    updateMonitor: updateMonitor as UpdateMonitor,
-    version: "1.0.0",
-    audit,
-    activity: new ActivityLedger(cfg),
-    crew: { mode: lead ? "lead" : "solo", peerServesBrowser: false, conflict: null, trickReads: false },
-    pairing: new PairingStore(filePairingIo(stateDir)),
-    // A lead's crew router; the door's `?host=` rule needs only that one exists. It answers nothing here.
-    crewRouter: lead ? () => () => Promise.resolve(null) : undefined,
-  });
-  const sock = doorSocketPath(stateDir);
-  const door = new DoorSocket({
-    socketPath: sock,
-    platform: process.platform,
-    loadReader: () => loadPeerReader(),
-    handler: () => handler,
-    place: () => Promise.resolve({ kind: "outside" }),
-    startTimeOf: () => Promise.resolve(1),
-    audit: () => undefined,
-    log: () => undefined,
-  });
-  if (!(await door.start())) throw new Error("the door did not open");
-  return {
-    sock,
-    pressed,
-    stop: async () => {
-      await door.stop();
-      void server.stop(true);
-      rmSync(stateDir, { recursive: true, force: true });
-    },
-  };
-}
-
-// SAFETY: `unix` is Bun's own fetch option, missing from the DOM type of RequestInit; Bun reads it.
-const onDoor = (sock: string, path: string, init: RequestInit = {}): Promise<Response> => fetch(`http://door${path}`, { ...init, unix: sock } as RequestInit);
-const keys = (sock: string, path: string, body: JsonValue): Promise<Response> =>
-  onDoor(sock, path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
-const codeOf = async (res: Response): Promise<string | undefined> => asJsonString(parseJsonObject(await res.text())?.code);
 
 const EMPTY_BINDINGS: readonly JsonValue[] = ["", "   ", "\n\t ", null, ["", "  "], [" ", "\n"], 7];
 

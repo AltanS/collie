@@ -26,6 +26,11 @@ export interface DoorRoute {
   readonly reason: string;
   /** The operation of the local API's table this row moves to (bridge/api/operations.ts). */
   readonly op: string;
+  /**
+   * A write only: why a repeat does not act twice (round 2 of the review, item 13). `key` names what makes
+   * it idempotent; `proof` names the test that shows a repeat does not act twice, as `<file> › <title>`.
+   */
+  readonly repeat?: { readonly key: string; readonly proof: string };
 }
 
 /** The anchored pattern of one exact path. */
@@ -52,14 +57,14 @@ export const DOOR_ROUTES: readonly DoorRoute[] = [
   { method: "GET", path: exact("/api/send/receipts"), write: false, reason: "the receipts of a pane's recent sends, with the caller of each", op: "send.receipts" },
   { method: "GET", path: exact("/api/config"), write: false, reason: "the bridge's settings as a paired phone reads them; it holds no token, key or trust record", op: "config" },
   { method: "GET", path: exact("/api/crew"), write: false, reason: "the crew report on a lead; 404 on a member and on a solo instance", op: "machines" },
-  { method: "POST", path: exact("/api/send"), write: true, reason: "a send through the Send Protocol, by request id", op: "send" },
-  { method: "DELETE", path: /^\/api\/send\/[^/]+$/, write: true, reason: "the cancel of a queued send, by its request id", op: "send.cancel" },
-  { method: "DELETE", path: new RegExp(`^/api/pane/${PANE}/held$`), write: true, reason: "the cancel of a queued send, by the pane it sits on", op: "send.cancel" },
-  { method: "POST", path: new RegExp(`^/api/pane/${PANE}/reply$`), write: true, reason: "a send through the Send Protocol on a member's pane; the door needs its id", op: "send" },
-  { method: "POST", path: new RegExp(`^/api/pane/${PANE}/keys$`), write: true, reason: "keys; the door needs an id, and the binding when a dialog is open", op: "keys" },
-  { method: "POST", path: new RegExp(`^/api/pane/${PANE}/send$`), write: true, reason: "a send to a durable agent, by request id (ADR 0101)", op: "send" },
-  { method: "POST", path: /^\/api\/ask\/[^/]+$/, write: true, reason: "an answer to a dialog, by its id and hash", op: "ask.answer" },
-  { method: "POST", path: new RegExp(`^/api/pane/${PANE}/answer$`), write: true, reason: "an answer to a durable agent's ask, by its id and revision (ADR 0100)", op: "ask.answer" },
+  { method: "POST", path: exact("/api/send"), write: true, reason: "a send through the Send Protocol, by request id", op: "send", repeat: { key: "the Send Protocol's request id (`id`), with a digest of the text", proof: "bridge/surface/protocol.door.test.ts › a retry with the same id answers the first receipt and types nothing again" } },
+  { method: "DELETE", path: /^\/api\/send\/[^/]+$/, write: true, reason: "the cancel of a queued send, by its request id", op: "send.cancel", repeat: { key: "a cancel by the request id: a second one finds the row ended and only dismisses it; it never presses a key", proof: "bridge/surface/protocol.held-send.test.ts › Cancel ends a held send cancelled and leaves no file; an ended row is dismissed; the counters take the cancel" } },
+  { method: "DELETE", path: new RegExp(`^/api/pane/${PANE}/held$`), write: true, reason: "the cancel of a queued send, by the pane it sits on", op: "send.cancel", repeat: { key: "a cancel by the request id (`request`), the same as above", proof: "bridge/surface/protocol.held-send.test.ts › Cancel ends a held send cancelled and leaves no file; an ended row is dismissed; the counters take the cancel" } },
+  { method: "POST", path: new RegExp(`^/api/pane/${PANE}/reply$`), write: true, reason: "a reply: text with a submit goes through the Send Protocol; raw text or a bare Enter does not, and the door needs its id", op: "send", repeat: { key: "the Send Protocol's request id for a submitted text; the door's receipts (uid, pane, id, body digest) for raw text and a bare Enter", proof: "bridge/door/door-round2.test.ts › a raw reply with the same id types once, and another body under the id is refused" } },
+  { method: "POST", path: new RegExp(`^/api/pane/${PANE}/keys$`), write: true, reason: "keys; the door needs an id, and the binding when a dialog is open", op: "keys", repeat: { key: "the door's receipts: uid, pane, id and a digest of the body, ten minutes, 2xx only", proof: "bridge/door/door-server.test.ts › keys keep their id: a retry with the same id answers the first answer and presses nothing" } },
+  { method: "POST", path: new RegExp(`^/api/pane/${PANE}/send$`), write: true, reason: "a send to a durable agent, by request id (ADR 0101)", op: "send", repeat: { key: "the control receipt's request id, with a digest of the pane and the request", proof: "bridge/durable/control.test.ts › request id: a repeat returns the receipt and sends nothing a second time" } },
+  { method: "POST", path: /^\/api\/ask\/[^/]+$/, write: true, reason: "an answer to a dialog, by its id and hash", op: "ask.answer", repeat: { key: "the ask's id, spent once: the same hash and option replay, another one is refused", proof: "bridge/surface/ask.test.ts › the same id twice: the same answer returns the first receipt, another answer is refused ask_answered" } },
+  { method: "POST", path: new RegExp(`^/api/pane/${PANE}/answer$`), write: true, reason: "an answer to a durable agent's ask, by its id and revision (ADR 0100)", op: "ask.answer", repeat: { key: "the answer receipt's request id, with a digest of what was asked", proof: "bridge/durable/answer.test.ts › taken: the program resolves the ask once, and a replay asks it nothing" } },
 ];
 
 /** The row that serves this method and path, or undefined. */

@@ -5305,13 +5305,14 @@ export function startServer(opts: {
       const fields = asJsonRecord(parseJson(raw)) ?? {};
       const id = fields.id;
       if (typeof id !== "string" || !REQUEST_ID.test(id)) return doorRefusal("door.request_id_required");
-      if (action === "keys") {
-        // Keys have no receipt on the phone's path; on the door a retry with the same uid, pane, id and body
-        // answers the first 2xx answer and presses nothing; the same id with another body is refused
-        // (key-receipts.ts, in memory for ten minutes). The dialog's binding is checked in the keys route
-        // (`doorKeysUnbound`).
-        return doorKeys.once({ uid: caller.uid, paneId: pane[1] ?? "", id, body: raw }, () => routes(req, url));
-      }
+      // A reply that submits text, or names a protocol mode, is one Send Protocol request, idempotent by its
+      // id there. Raw text (`submit: false`) and a bare Enter are not: on the door they take the receipts keys
+      // take. Keys have no receipt on the phone's path either. A retry with the same uid, pane, id and body
+      // answers the first 2xx answer and presses nothing; the same id with another body is refused
+      // (key-receipts.ts, in memory for ten minutes). The dialog's binding is checked in the keys route
+      // (`doorKeysUnbound`).
+      const protocol = action === "reply" && ((fields.submit !== false && typeof fields.text === "string" && fields.text !== "") || fields.mode !== undefined);
+      if (!protocol) return doorKeys.once({ uid: caller.uid, paneId: pane[1] ?? "", id, body: raw }, () => routes(req, url));
     }
     return routes(req, url);
   };
