@@ -12,7 +12,7 @@
 //     part of the rig outside STATE_ROOT: Herdr binds its sockets under XDG_CONFIG_HOME and a socket
 //     path holds at most 107 bytes, so the folder is a short one in $XDG_RUNTIME_DIR or /tmp, named
 //     from a hash of STATE_ROOT (sock-path.ts). `rig.ts up` checks the length; `down` removes it.
-//   - The bridge: `bun bridge/index.ts` from this checkout on 127.0.0.1:18700-18799, with fresh state
+//   - The bridge: `bun bridge/index.ts` from this checkout on 127.0.0.1:18700-18799 (COLLIE_RIG_BASE_PORT moves the range), with fresh state
 //     and config dirs and every inherited COLLIE_* name dropped. No `collie` verb is ever run.
 //   - Every kill is by a pid the rig recorded, after /proc/<pid>/cmdline matched. No pkill.
 //
@@ -52,8 +52,33 @@ export const MEMBER_ID = "rig-member";
 /** The label the rig's one paired device carries: an operator's walky talky message names it. */
 export const DEVICE_LABEL = "browser-leg";
 /** The bridge's port range. Far from every Collie lane (8787-8799, 5198, 5199). */
-export const PORT_LO = 18700;
-export const PORT_HI = 18799;
+export const DEFAULT_BASE_PORT = 18700;
+/** How many ports the rig may take from its base: the solo rig uses up to three, the crew rig up to four. */
+export const PORT_SPAN = 100;
+const BASE_PORT_MIN = 1024;
+const BASE_PORT_MAX = 65000;
+
+/** The first and the last port the rig may take. */
+export interface PortRange {
+  readonly lo: number;
+  readonly hi: number;
+}
+
+/**
+ * The rig's port range, from `COLLIE_RIG_BASE_PORT` (a whole number from 1024 to 65000; default 18700) over
+ * the next {@link PORT_SPAN} ports. A second session's rig sets it so that it stays off the ports of the
+ * browser legs another session runs. The one place a rig port is derived: `freePort` reads it, and `up`
+ * reads it before anything starts. Throws one clear line for any other value, which `up` prints and exits on.
+ */
+export function rigPortRange(env: Readonly<Record<string, string | undefined>> = process.env): PortRange {
+  const raw = env.COLLIE_RIG_BASE_PORT;
+  if (raw === undefined || raw === "") return { lo: DEFAULT_BASE_PORT, hi: DEFAULT_BASE_PORT + PORT_SPAN - 1 };
+  const lo = /^\d{1,6}$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+  if (!Number.isInteger(lo) || lo < BASE_PORT_MIN || lo > BASE_PORT_MAX) {
+    throw new Error(`COLLIE_RIG_BASE_PORT="${raw}" is not usable: it must be a whole number from ${BASE_PORT_MIN} to ${BASE_PORT_MAX} (default ${DEFAULT_BASE_PORT}).`);
+  }
+  return { lo, hi: lo + PORT_SPAN - 1 };
+}
 
 const RIG = join(STATE_ROOT, "rig");
 const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR;

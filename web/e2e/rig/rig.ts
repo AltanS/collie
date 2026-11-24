@@ -16,7 +16,8 @@
 //   1. `herdr --session collie-rig server`, headless, in the rig's XDG home;
 //   2. one attached Herdr client in a PTY (scripts/harness-canary/client.ts), so a harness that asks
 //      the terminal for its colours at start gets an answer, as it would in a person's terminal;
-//   3. `bun bridge/index.ts` from this checkout on a free port in 18700-18799.
+//   3. `bun bridge/index.ts` from this checkout on a free port in 18700-18799, or in the 100 ports from
+//      COLLIE_RIG_BASE_PORT (1024 to 65000), so a second rig stays off the ports of another session's legs.
 // On Linux with systemd-run and the user bus the daemon runs in a systemd scope of its own,
 // `rig-<8 hex>-<pid>.scope`, with TasksMax=700 (1400 for `up --crew`; COLLIE_RIG_TASKS_MAX overrides, see
 // "THE SCOPE" below). The herdr server, the bridge and every pane are its children, so they follow it.
@@ -94,8 +95,7 @@ import {
   MACHINES,
   MEMBER_ID,
   P,
-  PORT_HI,
-  PORT_LO,
+  rigPortRange,
   SECOND,
   STATE_ROOT,
   VIEW_LABEL,
@@ -337,7 +337,8 @@ async function spawnDaemon(env: NodeJS.ProcessEnv, logFd: number, crew: boolean)
 }
 
 async function freePort(taken: readonly number[] = []): Promise<number> {
-  for (let port = PORT_LO; port <= PORT_HI; port++) {
+  const { lo, hi } = rigPortRange();
+  for (let port = lo; port <= hi; port++) {
     if (taken.includes(port)) continue;
     const ok = await new Promise<boolean>((done) => {
       const server = createServer();
@@ -346,7 +347,7 @@ async function freePort(taken: readonly number[] = []): Promise<number> {
     });
     if (ok) return port;
   }
-  return die(`no free port in ${PORT_LO}-${PORT_HI}`);
+  return die(`no free port in ${lo}-${hi}`);
 }
 
 /** Whether something accepts on 127.0.0.1:port. A pinned member answers no plain request, so readiness is a TCP accept. */
@@ -870,6 +871,12 @@ const tailOf = (name: string): string => (existsSync(join(P.logs, name)) ? readF
 async function cmdUp(crew: boolean, second: boolean): Promise<void> {
   if (crew && !CREW) die("internal: `up --crew` without the crew state root");
   if (crew && second) die("`up --second-bridge` is for the solo rig; the crew rig has a member already");
+  // Before anything starts or is removed: a bad COLLIE_RIG_BASE_PORT ends here with one line.
+  try {
+    rigPortRange();
+  } catch (err) {
+    die(err instanceof Error ? err.message : String(err));
+  }
   if (!existsSync(join(WORKTREE, "bridge", "index.ts"))) die(`${WORKTREE} is not a Collie checkout`);
   if (!existsSync(join(WORKTREE, "web", "dist", "index.html"))) die("no web/dist: run `bun run build` in web/ first");
   const existing = readRun();
@@ -1344,7 +1351,8 @@ switch (cmd) {
       "usage: bun e2e/rig/rig.ts up [--crew] | down | status | start claude|pi|omp [--on lead|member] [--replace] | pane <cmd...> [--replace] | pane ls | pane close <paneId>... | pane close --all | snapshot | read <pane> [lines] [--on member] | crew stop-member | crew start-member [--env NAME=value] | bridge stop [--kill] | bridge start [--slow-mux <ms>] | bridge restart [--kill] [--slow-mux <ms>]\n" +
         "       up --second-bridge starts a second bridge on the same Herdr socket (solo rig; the chaos leg's C3)\n" +
         "       add --crew to any command to reach the crew rig's state root (`crew <verb>` implies it)\n" +
-        "       pane and start refuse with exit 75 at COLLIE_RIG_MAX_PANES open panes (default 6)",
+        "       pane and start refuse with exit 75 at COLLIE_RIG_MAX_PANES open panes (default 6)\n" +
+        "       COLLIE_RIG_BASE_PORT=<1024-65000> moves the rig's 100-port range off 18700-18799 (a second rig beside another session's legs)",
     );
     process.exitCode = cmd === undefined || cmd === "help" ? 0 : 1;
 }

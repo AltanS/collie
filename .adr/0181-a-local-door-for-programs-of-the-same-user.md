@@ -65,7 +65,7 @@ gives that reach to any process that reads the file, over TCP too. The local API
    neither, so no pane's terminal is compared.
 10. **Off by default; `collie door on` turns it on.** A switch file written whole, as `collie asks on|off` writes its own; the bridge reads it every
     two seconds, so no restart, and writes its state for `collie door status` and `collie doctor`, never into TCP `/api/health`. `door on` is refused
-    in an agent's pane (the placement of `collie pair`, an audit line). `COLLIE_DOOR=off` is a lock; `COLLIE_DOOR=on` turns nothing on.
+    in an agent's pane (the placement of `collie pair`, an audit line). `COLLIE_DOOR=off` is a lock; `COLLIE_DOOR=on` turns nothing on. The verbs take `--instance <name>` (as `collie doctor` does), name their instance in every answer, and refuse `on` and `off` with several instances and no name.
 11. **The socket's life** is the listener's header (`bridge/door/listener.ts`): bound as `sock.<pid>` and renamed, a live socket in the way asked for
     10 s, a path over 107 bytes refused, 8 connections per pid.
 

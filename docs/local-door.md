@@ -18,6 +18,21 @@ collie door off      # closes it
 collie door status   # on, off, or "on, but closed: <reason>"
 ```
 
+Each answer starts with the instance it acted on, for example `The local door of instance "next" is on: <path>`;
+the default instance reads `instance "default"`, and `--json` carries an `instance` field. A machine can run
+several instances (`collie doctor` lists them), and the door of each is its own switch. Name the one you mean:
+
+```bash
+collie door on --instance next       # the instance "next"; `default` names the unsuffixed one
+collie door status                   # no name: one line for each instance
+```
+
+With more than one instance and no name, `collie door on` and `collie door off` refuse and list the names, and
+write nothing. `COLLIE_INSTANCE` in the environment names an instance too, as it does for other verbs. An
+unknown name is refused with the list. The flag takes the instance's own `.env`, as `collie doctor --instance`
+does; an instance whose `.env` sets no `COLLIE_STATE_DIR` shares the default instance's state folder, and `collie door`
+refuses it rather than switch the default instance's door under another name. With one instance, no name is needed.
+
 The running Collie reads the switch within two seconds, so neither needs a restart. `collie door on` is
 refused in a pane where an agent works, with a line in the audit log, as `collie pair` is. `collie doctor`
 shows the same status in its `local-door` row.

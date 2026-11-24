@@ -165,7 +165,7 @@ export const VOLATILE: readonly { readonly name: string; readonly re: RegExp }[]
   { name: "uuid", re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gu },
   { name: "time", re: /\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/gu },
   { name: "clock", re: /\b\d{1,2}:\d{2}:\d{2}\b/gu },
-  // The rig's bridge and stub listen on 127.0.0.1:18700-18799 (rig-lib.ts PORT_LO..PORT_HI).
+  // The rig's bridge and stub listen on 127.0.0.1:18700-18799 (rig-lib.ts `rigPortRange`; COLLIE_RIG_BASE_PORT moves it).
   { name: "port", re: /\b127\.0\.0\.1:\d{2,5}\b/gu },
 ];
 
