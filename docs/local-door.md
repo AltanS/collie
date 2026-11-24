@@ -10,10 +10,24 @@ and a local client pairs with `collie pair` as before.
 
 ## Turn it on or off
 
-The door is on by default. To turn it off, write `COLLIE_DOOR=off` in the instance's `.env` (the file
-[Configure](configure.md) describes) and restart Collie with `collie restart`. `COLLIE_DOOR=on` turns it
-on again. Collie reads the setting when it starts, so a change needs the restart. With the door off,
-there is no socket.
+The door is off until you turn it on, per instance, from a shell pane or a terminal:
+
+```bash
+collie door on       # opens the door; prints where it is and what it allows
+collie door off      # closes it
+collie door status   # on, off, or "on, but closed: <reason>"
+```
+
+The running Collie reads the switch within two seconds, so neither needs a restart. `collie door on` is
+refused in a pane where an agent works, with a line in the audit log, as `collie pair` is. `collie doctor`
+shows the same status in its `local-door` row.
+
+`COLLIE_DOOR=off` in the instance's `.env` (the file [Configure](configure.md) describes) is a lock: with
+it the door never opens, and `collie door on` says so. Remove the line and restart Collie to lift it.
+`COLLIE_DOOR=on` turns nothing on. With the door off, there is no socket.
+
+When the door is on but cannot open, `collie door status` names the reason: the self-check failed, no C
+library to read the caller from, a path too long for a socket, a live socket in the way, or not Linux.
 
 ## Where it is
 
@@ -31,20 +45,26 @@ The door speaks HTTP/1.1 over the socket. With curl:
 curl --unix-socket ~/.local/state/collie/door/sock -H 'Collie-Caller: my-client' http://door/api/health
 ```
 
-The host name in the URL is not read: the door sets it to `door`. It drops `Authorization`, `Cookie`,
-`Origin`, `Referer`, `Forwarded`, every `X-Forwarded-*`, `Tailscale-*` and `Cf-*` header, and the
-device header the instance names in `COLLIE_DEVICE_HEADER`, before a route sees the request.
+The host name in the URL is not read: the door sets it to `door`. Only these headers reach a route:
+`Content-Type`, `Accept`, `Accept-Encoding`, `If-None-Match` and `Collie-Caller`. The door drops every
+other one, and sets the length from the body it read.
 
 ## Who may call
 
 Collie reads the caller's process id and user id from the kernel when the program connects. A caller
-of another user is closed with no answer.
+of another user is closed with no answer. A connection belongs to the process that opened it: a child
+that inherits the connection is seen as the process that opened it, so open your own connection in the
+process that makes the requests.
 
 Then each request asks where the caller runs. Collie reads the multiplexer's pane markers from the
 environment of the caller and of every parent process. If one of them runs in a pane where an agent
 works, the request is refused, reads too, and the audit log gets a `door-refused` line. An agent does
 not use the door for itself. A program in a shell pane, or in a terminal outside the multiplexer, may
 call.
+
+If a process of your own user above the caller hides its environment, Collie cannot tell whether an agent
+started the caller: reads pass, writes are refused with `door.caller_unreadable`. A process of another
+user above it, such as the system's `sshd`, ends the check there, so a program you start over ssh works.
 
 The check knows the panes of this instance only. On tuios, whose processes carry no pane markers, it
 places nobody. This check stops an accident, not an attacker. A process that an agent starts outside its own pane is
@@ -98,12 +118,18 @@ the same answers, as the phone's. Every other path answers `404`.
 | `GET /api/crew` | The crew report on a lead; `404` on a member and on a single machine |
 | `POST /api/send?session=<name>` | A send through the Send Protocol |
 | `DELETE /api/send/<id>`, `DELETE /api/pane/<id>/held` | The cancel of a queued send |
-| `POST /api/pane/<id>/reply` | A send to a crew member's pane |
+| `POST /api/pane/<id>/reply` | A reply: text with a submit, raw text, or a bare Enter |
 | `POST /api/pane/<id>/keys` | Keys |
 | `POST /api/pane/<id>/send`, `POST /api/pane/<id>/answer` | A send to a durable agent, an answer to its question |
 | `POST /api/ask/<id>` | An answer to a dialog on a pane |
 
-Pane ids in a path are URL-encoded, as on the phone. Pairing, devices, the crew's trust, updates,
+Pane ids in a path are URL-encoded, as on the phone. The door reads a path as the routes do: `.` and `..`
+segments are resolved first, and a path with a trailing slash or another case is not on the list.
+
+Writes reach this instance's own panes only. A write that names a crew member with `?host=` is refused
+with `door.local_only`, because the member would see only the lead's call and could not name your
+program. To write to a member's panes, use that member's own door on its machine, or a paired device.
+Reads may name a member. Pairing, devices, the crew's trust, updates,
 tricks, Asks, WalkyTalky, uploads, notifications, settings writes, tabs and spaces, and the Files and
 Changes views are not on the door.
 
@@ -117,31 +143,41 @@ A write names its request id, `id`, as the phone's does: the Send Protocol, a re
 A second request with the same id gets the first one's answer and types nothing again. On the door,
 `reply` and `keys` refuse a request with no `id`.
 
-Keys have no stored receipt on the phone's path. On the door, Collie keeps the answer to keys for ten
-minutes per id, in memory. A restart of Collie forgets it, so a retry after a restart inside those ten
-minutes presses the keys again.
+How long an id is remembered: a send through the Send Protocol, an answer to a dialog and a durable
+agent's send or answer keep their receipt on disk, so a retry after a restart is still answered from it.
+Keys, raw text and a bare Enter have no stored receipt on the phone's path. On the door, Collie keeps
+their answer for ten minutes per caller, pane and id, in memory, and only an answer that succeeded. The
+same id with another body inside those ten minutes is refused with `door.id_reused`. A restart of Collie
+forgets these, so a retry after a restart inside those ten minutes presses the keys again.
 
 Keys to a pane that shows a dialog must name the dialog's prompt (`expected_prompt`, the same binding
-the phone may send). Without it, or with a binding that is empty after a trim, the door refuses them, because an unbound "1, Enter" from a program on a
-permission is the accident the binding stops.
+the phone may send). Without it, or with a binding that is empty after a trim, the door refuses them.
+The binding guards against a screen that changed since your program read it. It is not a security
+control: a program can read the screen first and then send the prompt it found.
 
 ## Refusals
 
 A refusal of the door has the shape `{ "ok": false, "error": "<sentence>", "code": "<code>" }`.
+`door.agent_pane` also names the `paneId` and `session` it matched.
 
-| Code | Status | Why |
-| --- | --- | --- |
-| `door.agent_pane` | 403 | The caller, or a parent process, runs in a pane where an agent works |
-| `door.caller_gone` | 403 | The process that connected is gone or was replaced; connect again |
-| `door.request_id_required` | 400 | A `reply` or `keys` request has no `id` |
-| `door.keys_unbound` | 409 | Keys to a pane with a dialog name no `expected_prompt` |
-| `door.bad_request` | 400 | The door could not read the request |
+| Code | Status | Why | What to do |
+| --- | --- | --- | --- |
+| `door.agent_pane` | 403 | The caller, or a parent process, runs in a pane where an agent works | Run the client in a terminal or a shell pane where no agent works |
+| `door.caller_gone` | 403 | The process that connected is gone or was replaced | Connect again from the process that makes the requests |
+| `door.caller_unreadable` | 403 | A process of your user above the caller hides its environment; only for a write | Start the client from a shell whose processes Collie can read |
+| `door.request_id_required` | 400 | A `reply` or `keys` request has no `id` | Send a new `id` with each write |
+| `door.id_reused` | 409 | The same `id` came with another body in the last ten minutes | Use a new `id` for a new request |
+| `door.keys_unbound` | 409 | Keys to a pane with a dialog name no `expected_prompt`, or an empty one | Read the screen and send the dialog's prompt |
+| `door.local_only` | 409 | A write names a crew member with `?host=` | Use the member's own door, or a paired device |
+| `door.bad_request` | 400 | The door could not read the request | Check the path and the headers |
 
-A shared route gives its own refusals, the ones the phone gets. A body over 1 MiB answers `413`.
+A shared route gives its own refusals, the ones the phone gets. A body over 1 MiB answers `413`. A
+refusal that comes before the door read the body closes the connection.
 
 ## Limits
 
-At most 32 connections are open at once. A connection with no bytes for five minutes is closed. The
+At most 32 connections are open at once, and at most 8 of one process. A connection with no bytes for
+five minutes is closed. No route on the door streams: each answers one body with its length. The
 write routes keep the phone's limits: one send at a time per pane, the Send Protocol's cap on sends, and
 an answer to a dialog only while the dialog is the one its hash names. The door adds no way around one.
 
@@ -149,4 +185,6 @@ an answer to a dialog only while the dialog is the one its hash names. The door 
 
 `audit.log` in the state folder names every write through the door with `"via": "door"` and the caller,
 and every refused request with `door-refused`. The receipts of `GET /api/send/receipts` carry `caller`.
-The app does not show door callers yet. The off switch is how you revoke the door.
+Each caller record also names the base name of the caller's program file, which the program cannot
+choose the way it chooses its `Collie-Caller` name. The app does not show door callers yet.
+`collie door off` is how you revoke the door.

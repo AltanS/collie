@@ -283,8 +283,8 @@ exists only when `COLLIE_STANDBY_PORT` is set on the lead and on the deputy
 ## Local door
 
 A Unix socket in the state folder through which a program of your own user account uses Collie as a
-paired phone does, with no pairing: it reads panes, sends and answers a dialog. Linux only, and
-`COLLIE_DOOR=off` turns it off. A caller in a pane where an agent works is refused
+paired phone does, with no pairing: it reads panes, sends and answers a dialog. Linux only, off until
+`collie door on`, and `collie door off` closes it. A caller in a pane where an agent works is refused
 ([The local door](local-door.md)). It is not the standby door.
 
 ## Release line
