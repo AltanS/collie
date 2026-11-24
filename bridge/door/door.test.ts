@@ -22,7 +22,7 @@ import { DOOR_ROUTES, doorLabel, isDoorRoute } from "./routes.ts";
 // receipts, the peer reader's failure paths, the switch and the attribution. The socket is
 // listener.test.ts; the door on the real front door is door-server.test.ts.
 
-const CALLER = { label: "lab", pid: 4242, uid: 1000, startTime: 7, exe: "lab-client" };
+const CALLER = { label: "lab", pid: 4242, uid: 1000, startTime: 7, exe: "lab-client", argv0: null };
 
 describe("the door's allow-list", () => {
   test("every row names its operation, so the path can later move behind an operation table (decision 7)", () => {
@@ -148,12 +148,16 @@ describe("the pane guard", () => {
   const env = (pane: string) => ({ TMUX: `${SCOPE},1,0`, TMUX_PANE: pane });
 
   const OURS = 1000;
-  /** A process tree: pid → [parent, environment or null, owner uid (default ours)]. */
-  function deps(tree: Record<number, [number, Record<string, string> | null, number?]>, start: Record<number, number> = {}): PlaceDeps {
+  /** A process tree: pid → [parent, environment or null, owner uid (default ours), false when its status cannot be read]. */
+  function deps(tree: Record<number, [number, Record<string, string> | null, number?, false?]>, start: Record<number, number> = {}): PlaceDeps {
+    const status = (pid: number) => (tree[pid] === undefined || tree[pid][3] === false ? undefined : tree[pid]);
     return {
       environOf: (pid) => tree[pid]?.[1] ?? null,
-      parentOf: (pid) => tree[pid]?.[0] ?? null,
-      uidOf: (pid) => (tree[pid] === undefined ? null : (tree[pid][2] ?? OURS)),
+      parentOf: (pid) => status(pid)?.[0] ?? null,
+      uidOf: (pid) => {
+        const row = status(pid);
+        return row === undefined ? null : (row[2] ?? OURS);
+      },
       uid: OURS,
       startTimeOf: (pid) => Promise.resolve(tree[pid] === undefined ? null : (start[pid] ?? 7)),
       targets: () => [target],
@@ -161,15 +165,15 @@ describe("the pane guard", () => {
   }
 
   test("a caller in an agent's pane is placed there", async () => {
-    expect(await placeDoorCaller(10, 7, deps({ 10: [1, env("%1")] }))).toEqual({ kind: "agent", session: "default", paneId: "%1" });
+    expect(await placeDoorCaller(10, 7, deps({ 10: [1, env("%1")] }))).toEqual({ kind: "agent", session: "default", paneId: "%1", by: "markers" });
   });
 
   test("a child with a clean environment is still placed by its parent shell's markers", async () => {
-    expect(await placeDoorCaller(11, 7, deps({ 11: [10, {}], 10: [1, env("%1")] }))).toEqual({ kind: "agent", session: "default", paneId: "%1" });
+    expect(await placeDoorCaller(11, 7, deps({ 11: [10, {}], 10: [1, env("%1")] }))).toEqual({ kind: "agent", session: "default", paneId: "%1", by: "markers" });
   });
 
   test("false markers on the child do not hide the agent pane above it", async () => {
-    expect(await placeDoorCaller(11, 7, deps({ 11: [10, env("%2")], 10: [1, env("%1")] }))).toEqual({ kind: "agent", session: "default", paneId: "%1" });
+    expect(await placeDoorCaller(11, 7, deps({ 11: [10, env("%2")], 10: [1, env("%1")] }))).toEqual({ kind: "agent", session: "default", paneId: "%1", by: "markers" });
   });
 
   test("a shell pane is allowed and named", async () => {
@@ -192,23 +196,25 @@ describe("the pane guard", () => {
     expect(await placeDoorCaller(22, 7, deps({ 22: [23, {}], 23: [1, null, 0] }))).toEqual({ kind: "outside" });
   });
 
-  test("an unreadable process of our own uid, the caller or an ancestor, makes the caller unreadable", async () => {
-    expect(await placeDoorCaller(17, 7, deps({ 17: [1, null] }))).toEqual({ kind: "unreadable", pid: 17 });
-    expect(await placeDoorCaller(24, 7, deps({ 24: [25, {}], 25: [1, null] }))).toEqual({ kind: "unreadable", pid: 25 });
+  test("an environment that cannot be read is not unreadable by itself; a status that cannot be read is", async () => {
+    expect(await placeDoorCaller(17, 7, deps({ 17: [1, null] }))).toEqual({ kind: "outside" });
+    expect(await placeDoorCaller(24, 7, deps({ 24: [25, {}], 25: [1, null] }))).toEqual({ kind: "outside" });
+    expect(await placeDoorCaller(17, 7, deps({ 17: [1, null, undefined, false] }))).toEqual({ kind: "unreadable", pid: 17 });
+    expect(await placeDoorCaller(24, 7, deps({ 24: [25, {}], 25: [1, {}, undefined, false] }))).toEqual({ kind: "unreadable", pid: 25 });
   });
 
   test("the user's service manager (an unreadable ancestor the bridge shares) ends the walk; writes still pass", async () => {
     // Found on the rig run: `systemd --user` is not dumpable, and it is above the caller and the bridge.
-    const shared = deps({ 30: [31, {}], 31: [32, env("%2")], 32: [1, null] });
+    const shared = deps({ 30: [31, {}], 31: [32, env("%2")], 32: [1, null, undefined, false] });
     expect(await placeDoorCaller(30, 7, { ...shared, sharedAncestors: new Set([32]) })).toEqual({ kind: "pane", session: "default", paneId: "%2" });
     expect(await placeDoorCaller(30, 7, shared)).toEqual({ kind: "unreadable", pid: 32 });
-    // Below the shared root, an unreadable process of our own uid still makes the caller unreadable.
-    expect(await placeDoorCaller(33, 7, { ...deps({ 33: [34, {}], 34: [32, null], 32: [1, null] }), sharedAncestors: new Set([32]) })).toEqual({ kind: "unreadable", pid: 34 });
+    // Below the shared root, a process of our own uid whose status cannot be read still makes the caller unreadable.
+    expect(await placeDoorCaller(33, 7, { ...deps({ 33: [34, {}], 34: [32, null, undefined, false], 32: [1, null, undefined, false] }), sharedAncestors: new Set([32]) })).toEqual({ kind: "unreadable", pid: 34 });
     expect(ancestorsOf(40, (pid) => ({ 40: 41, 41: 42, 42: 1 })[pid] ?? null)).toEqual(new Set([41, 42]));
   });
 
   test("an agent pane below an unreadable ancestor still refuses", async () => {
-    expect(await placeDoorCaller(26, 7, deps({ 26: [27, env("%1")], 27: [1, null] }))).toEqual({ kind: "agent", session: "default", paneId: "%1" });
+    expect(await placeDoorCaller(26, 7, deps({ 26: [27, env("%1")], 27: [1, null] }))).toEqual({ kind: "agent", session: "default", paneId: "%1", by: "markers" });
   });
 
   test("a loop in the tree ends", async () => {

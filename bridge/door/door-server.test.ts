@@ -203,7 +203,7 @@ describe.skipIf(process.platform !== "linux")("the local door on the real front 
 
   test("a caller in an agent's pane is refused on every request, reads too, with an audit line", async () => {
     lines.length = 0;
-    placement = { kind: "agent", session: "default", paneId: "w1:p1" };
+    placement = { kind: "agent", session: "default", paneId: "w1:p1", by: "markers" };
     try {
       const read = await onDoor("/api/snapshot", { headers: { "collie-caller": "lab-client" } });
       expect(read.status).toBe(403);

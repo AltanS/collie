@@ -103,7 +103,7 @@ describe("a Request derived from a door request is not a door request", () => {
     const gate = { resolve: () => null, local: () => true };
     for (const sample of SAMPLES) {
       const marked = new Request(`http://door${sample.path}`, { method: sample.method, headers: { host: "door" } });
-      markDoor(marked, { label: "lab", pid: 1, uid: 1, startTime: 1, exe: null });
+      markDoor(marked, { label: "lab", pid: 1, uid: 1, startTime: 1, exe: null, argv0: null });
       expect(guard(marked, cfg, "write", gate)).toBeNull();
       for (const [how, derived] of [["new Request", new Request(marked)], ["clone", marked.clone()]] as const) {
         const answer = guard(derived, cfg, "write", gate);

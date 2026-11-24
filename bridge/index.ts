@@ -321,7 +321,7 @@ import { SurfaceLedger } from "./surface/counters.ts";
 import { deliverEdge, EdgeRouter, type EdgeTarget } from "./surface/edges.ts";
 import { AskRemindBook } from "./hill/remind.ts";
 import { AskStamps } from "./hill/ask-stamps.ts";
-import { AskForegroundBook, procAskAncestry } from "./hill/ask-foreground.ts";
+import { ASK_FOREGROUND_ANSWER_MS, AskForegroundBook, procAskAncestry } from "./hill/ask-foreground.ts";
 import { AskProcessLiveness } from "./hill/ask-process.ts";
 import { ASKS_ANSWERS_SUBJECT } from "../web/src/lib/hill/answers-message.ts";
 import { normalizePrompt } from "../web/src/lib/surface/edges.ts";
@@ -2331,6 +2331,9 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
         return [...agents, ...shellPanes].map((pane) => pane.paneId);
       },
       isAgent: (paneId) => engine.current().agents.some((pane) => pane.paneId === paneId && pane.kind !== "shell"),
+      // Herdr and the Herdr core report a pane's foreground pids; the asks' book reads them, at most one read
+      // in flight per pane, and a reading under a second old is used as it is. Other multiplexers: no fact.
+      foreground: (paneId) => doorForegroundOf(name, paneId),
     });
   } else {
     doorTargets.delete(name);
@@ -4524,6 +4527,17 @@ const readProcText = (path: string): string | null => {
   }
 };
 const doorParentOf = procParentOf(readProcText);
+/** How old a foreground reading the door's guard takes as it is; an older one is read again first. */
+const DOOR_FOREGROUND_FRESH_MS = 1_000;
+/** A pane's foreground pids for the door's guard, from the asks' foreground book: null when there is no fact. */
+async function doorForegroundOf(session: string, paneId: string): Promise<readonly number[] | null> {
+  let fact = askForeground.fact(session, paneId, DOOR_FOREGROUND_FRESH_MS);
+  if (fact.kind === "unknown") {
+    await askForeground.refresh(session, paneId);
+    fact = askForeground.fact(session, paneId, ASK_FOREGROUND_ANSWER_MS);
+  }
+  return fact.kind === "pids" ? fact.pids : null;
+}
 // The bridge's own ancestors, read once: an unreadable one (the user's `systemd --user`) ends the guard's walk.
 const doorSharedAncestors = ancestorsOf(process.pid, doorParentOf);
 const doorSocket = !cfg.doorAllowed
@@ -4534,7 +4548,7 @@ const doorSocket = !cfg.doorAllowed
       loadReader: () => loadPeerReader(HOST.platform),
       handler: () => doorHandler,
       startTimeOf: (pid) => doorLiveness.startTimeOf(pid),
-      place: (pid, startTime) =>
+      place: (pid, startTime, word) =>
         placeDoorCaller(pid, startTime, {
           environOf: (p, names) => doorProc.environOf?.(p, names) ?? null,
           parentOf: doorParentOf,
@@ -4546,7 +4560,8 @@ const doorSocket = !cfg.doorAllowed
             const live = new Set(registry.ordered().map((runtime) => runtime.name));
             return [...doorTargets].filter(([name]) => live.has(name)).map(([, target]) => target);
           },
-        }),
+          agentProcesses: () => edgeRouter?.agentProcesses() ?? [],
+        }, word),
       audit: (entry) => audit.record(entry),
     });
 if (!cfg.doorAllowed) console.log("[door] no local door: COLLIE_DOOR=off locks it");
