@@ -321,6 +321,7 @@ import { SurfaceLedger } from "./surface/counters.ts";
 import { deliverEdge, EdgeRouter, type EdgeTarget } from "./surface/edges.ts";
 import { AskRemindBook } from "./hill/remind.ts";
 import { AskStamps } from "./hill/ask-stamps.ts";
+import { AskForegroundBook, procAskAncestry } from "./hill/ask-foreground.ts";
 import { AskProcessLiveness } from "./hill/ask-process.ts";
 import { ASKS_ANSWERS_SUBJECT } from "../web/src/lib/hill/answers-message.ts";
 import { normalizePrompt } from "../web/src/lib/surface/edges.ts";
@@ -1986,6 +1987,10 @@ const eventBus = new EventBus({ machine: () => bridgeId.id });
 const askReminders = new AskRemindBook(Date.now, new AskStamps(hillDir(cfg.stateDir)));
 // Whether the process that last named an ask's conversation still runs (.adr/0180): the last reading per process.
 const askProcesses = new AskProcessLiveness(procBeaconLiveness());
+// Who owns an ask's pane's terminal (.adr/0180): the multiplexer's foreground read per session (Herdr, the
+// core), and the process table (stopped processes, parent chains; Linux).
+const askForeground = new AskForegroundBook();
+const askAncestry = procAskAncestry();
 
 const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const built = endpoint.kind === "program" ? programAdapter(endpoint.source) : terminalAdapter(endpoint.socketPath);
@@ -1995,6 +2000,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // The worktree capability sits just inside it, outside the beacon and hint wrappers: it reads their
   // declaration and lifts `createWorktree` from `createSpace` plus git (bridge/worktree-capability.ts).
   const herdr = withRepoFacts(withWorktreeCapability(withBeaconsIfBlind(built.adapter, target), { git: worktreeGit }), { facts: (folder) => repoFactsOf(folder, nodeGitHeadDisk, homedir()) });
+  askForeground.setRead(name, herdr.foregroundProcesses?.bind(herdr));
   const engine = new StateEngine(herdr, cfg.pollMs, {
     argvNames: museNames === undefined ? {} : { [ARGV_NAMED_AGENT]: museNames },
     titles: sessionTitles === null ? undefined : (pane) => sessionTitles.forPane(pane),
@@ -2847,6 +2853,9 @@ const hill = new HillService({
   },
   processAlive: (process) => askProcesses.alive(process),
   processSeen: (process) => askProcesses.seen(process),
+  paneForeground: (session, paneId, maxAgeMs) => askForeground.fact(session, paneId, maxAgeMs),
+  refreshForeground: (session, paneId) => askForeground.refresh(session, paneId),
+  ancestry: askAncestry,
   askFiles: askFilesResolver({
     paneRoot: (paneId) => agentPaneFilesRoot(registry.all().map((rt) => rt.engine.current()), paneId, homedir()),
     home: homedir(),

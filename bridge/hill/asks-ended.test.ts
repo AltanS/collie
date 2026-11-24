@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { HILL_ASK_CLEARED, isAskEnded, type HillAnswerRequest, type HillDecision } from "../../web/src/lib/hill/wire.ts";
 import { parseJsonObject } from "../../web/src/lib/json.ts";
 import { askInput, askRig, ONE, posted, uuid, type AskRig } from "./ask-rig.ts";
+import type { AskForeground } from "./ask-foreground.ts";
 import { AskStamps, type AskProcess } from "./ask-stamps.ts";
 import { AskRemindBook, type AskPane, type PaneAgentSession } from "./remind.ts";
 import { ASK_SESSION_ENDED, TARGET_ENDED, type HillServiceDeps } from "./service.ts";
@@ -20,6 +21,8 @@ const P1: AskPane = { session: "main", paneId: "%1" };
 const AGENT: AskProcess = { pid: 100, startTime: 5000 };
 const NESTED: AskProcess = { pid: 200, startTime: 6000 };
 const RESUMED: AskProcess = { pid: 300, startTime: 7000 };
+/** A hookless agent (Codex) the person started in the pane: it writes no edge. */
+const HOOKLESS = 400;
 const keyOf = (p: AskProcess): string => `${String(p.pid)}:${String(p.startTime)}`;
 
 /** What the fake bridge knows of the pane. */
@@ -32,6 +35,14 @@ interface PaneState {
   address: string;
   /** Liveness readings by process. */
   readonly alive: Map<string, boolean | null>;
+  /** The multiplexer's foreground reading: `none` is tmux and zellij. */
+  foreground: AskForeground;
+  /** Processes the process table shows stopped. */
+  readonly stopped: Set<string>;
+  /** Proven parent chains, `child>ancestor`. */
+  readonly chains: Set<string>;
+  /** How many fresh foreground reads an answer asked for. */
+  refreshed: number;
 }
 
 interface Rig extends AskRig {
@@ -41,7 +52,7 @@ interface Rig extends AskRig {
 
 function rig(stampsDir: string | null = null, store: HillStore | null = null): Rig {
   let book: AskRemindBook | null = null;
-  const pane: PaneState = { named: { current: "s1", previous: null, process: AGENT, startSource: "startup" }, present: true, address: ONE.address, alive: new Map([[keyOf(AGENT), true]]) };
+  const pane: PaneState = { named: { current: "s1", previous: null, process: AGENT, startSource: "startup" }, present: true, address: ONE.address, alive: new Map([[keyOf(AGENT), true]]), foreground: { kind: "none" }, stopped: new Set(), chains: new Set(), refreshed: 0 };
   const r = askRig(undefined, (clock) => {
     book = new AskRemindBook(clock, new AskStamps(stampsDir));
     const deps: Partial<HillServiceDeps> = {
@@ -51,6 +62,11 @@ function rig(stampsDir: string | null = null, store: HillStore | null = null): R
       panePresent: (session, paneId) => (session === "main" && paneId === "%1" ? pane.present : false),
       processAlive: (process) => pane.alive.get(keyOf(process)) ?? null,
       processSeen: (process) => pane.alive.set(keyOf(process), true),
+      paneForeground: () => pane.foreground,
+      refreshForeground: async () => {
+        pane.refreshed += 1;
+      },
+      ancestry: { stopped: (process) => pane.stopped.has(keyOf(process)), descends: (child, ancestor) => pane.chains.has(`${keyOf(child)}>${keyOf(ancestor)}`) },
     };
     if (store !== null) return { ...deps, store };
     return deps;
@@ -147,24 +163,97 @@ describe("the two things that must never happen", () => {
   });
 });
 
-describe("a nested or second process never closes", () => {
-  test("a nested `claude -p` on a multiplexer with no foreground check neither closes nor mutes the pane's asks while the pane's own agent lives", async () => {
+describe("an answer reaches only the conversation that asked, also while its process lives", () => {
+  test("a stopped agent and a new conversation in the foreground: the answer is refused and nothing is typed", async () => {
+    // Ctrl+Z on Claude (stopped, alive), then a new `claude` in the same pane: its edges take the pane's source.
+    for (const where of ["herdr", "tmux", "tmux, stopped"] as const) {
+      const r = rig();
+      const a = await postFromPane(r, 1);
+      r.pane.named = { current: "s2", previous: null, process: RESUMED, startSource: "startup" };
+      if (where === "herdr") r.pane.foreground = { kind: "pids", pids: [RESUMED.pid] };
+      if (where === "tmux, stopped") r.pane.stopped.add(keyOf(AGENT));
+      r.hill.askEdge(P1, "start", r.clock, null, { session: "s2", pid: RESUMED.pid, pidStartTime: RESUMED.startTime });
+      const single = await r.hill.answer(answerOf(a, 50, "edge"), a.id, "Pixel 9");
+      expect(single).toMatchObject({ kind: "receipt", receipt: { code: "rejected", reason: ASK_SESSION_ENDED, state: "open" } });
+      expect(await r.hill.answerAsks({ rid: uuid(51), answers: [{ id: a.id, intent: "edge", text: null }] }, "Pixel 9")).toMatchObject({ kind: "refused", refusal: { code: "session_ended" } });
+      sweep(r, 3);
+      expect(r.store.get(a.id)?.state).toBe("open");
+      expect(isAskEnded(r.store.get(a.id)!)).toBe(true);
+      expect(r.sent).toEqual([]);
+    }
+  });
+
+  test("a stopped agent and a hookless agent in the foreground: refused", async () => {
+    // The hookless agent writes no edge, so the pane's source can still name the stamped conversation (Herdr reads
+    // the foreground; tmux proves the stop), or the source is gone and nothing proves who is in front.
+    for (const where of ["herdr, source still names it", "tmux, source still names it, stopped", "no source"] as const) {
+      const r = rig();
+      const a = await postFromPane(r, 1);
+      if (where === "herdr, source still names it") r.pane.foreground = { kind: "pids", pids: [HOOKLESS] };
+      if (where === "tmux, source still names it, stopped") r.pane.stopped.add(keyOf(AGENT));
+      if (where === "no source") r.pane.named = null;
+      const single = await r.hill.answer(answerOf(a, 50, "edge"), a.id, "Pixel 9");
+      expect(single).toMatchObject({ kind: "receipt", receipt: { code: "rejected", reason: ASK_SESSION_ENDED } });
+      expect(r.store.get(a.id)?.state).toBe("open");
+      expect(r.sent).toEqual([]);
+    }
+  });
+
+  test("an answer asks for a fresh foreground reading before it is decided", async () => {
     const r = rig();
     const a = await postFromPane(r, 1);
-    // The nested run's edges take the pane's hook source (tmux and zellij have no foreground check).
+    r.pane.foreground = { kind: "pids", pids: [AGENT.pid] };
+    expect(await r.hill.answer(answerOf(a, 50, "edge"), a.id, "Pixel 9")).toMatchObject({ kind: "receipt", receipt: { code: "ok" } });
+    expect(r.pane.refreshed).toBe(1);
+  });
+});
+
+describe("a nested or second process never closes", () => {
+  test("a nested run with proven ancestry keeps the parent's asks answerable", async () => {
+    // tmux and zellij: the nested `claude -p` (started by the agent's own tool) takes the pane's hook source.
+    const r = rig();
+    const a = await postFromPane(r, 1);
+    r.pane.chains.add(`${keyOf(NESTED)}>${keyOf(AGENT)}`);
     r.pane.named = { current: "nested", previous: null, process: NESTED, startSource: "startup" };
     r.hill.askEdge(P1, "start", r.clock, null, { session: "nested", pid: NESTED.pid, pidStartTime: NESTED.startTime });
     sweep(r, 3);
     expect(r.store.get(a.id)?.state).toBe("open");
     expect(isAskEnded(r.store.get(a.id)!)).toBe(false);
-    // Its end forgets the pane's source; the parent still runs: still answerable.
-    r.pane.named = null;
-    r.hill.askEdge(P1, "end", r.clock, null, { session: "nested", pid: NESTED.pid, pidStartTime: NESTED.startTime });
-    sweep(r);
-    expect(isAskEnded(r.store.get(a.id)!)).toBe(false);
     const single = await r.hill.answer(answerOf(a, 50, "edge"), a.id, "Pixel 9");
     expect(single).toMatchObject({ kind: "receipt", receipt: { code: "ok" } });
     expect(r.sent).toHaveLength(1);
+  });
+
+  test("on Herdr a nested run keeps the parent's asks answerable while the foreground reading names the parent", async () => {
+    const r = rig();
+    const a = await postFromPane(r, 1);
+    r.pane.foreground = { kind: "pids", pids: [AGENT.pid, NESTED.pid] };
+    r.pane.named = { current: "nested", previous: null, process: NESTED, startSource: "startup" };
+    sweep(r, 2);
+    expect(isAskEnded(r.store.get(a.id)!)).toBe(false);
+    expect(await r.hill.answer(answerOf(a, 50, "edge"), a.id, "Pixel 9")).toMatchObject({ kind: "receipt", receipt: { code: "ok" } });
+  });
+
+  test("a second process with no proven ancestry mutes, never closes", async () => {
+    const r = rig();
+    const a = await postFromPane(r, 1);
+    r.pane.named = { current: "nested", previous: null, process: NESTED, startSource: "startup" };
+    r.hill.askEdge(P1, "start", r.clock, null, { session: "nested", pid: NESTED.pid, pidStartTime: NESTED.startTime });
+    sweep(r, 3);
+    expect(r.store.get(a.id)?.state).toBe("open");
+    expect(isAskEnded(r.store.get(a.id)!)).toBe(true);
+    expect(await r.hill.answer(answerOf(a, 50, "edge"), a.id, "Pixel 9")).toMatchObject({ kind: "receipt", receipt: { code: "rejected" } });
+    expect(r.sent).toEqual([]);
+    // Its end forgets the pane's source: no holder, nothing proves who is in front. Still muted.
+    r.pane.named = null;
+    r.hill.askEdge(P1, "end", r.clock, null, { session: "nested", pid: NESTED.pid, pidStartTime: NESTED.startTime });
+    sweep(r);
+    expect(isAskEnded(r.store.get(a.id)!)).toBe(true);
+    // The parent's next edge names its conversation again: answerable.
+    r.pane.named = { current: "s1", previous: null, process: AGENT, startSource: "startup" };
+    r.hill.askEdge(P1, "stop", r.clock, null, { session: "s1", pid: AGENT.pid, pidStartTime: AGENT.startTime });
+    expect(isAskEnded(r.store.get(a.id)!)).toBe(false);
+    expect(await r.hill.answer(answerOf(a, 51, "edge"), a.id, "Pixel 9")).toMatchObject({ kind: "receipt", receipt: { code: "ok" } });
   });
 
   test("after the agent exits, a new conversation in the pane closes them", async () => {

@@ -164,7 +164,8 @@ import {
   type PaneAgentSession,
 } from "./remind.ts";
 import { askAnswerRid, resultOf, sendDigest, sendRecord } from "./answers.ts";
-import { askStanding, type AskStanding } from "./ask-ended.ts";
+import { askStanding, processKey, type AskStanding } from "./ask-ended.ts";
+import { ASK_FOREGROUND_ANSWER_MS, ASK_FOREGROUND_MARK_MS, type AskAncestry, type AskForeground } from "./ask-foreground.ts";
 import type { AskProcess, AskStamp } from "./ask-stamps.ts";
 import { answersMessage, ASKS_ANSWERS_SUBJECT } from "../../web/src/lib/hill/answers-message.ts";
 
@@ -335,6 +336,15 @@ export interface HillServiceDeps {
   readonly processAlive?: (process: AskProcess) => boolean | null;
   /** A process wrote a hook edge just now, so it runs (.adr/0180): the liveness reader may take that as a fresh reading. */
   readonly processSeen?: (process: AskProcess) => void;
+  /**
+   * The pane's foreground, no older than `maxAgeMs` (.adr/0180, ask-foreground.ts): the pids a reading names,
+   * `none` where the multiplexer has no read, `unknown` otherwise. Absent: `none` (no read).
+   */
+  readonly paneForeground?: (session: string, paneId: string, maxAgeMs: number) => AskForeground;
+  /** Read the pane's foreground now, before an answer is decided. */
+  readonly refreshForeground?: (session: string, paneId: string) => Promise<void>;
+  /** The process table: stopped processes and parent chains (.adr/0180). Absent: nothing is proven. */
+  readonly ancestry?: AskAncestry;
   readonly audit?: (entry: AuditEntry) => void;
   /**
    * Run a trick's program with an answer as its tap (bridge/index.ts wires it to the tricks runner).
@@ -1841,7 +1851,7 @@ export class HillService {
         }
         continue;
       }
-      const standing = this.standingOf(stamp);
+      const standing = this.standingOf(stamp, false);
       if (standing === "gone") {
         if (this.paneAbsent.has(decision.id)) closed.push(this.closedCopy(decision, now));
         else firstGone.push(decision.id);
@@ -1878,23 +1888,36 @@ export class HillService {
     return stamp;
   }
 
-  /** THE facts of one stamped ask, read now, decided by ask-ended.ts. Never throws: a fact that fails reads unknown. */
-  private standingOf(stamp: AskStamp): AskStanding {
+  /**
+   * THE facts of one stamped ask, read now, decided by ask-ended.ts. Never throws: a fact that fails reads
+   * unknown. `forAnswer`: the foreground reading must be fresh (the answer refreshed it just before).
+   */
+  private standingOf(stamp: AskStamp, forAnswer: boolean): AskStanding {
     const where: AskPane = { session: stamp.session, paneId: stamp.paneId };
     const known = this.paneSession(where);
     let present: boolean | null = null;
     let address: string | null = null;
     let alive: boolean | null = null;
+    let foreground: AskForeground = { kind: "unknown" };
+    const stopped = new Set<string>();
+    let holderDescends = false;
     try {
       present = this.deps.panePresent?.(stamp.session, stamp.paneId) ?? null;
       address = this.deps.paneAddress?.(stamp.session, stamp.paneId) ?? null;
       alive = stamp.process === null ? null : (this.deps.processAlive?.(stamp.process) ?? null);
+      foreground = this.deps.paneForeground?.(stamp.session, stamp.paneId, forAnswer ? ASK_FOREGROUND_ANSWER_MS : ASK_FOREGROUND_MARK_MS) ?? { kind: "none" };
+      const ancestry = this.deps.ancestry;
+      const holder = known?.process ?? null;
+      for (const process of [stamp.process, holder]) {
+        if (process !== null && ancestry?.stopped(process) === true) stopped.add(processKey(process));
+      }
+      holderDescends = holder !== null && stamp.process !== null && ancestry?.descends(holder, stamp.process) === true;
     } catch {
       present = null;
     }
     const placed = address !== null && this.deps.place(address)?.address === address;
     const pane = known === null ? null : { current: known.current, process: known.process ?? null, startSource: known.startSource ?? null };
-    return askStanding({ stamp: { agentSession: stamp.agentSession, process: stamp.process }, present, placed, pane, stampedAlive: alive });
+    return askStanding({ stamp: { agentSession: stamp.agentSession, process: stamp.process }, present, placed, pane, stampedAlive: alive, foreground, stopped, holderDescends });
   }
 
   /**
@@ -1937,13 +1960,21 @@ export class HillService {
    * Decide and apply one stamped ask now, saved (.adr/0180). The standing, and the record as it is after,
    * or null for an ask this bridge does not follow (the old rules hold for it).
    */
-  private reconcileAsk(decision: HillDecision, now: number): { readonly standing: AskStanding; readonly decision: HillDecision } | null {
+  private reconcileAsk(decision: HillDecision, now: number, forAnswer = false): { readonly standing: AskStanding; readonly decision: HillDecision } | null {
     const stamp = this.followed(decision);
     if (stamp === null) return null;
-    const standing = this.look(() => this.standingOf(stamp));
+    const standing = this.look(() => this.standingOf(stamp, forAnswer));
     const next = this.afterStanding(decision, standing, now);
     if (next === null || !this.save(next)) return { standing, decision };
     return { standing, decision: next };
+  }
+
+  /** A fresh foreground reading of a stamped ask's pane, before an answer to it is decided. Never throws. */
+  private async freshForeground(decision: HillDecision | undefined): Promise<void> {
+    if (decision === undefined) return;
+    const stamp = this.followed(decision);
+    if (stamp === null || this.deps.refreshForeground === undefined) return;
+    await this.deps.refreshForeground(stamp.session, stamp.paneId).catch(() => undefined);
   }
 
   /** Every stamped open ask posted from one pane, decided now (an edge of that pane, a reminder call). Skips one an answer holds. */
@@ -2251,6 +2282,8 @@ export class HillService {
     // A retry of an unsettled `ok` (see `answer`) waited in the lane: another may have settled it meanwhile.
     const known = this.deps.receipts.get(rid);
     if (known !== undefined && !this.unsettled(known, id)) return { kind: "done", outcome: { kind: "receipt", receipt: known.receipt } };
+    // A stamped ask's pane gets a fresh foreground reading first (.adr/0180), before anything is read for the claim.
+    await this.freshForeground(this.deps.store.get(id));
     const now = this.now();
     const held = this.deps.store.get(id);
     // No receipt for an id this bridge never held: junk ids must not push real receipts out of the capped file.
@@ -2271,7 +2304,7 @@ export class HillService {
     // stays open and types nothing; one whose pane a different conversation took closes; one whose conversation
     // is back is answered at the pane's current address. Nothing is kept for a refusal: the same tap may go
     // again after the resume.
-    const kept = this.reconcileAsk(held, now);
+    const kept = this.reconcileAsk(held, now, true);
     if (kept !== null && kept.standing === "close") return this.final(request, id, by, digest, receiptOf(rid, now, "gone", TARGET_ENDED, "undeliverable", null));
     if (kept !== null && (kept.standing === "ended" || kept.standing === "unknown")) return this.final(request, id, by, digest, receiptOf(rid, now, "rejected", ASK_SESSION_ENDED, "open", null), false);
     const decision = kept?.decision ?? held;
@@ -2718,6 +2751,8 @@ export class HillService {
   private async claimSend(request: HillAnswersRequest, by: string, digest: string, deviceId: string | null): Promise<SendClaim> {
     const known = this.deps.receipts.get(request.rid);
     if (known !== undefined) return { kind: "done", outcome: known.payloadDigest === digest ? this.storedSend(request, known.receipt) : refusedSend("rid_reused", "this rid was used for another Send") };
+    // The panes of stamped asks get a fresh foreground reading first (.adr/0180), before anything is read for the claim.
+    await Promise.all(request.answers.map(async (answer) => this.freshForeground(this.deps.store.get(answer.id))));
     const now = this.now();
     const live: Array<{ readonly decision: HillDecision; readonly intent: string; readonly text: string | null }> = [];
     const gone = new Map<string, HillReceipt>();
@@ -2736,7 +2771,7 @@ export class HillService {
       // A STAMPED ASK (.adr/0180), decided now: one whose session ended refuses the whole Send, nothing closed
       // and nothing typed; one a different conversation took closes and is reported gone; one whose
       // conversation is back is answered at the pane's current address.
-      const kept = this.reconcileAsk(stored, now);
+      const kept = this.reconcileAsk(stored, now, true);
       if (kept !== null && (kept.standing === "ended" || kept.standing === "unknown")) return { kind: "done", outcome: refusedSend("session_ended", `${answer.id}: ${ASK_SESSION_ENDED}`, { id: answer.id }) };
       const decision = kept?.decision ?? stored;
       senders.add(keyOf(decision));

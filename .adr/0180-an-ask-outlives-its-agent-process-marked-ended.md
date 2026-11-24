@@ -39,14 +39,13 @@ provably took the pane.**
    folder is 0700, the file 0600. The conversation id never reaches a route, a socket answer or the stored record;
    a test checks that.
 2. **One decider** (`askStanding`) gives `live`, `ended`, `unknown`, `gone` or `close`. Only `live` lets an answer
-   through, and `live` needs the pane's address to place an agent now and either the pane's edges to name the
-   stamped conversation or the stamped process to be seen alive.
+   through. `live` needs the pane's address to place an agent now, and positive proof that the stamped
+   conversation's process owns the pane's terminal now (item 7). Alive is not that proof.
 3. **`close` needs proof that the stamped conversation's own process is not the pane's agent any more**: the same
    process named another conversation with a `SessionStart` source `startup` or `resume`, or the stamped process is
-   dead and a new conversation started in the pane. Another process while the stamped one lives changes nothing:
-   on tmux and zellij a nested `claude -p` takes the pane's hook source, and its asks stay live. Unknown is never
-   proof. The rule is the same on every multiplexer; no fallback was needed. `/clear` keeps its own rule and
-   reason (0178).
+   dead and a new conversation started in the pane. Another process while the stamped one lives never closes the
+   ask; whether it stays answerable is item 7. Unknown is never proof. `/clear` keeps its own rule and reason
+   (0178).
 4. **No time limit.** An ended ask stays until its pane closes or a new conversation takes it.
 5. **One visibility rule.** `ask --list`, the open cap, `cancel` and `--replaces` from a pane see a stamped ask only
    when the pane's current conversation is the stamped one, or when the bridge knows no conversation for the pane.
@@ -54,6 +53,27 @@ provably took the pane.**
 6. **The phone.** The row reads `data-state="ended"`, muted, and sinks with the unchecked asks; Next up skips it.
    The ask screen says "Session ended. Resume it to answer." A refused Send keeps every pick and note. The receipt
    reason of a refused single answer is the fixed English "the session ended".
+
+7. **Who owns the terminal (amended 2026-11-24, after the lead's read of the first build).** The first build
+   took "the stamped process is alive" as proof for `live`. It is not: a Claude stopped with Ctrl+Z, or in the
+   background, is alive while a new `claude` or a hookless agent (Codex) runs in front, and the answer went to
+   that one. The pane's hook source is replaced only by another process's edges, so it can also still name the
+   stamped conversation while a hookless agent runs in front. The proof now, by host (`ask-foreground.ts`):
+   - **Herdr and the Herdr core** report the pane's foreground processes (`MuxAdapter.foregroundProcesses`, the
+     read the edge router's foreground check uses). `live` needs that reading to name the process: the edges'
+     process when they name the stamped conversation, else the stamped process. A reading that names another
+     process, fails, comes back empty, or is older than 3 s for an answer (30 s for a mark) is `ended`. An answer
+     awaits a fresh read first. The core's reading may trail a process that just took the pane by its lag.
+   - **tmux and zellij** have no such read. When the edges name the stamped conversation, `live` needs its
+     process not to be proven stopped (Linux `/proc/<pid>/stat` state `T`). When another process holds the hook
+     source, `live` needs that holder to be a proven descendant of the stamped process: its parent chain, read
+     from `/proc` with each parent's start time (a parent younger than its child is a reused pid and breaks the
+     chain), at most 32 steps. With no holder there is nothing to prove: `ended`.
+   - **macOS and Windows** (a tmux or zellij there) read no process table here: no process is proven stopped and
+     no chain is proven. A nested run there mutes the parent's asks until the parent's next edge names its
+     conversation again.
+
+   A short mute is acceptable; a wrong recipient is not. A stopped or nested run never closes an ask.
 
 An unstamped ask keeps the old rule: it closes two sweeps after its agent leaves.
 
@@ -69,5 +89,11 @@ An unstamped ask keeps the old rule: it closes two sweeps after its agent leaves
 - The start source is held in memory. After a bridge restart no ask closes on a new conversation until a new start
   edge is seen; the asks stay ended, never answerable by the wrong conversation.
 - The first liveness reading of a process is unknown, so a restore or a close can wait one sweep.
+- On tmux and zellij, a stamped conversation whose edges still name it, running in the background WITHOUT being
+  stopped while a hookless agent runs in front, still reads `live`: no read there tells the foreground. A Claude
+  Code in the background stops as soon as it touches the terminal, so this needs a background job that never
+  draws. The answer would be typed into the agent in front.
+- A process stopped with Ctrl+Z on macOS or Windows under tmux or zellij is not proven stopped either, so the same
+  limit holds there while its edges name it.
 - A pane closed and opened again inside 30 s with the same id keeps its token; the stamp's process check still
   refuses an answer there.

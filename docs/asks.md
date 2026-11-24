@@ -111,9 +111,12 @@ belongs to the conversation that asked, not only to its pane. When that agent ex
 open, the ask stays open too. It turns muted, its screen says "Session ended. Resume it to answer.", and
 the Send of its session is off. Your marked answers and notes stay. Resume the same conversation in that
 pane (`claude --resume`) and the ask can be answered again. The ask closes as gone when the pane closes,
-or when a new conversation starts in that pane after the one that asked is gone. A second Claude Code run
-inside the same pane, such as a nested `claude -p`, changes nothing while the first one runs. Collie never
-types an answer into a conversation other than the one that asked. Asks from other agents and from crew
+or when a new conversation starts in that pane after the one that asked is gone. Collie never types an
+answer into a conversation other than the one that asked: while that agent still runs but is not the one
+in front, for example after Ctrl+Z, or while another agent runs in the pane, the ask is muted too, and it
+never closes for that. On Herdr Collie reads which process is in front. On tmux and zellij a nested
+`claude -p` that the agent started itself keeps its asks answerable on Linux; on macOS and Windows the
+ask is muted until the agent's next step. Asks from other agents and from crew
 members keep the old rule: they close as gone about half a minute after their agent exits.
 
 Three kinds of sender ask. **An agent** asks with `collie walky ask`, and the bridge names the agent from
