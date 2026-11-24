@@ -3,6 +3,42 @@
 The words Collie uses, in plain words. Each entry is short and links to the page that covers it.
 Where another tool uses a different word for the same thing, the entry says so.
 
+## The levels
+
+Collie orders what it shows in levels, from the outside to the inside.
+
+```
+Crew
+└─ Machine              desk
+   └─ Instance          one running Collie
+      └─ Group          work
+         └─ Space       website
+            └─ Tab      main
+               └─ Pane  shows a session: Claude Code
+```
+
+| Level | What it is |
+| --- | --- |
+| [Crew](#crew) | The lead plus its members: the machines that one phone URL reaches together. |
+| Machine | One computer in a crew. It can run several instances. |
+| [Instance](#collie-an-instance) | One running Collie bridge process. |
+| [Group](#group) | A named set of spaces that one instance keeps apart from the others. |
+| [Space](#space) | A group of tabs, with a folder. |
+| [Tab](#tab) | A group of panes. |
+| [Pane](#pane) | One terminal. It shows a session. |
+| [Session](#session) | One run of an agent, with its history. A pane shows it. |
+
+What each terminal calls each level:
+
+| Level | Herdr | tmux | zellij | Rex |
+| --- | --- | --- | --- | --- |
+| Group | session | one, not shown | one, not shown | one, not shown |
+| Space | workspace | session | session (exactly one) | session |
+| Tab | tab | window | tab | window |
+| Pane | pane | pane | terminal pane | block |
+
+A durable agent is a group, and it lays out its own spaces, tabs and panes.
+
 ## Collie (an instance)
 
 One running bridge process. It serves one phone URL and watches one terminal, and it can show

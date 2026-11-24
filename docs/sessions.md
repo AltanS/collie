@@ -32,7 +32,7 @@ your spaces when a question waits.
 A terminal group draws exactly what it always drew. A durable agent opens on its list of
 conversations, and a control appears only when that durable agent says it can do it.
 
-The words are in [Terminology](terminology.md).
+The words are in [Terminology](terminology.md), and its [levels](terminology.md#the-levels) order them from crew to pane.
 
 ## Find a session
 
