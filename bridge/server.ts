@@ -865,6 +865,21 @@ export function isHeldCancel(pathname: string, method: string): boolean {
 }
 
 /** Answer `res`, and when it landed, tell `engine` an input was written (§ isPaneInput). */
+/**
+ * The local door's rule for keys (ADR 0181, decision 3): keys from a door caller to a pane that shows a
+ * dialog must name the dialog's prompt (`expected_prompt`), else `409 door.keys_unbound`, because a program's
+ * unbound "1, Enter" on a permission menu is the accident the binding stops. Null for every request that did
+ * not come through the door: the phone's path does not change. A durable agent's ask is answered by id
+ * (`/answer`), and its pane refuses raw keys anyway (ADR 0101).
+ */
+export async function doorKeysUnbound(req: Request, engine: Pick<StateEngine, "current">, paneId: string): Promise<Response | null> {
+  if (doorCallerOf(req) === null) return null;
+  const fields = asJsonRecord(await req.clone().json().catch((): JsonValue => null)) ?? {};
+  if (Object.prototype.hasOwnProperty.call(fields, "expected_prompt")) return null;
+  const view = engine.current().agents.find((p) => p.paneId === paneId);
+  return view !== undefined && isQuestionPane(view) ? doorRefusal("door.keys_unbound") : null;
+}
+
 export function afterPaneInput(engine: Pick<StateEngine, "noteInput">, res: Response): Response {
   if (res.ok) engine.noteInput();
   return res;
@@ -2813,8 +2828,11 @@ export function startServer(opts: {
       // pane: an agent's (its string picks the profile) or a bare shell's (no profile, typed and Entered blind).
       if (action === "reply" && req.method === "POST")
         return afterPaneInput(rt.engine, await replyPane(herdr, cfg, paneId, req, audit_, device, session, { ...replySendOf(rt), readHint: paneReadHint(rt.engine, paneId) }));
-      if (action === "keys" && req.method === "POST")
+      if (action === "keys" && req.method === "POST") {
+        const unbound = await doorKeysUnbound(req, rt.engine, paneId);
+        if (unbound !== null) return unbound;
         return afterPaneInput(rt.engine, await keysPane(herdr, cfg, paneId, req, audit_, device, session, paneReadHint(rt.engine, paneId)));
+      }
       if (action === "upload" && req.method === "POST") return uploadPane(cfg, paneId, req, audit_, device, session);
       if (action === "close" && req.method === "POST") {
         const closed = await closePane(herdr, rt.engine, paneId, req, audit_, device, session);
@@ -5282,11 +5300,12 @@ export function startServer(opts: {
       const id = fields.id;
       if (typeof id !== "string" || !REQUEST_ID.test(id)) return doorRefusal("door.request_id_required");
       if (action === "keys") {
-        // Keys to a pane that shows a dialog name its prompt (decision 3): a program's unbound "1, Enter"
-        // on a permission menu is the accident the binding stops. A member's pane is not read here, so on
-        // a `?host=` forward the binding is always needed.
+        // Keys to a pane that shows a dialog name its prompt (decision 3; this collie's own pane is checked
+        // in the keys route, `doorKeysUnbound`). A member's pane is not read here, so on a `?host=` forward
+        // the binding is always needed.
         const bound = Object.prototype.hasOwnProperty.call(fields, "expected_prompt");
-        if (!bound && doorPaneShowsDialog(url, decodeURIComponent(pane[1]!))) return doorRefusal("door.keys_unbound");
+        const selector = crewHandler ? selectHostFrom(url) : LOCAL_HOST;
+        if (!bound && selector.kind !== "local") return doorRefusal("door.keys_unbound");
         // Keys have no receipt on the phone's path; on the door a retry with the same id answers the first
         // answer and presses nothing (decision 5, in memory for ten minutes).
         return doorKeys.once(`${caller.uid}:${id}`, () => routes(req, url));
@@ -5295,15 +5314,6 @@ export function startServer(opts: {
     return routes(req, url);
   };
 
-  /** Whether the pane a door request names shows a dialog, or cannot be read here (a member's pane). */
-  const doorPaneShowsDialog = (url: URL, paneId: string): boolean => {
-    const selector = crewHandler ? selectHostFrom(url) : LOCAL_HOST;
-    if (selector.kind !== "local") return true;
-    const view = registry.get(url.searchParams.get("session") ?? undefined)?.engine.current().agents.find((p) => p.paneId === paneId);
-    if (view === undefined) return false;
-    // A durable agent's ask is answered by id (`/answer`); its pane refuses raw keys anyway (ADR 0101).
-    return isQuestionPane(view);
-  };
   opts.door?.ready(doorFetch);
 
   console.log(`[bridge] listening on http://${cfg.host}:${cfg.port}  (poll ${cfg.pollMs}ms)`);
