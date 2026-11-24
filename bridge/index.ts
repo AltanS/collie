@@ -320,6 +320,9 @@ import { HoldStore } from "./surface/holds.ts";
 import { SurfaceLedger } from "./surface/counters.ts";
 import { deliverEdge, EdgeRouter, type EdgeTarget } from "./surface/edges.ts";
 import { AskRemindBook } from "./hill/remind.ts";
+import { AskStamps } from "./hill/ask-stamps.ts";
+import { AskForegroundBook, procAskAncestry } from "./hill/ask-foreground.ts";
+import { AskProcessLiveness } from "./hill/ask-process.ts";
 import { ASKS_ANSWERS_SUBJECT } from "../web/src/lib/hill/answers-message.ts";
 import { normalizePrompt } from "../web/src/lib/surface/edges.ts";
 import { sendLines } from "../web/src/lib/surface/send.ts";
@@ -1979,8 +1982,15 @@ const eventBus = new EventBus({ machine: () => bridgeId.id });
 
 // The reminder of open asks that rides on the prompt (.adr/0178, bridge/hill/remind.ts): which asks each turn
 // handed out, paired with the pane's prompt edges, and the prompts the bridge typed. In memory: a restart
-// forgets the turns, and the next prompt starts again.
-const askReminders = new AskRemindBook();
+// forgets the turns, and the next prompt starts again. The asks' stamps (which conversation posted each, from
+// which pane) are kept in `<stateDir>/asks/stamps.json` (.adr/0180), so an ended ask survives a restart.
+const askReminders = new AskRemindBook(Date.now, new AskStamps(hillDir(cfg.stateDir)));
+// Whether the process that last named an ask's conversation still runs (.adr/0180): the last reading per process.
+const askProcesses = new AskProcessLiveness(procBeaconLiveness());
+// Who owns an ask's pane's terminal (.adr/0180): the multiplexer's foreground read per session (Herdr, the
+// core), and the process table (stopped processes, parent chains; Linux).
+const askForeground = new AskForegroundBook();
+const askAncestry = procAskAncestry();
 
 const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const built = endpoint.kind === "program" ? programAdapter(endpoint.source) : terminalAdapter(endpoint.socketPath);
@@ -1990,6 +2000,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // The worktree capability sits just inside it, outside the beacon and hint wrappers: it reads their
   // declaration and lifts `createWorktree` from `createSpace` plus git (bridge/worktree-capability.ts).
   const herdr = withRepoFacts(withWorktreeCapability(withBeaconsIfBlind(built.adapter, target), { git: worktreeGit }), { facts: (folder) => repoFactsOf(folder, nodeGitHeadDisk, homedir()) });
+  askForeground.setRead(name, herdr.foregroundProcesses?.bind(herdr));
   const engine = new StateEngine(herdr, cfg.pollMs, {
     argvNames: museNames === undefined ? {} : { [ARGV_NAMED_AGENT]: museNames },
     titles: sessionTitles === null ? undefined : (pane) => sessionTitles.forPane(pane),
@@ -2317,7 +2328,10 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
       // never reaches the fold (deliverEdge), only the hold book.
       deliver: (paneId, edge) => {
         // The marks of the pane's asks move on its own turns (.adr/0178): the pane's own edges only, never a subagent's.
-        if (edge.record.agent === undefined) hill.askEdge({ session: name, paneId }, edge.kind, edge.record.at, edge.record.promptHash);
+        if (edge.record.agent === undefined) {
+          const facts = edge.record.session === undefined ? { pid: edge.record.pid, pidStartTime: edge.record.pidStartTime } : { session: edge.record.session, pid: edge.record.pid, pidStartTime: edge.record.pidStartTime };
+          hill.askEdge({ session: name, paneId }, edge.kind, edge.record.at, edge.record.promptHash, facts);
+        }
         deliverEdge(
           {
             fold: (pane, kind, at) => surface.edge(pane, kind, at),
@@ -2822,7 +2836,26 @@ const hill = new HillService({
   },
   // The pane's current agent session as its own hook edges name it (surface/edges.ts): the reminder answers
   // only that session, and a `/clear` closes only what the conversation it cleared posted.
-  paneAgentSession: (session, paneId) => edgeRouter?.agentSessionOf(session, paneId) ?? null,
+  paneAgentSession: (session, paneId) => {
+    const view = edgeRouter?.agentSessionViewOf(session, paneId);
+    if (view === undefined) return null;
+    return { current: view.current, previous: view.previous, process: { pid: view.pid, startTime: view.pidStartTime }, startSource: view.startSource ?? null };
+  },
+  // "Keep, mark ended" (.adr/0180): whether an ask's pane is still listed, an agent's or a shell's, from a census
+  // read with success; unknown for a session this bridge does not run or has not read. And the liveness of the
+  // process that last named the ask's conversation.
+  panePresent: (session, paneId) => {
+    const runtime = registry.get(session);
+    if (runtime === undefined || runtime.name !== session) return null;
+    const now = runtime.engine.current();
+    if (now.bridge !== "connected") return null;
+    return [...now.agents, ...now.shellPanes].some((pane) => pane.paneId === paneId);
+  },
+  processAlive: (process) => askProcesses.alive(process),
+  processSeen: (process) => askProcesses.seen(process),
+  paneForeground: (session, paneId, maxAgeMs) => askForeground.fact(session, paneId, maxAgeMs),
+  refreshForeground: (session, paneId) => askForeground.refresh(session, paneId),
+  ancestry: askAncestry,
   askFiles: askFilesResolver({
     paneRoot: (paneId) => agentPaneFilesRoot(registry.all().map((rt) => rt.engine.current()), paneId, homedir()),
     home: homedir(),

@@ -29,6 +29,14 @@ describe("readHillDecision, the ask field", () => {
     expect(markOf({ mark: "seen" })).toBe("unchecked");
   });
 
+  it("reads the ended mark of an ask whose session ended, and drops one that is no time", () => {
+    const endedOf = (endedAt: JsonObject[string]) => readHillDecision(wire({ words: false, files: [], root: null, endedAt }))?.ask?.endedAt;
+    expect(endedOf(1_762_000_000_000)).toBe(1_762_000_000_000);
+    expect(endedOf(0)).toBeUndefined();
+    expect(endedOf("soon")).toBeUndefined();
+    expect(endedOf(1.5)).toBeUndefined();
+  });
+
   it("reads an option's cost, and leaves an empty one out", () => {
     // SAFETY: a HillDecision is plain JSON.
     const base = JSON.parse(JSON.stringify(hillDecision({ id: "ak_aaaaaaaaaaaa" }))) as JsonObject;

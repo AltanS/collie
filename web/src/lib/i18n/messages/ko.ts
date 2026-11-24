@@ -4091,6 +4091,7 @@ export const ko: Dictionary = {
   "asks.mark.carried": "아직 열려 있습니다. 에이전트는 {time}에 이것을 보았습니다",
   "asks.mark.carriedNoTime": "아직 열려 있습니다. 에이전트가 이것을 보았습니다.",
   "asks.mark.unchecked": "그 뒤에 이 세션에 직접 썼습니다. 확인되지 않았습니다.",
+  "asks.mark.ended": "세션이 끝났습니다. 답하려면 세션을 재개하세요.",
   "asks.context.words.one": "{count}단어",
   "asks.context.words.other": "{count}단어",
   "asks.context.images.one": "이미지 {count}개",

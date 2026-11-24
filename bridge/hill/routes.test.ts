@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { BeaconMatcher } from "../beacon/decorate.ts";
 import type { AuditEntry } from "../audit.ts";
 import { HOST } from "../host.ts";
-import { HILL_CLEAR_UNSAVED_TEXT, HILL_LOCAL_TEXT, HILL_OFF_TEXT, HILL_RID_REUSED, HILL_UNSAVED_TEXT, hillAnswerRoute, hillClearRoute, hillListRoute, hillSpokenClearRoute, pairedDeviceId, withHillRev } from "../server.ts";
+import { HILL_CLEAR_UNSAVED_TEXT, HILL_LOCAL_TEXT, HILL_OFF_TEXT, HILL_RID_REUSED, HILL_UNSAVED_TEXT, hillAnswerRoute, hillAnswersRoute, hillClearRoute, hillListRoute, hillSpokenClearRoute, pairedDeviceId, withHillRev } from "../server.ts";
 import type { SnapshotResponse } from "../types.ts";
 import type { WalkyHost, WalkyPane } from "../walky/deliver.ts";
 import { WalkyLog } from "../walky/log.ts";
@@ -16,6 +16,7 @@ import { walkySocketPath, WalkyServer, type PlaceTarget } from "../walky/socket.
 import { parseJsonObject, type JsonObject } from "../../web/src/lib/json.ts";
 import { memoryHillReceipts, type HillReceiptSurface } from "./receipts.ts";
 import { hillDeviceId, HillService, type HillServiceDeps } from "./service.ts";
+import { AskRemindBook, type PaneAgentSession } from "./remind.ts";
 import { HillStore } from "./store.ts";
 import { walkyPlace, walkySend } from "./walky.ts";
 
@@ -439,6 +440,41 @@ describe("the second Clear through the real walky send (1.29.0)", () => {
     expect(await answer.json()).toEqual({ cleared: 1 });
     expect(r.hill.list().open).toEqual([]);
     expect(r.hill.clearedState(id)).toBe("withdrawn");
+    expect(r.typed).toEqual([]);
+  });
+});
+
+describe("the agent session id never leaves the bridge (.adr/0180)", () => {
+  test("no web route, no socket answer and no audit line holds a stamped ask's conversation id, open, ended or closed", async () => {
+    const SECRET = "c0ffee00-secret-conversation-id";
+    let named: PaneAgentSession | null = { current: SECRET, previous: null, process: { pid: 4242, startTime: 77 }, startSource: "startup" };
+    const audit: AuditEntry[] = [];
+    const r = rig({
+      reminders: new AskRemindBook(),
+      paneAddress: (session, paneId) => (session === "main" && paneId === "%1" ? "local/%1#aaaa" : null),
+      paneAgentSession: (session, paneId) => (session === "main" && paneId === "%1" ? named : null),
+      panePresent: () => true,
+      processAlive: () => false,
+      audit: (entry) => audit.push(entry),
+    });
+    const from = r.hill.agentSender(panes[0]!, "local/%1#aaaa");
+    const where = { session: "main", paneId: "%1" };
+    const outputs: unknown[] = [];
+    const first = await r.hill.askPost(from, { ...post, ask: { words: false, files: [] } }, where);
+    if (!first.ok) throw new Error(first.error);
+    outputs.push(first, await r.hill.askOpen(from, where), await r.hill.askStatus(from, first.decision.id), await hillListRoute(r.hill, null, null).json());
+    // The agent exits: the ask is kept, ended; every answer path refuses and says why.
+    named = null;
+    r.hill.sweep(2000);
+    outputs.push(await hillListRoute(r.hill, null, null).json());
+    outputs.push(await (await hillAnswerRoute(r.hill, answerBody(first.decision.id, "yes", null), { device: "Pixel 9", acceptEncoding: null })).json());
+    outputs.push(await (await hillAnswersRoute(r.hill, { rid: OTHER_RID, answers: [{ id: first.decision.id, intent: "yes", text: null }] }, { device: "Pixel 9", acceptEncoding: null })).json());
+    outputs.push(r.hill.askRemind(from, where, { kind: "prompt", hash: null, at: 2000, sessionId: SECRET }));
+    outputs.push(await r.hill.askCancel(from, first.decision.id, { answered: false, because: null }, where), await hillListRoute(r.hill, null, null).json());
+    const text = JSON.stringify([outputs, audit]);
+    expect(text).toContain(first.decision.id);
+    expect(text).toContain("endedAt");
+    expect(text).not.toContain(SECRET);
     expect(r.typed).toEqual([]);
   });
 });

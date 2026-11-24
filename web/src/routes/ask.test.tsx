@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { createMemoryRouter, Outlet, RouterProvider, type InitialEntry } from "react-router";
 
 import { asJsonString, parseJsonObject, type JsonObject } from "@/lib/json";
-import { forgetAskDrafts, useAskDrafts } from "@/lib/hill/asks-drafts";
+import { forgetAskDrafts, setAskDraft, useAskDrafts } from "@/lib/hill/asks-drafts";
 import { __resetAskNotes } from "@/lib/hill/asks-notes";
 import { __resetAsksOrder } from "@/hooks/use-asks-deck";
 import { __resetHill, __settleHill, syncHill } from "@/lib/hill/store";
@@ -243,6 +243,31 @@ describe("the ask screen", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "Send 1" }));
     expect(await within(sheet).findByRole("alert")).toHaveTextContent("workshop is not answering. Nothing was sent.");
     expect(screen.getByTestId("drafts")).toHaveTextContent("ak_two");
+  });
+
+  it("an ask whose session ended shows the ended line and offers no Send; its marked answer stays", async () => {
+    setAskDraft("ak_two", { intent: "later", text: "after the trip" });
+    await hillHolds([askDecision({ id: "ak_two", title: "Drop the flag?", address: askAddress("w1:p1"), at: NOW - 3_600_000, endedAt: NOW - 1_000 })]);
+    renderAsk("/asks/ask/ak_two");
+    await screen.findByRole("heading", { name: "Drop the flag?" });
+    expect(document.querySelector('[data-slot="ask-mark"]')).toHaveTextContent("Session ended. Resume it to answer.");
+    expect(document.querySelector('[data-slot="ask-mark"]')).toHaveAttribute("data-mark", "ended");
+    expect(document.querySelector('[data-slot="ask-send-line"]')).toBeDisabled();
+    expect(document.querySelector('[data-slot="ask-send-line"]')).toHaveTextContent("1 of 1 answered");
+    expect(document.querySelector('[data-slot="ask-cards"]')).toHaveTextContent("after the trip");
+  });
+
+  it("keeps the pick and its note when the bridge refuses a Send because the session ended", async () => {
+    server.use(http.post(/\/api\/hill\/answers$/, () => HttpResponse.json({ code: "session_ended", error: "ak_two: the session ended", id: "ak_two" }, { status: 409 })));
+    setAskDraft("ak_two", { intent: "later", text: "after the trip" });
+    await hillHolds([TWO]);
+    renderAsk("/asks/ask/ak_two");
+    await userEvent.click(await screen.findByRole("button", { name: "Review and send" }));
+    const sheet = await screen.findByRole("dialog", { name: "Send to collie lead" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Send 1" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Session ended. Resume it to answer.");
+    expect(screen.getByTestId("drafts")).toHaveTextContent("ak_two");
+    expect(document.querySelector('[data-slot="ask-cards"]')).toHaveTextContent("after the trip");
   });
 
   it("sends once for two quick taps", async () => {

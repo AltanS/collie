@@ -4129,6 +4129,7 @@ export const de: Dictionary = {
   "asks.mark.carried": "Noch offen. Der Agent hat sie um {time} gesehen",
   "asks.mark.carriedNoTime": "Noch offen. Der Agent hat sie gesehen.",
   "asks.mark.unchecked": "Du hast seitdem in dieser Sitzung geschrieben. Nicht geprüft.",
+  "asks.mark.ended": "Sitzung beendet. Setze sie fort, um zu antworten.",
   "asks.context.words.one": "{count} Wort",
   "asks.context.words.other": "{count} Wörter",
   "asks.context.images.one": "{count} Bild",

@@ -249,6 +249,31 @@ interface HookSource {
 export interface AgentSessionPair {
   readonly current: string;
   readonly previous: string | null;
+  /**
+   * The `SessionStart` source (`startup`, `resume`, `fork`, ...) of the start edge that first named
+   * `current` in this process, or undefined when a non-start edge named it first. In memory: a restart
+   * forgets it (.adr/0180: unknown is never proof that another conversation started).
+   */
+  readonly startSource?: string;
+}
+
+/** {@link AgentSessionPair} with the process whose edges named it: what the asks read (.adr/0180). */
+export interface AgentSessionView extends AgentSessionPair {
+  readonly pid: number;
+  readonly pidStartTime: number;
+}
+
+/**
+ * The pair after one more edge with the start source kept: a start edge that newly names a conversation
+ * records its source; any later edge of the same conversation keeps it; a conversation named first by
+ * another edge has none.
+ */
+export function withStartSource(before: AgentSessionPair | undefined, after: AgentSessionPair | undefined, record: EdgeRecord, kind: EdgeKind): AgentSessionPair | undefined {
+  if (after === undefined) return undefined;
+  const fresh = before === undefined || before.current !== after.current || after.previous !== before.previous;
+  if (!fresh) return after;
+  const { startSource: _old, ...bare } = after;
+  return kind === "start" && record.source !== undefined && record.session === after.current ? { ...bare, startSource: record.source } : bare;
 }
 
 /**
@@ -500,7 +525,9 @@ export class EdgeRouter {
       const model = modelAfter(this.sources.get(key), record);
       const prompt = promptStateAfter(this.sources.get(key), record, kind);
       // `/clear` sends an end and then a start from the same process: the session it ended is the previous one.
-      const agentSession = sessionAfter(this.sources.get(key) ?? this.ended.get(key), record);
+      const known = this.sources.get(key) ?? this.ended.get(key);
+      const same = known !== undefined && known.pid === record.pid && known.pidStartTime === record.pidStartTime;
+      const agentSession = withStartSource(same ? known.agentSession : undefined, sessionAfter(known, record), record, kind);
       this.ended.delete(key);
       this.remember(key, { target: placement.target, paneId: placement.paneId, pid: record.pid, pidStartTime: record.pidStartTime, record, model, prompt, agentSession });
     }
@@ -565,7 +592,18 @@ export class EdgeRouter {
    * undefined with no live source, or one whose edges named none (an older emitter).
    */
   agentSessionOf(session: string, paneId: string): AgentSessionPair | undefined {
-    return this.sources.get(keyOf(session, paneId))?.agentSession;
+    const pair = this.sources.get(keyOf(session, paneId))?.agentSession;
+    return pair === undefined ? undefined : { current: pair.current, previous: pair.previous };
+  }
+
+  /**
+   * {@link agentSessionOf} with the start source that first named the current conversation and the process
+   * that wrote the pane's source: what an ask's conversation is checked against (.adr/0180).
+   */
+  agentSessionViewOf(session: string, paneId: string): AgentSessionView | undefined {
+    const source = this.sources.get(keyOf(session, paneId));
+    if (source?.agentSession === undefined) return undefined;
+    return { ...source.agentSession, pid: source.pid, pidStartTime: source.pidStartTime };
   }
 
   /** A pane's source is live, its pid changed, its start named another model, or its latch moved: saved when that is news. */

@@ -409,6 +409,17 @@ export interface HillAsk {
   mark: HillAskMark;
   /** ms of the last turn end after which the bridge counted the ask as seen by its agent and still open. Absent until then. */
   confirmedAt?: number;
+  /**
+   * ms when the bridge found that the conversation that posted this OPEN ask is no longer the agent of its pane,
+   * while the pane stays (.adr/0180, "Keep, mark ended"). The ask stays open and muted, and an answer is refused,
+   * until the same conversation is resumed in that pane (then the mark goes) or the ask closes. Absent: not ended.
+   */
+  endedAt?: number;
+}
+
+/** Whether an ask is open but its session ended (.adr/0180): the one reader every list and answer path uses. */
+export function isAskEnded(decision: { readonly state: HillState; readonly ask?: Pick<HillAsk, "endedAt"> }): boolean {
+  return decision.state === "open" && decision.ask?.endedAt !== undefined;
 }
 
 /** Whether a Decision is an ask. */
@@ -832,7 +843,9 @@ export type HillAnswersRefusalCode =
   /** WalkyTalky refused to type the message now (a rate limit, the pane busy); the asks stay open. */
   | "not_typed"
   /** The `rid` was used for another Send. */
-  | "rid_reused";
+  | "rid_reused"
+  /** The session's agent ended ({@link isAskEnded}); the asks stay open until it is resumed. `id` names one. */
+  | "session_ended";
 
 /** The 409 body of a refused Send. */
 export interface HillAnswersRefusal {

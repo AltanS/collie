@@ -155,6 +155,9 @@ export function readAsk(value: JsonValue | undefined): HillAsk | undefined {
   const mark = o.mark === undefined ? askMarkOrDefault(undefined, confirmedAt) : (oneOf(HILL_ASK_MARKS, o.mark) ?? "unchecked");
   const ask: HillAsk = { words, files, root, mark };
   if (confirmedAt !== undefined) ask.confirmedAt = confirmedAt;
+  // The session that asked ended and the pane stays (.adr/0180): a time the bridge set, or no mark at all.
+  const rawEnded = asJsonNumber(o.endedAt);
+  if (rawEnded !== undefined && Number.isSafeInteger(rawEnded) && rawEnded > 0) ask.endedAt = rawEnded;
   return ask;
 }
 

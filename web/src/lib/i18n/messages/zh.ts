@@ -4078,6 +4078,7 @@ export const zh: Dictionary = {
   "asks.mark.carried": "仍未处理。代理在 {time} 看过它",
   "asks.mark.carriedNoTime": "仍未处理。代理看过它。",
   "asks.mark.unchecked": "此后你在这个会话中写过内容。未核对。",
+  "asks.mark.ended": "会话已结束。请恢复该会话后再回答。",
   "asks.context.words.one": "{count} 个词",
   "asks.context.words.other": "{count} 个词",
   "asks.context.images.one": "{count} 张图片",

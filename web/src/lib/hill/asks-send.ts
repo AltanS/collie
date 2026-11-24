@@ -41,6 +41,9 @@ export function refusalWords(outcome: Extract<HillAnswersOutcome, { ok: false }>
       return { ask: refusal.id ?? null, words: t("asks.send.notAnAsk") };
     case "bad_answer":
       return { ask: refusal.id ?? null, words: t("asks.send.badAnswer") };
+    // The session that asked ended (.adr/0180): the asks stay open, and the answers stay marked here.
+    case "session_ended":
+      return { ask: refusal.id ?? null, words: t("asks.mark.ended") };
     default:
       return refusal.code satisfies never;
   }

@@ -544,11 +544,13 @@ async function answerHill(
     }
     case "ask.cancel": {
       const how = { answered: request.answered, because: request.because };
-      if (request.single) return oneAnswer(await hill.askCancel(sender, request.ids[0]!, how));
+      // From this pane: a stamped ask is cancelled only from its own conversation (.adr/0180).
+      const where = { session: pane.session, paneId: pane.paneId };
+      if (request.single) return oneAnswer(await hill.askCancel(sender, request.ids[0]!, how, where));
       // Several ids: one result each, in order. The same id twice is closed once and then says it is closed.
       const results: AskCancelResult[] = [];
       for (const id of request.ids) {
-        const answer = await hill.askCancel(sender, id, how);
+        const answer = await hill.askCancel(sender, id, how, where);
         results.push(answer.ok ? { id, ok: true, decision: answer.decision } : { id, ok: false, error: answer.error });
       }
       return { ok: true, results };
@@ -559,7 +561,7 @@ async function answerHill(
       return oneAnswer(request.op === "hill.withdraw" ? await hill.askWithdraw(sender, request.id) : await hill.askStatus(sender, request.id));
     case "hill.list":
     case "ask.list": {
-      const answer = request.op === "hill.list" ? await hill.askList(sender) : await hill.askOpen(sender);
+      const answer = request.op === "hill.list" ? await hill.askList(sender) : await hill.askOpen(sender, { session: pane.session, paneId: pane.paneId });
       return answer.ok ? { ok: true, decisions: answer.decisions } : { ok: false, error: answer.error, hill: true };
     }
   }

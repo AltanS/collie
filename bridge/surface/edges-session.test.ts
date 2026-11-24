@@ -118,3 +118,21 @@ describe("the edge file's session field", () => {
     }
   });
 });
+
+describe("the view the asks read (.adr/0180)", () => {
+  test("names the process and the start source that first named the conversation; later edges keep it, another naming drops it", async () => {
+    const { r, feed } = rig();
+    await feed({ event: "SessionStart", source: "resume", session: "s1" });
+    expect(r.agentSessionViewOf("main", "w1:p1")).toEqual({ current: "s1", previous: null, startSource: "resume", pid: PID, pidStartTime: START });
+    await feed({ event: "UserPromptSubmit", session: "s1" });
+    await feed({ event: "SessionStart", source: "compact", session: "s1" });
+    expect(r.agentSessionViewOf("main", "w1:p1")?.startSource).toBe("resume");
+    // The same process names another conversation from a prompt: no start seen for it.
+    await feed({ event: "UserPromptSubmit", session: "s2" });
+    expect(r.agentSessionViewOf("main", "w1:p1")).toEqual({ current: "s2", previous: "s1", pid: PID, pidStartTime: START });
+    // A nested run takes the pane's source with its own process and start.
+    await feed({ event: "SessionStart", source: "startup", session: "nested", pid: OTHER });
+    expect(r.agentSessionViewOf("main", "w1:p1")).toEqual({ current: "nested", previous: null, startSource: "startup", pid: OTHER, pidStartTime: START });
+    expect(r.agentSessionOf("main", "w1:p1")).toEqual({ current: "nested", previous: null });
+  });
+});

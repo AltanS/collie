@@ -3947,6 +3947,7 @@ export const en = {
   "asks.mark.carried": "Still open. The agent saw it {time}",
   "asks.mark.carriedNoTime": "Still open. The agent saw it.",
   "asks.mark.unchecked": "You wrote in this session since. Not checked.",
+  "asks.mark.ended": "Session ended. Resume it to answer.",
   "asks.context.words.one": "{count} word",
   "asks.context.words.other": "{count} words",
   "asks.context.images.one": "{count} image",

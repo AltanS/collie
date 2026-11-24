@@ -74,6 +74,13 @@ describe("the asks of one session", () => {
     const d = askDecision({ title: "d", at: HILL_T0, mark: "unchecked" });
     expect(sortSessionAsks([c, b, a, d]).map((ask) => ask.title)).toEqual(["a", "c", "d", "b"]);
   });
+
+  it("sinks an ended ask with the unchecked ones, in age order", () => {
+    const a = askDecision({ title: "a", at: HILL_T0 + 1, endedAt: HILL_T0 + 9 });
+    const b = askDecision({ title: "b", at: HILL_T0 + 2, mark: "unchecked" });
+    const c = askDecision({ title: "c", at: HILL_T0 + 3 });
+    expect(sortSessionAsks([c, b, a]).map((ask) => ask.title)).toEqual(["c", "a", "b"]);
+  });
 });
 
 describe("the deck", () => {

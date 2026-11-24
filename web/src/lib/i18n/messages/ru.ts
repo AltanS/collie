@@ -4106,6 +4106,7 @@ export const ru: Dictionary = {
   "asks.mark.carried": "Все еще открыт. Агент видел его в {time}",
   "asks.mark.carriedNoTime": "Все еще открыт. Агент видел его.",
   "asks.mark.unchecked": "С тех пор вы писали в этой сессии. Не проверено.",
+  "asks.mark.ended": "Сессия завершена. Возобновите её, чтобы ответить.",
   "asks.context.words.one": "{count} слово",
   "asks.context.words.other": "Слов: {count}",
   "asks.context.words.few": "{count} слова",

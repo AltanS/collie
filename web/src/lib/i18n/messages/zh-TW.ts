@@ -4072,6 +4072,7 @@ export const zhTW: Dictionary = {
   "asks.mark.carried": "仍未處理。代理在 {time} 看過它",
   "asks.mark.carriedNoTime": "仍未處理。代理看過它。",
   "asks.mark.unchecked": "此後你在這個工作階段中寫過內容。尚未核對。",
+  "asks.mark.ended": "工作階段已結束。請繼續該工作階段後再回答。",
   "asks.context.words.one": "{count} 個詞",
   "asks.context.words.other": "{count} 個詞",
   "asks.context.images.one": "{count} 張圖片",

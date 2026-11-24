@@ -6,7 +6,7 @@ import { asJsonNumber, asJsonObject, asJsonString, type JsonValue } from "../jso
 import { HILL_STATES, type HillAnswersItem, type HillAnswersRefusal, type HillAnswersRefusalCode, type HillAnswersResult } from "./wire";
 
 const DELIVERIES: readonly HillAnswersResult["delivery"][] = ["typed", "held", "unknown", "none"];
-const REFUSAL_CODES: readonly HillAnswersRefusalCode[] = ["too_long", "mixed_sessions", "not_an_ask", "bad_answer", "not_answering", "not_typed", "rid_reused"];
+const REFUSAL_CODES: readonly HillAnswersRefusalCode[] = ["too_long", "mixed_sessions", "not_an_ask", "bad_answer", "not_answering", "not_typed", "rid_reused", "session_ended"];
 
 /** One item of a Send, or null when it does not fit. */
 function readItem(value: JsonValue | undefined): HillAnswersItem | null {

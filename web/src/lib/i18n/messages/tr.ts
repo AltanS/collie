@@ -3937,6 +3937,7 @@ export const tr: Dictionary = {
   "asks.mark.carried": "Hâlâ açık. Ajan {time} saatinde gördü",
   "asks.mark.carriedNoTime": "Hâlâ açık. Ajan gördü.",
   "asks.mark.unchecked": "O zamandan beri bu oturuma yazdınız. Kontrol edilmedi.",
+  "asks.mark.ended": "Oturum sona erdi. Yanıtlamak için oturumu sürdürün.",
   "asks.context.words.one": "{count} kelime",
   "asks.context.words.other": "{count} kelime",
   "asks.context.images.one": "{count} görsel",

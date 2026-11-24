@@ -4125,6 +4125,7 @@ export const es: Dictionary = {
   "asks.mark.carried": "Sigue abierta. El agente la vio a las {time}",
   "asks.mark.carriedNoTime": "Sigue abierta. El agente la vio.",
   "asks.mark.unchecked": "Has escrito en esta sesión desde entonces. Sin comprobar.",
+  "asks.mark.ended": "Sesión terminada. Reanúdala para responder.",
   "asks.context.words.one": "{count} palabra",
   "asks.context.words.other": "{count} palabras",
   "asks.context.images.one": "{count} imagen",

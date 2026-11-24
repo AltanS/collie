@@ -114,6 +114,7 @@ import {
   HILL_OWN_ANSWER_LABEL,
   HILL_MORE_CONTEXT_LABEL,
   askTakenBack,
+  isAskEnded,
   type HillAsk,
   type HillAskFileInput,
   type HillAnswersRefusal,
@@ -163,6 +164,9 @@ import {
   type PaneAgentSession,
 } from "./remind.ts";
 import { askAnswerRid, resultOf, sendDigest, sendRecord } from "./answers.ts";
+import { askStanding, processKey, type AskStanding } from "./ask-ended.ts";
+import { ASK_FOREGROUND_ANSWER_MS, ASK_FOREGROUND_MARK_MS, type AskAncestry, type AskForeground } from "./ask-foreground.ts";
+import type { AskProcess, AskStamp } from "./ask-stamps.ts";
 import { answersMessage, ASKS_ANSWERS_SUBJECT } from "../../web/src/lib/hill/answers-message.ts";
 
 /**
@@ -322,6 +326,25 @@ export interface HillServiceDeps {
    * closes only for that session; absent, `ask.remind` answers "none" and `/clear` closes nothing.
    */
   readonly paneAgentSession?: (session: string, paneId: string) => PaneAgentSession | null;
+  /**
+   * Whether the pane `paneId` of the terminal session `session` is listed now, an agent's pane or a shell's
+   * (.adr/0180): true or false from a census read with success, null when unknown (no read yet, a read
+   * that failed, a session this bridge does not run). Absent: no ask is ever kept as ended, the old rule.
+   */
+  readonly panePresent?: (session: string, paneId: string) => boolean | null;
+  /** Whether a process still runs (same pid and start time): true, false, or null when not known yet (.adr/0180). */
+  readonly processAlive?: (process: AskProcess) => boolean | null;
+  /** A process wrote a hook edge just now, so it runs (.adr/0180): the liveness reader may take that as a fresh reading. */
+  readonly processSeen?: (process: AskProcess) => void;
+  /**
+   * The pane's foreground, no older than `maxAgeMs` (.adr/0180, ask-foreground.ts): the pids a reading names,
+   * `none` where the multiplexer has no read, `unknown` otherwise. Absent: `none` (no read).
+   */
+  readonly paneForeground?: (session: string, paneId: string, maxAgeMs: number) => AskForeground;
+  /** Read the pane's foreground now, before an answer is decided. */
+  readonly refreshForeground?: (session: string, paneId: string) => Promise<void>;
+  /** The process table: stopped processes and parent chains (.adr/0180). Absent: nothing is proven. */
+  readonly ancestry?: AskAncestry;
   readonly audit?: (entry: AuditEntry) => void;
   /**
    * Run a trick's program with an answer as its tap (bridge/index.ts wires it to the tricks runner).
@@ -397,6 +420,11 @@ export interface HillServiceDeps {
 
 /** How a post came about, beyond its input. Only code inside the bridge sets it. */
 export interface HillPostOptions {
+  /**
+   * Which open asks the poster's pane may see, for the open cap and `--replaces` (.adr/0180): a stamped ask
+   * only from its own conversation, or when the bridge knows no conversation for the pane. Absent: all.
+   */
+  readonly seen?: (decision: HillDecision) => boolean;
   /**
    * The poster's own session as its crew member claims it (crew.ts, CREW_PROTOCOL §22): used when this
    * bridge's `place` does not list the pane yet, for a pane opened since the last sweep.
@@ -526,6 +554,11 @@ export const BY_THE_TRICK = "by the trick";
 export const TRICK_OFF = "the trick is off";
 /** The closed reason of a decision whose target session ended, and the receipt's reason. */
 export const TARGET_ENDED = "target session ended";
+/**
+ * The receipt's reason when an answer goes to an ask whose session ended and is not resumed (.adr/0180). The
+ * ask stays open; nothing is typed. The phone says the same in its own words ("Session ended. Resume it to answer.").
+ */
+export const ASK_SESSION_ENDED = "the session ended";
 /** The closed reason of an expired decision. */
 export const EXPIRED = "expired";
 /** The closed reason of a decision whose answer would go to a crew machine the roster no longer lists. */
@@ -718,6 +751,20 @@ export function hillDeviceId(tokenHash: string): string {
  */
 function messageAsk<T extends Pick<HillDecision, "id" | "title" | "recommends" | "options">>(decision: T): T {
   return { ...decision, title: withoutHidden(decision.title), options: decision.options.map((option) => ({ ...option, label: withoutHidden(option.label) })) };
+}
+
+/** One sweep's verdicts on the stamped asks (.adr/0180): what closes, which marks move, whose pane is not listed. */
+interface KeptAsks {
+  readonly closed: HillDecision[];
+  readonly marked: HillDecision[];
+  readonly gone: string[];
+}
+
+/** What a hook edge says beyond its kind (.adr/0180): the conversation its payload named, and the process that wrote it. */
+export interface AskEdgeFacts {
+  readonly session?: string;
+  readonly pid?: number;
+  readonly pidStartTime?: number;
 }
 
 /** A `/clear` asked by a pane's hook, waiting until the pane's edges name the new conversation. */
@@ -915,6 +962,8 @@ export class HillService {
   private lane: Promise<void> = Promise.resolve();
   /** The open decisions whose target the last sweep found gone. Gone at two sweeps in a row closes one. */
   private absent = new Set<string>();
+  /** The stamped open asks whose pane the last sweep found not listed (.adr/0180). Two sweeps in a row close one. */
+  private paneAbsent = new Set<string>();
   /** The switch for tricks as a whole as last seen, and how often it moved. */
   private tricksWereOn = true;
   private tricksMoved = 0;
@@ -1395,7 +1444,8 @@ export class HillService {
     let replaces: string | null = null;
     if (input.supersedes !== undefined && input.supersedes !== null) {
       const old = this.deps.store.get(input.supersedes);
-      if (old === undefined || keyOf(old) !== key) return refuse("bad_supersedes", ask === undefined ? `no ask ${input.supersedes} from this session` : `--replaces ${input.supersedes}: no ask of this session has that id`);
+      // An ask of another conversation of this pane is not this session's to replace (.adr/0180).
+      if (old === undefined || keyOf(old) !== key || !(opts.seen?.(old) ?? true)) return refuse("bad_supersedes", ask === undefined ? `no ask ${input.supersedes} from this session` : `--replaces ${input.supersedes}: no ask of this session has that id`);
       if (ask !== undefined) {
         const replace = replaceRefusal(old);
         if (replace !== null) return refuse("bad_supersedes", replace);
@@ -1407,7 +1457,8 @@ export class HillService {
       }
     }
     const allOpen = this.deps.store.all().filter((decision) => decision.state === "open" && decision.id !== superseded?.id);
-    const open = allOpen.filter((decision) => keyOf(decision) === key);
+    // The open cap counts what this conversation may see (.adr/0180): another conversation's asks in the same pane do not.
+    const open = allOpen.filter((decision) => keyOf(decision) === key && (opts.seen?.(decision) ?? true));
     if (open.length >= HILL_OPEN_MAX) return refuse("too_many_open", `this session has ${String(HILL_OPEN_MAX)} open decisions; withdraw one, or wait for answers`);
     // At most five open asks per session: the list stays short enough to answer.
     const openAsks = ask === undefined ? [] : open.filter((decision) => decision.ask !== undefined);
@@ -1749,6 +1800,10 @@ export class HillService {
    * with success (`censusKnown`): an empty list from a good read closes the cards of a machine whose
    * last agent left, and a failed or unknown read closes nothing. A trick's decision with no `replyTo`
    * has no session to end; its runner owns it.
+   *
+   * A STAMPED ASK (.adr/0180) follows its pane and its conversation instead ({@link reconcileAsk}): it stays
+   * open, marked ended, while its pane stays; the mark goes when the same conversation is back; it closes
+   * when its pane is not listed at two sweeps in a row, or when a different conversation provably took it.
    */
   sweep(now: number = this.now()): number {
     this.pruneMedia();
@@ -1756,17 +1811,199 @@ export class HillService {
     const due = this.deps.store.all().filter((decision) => decision.state === "open" && decision.expiresAt !== null && decision.expiresAt <= now);
     const expired = due.map((decision): HillDecision => Object.assign({}, decision, { state: "expired" as const, closedAt: now, closedReason: EXPIRED }));
     const left = this.leftTheCrew(new Set(due.map((decision) => decision.id)));
-    const ended = this.look(() => this.endedTargets(new Set([...due, ...left].map((decision) => decision.id))));
+    const skip = new Set([...due, ...left].map((decision) => decision.id));
+    const ended = this.look(() => this.endedTargets(skip));
+    const kept = this.look(() => this.keptAsks(skip, now));
     const closed = [
       ...expired,
       ...left.map((decision): HillDecision => Object.assign({}, decision, { state: "undeliverable" as const, closedAt: now, closedReason: LEFT_THE_CREW })),
       ...ended.map((decision): HillDecision => Object.assign({}, decision, { state: "undeliverable" as const, closedAt: now, closedReason: TARGET_ENDED })),
+      ...kept.closed,
     ];
-    if (closed.length === 0) return 0;
-    if (this.save(...closed)) return closed.length;
+    this.pruneStamps();
+    if (closed.length === 0 && kept.marked.length === 0) return 0;
+    if (this.save(...closed, ...kept.marked)) return closed.length;
     // Not saved: the ended ones are still absent, and the next sweep tries them again.
     for (const decision of ended) this.absent.add(decision.id);
+    for (const id of kept.gone) this.paneAbsent.add(id);
     return 0;
+  }
+
+  /**
+   * The stamped open asks at one sweep (.adr/0180): the ones to close (pane gone twice, or another
+   * conversation), the marks that move (ended, or back), and the ids whose pane is not listed now (kept in
+   * the memory again when the write fails). Moves the memory of whose pane was gone.
+   */
+  private keptAsks(skip: ReadonlySet<string>, now: number): KeptAsks {
+    const closed: HillDecision[] = [];
+    const marked: HillDecision[] = [];
+    const gone: string[] = [];
+    const firstGone: string[] = [];
+    for (const decision of this.deps.store.all()) {
+      if (skip.has(decision.id) || this.busy(decision.id)) continue;
+      const stamp = this.followed(decision);
+      if (stamp === null) {
+        // An ended mark this bridge cannot follow (its stamp is lost: a file that did not read, a deputy that took
+        // over the crew's asks) goes: the ask keeps the old rule, and a mark nobody can take away would mute it for good.
+        if (decision.state === "open" && decision.ask?.endedAt !== undefined) {
+          const { endedAt: _gone, ...ask } = decision.ask;
+          marked.push({ ...decision, ask });
+        }
+        continue;
+      }
+      const standing = this.standingOf(stamp, false);
+      if (standing === "gone") {
+        if (this.paneAbsent.has(decision.id)) closed.push(this.closedCopy(decision, now));
+        else firstGone.push(decision.id);
+        gone.push(decision.id);
+        continue;
+      }
+      const next = this.afterStanding(decision, standing, now);
+      if (next === null) continue;
+      if (next.state === "open") marked.push(next);
+      else closed.push(next);
+    }
+    this.paneAbsent = new Set(firstGone);
+    return { closed, marked, gone };
+  }
+
+  /** A stamped ask's stamps of asks the store no longer holds open go (ask-stamps.ts). Only on a store that read cleanly. */
+  private pruneStamps(): void {
+    const stamps = this.deps.reminders?.stamps;
+    if (stamps === undefined || !this.deps.store.cleanlyLoaded()) return;
+    stamps.keepOnly(new Set(this.deps.store.all().filter((decision) => decision.state === "open" && decision.ask !== undefined).map((decision) => decision.id)));
+  }
+
+  /**
+   * The stamp of an open ask this bridge follows by its pane and conversation (.adr/0180), or null: an ask
+   * with no stamp (the bridge knew no conversation when it was posted: a harness with no hook edges, a crew
+   * member's ask), an ask whose answer goes elsewhere (`replyTo`), or a bridge that cannot read its panes.
+   * Such an ask keeps the old rule: the sweep closes it when its session is gone.
+   */
+  private followed(decision: HillDecision): AskStamp | null {
+    if (decision.state !== "open" || decision.ask === undefined || decision.from.kind !== "agent" || decision.replyTo !== null) return null;
+    if (this.deps.panePresent === undefined) return null;
+    const stamp = this.deps.reminders?.stamps.get(decision.id);
+    if (stamp === undefined || stamp.session === "" || stamp.paneId === "") return null;
+    return stamp;
+  }
+
+  /**
+   * THE facts of one stamped ask, read now, decided by ask-ended.ts. Never throws: a fact that fails reads
+   * unknown. `forAnswer`: the foreground reading must be fresh (the answer refreshed it just before).
+   */
+  private standingOf(stamp: AskStamp, forAnswer: boolean): AskStanding {
+    const where: AskPane = { session: stamp.session, paneId: stamp.paneId };
+    const known = this.paneSession(where);
+    let present: boolean | null = null;
+    let address: string | null = null;
+    let alive: boolean | null = null;
+    let foreground: AskForeground = { kind: "unknown" };
+    const stopped = new Set<string>();
+    let holderDescends = false;
+    try {
+      present = this.deps.panePresent?.(stamp.session, stamp.paneId) ?? null;
+      address = this.deps.paneAddress?.(stamp.session, stamp.paneId) ?? null;
+      alive = stamp.process === null ? null : (this.deps.processAlive?.(stamp.process) ?? null);
+      foreground = this.deps.paneForeground?.(stamp.session, stamp.paneId, forAnswer ? ASK_FOREGROUND_ANSWER_MS : ASK_FOREGROUND_MARK_MS) ?? { kind: "none" };
+      const ancestry = this.deps.ancestry;
+      const holder = known?.process ?? null;
+      for (const process of [stamp.process, holder]) {
+        if (process !== null && ancestry?.stopped(process) === true) stopped.add(processKey(process));
+      }
+      holderDescends = holder !== null && stamp.process !== null && ancestry?.descends(holder, stamp.process) === true;
+    } catch {
+      present = null;
+    }
+    const placed = address !== null && this.deps.place(address)?.address === address;
+    const pane = known === null ? null : { current: known.current, process: known.process ?? null, startSource: known.startSource ?? null };
+    return askStanding({ stamp: { agentSession: stamp.agentSession, process: stamp.process }, present, placed, pane, stampedAlive: alive, foreground, stopped, holderDescends });
+  }
+
+  /**
+   * The record after a verdict, not saved, or null when nothing moves. `live` takes the ended mark away and,
+   * when the pane's walky token changed (a bridge that was down for more than 30 s), files the ask under
+   * the pane's current address: the restore. `ended` sets the mark once. `close` closes it. `unknown` and
+   * `gone` move nothing here.
+   */
+  private afterStanding(decision: HillDecision, standing: AskStanding, now: number): HillDecision | null {
+    if (decision.ask === undefined) return null;
+    switch (standing) {
+      case "live": {
+        const stamp = this.deps.reminders?.stamps.get(decision.id);
+        const address = stamp === undefined ? null : (this.deps.paneAddress?.(stamp.session, stamp.paneId) ?? null);
+        let next = decision;
+        if (decision.ask.endedAt !== undefined) {
+          const { endedAt: _gone, ...ask } = decision.ask;
+          next = { ...next, ask };
+        }
+        const old = decision.from.address;
+        if (address !== null && old !== address) next = { ...next, from: { ...next.from, address }, about: next.about === old ? address : next.about };
+        return next === decision ? null : next;
+      }
+      case "ended":
+        return decision.ask.endedAt === undefined ? { ...decision, ask: { ...decision.ask, endedAt: now } } : null;
+      case "close":
+        return this.closedCopy(decision, now);
+      case "unknown":
+      case "gone":
+        return null;
+    }
+  }
+
+  /** An open ask closed as its session ended, with the reason the phone already shows for one. */
+  private closedCopy(decision: HillDecision, now: number): HillDecision {
+    return { ...decision, state: "undeliverable", closedAt: now, closedReason: TARGET_ENDED };
+  }
+
+  /**
+   * Decide and apply one stamped ask now, saved (.adr/0180). The standing, and the record as it is after,
+   * or null for an ask this bridge does not follow (the old rules hold for it).
+   */
+  private reconcileAsk(decision: HillDecision, now: number, forAnswer = false): { readonly standing: AskStanding; readonly decision: HillDecision } | null {
+    const stamp = this.followed(decision);
+    if (stamp === null) return null;
+    const standing = this.look(() => this.standingOf(stamp, forAnswer));
+    const next = this.afterStanding(decision, standing, now);
+    if (next === null || !this.save(next)) return { standing, decision };
+    return { standing, decision: next };
+  }
+
+  /** A fresh foreground reading of a stamped ask's pane, before an answer to it is decided. Never throws. */
+  private async freshForeground(decision: HillDecision | undefined): Promise<void> {
+    if (decision === undefined) return;
+    const stamp = this.followed(decision);
+    if (stamp === null || this.deps.refreshForeground === undefined) return;
+    await this.deps.refreshForeground(stamp.session, stamp.paneId).catch(() => undefined);
+  }
+
+  /** Every stamped open ask posted from one pane, decided now (an edge of that pane, a reminder call). Skips one an answer holds. */
+  private reconcilePane(where: AskPane): void {
+    const stamps = this.deps.reminders?.stamps;
+    if (stamps === undefined) return;
+    const now = this.now();
+    for (const stamp of stamps.inPane(where.session, where.paneId)) {
+      const decision = this.deps.store.get(stamp.id);
+      if (decision === undefined || this.busy(decision.id)) continue;
+      this.reconcileAsk(decision, now);
+    }
+  }
+
+  /**
+   * Which open asks a pane may see as its own (.adr/0180, the lead's rule 5a): a stamped ask only when the
+   * pane's current conversation is the stamped one, or when the bridge knows NO conversation for the pane
+   * (the agent is gone, and a person runs `collie walky cancel` in the pane's shell). An unstamped ask, and a
+   * call with no pane, see all as before.
+   */
+  private seenFrom(where: AskPane | null): (decision: HillDecision) => boolean {
+    if (where === null) return () => true;
+    const known = this.paneSession(where);
+    const book = this.deps.reminders;
+    if (known === null || book === undefined) return () => true;
+    return (decision) => {
+      const stamp = book.stampOf(decision.id);
+      return stamp === undefined || stamp === known.current;
+    };
   }
 
   /**
@@ -1819,6 +2056,8 @@ export class HillService {
     const ended: HillDecision[] = [];
     for (const decision of this.deps.store.all()) {
       if (decision.state !== "open" || skip.has(decision.id)) continue;
+      // A stamped ask follows its pane and its conversation ({@link keptAsks}), not its address.
+      if (this.followed(decision) !== null) continue;
       const to = decision.replyTo ?? decision.from.address;
       // A trick's decision with no `replyTo` types into nothing: the trick runner owns it.
       if (decision.target === null || to === null) continue;
@@ -2043,22 +2282,32 @@ export class HillService {
     // A retry of an unsettled `ok` (see `answer`) waited in the lane: another may have settled it meanwhile.
     const known = this.deps.receipts.get(rid);
     if (known !== undefined && !this.unsettled(known, id)) return { kind: "done", outcome: { kind: "receipt", receipt: known.receipt } };
+    // A stamped ask's pane gets a fresh foreground reading first (.adr/0180), before anything is read for the claim.
+    await this.freshForeground(this.deps.store.get(id));
     const now = this.now();
-    const decision = this.deps.store.get(id);
+    const held = this.deps.store.get(id);
     // No receipt for an id this bridge never held: junk ids must not push real receipts out of the capped file.
-    if (decision === undefined) {
+    if (held === undefined) {
       // A cleared decision answers as it did while it was held: gone, with the state it closed in.
       const stone = this.deps.store.tombstone(id);
       if (stone !== undefined) return this.final(request, id, by, digest, receiptOf(rid, now, "gone", `the ask is ${stone.state}`, stone.state, null));
       return this.final(request, id, by, digest, receiptOf(rid, now, "gone", "no such ask", null, null), false);
     }
-    if (decision.state !== "open") return this.final(request, id, by, digest, receiptOf(rid, now, "gone", `the ask is ${decision.state}`, decision.state, null));
+    if (held.state !== "open") return this.final(request, id, by, digest, receiptOf(rid, now, "gone", `the ask is ${held.state}`, held.state, null));
     // Past its expiry and not swept yet: it is expired now, as the sweep would close it.
-    if (decision.expiresAt !== null && decision.expiresAt <= now) {
+    if (held.expiresAt !== null && held.expiresAt <= now) {
       const expired = await this.final(request, id, by, digest, receiptOf(rid, now, "gone", "the ask is expired", "expired", null));
       this.closeAs(id, now, "expired", EXPIRED);
       return expired;
     }
+    // A STAMPED ASK (.adr/0180) is decided now, by the bridge's own gate: an ask whose session ended is refused,
+    // stays open and types nothing; one whose pane a different conversation took closes; one whose conversation
+    // is back is answered at the pane's current address. Nothing is kept for a refusal: the same tap may go
+    // again after the resume.
+    const kept = this.reconcileAsk(held, now, true);
+    if (kept !== null && kept.standing === "close") return this.final(request, id, by, digest, receiptOf(rid, now, "gone", TARGET_ENDED, "undeliverable", null));
+    if (kept !== null && (kept.standing === "ended" || kept.standing === "unknown")) return this.final(request, id, by, digest, receiptOf(rid, now, "rejected", ASK_SESSION_ENDED, "open", null), false);
+    const decision = kept?.decision ?? held;
     const option = decision.options.find((candidate) => candidate.intent === intent);
     // The intent is typed into the session; only a word the post rules let through ever is (a stored file is not re-checked on load).
     if (option !== undefined && !isHillOptionIntent(option.intent)) return this.final(request, id, by, digest, receiptOf(rid, now, "rejected", "not an option of this ask", "open", null));
@@ -2170,25 +2419,31 @@ export class HillService {
     if (this.refusesHere()) return refuse("hill_off", HILL_OFF);
     const files = this.deps.askFiles === undefined ? null : await this.deps.askFiles(from.address, ask.files);
     if (files !== null && !files.ok) return refuse("bad_file", files.error);
-    const answer = this.withCrewState(this.postDecision(from, read.input, files === null ? {} : { askFiles: { root: files.root, files: files.files } }));
-    // The agent session the pane runs now posted it (remind.ts, the stamp): another conversation is not reminded of it.
+    const seen = this.seenFrom(where);
+    const answer = this.withCrewState(this.postDecision(from, read.input, files === null ? { seen } : { seen, askFiles: { root: files.root, files: files.files } }));
+    // The agent session the pane runs now posted it (remind.ts, the stamp): another conversation is not reminded
+    // of it, and the ask follows that conversation and its pane (.adr/0180). A repeat of a post keeps its first stamp.
     const session = answer.ok && where !== null ? this.paneSession(where) : null;
-    if (answer.ok && session !== null) this.deps.reminders?.stamp(answer.decision.id, session.current);
+    if (answer.ok && session !== null && where !== null) this.deps.reminders?.stamp(answer.decision.id, session.current, where, session.process ?? null);
     return answer;
   }
 
-  /** `ask.list` from the socket: the sender's own OPEN asks, oldest first, from this bridge or the lead. */
-  async askOpen(sender: HillAgentSender): Promise<HillListAnswer> {
+  /**
+   * `ask.list` from the socket: the sender's own OPEN asks, oldest first, from this bridge or the lead. From a
+   * pane (`where`), a stamped ask is listed only to its own conversation ({@link seenFrom}).
+   */
+  async askOpen(sender: HillAgentSender, where: AskPane | null = null): Promise<HillListAnswer> {
     const listed = await this.askList(sender);
     if (!listed.ok) return listed;
-    return { ok: true, decisions: listed.decisions.filter((decision) => decision.state === "open" && decision.ask !== undefined).toSorted((a, b) => a.at - b.at) };
+    const seen = this.forwardOf() === null ? this.seenFrom(where) : () => true;
+    return { ok: true, decisions: listed.decisions.filter((decision) => decision.state === "open" && decision.ask !== undefined && seen(decision)).toSorted((a, b) => a.at - b.at) };
   }
 
-  /** `ask.cancel` from the socket: {@link cancelAsk} here, or on a crew member the lead's. */
-  async askCancel(sender: HillAgentSender, id: string, how: HillAskCancel): Promise<HillOneAnswer> {
+  /** `ask.cancel` from the socket: {@link cancelAsk} here, or on a crew member the lead's. From a pane, only an ask that pane may see. */
+  async askCancel(sender: HillAgentSender, id: string, how: HillAskCancel, where: AskPane | null = null): Promise<HillOneAnswer> {
     const forward = this.forwardOf();
     if (forward !== null) return forward.one("withdraw", sender, id, how);
-    return this.cancelAsk(sender, id, how);
+    return this.cancelAsk(sender, id, how, this.seenFrom(where));
   }
 
   /**
@@ -2220,6 +2475,8 @@ export class HillService {
         return { kind: "none" };
       }
       this.applyClears(where, known);
+      // The pane's stamped asks decided first (.adr/0180): a resume of their conversation brings them back before the list.
+      this.reconcilePane(where);
       // The bridge's own "Answers to your asks" prompt is taken first, so it answers once whoever asks.
       const own = event.kind === "prompt" && event.hash !== null ? book.takeOwn(where.session, where.paneId, event.hash) : null;
       // ONE AGENT SESSION (remind.ts): the call names the pane's current agent session, or it gets nothing.
@@ -2346,13 +2603,19 @@ export class HillService {
    * marks of the asks of that pane's session. A prompt makes each open ask posted before it `unchecked`; the
    * stop of a turn whose reminder handed asks out makes each of them still open `carried`, with `confirmedAt`
    * the stop's time. A start or an end ends the pane's turn. Never throws.
+   *
+   * `edge` names the conversation the edge's payload named and the process that wrote it (.adr/0180): the
+   * stamps of that conversation in this pane take that process, the pane's stamped asks are decided at once
+   * (a resume brings them back, a different conversation of the same process closes them), and then a stamp
+   * whose process now names another conversation forgets that process: unknown is never proof.
    */
-  askEdge(where: AskPane, kind: string, at: number, hash: string | null): void {
+  askEdge(where: AskPane, kind: string, at: number, hash: string | null, edge: AskEdgeFacts = {}): void {
     try {
       const book = this.deps.reminders;
       if (book === undefined) return;
       // A `/clear` that waits for the pane's edges to name the new conversation applies on them.
       this.applyClears(where);
+      this.askEdgeStamps(book, where, edge);
       if (kind === "start" || kind === "end") {
         book.reset(where.session, where.paneId);
         return;
@@ -2383,6 +2646,19 @@ export class HillService {
     }
   }
 
+  /** The stamped asks' part of {@link askEdge} (.adr/0180). Never throws to its caller. */
+  private askEdgeStamps(book: AskRemindBook, where: AskPane, edge: AskEdgeFacts): void {
+    try {
+      const process = edge.pid === undefined || edge.pidStartTime === undefined ? null : { pid: edge.pid, startTime: edge.pidStartTime };
+      if (process !== null) this.deps.processSeen?.(process);
+      if (process !== null && edge.session !== undefined) book.stamps.noteProcess(where.session, where.paneId, edge.session, process);
+      this.reconcilePane(where);
+      if (process !== null && edge.session !== undefined) book.stamps.processLeft(where.session, where.paneId, edge.session, process);
+    } catch {
+      // A stamp that cannot move stays as it was; the sweep decides again.
+    }
+  }
+
   /**
    * The bridge typed an "Answers to your asks" message into a pane (index.ts, from the WalkyTalky send):
    * `hash` is the salted hash of the typed text, as the hook hashes a prompt; `composedAt` when the message
@@ -2405,8 +2681,11 @@ export class HillService {
    * session, closed {@link HILL_ASK_ANSWERED_HERE}, never "taken back". `because`: the agent's reason,
    * kept in the closed reason ({@link askTakenBack}). Both are for an ask only.
    */
-  cancelAsk(sender: HillSender, id: string, how: HillAskCancel): HillOneAnswer {
-    const decision = this.mine(sender, id);
+  cancelAsk(sender: HillSender, id: string, how: HillAskCancel, seen: (decision: HillDecision) => boolean = () => true): HillOneAnswer {
+    const held = this.mine(sender, id);
+    // An ask of another conversation of this pane reads as one that is not this session's (.adr/0180).
+    if (held !== null && !seen(held)) return { ok: false, missing: true, error: `no ask ${id} from this session` };
+    const decision = held;
     const special = how.answered || how.because !== null;
     if (special && decision !== null && decision.ask === undefined) return { ok: false, missing: false, error: `${id} is not an agent's ask: --answered and --because close an agent's ask; take any other card back with no flag` };
     if (how.answered && how.because !== null) return { ok: false, missing: false, error: "--answered and --because do not go together: an ask answered in the session needs no reason" };
@@ -2472,13 +2751,15 @@ export class HillService {
   private async claimSend(request: HillAnswersRequest, by: string, digest: string, deviceId: string | null): Promise<SendClaim> {
     const known = this.deps.receipts.get(request.rid);
     if (known !== undefined) return { kind: "done", outcome: known.payloadDigest === digest ? this.storedSend(request, known.receipt) : refusedSend("rid_reused", "this rid was used for another Send") };
+    // The panes of stamped asks get a fresh foreground reading first (.adr/0180), before anything is read for the claim.
+    await Promise.all(request.answers.map(async (answer) => this.freshForeground(this.deps.store.get(answer.id))));
     const now = this.now();
     const live: Array<{ readonly decision: HillDecision; readonly intent: string; readonly text: string | null }> = [];
     const gone = new Map<string, HillReceipt>();
     const senders = new Set<string>();
     for (const answer of request.answers) {
-      const decision = this.deps.store.get(answer.id);
-      if (decision === undefined) {
+      const stored = this.deps.store.get(answer.id);
+      if (stored === undefined) {
         // A cleared ask answers as it did while it was held: gone, with the state it closed in.
         const stone = this.deps.store.tombstone(answer.id);
         if (stone === undefined) return { kind: "done", outcome: refusedSend("not_an_ask", `${answer.id} is not an ask on this machine`, { id: answer.id }) };
@@ -2486,7 +2767,13 @@ export class HillService {
         gone.set(answer.id, receiptOf(askAnswerRid(request.rid, answer.id), now, "gone", `the ask is ${stone.state}`, stone.state, null));
         continue;
       }
-      if (decision.ask === undefined || decision.from.kind !== "agent") return { kind: "done", outcome: refusedSend("not_an_ask", `${answer.id} is not an ask`, { id: answer.id }) };
+      if (stored.ask === undefined || stored.from.kind !== "agent") return { kind: "done", outcome: refusedSend("not_an_ask", `${answer.id} is not an ask`, { id: answer.id }) };
+      // A STAMPED ASK (.adr/0180), decided now: one whose session ended refuses the whole Send, nothing closed
+      // and nothing typed; one a different conversation took closes and is reported gone; one whose
+      // conversation is back is answered at the pane's current address.
+      const kept = this.reconcileAsk(stored, now, true);
+      if (kept !== null && (kept.standing === "ended" || kept.standing === "unknown")) return { kind: "done", outcome: refusedSend("session_ended", `${answer.id}: ${ASK_SESSION_ENDED}`, { id: answer.id }) };
+      const decision = kept?.decision ?? stored;
       senders.add(keyOf(decision));
       if (decision.state !== "open") {
         gone.set(answer.id, receiptOf(askAnswerRid(request.rid, answer.id), now, "gone", `the ask is ${decision.state}`, decision.state, null));
@@ -2501,10 +2788,7 @@ export class HillService {
     if (live.length === 0 || address === null) return { kind: "done", outcome: await this.settleSend(request, digest, now, gone, "none", false) };
     // The session's other open asks, oldest first, close the message as "no answer yet".
     const answered = new Set(live.map((entry) => entry.decision.id));
-    const others = this.deps.store
-      .all()
-      .filter((decision) => decision.state === "open" && decision.ask !== undefined && keyOf(decision) === address && !answered.has(decision.id))
-      .toSorted((a, b) => a.at - b.at);
+    const others = this.sendOthers(address, answered, live[0]?.decision.id ?? null);
     const message = answersMessage(
       live.map((entry) => ({ ask: messageAsk(entry.decision), intent: entry.intent, text: entry.text })),
       others.map(messageAsk),
@@ -2552,16 +2836,27 @@ export class HillService {
         : withCrewLine(
             answersMessage(
               live.filter((entry) => closed.some((decision) => decision.id === entry.decision.id)).map((entry) => ({ ask: messageAsk(entry.decision), intent: entry.intent, text: entry.text })),
-              this.deps.store
-                .all()
-                .filter((decision) => decision.state === "open" && decision.ask !== undefined && keyOf(decision) === address && !answered.has(decision.id))
-                .toSorted((a, b) => a.at - b.at)
-                .map(messageAsk),
+              this.sendOthers(address, answered, live[0]?.decision.id ?? null).map(messageAsk),
             ),
             this.crewState().state,
           );
     if (!this.save(...closed)) return { kind: "done", outcome: { kind: "unsaved" } };
     return { kind: "deliver", to: address, body: typed, closed, gone, now };
+  }
+
+  /**
+   * The session's other open asks that a Send's message lists as "no answer yet", oldest first. Not an ended
+   * one, and not one another conversation of the same pane posted (.adr/0180): its question is not this
+   * conversation's to read.
+   */
+  private sendOthers(address: string, answered: ReadonlySet<string>, first: string | null): HillDecision[] {
+    const book = this.deps.reminders;
+    const conversation = first === null ? undefined : book?.stampOf(first);
+    return this.deps.store
+      .all()
+      .filter((decision) => decision.state === "open" && decision.ask !== undefined && keyOf(decision) === address && !answered.has(decision.id))
+      .filter((decision) => !isAskEnded(decision) && (conversation === undefined || (book?.stampOf(decision.id) ?? conversation) === conversation))
+      .toSorted((a, b) => a.at - b.at);
   }
 
   /** Write the records of a Send that typed nothing (every ask gone) and answer its result. */

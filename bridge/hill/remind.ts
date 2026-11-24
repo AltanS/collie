@@ -25,11 +25,14 @@
 // fork, `/clear`). So the bridge lists and closes only for the pane's current agent session, the one its
 // hook edges name, and it keys what a session was shown by that session id beside the walky address
 // ({@link remindKey}). It also STAMPS each ask with the agent session the pane ran when the ask was posted
-// ({@link AskRemindBook.stamp}); an ask stamped by another conversation is never listed to this one. A stamp
-// lives in memory: after a restart an ask reads as unstamped, which lists as before the stamps.
+// ({@link AskRemindBook.stamp}); an ask stamped by another conversation is never listed to this one. The
+// stamps live in an {@link AskStamps} book: kept in `asks/stamps.json` on a bridge (ask-stamps.ts, .adr/0180),
+// so an ended ask keeps its conversation across a restart; in memory in a test.
 //
 // In memory: a restart forgets the turns, and the next prompt starts again (a stored mark stays as it was
 // until then; a restart never makes a `carried`). Pure: the clock is injected; no file, no socket.
+
+import { AskStamps, type AskProcess } from "./ask-stamps.ts";
 
 /** At most this many asks are listed in one reminder (the open cap is also 5, `HILL_ASK_OPEN_MAX`). */
 export const ASK_REMIND_LISTED_MAX = 5;
@@ -56,8 +59,6 @@ export const ASK_REMIND_OWN_KEEP_MS = 3 * 60 * 60 * 1000;
 
 /** How many sessions and panes the book keeps before it forgets the oldest; and unpaired items per pane. */
 const BOOK_MAX = 500;
-/** How many ask stamps the book keeps (the open cap is 5 per session; this is generous). */
-const STAMPS_MAX = 2000;
 const PANE_LIST_MAX = 8;
 
 /** The most the hook's clock may differ from the bridge's before the bridge uses its own (one machine). */
@@ -93,6 +94,10 @@ export interface PaneAgentSession {
   readonly current: string;
   /** The session the same process named before `current`, or null (none known, or another process). */
   readonly previous: string | null;
+  /** The process that wrote the pane's hook source, when known (ask-ended.ts reads it). */
+  readonly process?: AskProcess | null;
+  /** The `SessionStart` source of the start edge that first named `current`, or null when none was seen. */
+  readonly startSource?: string | null;
 }
 
 /** The key of one agent session of one walky address: what it was shown and how often the short form ran. */
@@ -165,9 +170,12 @@ function paneKey(session: string, paneId: string): string {
 export class AskRemindBook {
   private readonly panes = new Map<string, PaneBook>();
   private readonly shownSets = new Map<string, { ids: ReadonlySet<string>; shorts: number; touched: number }>();
-  private readonly stamps = new Map<string, string>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  /** `stamps`: where the asks' stamps are kept (ask-stamps.ts); in memory unless a bridge hands it a file. */
+  constructor(
+    private readonly now: () => number = Date.now,
+    readonly stamps: AskStamps = new AskStamps(),
+  ) {}
 
   /** The bridge typed an "Answers to your asks" message into the pane: `hash` is the hash of the typed text. */
   typedOwn(session: string, paneId: string, hash: string, composedAt: number): void {
@@ -267,19 +275,17 @@ export class AskRemindBook {
     this.shownSets.delete(key);
   }
 
-  /** The ask `id` was posted while the pane ran agent session `sessionId`. The first stamp stays. */
-  stamp(id: string, sessionId: string): void {
-    if (this.stamps.has(id)) return;
-    this.stamps.set(id, sessionId);
-    if (this.stamps.size > STAMPS_MAX) {
-      const oldest = this.stamps.keys().next();
-      if (oldest.done !== true) this.stamps.delete(oldest.value);
-    }
+  /**
+   * The ask `id` was posted while the pane ran agent session `sessionId`, from `where`, whose hook source the
+   * process `process` wrote. The first stamp stays. A stamp with no pane (a test's) never reads as ended.
+   */
+  stamp(id: string, sessionId: string, where: AskPane = { session: "", paneId: "" }, process: AskProcess | null = null): void {
+    this.stamps.put({ id, agentSession: sessionId, session: where.session, paneId: where.paneId, process });
   }
 
   /** The agent session that posted ask `id`, or undefined when it carries no stamp (posted before, or unknown). */
   stampOf(id: string): string | undefined {
-    return this.stamps.get(id);
+    return this.stamps.get(id)?.agentSession;
   }
 
   private pane(session: string, paneId: string): PaneBook {
