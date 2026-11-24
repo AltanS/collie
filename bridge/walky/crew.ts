@@ -43,7 +43,7 @@ import type { LogRecord, WalkyLog } from "./log.ts";
 import { namesOfPane, withNames } from "./names.ts";
 import { readCrewDelivery, readErrorText, readMessage, readOutcomesPush, readReceiptsAnswer, readWalkyCursor, readWhoAnswer, type CrewSenderBlock, type WalkyReportBody } from "./parse.ts";
 import type { WalkyService } from "./service.ts";
-import { spaceOfPane } from "./space.ts";
+import { groupOfSession, spaceOfPane } from "./space.ts";
 import { movesForward, receiptReason, WALKY_BODY_MAX, WALKY_HARNESS_MAX, WALKY_LABEL_MAX, type WalkyMessage, type WalkyReceipt, type WalkyReceiptState, type WalkySkipped, type WalkyTarget, type WalkyVerified } from "./types.ts";
 
 /** The member-to-lead route, under the crew prefix: `POST /crew/v1/walky`. */
@@ -785,6 +785,11 @@ export function crewTargets(members: readonly CrewMemberView[], titles: boolean)
   const out: WalkyTarget[] = [];
   for (const member of members) {
     const seen = new Set<string>();
+    // The member's first session, as merge.ts narrows to it: the flagged one, else the first listed. A
+    // pane in another session keys under that group, as the member keys it itself (space.ts). A member
+    // too old to widen tags no pane, and every pane of it keys as the first group's.
+    const sessions = member.body?.sessions ?? [];
+    const primary = (sessions.find((session) => session.isPrimary === true) ?? sessions[0])?.name;
     for (const pane of member.body?.agents ?? []) {
       if (pane.kind === "shell" || seen.has(pane.paneId)) continue;
       seen.add(pane.paneId);
@@ -799,7 +804,7 @@ export function crewTargets(members: readonly CrewMemberView[], titles: boolean)
         harness: pane.agent,
         label: labelOf(facts, titles),
         state: member.reachable ? pane.status : "unreachable",
-        space: spaceOfPane(member.memberId, pane),
+        space: spaceOfPane(member.memberId, pane, groupOfSession(pane.session, primary)),
       };
       // The names ride the census: a member before 1.29.0 sends no agentTitle, and its rows carry none.
       const named = withNames(target, namesOfPane(pane, titles));

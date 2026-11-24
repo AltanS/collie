@@ -13,7 +13,11 @@
 //                  before rules 2 to 4 because 9c holds whatever else the message says: a bridge that
 //                  writes the outside flag always writes the space. For every well-formed message the
 //                  order gives the spec's table (rule 5 there).
-//   2. `in`        the sender's space is the target's: the keys are equal (space.ts `sameSpace`). This
+//   2. `in`        the sender's space is the target's: the keys are equal (space.ts `sameSpace`), the
+//                  group included when both panes sit on one machine and without it across machines.
+//                  When the sender's pane is a pane of THIS bridge, its session must also be the
+//                  target's (`senderSession`): a message logged by a build before the group was in the
+//                  key carries a key without it, and only the session tells its group. This
 //                  holds before the flag: a message with the outside flag to a pane of the sender's own
 //                  space passes as `in`, and its header carries no `outside` word, because the sender
 //                  is of the receiver's space (lead's decision, 2026-11-10).
@@ -85,6 +89,14 @@ export interface BorderInput {
    * (deliver.ts `DelivererDeps.signerOlderThanSpace`); `current` otherwise, unknown included.
    */
   readonly signerVersion: "older" | "current";
+  /**
+   * The session on THIS bridge of the pane the message came from, when that pane is one of this bridge's:
+   * a string when known, null when the sender is this bridge's own pane and its session is not known (a
+   * pane gone, or a pane id two sessions share). Absent: the sender is not this bridge's, or the caller
+   * checks a fresh message, whose key already holds its group. With a target pane of this bridge, rule 2
+   * holds only for the target's own session.
+   */
+  readonly senderSession?: string | null;
 }
 
 /** Whether a message is a reply the border lets through (rule 4). */
@@ -113,13 +125,29 @@ function replyHolds(input: BorderInput): boolean {
   return parent.targets.includes(at) || parent.to === "all" || parent.to === `${replier.memberId}/all`;
 }
 
+/**
+ * Whether the sender is in the target's space (rule 2). The two panes sit on one machine when the
+ * sender's address and the target's name one member; an address that does not read counts as one
+ * machine, the strict comparison.
+ */
+function inSpace(input: BorderInput, space: WalkySpace): boolean {
+  const { target } = input;
+  if (target.space === null) return false;
+  const from = input.sender === null ? null : parseAddress(input.sender);
+  const to = parseAddress(target.address);
+  const across = from?.kind === "pane" && to?.kind === "pane" && from.memberId !== to.memberId;
+  if (!sameSpace(space, target.space, across)) return false;
+  if (input.senderSession === undefined || target.pane === null || across) return true;
+  return input.senderSession === target.pane.session;
+}
+
 /** Whether a message may reach a pane, and how it passes: see the rule at the top of this file. */
 export function borderVerdict(input: BorderInput): BorderAnswer {
   const { message } = input;
   if (message.kind === "operator" && message.from.address === null) return { via: "operator" };
   const space = message.from.space ?? null;
   if (space === null) return input.signerVersion === "older" ? { via: "legacy" } : { refuse: NO_SPACE };
-  if (input.target.space !== null && sameSpace(space, input.target.space)) return { via: "in" };
+  if (inSpace(input, space)) return { via: "in" };
   if (message.outside === true) return { via: "outside" };
   if (replyHolds(input)) return { via: "reply" };
   return { refuse: OUTSIDE_YOUR_SPACE };

@@ -12,7 +12,7 @@ import { readMessage, readReceipt, readSpace } from "../bridge/walky/parse.ts";
 import { BARE_BAD_REQUEST, UNREAD_BY_OLDER_BRIDGE } from "../bridge/walky/refusals.ts";
 import type { WalkyTotals } from "../bridge/walky/service.ts";
 import { walkySocketPath } from "../bridge/walky/socket.ts";
-import type { WalkySpace } from "../bridge/walky/space.ts";
+import { groupOfSpace, sameSpace, type WalkySpace } from "../bridge/walky/space.ts";
 import { formatRead, mintWalkyId, OUTCOME_ON_LEAD, readSubject, replyLine, SUBJECT_LEFT_OUT, RESTING, SENDER_OFF, unansweredLine, WALKY_ID, WALKY_OFF, type WalkyMessage, type WalkyReceipt, type WalkyRecipient, type WalkyUnanswered } from "../bridge/walky/types.ts";
 
 // `collie walky`: walky talky from a terminal (M62 spec 02). It talks to the
@@ -385,10 +385,17 @@ function spaceWords(space: WalkySpace): string {
   return space.named ? space.label : `${space.label} (this machine)`;
 }
 
-/** The SPACE cell: {@link spaceWords}, or `-` for a row from a bridge that sends no space. */
-function spaceCell(row: JsonObject): string {
+/**
+ * The SPACE cell: {@link spaceWords}, or `-` for a row from a bridge that sends no space. `onAskersMachine`:
+ * the row's pane sits on the asker's own machine, where the group counts (space.ts). A space there outside
+ * the instance's first group names its group, so two spaces of one name in two Herdr sessions read apart.
+ * Across machines the group does not count, and the cell does not name it.
+ */
+function spaceCell(row: JsonObject, onAskersMachine: boolean): string {
   const space = spaceOfRow(row);
-  return space === null ? "-" : spaceWords(space);
+  if (space === null) return "-";
+  const group = onAskersMachine ? groupOfSpace(space) : null;
+  return group === null ? spaceWords(space) : `${spaceWords(space)} (in ${group})`;
 }
 
 /**
@@ -433,12 +440,12 @@ export function outsideLine(count: number): string {
 export const WHO_HEAD = ["ADDRESS", "MACHINE", "HARNESS", "SPACE", "FOLDER", "NAME", "TITLE", "STATE"] as const;
 
 /** One row's cells, in {@link WHO_HEAD}'s order. A missing cell is undefined. */
-export function whoCells(row: JsonObject): (string | undefined)[] {
+export function whoCells(row: JsonObject, onAskersMachine = false): (string | undefined)[] {
   return [
     asJsonString(row.address),
     asJsonString(row.machine),
     asJsonString(row.harness),
-    spaceCell(row),
+    spaceCell(row, onAskersMachine),
     asJsonString(row.label),
     asJsonString(row.name),
     asJsonString(row.title),
@@ -471,7 +478,14 @@ export async function cmdWalkyWho(deps: WalkyDeps, args: readonly string[]): Pro
     return EXIT.STATE;
   }
   const bySpace = !all && own !== null;
-  const inSpace = own === null ? everyone : everyone.filter((row) => spaceOfRow(row)?.key === own.key);
+  // On the asker's own machine the group counts, across machines it does not (space.ts `sameSpace`).
+  const ownMember = self === undefined ? null : parseAddress(self);
+  const inSpace = own === null ? everyone : everyone.filter((row) => {
+    const space = spaceOfRow(row);
+    if (space === null) return false;
+    const member = asJsonString(row.memberId);
+    return sameSpace(space, own, ownMember?.kind === "pane" && member !== undefined && member !== ownMember.memberId);
+  });
   const outside = bySpace ? everyone.length - inSpace.length : 0;
   const listed = bySpace ? inSpace : everyone;
   const targets = folder === null ? listed : inFilter(listed, folder);
@@ -491,7 +505,7 @@ export async function cmdWalkyWho(deps: WalkyDeps, args: readonly string[]): Pro
     if (answer.body.selfOff === true) deps.io.out(YOU_ARE_OFF_WORDS);
     return EXIT.OK;
   }
-  const rows = targets.map((row) => whoCells(row).map((cell) => shown(cell ?? "-")));
+  const rows = targets.map((row) => whoCells(row, ownMember?.kind === "pane" && asJsonString(row.memberId) === ownMember.memberId).map((cell) => shown(cell ?? "-")));
   const head = WHO_HEAD;
   const widths = head.map((title, column) => Math.max(title.length, ...rows.map((row) => row[column]!.length)));
   const line = (cells: readonly string[]): string => cells.map((cell, column) => cell.padEnd(widths[column]!)).join("  ").trimEnd();
