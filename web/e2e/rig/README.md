@@ -581,11 +581,17 @@ paints that text, and the case fails with the stub's message first. It never get
 Record again.
 
 **The redaction check.** `bun run e2e:recordings:check` in `web/` reads every file under
-`e2e/rig/cassettes/`. It fails on any of these:
+`e2e/rig/cassettes/` and `e2e/rig/cassettes-data/`. It fails on any of these:
 
 - an OpenRouter, Anthropic or OpenAI key pattern, or a bearer token;
 - an Authorization or x-api-key header;
 - a home path, or a host or company name of the owner;
+- the user name or the host name of the machine that runs the check, as a whole word in any case. The
+  names come from the OS at run time (`personalNames` in `replay/cassette.ts`), never from a file. A name
+  under four characters and a short list of generic runner and image names (`runner`, `root`, `ubuntu`,
+  `fedora` and the like) are skipped, so a CI runner's user is not a finding. The recorder refuses to
+  write a recording that holds such a name (the stub logs `not recorded`), because Claude can quote the
+  skill text's example operator label back, and a prompt can carry it;
 - a `.jsonl` file over 1 MiB;
 - a case listed under `failed` in a `meta.json`.
 

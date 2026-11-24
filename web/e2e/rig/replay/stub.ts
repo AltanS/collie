@@ -35,6 +35,8 @@ import {
   matchTurnAcross,
   parseCassette,
   parseSseBlock,
+  personalIn,
+  personalNames,
   placeholdersFor,
   placeholdersIn,
   promptReminders,
@@ -290,7 +292,12 @@ export async function startStub(config: StubConfig, port = 0, host = "127.0.0.1"
     mkdirSync(dir, { recursive: true });
     const entries = rec.slots.filter((slot): slot is Entry => slot !== null);
     const file = join(dir, caseFile(rec.caseId));
-    writeFileSync(file, formatCassette({ header: { v: 1, harness: plan.harness, version: plan.version, case: rec.caseId, leg: config.leg, recordedAt: new Date().toISOString() }, entries }));
+    const text = formatCassette({ header: { v: 1, harness: plan.harness, version: plan.version, case: rec.caseId, leg: config.leg, recordedAt: new Date().toISOString() }, entries });
+    // Refuse to write a recording that carries this machine's user or host name (what `e2e:recordings:check` refuses later).
+    // The skill text's example operator label is one way in: Claude quotes it back. Nothing is written and the finding names no value.
+    const personal = personalIn(text, personalNames());
+    if (personal.length > 0) throw new Error(`${plan.harness} ${rec.caseId}: not recorded, the recording holds the user name or host name of this machine (${personal.join("; ")})`);
+    writeFileSync(file, text);
     written.add(file);
     const set = recordedCases.get(plan.harness) ?? new Set<string>();
     set.add(rec.caseId);

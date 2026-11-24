@@ -36,6 +36,7 @@
 // and the session's scratchpad path), and adds a `context` digest of the system blocks and the tool
 // definitions. pi's and omp's summaries are unchanged, so their cassettes keep their digests.
 import { createHash } from "node:crypto";
+import { hostname, userInfo } from "node:os";
 
 import { asJsonObject, asJsonString, parseJson, type JsonObject, type JsonValue } from "../../../src/lib/json";
 
@@ -824,6 +825,60 @@ export function forbiddenIn(text: string): string[] {
   const out: string[] = [];
   text.split("\n").forEach((line, i) => {
     for (const { name, re } of FORBIDDEN) if (re.test(line)) out.push(`line ${String(i + 1)}: ${name}`);
+  });
+  return out;
+}
+
+// ── this machine's own names ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Names that every CI runner, container or image shares: they say nothing about a person, and they are
+ * ordinary words in a cassette's text, so the personal-name guard leaves them alone.
+ */
+const GENERIC_NAMES: ReadonlySet<string> = new Set([
+  "root", "runner", "runneradmin", "ubuntu", "admin", "administrator", "user", "users", "build", "builder", "buildkite",
+  "github", "docker", "node", "nobody", "localhost", "test", "tester", "jenkins", "circleci", "vagrant", "codespace",
+  "default", "guest", "agent", "worker", "debian", "fedora", "linux", "macos", "windows",
+]);
+
+/** The shortest name the guard looks for: a shorter one is a common word or an initial. */
+const MIN_NAME_LENGTH = 4;
+
+/**
+ * The names of this machine that a cassette must never carry: the user name the OS gives the process and
+ * the host name's first label (the recorder masks the host as `{{host}}`, and `collie walky who` prints
+ * it). Read at run time and never written down. Both are parameters so a test can inject a made-up name.
+ * A name under four characters, or on the short list of generic runner and image names (GENERIC_NAMES), is
+ * left out: on a CI runner the user is `runner`, an ordinary word in a recording. A machine with no passwd
+ * entry for its uid (`null`) has no user name to leak.
+ */
+export function personalNames(user: string | null = osUserName(), host: string = hostname()): string[] {
+  const first = host.split(".")[0] ?? "";
+  const names = [user ?? "", first].map((name) => name.trim().toLowerCase());
+  return [...new Set(names.filter((name) => name.length >= MIN_NAME_LENGTH && !GENERIC_NAMES.has(name)))];
+}
+
+function osUserName(): string | null {
+  try {
+    return userInfo().username;
+  } catch {
+    // os.userInfo throws when the uid has no passwd entry (a container run as a random uid).
+    return null;
+  }
+}
+
+const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/**
+ * The lines of a text that hold one of `names` as a whole word, ignoring case, as `line N: <what>`. The
+ * finding says what kind of name it is and never prints the name. `names` come from personalNames.
+ */
+export function personalIn(text: string, names: readonly string[]): string[] {
+  if (names.length === 0) return [];
+  const re = new RegExp(`(?<![A-Za-z0-9_])(?:${names.map(escapeRe).join("|")})(?![A-Za-z0-9_])`, "iu");
+  const out: string[] = [];
+  text.split("\n").forEach((line, i) => {
+    if (re.test(line)) out.push(`line ${String(i + 1)}: the user name or host name of the machine that runs this check`);
   });
   return out;
 }
