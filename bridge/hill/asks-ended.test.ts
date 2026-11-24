@@ -208,6 +208,51 @@ describe("an answer reaches only the conversation that asked, also while its pro
   });
 });
 
+describe("a foreground reading that is not in is no fact", () => {
+  test("a first reading that is not in yet sets no ended mark", async () => {
+    // Herdr, just after a bridge restart: the pane was never read. The sweep moves nothing; an answer is refused
+    // until a reading lands, and goes through once it does.
+    const r = rig();
+    const a = await postFromPane(r, 1);
+    r.pane.foreground = { kind: "unknown" };
+    sweep(r, 3);
+    expect(r.store.get(a.id)?.state).toBe("open");
+    expect(isAskEnded(r.store.get(a.id)!)).toBe(false);
+    expect(await r.hill.answer(answerOf(a, 50, "edge"), a.id, "Pixel 9")).toMatchObject({ kind: "receipt", receipt: { code: "rejected", reason: ASK_SESSION_ENDED, state: "open" } });
+    expect(isAskEnded(r.store.get(a.id)!)).toBe(false);
+    expect(r.sent).toEqual([]);
+    // The read lands: the same answer a moment later goes through.
+    r.pane.foreground = { kind: "pids", pids: [AGENT.pid] };
+    expect(await r.hill.answer(answerOf(a, 51, "edge"), a.id, "Pixel 9")).toMatchObject({ kind: "receipt", receipt: { code: "ok" } });
+    expect(r.sent).toHaveLength(1);
+  });
+
+  test("a stale reading clears no mark and sets none", async () => {
+    const r = rig();
+    const a = await postFromPane(r, 1);
+    const b = await postFromPane(r, 2);
+    // a: ended by a real reading that names another process in front.
+    r.pane.foreground = { kind: "pids", pids: [HOOKLESS] };
+    sweep(r);
+    expect(isAskEnded(r.store.get(a.id)!)).toBe(true);
+    const endedAt = r.store.get(a.id)?.ask?.endedAt;
+    // The reading goes stale: the mark stays as it was, and nothing new is marked.
+    r.pane.foreground = { kind: "unknown" };
+    sweep(r, 3);
+    expect(r.store.get(a.id)?.ask?.endedAt).toBe(endedAt);
+    expect(r.store.get(b.id)?.ask?.endedAt).toBe(endedAt);
+    // A fresh reading that names the agent clears both.
+    r.pane.foreground = { kind: "pids", pids: [AGENT.pid] };
+    sweep(r);
+    expect(isAskEnded(r.store.get(a.id)!)).toBe(false);
+    expect(isAskEnded(r.store.get(b.id)!)).toBe(false);
+    // And a stale reading on an unmarked ask sets none.
+    r.pane.foreground = { kind: "unknown" };
+    sweep(r, 2);
+    expect(isAskEnded(r.store.get(a.id)!)).toBe(false);
+  });
+});
+
 describe("a nested or second process never closes", () => {
   test("a nested run with proven ancestry keeps the parent's asks answerable", async () => {
     // tmux and zellij: the nested `claude -p` (started by the agent's own tool) takes the pane's hook source.

@@ -15,7 +15,8 @@
 //   stopped with Ctrl+Z, or in the background, is alive while another agent (with hooks or without) runs in
 //   front. The proof, by host (ask-foreground.ts):
 //   - Where the multiplexer reads the pane's foreground (Herdr, the Herdr core): that reading names the
-//     process. A reading that names another process, or no fresh reading, is `ended`.
+//     process. A reading that names another process is `ended`. No fresh reading is no fact: `unknown`
+//     (an answer is refused, no mark moves), so a first read after a restart never shows a false "ended".
 //   - Where it does not (tmux, zellij): the pane's hook edges name the stamped conversation and its process
 //     is not proven stopped; or a nested run holds the pane's hook source and its parent chain is proven to
 //     reach the stamped process (Linux `/proc`). With no holder, or a chain that cannot be read (macOS,
@@ -59,7 +60,8 @@ export interface AskStandingFacts {
 /**
  * - `live`: answerable; a stored ended mark goes (the restore).
  * - `ended`: open and muted; an answer is refused and nothing is typed.
- * - `unknown`: the census could not be read; treat as `ended` for an answer, move no mark.
+ * - `unknown`: the census could not be read, or the verdict hangs on a foreground reading that is not in
+ *   (never read yet, too old, failed): no fact. An answer is refused; no mark is set and none is cleared.
  * - `gone`: the pane is not listed; the sweep closes at two of these in a row.
  * - `close`: a different conversation provably took the pane; close now.
  */
@@ -88,6 +90,7 @@ export function askStanding(facts: AskStandingFacts): AskStanding {
   if (pane !== null && pane.current === stamp.agentSession) {
     if (!facts.placed || stopped(pane.process)) return "ended";
     if (foreground.kind === "none") return "live";
+    if (foreground.kind === "unknown") return "unknown";
     return inForeground(foreground, pane.process) ? "live" : "ended";
   }
   const newConversation = pane !== null && pane.startSource !== null && OTHER_CONVERSATION_SOURCES.has(pane.startSource);
@@ -99,6 +102,7 @@ export function askStanding(facts: AskStandingFacts): AskStanding {
   // the foreground reading names its process, or (no reading) the holder is its own nested run.
   if (facts.stampedAlive === true) {
     if (!facts.placed || stopped(stamp.process)) return "ended";
+    if (foreground.kind === "unknown") return "unknown";
     if (foreground.kind === "pids") return inForeground(foreground, stamp.process) ? "live" : "ended";
     if (foreground.kind === "none" && pane !== null && facts.holderDescends) return "live";
     return "ended";

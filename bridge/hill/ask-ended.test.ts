@@ -35,7 +35,10 @@ describe("askStanding", () => {
     // A foreground read (Herdr, the core): the edges' process must be in it.
     expect(askStanding(facts({ foreground: pids(P.pid) }))).toBe("live");
     expect(askStanding(facts({ foreground: pids(99) }))).toBe("ended");
-    expect(askStanding(facts({ foreground: UNKNOWN }))).toBe("ended");
+    // A reading that is not in (never read, too old, failed) is no fact; a placed-or-stopped fact still decides.
+    expect(askStanding(facts({ foreground: UNKNOWN }))).toBe("unknown");
+    expect(askStanding(facts({ foreground: UNKNOWN, placed: false }))).toBe("ended");
+    expect(askStanding(facts({ foreground: UNKNOWN, stopped: new Set([processKey(P)]) }))).toBe("ended");
     // Resumed in a new process: still the same conversation.
     expect(askStanding(facts({ pane: { current: "x", process: Q, startSource: "resume" }, stampedAlive: false }))).toBe("live");
     expect(askStanding(facts({ pane: { current: "x", process: Q, startSource: "resume" }, stampedAlive: false, foreground: pids(Q.pid) }))).toBe("live");
@@ -56,7 +59,13 @@ describe("askStanding", () => {
     // A foreground read: it must name the stamped process; a chain is not enough.
     expect(askStanding(facts({ pane: other, foreground: pids(P.pid, Q.pid) }))).toBe("live");
     expect(askStanding(facts({ pane: other, foreground: pids(Q.pid), holderDescends: true }))).toBe("ended");
-    expect(askStanding(facts({ pane: other, foreground: UNKNOWN, holderDescends: true }))).toBe("ended");
+    expect(askStanding(facts({ pane: other, foreground: UNKNOWN, holderDescends: true }))).toBe("unknown");
+    expect(askStanding(facts({ pane: other, foreground: UNKNOWN }))).toBe("unknown");
+    expect(askStanding(facts({ pane: null, foreground: UNKNOWN }))).toBe("unknown");
+    expect(askStanding(facts({ pane: other, foreground: UNKNOWN, placed: false }))).toBe("ended");
+    // The stamped process dead: a new conversation closes whatever the reading; anything else is ended.
+    expect(askStanding(facts({ pane: other, foreground: UNKNOWN, stampedAlive: false }))).toBe("close");
+    expect(askStanding(facts({ pane: null, foreground: UNKNOWN, stampedAlive: false }))).toBe("ended");
     // No holder at all: nothing to prove on tmux; the foreground read still can.
     expect(askStanding(facts({ pane: null }))).toBe("ended");
     expect(askStanding(facts({ pane: null, holderDescends: true }))).toBe("ended");

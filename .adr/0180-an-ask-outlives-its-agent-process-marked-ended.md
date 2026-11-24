@@ -62,8 +62,10 @@ provably took the pane.**
    - **Herdr and the Herdr core** report the pane's foreground processes (`MuxAdapter.foregroundProcesses`, the
      read the edge router's foreground check uses). `live` needs that reading to name the process: the edges'
      process when they name the stamped conversation, else the stamped process. A reading that names another
-     process, fails, comes back empty, or is older than 3 s for an answer (30 s for a mark) is `ended`. An answer
-     awaits a fresh read first. The core's reading may trail a process that just took the pane by its lag.
+     process is `ended`. A reading that is not in (never read yet, failed, empty, or older than 3 s for an
+     answer and 30 s for a mark) is no fact: the standing is `unknown`, an answer is refused, and no mark is set
+     or cleared, so a first read after a restart never shows a false "Session ended". An answer awaits a fresh
+     read first (up to 1.5 s), and a retry a moment later goes through once a reading is in. The core's reading may trail a process that just took the pane by its lag.
    - **tmux and zellij** have no such read. When the edges name the stamped conversation, `live` needs its
      process not to be proven stopped (Linux `/proc/<pid>/stat` state `T`). When another process holds the hook
      source, `live` needs that holder to be a proven descendant of the stamped process: its parent chain, read
