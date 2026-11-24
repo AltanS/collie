@@ -3219,6 +3219,18 @@ export function startServer(opts: {
       const frontDenied = apiFrontGate(req, pathname, cfg, pairingGate);
       if (frontDenied) return frontDenied;
 
+      return routes(req, url);
+    }),
+  });
+
+  // Every route after the front door's gates: the session parameter, the host selector, the routes,
+  // the reserved `/auth/` path, the math packs and the static PWA. Moved out of the inline `fetch`
+  // above with no change, and with its indentation kept, so the source tests that read it see the
+  // same text: the gates it ran behind (the crew surface, the peer check, the Access gate, the
+  // deposed page, the health route and `apiFrontGate`) still run first, in the `fetch`, and call this.
+  const routes = async (req: Request, url: URL) => {
+      const { pathname } = url;
+
       // Session-scoped routes accept an optional `?session=<name>`; absent → the primary session
       // (identical to pre-multi-session behaviour). The name is only ever a registry Map lookup — it
       // never builds a path. An unknown name is a 404. Global routes below ignore the param entirely.
@@ -5220,8 +5232,7 @@ export function startServer(opts: {
 
       // ── Static PWA (with SPA fallback) ───────────────────────────────────
       return serveStatic(pathname, req.headers.get("accept-encoding"), WEB_DIR, cfg.basePath);
-    }),
-  });
+  };
 
   console.log(`[bridge] listening on http://${cfg.host}:${cfg.port}  (poll ${cfg.pollMs}ms)`);
   if (cfg.basePath !== "/") {
