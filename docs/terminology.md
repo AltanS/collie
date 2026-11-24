@@ -25,7 +25,7 @@ Crew
 | [Group](#group) | A named set of spaces that one instance keeps apart from the others. |
 | [Space](#space) | A group of tabs, with a folder. |
 | [Tab](#tab) | A group of panes. |
-| [Pane](#pane) | One terminal. It shows a session. |
+| [Pane](#pane) | One screen you can open. It holds an agent or a plain shell. |
 | [Session](#session) | One run of an agent, with its history. A pane shows it. |
 
 What each terminal calls each level:
