@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **The Actions sheet lists the panes that need you first.** Before you type, a "Needs you" block stands above "Recent" with every pane that waits for you or finished while you were away, in the Dashboard's order. The open pane is left out, a pane listed there is not repeated in "Recent", and with no such pane the sheet looks as before.
+
 ## [1.30.1] - 2026-11-22
 
 ### Fixed
