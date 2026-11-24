@@ -432,8 +432,27 @@ door](local-door.md) is the page for a client author. What it stops, and what it
 - **Another user on the machine** cannot connect. The socket is `0600` in a `0700` folder, and Collie
   closes a connection whose user id, read from the kernel, is not its own. root can.
 - **An agent in its own pane** is refused, on every request, reads too, with a `door-refused` line in
-  the audit log. Collie reads the pane markers from the environment of the caller and of every parent
-  process, so a child that cleans its environment is still placed.
+  the audit log. Collie walks up from the caller through its parent processes. It refuses the caller
+  when one sign puts it in a pane where an agent works: the pane markers in the environment of a process
+  of the chain, a process of the chain that the agent's Collie hooks named, a process of the chain in
+  the pane's foreground (Herdr and the Herdr core), or the markers that the caller sends itself. The
+  caller's own markers can only refuse. A child that cleans its environment is still placed.
+- **Under the systemd service, Collie sees less.** The service runs Collie with a private `/tmp`. That
+  gives Collie its own user namespace (a separate view of user ids), and there Collie cannot read the
+  environment or the program file of your other processes. It still reads their parent and their name.
+  What the check catches for a program that an agent started in its pane:
+
+  | Multiplexer and agent | Collie started by hand | Collie as the systemd service |
+  |---|---|---|
+  | Herdr or the Herdr core, agent with Collie's hooks | Yes | Yes |
+  | Herdr or the Herdr core, agent with no hooks | Yes | Yes, while Herdr answers the foreground read |
+  | tmux, zellij, tern, rex, agent with Collie's hooks | Yes | Yes |
+  | tmux, zellij, tern, rex, agent with no hooks | Yes | **No**, unless the program sends its markers |
+  | tuios, or a durable agent | No | No |
+
+  Collie's hooks are `collie hooks install claude` or `collie hooks install codex`. On tmux, zellij,
+  tern and rex under the service, an agent with no Collie hooks is not caught: put the hooks in, or
+  start Collie by hand if that matters to you.
 - **A process that an agent starts outside its pane is not refused.** A process that detached with a
   clean environment, a `systemd-run --user` unit, a cron job, or keys that an agent types into a shell
   pane through the multiplexer: none of them runs below the agent's pane. The audit line names its
@@ -444,9 +463,10 @@ door](local-door.md) is the page for a client author. What it stops, and what it
   multiplexer and may read. On tuios, whose processes carry no pane markers, the check places nobody.
 - **Writes are local.** A write through the door reaches this instance's own panes only; one that names a
   crew member is refused. A member would see only the lead's call and could not name your program.
-- **A parent of your own user that hides its environment** makes Collie unsure who started the caller:
-  reads pass, writes are refused. Your user's service manager, which runs above Collie too, does not count. A parent of another user, such as the system's `sshd`, ends the check,
-  so a program you start over ssh works.
+- **A parent of your own user whose process status Collie cannot read** makes Collie unsure who started
+  the caller: reads pass, writes are refused. Your user's service manager, which runs above Collie too,
+  does not count. A parent of another user, such as the system's `sshd`, ends the check, so a program you
+  start over ssh works.
 - **A connection belongs to the process that opened it.** A process that inherits it from its parent is
   seen as that parent.
 - **A container or sandbox that mounts the state folder** can reach the socket. A container whose
@@ -456,7 +476,8 @@ door](local-door.md) is the page for a client author. What it stops, and what it
 - **A permission can be answered by a program.** Collie cannot tell a person from a program at the
   socket, and an agent that goes around the pane check can answer its own permission. The tap that a
   permission needs holds only as far as you trust every program that runs as you. The audit line says
-  `"via": "door"` and names the caller's program file. `expected_prompt` guards against a screen that
+  `"via": "door"` and names the caller's program file (`exe`). Under the systemd service Collie cannot
+  read that file; the line then names `argv0`, the name the program gives itself. `expected_prompt` guards against a screen that
   changed, not against a program: a program can read the screen first.
 - **A process that takes the socket before Collie starts** makes Collie refuse to open the door, with a
   log line. A client cannot tell that process from Collie; the door's health read gives the bridge's

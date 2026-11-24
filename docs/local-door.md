@@ -56,16 +56,23 @@ of another user is closed with no answer. A connection belongs to the process th
 that inherits the connection is seen as the process that opened it, so open your own connection in the
 process that makes the requests.
 
-Then each request asks where the caller runs. Collie reads the multiplexer's pane markers from the
-environment of the caller and of every parent process. If one of them runs in a pane where an agent
-works, the request is refused, reads too, and the audit log gets a `door-refused` line. An agent does
-not use the door for itself. A program in a shell pane, or in a terminal outside the multiplexer, may
-call.
+Then each request asks where the caller runs. Collie walks up from the caller through its parent
+processes. If one sign puts the caller in a pane where an agent works, the request is refused, reads
+too, and the audit log gets a `door-refused` line. The signs: the multiplexer's pane markers in the
+environment of a process of the chain, a process of the chain that the agent's Collie hooks named, a
+process of the chain in the pane's foreground (Herdr and the Herdr core), or the markers your program
+sends (below). An agent does not use the door for itself. A program in a shell pane, or in a terminal
+outside the multiplexer, may call.
 
-If a process of your own user above the caller hides its environment, Collie cannot tell whether an agent
-started the caller: reads pass, writes are refused with `door.caller_unreadable`. Your user's service
-manager (`systemd --user`), which hides its environment and runs above Collie too, does not count. A process of another
-user above it, such as the system's `sshd`, ends the check there, so a program you start over ssh works.
+When Collie runs as the systemd service, it cannot read the environment of your other processes, so it
+places a caller by its parent processes only. On tmux, zellij, tern and rex, a program that an agent
+with no Collie hooks started is then not caught. [Security](security.md#the-local-door) has the table.
+
+If Collie cannot read the process status of a process of your own user above the caller, it cannot
+tell whether an agent started the caller: reads pass, writes are refused with `door.caller_unreadable`.
+Your user's service manager (`systemd --user`), which runs above Collie too, does not count. A process
+of another user above it, such as the system's `sshd`, ends the check there, so a program you start
+over ssh works.
 
 The check knows the panes of this instance only. On tuios, whose processes carry no pane markers, it
 places nobody. This check stops an accident, not an attacker. A process that an agent starts outside its own pane is
@@ -76,6 +83,16 @@ not placed there. [Security](security.md#the-local-door) says what the door does
 Send the header `Collie-Caller: <name>` on every request. The name is letters, digits and `._/-`, at
 most 40 characters; anything else is logged as `unnamed`. The name goes into the audit log and into the
 receipt of each send, beside the process id and the user id that the kernel gave. It decides nothing.
+
+## Send your pane markers
+
+Send your pane markers so that a client started in an agent's pane by accident is refused. Put the
+header `Collie-Caller-Markers` on every request. Its value is your process's own pane variables,
+form-encoded: `TMUX`, `TMUX_PANE`, `ZELLIJ_SESSION_NAME`, `ZELLIJ_PANE_ID`, `HERDR_PANE_ID`,
+`HERDR_SOCKET_PATH`, and the others your multiplexer sets. Collie reads only the pane variables it
+knows. Markers that place you in an agent's pane refuse the request. Markers never allow anything: a
+shell pane's markers do not lift a refusal that Collie found itself. This matters most when Collie runs
+as the systemd service, where it cannot read your environment itself.
 
 ## The health read
 
@@ -186,6 +203,8 @@ an answer to a dialog only while the dialog is the one its hash names. The door 
 
 `audit.log` in the state folder names every write through the door with `"via": "door"` and the caller,
 and every refused request with `door-refused`. The receipts of `GET /api/send/receipts` carry `caller`.
-Each caller record also names the base name of the caller's program file, which the program cannot
-choose the way it chooses its `Collie-Caller` name. The app does not show door callers yet.
+Each caller record also names the base name of the caller's program file (`exe`), which the program
+cannot choose the way it chooses its `Collie-Caller` name. When Collie cannot read that file (as the
+systemd service), the record names `argv0` instead: the base name of the program's first argument,
+which the program sets itself. The app does not show door callers yet.
 `collie door off` is how you revoke the door.
