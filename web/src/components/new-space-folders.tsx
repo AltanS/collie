@@ -85,18 +85,13 @@ function Section({ title, rows, starred, home, onUse, onStar }: SectionProps) {
               const shown = shortenHome(folder, home);
               return (
                 <li key={folder} className="flex items-stretch">
-                  <button
-                    type="button"
+                  <FolderRowButton
+                    name={folderName(folder)}
+                    path={shown}
+                    label={t("space.new.folders.use", { path: shown })}
+                    corners={LIST_ROW_CORNERS_START}
                     onClick={() => onUse(folder)}
-                    aria-label={t("space.new.folders.use", { path: shown })}
-                    className={cn(
-                      "flex min-h-11 min-w-0 flex-1 flex-col justify-center py-1.5 pl-3.5 text-left font-mono transition-colors active:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                      LIST_ROW_CORNERS_START,
-                    )}
-                  >
-                    <span className="truncate text-sm">{folderName(folder)}</span>
-                    <span className="truncate text-xs text-muted-foreground">{shown}</span>
-                  </button>
+                  />
                   {/* 44px square, the star 16px inside it: a pressed star FILLS, it never grows,
                       so the row's text holds its x whichever list it is in (DESIGN.md §2). */}
                   <button
@@ -122,5 +117,40 @@ function Section({ title, rows, starred, home, onUse, onStar }: SectionProps) {
         </div>
       ) : null}
     </Collapse>
+  );
+}
+
+interface FolderRowButtonProps {
+  /** The first line: the folder's own name. */
+  name: string;
+  /** The second line: the folder's path, shortened against its machine's home. */
+  path: string;
+  label: string;
+  /** The row's painted corners in its group: {@link LIST_ROW_CORNERS_START} beside a star, else the whole row's. */
+  corners: string;
+  onClick: () => void;
+  /**
+   * Keep the focus where it is on a tap: the Folder field's completion rows, so the soft keyboard stays
+   * open while a person walks down a tree. A Recent or Favourite tap moves on to Start instead.
+   */
+  keepFocus?: boolean;
+}
+
+/** One folder row of the New page: the name, then the path under it, both mono, 44px tall at least. */
+export function FolderRowButton({ name, path, label, corners, onClick, keepFocus = false }: FolderRowButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}
+      aria-label={label}
+      className={cn(
+        "flex min-h-11 min-w-0 flex-1 flex-col justify-center py-1.5 pl-3.5 text-left font-mono transition-colors active:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        corners,
+      )}
+    >
+      <span className="truncate text-sm">{name}</span>
+      <span className="truncate text-xs text-muted-foreground">{path}</span>
+    </button>
   );
 }

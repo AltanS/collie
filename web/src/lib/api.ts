@@ -69,6 +69,7 @@ import type {
   NotificationsClearResponse,
   CacheWatchState,
   FolderBrowseResponse,
+  FolderCompleteResponse,
   FoldersResponse,
   LaunchersResponse,
   LaunchCheckResponse,
@@ -2660,6 +2661,18 @@ export function fetchFolders(scope?: Scope): Promise<FoldersResponse> {
 export function fetchFolderBrowse(text: string, scope?: Scope, signal?: AbortSignal): Promise<FilesAnswer<FolderBrowseResponse>> {
   const q = text === "" ? "" : `?${new URLSearchParams({ path: text }).toString()}`;
   return filesRead<FolderBrowseResponse>(`/api/folders/browse${q}`, scope, signal);
+}
+
+/**
+ * GET /api/folders/complete — the New page's Folder field completion while a person types, on THIS
+ * scope's host: the sub-folder names of the folder before the text's last `/` that match the text after
+ * it (bridge/folder-browse.ts `completeFolders`). Names only. Read on the browser's gate, so it answers
+ * as a Files read does: a body (an empty one for every refusal past the gate), `stale` for a machine
+ * that predates the route, and the two 403s for a device the gate refuses. The field shows a list for a
+ * body with names and nothing for anything else.
+ */
+export function fetchFolderComplete(text: string, scope?: Scope, signal?: AbortSignal): Promise<FilesAnswer<FolderCompleteResponse>> {
+  return filesRead<FolderCompleteResponse>(`/api/folders/complete?${new URLSearchParams({ path: text }).toString()}`, scope, signal);
 }
 
 /** POST /api/folders/star body — a named contract so `starFolder` infers against it. */

@@ -45,7 +45,7 @@ import { deniedFolders, foldingHost, isDeniedPath, isGitSegment, parseRelPath, U
 import { isStateSecretName } from "./acl-policy.ts";
 import { HOST, type Host, isInside, splitPath } from "./host.ts";
 import { containedRealpath, realpathOf } from "./journal/files.ts";
-import type { FolderBrowseEntry, FolderBrowseResponse } from "./types.ts";
+import type { FolderBrowseEntry, FolderBrowseResponse, FolderCompleteResponse } from "./types.ts";
 
 /** Rows one answer carries, sorted by name. More matching folders set `truncated`. */
 export const MAX_BROWSE_FOLDERS = 200;
@@ -55,6 +55,10 @@ export const MAX_BROWSE_FOLDERS = 200;
  * gave; past this a listing is cut, and `truncated` asks the person to type more.
  */
 export const MAX_BROWSE_SCAN = 5000;
+/** Rows one completion answer carries (`completeFolders`): a list under a field, not a browser. */
+export const MAX_COMPLETE_FOLDERS = 30;
+/** A completion that has not answered by then answers no folders: a list under a field must not hang. */
+export const COMPLETE_TIMEOUT_MS = 2000;
 /** `lstat` and `realpath` calls in flight at once while rows are checked. */
 const CHECK_CONCURRENCY = 32;
 
@@ -136,8 +140,9 @@ export async function browseFolders(ctx: FolderBrowseContext, asked: string): Pr
       const path = depth === 0 ? base : host.path.join(base, ...kept);
       const parent = depth === 0 ? null : depth === 1 ? base : host.path.join(base, ...kept.slice(0, -1));
       const filter = segments.slice(depth).join("/");
-      const { folders, truncated } = await listFolders(real, filter, homeReal, denied, host);
-      return { path, parent, folders, filter, truncated };
+      const listed = await listFolders(real, filter, homeReal, denied, host, BROWSE_LISTING);
+      const folders = listed.folders.map((f): FolderBrowseEntry => ({ name: f.name, git: f.git === true }));
+      return { path, parent, folders, filter, truncated: listed.truncated };
     }
     return UNKNOWN_PATH;
   } catch {
@@ -151,10 +156,25 @@ interface Candidate {
   link: boolean;
 }
 
+/** How one listing matches, how many rows it keeps, and whether it reads each row's git bit. */
+interface Listing {
+  /** `prefix`: names that start with the filter. `within`: those, then the names that contain it. */
+  match: "prefix" | "within";
+  cap: number;
+  git: boolean;
+}
+
+/** A listed row: the browser's entry, or a completion's name with no git bit read. */
+type ListedFolder = { name: string; git?: boolean };
+
+const BROWSE_LISTING: Listing = { match: "prefix", cap: MAX_BROWSE_FOLDERS, git: true };
+const COMPLETE_LISTING: Listing = { match: "within", cap: MAX_COMPLETE_FOLDERS, git: false };
+
 /**
- * The sub-folders of `real` (a real path inside home) whose names start with `filter`, by name. One
- * streamed directory read that stops past {@link MAX_BROWSE_SCAN} matches, a `realpath` per link,
- * and one `lstat` per shown row for its git bit. No walk.
+ * The sub-folders of `real` (a real path inside home) whose names match `filter`, by name (for
+ * `within`, the names that start with it first). One streamed directory read that stops past
+ * {@link MAX_BROWSE_SCAN} matches, a `realpath` per link, and for the browser one `lstat` per shown
+ * row for its git bit. No walk.
  */
 async function listFolders(
   real: string,
@@ -162,12 +182,15 @@ async function listFolders(
   homeReal: string,
   denied: readonly string[],
   host: Host,
-): Promise<{ folders: FolderBrowseEntry[]; truncated: boolean }> {
+  listing: Listing,
+): Promise<{ folders: ListedFolder[]; truncated: boolean }> {
   const needle = filter.toLowerCase();
   const dots = filter.startsWith(".");
   const fold = foldingHost(host);
+  const matches = (name: string): boolean =>
+    listing.match === "prefix" ? name.toLowerCase().startsWith(needle) : name.toLowerCase().includes(needle);
   const keep = (name: string): boolean =>
-    name.toLowerCase().startsWith(needle) &&
+    matches(name) &&
     (dots || !name.startsWith(".")) &&
     !isGitSegment(name) &&
     !isStateSecretName(name) &&
@@ -204,11 +227,94 @@ async function listFolders(
     const st = await stat(target).catch(() => null);
     return st !== null && st.isDirectory() ? { name: c.name, dir: target } : null;
   });
-  const folders = resolved.filter((r): r is { name: string; dir: string } => r !== null).toSorted((a, b) => byName(a.name, b.name));
-  const shown = folders.slice(0, MAX_BROWSE_FOLDERS);
-  const rows = await mapLimited(shown, CHECK_CONCURRENCY, async (f): Promise<FolderBrowseEntry> => ({
-    name: f.name,
-    git: await present(host.path.join(f.dir, ".git")),
-  }));
-  return { folders: rows, truncated: more || folders.length > MAX_BROWSE_FOLDERS };
+  // For `within`, the names that START with the filter come first, each group by name.
+  const rank = (name: string): number => (listing.match === "within" && !name.toLowerCase().startsWith(needle) ? 1 : 0);
+  const folders = resolved
+    .filter((r): r is { name: string; dir: string } => r !== null)
+    .toSorted((a, b) => rank(a.name) - rank(b.name) || byName(a.name, b.name));
+  const shown = folders.slice(0, listing.cap);
+  const rows = listing.git
+    ? await mapLimited(shown, CHECK_CONCURRENCY, async (f): Promise<ListedFolder> => ({
+        name: f.name,
+        git: await present(host.path.join(f.dir, ".git")),
+      }))
+    : shown.map((f): ListedFolder => ({ name: f.name }));
+  return { folders: rows, truncated: more || folders.length > listing.cap };
+}
+
+// ── COMPLETION: THE SAME BOUND, ONE FOLDER, NO WALK ─────────────────────────────────────────────
+//
+// `GET /api/folders/complete?path=<text>` is what the New page's Folder field asks while a person
+// types (debounced on the phone). It differs from the browser above in three ways and in nothing
+// else: the text is split at its LAST separator, so the part before it is the folder to list and the
+// part after it the fragment (`~/src/ple` lists `~/src` for `ple`; `~/src` lists home for `src`; a
+// bare `ple` lists home; `~` and `~/` list home with no fragment). That folder must exist itself: there
+// is no walk up, so a text under a folder that does not exist answers nothing. And a name matches
+// when it starts with the fragment or, after those, contains it, at most {@link MAX_COMPLETE_FOLDERS}
+// names and no git bit. Home as the root, the realpath containment, the deny list (`isDeniedPath`,
+// the bridge's own state and config folders, `.git`, a state secret's name) and the dot-folder rule
+// are the browser's, by the same code. Every refusal is the empty answer, so nothing the phone sees
+// says why.
+
+/** The empty completion: every refusal, a folder that does not exist, and a text with nothing to list. */
+export const NO_COMPLETION: Readonly<FolderCompleteResponse> = Object.freeze({ folders: [], truncated: false });
+
+/**
+ * Split the field's text at its last separator (`/`, and `\` on Windows) into the folder text to list
+ * and the fragment. `~` alone is home with no fragment; a text with no separator is a fragment under
+ * home (`""` is the New page resolver's home).
+ */
+/** The field's text split for a completion: the folder text to list, and the name fragment after it. */
+export interface CompleteText {
+  folder: string;
+  fragment: string;
+}
+
+export function splitCompleteText(raw: string, host: Host = HOST): CompleteText {
+  const text = raw.trim();
+  if (text === "~") return { folder: "~", fragment: "" };
+  const at = Math.max(text.lastIndexOf("/"), host.platform === "win32" ? text.lastIndexOf("\\") : -1);
+  if (at < 0) return { folder: "", fragment: text };
+  return { folder: text.slice(0, at + 1), fragment: text.slice(at + 1) };
+}
+
+/** Whether a fragment can be a name filter at all: no control character, no separator. */
+function usableFragment(fragment: string): boolean {
+  for (const ch of fragment) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code < 0x20 || code === 0x7f || ch === "/" || ch === "\\") return false;
+  }
+  return true;
+}
+
+/**
+ * The completion for `asked`, the ABSOLUTE folder the New page's resolver produced from the text
+ * before the last separator, and `fragment`, the text after it. {@link NO_COMPLETION} for every
+ * refusal and for a folder that does not exist (see the section above).
+ */
+export async function completeFolders(ctx: FolderBrowseContext, asked: string, fragment: string): Promise<Readonly<FolderCompleteResponse>> {
+  const host = ctx.host ?? HOST;
+  if (!usableFragment(fragment)) return NO_COMPLETION;
+  if (!isAbsoluteFolder(ctx.home, host) || !isAbsoluteFolder(asked, host)) return NO_COMPLETION;
+  try {
+    const homeReal = await realpathOf(ctx.home).catch(() => null);
+    if (homeReal === null || splitPath(host, homeReal).parts.length === 0) return NO_COMPLETION;
+    const target = host.path.normalize(asked);
+    const base = isInside(host, target, ctx.home) ? ctx.home : isInside(host, target, homeReal) ? homeReal : null;
+    if (base === null) return NO_COMPLETION;
+    const segments = splitPath(host, target).parts.slice(splitPath(host, base).parts.length);
+    if (segments.length > 0 && parseRelPath(segments.join("/"), host) === null) return NO_COMPLETION;
+    const candidate = segments.length === 0 ? homeReal : host.path.join(homeReal, ...segments);
+    // Resolved against home's real path, so a link out, a loop or a dangling link resolves to nothing.
+    const real = await containedRealpath(candidate, homeReal, host);
+    if (real === null) return NO_COMPLETION;
+    const denied = await deniedFolders(ctx.privateFolders);
+    if (isDeniedPath(real, denied, host)) return NO_COMPLETION;
+    const st = await stat(real).catch(() => null);
+    if (st === null || !st.isDirectory()) return NO_COMPLETION;
+    const { folders, truncated } = await listFolders(real, fragment, homeReal, denied, host, COMPLETE_LISTING);
+    return { folders: folders.map((f) => f.name), truncated };
+  } catch {
+    return NO_COMPLETION;
+  }
 }

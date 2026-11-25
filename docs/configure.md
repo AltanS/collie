@@ -1198,8 +1198,13 @@ You may also type a path. `~/projects` and `/srv/www` mean what they say. A name
 line above Start shows the full path (`~/projects`) before you tap. A path with `..` in it is refused.
 The folder must already exist on the machine that runs the start, and it must be a directory. If it is
 not there, nothing starts and a notice above Start says "There is no folder … on this machine." Collie
-checks only when you tap Start, never while you type. On a crew, the machine you picked checks its own
-disk.
+checks the folder only when you tap Start. On a crew, the machine you picked checks its own disk.
+
+While you type, the folders on the chosen machine that match the text after the last `/` show under the
+field, the names that start with it first, and a tap puts one in the field with a `/` at the end, so the
+list then shows the folders inside it (Tab takes the first row on a desktop keyboard). Only folders under
+your home are listed, never Collie's own state and config folders, so a path outside home lists nothing,
+`/tmp` too, which for a bridge that runs as a systemd service is its own private `/tmp`, not the host's.
 
 A tap on a row fills the Folder field and starts nothing, so you can still change the choice above. The star
 beside a row moves it to **Favourites**, up to 12, in the order you starred them. A second tap on the

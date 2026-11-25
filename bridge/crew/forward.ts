@@ -189,6 +189,10 @@ const FORWARDABLE: readonly RegExp[] = [
   // read off its own disk with the Files view's bound and gate (ADR 0083). Additive-optional
   // (§7.1): a member that predates it answers 404, which the phone reads as "update this machine".
   /^folders\/browse$/,
+  // The Folder field's completion while a person types: the browser's bound, gate and trust, names only
+  // (bridge/folder-browse.ts `completeFolders`). Additive-optional (§7.1): a member that predates it
+  // answers 404, which the phone reads as no list, and the field works as it did.
+  /^folders\/complete$/,
   // A blob is bytes on ONE machine's disk: the journal that named it is that member's journal, and
   // the lead holds no copy. So a `?host=` blob read is proxied byte for byte exactly like
   // `history` (CREW_PROTOCOL.md §9.1). The hash is matched as an opaque segment, mirroring
@@ -348,6 +352,8 @@ export function forwardKind(route: string, method?: string): ForwardKind {
   if (route === "folders/star") return "write";
   // The folder browser reads names off the member's disk and changes nothing: a read, like Files.
   if (route === "folders/browse") return "read";
+  // Its completion is the same read, one folder and fewer names.
+  if (route === "folders/complete") return "read";
   // The worktree plan reads git on the member and creates nothing (ADR 0126): a read, like the browser.
   if (route === "worktree/plan") return "read";
   // The setting's read changes nothing; its set writes that member's file.
@@ -453,7 +459,7 @@ export function forwardAuditAction(route: string, method?: string): string | nul
   if (route === "sent/remove") return "sent.remove";
   if (route === "sent/clear") return "sent.clear";
   if (route === "sent") return null;
-  if (route === "folders" || route === "folders/star" || route === "folders/browse") return null; // reads, and a preference
+  if (route === "folders" || route === "folders/star" || route === "folders/browse" || route === "folders/complete") return null; // reads, and a preference
   if (route.startsWith("blobs/")) return null; // a read
   if (route.startsWith("project-picture/")) return null; // a read
   if (isWorkspaceRead(route)) return null; // a read
