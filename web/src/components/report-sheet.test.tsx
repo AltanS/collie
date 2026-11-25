@@ -5,7 +5,8 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { BUILD } from "@/lib/build";
-import { fitLink, reportFields, reportText, type ReportContext, type ReportInput } from "@/lib/report/body";
+import { fitLink, reportFields, reportText, FIELD_IDS, type ReportContext, type ReportInput } from "@/lib/report/body";
+import type { ReportSilhouette } from "@/lib/report/context";
 import type { SendReceiptRow } from "@/lib/surface/send";
 import { server } from "@/test/setup";
 import { ReportSheet, ReportSheetView, reportedSends } from "./report-sheet";
@@ -251,7 +252,7 @@ describe("reportedSends", () => {
 });
 
 describe("ReportSheet", () => {
-  it("reads the setup and the pane's sends, and asks for no screen until the switch", async () => {
+  it("reads the setup and the pane's sends, asks for the shape of the listed sends' screen, and for no screen until the switch", async () => {
     const asked: string[] = [];
     server.use(
       http.get(/\/api\/report\/context/, ({ request }) => {
@@ -265,7 +266,8 @@ describe("ReportSheet", () => {
     const text = document.body.querySelector('[data-slot="report-preview"]')?.textContent ?? "";
     expect(text).not.toContain("id=sheet-00003");
     expect(text).toContain('"mux": "herdr"');
-    expect(asked).toEqual(["?pane=w1%3Ap1"]);
+    await waitFor(() => expect(asked).toEqual(["?pane=w1%3Ap1", "?pane=w1%3Ap1&shape=1&request=sheet-00001&request=sheet-00002"]));
+    expect(asked.some((query) => query.includes("screen=1"))).toBe(false);
     expect(getByText("Report a problem")).toBeInTheDocument();
   });
 });
@@ -287,7 +289,8 @@ describe("ReportSheet from the unread-dialog card (amendment 2026-10-28, #554)",
     const previewOf = () => document.body.querySelector('[data-slot="report-preview"]')?.textContent ?? "";
     await waitFor(() => expect(previewOf()).toContain("### The screen\n\n❯ 1. Yes\n  2. No\n  Esc to cancel"));
     expect(getByRole("switch", { name: "Include the screen" })).toHaveAttribute("aria-checked", "true");
-    expect(asked).toEqual(["?pane=w1%3Ap1", "?pane=w1%3Ap1&screen=1"]);
+    // The shape is a pane door's default too: one more read, in any order beside the screen's.
+    await waitFor(() => expect([...asked].toSorted()).toEqual(["?pane=w1%3Ap1", "?pane=w1%3Ap1&screen=1", "?pane=w1%3Ap1&shape=1"]));
     const text = previewOf();
     expect(text).toContain("Cannot read a dialog: claude 2.1.291, herdr");
     expect(text).toContain("Collie cannot read this dialog.\n    card key: Escape");
@@ -308,5 +311,68 @@ describe("ReportSheet from the unread-dialog card (amendment 2026-10-28, #554)",
     await user.click(getByRole("switch", { name: "Include the screen" }));
     expect(preview(container)).not.toContain("### The screen");
     expect(container.querySelector<HTMLAnchorElement>('[data-slot="report-open"]')?.getAttribute("href")).not.toContain("screen=");
+  });
+});
+
+// ── The screen's shape (amendment 2026-11-25) ────────────────────────────────
+
+const SILHOUETTE: ReportSilhouette = {
+  at: "refusal",
+  cols: 12,
+  variants: [
+    { rows: 3, total: 3, hash: "0123456789abcdef", packed: "PACKEDthree", text: ["╭──────╮", "│ Aaa 0 │", "╰──────╯"] },
+    { rows: 2, total: 3, hash: "fedcba9876543210", packed: "PACKEDtwo", text: ["│ Aaa 0 │", "╰──────╯"] },
+  ],
+  reader: { src: "styled", profile: "claude", status: "verified", range: null, version: null, frame: { top: 0, prompt: 1, bottom: 2 }, placeholder: false, cues: [], strength: "none", sign: null },
+};
+
+describe("ReportSheetView: the screen's shape", () => {
+  it("starts on from a pane: the blanked rows show readable, and the link carries the packed string", async () => {
+    const loadSilhouette = vi.fn(async () => SILHOUETTE);
+    const { container, getByText } = render(
+      <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={vi.fn()} loadSilhouette={loadSilhouette} />,
+    );
+    await waitFor(() => expect(container.querySelector('[data-slot="report-shape-rows"]')).not.toBeNull());
+    expect(loadSilhouette).toHaveBeenCalledTimes(1);
+    expect(getByText("The screen's shape: its lines, symbols and colours. Every letter becomes a, and long numbers become 0.")).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="report-shape-hint"]')?.textContent).toBe("It goes into the link packed, as one line of code. Its rows are below.");
+    expect(container.querySelector('[data-slot="report-shape-rows"]')?.textContent).toBe("╭──────╮\n│ Aaa 0 │\n╰──────╯");
+    const href = container.querySelector('[data-slot="report-open"]')?.getAttribute("href") ?? "";
+    const field = new URL(href).searchParams.get(FIELD_IDS.silhouette) ?? "";
+    expect(field.split("\n")).toEqual(["shape1 cols=12 rows=3/3 at=refusal h=0123456789abcdef", expect.stringMatching(/^reader: src=styled profile=claude /u), "PACKEDthree"]);
+    // The preview holds the packed line as it leaves.
+    expect(preview(container)).toContain("PACKEDthree");
+  });
+
+  it("switched off, the link carries no shape", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={vi.fn()} loadSilhouette={async () => SILHOUETTE} />,
+    );
+    await waitFor(() => expect(container.querySelector('[data-slot="report-shape-rows"]')).not.toBeNull());
+    const toggle = container.querySelector('[aria-labelledby="report-shape"]');
+    if (toggle === null) throw new Error("no shape switch");
+    await user.click(toggle);
+    const href = container.querySelector('[data-slot="report-open"]')?.getAttribute("href") ?? "";
+    expect(new URL(href).searchParams.has(FIELD_IDS.silhouette)).toBe(false);
+    expect(container.querySelector('[data-slot="report-shape-rows"]')).toBeNull();
+  });
+
+  it("is absent from Settings, which has no pane", () => {
+    const loadSilhouette = vi.fn(async () => SILHOUETTE);
+    const { container } = render(
+      <ReportSheetView context={{ ...CONTEXT, harness: null, screenable: false }} contextError={null} rows={[]} episodes={[]} fromSettings loadScreen={vi.fn()} loadSilhouette={loadSilhouette} />,
+    );
+    expect(container.querySelector('[aria-labelledby="report-shape"]')).toBeNull();
+    expect(loadSilhouette).not.toHaveBeenCalled();
+  });
+
+  it("a shape that cannot be read turns the switch off and says why", async () => {
+    const { container } = render(
+      <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={vi.fn()} loadSilhouette={async () => Promise.reject(new Error("herdr read failed"))} />,
+    );
+    await waitFor(() => expect(container.querySelector('[data-slot="report-shape-hint"]')?.textContent).toContain("herdr read failed"));
+    const href = container.querySelector('[data-slot="report-open"]')?.getAttribute("href") ?? "";
+    expect(new URL(href).searchParams.has(FIELD_IDS.silhouette)).toBe(false);
   });
 });

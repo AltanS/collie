@@ -3158,6 +3158,8 @@ export const de: Dictionary = {
   "report.sheet.screen": "Bildschirm einschließen",
   "report.sheet.screenHint": "Die letzten 40 Zeilen, Geheimnisse maskiert. Lies sie unten zuerst.",
   "report.sheet.screenLoading": "Bildschirm wird gelesen…",
+  "report.sheet.shape": "Die Form des Bildschirms: seine Linien, Symbole und Farben. Jeder Buchstabe wird zu a, und lange Zahlen werden zu 0.",
+  "report.sheet.shapePacked": "Sie geht gepackt in den Link, als eine Zeile Code. Ihre Zeilen siehst du darunter.",
   "report.sheet.failed": "Collie hat nicht geantwortet: {error}",
   "report.sheet.loading": "Kürzliche Sendungen werden gelesen…",
   "report.sheet.fromSettings": "Hier stehen die Probleme, die dieses Telefon in den letzten 7 Tagen bemerkt hat. Für eine einzelne Pane öffne ihr Menü.",

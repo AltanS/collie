@@ -2971,6 +2971,8 @@ export const fr: Dictionary = {
   "report.sheet.screen": "Inclure l'écran",
   "report.sheet.screenHint": "Les 40 dernières lignes, secrets masqués. Lisez-les d'abord ci-dessous.",
   "report.sheet.screenLoading": "Lecture de l'écran…",
+  "report.sheet.shape": "La forme de l'écran : ses lignes, symboles et couleurs. Chaque lettre devient a, et les nombres longs deviennent 0.",
+  "report.sheet.shapePacked": "Elle part compressée dans le lien, sur une ligne de code. Ses lignes sont ci-dessous.",
   "report.sheet.failed": "Collie n'a pas répondu : {error}",
   "report.sheet.loading": "Lecture des envois récents…",
   "report.sheet.fromSettings": "Voici les problèmes notés par ce téléphone ces 7 derniers jours. Pour signaler un volet, ouvrez son menu.",

@@ -3103,6 +3103,8 @@ export const ru: Dictionary = {
   "report.sheet.screen": "Добавить экран",
   "report.sheet.screenHint": "Последние 40 строк, секреты скрыты. Сначала прочитайте их ниже.",
   "report.sheet.screenLoading": "Читаю экран…",
+  "report.sheet.shape": "Форма экрана: его линии, символы и цвета. Каждая буква становится a, а длинные числа становятся 0.",
+  "report.sheet.shapePacked": "В ссылке она идёт в сжатом виде, одной строкой кода. Её строки ниже.",
   "report.sheet.failed": "Collie не ответил: {error}",
   "report.sheet.loading": "Читаю недавние отправки…",
   "report.sheet.fromSettings": "Здесь проблемы, которые этот телефон заметил за последние 7 дней. Чтобы сообщить об одной панели, откройте её меню.",

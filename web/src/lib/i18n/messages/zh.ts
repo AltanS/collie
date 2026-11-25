@@ -3107,6 +3107,8 @@ export const zh: Dictionary = {
   "report.sheet.screen": "包含屏幕",
   "report.sheet.screenHint": "最后 40 行，密钥已遮盖。请先在下方阅读。",
   "report.sheet.screenLoading": "正在读取屏幕…",
+  "report.sheet.shape": "屏幕的形状：线条、符号和颜色。每个字母都变成 a，长数字变成 0。",
+  "report.sheet.shapePacked": "它以压缩后的一行代码放进链接。它的各行在下方。",
   "report.sheet.failed": "Collie 没有响应：{error}",
   "report.sheet.loading": "正在读取最近发送记录…",
   "report.sheet.fromSettings": "这里列出此手机在过去 7 天记录的问题。要报告单个窗格，请打开它的菜单。",

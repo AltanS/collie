@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 
 import { ReportCard } from "@/components/report-card";
 import { ReportSheetView } from "@/components/report-sheet";
-import type { ReportContext } from "@/lib/report/context";
+import type { ReportContext, ReportSilhouette } from "@/lib/report/context";
 import type { Episode } from "@/lib/report/store";
 import type { SendReceiptRow } from "@/lib/surface/send";
 
@@ -20,7 +20,8 @@ export const DEF: SectionDef = {
     "After three sends in a row on one pane fail for a reason that points at Collie, a card floats above the composer. " +
     "Report opens the sheet, which shows every word of the issue before anything leaves. Open on GitHub opens GitHub's own form, " +
     "filled in, in the person's browser. Card 1 is the offer; cards 2 to 6 are the sheet: sends only, with a kept line, " +
-    "with the screen switch, a screen too long for the link, and the Settings door with no pane.",
+    "with the screen switch, a screen too long for the link, the Settings door with no pane, and the screen's shape, " +
+    "on by default from a pane: every letter a or A, long numbers 0, the lines and glyphs kept.",
 };
 
 const CONTEXT: ReportContext = { collie: "1.24.1", line: "edge", os: "linux", arch: "x64", mux: "acme-mux", harness: "claude", harnessVersion: null, screenable: true };
@@ -103,7 +104,29 @@ export function ReportSection(): ReactNode {
         <SheetCard state="report-sheet-settings" n={6} label="from Settings, no pane" reach="Settings, Updates and about, Report a problem">
           <ReportSheetView context={{ ...CONTEXT, harness: null, screenable: false }} contextError={null} rows={[]} episodes={EPISODES} fromSettings loadScreen={async () => ""} />
         </SheetCard>
+        <SheetCard state="report-sheet-shape" n={7} label="the screen's shape, on from a pane" reach="tap Report on the card; the shape switch starts on">
+          <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={async () => SCREEN} loadSilhouette={async () => SILHOUETTE} />
+        </SheetCard>
       </Group>
     </Section>
   );
 }
+
+// The shape of SCREEN as the bridge answers it: blanked there, never here. The packed string is a stand-in.
+const BLANKED_ROWS = [
+  "● A'aa aaa aaa aaaaa aaa.",
+  "",
+  "  ⎿  aaa aaaa aaaaaaaa",
+  "     0000 aaaa, 0 aaaa",
+  "",
+  "╭──────────────────────────────────────────────╮",
+  "│ >                                            │",
+  "╰──────────────────────────────────────────────╯",
+  "  ? aaa aaaaaaaaa                 AAAAAAAAAA_AAA_AAA=aa-a••••••••••••",
+];
+const SILHOUETTE: ReportSilhouette = {
+  at: "refusal",
+  cols: 72,
+  variants: [{ rows: BLANKED_ROWS.length, total: BLANKED_ROWS.length, hash: "5e1f0c3a9b27d846", packed: "q1YqU7IyNNJRyixJzVWyUspMUaoFAA", text: BLANKED_ROWS }],
+  reader: { src: "styled", profile: "claude", status: "verified", range: "2.1.0 - 2.1.*", version: "2.1.291", frame: { top: 5, prompt: 6, bottom: 7 }, placeholder: false, cues: [], strength: "none", sign: null },
+};

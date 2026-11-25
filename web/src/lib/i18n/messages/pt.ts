@@ -2968,6 +2968,8 @@ export const pt: Dictionary = {
   "report.sheet.screen": "Incluir a tela",
   "report.sheet.screenHint": "As últimas 40 linhas, com segredos mascarados. Leia-as abaixo primeiro.",
   "report.sheet.screenLoading": "Lendo a tela…",
+  "report.sheet.shape": "A forma da tela: suas linhas, símbolos e cores. Cada letra vira a, e números longos viram 0.",
+  "report.sheet.shapePacked": "Vai compactada no link, como uma linha de código. As linhas estão abaixo.",
   "report.sheet.failed": "O Collie não respondeu: {error}",
   "report.sheet.loading": "Lendo os envios recentes…",
   "report.sheet.fromSettings": "Aqui estão os problemas que este celular notou nos últimos 7 dias. Para relatar um painel, abra o menu dele.",

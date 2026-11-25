@@ -4,6 +4,8 @@ import type { SendReceiptRow } from "../surface/send";
 import { readReportContext } from "./context";
 import { asJsonObject, asJsonString, parseJson, type JsonObject } from "../json";
 import type { ReportDoctorRow } from "./context";
+import { silhouetteRowsOf, silhouetteSteps } from "./body";
+import type { ReportSilhouette } from "./context";
 import { CLIPBOARD_LINE, doctorLine, rowsCutLine, FIELD_IDS, fitLink, hasTyped, ISSUE_URL_MAX, issueLink, reportFields, reportText, searchLink, sendLine, signature, type ClientFacts, type ReportContext, type ReportInput } from "./body";
 import type { DialogTrouble } from "./store";
 
@@ -150,7 +152,7 @@ describe("the link", () => {
   it("a short report fits whole: nothing cut, the preview is the whole text", () => {
     const fields = reportFields(BASE);
     const link = fitLink(fields);
-    expect(link.cut).toEqual({ screen: "none", doctor: 0, sends: 0, note: false });
+    expect(link.cut).toEqual({ screen: "none", doctor: 0, silhouette: "none", sends: 0, note: false });
     expect(link.fields).toEqual(fields);
     expect(link.url.length).toBeLessThanOrEqual(ISSUE_URL_MAX);
   });
@@ -484,5 +486,88 @@ describe("the doctor rows in the setup block (M71 spec 05)", () => {
     const { doctor: _all, ...whole } = setupOf(full);
     expect(rest).toEqual(whole);
     expect(kept(full)).toHaveLength(DOCTOR.length);
+  });
+});
+
+// ── The screen's shape (amendment 2026-11-25) ────────────────────────────────
+
+/** A shape as the bridge answers it: four sizes, each packed (a stand-in string here) with its blanked rows. */
+function silhouette(packedLength: number): ReportSilhouette {
+  const variant = (rows: number) => ({ rows, total: 40, hash: "0123456789abcdef", packed: "Q".repeat(Math.round((packedLength * rows) / 40)), text: Array.from({ length: rows }, () => "│ aaaa 0 │") });
+  return {
+    at: "refusal",
+    cols: 120,
+    variants: [variant(40), variant(30), variant(20), variant(10)],
+    reader: { src: "styled", profile: "claude", status: "verified", range: "2.1.0 - 2.1.*", version: "2.1.300", frame: { top: 30, prompt: 31, bottom: 33 }, placeholder: false, cues: [{ kind: "pointer-row", row: 35 }], strength: "strong", sign: { kind: "pointer", row: 35 } },
+  };
+}
+
+describe("reportFields: the screen's shape", () => {
+  it("carries the header, the reader line of codes and the packed body in the form field shape", () => {
+    const input: ReportInput = { ...BASE, silhouette: silhouette(400) };
+    const fields = reportFields(input);
+    const [header, reader, packed] = fields.silhouette.split("\n");
+    expect(header).toBe("shape1 cols=120 rows=40/40 at=refusal h=0123456789abcdef");
+    expect(reader).toBe("reader: src=styled profile=claude status=verified range=2.1.0-2.1.* version=2.1.300 frame=30,31,33 placeholder=no cues=pointer-row@35 strength=strong sign=pointer@35");
+    expect(packed).toBe("Q".repeat(400));
+    expect(query(issueLink(fields)).get(FIELD_IDS.silhouette)).toBe(fields.silhouette);
+    expect(reportText(fields)).toContain(`### The screen's shape\n\n${fields.silhouette}`);
+  });
+
+  it("a reader line word that is no code prints a dash, so a bridge cannot put text into it", () => {
+    const loud = silhouette(10);
+    const input: ReportInput = { ...BASE, silhouette: { ...loud, reader: { ...loud.reader, profile: "a person's words here", version: "x y" } } };
+    expect(reportFields(input).silhouette.split("\n")[1]).toContain("profile=- status=verified range=2.1.0-2.1.* version=- ");
+  });
+
+  it("is absent when the switch is off", () => {
+    expect(reportFields({ ...BASE, silhouette: null }).silhouette).toBe("");
+    expect(query(issueLink(reportFields(BASE))).has(FIELD_IDS.silhouette)).toBe(false);
+  });
+
+  it("the longest report with a 40-row capture at 184 columns fits the link uncut", () => {
+    // 1600 packed characters is above the largest packed capture measured (1564, a 119-column omp screen).
+    const doctor: ReportDoctorRow[] = [
+      { check: "sends-claude", status: "warn", detail: "3 refused (probe_failed 3)", harness: "claude" },
+      { check: "holds-claude", status: "ok", detail: "no hold open", harness: "claude" },
+      { check: "screen-claude", status: "ok", detail: "the screen reads", harness: "claude" },
+    ];
+    const input: ReportInput = { ...BASE, context: { ...CONTEXT, doctor }, silhouette: silhouette(1600) };
+    const fields = reportFields(input);
+    const link = fitLink(fields, ISSUE_URL_MAX, silhouetteSteps(input));
+    expect(link.cut).toEqual({ screen: "none", doctor: 0, silhouette: "none", sends: 0, note: false });
+  });
+
+  it("is cut after the screen and the doctor rows and before the sends: smaller sizes first, then its reader line alone", () => {
+    const doctor: ReportDoctorRow[] = [{ check: "sends-claude", status: "warn", detail: "s".repeat(150), harness: "claude" }];
+    const input: ReportInput = { ...BASE, context: { ...CONTEXT, doctor }, screen: Array.from({ length: 40 }, (_, i) => `row ${String(i)} ${"w".repeat(60)}`).join("\n"), silhouette: silhouette(4000) };
+    const fields = reportFields(input);
+    const link = fitLink(fields, ISSUE_URL_MAX, silhouetteSteps(input));
+    expect(link.cut.screen).toBe("all");
+    expect(link.cut.doctor).toBe(1);
+    expect(link.cut.silhouette).toBe("part");
+    expect(link.cut.sends).toBe(0);
+    // The rows near the box stay: a smaller size keeps the bottom rows.
+    expect(silhouetteRowsOf(link.fields.silhouette)).toBeLessThan(40);
+    expect(silhouetteRowsOf(link.fields.silhouette)).toBeGreaterThan(0);
+
+    const huge: ReportInput = { ...input, silhouette: silhouette(40000) };
+    const cut = fitLink(reportFields(huge), ISSUE_URL_MAX, silhouetteSteps(huge));
+    expect(cut.cut.silhouette).toBe("all");
+    expect(cut.fields.silhouette.startsWith("reader: ")).toBe(true);
+    expect(cut.cut.sends).toBe(0);
+  });
+});
+
+describe("sendLine: the receipt facts that hold no text", () => {
+  it("prints cap, draftSeen, textAlreadyTyped and late when the row has them, and never the text length or the rows hash", () => {
+    const withFacts = row(1, { cap: { count: 3, limit: 3, harness: "claude", version: "2.1.291" }, draftSeen: true, textAlreadyTyped: true, late: "returned" });
+    const line = sendLine(withFacts, false);
+    expect(line).toContain("cap=3/3");
+    expect(line).toContain("draftSeen");
+    expect(line).toContain("textAlreadyTyped");
+    expect(line).toContain("late=returned");
+    expect(line).not.toContain("textLength");
+    expect(line).not.toContain("rowsHash");
   });
 });

@@ -3413,6 +3413,8 @@ export const en = {
   "report.sheet.screen": "Include the screen",
   "report.sheet.screenHint": "The last 40 rows, with secrets masked. Read them below first.",
   "report.sheet.screenLoading": "Reading the screen…",
+  "report.sheet.shape": "The screen's shape: its lines, symbols and colours. Every letter becomes a, and long numbers become 0.",
+  "report.sheet.shapePacked": "It goes into the link packed, as one line of code. Its rows are below.",
   "report.sheet.failed": "Collie did not answer: {error}",
   "report.sheet.loading": "Reading the recent sends…",
   "report.sheet.fromSettings": "This lists the problems this phone noted in the last 7 days. To report one pane, open its menu.",

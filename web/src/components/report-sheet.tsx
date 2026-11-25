@@ -7,8 +7,9 @@
 //
 // Top to bottom: one optional line, two switches that are off each time the sheet opens ("Include what
 // I typed", shown only when a listed send kept a line; "Include the screen", shown only when the pane
-// has a screen), the preview, a note on what the link left out to fit, the public warning, then the
-// buttons. The preview is the exact text the link carries (`fitLink`); Copy report copies the whole
+// has a screen), the screen's shape switch, ON each time the sheet opens from a pane (amendment
+// 2026-11-25), with the blanked rows the link carries in a small block, the preview, a note on what the
+// link left out to fit, the public warning, then the buttons. The preview is the exact text the link carries (`fitLink`); Copy report copies the whole
 // report, nothing cut.
 //
 // From the unread-dialog card, "Include the screen" starts ON: a reader bug needs the screen, and the
@@ -29,7 +30,8 @@ import { BUILD } from "@/lib/build";
 import { canCopyText, copyText } from "@/lib/clipboard";
 import { t, tn } from "@/lib/i18n";
 import { probeStandalone } from "@/lib/nav-entry";
-import { fitLink, hasTyped, reportFields, reportText, searchLink, type ClientFacts, type ReportContext, type ReportInput } from "@/lib/report/body";
+import { fitLink, hasTyped, ISSUE_URL_MAX, reportFields, reportText, searchLink, silhouetteRowsOf, silhouetteSteps, type ClientFacts, type ReportContext, type ReportInput } from "@/lib/report/body";
+import type { ReportSilhouette } from "@/lib/report/context";
 import { reportedSends } from "@/lib/report/signal";
 import { closeReport, readEpisodes, useReportTarget, type DialogTrouble, type Episode, type ReportTarget } from "@/lib/report/store";
 import { getServerBuild } from "@/lib/server-build";
@@ -105,6 +107,15 @@ export function ReportSheet({ target, onClose }: { target: ReportTarget | null; 
     return got.screen ?? "";
   };
 
+  // The screen's shape, blanked by the bridge: the screen Collie judged at the refusal of a listed send
+  // when the bridge kept it, else the screen now.
+  const requestIds = target?.requestIds;
+  const loadSilhouette = async (): Promise<ReportSilhouette | null> => {
+    if (paneId === undefined) return null;
+    const got = await getReportContext(paneId, false, scope, { requestIds: requestIds ?? [] });
+    return got.silhouette ?? null;
+  };
+
   return (
     <BottomSheet open={target !== null} onClose={onClose} title={t("report.sheet.title")} className={TALL_SHEET_CLEARANCE}>
       {target !== null && (
@@ -117,6 +128,7 @@ export function ReportSheet({ target, onClose }: { target: ReportTarget | null; 
           episodes={episodes}
           fromSettings={target.paneId === undefined}
           loadScreen={loadScreen}
+          loadSilhouette={loadSilhouette}
           dialog={target.kind === "unread-dialog" ? target.dialog : undefined}
         />
       )}
@@ -133,6 +145,8 @@ interface ReportSheetViewProps {
   fromSettings: boolean;
   /** The pane's masked screen, read when "Include the screen" turns on. */
   loadScreen: () => Promise<string>;
+  /** The screen's shape, blanked by the bridge. Its switch starts on from a pane. Absent: no shape switch. */
+  loadSilhouette?: (() => Promise<ReportSilhouette | null>) | undefined;
   /** From the unread-dialog card: what its reader said. The screen switch then starts on. */
   dialog?: DialogTrouble | undefined;
 }
@@ -140,7 +154,7 @@ interface ReportSheetViewProps {
 const SWITCH_ROW = "flex items-center justify-between gap-4 py-1";
 
 /** The sheet's body with every input handed in, so a test or a playground card needs no fetch. */
-export function ReportSheetView({ context, contextError, rows, episodes, fromSettings, loadScreen, dialog }: ReportSheetViewProps) {
+export function ReportSheetView({ context, contextError, rows, episodes, fromSettings, loadScreen, loadSilhouette, dialog }: ReportSheetViewProps) {
   useLocale();
   const [note, setNote] = useState("");
   const [includeTyped, setIncludeTyped] = useState(false);
@@ -150,6 +164,11 @@ export function ReportSheetView({ context, contextError, rows, episodes, fromSet
   const [screen, setScreen] = useState<string | null>(null);
   const [screenState, setScreenState] = useState<"idle" | "loading" | "failed">("idle");
   const [screenError, setScreenError] = useState("");
+  // The screen's shape starts on from a pane (amendment 2026-11-25); Settings has no pane and no shape.
+  const [includeSilhouette, setIncludeSilhouette] = useState(!fromSettings);
+  const [silhouette, setSilhouette] = useState<ReportSilhouette | null>(null);
+  const [silhouetteState, setSilhouetteState] = useState<"idle" | "loading" | "failed">("idle");
+  const [silhouetteError, setSilhouetteError] = useState("");
 
   const sends = rows ?? [];
   const input: ReportInput = {
@@ -159,13 +178,17 @@ export function ReportSheetView({ context, contextError, rows, episodes, fromSet
     note,
     includeTyped: includeTyped && hasTyped(sends),
     screen: includeScreen ? screen : null,
+    silhouette: includeSilhouette ? silhouette : null,
     app: BUILD.version,
     dialog,
     client,
   };
   // Cheap enough per render: ten sends and forty rows at most.
   const full = reportFields(input);
-  const link = fitLink(full);
+  const link = fitLink(full, ISSUE_URL_MAX, silhouetteSteps(input));
+  // The blanked rows the link carries, readable: the size the link kept.
+  const silhouetteRows = silhouetteRowsOf(link.fields.silhouette);
+  const shownSilhouette = silhouette?.variants.find((variant) => variant.rows === silhouetteRows) ?? null;
   // When the link could not hold the report, the issue opens with one line and the whole report goes to the clipboard.
   const preview = reportText(link.clipboard ? full : link.fields);
   const canOpen = !link.clipboard || canCopyText();
@@ -187,6 +210,32 @@ export function ReportSheetView({ context, contextError, rows, episodes, fromSet
   // From the unread-dialog card the switch starts on, so the screen loads as soon as the bridge says
   // the pane has one. Runs once: a later tap on the switch goes through `turnScreen` itself.
   const screenable = context?.screenable === true;
+  // The shape switch starts on from a pane, so the shape loads as soon as the bridge says the pane has a
+  // screen. A failed read turns the switch off and says why in its line.
+  const canSilhouette = loadSilhouette !== undefined && !fromSettings;
+  useEffect(() => {
+    if (!canSilhouette || !screenable || silhouette !== null || loadSilhouette === undefined) return;
+    let live = true;
+    setSilhouetteState("loading");
+    void (async () => {
+      try {
+        const got = await loadSilhouette();
+        if (!live) return;
+        setSilhouette(got);
+        setSilhouetteState("idle");
+      } catch (error) {
+        if (!live) return;
+        setSilhouetteError(describeThrownError(error));
+        setSilhouetteState("failed");
+        setIncludeSilhouette(false);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [canSilhouette, screenable]);
+
   const startsOn = dialog !== undefined;
   useEffect(() => {
     if (startsOn && screenable) void turnScreen(true);
@@ -264,6 +313,33 @@ export function ReportSheetView({ context, contextError, rows, episodes, fromSet
         </div>
       )}
 
+      {canSilhouette && context?.screenable === true && (
+        <div className="flex flex-col gap-1">
+          <div className={SWITCH_ROW}>
+            <div className="min-w-0">
+              <div id="report-shape" className="text-sm font-medium">{t("report.sheet.shape")}</div>
+              {/* One line slot whose words change with the state, as the screen switch's does. */}
+              <p data-slot="report-shape-hint" className="text-xs leading-snug text-muted-foreground">
+                {silhouetteState === "loading"
+                  ? t("report.sheet.screenLoading")
+                  : silhouetteState === "failed"
+                    ? t("report.sheet.failed", { error: silhouetteError })
+                    : t("report.sheet.shapePacked")}
+              </p>
+            </div>
+            <Switch checked={includeSilhouette} onCheckedChange={setIncludeSilhouette} disabled={silhouetteState === "loading"} aria-labelledby="report-shape" />
+          </div>
+          {includeSilhouette && shownSilhouette !== null && (
+            <pre
+              data-slot="report-shape-rows"
+              className="max-h-[24dvh] overflow-auto overscroll-contain whitespace-pre rounded-sm border border-border bg-muted/40 p-2 font-mono text-[10px] leading-tight"
+            >
+              {shownSilhouette.text.join("\n")}
+            </pre>
+          )}
+        </div>
+      )}
+
       <section className="flex flex-col gap-1" aria-label={t("report.sheet.preview")}>
         <span className="text-xs font-medium text-muted-foreground">{t("report.sheet.preview")}</span>
         {rows === null && <p className="text-xs text-muted-foreground">{t("report.sheet.loading")}</p>}
@@ -279,7 +355,7 @@ export function ReportSheetView({ context, contextError, rows, episodes, fromSet
             {canOpen ? t("report.sheet.tooLong") : t("report.sheet.tooLongNoCopy")}
           </p>
         )}
-        {!link.clipboard && link.cut.screen !== "none" && <p data-slot="report-cut" className="text-xs text-muted-foreground">{t("report.sheet.cutScreen")}</p>}
+        {!link.clipboard && (link.cut.screen !== "none" || link.cut.silhouette !== "none") && <p data-slot="report-cut" className="text-xs text-muted-foreground">{t("report.sheet.cutScreen")}</p>}
         {!link.clipboard && link.cut.doctor > 0 && <p data-slot="report-cut" className="text-xs text-muted-foreground">{tn("report.sheet.cutDoctor", link.cut.doctor)}</p>}
         {!link.clipboard && link.cut.sends > 0 && <p data-slot="report-cut" className="text-xs text-muted-foreground">{tn("report.sheet.cutSends", link.cut.sends)}</p>}
         {!link.clipboard && link.cut.note && <p data-slot="report-cut" className="text-xs text-muted-foreground">{t("report.sheet.cutNote")}</p>}

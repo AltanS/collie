@@ -2968,6 +2968,8 @@ export const tr: Dictionary = {
   "report.sheet.screen": "Ekranı ekle",
   "report.sheet.screenHint": "Son 40 satır, sırlar maskelenmiş. Önce aşağıda okuyun.",
   "report.sheet.screenLoading": "Ekran okunuyor…",
+  "report.sheet.shape": "Ekranın şekli: çizgileri, simgeleri ve renkleri. Her harf a olur, uzun sayılar 0 olur.",
+  "report.sheet.shapePacked": "Bağlantıya tek satırlık kod olarak sıkıştırılmış gider. Satırları aşağıda.",
   "report.sheet.failed": "Collie yanıt vermedi: {error}",
   "report.sheet.loading": "Son gönderilenler okunuyor…",
   "report.sheet.fromSettings": "Burada bu telefonun son 7 günde gördüğü sorunlar listelenir. Tek bir bölmeyi bildirmek için onun menüsünü açın.",

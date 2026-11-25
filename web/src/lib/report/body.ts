@@ -6,9 +6,18 @@
 // By default: Collie's version and line, the OS, the multiplexer, the harness and its version from the
 // receipt, the reader profile and its status, and each failing send's request id, outcome, reason, the
 // bridge's line for it, its gaps and keys by name, and, on a send refused `menu_open`, the menu sign that
-// fired as `sign=<kind>@<row>` (kind and row number, never a character of the screen). Never the text and never the screen. Two switches,
-// both off by default, add the line the bridge kept of each text (`row.line`, which the bridge already
-// leaves out when it looks like a secret) and the pane's last rows, masked by the bridge.
+// fired as `sign=<kind>@<row>` (kind and row number, never a character of the screen), and the receipt
+// facts that hold no text (`cap=`, `draftSeen`, `textAlreadyTyped`, `late=`). Never the text and never the
+// words of the screen. A `code_rejected` send prints the fixed sentence, never the agent's own row.
+//
+// ── THE SCREEN'S SHAPE (amendment 2026-11-25) ────────────────────────────────
+// From a pane, the shape switch is ON by default: the screen with every letter made `a` or `A` and every
+// long number `0`, its lines, glyphs, spacing and colours kept. The bridge blanks it; the phone never sees
+// the words. It goes in the form field `shape` as three lines: a header, a `reader:` line of codes and row
+// numbers, and the body packed (raw deflate, base64url). The sheet shows the blanked rows readable and the
+// packed line as it leaves. Two more switches, both off by default, add the line the bridge kept of each
+// text (`row.line`, which the bridge already leaves out when it looks like a secret) and the pane's last
+// rows with their words, masked by the bridge.
 //
 // The setup block also lists the doctor's `sends-<harness>`, `holds-<harness>` and `screen-<harness>`
 // rows the bridge answered (M71 spec 05), one line each, `<status> <check>: <detail>`: counts, ages,
@@ -25,7 +34,8 @@
 // GitHub drops a body, or answers a 414, when the URL passes its server limit, and only the title
 // survives. The link stays under {@link ISSUE_URL_MAX} characters: the screen loses rows from its top
 // first (a `... N rows cut` line says so), then the doctor rows go (`screen-*`, then `holds-*`, then
-// `sends-*`), then the oldest sends go, then the person's own line is cut. The signature line and the
+// `sends-*`), then the shape goes to a smaller size (it loses rows from the top, so the rows near the box
+// stay) and at last to its `reader:` line alone, then the oldest sends go, then the person's own line is cut. The signature line and the
 // setup block always stay. The sheet says what was cut, and Copy report holds the whole text.
 //
 // When the link still does not fit after all of that, the link is not the way out: `ReportLink.clipboard`
@@ -44,8 +54,9 @@
 // it is translated.
 
 import { asJsonObject, asJsonString, parseJson, type JsonObject } from "../json";
-import type { ReportContext, ReportDoctorRow } from "./context";
-import type { SendReceiptRow, SendStep } from "../surface/send";
+import type { ReportContext, ReportDoctorRow, ReportSilhouette } from "./context";
+import { readHeader, silhouetteField } from "./shape-format";
+import { SEND_LATES, type SendReceiptRow, type SendStep } from "../surface/send";
 import { MENU_SIGN_KINDS } from "../surface/menu-sign";
 import { CODE_REJECTED_PLAIN } from "../surface/secret-field";
 import { harnessOf } from "./signal";
@@ -69,7 +80,7 @@ export const ISSUE_URL_MAX = 4800;
 export const CLIPBOARD_LINE = "The report did not fit this link. It is on the reporter's clipboard: paste it here.";
 
 /** The issue form's field ids (`.github/ISSUE_TEMPLATE/from-app.yml`). Renaming one breaks the prefill. */
-export const FIELD_IDS = { what: "what-happened", sends: "sends", setup: "setup", screen: "screen" } as const;
+export const FIELD_IDS = { what: "what-happened", sends: "sends", setup: "setup", screen: "screen", silhouette: "shape" } as const;
 
 export interface ReportInput {
   /** The bridge's setup block, or null when it did not answer. */
@@ -84,6 +95,8 @@ export interface ReportInput {
   readonly includeTyped: boolean;
   /** "Include the screen": the masked rows, once loaded, or null. */
   readonly screen: string | null;
+  /** The screen's shape switch: the bridge's blanked shape, once loaded and switched on, or null. */
+  readonly silhouette?: ReportSilhouette | null;
   /** The phone's own build, from the bundle. */
   readonly app?: string;
   /** From the unread-dialog card: what its reader said about the screen. */
@@ -105,13 +118,15 @@ export interface ClientFacts {
   readonly standalone: boolean;
 }
 
-/** The issue's title and the four fields, as the form receives them. */
+/** The issue's title and the five fields, as the form receives them. */
 export interface ReportFields {
   readonly title: string;
   readonly what: string;
   readonly sends: string;
   readonly setup: string;
   readonly screen: string;
+  /** The screen's shape (form id `shape`): its header, its `reader:` line and the packed body. Empty when off. */
+  readonly silhouette: string;
 }
 
 /** The rows that ended badly: not a success, and not a send still held. */
@@ -178,6 +193,11 @@ export function sendLine(row: SendReceiptRow, includeTyped: boolean): string {
   if (row.saw !== undefined) parts.push(`saw=${row.saw.turn}/${row.saw.modal}/${row.saw.composer}${row.saw.reason === undefined ? "" : `/${row.saw.reason}`}`);
   const sign = signWord(row);
   if (sign !== null) parts.push(`sign=${sign}`);
+  // The receipt facts that hold no text (amendment 2026-11-25): the cap, what the box held, a late end.
+  if (row.cap !== undefined && Number.isInteger(row.cap.count) && Number.isInteger(row.cap.limit)) parts.push(`cap=${String(row.cap.count)}/${String(row.cap.limit)}`);
+  if (row.draftSeen === true) parts.push("draftSeen");
+  if (row.textAlreadyTyped === true) parts.push("textAlreadyTyped");
+  if (row.late !== undefined && SEND_LATES.includes(row.late)) parts.push(`late=${row.late}`);
   if (row.queued === true) parts.push("queued");
   // The person's word beside what Collie saw (M102 spec 01): a technical token, never read as proof.
   if (row.word !== undefined) parts.push(`word=${row.word}`);
@@ -272,7 +292,25 @@ export function reportFields(input: ReportInput): ReportFields {
     sends: sendsBlock,
     setup: setup(input),
     screen: trimScreen(input.screen),
+    silhouette: silhouetteSteps(input)[0] ?? "",
   };
+}
+
+/**
+ * The shape field at each size the bridge packed, largest first, then the `reader:` line alone: the order
+ * {@link fitLink} cuts it in. The rows go from the top, so the rows near the input box stay longest.
+ */
+export function silhouetteSteps(input: ReportInput): string[] {
+  const kept = input.silhouette ?? null;
+  if (kept === null || kept.variants.length === 0) return [];
+  const fields = kept.variants.map((variant) => silhouetteField(variant, kept.at, kept.cols, kept.reader));
+  const readerOnly = fields[0]?.split("\n")[1] ?? "";
+  return readerOnly === "" ? fields : [...fields, readerOnly];
+}
+
+/** The rows the shape field carries, from its header; 0 when it carries none. */
+export function silhouetteRowsOf(field: string): number {
+  return readHeader(field.split("\n")[0] ?? "")?.rows ?? 0;
 }
 
 /**
@@ -297,6 +335,7 @@ export function reportText(fields: ReportFields): string {
     `### Setup\n\n${fields.setup}`,
   ];
   if (fields.screen !== "") sections.push(`### The screen\n\n${fields.screen}`);
+  if (fields.silhouette !== "") sections.push(`### The screen's shape\n\n${fields.silhouette}`);
   return sections.join("\n\n");
 }
 
@@ -309,6 +348,7 @@ export function issueLink(fields: ReportFields): string {
     ...(fields.sends === "" ? [] : [[FIELD_IDS.sends, fields.sends]]),
     ...(fields.setup === "" ? [] : [[FIELD_IDS.setup, fields.setup]]),
     ...(fields.screen === "" ? [] : [[FIELD_IDS.screen, fields.screen]]),
+    ...(fields.silhouette === "" ? [] : [[FIELD_IDS.silhouette, fields.silhouette]]),
   ]
     .map(([key, value]) => `${key ?? ""}=${encodeURIComponent(value ?? "")}`)
     .join("&");
@@ -326,6 +366,8 @@ export interface ReportCut {
   readonly screen: "none" | "part" | "all";
   /** How many of the doctor rows in the setup block were left out. */
   readonly doctor: number;
+  /** `part`: the shape at a smaller size; `all`: only its `reader:` line, or nothing. */
+  readonly silhouette: "none" | "part" | "all";
   /** How many of the oldest sends were left out. */
   readonly sends: number;
   /** Whether the person's own line was shortened. */
@@ -375,10 +417,12 @@ function setupDoctor(text: string): { readonly block: JsonObject; readonly lines
 /**
  * The link under `max` characters. The screen loses its top rows first (and says `... N rows cut`), then
  * the screen goes, then the doctor rows leave the setup block (`screen-*`, then `holds-*`, then
- * `sends-*`), then the oldest send lines go (the signature line stays), then the person's line is cut.
+ * `sends-*`), then the shape steps down through `steps` (smaller sizes, which lose rows from the top,
+ * then its `reader:` line alone, then nothing), then the oldest send lines go (the signature line
+ * stays), then the person's line is cut.
  * When even that does not fit, `clipboard` is true and the link carries only {@link CLIPBOARD_LINE}.
  */
-export function fitLink(full: ReportFields, max: number = ISSUE_URL_MAX): ReportLink {
+export function fitLink(full: ReportFields, max: number = ISSUE_URL_MAX, steps: readonly string[] = full.silhouette === "" ? [] : [full.silhouette]): ReportLink {
   let screen = full.screen === "" ? [] : full.screen.split("\n");
   // The send block is send entries (a line and its indented detail lines), then the signature line.
   const lines = full.sends.split("\n");
@@ -400,7 +444,9 @@ export function fitLink(full: ReportFields, max: number = ISSUE_URL_MAX): Report
   };
   let rowsCut = 0;
   const screenNow = (): string => (screen.length === 0 || rowsCut === 0 ? screen.join("\n") : [rowsCutLine(rowsCut), ...screen].join("\n"));
-  const current = (): ReportFields => ({ title: full.title, what, sends: [...entries.flat(), sig].join("\n"), setup: setupNow(), screen: screenNow() });
+  let step = 0;
+  const silhouetteNow = (): string => (step === 0 ? full.silhouette : (steps[step] ?? ""));
+  const current = (): ReportFields => ({ title: full.title, what, sends: [...entries.flat(), sig].join("\n"), setup: setupNow(), screen: screenNow(), silhouette: silhouetteNow() });
   const fits = () => issueLink(current()).length <= max;
 
   let screenCut: ReportCut["screen"] = "none";
@@ -414,6 +460,10 @@ export function fitLink(full: ReportFields, max: number = ISSUE_URL_MAX): Report
     doctorLines = doctorLines.filter((_, n) => n !== at);
     doctorCut += 1;
   }
+  // The shape goes after the doctor rows and before the sends: a smaller size each time, then its
+  // `reader:` line alone, then nothing.
+  while (!fits() && full.silhouette !== "" && step < steps.length) step += 1;
+  const silhouetteCut: ReportCut["silhouette"] = step === 0 ? "none" : silhouetteRowsOf(silhouetteNow()) > 0 ? "part" : "all";
   let sendsCut = 0;
   while (!fits() && entries.length > 0) {
     entries.shift();
@@ -426,11 +476,11 @@ export function fitLink(full: ReportFields, max: number = ISSUE_URL_MAX): Report
     const chars = [...what];
     what = `${chars.slice(0, Math.floor(chars.length / 2)).join("")}…`;
   }
-  const cut: ReportCut = { screen: screenCut, doctor: doctorCut, sends: sendsCut, note: noteCut };
+  const cut: ReportCut = { screen: screenCut, doctor: doctorCut, silhouette: silhouetteCut, sends: sendsCut, note: noteCut };
   if (!fits()) {
-    const fields: ReportFields = { title: full.title, what: CLIPBOARD_LINE, sends: "", setup: "", screen: "" };
+    const fields: ReportFields = { title: full.title, what: CLIPBOARD_LINE, sends: "", setup: "", screen: "", silhouette: "" };
     return { url: issueLink(fields), fields, cut, clipboard: true };
   }
-  const fields = screenCut === "none" && doctorCut === 0 && sendsCut === 0 && !noteCut ? full : current();
+  const fields = screenCut === "none" && doctorCut === 0 && silhouetteCut === "none" && sendsCut === 0 && !noteCut ? full : current();
   return { url: issueLink(fields), fields, cut, clipboard: false };
 }
