@@ -249,6 +249,30 @@ export function sendLineWords(answered: number, total: number): SendLine {
   return { words: t("asks.send.progress", { answered, total }), action: t("asks.send.action", { count: answered }) };
 }
 
+/** What a held pick's chip on a row says and how it is toned: green "Answered" for a live ask, neutral "Picked" for an ended one. */
+export interface PickChip {
+  words: string;
+  tone: "ok" | "neutral";
+}
+
+/**
+ * The chip of a pick held on this phone. While the ask's session is ended (.adr/0180) nothing can be sent, so the pick is
+ * "Picked", not "Answered", and not green; the chip follows {@link isEnded}, so a resumed session gets "Answered" again.
+ */
+export function pickChipOf(ask: AskDecision, option: string): PickChip {
+  if (isEnded(ask)) return { words: t("asks.board.rowPickedWith", { option }), tone: "neutral" };
+  return { words: t("asks.board.rowAnsweredWith", { option }), tone: "ok" };
+}
+
+/**
+ * The left text of a session card's foot: the ended sentence while the session ended (its Send is off, and the sentence says
+ * why), else the count of answers held ({@link boardCountWords}).
+ */
+export function sessionFootWords(asks: readonly AskDecision[], answered: number, unchecked: number): string {
+  if (sessionEnded(asks)) return t("asks.mark.ended");
+  return boardCountWords(asks.length, answered, unchecked);
+}
+
 /** The name of a card on the board: how many questions it holds, how many of them are answered here, how many are not checked. */
 export function boardCountWords(count: number, answered: number, unchecked: number): string {
   const base = answered > 0 ? t("asks.board.countAnswered", { answered, count }) : tn("asks.board.count", count);

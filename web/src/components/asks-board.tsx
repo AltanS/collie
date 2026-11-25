@@ -9,7 +9,7 @@ import { Button, FOCUS_RING_INSET, HOVER_FILL } from "@/components/ui/button";
 import type { AsksSend } from "@/hooks/use-asks-send";
 import { useLocale } from "@/hooks/use-locale";
 import { answerLabel, markedAnswer, recommendedOption, reviewOf, sessionFacts, type AskDecision, type AskSession, type SessionFacts } from "@/lib/hill/asks";
-import { boardCountWords, cacheClockOf, isEnded, isUnchecked, nextUpLine, sectionCountWords, sessionClock, sessionEnded } from "@/lib/hill/asks-board";
+import { cacheClockOf, isEnded, isUnchecked, nextUpLine, pickChipOf, sectionCountWords, sessionClock, sessionEnded, sessionFootWords } from "@/lib/hill/asks-board";
 import { NO_DRAFT, type AskDraft } from "@/lib/hill/asks-drafts";
 import { nextUpOf, openAskCount, type NextUp } from "@/lib/hill/asks-next";
 import { t } from "@/lib/i18n";
@@ -27,7 +27,7 @@ import { livePaneAt, type WalkyLivePanes } from "@/lib/walky-names";
 //     status mark, name, place and state words, its cache clock, one row for each question, and only when answers
 //     are marked a foot with the count and that session's Send. A cold session has no fill and muted questions.
 //
-// COLOUR IS STATE ONLY: the mark is the Dashboard's, the clock is `--status-info`, a marked answer is `Badge ok`, the
+// COLOUR IS STATE ONLY: the mark is the Dashboard's, the clock is `--status-info`, a marked answer is `Badge ok` (`Badge value`, neutral, while its session ended), the
 // agent's suggestion is the warm star. The row numbers are plain muted numbers in a fixed slot, never a box: they
 // count within a card and are not keys. The page's one key is the action `answer_next_ask` (the prefix and `a`): the
 // button names it with `shortcutTarget`, so its cap shows while the prefix waits and the box never changes.
@@ -53,12 +53,13 @@ function placeLine(facts: SessionFacts): string {
   return [facts.line, facts.stateWord].filter((part): part is string => part !== null && part !== "").join(" · ");
 }
 
-/** What a row says at its right end: the badge of a marked answer, "Next", or the chevron. */
-function RowEnd({ answer, next }: { answer: string | null; next: boolean }) {
+/** What a row says at its right end: the chip of a marked answer (green, or neutral while the session ended), "Next", or the chevron. */
+function RowEnd({ ask, answer, next }: { ask: AskDecision; answer: string | null; next: boolean }) {
   if (answer !== null) {
+    const chip = pickChipOf(ask, answer);
     return (
-      <Badge variant="ok" data-slot="asks-row-answered" className="max-w-[45%]">
-        <span className="truncate">{t("asks.board.rowAnsweredWith", { option: answer })}</span>
+      <Badge variant={chip.tone === "ok" ? "ok" : "value"} data-slot="asks-row-answered" data-tone={chip.tone} className="max-w-[45%]">
+        <span className="truncate">{chip.words}</span>
       </Badge>
     );
   }
@@ -91,7 +92,7 @@ function AskRow({ ask, number, answer, next, onOpen }: { ask: AskDecision; numbe
           {number}
         </span>
         <span className={cn("font-content line-clamp-2 min-w-0 flex-1 text-[15px] leading-snug", (answered || unchecked || ended) && "text-muted-foreground")}>{questionLine(ask)}</span>
-        <RowEnd answer={answer} next={next} />
+        <RowEnd ask={ask} answer={answer} next={next} />
       </button>
     </li>
   );
@@ -147,7 +148,7 @@ export function SessionCard({
       {answered > 0 && (
         <div data-slot="asks-session-foot" className="flex min-h-12 items-center justify-between gap-3 border-t border-border px-4 py-2">
           <span data-slot="asks-session-count" className="min-w-0 text-[13px] text-muted-foreground tabular-nums">
-            {boardCountWords(session.asks.length, answered, unchecked)}
+            {sessionFootWords(session.asks, answered, unchecked)}
           </span>
           <Button type="button" variant="outline" size="sm" data-slot="asks-session-send" className="shrink-0" disabled={sessionEnded(session.asks)} onClick={() => onSend(session.key)}>
             {t("asks.send.action", { count: answered })}
