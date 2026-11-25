@@ -692,7 +692,8 @@ describe("checkCassettes", () => {
 
 describe("checkFile", () => {
   const head = '{"v":1,"harness":"pi","version":"1.3.0","case":"pi.x","leg":"solo","recordedAt":"t"}\n';
-  const check = (path: string, text: string): string[] => checkFile(path, text);
+  // No personal names: these cases test the fixed rules, whatever the machine is called.
+  const check = (path: string, text: string): string[] => checkFile(path, text, []);
   const meta = (failed: string[] | undefined): string => {
     const base = { model: "m", skill: "s", recordedAt: "t", cases: ["pi.a", "pi.b"] };
     const leg: LegMeta = failed === undefined ? base : { ...base, failed };
