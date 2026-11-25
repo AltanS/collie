@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Sign-in card also shows while Claude Code retries an API call without a countdown.** When your sign-in expires during a turn, Claude Code retries the call and prints a retry row under its Sign-in box, such as "retrying…" once the wait is over, or "retrying in 3s" in recent versions. Chat then left the box in the terminal view, with no card and no link to tap. The card now shows with every form of the row. Thanks @cooldaemon (#862).
+
 ## [1.30.1] - 2026-11-22
 
 ### Fixed
