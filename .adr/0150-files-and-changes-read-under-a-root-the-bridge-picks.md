@@ -93,7 +93,7 @@ law in `bridge/journal/files.ts` names Changes and Files among the few such plac
   64; `FILE_EXIST_ABSENT_TTL_MS` 30 s, `FILE_EXIST_CACHE_MAX` 512 (`file-links.tsx`).
 - Code and `docs/changes.md` hold the rest: `SharedReads` (1.5 s, keyed by scope), `CHANGES_POLL_MS`
   5 s, `gitIgnoredNames` (a filter, not a gate), lazy sugar-high, `file-image-cache.ts` (memory only).
-  `bridge/folder-browse.ts` and `bridge/tricks/inputs.ts` (`readFileBytes`) reuse this bound.
+  `folder-browse.ts` (New's Browse and Folder completion, `device-read`) and `tricks/inputs.ts` reuse it.
 
 ## Recorded, not found in the code
 
