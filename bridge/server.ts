@@ -55,7 +55,7 @@ import { computeEtag, gzipJsonResponse, notModified, wantsGzip } from "./http-ca
 import { pluginRoot } from "./root.ts";
 import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs, type NotifyPrefsStore } from "./notify-prefs.ts";
 import { paneClears, paneTag, type NotificationCoordinator } from "./notifications.ts";
-import { browseFolders, type FolderBrowseContext } from "./folder-browse.ts";
+import { browseFolders, COMPLETE_TIMEOUT_MS, completeFolders, NO_COMPLETION, splitCompleteText, type FolderBrowseContext } from "./folder-browse.ts";
 import { MAX_FAVOURITES, MAX_FOLDER_CHARS, type FolderSurface } from "./folders.ts";
 import { isValidWorktreeBranch } from "./worktree-branch.ts";
 import { createHarnessProbe, type HarnessProbe } from "./harness-launch.ts";
@@ -332,6 +332,7 @@ import type {
   OperatorQuickReplyRow,
   CrewStatusResponse,
   FolderBrowseResponse,
+  FolderCompleteResponse,
   FoldersResponse,
   Launcher,
   LaunchersResponse,
@@ -8736,6 +8737,30 @@ export async function serveFolderRoute(
     const answer = await browseFolders(browse, asked ?? browse.home);
     if (answer === UNKNOWN_PATH) return unknownPath();
     return json(answer satisfies FolderBrowseResponse, ae);
+  }
+  // The Folder field's completion while a person types (bridge/folder-browse.ts, `completeFolders`):
+  // the browser's bound, gate and `?host=` forward, so a member lists its own disk, and a member that
+  // predates the route answers its 404, which the phone takes as no list. `device-read` is the device
+  // half of the Start gate (`write`) without the `Origin` rule a GET cannot meet: a device that may not
+  // start an agent here gets the 403 and no folders. Every refusal past the gate is the EMPTY answer,
+  // never a reason, and a listing that has not answered after {@link COMPLETE_TIMEOUT_MS} is empty too.
+  if (pathname === "/api/folders/complete" && req.method === "GET") {
+    const denied = caller.gate("device-read");
+    if (denied) return denied;
+    const rt = await caller.resolve();
+    if (rt instanceof Response) return rt;
+    if (browse === undefined) return text("not found", 404);
+    const raw = new URL(req.url).searchParams.get("path") ?? "";
+    if (raw.trim() === "" || raw.length > MAX_FOLDER_CHARS) return json(NO_COMPLETION satisfies FolderCompleteResponse, ae);
+    const { folder, fragment } = splitCompleteText(raw, browse.host);
+    const asked = askedFolder(folder, browse.home);
+    if (asked === false) return json(NO_COMPLETION satisfies FolderCompleteResponse, ae);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<Readonly<FolderCompleteResponse>>((resolve) => {
+      timer = setTimeout(() => resolve(NO_COMPLETION), COMPLETE_TIMEOUT_MS);
+    });
+    const answer = await Promise.race([completeFolders(browse, asked ?? browse.home, fragment), late]).finally(() => clearTimeout(timer));
+    return json(answer satisfies FolderCompleteResponse, ae);
   }
   if (pathname === "/api/folders" && req.method === "GET") {
     const denied = caller.gate("read");

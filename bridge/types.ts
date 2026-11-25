@@ -2414,6 +2414,18 @@ export interface FolderBrowseResponse {
 }
 
 /**
+ * GET /api/folders/complete — the New page's folder completion while a person types (bridge/folder-browse.ts,
+ * `completeFolders`). The text after the field's last `/` is the fragment, the text before it the parent;
+ * `folders` are the parent's sub-folder NAMES that start with the fragment, then those that contain it,
+ * case-insensitive, at most 30. Names only: no size, no time, no file, nothing about what a folder holds.
+ * Every refusal, and a parent that does not exist, is this same shape with no folders.
+ */
+export interface FolderCompleteResponse {
+  folders: string[];
+  truncated: boolean;
+}
+
+/**
  * One rule as the pane sheet reads it — the catalog entry behind a pane's `cache.ruleId`.
  *
  * The source title and the retrieved date do NOT ride every pane: seven small fields do, and the sheet
