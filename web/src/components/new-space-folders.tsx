@@ -129,20 +129,14 @@ interface FolderRowButtonProps {
   /** The row's painted corners in its group: {@link LIST_ROW_CORNERS_START} beside a star, else the whole row's. */
   corners: string;
   onClick: () => void;
-  /**
-   * Keep the focus where it is on a tap: the Folder field's completion rows, so the soft keyboard stays
-   * open while a person walks down a tree. A Recent or Favourite tap moves on to Start instead.
-   */
-  keepFocus?: boolean;
 }
 
 /** One folder row of the New page: the name, then the path under it, both mono, 44px tall at least. */
-export function FolderRowButton({ name, path, label, corners, onClick, keepFocus = false }: FolderRowButtonProps) {
+export function FolderRowButton({ name, path, label, corners, onClick }: FolderRowButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
-      onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}
       aria-label={label}
       className={cn(
         "flex min-h-11 min-w-0 flex-1 flex-col justify-center py-1.5 pl-3.5 text-left font-mono transition-colors active:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",

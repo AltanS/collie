@@ -283,8 +283,12 @@ export function NewPage({ search, frame = "page", onClose }: { search: string; f
   const [browsing, setBrowsing] = useState(false);
   // What Tab puts in the field on a desktop keyboard: the first completion row's text. An extra; a tap is the way.
   const firstCompletion = useRef<string | null>(null);
+  // Whether the suggestion list is open: the combobox's `aria-expanded`.
+  const [completionOpen, setCompletionOpen] = useState(false);
+  const completionId = useId();
   const noteFirstCompletion = useCallback((text: string | null) => {
     firstCompletion.current = text;
+    setCompletionOpen(text !== null);
   }, []);
   function typeCwd(next: string) {
     editCwd(next);
@@ -803,6 +807,11 @@ export function NewPage({ search, frame = "page", onClose }: { search: string; f
                 value={cwd}
                 onChange={(e) => typeCwd(e.target.value)}
                 onKeyDown={tabCompletes}
+                role="combobox"
+                aria-expanded={completionOpen}
+                aria-controls={completionOpen ? completionId : undefined}
+                aria-autocomplete="list"
+                autoComplete="off"
                 placeholder={t("space.new.dir.placeholder")}
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -810,8 +819,8 @@ export function NewPage({ search, frame = "page", onClose }: { search: string; f
                 className="h-11 rounded-md border border-border bg-background px-3 font-mono text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               />
             </label>
-            {/* The field's completion: the matching folders on the chosen machine, tapped, never keyed. */}
-            <FolderComplete value={cwd} active={completing && !browsing} scope={target} onPick={typeCwd} onFirst={noteFirstCompletion} />
+            {/* The field's completion: a list attached to the field, the matching folders on the chosen machine, tapped, never keyed. */}
+            <FolderComplete value={cwd} active={completing && !browsing} scope={target} onPick={typeCwd} onFirst={noteFirstCompletion} listId={completionId} />
             <FolderSections folders={folders} onUse={pickFolder} onStar={(f, s) => void star(f, s)} />
             {/* Browse (#467): the sub-folders of what the field holds, on the chosen machine. */}
             <FolderBrowse value={cwd} home={home} scope={target} onNavigate={editCwd} onUse={pickFolder} onOpenChange={setBrowsing} />

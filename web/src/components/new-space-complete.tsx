@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-import { FolderRowButton } from "@/components/new-space-folders";
+import { Icon } from "@/components/icons/icon";
 import { Collapse } from "@/components/ui/collapse";
-import { LIST_ROW_CORNERS, ListGroup } from "@/components/ui/list-group";
 import { fetchFolderComplete } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import type { Scope } from "@/lib/scope";
-import { cn } from "@/lib/utils";
 import { useLocale } from "@/hooks/use-locale";
 
 // THE FOLDER FIELD COMPLETES WHILE A PERSON TYPES. Under the New page's Folder field, the folders of
@@ -20,6 +18,14 @@ import { useLocale } from "@/hooks/use-locale";
 // focus in the field, so the soft keyboard stays open. Tab accepts the first row on a desktop keyboard,
 // as an extra. The typed text is never changed by anything but a tap (or that Tab).
 //
+// A LIST ATTACHED TO THE FIELD, NOT A SECOND HISTORY. These rows are live answers, and the Recent and
+// Favourite rows below are remembered paths; the two must never be mistaken. So the suggestions are one
+// surface directly under the field, as wide as it (the dropdown of a combo box: the popover's fill, a
+// uniform border, the soft shadow), in the page's flow so the keyboard and Start keep their room. Each
+// row is a folder mark, then the folder's own name in the field's mono face with the letters the person
+// typed in the normal ink and the rest muted, then a muted `/`. No path, no time, no chevron. The field
+// is the combobox (`aria-expanded`, `aria-controls` this list), the list a listbox, the rows options.
+//
 // QUIET. No request while the field is empty or the page has not seen a keystroke; one read per pause
 // in typing ({@link COMPLETE_DEBOUNCE_MS}), at once after a tap; an older answer never replaces a newer
 // one (each read is aborted by the next, and its answer is dropped). No match, no list: there is no
@@ -30,6 +36,33 @@ import { useLocale } from "@/hooks/use-locale";
 export const COMPLETE_DEBOUNCE_MS = 150;
 /** Rows the list shows; more set the quiet "more" line. */
 export const COMPLETE_ROWS = 30;
+
+/** The text after the field's last separator: what a row's name was matched against. */
+export function completeFragment(text: string): string {
+  const raw = text.trim();
+  if (raw === "~") return "";
+  const at = Math.max(raw.lastIndexOf("/"), raw.lastIndexOf("\\"));
+  return at < 0 ? raw : raw.slice(at + 1);
+}
+
+/** A folder name in three pieces: before the match, the match, after it. They join back into the name. */
+interface MatchCut {
+  before: string;
+  match: string;
+  after: string;
+}
+
+/**
+ * A name cut at the part the fragment matched: the bridge lists names that start with the fragment, then
+ * names that contain it (case insensitive). With no fragment nothing was typed, so the whole name is the
+ * normal ink.
+ */
+export function splitMatch(name: string, fragment: string): MatchCut {
+  if (fragment === "") return { before: "", match: name, after: "" };
+  const at = name.toLowerCase().indexOf(fragment.toLowerCase());
+  if (at < 0) return { before: "", match: "", after: name };
+  return { before: name.slice(0, at), match: name.slice(at, at + fragment.length), after: name.slice(at + fragment.length) };
+}
 
 /** The folder text a row's name is put after: the text up to its last separator, or home for none. */
 export function completePrefix(text: string): string {
@@ -60,13 +93,15 @@ interface FolderCompleteProps {
   scope: Scope | undefined;
   /** Put this text in the field (a tap on a row). Never a create. */
   onPick: (text: string) => void;
+  /** The id of the list, for the field's `aria-controls`. */
+  listId?: string;
   /** The text Tab would put in the field (the first row's), or `null` while there is no list. */
   onFirst?: (text: string | null) => void;
   /** The read. The bridge's route in the app; a test stands in its own. */
   read?: typeof fetchFolderComplete;
 }
 
-export function FolderComplete({ value, active, scope, onPick, onFirst, read = fetchFolderComplete }: FolderCompleteProps) {
+export function FolderComplete({ value, active, scope, onPick, onFirst, listId, read = fetchFolderComplete }: FolderCompleteProps) {
   useLocale();
   const [shown, setShown] = useState<Shown | null>(null);
   // The text the next read is for when it should not wait: the one a tap just put in the field.
@@ -119,28 +154,52 @@ export function FolderComplete({ value, active, scope, onPick, onFirst, read = f
     onPick(next);
   }
 
+  const fragment = live === null ? "" : completeFragment(live.text);
+
   return (
-    <Collapse open={live !== null}>
+    // -mt-1: the field's column gap is 8px, and the list sits 4px under the field, attached to it.
+    <Collapse open={live !== null} className="-mt-1">
       {live !== null ? (
-        <div data-slot="folder-complete" className="flex flex-col gap-1">
-          <ListGroup as="ul" aria-label={t("newPage.browse.list")}>
+        <div data-slot="folder-complete" className="overflow-hidden rounded-md border border-border bg-popover shadow-lg">
+          <div id={listId} role="listbox" aria-label={t("newPage.browse.list")} className="flex flex-col divide-y divide-border">
             {live.folders.map((name) => {
               const next = completedText(prefix, name);
+              const cut = splitMatch(name, fragment);
               return (
-                <li key={name} className="flex items-stretch">
-                  <FolderRowButton
-                    name={name}
-                    path={next}
-                    label={t("newPage.browse.open", { name })}
-                    corners={cn(LIST_ROW_CORNERS, "pr-3.5")}
-                    keepFocus
-                    onClick={() => pick(next)}
-                  />
-                </li>
+                // A row is an option, not a button: the field keeps the focus (so the soft keyboard
+                // stays open; the option is focusable by script only, `tabIndex -1`) and the tap is on
+                // the row itself.
+                <div
+                  key={name}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={false}
+                  aria-label={t("newPage.browse.open", { name })}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => pick(next)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    pick(next);
+                  }}
+                  className="flex min-h-11 cursor-pointer items-center gap-2.5 px-3.5 py-1.5 transition-colors active:bg-muted"
+                >
+                  <Icon name="folder" aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 truncate font-mono text-sm text-muted-foreground">
+                    {cut.before}
+                    {cut.match === "" ? null : (
+                      <span data-part="match" className="text-foreground">
+                        {cut.match}
+                      </span>
+                    )}
+                    {cut.after}
+                    {"/"}
+                  </span>
+                </div>
               );
             })}
-          </ListGroup>
-          {live.more ? <p className="text-xs text-muted-foreground">{t("newPage.browse.more")}</p> : null}
+          </div>
+          {live.more ? <p className="border-t border-border px-3.5 py-2 text-xs text-muted-foreground">{t("newPage.browse.more")}</p> : null}
         </div>
       ) : null}
     </Collapse>
