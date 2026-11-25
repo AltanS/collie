@@ -12,6 +12,7 @@ import type { PaneUsage } from "./usage.ts";
 import type { ChatBody } from "./journal/live.ts";
 import type { AgentSessionRef, TranscriptEntry } from "./journal/types.ts";
 import type { MuxCapability, MuxSpaceCapacity, MuxTopologyLatency } from "./mux/capabilities.ts";
+import type { ProgramStatus } from "./mux/program-status.ts";
 import type { SttWireIdentity } from "./stt/config.ts";
 import type { PaneJob } from "./jobs-journal.ts";
 import type { PaneSubagent } from "./subagents.ts";
@@ -25,6 +26,7 @@ export type { TranscriptEntry, TranscriptPart } from "./journal/types.ts";
 export type { ChatBody, ChatEntry, ChatOlderBody, ChatWindowBody } from "./journal/live.ts";
 export type { CacheStateName, PaneCache } from "./cache/engine.ts";
 export type { Confidence } from "./cache/claims.ts";
+export type { ProgramStatus } from "./mux/program-status.ts";
 export type { GitHead } from "./git-head.ts";
 export type { PaneTodo, PaneTodoStatus } from "./todos.ts";
 export type { PaneSubagent } from "./subagents.ts";
@@ -89,6 +91,14 @@ export interface AgentView {
    * older member, whose `blocked` is then a question (CREW_PROTOCOL.md §5, "A pane may carry `blockedBy`").
    */
   blockedBy?: BlockedBy;
+  /**
+   * What the program in the pane said about itself, its own OSC 7501 root record, cleaned
+   * (`MuxPane.programStatus`, mux/program-status.ts). The program's words beside `status` and
+   * `blockedBy`, never instead of them; with COLLIE_REDACT on, `msg` and `title` are masked like a
+   * terminal title. Only on the Herdr core and Rex. Absent on every other pane and from an older member
+   * (CREW_PROTOCOL.md §5, "A pane may carry `programStatus`"). Nothing in the app reads it yet.
+   */
+  programStatus?: ProgramStatus;
   cwd: string;
   focused: boolean;
   /**

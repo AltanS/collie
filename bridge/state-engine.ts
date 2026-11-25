@@ -279,6 +279,9 @@ function toView(pane: MuxPane, kind: "agent" | "shell"): AgentView {
   if (pane.paneLabel) view.paneLabel = pane.paneLabel;
   // Why a blocked pane needs you when it is not a question (AgentView.blockedBy). Only with `blocked`.
   if (pane.status === "blocked" && pane.blockedBy !== undefined) view.blockedBy = pane.blockedBy;
+  // The program's own report, as the adapter cleaned it (MuxPane.programStatus). It decides nothing here:
+  // a screen ask below may take `blockedBy` away, and the record stays as the program sent it.
+  if (pane.programStatus !== undefined) view.programStatus = pane.programStatus;
   // Only a fact that differs from the default rides (see AgentView.workspaceNamed).
   if (pane.spaceNamed !== undefined && pane.spaceNamed !== (pane.spaceLabel !== pane.spaceId)) view.workspaceNamed = pane.spaceNamed;
   // Denormalised alongside workspaceLabel so no client has to join tabs[].

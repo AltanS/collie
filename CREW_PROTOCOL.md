@@ -1616,6 +1616,19 @@ prevents (`web/src/lib/api.ts:201-203`).
   an answer: no ask is open, Load older reads, and its push goes once the pane is seen. The lead keeps
   it only as `"error"` and only on a `blocked` pane, and drops anything else; a pane without it is a
   plain `blocked`, which is what every older member sends. `CREW_PROTOCOL_VERSION` stays `2`.
+- **A pane may carry `programStatus`** (additive-optional, §7.1, added 2026-11-25, ADR 0180): the program's
+  own OSC 7501 root record, `{ state, kind?, msg?, progress?, app?, title? }`, filled on the Herdr core and
+  Rex only. `state` is one of `idle`, `working`, `done`, `blocked`, `error`; `kind` (`permission`,
+  `question`, `auth`) rides only with `blocked`; `progress` is 0 to 100 in steps of 10; `msg` and `title`
+  are the program's free text, one line, at most 200 and 80 graphemes, with control, format and bidi
+  characters removed. It rides beside `status` and `blockedBy` and decides neither: an `error` still goes
+  as `blocked` plus `blockedBy: "error"`. Absent means no report, which is what every older member sends.
+  The lead cleans the record again by its own rule (mux/program-status.ts) and drops a record without a
+  known `state`; a lead that predates the field passes it through untouched, and a phone that predates it
+  ignores it. The member masks `msg` and `title` under its own `COLLIE_REDACT`, and so does the lead under
+  its own. One gap is accepted: a lead that predates the field does not mask it, so a member with redact
+  off reaches that lead's phone with the text in clear, as program-set titles did one release behind.
+  `CREW_PROTOCOL_VERSION` stays `2`.
 - **A session may carry `label`** (additive-optional, §7.1, added 2026-10-19): the display label
   the member's own operator wrote in its `spaces.toml`. It is display-only: `name` stays the
   session's identity on the link and in every address. The lead keeps it only as a string and runs

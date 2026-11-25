@@ -95,6 +95,16 @@ function listOf(value: JsonValue | undefined, view: (o: JsonObject) => JsonObjec
   });
 }
 
+/** The fields of a pane's status record (mux/program-status.ts `ProgramStatus`), each of its own type. */
+const PROGRAM_STATUS_FIELDS = {
+  state: str,
+  kind: str,
+  msg: str,
+  progress: num,
+  app: str,
+  title: str,
+} as const satisfies FieldTable;
+
 /**
  * The pane fields of the local view, and who reads each:
  *   - `paneId`, `kind`, `agent`, `hasSession`: cli/history.ts (doctor's agent-sessions and integration rows).
@@ -103,6 +113,10 @@ function listOf(value: JsonValue | undefined, view: (o: JsonObject) => JsonObjec
  *     (MEMBER, MUX, SEAT, HARNESS and ACTIVE columns, and the sort).
  * `workspaceLabel` can come from a terminal title a program set, and `model` is the harness's own
  * word; both are printed by `collie sessions`, so both stay.
+ *   - `programStatus`: the terminal client (collie-tui), which reads the snapshot through the local door.
+ *     It is the program's own report, the same kind of program-set text as `workspaceLabel`: cleaned and
+ *     capped by the adapter (mux/program-status.ts) and masked under COLLIE_REDACT before this view runs,
+ *     and its six fields are picked again here ({@link PROGRAM_STATUS_FIELDS}).
  */
 const PANE_FIELDS = {
   paneId: str,
@@ -116,6 +130,13 @@ const PANE_FIELDS = {
   workspaceLabel: str,
   workspaceNumber: num,
   lastActiveAt: num,
+  programStatus: (v) => {
+    const record = asJsonObject(v);
+    if (record === undefined) return undefined;
+    const picked = pickFields(record, PROGRAM_STATUS_FIELDS);
+    // A record is a record only with its state word; anything else is left out whole.
+    return picked.state === undefined ? undefined : picked;
+  },
 } as const satisfies FieldTable;
 
 /** The session entry fields: cli/sessions.ts matches a pane to its entry and prints its mux. */
