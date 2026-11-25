@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **A pane with an unsent draft shows a pencil on its row.** The small muted pencil marks a pane where this device keeps words or an attachment you typed in its reply box and did not send, on the dashboard, in the sidebar, in the Switch pane sheet and in the Actions palette. It goes when you send or clear the draft.
+
 ## [1.30.1] - 2026-11-22
 
 ### Fixed
