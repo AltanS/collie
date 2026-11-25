@@ -70,6 +70,12 @@ export interface WireStatus {
   readonly app: string;
   /** `permission`, `question` or `auth`, on `blocked` only. Empty otherwise. */
   readonly kind: string;
+  /** The program's free text: for `error` the reason, for `blocked` the question. Absent when it sent none. */
+  readonly msg?: string;
+  /** The program's own title for what it does. Absent when it sent none. */
+  readonly title?: string;
+  /** How far, 0 to 100, as the program said. Absent when it said nothing. */
+  readonly progress?: number;
 }
 
 /** What runs in a terminal right now, as the OS has it. A process name, never an agent identity. */
@@ -263,11 +269,24 @@ function labelsOf(value: JsonValue | undefined) {
   return labels;
 }
 
+/** A status while {@link parseStatus} reads it. */
+type MutableWireStatus = { -readonly [K in keyof WireStatus]: WireStatus[K] };
+
 function parseStatus(value: JsonValue | undefined): WireStatus | null {
   if (value === null || value === undefined) return null;
   const record = asObject(value);
   const state = str(record, "state");
-  return state === "" ? null : { state, app: str(record, "app"), kind: str(record, "kind") };
+  if (state === "") return null;
+  // The free text and the number ride as the core sent them; the one rule for them is
+  // mux/program-status.ts, applied where the pane is made (layout.ts).
+  const status: MutableWireStatus = { state, app: str(record, "app"), kind: str(record, "kind") };
+  const msg = str(record, "msg");
+  if (msg !== "") status.msg = msg;
+  const title = str(record, "title");
+  if (title !== "") status.title = title;
+  const progress = record.progress;
+  if (typeof progress === "number" && Number.isFinite(progress)) status.progress = progress;
+  return status;
 }
 
 function parseForeground(value: JsonValue | undefined): WireForeground | null {

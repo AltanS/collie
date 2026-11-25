@@ -29,6 +29,7 @@ import type { AgentSessionRef, ForegroundProcess } from "../journal/types.ts";
 import type { AgentStatus, AnswerRequest, BlockedBy, Ask, AskDecided, ControlRequest, PaneAction } from "../types.ts";
 import type { MuxCapability, MuxCapabilityDeclaration } from "./capabilities.ts";
 import type { MuxIdentity } from "./identity.ts";
+import type { ProgramStatus } from "./program-status.ts";
 
 export type {
   MuxCapability,
@@ -238,10 +239,22 @@ export interface MuxPane extends MuxIdentity {
    * that its turn stopped on a failure (herdr-core's OSC 7501 `state=error`: an API 5xx, an overload, a
    * stream that broke off). Such a pane asks for a look and waits on nothing: no dialog is open, Load
    * older reads, and a send goes as on an idle pane. Absent on every other pane, so a plain `blocked`
-   * stays a question. Only the herdr-core adapter sets it; a screen-detected dialog takes it away
-   * (bridge/state-engine.ts).
+   * stays a question. The herdr-core and rex adapters set it, from the program's own report; a
+   * screen-detected dialog takes it away (bridge/state-engine.ts).
    */
   readonly blockedBy?: BlockedBy;
+  /**
+   * **What the program said about itself**, its own OSC 7501 root record, cleaned (program-status.ts):
+   * `state`, and `kind`, `msg`, `progress`, `app`, `title` when it sent them. The program's words, beside
+   * Collie's verdict (`status`, `blockedBy`), never instead of it: nothing in the bridge decides a status,
+   * an ask or a push from it.
+   *
+   * Only an adapter that reads the protocol fills it (herdr-core, rex), and only on a pane whose agent the
+   * report named. Every other adapter leaves it absent; none reads a screen to make one. It lasts as long
+   * as the multiplexer keeps the report: both of those drop it when the program exits, though the protocol
+   * says `done` and `error` stay, and the adapter passes that on as it is (MUX_CONTRACT.md).
+   */
+  readonly programStatus?: ProgramStatus;
   /**
    * The operator's own label for this pane — ONLY a name given through Collie's {@link
    * MuxAdapter.renamePane}, and never a title the pane's program printed.

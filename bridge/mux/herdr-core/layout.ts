@@ -2,6 +2,7 @@ import { isAbsolute } from "node:path";
 import { meaningfulTabLabel, meaningfulTerminalTitle } from "../../activity.ts";
 import type { AgentStatus, BlockedBy } from "../../types.ts";
 import { MUX_AGENT_NAMES, MUX_SHELL_AGENT } from "../agents.ts";
+import { cleanProgramStatus, type ProgramStatus } from "../program-status.ts";
 import type { MuxPane, MuxSnapshot, MuxSpace, MuxTab } from "../types.ts";
 import type { WireForeground, WireLayout, WireStatus, WireTerminal } from "./client.ts";
 
@@ -87,7 +88,12 @@ interface PaneAgent {
   readonly agent: string;
   readonly status: AgentStatus;
   readonly blockedBy?: BlockedBy;
+  /** The program's own report, cleaned (MuxPane.programStatus). Only when the report named the agent. */
+  readonly programStatus?: ProgramStatus;
 }
+
+/** A pane's agent while {@link agentOf} names it. */
+type MutablePaneAgent = { -readonly [K in keyof PaneAgent]: PaneAgent[K] };
 
 /**
  * The pane's agent and status. The program's own OSC 7501 report wins. A program that sends none
@@ -100,9 +106,13 @@ function agentOf(status: WireStatus | null, foreground: WireForeground | null): 
     // A program that names itself decides, even when Collie has no harness for the name.
     const reported = agentForApp(status.app);
     if (reported === null) return { agent: MUX_SHELL_AGENT, status: "unknown" };
+    const found: MutablePaneAgent = { agent: reported, status: agentStatus(status.state) };
     // A turn that stopped on a failure needs a look, not an answer (MuxPane.blockedBy).
-    if (status.state === "error") return { agent: reported, status: agentStatus(status.state), blockedBy: "error" };
-    return { agent: reported, status: agentStatus(status.state) };
+    if (status.state === "error") found.blockedBy = "error";
+    // The program's own words ride beside the verdict (MuxPane.programStatus).
+    const record = cleanProgramStatus(status);
+    if (record !== undefined) found.programStatus = record;
+    return found;
   }
   const running = foreground === null ? null : agentForApp(foreground.name);
   if (running !== null) return { agent: running, status: "unknown" };
@@ -257,7 +267,7 @@ export function absoluteCwd(path: string, home: string): string {
 }
 
 function toPane(terminal: WireTerminal, place: PanePlace): MuxPane {
-  const { agent, status, blockedBy } = agentOf(terminal.status, terminal.foreground);
+  const { agent, status, blockedBy, programStatus } = agentOf(terminal.status, terminal.foreground);
   const pane: MutableMuxPane = {
     paneId: terminal.address,
     spaceId: place.space.id,
@@ -277,6 +287,8 @@ function toPane(terminal: WireTerminal, place: PanePlace): MuxPane {
     status,
   };
   if (blockedBy !== undefined) pane.blockedBy = blockedBy;
+  // The program's own words beside Collie's verdict, never instead of it (MuxPane.programStatus).
+  if (programStatus !== undefined) pane.programStatus = programStatus;
   // A tab label worth showing: the name somebody gave it, never a place number (meaningfulTabLabel).
   const tabLabel = place.tab.docName || meaningfulTabLabel(place.tabLabel);
   if (tabLabel !== undefined && tabLabel !== "") pane.tabLabel = tabLabel;

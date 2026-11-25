@@ -1,0 +1,64 @@
+import { describe, expect, test } from "bun:test";
+import type { WireTerminal } from "./client.ts";
+import { parseTerminal } from "./client.ts";
+import { toSnapshot } from "./layout.ts";
+
+// The status record on a herdr-core pane (MuxPane.programStatus): the core's own OSC 7501 root record,
+// cleaned, beside Collie's verdict. Neutral text only.
+
+function terminal(over: Partial<WireTerminal>): WireTerminal {
+  return {
+    address: "t1",
+    name: "",
+    labels: {},
+    state: "live",
+    cwd: "/home/dev",
+    cols: 80,
+    rows: 24,
+    title: "",
+    status: null,
+    foreground: { name: "bash", cwd: "/home/dev" },
+    ...over,
+  };
+}
+
+function paneOf(t: WireTerminal) {
+  const pane = toSnapshot([t], { spaces: [] }, "/home/dev").panes[0];
+  if (pane === undefined) throw new Error("no pane");
+  return pane;
+}
+
+describe("the herdr-core status record", () => {
+  test("parseStatus reads msg, title and progress", () => {
+    const read = parseTerminal({
+      address: "t1",
+      status: { state: "working", app: "claude-code", msg: "reading", title: "a task", progress: 42 },
+    });
+    expect(read.status).toEqual({ state: "working", app: "claude-code", kind: "", msg: "reading", title: "a task", progress: 42 });
+    // What the core leaves out (an empty string, a null progress) is absent.
+    const bare = parseTerminal({ address: "t1", status: { state: "idle", app: "pi", msg: "", progress: null } });
+    expect(bare.status).toEqual({ state: "idle", app: "pi", kind: "" });
+  });
+
+  test("an error report fills the record with its reason and sets blockedBy", () => {
+    const pane = paneOf(terminal({ status: { state: "error", app: "claude-code", kind: "", msg: "API Error: a lab reason" } }));
+    expect(pane.status).toBe("blocked");
+    expect(pane.blockedBy).toBe("error");
+    expect(pane.programStatus).toEqual({ state: "error", app: "claude-code", msg: "API Error: a lab reason" });
+  });
+
+  test("a blocked report keeps its kind, and a working one its progress in steps of 10", () => {
+    const blocked = paneOf(terminal({ status: { state: "blocked", app: "claude-code", kind: "question", msg: "a question" } }));
+    expect(blocked.blockedBy).toBeUndefined();
+    expect(blocked.programStatus).toEqual({ state: "blocked", kind: "question", app: "claude-code", msg: "a question" });
+    const working = paneOf(terminal({ status: { state: "working", app: "codex", kind: "", progress: 42, title: "a‮task" } }));
+    expect(working.programStatus).toEqual({ state: "working", app: "codex", progress: 40, title: "atask" });
+  });
+
+  test("a pane named from its process, a shell and a status the core cleared carry no record", () => {
+    expect(paneOf(terminal({ status: null, foreground: { name: "claude", cwd: "/home/dev" } })).programStatus).toBeUndefined();
+    expect(paneOf(terminal({ status: null })).programStatus).toBeUndefined();
+    // A report of a program Collie has no harness for names a shell, which carries no record.
+    expect(paneOf(terminal({ status: { state: "error", app: "some-other-tool", kind: "", msg: "x" } })).programStatus).toBeUndefined();
+  });
+});
