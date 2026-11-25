@@ -1,5 +1,5 @@
 // Every stored screen under web/src/fixtures/ blanked (ADR 0123, amendment 2026-11-25): each row of each
-// capture holds no letter but a and A (and the wide ones), no digit run of three or more but zeros, and
+// capture holds no letter but a and A (and the wide ones), no digit but zeros that is not alone in its token, and
 // keeps its display width; each packed size reads back through the decoder's own check. About 1500
 // files, so the test has its own long timeout.
 
@@ -26,7 +26,7 @@ function screens(dir: string): string[] {
 
 describe("the fixture corpus, blanked", () => {
   test(
-    "every stored screen blanks to letters a and A, zeros for long numbers, the same widths, and packs to bodies the decoder accepts",
+    "every stored screen blanks to letters a and A, zeros for every digit not alone in its token, the same widths, and packs to bodies the decoder accepts",
     () => {
       const files = screens(ROOT);
       expect(files.length).toBeGreaterThan(1000);

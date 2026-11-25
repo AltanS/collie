@@ -17,11 +17,14 @@
 //      letters go.
 //   3. Per grapheme cluster: a letter of any script (and marks, enclosed letters, other number signs and
 //      unassigned code points, so nothing unknown slips through) becomes `a`, or `A` by case, and the
-//      wide `ａ` / `Ａ` when the cluster is two columns. A run of 3 or more digits becomes zeros; a
-//      digit of another script always does. Format characters (bidi controls, tag characters) are
-//      taken out, and control characters become spaces.
+//      wide `ａ` / `Ａ` when the cluster is two columns. A digit stays only when it is one ASCII digit
+//      and the one digit of its token, and its token stands beside no other one-digit token with only
+//      white space between them ("1." of a menu, the 2 of `v2`, the 4 of `4s`). Every other digit
+//      becomes `0` (wide: `０`), so `10.0.0.5`, `12:34`, `30 12 34 56` and `4 9 3` become zeros. Format
+//      characters (bidi controls, tag characters) are taken out, and control characters become spaces.
 //   4. Everything else stays: box drawing, glyphs, punctuation, emoji, private-use glyphs (Nerd Font),
-//      the mask `•`, spaces.
+//      the mask `•`, spaces. A separator (white space, box drawing, a quote, a bracket) with a mark on
+//      it keeps only its first code point, so the output's tokens are the input's.
 //
 // THE INVARIANT: each cluster's output has the display width of its input, so every row keeps its
 // display width and every glyph keeps its column. Word widths are kept on purpose: the readers key on
@@ -40,7 +43,7 @@ import type { Cue, CueStrength } from "../web/src/lib/surface/cues.ts";
 import type { Frame, FrameRow, FrameRun } from "../web/src/lib/surface/frame.ts";
 import type { MenuSign } from "../web/src/lib/surface/menu-sign.ts";
 import type { ProfileStatus } from "../web/src/lib/surface/profile.ts";
-import { LETTERY, NOT_LETTERY, SILHOUETTE_SIZES, SILHOUETTE_VERSION, styleFlags, type SilhouetteBody, type SilhouetteColor, type SilhouetteReader, type SilhouetteStyle, type SilhouetteVariant } from "../web/src/lib/report/shape-format.ts";
+import { BLANK_TOKEN, LETTERY, NOT_LETTERY, SILHOUETTE_SIZES, SILHOUETTE_VERSION, styleFlags, type SilhouetteBody, type SilhouetteColor, type SilhouetteReader, type SilhouetteStyle, type SilhouetteVariant } from "../web/src/lib/report/shape-format.ts";
 import { redactText } from "./redact.ts";
 
 export { SILHOUETTE_SIZES, SILHOUETTE_VERSION } from "../web/src/lib/report/shape-format.ts";
@@ -51,7 +54,7 @@ export const MIXED_TOKEN_WIDTH = 8;
 const SEGMENTER = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** A token: no white space, no box drawing or block element, no quote or bracket. */
-const TOKEN = /[^\s─-▟"'`()[\]{}<>]+/gu;
+const TOKEN = BLANK_TOKEN;
 const URL_TOKEN = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|www\.)/iu;
 const DRIVE = /^[A-Za-z]:\\/u;
 const SEPARATOR = /[/\\]/gu;
@@ -105,10 +108,15 @@ function isFilledToken(token: string): boolean {
   return seps.length === 1 && (seps[0] ?? 0) > 0 && HAS_LETTER.test(token);
 }
 
-type Kind = "fill" | "digit" | "letter" | "keep";
+type Kind = "fill" | "digit" | "letter" | "separator" | "keep";
+
+/** A code point that ends a token (white space, box drawing, a quote or a bracket): {@link TOKEN}'s complement. */
+const SEPARATOR_START = /^[\s─-▟"'`()[\]{}<>]/u;
 
 function kindOf(cluster: string, filled: boolean): Kind {
   if (filled) return "fill";
+  // A separator with a mark on it stays a separator, so the token borders of the output are the input's.
+  if (SEPARATOR_START.test(cluster)) return "separator";
   // Any decimal digit in the cluster, also behind a prepended sign (`؀٣`), makes it a digit.
   if (DECIMAL.test(cluster)) return "digit";
   for (const cp of cluster) if (isLettery(cp)) return "letter";
@@ -155,6 +163,12 @@ interface Part {
 function plainOut(part: Part): string {
   if (part.kind === "fill") return "a".repeat(part.width);
   if (part.kind === "letter") return letterOf(part.cluster, part.width);
+  if (part.kind === "separator") {
+    // Its first code point alone, when that keeps the width; a mark on a box glyph goes.
+    const base = String.fromCodePoint(part.cluster.codePointAt(0) ?? 32);
+    const kept = keptOf(base, part.width);
+    return displayWidth(kept) === part.width ? kept : spaces(part.width);
+  }
   return keptOf(part.cluster, part.width);
 }
 
@@ -166,38 +180,77 @@ export function blankRow(text: string): BlankCluster[] {
   const ranges = fillRanges(text);
   const inFill = (i: number): boolean => ranges.some(([a, b]) => i >= a && i < b);
   const parts: Part[] = [...SEGMENTER.segment(text)].map((s) => ({ start: s.index, cluster: s.segment, width: displayWidth(s.segment), kind: kindOf(s.segment, inFill(s.index)) }));
-  const out: BlankCluster[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    // SAFETY: `i` is inside the array by the loop's own bound.
-    const part = parts[i]!;
-    if (part.kind !== "digit") {
-      out.push({ start: part.start, out: plainOut(part) });
-      continue;
-    }
-    // A run of digits, read across clusters of no width (an invisible format character between two
-    // digits is taken out, so the digits would stand side by side).
-    let end = i;
-    let count = 1;
-    for (let k = i + 1; k < parts.length; k++) {
-      const next = parts[k];
-      if (next === undefined) break;
-      if (next.kind === "digit") {
-        end = k;
-        count++;
-        continue;
-      }
-      if (next.width !== 0) break;
-    }
-    const long = count >= 3;
-    for (let j = i; j <= end; j++) {
-      // SAFETY: `j` runs from `i` to `end`, both inside the array.
-      const p = parts[j]!;
-      if (p.kind !== "digit") out.push({ start: p.start, out: plainOut(p) });
-      else out.push({ start: p.start, out: !long && ASCII_DIGIT.test(p.cluster) ? p.cluster : zeroOf(p.width) });
-    }
-    i = end;
+  // A digit first as it would stand if kept (one ASCII digit) or as a zero, then the rule decides.
+  const draft = parts.map((part) => (part.kind === "digit" ? (ASCII_DIGIT.test(part.cluster) ? part.cluster : zeroOf(part.width)) : plainOut(part)));
+  const kept = keptDigits(text, parts, draft);
+  return parts.map((part, i) => {
+    if (part.kind !== "digit") return { start: part.start, out: draft[i] ?? "" };
+    return { start: part.start, out: kept.has(i) ? part.cluster : zeroOf(part.width) };
+  });
+}
+
+const ONLY_GAP = /^\s+$/u;
+
+interface DigitToken {
+  readonly start: number;
+  readonly end: number;
+  /** The indexes (into the row's parts) of the clusters in this token that hold a decimal digit. */
+  readonly digits: number[];
+}
+
+/**
+ * The tokens of a text, each with the parts that hold a digit, a part placed by where it starts in that
+ * text. `at` gives a part's start, or undefined for a part that holds no digit in this text.
+ */
+function digitTokens(text: string, count: number, at: (i: number) => number | undefined): DigitToken[] {
+  const tokens = [...text.matchAll(TOKEN)].map((m): DigitToken => ({ start: m.index, end: m.index + m[0].length, digits: [] }));
+  for (let i = 0; i < count; i++) {
+    const start = at(i);
+    if (start === undefined) continue;
+    tokens.find((t) => start >= t.start && start < t.end)?.digits.push(i);
+  }
+  return tokens;
+}
+
+/** The parts that are the one digit of their token, in a token with no one-digit token beside it across white space only. */
+function aloneDigits(text: string, tokens: readonly DigitToken[]): Set<number> {
+  const single = tokens.map((t) => t.digits.length === 1);
+  const out = new Set<number>();
+  for (const [i, token] of tokens.entries()) {
+    const digit = token.digits[0];
+    if (!single[i] || digit === undefined) continue;
+    const before = tokens[i - 1];
+    const after = tokens[i + 1];
+    if (before !== undefined && single[i - 1] && ONLY_GAP.test(text.slice(before.end, token.start))) continue;
+    if (after !== undefined && single[i + 1] && ONLY_GAP.test(text.slice(token.end, after.start))) continue;
+    out.add(digit);
   }
   return out;
+}
+
+/**
+ * The parts (by index) whose digit stays. It must be one ASCII digit, and alone by the rule twice:
+ *
+ * - in the INPUT's tokens, counting every cluster with a decimal digit of any script, a filled one too;
+ * - in the OUTPUT's tokens (the draft), counting the digits it shows. Blanking can move a token border:
+ *   a control character becomes a space, a cluster of no width goes, a cluster that starts with a format
+ *   character can swallow a space. The phone's check reads the output, so the output must pass it too.
+ *
+ * Every other digit becomes a zero.
+ */
+function keptDigits(text: string, parts: readonly Part[], draft: readonly string[]): Set<number> {
+  const inInput = aloneDigits(text, digitTokens(text, parts.length, (i) => (DECIMAL.test(parts[i]?.cluster ?? "") ? parts[i]?.start : undefined)));
+  const starts: number[] = [];
+  let length = 0;
+  for (const piece of draft) {
+    starts.push(length);
+    length += piece.length;
+  }
+  const output = draft.join("");
+  const inOutput = aloneDigits(output, digitTokens(output, parts.length, (i) => (parts[i]?.kind === "digit" ? starts[i] : undefined)));
+  const kept = new Set<number>();
+  for (const i of inInput) if (inOutput.has(i) && parts[i]?.kind === "digit" && ASCII_DIGIT.test(parts[i]?.cluster ?? "")) kept.add(i);
+  return kept;
 }
 
 /** {@link blankRow} as one string. */

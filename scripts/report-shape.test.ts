@@ -35,7 +35,7 @@ describe("decodeReport", () => {
     if (!result.ok) throw new Error(result.why);
     expect(result.header).toMatchObject({ rows: 3, total: 3, at: "report" });
     expect(result.reader).toStartWith("reader: src=styled profile=claude");
-    expect(result.ansi).toBe(`${ESC}[36m╭──╮${ESC}[0m\n│ ${ESC}[1mAaaaa${ESC}[0m 42 │\n${ESC}[7m ${ESC}[0m`);
+    expect(result.ansi).toBe(`${ESC}[36m╭──╮${ESC}[0m\n│ ${ESC}[1mAaaaa${ESC}[0m 00 │\n${ESC}[7m ${ESC}[0m`);
   });
 
   test("refuses an input with no header", () => {
@@ -74,8 +74,16 @@ describe("decodeReport", () => {
     expect(decodeReport(fieldOf(JSON.stringify({ v: 1, cols: 10, styles: [[null, null, 0]], rows: [["secret", [0, 6]]] })))).toEqual({ ok: false, why: "a letter other than a and A" });
   });
 
-  test("refuses a digit run of three or more that is not zeros", () => {
-    expect(decodeReport(fieldOf(JSON.stringify({ v: 1, cols: 10, styles: [[null, null, 0]], rows: [["aa 4242", [0, 7]]] })))).toEqual({ ok: false, why: "a run of three or more digits that are not zeros" });
+  test("refuses a digit other than zero that is not alone in its token", () => {
+    expect(decodeReport(fieldOf(JSON.stringify({ v: 1, cols: 10, styles: [[null, null, 0]], rows: [["00.0.0.5", [0, 8]]] })))).toEqual({ ok: false, why: "a digit other than zero that is not alone in its token" });
+  });
+
+  test("refuses a digit other than zero beside another one-digit token across spaces", () => {
+    expect(decodeReport(fieldOf(JSON.stringify({ v: 1, cols: 10, styles: [[null, null, 0]], rows: [["a 0 7", [0, 5]]] })))).toEqual({ ok: false, why: "a digit other than zero in a row of one-digit tokens" });
+  });
+
+  test("takes a lone digit of a menu row", () => {
+    expect(decodeReport(fieldOf(JSON.stringify({ v: 1, cols: 10, styles: [[null, null, 0]], rows: [["  2. Aa", [0, 7]]] }))).ok).toBe(true);
   });
 
   test("refuses rows that do not match the header", () => {

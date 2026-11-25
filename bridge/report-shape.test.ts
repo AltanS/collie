@@ -8,7 +8,7 @@ import { inflateRawSync } from "node:zlib";
 
 import { parseAnsi } from "../web/src/lib/ansi.ts";
 import { splitLines } from "../web/src/lib/blocks.ts";
-import { readSilhouetteBody, silhouetteTextProblem, SILHOUETTE_SIZES } from "../web/src/lib/report/shape-format.ts";
+import { BLANK_TOKEN, readSilhouetteBody, silhouetteTextProblem, SILHOUETTE_SIZES } from "../web/src/lib/report/shape-format.ts";
 import { displayWidth } from "../web/src/lib/text-width.ts";
 import type { FrameRow } from "../web/src/lib/surface/frame.ts";
 import { blankRow, blankSilhouette, blankText, MIXED_TOKEN_WIDTH, readerAccount, silhouetteAnswer, silhouetteBody, SilhouetteRing, silhouetteVariants, type ReaderSource, type SilhouetteAnswer } from "./report-shape.ts";
@@ -76,13 +76,44 @@ function randomRow(next: () => number): string {
     out += String.fromCodePoint(cp);
   }
   // Now and then a token, a path, a URL or an address the fills must find.
-  const extras = ["key xk9fA83kd02LqPzz", "~/a/b.txt", "https://x.example/p?q=123456", "me@mail.example", "1,234,567", "/model"];
+  const extras = ["key xk9fA83kd02LqPzz", "~/a/b.txt", "https://x.example/p?q=123456", "me@mail.example", "1,234,567", "/model", "10.0.0.5", "12:34", "30 12 34 56", "4 9 3", "1. Yes", "v2", "attempt 1/10", "7"];
   if (next() < 0.3) out += ` ${extras[Math.floor(next() * extras.length)] ?? ""}`;
   return out;
 }
 
+/**
+ * The digits of the input that stay, by the rule as the amendment states it, computed here on its own:
+ * the start index of each digit cluster that is one ASCII digit, the only cluster with a decimal digit in
+ * its token, in a token that has no other one-digit token beside it with only white space between.
+ */
+function lawfulDigits(row: string): Set<number> {
+  const clusters = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(row)];
+  const tokens = [...row.matchAll(BLANK_TOKEN)].map((m) => ({ start: m.index, end: m.index + m[0].length, digits: clusters.filter((c) => c.index >= m.index && c.index < m.index + m[0].length && /\p{Nd}/u.test(c.segment)) }));
+  const lone = tokens.map((t) => t.digits.length === 1);
+  const gapOnly = (a: number, b: number): boolean => /^\s+$/u.test(row.slice(a, b));
+  const out = new Set<number>();
+  tokens.forEach((t, i) => {
+    const d = t.digits[0];
+    if (!lone[i] || d === undefined || !/^[0-9]$/u.test(d.segment)) return;
+    const before = tokens[i - 1];
+    const after = tokens[i + 1];
+    if (before !== undefined && lone[i - 1] && gapOnly(before.end, t.start)) return;
+    if (after !== undefined && lone[i + 1] && gapOnly(t.end, after.start)) return;
+    out.add(d.index);
+  });
+  return out;
+}
+
 describe("blankRow: the property over any input", () => {
-  test("for any input the output holds no letter but a and A (and the wide ones), no digit run of three or more but zeros, and the same display width", () => {
+  // THE PROPERTY, as tested: for any row, (1) the output passes the phone's and the decoder's check (no
+  // letter but a, A, ａ, Ａ; no digit of another script but ０; a digit other than zero only as the one
+  // digit of its output token, with no one-digit token beside it across white space only; no control or
+  // format character), (2) the output has the input's display width, and (3) a digit cluster of the input
+  // comes out unchanged only when the rule holds on the INPUT's tokens too (lawfulDigits, computed here on
+  // its own), and every other digit cluster comes out as 0 or ０ (a filled one as a). So a digit other
+  // than zero survives only when it is the one ASCII digit of its token in the input AND in the output,
+  // with no one-digit token beside it across white space only, in either.
+  test("for any input: the output passes the row check, keeps the display width, and keeps a digit only when it is the one ASCII digit of its token with no one-digit token beside it", () => {
     const next = rng(20261125);
     for (let n = 0; n < 20000; n++) {
       const row = randomRow(next);
@@ -90,6 +121,17 @@ describe("blankRow: the property over any input", () => {
       // The fixed reason names the seed's case without printing the row.
       expect({ n, problem: silhouetteTextProblem(out) }).toEqual({ n, problem: null });
       expect({ n, width: displayWidth(out) }).toEqual({ n, width: displayWidth(row) });
+      const lawful = lawfulDigits(row);
+      const clusterAt = new Map([...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(row)].map((c) => [c.index, c.segment]));
+      const wrong = blankRow(row).filter((c) => {
+        const cluster = clusterAt.get(c.start) ?? "";
+        if (!/\p{Nd}/u.test(cluster)) return false;
+        // A filled digit (inside a path, a URL, a long mixed token) is `a`s, by the fill rule.
+        if (/^a+$/u.test(c.out)) return false;
+        if (lawful.has(c.start)) return c.out !== cluster && c.out !== "0";
+        return /[1-9]/u.test(c.out);
+      });
+      expect({ n, wrong: wrong.length }).toEqual({ n, wrong: 0 });
     }
   });
 
@@ -112,14 +154,14 @@ describe("blankRow: the property over any input", () => {
 
 describe("blankText: the worked rows", () => {
   const cases: ReadonlyArray<readonly [string, string, string]> = [
-    ["prose in the box", "> Fix the login bug in 42 files, then run tests", "> Aaa aaa aaaaa aaa aa 42 aaaaa, aaaa aaa aaaaa"],
+    ["prose in the box", "> Fix the login bug in 42 files, then run tests", "> Aaa aaa aaaaa aaa aa 00 aaaaa, aaaa aaa aaaaa"],
     ["CJK: wide letters stay wide, the date is one mixed token", "│ 你好，世界 2026年11月 │", "│ ａａ，ａａ aaaaaaaaaa │"],
-    ["emoji and a spinner", "✻ Thinking… (4s · ↑ 1.2k tokens) 🎉👍🏽", "✻ Aaaaaaaa… (4a · ↑ 1.2a aaaaaa) 🎉👍🏽"],
+    ["emoji and a spinner", "✻ Thinking… (4s · ↑ 1.2k tokens) 🎉👍🏽", "✻ Aaaaaaaa… (4a · ↑ 0.0a aaaaaa) 🎉👍🏽"],
     ["a token-like string is filled whole", "key xk9fA83kd02LqPzz ok", "aaa aaaaaaaaaaaaaaaa aa"],
-    ["a path is filled to its width", "  Edited ~/projects/acme/src/main.ts (+12 -3)", "  Aaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaa (+12 -3)"],
+    ["a path is filled to its width", "  Edited ~/projects/acme/src/main.ts (+12 -3)", "  Aaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaa (+00 -3)"],
     ["a URL with a query is filled to its width", "Open https://example.com/login?user=bob&code=123456 now", `Aaaa ${"a".repeat(46)} aaa`],
     ["an e-mail is filled to its width", "From: Jane Doe <jane.doe@mail.example.org>", "Aaaa: Aaaa Aaa <aaaaaaaaaaaaaaaaaaaaaaaaa>"],
-    ["a number with separators", "Total: 1,234,567.89 USD, 98% of 12 345", "Aaaaa: 1,000,000.89 AAA, 98% aa 12 000"],
+    ["a number with separators", "Total: 1,234,567.89 USD, 98% of 12 345", "Aaaaa: 0,000,000.00 AAA, 00% aa 00 000"],
     ["a right-to-left row", "❯ שלום עולם 123 مرحبا ٣", "❯ aaaa aaaa 000 aaaaa 0"],
     ["a command keeps its slash", "│ > /model  claude-sonnet │", "│ > /aaaaa  aaaaaa-aaaaaa │"],
     ["a combining accent is part of its letter", "Café", "Aaaa"],
@@ -131,8 +173,26 @@ describe("blankText: the worked rows", () => {
     });
   }
 
-  test(`a mixed token shorter than ${String(MIXED_TOKEN_WIDTH)} keeps its short digits, so a spinner's count stays`, () => {
-    expect(blankText("v2.1.300 4s 5h")).toBe("a2.1.000 4a 5a");
+  test(`a mixed token shorter than ${String(MIXED_TOKEN_WIDTH)} is not filled; its digits follow the digit rule`, () => {
+    expect(blankText("v2.1.300 4s · 5h")).toBe("a0.0.000 4a · 5a");
+  });
+
+  test("a digit stays only as the one digit of its token, with no one-digit token beside it across spaces", () => {
+    const rows: ReadonlyArray<readonly [string, string]> = [
+      ["10.0.0.5", "00.0.0.0"],
+      ["attempt 1/10", "aaaaaaa 0/00"],
+      ["12:34", "00:00"],
+      ["30 12 34 56", "00 00 00 00"],
+      ["4 9 3 0 1", "0 0 0 0 0"],
+      ["4 9", "0 0"],
+      ["port 8080", "aaaa 0000"],
+      ["❯ 1. Yes", "❯ 1. Aaa"],
+      ["  2. No, and tell Claude what to do", "  2. Aa, aaa aaaa Aaaaaa aaaa aa aa"],
+      ["v2", "a2"],
+      ["Step 1 of 3", "Aaaa 1 aa 3"],
+      ["5\uFEFF7", "00"],
+    ];
+    for (const [input, output] of rows) expect(blankText(input)).toBe(output);
   });
 
   test("a digit of another script always becomes a zero", () => {

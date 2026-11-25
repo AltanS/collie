@@ -12,12 +12,16 @@ const READER = { src: "styled", profile: null, status: null, range: null, versio
 
 describe("silhouetteTextProblem", () => {
   it("passes a blanked row, and names a fixed reason for each thing a blanked row cannot hold", () => {
-    expect(silhouetteTextProblem("╭─ Aa aa 12 000 ０ ａＡ 🎉 •• ─╮")).toBeNull();
+    expect(silhouetteTextProblem("╭─ Aa aa 00 000 ０ ａＡ 🎉 •• ─╮")).toBeNull();
+    expect(silhouetteTextProblem("❯ 1. Aaa  a2 · 0a")).toBeNull();
     expect(silhouetteTextProblem("a secret")).toBe("a letter other than a and A");
     expect(silhouetteTextProblem("Ж")).toBe("a letter other than a and A");
     expect(silhouetteTextProblem("中")).toBe("a letter other than a and A");
     expect(silhouetteTextProblem("pin 123")).toBe("a letter other than a and A");
-    expect(silhouetteTextProblem("aaa 123")).toBe("a run of three or more digits that are not zeros");
+    expect(silhouetteTextProblem("aaa 123")).toBe("a digit other than zero that is not alone in its token");
+    expect(silhouetteTextProblem("00.0.0.5")).toBe("a digit other than zero that is not alone in its token");
+    expect(silhouetteTextProblem("aa 12")).toBe("a digit other than zero that is not alone in its token");
+    expect(silhouetteTextProblem("0 0 7")).toBe("a digit other than zero in a row of one-digit tokens");
     expect(silhouetteTextProblem("aaa ٣")).toBe("a digit of another script");
     expect(silhouetteTextProblem("aa\u001b[0m")).toBe("a control character or an escape");
     expect(silhouetteTextProblem("aa‮")).toBe("a format character");

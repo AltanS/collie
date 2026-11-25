@@ -198,9 +198,12 @@ changes: **a report from a pane holds the shape of the screen by default**. It n
 typed, and it holds the words of the screen only when "Include the screen" is on.
 
 - **What the shape is.** The pane's last 40 rows with every letter of any script made `a` or `A` (the
-  wide `ａ` / `Ａ` for a two-column letter), every run of three or more digits and every digit of
-  another script made `0`, and each path, URL, e-mail address and long token that mixes letters and
-  digits filled with `a` to its width. The secret mask (`redactText`) runs first. Box drawing, glyphs,
+  wide `ａ` / `Ａ` for a two-column letter), every digit made `0` (`０` when wide) unless it is the one
+  ASCII digit of its token and no other one-digit token stands beside it with only white space between
+  (so the `1.` of a menu and the `2` of `v2` stay, and `10.0.0.5`, `12:34`, `30 12 34 56` and `4 9 3`
+  become zeros; a token is a run with no white space, box glyph, quote or bracket, and the rule holds on
+  the input's tokens and on the output's), and each path, URL, e-mail address and long token that mixes
+  letters and digits filled with `a` to its width. The secret mask (`redactText`) runs first. Box drawing, glyphs,
   punctuation, emoji, spacing, the row count and the colour and weight of every run stay. Each
   character keeps its display width, so every glyph keeps its column.
 - **Where it is made.** In the bridge, by one function (`blankRow` in `bridge/report-shape.ts`).
@@ -231,14 +234,19 @@ typed, and it holds the words of the screen only when "Include the screen" is on
   card) and is absent from Settings, which has no pane. The two other switches start as before.
 - **What the shape can still reveal.** The layout of the screen (which program draws it, its boxes and
   menus), the width of every word and so the length of a short line a reader may guess, the case of
-  letters, numbers of one or two digits, that a path, a URL or an address stood at a place and how long
+  letters, a digit that stands alone in its token (a menu number, a version's last part), that a path, a URL or an address stood at a place and how long
   it was, the person's colour theme, and the emoji and glyphs on the screen. The person's draft in the
   box is blanked like every row, and its width stays. A sign-in field's rows are left blank. The person
   reads the rows in the sheet before anything leaves.
 - **The decoder.** `bun scripts/report-shape.ts <file or ->` prints the rows with their styles as a
   fixture skeleton. It refuses a bad header or hash, a body over 64 KB unpacked, an escape, a letter
-  other than `a`, `A`, `ａ`, `Ａ` and a digit run of three or more that is not zeros. It parses JSON and
+  other than `a`, `A`, `ａ`, `Ａ`, and a digit other than zero that is not alone in its token or stands
+  beside another one-digit token. It parses JSON and
   runs nothing from the input.
+- **The digit rule, sharpened the same day** (the lead's security read). A first build kept every run
+  of one or two digits, so an address such as `10.0.0.5`, a date, a time, a port and a phone number
+  written in pairs left the machine whole. Now only a lone digit stays, as above. `4s` beside `5h`
+  becomes `0a 0a`; a spinner's count beside another one-digit token is zeros too.
 - **Also, the same day:** a `code_rejected` send's report prints the fixed sentence "The agent did not
   take the code." in place of the bridge's detail, which is the agent's own error row off the screen.
   The phone's refusal notice still shows that row.

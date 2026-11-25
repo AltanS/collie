@@ -12,8 +12,9 @@
 // IT REFUSES, and prints one fixed reason, never the input: a bad header or version, a packed line with
 // other characters or over the size limit, a body over 64 KB unpacked (the inflate stops at the limit,
 // so a deflate bomb stops early), a hash that does not match, an escape or other control character, a
-// letter other than a, A, ａ or Ａ, a digit run of three or more that is not all zeros, and rows that do
-// not match the header. It parses JSON only and never runs anything from the input.
+// letter other than a, A, ａ or Ａ, a digit other than zero that is not the one digit of its token (or
+// that stands beside another one-digit token with only white space between), and rows that do not
+// match the header. It parses JSON only and never runs anything from the input.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";

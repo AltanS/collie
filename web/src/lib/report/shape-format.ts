@@ -17,9 +17,9 @@
 //
 // ── WHAT A GOOD CAPTURE HOLDS ────────────────────────────────────────────────
 // {@link silhouetteTextProblem} is the check both the phone and the decoder run on every row: no letter (or
-// anything that blanks as one) but `a`, `A`, `ａ` and `Ａ`, no digit of another script but `０`, no run
-// of three or more ASCII digits that is not all zeros, and no control or format character but the
-// emoji's zero-width joiner. A row that fails is refused, never repaired.
+// anything that blanks as one) but `a`, `A`, `ａ` and `Ａ`, no digit of another script but `０`, no
+// digit other than zero that is not the one digit of its token (or that stands in a row of one-digit
+// tokens), and no control or format character but the emoji's zero-width joiner. A row that fails is refused, never repaired.
 
 import type { CueKind, CueStrength } from "../surface/cues";
 import { MENU_SIGN_KINDS, type MenuSignKind } from "../surface/menu-sign";
@@ -182,17 +182,37 @@ export const NOT_LETTERY = /[︀-️⃣\u{E0100}-\u{E01EF}]/u;
 const BLANK_LETTERS = new Set(["a", "A", "ａ", "Ａ"]);
 const CONTROL = /\p{Cc}/u;
 const FORMAT_BUT_JOINER = /(?!‍)\p{Cf}/u;
-const DIGIT_RUN = /\p{Nd}+/gu;
+const DIGIT = /\p{Nd}/gu;
+const NOT_A_ZERO = /[1-9]/u;
+const ONLY_GAP = /^\s+$/u;
 
-/** Why a row is no blanked row, or null when it is one. The reasons are fixed words: never the row's text. */
+/**
+ * A token as the bridge splits a row for blanking (bridge/report-shape.ts): no white space, no box
+ * drawing or block element, no quote or bracket. The digit rule counts digits per token.
+ */
+export const BLANK_TOKEN = /[^\s─-▟"'`()[\]{}<>]+/gu;
+
+/**
+ * Why a row is no blanked row, or null when it is one. The reasons are fixed words: never the row's text.
+ *
+ * The digit rule (amendment 2026-11-25, the security read): a digit other than zero stands only as the
+ * one digit of its token, and never in a token beside another token with one digit, with only white
+ * space between them. So `1.` of a menu and the `2` of `v2` pass, and `10.0.0.5`, `12:34` and `4 9 3`
+ * as they stand on a screen do not.
+ */
 export function silhouetteTextProblem(text: string): string | null {
   if (CONTROL.test(text)) return "a control character or an escape";
   if (FORMAT_BUT_JOINER.test(text)) return "a format character";
   for (const cp of text) if (LETTERY.test(cp) && !NOT_LETTERY.test(cp) && !BLANK_LETTERS.has(cp)) return "a letter other than a and A";
-  for (const m of text.matchAll(DIGIT_RUN)) {
-    const run = m[0];
-    if (/[^0-9０]/u.test(run)) return "a digit of another script";
-    if (/[0-9]/u.test(run) && run.length >= 3 && /[1-9]/u.test(run)) return "a run of three or more digits that are not zeros";
+  for (const m of text.matchAll(DIGIT)) if (/[^0-9０]/u.test(m[0])) return "a digit of another script";
+  const tokens = [...text.matchAll(BLANK_TOKEN)].map((m) => ({ start: m.index, end: m.index + m[0].length, digits: [...m[0].matchAll(DIGIT)].map((d) => d[0]) }));
+  for (const [i, token] of tokens.entries()) {
+    if (!token.digits.some((d) => NOT_A_ZERO.test(d))) continue;
+    if (token.digits.length > 1) return "a digit other than zero that is not alone in its token";
+    const before = tokens[i - 1];
+    const after = tokens[i + 1];
+    const lone = (other: typeof token | undefined, gap: string): boolean => other !== undefined && other.digits.length === 1 && ONLY_GAP.test(gap);
+    if (lone(before, text.slice(before?.end ?? 0, token.start)) || lone(after, text.slice(token.end, after?.start ?? 0))) return "a digit other than zero in a row of one-digit tokens";
   }
   return null;
 }
