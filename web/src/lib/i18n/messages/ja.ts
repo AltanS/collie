@@ -3128,6 +3128,8 @@ export const ja: Dictionary = {
   "report.sheet.screen": "画面を含める",
   "report.sheet.screenHint": "最後の40行です。秘密は伏せてあります。先に下で確認してください。",
   "report.sheet.screenLoading": "画面を読み取り中…",
+  "report.sheet.shape": "画面の形：線、記号、色。文字はすべて a に、長い数字は 0 になります。",
+  "report.sheet.shapePacked": "リンクには圧縮した1行のコードとして入ります。その行は下にあります。",
   "report.sheet.failed": "Collie が応答しませんでした: {error}",
   "report.sheet.loading": "最近の送信を読み取り中…",
   "report.sheet.fromSettings": "この電話が過去7日間に記録した問題を表示します。1つのペインを報告するには、そのメニューを開いてください。",

@@ -3121,6 +3121,8 @@ export const ko: Dictionary = {
   "report.sheet.screen": "화면 포함",
   "report.sheet.screenHint": "마지막 40줄이며 비밀은 가려집니다. 먼저 아래에서 읽어 보세요.",
   "report.sheet.screenLoading": "화면을 읽는 중…",
+  "report.sheet.shape": "화면의 모양: 선, 기호, 색. 모든 글자는 a가 되고 긴 숫자는 0이 됩니다.",
+  "report.sheet.shapePacked": "링크에는 한 줄의 코드로 압축되어 들어갑니다. 그 줄들은 아래에 있습니다.",
   "report.sheet.failed": "Collie가 응답하지 않았습니다: {error}",
   "report.sheet.loading": "최근 전송을 읽는 중…",
   "report.sheet.fromSettings": "이 휴대폰이 최근 7일 동안 기록한 문제를 보여 줍니다. 창 하나를 신고하려면 그 창의 메뉴를 여세요.",

@@ -1775,14 +1775,19 @@ export async function getSendReceipts(paneId: string, scope?: Scope): Promise<Se
 }
 
 /**
- * GET /api/report/context (ADR 0123): this machine's setup for a problem report, and with `screen` the
- * pane's last rows, masked by the bridge. A paired device's read; it changes nothing. This machine's
+ * GET /api/report/context (ADR 0123): this machine's setup for a problem report, with `screen` the
+ * pane's last rows, masked by the bridge, and with `silhouette` the screen's shape, blanked by the bridge. A paired device's read; it changes nothing. This machine's
  * own panes only: the bridge refuses a crew member's pane, so the sheet does not ask for one.
  */
-export async function getReportContext(paneId: string | null, screen: boolean, scope?: Scope): Promise<ReportContext> {
+export async function getReportContext(paneId: string | null, screen: boolean, scope?: Scope, silhouette?: { readonly requestIds: readonly string[] }): Promise<ReportContext> {
   const params = new URLSearchParams();
   if (paneId !== null) params.set("pane", paneId);
   if (screen) params.set("screen", "1");
+  // The screen's shape (amendment 2026-11-25): blanked in the bridge; the request ids pick the screen Collie judged.
+  if (silhouette !== undefined) {
+    params.set("shape", "1");
+    for (const id of silhouette.requestIds.slice(0, 10)) params.append("request", id);
+  }
   const query = params.toString();
   const got = await req<JsonObject>(withScope(`/api/report/context${query === "" ? "" : `?${query}`}`, scope));
   const context = readReportContext(got);

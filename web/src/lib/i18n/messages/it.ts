@@ -2975,6 +2975,8 @@ export const it: Dictionary = {
   "report.sheet.screen": "Includi lo schermo",
   "report.sheet.screenHint": "Le ultime 40 righe, con i segreti mascherati. Leggile prima qui sotto.",
   "report.sheet.screenLoading": "Lettura dello schermo…",
+  "report.sheet.shape": "La forma dello schermo: le sue linee, i simboli e i colori. Ogni lettera diventa a, e i numeri lunghi diventano 0.",
+  "report.sheet.shapePacked": "Va nel link compressa, come una riga di codice. Le sue righe sono qui sotto.",
   "report.sheet.failed": "Collie non ha risposto: {error}",
   "report.sheet.loading": "Lettura degli invii recenti…",
   "report.sheet.fromSettings": "Qui ci sono i problemi notati da questo telefono negli ultimi 7 giorni. Per segnalare un riquadro, apri il suo menu.",

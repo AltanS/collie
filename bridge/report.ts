@@ -16,11 +16,19 @@
 // detail and harness only: never a remedy (advice for the person at the machine), never a held text,
 // never a typed line. {@link reportDoctorRows} picks the rows a report carries.
 //
+// THE SHAPE (amendment 2026-11-25). On `shape=1` the answer also carries the screen's shape: its lines,
+// glyphs, spacing and colours with every letter and long number blanked, built in this bridge by
+// bridge/report-shape.ts. Unblanked rows never leave the bridge for it.
+//
 // Pure: no mux, no disk, no clock. The route in server.ts reads the grid and strips its escapes.
 
 import type { DoctorStatus } from "../cli/finding.ts";
 import type { ReleaseLine } from "./update-line.ts";
 import { redactText } from "./redact.ts";
+import type { SilhouetteAnswer } from "./report-shape.ts";
+
+/** The shape of the pane's screen as a report carries it, blanked in this bridge (bridge/report-shape.ts). */
+export type ReportSilhouette = SilhouetteAnswer;
 
 /** The most rows of a pane's screen a report carries: the bottom of the screen, where the box is. */
 export const REPORT_SCREEN_ROWS = 40;
@@ -49,6 +57,11 @@ export interface ReportContext {
   readonly screen?: string;
   /** The doctor's send rows this report carries, in the doctor's order. Absent when the bridge could not read them. */
   readonly doctor?: readonly ReportDoctorRow[];
+  /**
+   * On `shape=1` only: the shape of the screen, every letter and long number blanked in this bridge, packed
+   * at four sizes, each with the same blanked rows as text, and the reader's codes. Never a raw row.
+   */
+  readonly silhouette?: ReportSilhouette;
 }
 
 /** One doctor row as a report carries it: no remedy, no held text, no typed line. */

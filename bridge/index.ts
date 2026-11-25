@@ -312,6 +312,7 @@ import { ClearService } from "./surface/clear.ts";
 import { StopService, type StopDeps } from "./surface/stop.ts";
 import { DequeueService } from "./surface/dequeue.ts";
 import { gateFor } from "./surface/key-gate.ts";
+import { SilhouetteRing } from "./report-shape.ts";
 import { RowRing, SendProtocol, SessionLocks, type PaneProfileMatch } from "./surface/protocol.ts";
 import { openPaneLock, paneLockDir, type PaneLockFiles } from "./surface/pane-lock.ts";
 import { ProgramDriver, type ProgramPort } from "./surface/durable-driver.ts";
@@ -1842,6 +1843,9 @@ if (sendStore !== null) {
 // Created with either flag, so an instance that computes no Surface touches no new file. It never
 // blocks a send and never changes a verdict. Made before the hold queue, whose start counts expired sends.
 const surfaceLedger = cfg.sendProtocol || cfg.surfaceShadow ? new SurfaceLedger(cfg.stateDir) : null;
+// The blanked shape captures of refused sends, for Report a problem (ADR 0123 amendment 2026-11-25): one
+// ring for the whole bridge, 8 entries, memory only, never a raw row.
+const silhouetteRing = new SilhouetteRing();
 // The hold queue (M56 spec 15): a send the harness cannot take during its turn waits here, one file per
 // request under `<stateDir>/held/`, and is replayed on start. A request that was going out when the
 // last run stopped was settled `unknown` above; its row ends with that, the text kept for a Resend.
@@ -2256,6 +2260,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
           locks,
           ring,
           ledger: surfaceLedger ?? undefined,
+          silhouettes: silhouetteRing,
           profile: paneProfile,
           // A pane the multiplexer names no agent on is named by the program in its foreground (#793).
           paneHarness: foregroundRead === undefined ? undefined : createPaneHarness({ read: foregroundRead, binaries: harnessBinaries, probe: paneProbe }),
@@ -2285,6 +2290,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // one opens a window, a gone one is forgotten. The poll's Surface ends a window above.
   if (send !== undefined) {
     engine.onUpdate((s) => {
+      // A kept shape goes with its pane.
+      silhouetteRing.keepOnly(name, new Set([...s.agents.map((agent) => agent.paneId), ...s.shellPanes.map((shell) => shell.paneId)]));
       launchWindow.observe(name, [
         ...s.agents.map((agent) => ({ paneId: agent.paneId, agent: agent.kind === "shell" ? null : agent.agent })),
         ...s.shellPanes.map((shell) => ({ paneId: shell.paneId, agent: null })),

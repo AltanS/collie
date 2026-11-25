@@ -4,6 +4,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { FIELD_IDS, ISSUE_TEMPLATE, issueLink, reportFields } from "./body";
+import type { ReportSilhouette } from "./context";
+
+const SILHOUETTE: ReportSilhouette = {
+  at: "report",
+  cols: 3,
+  variants: [{ rows: 1, total: 1, hash: "0123456789abcdef", packed: "q1YqU7IyNNJRyixJzVWyUspMUaoFAA", text: ["aaa"] }],
+  reader: { src: "styled", profile: null, status: null, range: null, version: null, frame: null, placeholder: null, cues: [], strength: "none", sign: null },
+};
 
 // THE LINK AND THE FORM NAME THE SAME FIELDS (ADR 0123). GitHub fills a form field from the URL
 // parameter that has the field's `id`, and silently drops a parameter that names no field. So a
@@ -17,13 +25,13 @@ const formIds = [...FORM.matchAll(/^\s+id:\s*([a-z-]+)\s*$/gmu)].map((match) => 
 
 describe("the from-app issue form", () => {
   it("has a field for every id the link fills, and no other", () => {
-    expect(formIds).toEqual([FIELD_IDS.what, FIELD_IDS.sends, FIELD_IDS.setup, FIELD_IDS.screen]);
+    expect(formIds).toEqual([FIELD_IDS.what, FIELD_IDS.sends, FIELD_IDS.setup, FIELD_IDS.screen, FIELD_IDS.silhouette]);
   });
 
   it("carries the from-app label itself, so the link needs no labels parameter", () => {
     expect(FORM).toMatch(/^labels:\n\s+- from-app$/mu);
     const link = new URL(
-      issueLink(reportFields({ context: null, sends: [], note: "", includeTyped: false, screen: "a row" })),
+      issueLink(reportFields({ context: null, sends: [], note: "", includeTyped: false, screen: "a row", silhouette: SILHOUETTE })),
     );
     expect([...link.searchParams.keys()]).toEqual(["template", "title", ...formIds]);
     expect(link.searchParams.has("labels")).toBe(false);
@@ -36,6 +44,7 @@ describe("the from-app issue form", () => {
       [FIELD_IDS.sends, "false"],
       [FIELD_IDS.setup, "false"],
       [FIELD_IDS.screen, "false"],
+      [FIELD_IDS.silhouette, "false"],
     ]);
   });
 });

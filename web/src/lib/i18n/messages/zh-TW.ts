@@ -3102,6 +3102,8 @@ export const zhTW: Dictionary = {
   "report.sheet.screen": "包含畫面",
   "report.sheet.screenHint": "最後 40 行，密鑰已遮蓋。請先在下方閱讀。",
   "report.sheet.screenLoading": "正在讀取畫面…",
+  "report.sheet.shape": "畫面的形狀：線條、符號和顏色。每個字母都變成 a，長數字變成 0。",
+  "report.sheet.shapePacked": "它以壓縮後的一行程式碼放進連結。它的各行在下方。",
   "report.sheet.failed": "Collie 沒有回應：{error}",
   "report.sheet.loading": "正在讀取最近傳送…",
   "report.sheet.fromSettings": "這裡列出此手機在過去 7 天記錄的問題。要回報單一窗格，請開啟它的選單。",

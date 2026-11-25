@@ -190,3 +190,63 @@ A send refused `menu_open` keeps which sign of the generic menu sign fired and o
 (`menuSign: { kind, row }`, M102 spec 12). The send line now prints it as `sign=<kind>@<row>`, after
 `saw=`, by kind and row number only, never a character of the screen, and a kind the app does not
 know prints nothing. The link's length rule and its cutting order are unchanged.
+
+## Amendment, 2026-11-25: the screen's shape, on by default
+
+The owner decided this on 2026-11-25. The rule above, "It never holds what was typed or the screen",
+changes: **a report from a pane holds the shape of the screen by default**. It never holds what was
+typed, and it holds the words of the screen only when "Include the screen" is on.
+
+- **What the shape is.** The pane's last 40 rows with every letter of any script made `a` or `A` (the
+  wide `ａ` / `Ａ` for a two-column letter), every digit made `0` (`０` when wide) unless it is the one
+  ASCII digit of its token and no other one-digit token stands beside it with only white space between
+  (so the `1.` of a menu and the `2` of `v2` stay, and `10.0.0.5`, `12:34`, `30 12 34 56` and `4 9 3`
+  become zeros; a token is a run with no white space, box glyph, quote or bracket, and the rule holds on
+  the input's tokens and on the output's), and each path, URL, e-mail address and long token that mixes
+  letters and digits filled with `a` to its width. The secret mask (`redactText`) runs first. Box drawing, glyphs,
+  punctuation, emoji, spacing, the row count and the colour and weight of every run stay. Each
+  character keeps its display width, so every glyph keeps its column.
+- **Where it is made.** In the bridge, by one function (`blankRow` in `bridge/report-shape.ts`).
+  Unblanked rows never leave the bridge for this feature: the phone gets the blanked rows and the
+  packed form, checks both (`readVariant` in `web/src/lib/report/shape-format.ts`), and never blanks
+  or unpacks. A property test runs it over generated text of every script and over every stored
+  fixture screen.
+- **Which screen.** When a send ends `refused`, `typed_not_submitted` or `unknown`, the Send Protocol
+  keeps the blanked shape of its last read in a ring of 8 for the whole bridge, in memory only, never
+  on disk, dropped with its pane or a new generation of it. The report asks for it by the request ids
+  it lists (`GET /api/report/context?pane=<id>&shape=1&request=<id>`, the same gate as `screen=1`),
+  and falls back to the screen now. The field's header says `at=refusal` or `at=report`.
+- **What it carries beside the rows.** A `reader:` line of codes and row numbers only: the read source
+  (`styled`, `unstyled`, `partial`), the profile, its status and range, the pane's version, the frame
+  rows, the placeholder, the cue kinds by row, the cue strength and the menu sign by row. The phone
+  prints each word against a closed list or a short pattern. The send line gains the receipt facts that
+  hold no text: `cap=`, `draftSeen`, `textAlreadyTyped`, `late=`. Never the rows hash, the text length
+  or a binary path.
+- **How it travels.** In a new form field `shape`: a header (`shape1 cols=… rows=…/… at=… h=…`), the
+  `reader:` line and the body as JSON, raw deflate, base64url; the hash is the first 16 hex of SHA-256
+  over the body. The bridge packs it at 40, 30, 20 and 10 rows. The sheet shows the blanked rows
+  readable, says that they travel packed, and the preview shows the packed line as it leaves.
+- **The link's length.** `fitLink` cuts the shape after the screen and the doctor rows and before the
+  sends: a smaller size each time (rows leave from the top, so the rows near the box stay), then the
+  `reader:` line alone. `ISSUE_URL_MAX` and the rest of the order are unchanged.
+- **The switch.** "The screen's shape: its lines, symbols and colours. Every letter becomes a, and long
+  numbers become 0." It starts on from every pane door (the card, the pane menu, the unread-dialog
+  card) and is absent from Settings, which has no pane. The two other switches start as before.
+- **What the shape can still reveal.** The layout of the screen (which program draws it, its boxes and
+  menus), the width of every word and so the length of a short line a reader may guess, the case of
+  letters, a digit that stands alone in its token (a menu number, a version's last part), that a path, a URL or an address stood at a place and how long
+  it was, the person's colour theme, and the emoji and glyphs on the screen. The person's draft in the
+  box is blanked like every row, and its width stays. A sign-in field's rows are left blank. The person
+  reads the rows in the sheet before anything leaves.
+- **The decoder.** `bun scripts/report-shape.ts <file or ->` prints the rows with their styles as a
+  fixture skeleton. It refuses a bad header or hash, a body over 64 KB unpacked, an escape, a letter
+  other than `a`, `A`, `ａ`, `Ａ`, and a digit other than zero that is not alone in its token or stands
+  beside another one-digit token. It parses JSON and
+  runs nothing from the input.
+- **The digit rule, sharpened the same day** (the lead's security read). A first build kept every run
+  of one or two digits, so an address such as `10.0.0.5`, a date, a time, a port and a phone number
+  written in pairs left the machine whole. Now only a lone digit stays, as above. `4s` beside `5h`
+  becomes `0a 0a`; a spinner's count beside another one-digit token is zeros too.
+- **Also, the same day:** a `code_rejected` send's report prints the fixed sentence "The agent did not
+  take the code." in place of the bridge's detail, which is the agent's own error row off the screen.
+  The phone's refusal notice still shows that row.

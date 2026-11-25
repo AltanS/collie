@@ -233,8 +233,15 @@ issue before anything leaves: the Collie and agent versions, the multiplexer, an
 codes. A send that Collie refused because it saw a menu also names which sign it saw, as
 `sign=<kind>@<row>` (for example `sign=hint@17`): a kind and a screen row number, never a word of the
 screen. The setup also lists Collie's own count of recent sends for that agent, the held sends and
-the screen problems, the same `sends-`, `holds-` and `screen-` rows `collie doctor` prints. It holds
-no text you typed and no screen unless you turn on **Include what I typed** or
+the screen problems, the same `sends-`, `holds-` and `screen-` rows `collie doctor` prints. By
+default it also holds the screen's shape: the pane's last 40 rows with every letter made `a` or `A`
+and every digit made `0`, except a single digit that stands alone, such as the `1.` of a numbered
+menu. The lines, symbols, spacing and colours stay. Paths, links and e-mail addresses are filled with `a`. Collie on your computer does this before
+anything reaches the phone, and when it refused one of the listed sends, it uses the screen it read
+at that moment. The shape still shows how the screen is laid out, how long each word is, and that a
+path or an address stood somewhere. The sheet shows its rows; in the link they travel packed, as one
+line of code. To leave it out, turn off **The screen's shape** in the sheet. It holds no text you
+typed and no words of the screen unless you turn on **Include what I typed** or
 **Include the screen**. The screen is the pane's last 40 rows with known secret shapes masked; read
 it anyway, because the issue is public. **Open on GitHub** opens the filled-in form in your browser,
 under your own GitHub account, and puts the whole report on your clipboard too: the GitHub app

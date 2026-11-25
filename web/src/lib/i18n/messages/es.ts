@@ -3155,6 +3155,8 @@ export const es: Dictionary = {
   "report.sheet.screen": "Incluir la pantalla",
   "report.sheet.screenHint": "Las últimas 40 filas, con los secretos ocultos. Léalas abajo primero.",
   "report.sheet.screenLoading": "Leyendo la pantalla…",
+  "report.sheet.shape": "La forma de la pantalla: sus líneas, símbolos y colores. Cada letra pasa a ser a, y los números largos pasan a ser 0.",
+  "report.sheet.shapePacked": "Va comprimida en el enlace, como una línea de código. Sus filas están debajo.",
   "report.sheet.failed": "Collie no respondió: {error}",
   "report.sheet.loading": "Leyendo los envíos recientes…",
   "report.sheet.fromSettings": "Aquí aparecen los problemas que este teléfono notó en los últimos 7 días. Para informar de un pane, abra su menú.",

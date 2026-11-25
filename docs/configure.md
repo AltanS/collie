@@ -1258,7 +1258,8 @@ card off for that device (stored in the browser, on by default). The pane menu's
 and the **Report a problem** button on the same card in Settings still open the sheet.
 
 Nothing leaves the phone until you tap **Open on GitHub** or **Copy report**, and Collie holds no
-GitHub token. What the report holds, and how to read it before you send it, is in
+GitHub token. From a pane, the report holds the screen's shape by default, with every letter and long
+number blanked; turn off **The screen's shape** in the sheet to leave it out. What the report holds, and how to read it before you send it, is in
 [Troubleshooting](troubleshooting.md).
 
 ## Multi-session
