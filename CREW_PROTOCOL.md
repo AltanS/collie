@@ -1616,7 +1616,7 @@ prevents (`web/src/lib/api.ts:201-203`).
   an answer: no ask is open, Load older reads, and its push goes once the pane is seen. The lead keeps
   it only as `"error"` and only on a `blocked` pane, and drops anything else; a pane without it is a
   plain `blocked`, which is what every older member sends. `CREW_PROTOCOL_VERSION` stays `2`.
-- **A pane may carry `programStatus`** (additive-optional, §7.1, added 2026-11-25, ADR 0180): the program's
+- **A pane may carry `programStatus`** (additive-optional, §7.1, added 2026-11-25, ADR 0182): the program's
   own OSC 7501 root record, `{ state, kind?, msg?, progress?, app?, title? }`, filled on the Herdr core and
   Rex only. `state` is one of `idle`, `working`, `done`, `blocked`, `error`; `kind` (`permission`,
   `question`, `auth`) rides only with `blocked`; `progress` is 0 to 100 in steps of 10; `msg` and `title`

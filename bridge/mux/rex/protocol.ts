@@ -213,7 +213,7 @@ export function parseProcess(stdout: string): RexProcess {
 /**
  * The longest `state` a status record may carry (the protocol's states are words like `working`), and
  * the longest `app` or record `id` (the protocol caps an id at 32 bytes). `kind`, `msg`, `title` and
- * `progress` are read since the status record (ADR 0180): they ride on the pane as the program's words
+ * `progress` are read since the status record (ADR 0182): they ride on the pane as the program's words
  * (`MuxPane.programStatus`), cleaned and capped by mux/program-status.ts. Still no card, ask or status
  * comes from them: a card's text comes from the screen.
  */
