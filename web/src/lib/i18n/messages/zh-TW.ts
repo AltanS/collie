@@ -959,6 +959,7 @@ export const zhTW: Dictionary = {
   "prompt.sendingAria": "正在傳送",
   "prompt.reconnectNote": "請重新連線後再回答。",
   "prompt.subjectCut": "這個請求的開頭在畫面上方。開啟「畫面」即可讀完整內容。",
+  "prompt.noEdge": "這個對話框比畫面高，Collie 無法在這裡回答。請用按鍵：Enter 選擇標記的選項，Esc 取消。",
   "ask.caption": "需要您的回答",
   "ask.captionNamed": "需要你的回答 · {name}",
   "ask.notAnswerable": "無法從手機回答此詢問卡片。",

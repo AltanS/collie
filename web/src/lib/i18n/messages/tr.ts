@@ -914,6 +914,7 @@ export const tr: Dictionary = {
   "prompt.sendingAria": "Gönderiliyor",
   "prompt.reconnectNote": "Yanıtlamak için yeniden bağlanın.",
   "prompt.subjectCut": "Bu isteğin başı ekranın üstünde kalıyor. Tamamını okumak için Ekran'ı açın.",
+  "prompt.noEdge": "Bu iletişim kutusu ekrandan uzun, bu yüzden Collie buradan yanıtlayamaz. Tuşları kullanın: Enter işaretli seçeneği alır, Esc iptal eder.",
   "ask.caption": "Cevabınız gerekiyor",
   "ask.captionNamed": "Yanıtınız gerekiyor · {name}",
   "ask.notAnswerable": "Bu soru kartı telefondan cevaplanamaz.",

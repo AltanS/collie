@@ -1175,6 +1175,11 @@ export function AgentChat({
   const [answerExit, setAnswerExit] = useState<{ readonly pane: string; readonly key: string; readonly why: AnswerExitWhy; readonly n: number } | null>(null);
   const exitCount = useRef(0);
   const composerAsk = askOf(composerSurface.modal);
+  // A dialog with no top edge (a dialog taller than the screen): the bridge marks its ask and refuses
+  // every answer to it, so the card offers no option and the person answers with the keys. Only over a
+  // permission or question card the mirror lifted; the key is the dialog's own words, so the Keys pad
+  // opens once for it and stays as the person left it while it is up.
+  const noEdgeKey = composerAsk?.edge === "missing" && blocks.some((b) => b.kind === "prompt-select") ? cardExitKey(blocks) : null;
   const exitKeysNow = useMemo(() => {
     const keys = new Set<string>();
     const card = cardExitKey(blocks);
@@ -3343,7 +3348,7 @@ export function AgentChat({
               // push the card's buttons out of the dock: a short phone shows the whole question and
               // every button, and less chat, while the card is up. An answer's exit stands in for the card
               // and never fits (M102 spec 10).
-              cardFits && exitShown === null
+              cardFits && exitShown === null && noEdgeKey === null
                 ? composing
                   ? "min-h-0 flex-[1_1000_20dvh]"
                   : "min-h-0 flex-[1_1000_30dvh]"
@@ -3699,6 +3704,7 @@ export function AgentChat({
               answerExit={
                 exitShown === null ? null : { caption: t(EXIT_SENTENCE[exitShown.why]), lines: screenLines, onClose: () => setAnswerExit(null) }
               }
+              noEdge={noEdgeKey !== null}
               onUnreadPadKeys={(keys) => composerRef.current?.padKeys(keys) ?? Promise.resolve(false)}
               onUnreadTypeAnyway={unreadPast ? () => composerRef.current?.typeAnyway() : undefined}
               unreadSecret={unreadSecret || composerSurface.field === "secret"}
@@ -3982,7 +3988,7 @@ export function AgentChat({
                   // The dock draws a dialog card only with a text to draw from (see the CardDock below).
                   dialogCard={display ? hasDialogCard(blocks) || unreadFallback !== null || exitShown !== null : false}
                   // An exit's Keys drawer opens once per exit raised, as the unread card's does once per screen.
-                  unreadState={display ? (exitShown !== null ? `exit:${exitShown.n}` : unreadState) : null}
+                  unreadState={display ? (exitShown !== null ? `exit:${exitShown.n}` : noEdgeKey !== null ? `no-edge:${noEdgeKey}` : unreadState) : null}
                   onScreenUnread={(past) => setUnreadOpenedOn({ paneId, revision: composerRevisionRef.current, past })}
                   // The `answer` slot with no card for its dialog (M102 spec 10, diagnosis B): the exit opens.
                   onAnswerUnseen={() => raiseExit(composerAsk === null ? null : askExitKey(composerAsk), "unseen")}

@@ -960,6 +960,7 @@ export const zh: Dictionary = {
   "prompt.sendingAria": "正在发送",
   "prompt.reconnectNote": "请重新连接后再回答。",
   "prompt.subjectCut": "此请求的开头在屏幕上方。打开“屏幕”可阅读全文。",
+  "prompt.noEdge": "此对话框比屏幕高，Collie 无法在这里回答。请用按键：Enter 选择标记的选项，Esc 取消。",
   "ask.caption": "需要您的回答",
   "ask.captionNamed": "需要您的回答 · {name}",
   "ask.notAnswerable": "无法通过手机回答此询问卡片。",

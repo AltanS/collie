@@ -989,6 +989,7 @@ export const de: Dictionary = {
   "prompt.sendingAria": "Wird gesendet",
   "prompt.reconnectNote": "Verbinde dich neu, um zu antworten.",
   "prompt.subjectCut": "Der Anfang dieser Anfrage liegt über dem Bildschirm. Öffne „Bildschirm“, um alles zu lesen.",
+  "prompt.noEdge": "Dieser Dialog ist höher als der Bildschirm, darum kann Collie ihn nicht von hier beantworten. Nutze die Tasten: Enter nimmt die markierte Option, Esc bricht ab.",
   "ask.caption": "Erfordert deine Antwort",
   "ask.captionNamed": "Erfordert deine Antwort · {name}",
   "ask.notAnswerable": "Diese Fragekarte kann nicht vom Smartphone aus beantwortet werden.",

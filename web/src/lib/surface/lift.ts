@@ -126,9 +126,12 @@ export function liftDialog(blocks: readonly Block[]): LiftedDialog | null {
   return null;
 }
 
-/** The ask of a lifted dialog under a given id: the options are its labels in order, ids from 1. */
+/** The ask of a lifted dialog under a given id: the options are its labels in order, ids from 1, and
+ *  `edge: "missing"` when the dialog has no region. */
 export function askOfLift(dialog: LiftedDialog, id: string): Ask {
-  return { id, kind: dialog.kind, options: options(dialog.labels), channel: "keys", hash: dialog.hash };
+  const ask: Ask = { id, kind: dialog.kind, options: options(dialog.labels), channel: "keys", hash: dialog.hash };
+  // No edge, no answer (the bridge's gate, ADR 0183): the ask says so before any tap, so the phone offers none.
+  return dialog.region === null ? { ...ask, edge: "missing" } : ask;
 }
 
 /**

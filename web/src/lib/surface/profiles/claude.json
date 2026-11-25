@@ -151,7 +151,9 @@
     "blockNote": "Lab 2026-10-20, Claude Code 2.1.304 over herdr: one bracketed paste of the whole text folds to `[Pasted text #N +M lines]`, M the line breaks (60 lines: +59; 30 short lines: +29); 3 short lines land literally; a 700-word line folds to `[Pasted text #N]`."
   },
   "ask": {
-    "lifetimeMs": 5000
+    "lifetimeMs": 5000,
+    "overflowRow": "^[↑↓]\\s*\\d+\\s+more\\s+lines?\\b",
+    "overflowRowNote": "The row a permission dialog taller than the screen shows under its last option (`↑ 20 more lines`, field report 2026-11-25). Claude Code's exact words are not confirmed by a capture, so this matches the shape loosely: an up or down arrow, a number, `more line` or `more lines`. A row of another shape stays part of the option's label."
   },
   "hooks": {
     "SessionStart": "edge",

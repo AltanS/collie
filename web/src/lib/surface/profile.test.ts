@@ -87,7 +87,7 @@ describe("every profile file", () => {
     expect(claude.probe.status).toBe("verified");
     expect(claude.paste).toEqual({ bracketed: true, block: true, image: "\\[Image #\\d+\\]" });
     // M56 spec 08: an ask that left the screen is voided after this lifetime.
-    expect(claude.ask).toEqual({ lifetimeMs: 5000 });
+    expect(claude.ask).toEqual({ lifetimeMs: 5000, overflowRow: "^[↑↓]\\s*\\d+\\s+more\\s+lines?\\b" });
     expect(claude.hooks.PermissionRequest).toBe("ask");
     expect(claude.hooks.Stop).toBe("edge");
   });

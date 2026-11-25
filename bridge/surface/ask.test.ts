@@ -393,7 +393,17 @@ describe("the ask binding covers the dialog block only", () => {
     expect(reply.receipt).toMatchObject({ outcome: "sent", keys: ["1"] });
   });
 
-  test("with no top edge found, a tap is refused and no key is sent: never a bind to the rows above", async () => {
+  test("a dialog with no top edge is served with its mark", () => {
+    const rows = W82.split("\n");
+    const edge = rows.findIndex((row) => row.includes("─".repeat(20)));
+    const edgeless = [...rows.slice(0, edge), ...rows.slice(edge + 1)].join("\n");
+    // The ask the bridge serves says so before any tap; a dialog with its edge carries no mark.
+    expect(rig(edgeless).poll()!.edge).toBe("missing");
+    expect(rig(W82).poll()!.edge).toBeUndefined();
+    expect("edge" in rig(W82).poll()!).toBe(false);
+  });
+
+  test("an answer to it is refused with NO_EDGE_DETAIL and no key is sent: never a bind to the rows above", async () => {
     const rows = W82.split("\n");
     const edge = rows.findIndex((row) => row.includes("─".repeat(20)));
     expect(edge).toBeGreaterThan(0);

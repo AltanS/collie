@@ -24,6 +24,7 @@ import { AutocompleteBlock } from "@/components/autocomplete-block";
 import { BoxTextBlock } from "@/components/box-text-block";
 import { UnreadDialogBlock } from "@/components/unread-dialog-block";
 import { CannotTellCard, type CannotTellCardProps } from "@/components/cannot-tell-card";
+import { t } from "@/lib/i18n";
 
 // ── THE CARD DOCKS IN ONE SLOT (.adr/0059) ─────────────────────────────────────────────────────
 // The lifted card used to render INSIDE the mirror's scroller, after the <pre>, so where its bottom
@@ -147,6 +148,12 @@ export interface CardDockProps {
    * card it is about; its cross brings that card back. Null or absent, none.
    */
   answerExit?: AnswerExitCard | null;
+  /**
+   * The bridge marked the pane's ask `edge: "missing"`: the dialog is taller than the screen and the
+   * bridge answers no tap on it (bridge/surface/ask.ts, `NO_EDGE_DETAIL`). Its card then draws no option
+   * buttons: the keys sentence over the dialog's own rows, and the exit card's caps (the Keys pad's road).
+   */
+  noEdge?: boolean;
 }
 
 /** What the dock needs to draw an answer's exit. AgentChat sets it only while the same dialog is on screen. */
@@ -302,6 +309,7 @@ function liftedCard({
   signInHosts,
   signInPending,
   answerExit,
+  noEdge = false,
 }: CardDockProps): ReactNode {
   // The exit of an answer that cannot go (M102 spec 10) stands in for the card whose answer did not go:
   // the person reads the live screen and presses keys on their own pad. No "Send past this screen": the screen
@@ -323,6 +331,24 @@ function liftedCard({
     );
   }
   const promptBlock = blocks.find((b): b is PromptBlock => b.kind === "prompt-select");
+  // A dialog with no top edge (the bridge's mark, ADR 0183): no option to tap, since the bridge refuses each one.
+  // The exit card says how to answer with the keys, over the dialog's own rows (its question among
+  // them), with the caps of the core keys the person's board lacks. No "Send past this screen": a
+  // message never goes into a permission prompt (ADR 0142, hard stop 6a).
+  if (promptBlock && noEdge) {
+    return (
+      <UnreadDialogBlock
+        cancel={null}
+        lines={promptBlock.lines}
+        caption={t("prompt.noEdge")}
+        disabled={promptDisabled}
+        wrap={wrap}
+        onAction={() => undefined}
+        paneId={paneId}
+        onPadKeys={onUnreadPadKeys}
+      />
+    );
+  }
   if (promptBlock) {
     return (
       <PromptSelectBlock
@@ -490,7 +516,7 @@ export function CardDock(props: CardDockProps) {
   // The caller's ref still reaches the dock's box; ours watches it for the floor.
   useImperativeHandle(props.ref, () => dock!, [dock]);
   // The exit stands in for the card, and it scrolls as the unread card does: it never fits.
-  const fits = (props.answerExit === null || props.answerExit === undefined) && dockFits(props.blocks);
+  const fits = (props.answerExit === null || props.answerExit === undefined) && props.noEdge !== true && dockFits(props.blocks);
   const size = useFitSize(dock, fits);
   const card = liftedCard(props);
   if (card === null) return null;

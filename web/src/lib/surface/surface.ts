@@ -41,6 +41,12 @@ export interface Ask {
   readonly channel: AskChannel;
   /** A short hash over the kind and the dialog's own signature (option labels in order included). */
   readonly hash: string;
+  /**
+   * `missing`: the read held no top edge of this dialog (a dialog taller than the screen), so the
+   * bridge refuses every answer to it (bridge/surface/ask.ts, `NO_EDGE_DETAIL`) and the phone draws
+   * no option buttons for it. Absent on every other ask.
+   */
+  readonly edge?: "missing";
 }
 
 export type SurfaceTurn = "idle" | "running" | "unknown";

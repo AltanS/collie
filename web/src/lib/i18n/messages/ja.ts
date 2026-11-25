@@ -971,6 +971,7 @@ export const ja: Dictionary = {
   "prompt.sendingAria": "送信中",
   "prompt.reconnectNote": "再接続してから回答してください。",
   "prompt.subjectCut": "この要求の冒頭は画面の上にあります。全文は Screen を開いて読んでください。",
+  "prompt.noEdge": "このダイアログは画面より高いため、Collie はここから答えられません。キーを使ってください: Enter で印の付いた選択肢を選び、Esc でキャンセルします。",
   "ask.caption": "回答が必要です",
   "ask.captionNamed": "回答が必要です · {name}",
   "ask.notAnswerable": "この確認カードにはスマートフォンから回答できません。",
