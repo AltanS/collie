@@ -126,7 +126,8 @@ export function readAsk(value: JsonValue | undefined): Ask | null {
     if (optionId === undefined || label === undefined) return null;
     options.push({ id: optionId, label });
   }
-  return { id, kind, options, channel, hash };
+  const ask: Ask = { id, kind, options, channel, hash };
+  return node.edge === "missing" ? { ...ask, edge: "missing" } : ask;
 }
 
 /** A Surface on the wire (a snapshot's pane, an answer), field by field, or null when it is not one. */

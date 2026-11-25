@@ -972,6 +972,7 @@ export const ko: Dictionary = {
   "prompt.sendingAria": "전송 중",
   "prompt.reconnectNote": "다시 연결한 뒤 답하세요.",
   "prompt.subjectCut": "이 요청의 앞부분이 화면 위쪽에 있습니다. 전체를 읽으려면 화면을 여세요.",
+  "prompt.noEdge": "이 대화 상자는 화면보다 높아서 Collie가 여기서 답할 수 없습니다. 키를 사용하세요: Enter는 표시된 옵션을 선택하고 Esc는 취소합니다.",
   "ask.caption": "답변이 필요합니다",
   "ask.captionNamed": "답변 필요 · {name}",
   "ask.notAnswerable": "이 확인 카드에는 휴대폰으로 답변할 수 없습니다.",

@@ -986,6 +986,7 @@ export const es: Dictionary = {
   "prompt.sendingAria": "Enviando",
   "prompt.reconnectNote": "Vuelve a conectarte para responder.",
   "prompt.subjectCut": "El inicio de esta solicitud queda por encima de la pantalla. Abre Pantalla para leerla completa.",
+  "prompt.noEdge": "Este diálogo es más alto que la pantalla, así que Collie no puede responderlo desde aquí. Usa las teclas: Enter elige la opción marcada, Esc cancela.",
   "ask.caption": "Requiere respuesta",
   "ask.captionNamed": "Requiere su respuesta · {name}",
   "ask.notAnswerable": "Esta tarjeta de pregunta no se puede responder desde el teléfono.",

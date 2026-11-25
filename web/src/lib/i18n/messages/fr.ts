@@ -916,6 +916,7 @@ export const fr: Dictionary = {
   "prompt.sendingAria": "Envoi en cours",
   "prompt.reconnectNote": "Reconnectez-vous pour répondre.",
   "prompt.subjectCut": "Le début de cette demande est au-dessus de l'écran. Ouvrez Écran pour tout lire.",
+  "prompt.noEdge": "Cette boîte de dialogue est plus haute que l'écran, donc Collie ne peut pas y répondre d'ici. Utilisez les touches : Enter prend l'option marquée, Esc annule.",
   "ask.caption": "Nécessite votre réponse",
   "ask.captionNamed": "Attend votre réponse · {name}",
   "ask.notAnswerable": "Impossible de répondre à cette carte de question depuis le téléphone.",

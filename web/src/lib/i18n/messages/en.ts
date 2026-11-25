@@ -1116,6 +1116,7 @@ export const en = {
   "prompt.sendingAria": "Sending",
   "prompt.reconnectNote": "Reconnect to answer.",
   "prompt.subjectCut": "The start of this request is above the screen. Open Screen to read all of it.",
+  "prompt.noEdge": "This dialog is taller than the screen, so Collie cannot answer it from here. Use the keys: Enter takes the marked option, Esc cancels.",
   "ask.caption": "Needs your answer",
   "ask.captionNamed": "Needs your answer · {name}",
   "ask.notAnswerable": "This question card cannot be answered from the phone.",
