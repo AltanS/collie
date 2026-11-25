@@ -1023,6 +1023,12 @@ export interface Profile {
   readonly ask?: {
     /** An ask older than this, in ms, is voided once the screen no longer shows it. */
     readonly lifetimeMs: number;
+    /**
+     * A regular expression source for the harness's own overflow row: the row a dialog taller than the
+     * screen prints under its last option to say how many rows it hides. The reader never takes such a
+     * row as part of an option's label. Optional: without it every row under an option is read as before.
+     */
+    readonly overflowRow?: string;
   };
   /**
    * Hook event name to what it is for the Surface: an `edge` forces a re-read, an `ask` carries one.
@@ -1951,6 +1957,11 @@ export function parseProfile(raw: JsonValue): Profile {
       fail("ask.lifetimeMs", "must be a whole number of ms from 500 to 600000");
     }
     ask = { lifetimeMs };
+    if (askNode.overflowRow !== undefined) {
+      const row = pattern(askNode.overflowRow, "ask.overflowRow");
+      if (row.test("")) fail("ask.overflowRow", "must not match a blank row");
+      ask = { ...ask, overflowRow: row.source };
+    }
   }
 
   const hooksNode = object(field(root, "hooks", ""), "hooks");
