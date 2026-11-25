@@ -76,10 +76,19 @@ for (const size of [
     await field.pressSequentially("~/work/we");
 
     const list = page.locator("[data-slot='folder-complete']");
-    await expect(list.getByRole("button", { name: "Open web-00" })).toBeVisible();
+    await expect(list.getByRole("option", { name: "Open web-00" })).toBeVisible();
     await expect(list.getByText(en["newPage.browse.more"])).toBeAttached();
     await page.waitForTimeout(400); // the Collapse has opened
     await expect(field).toBeFocused();
+
+    // The list is attached to the field: its left and right edges are the field's, within 1 px.
+    const attached = (await list.boundingBox())!;
+    const own = (await field.boundingBox())!;
+    expect(Math.abs(attached.x - own.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(attached.x + attached.width - (own.x + own.width))).toBeLessThanOrEqual(1);
+    // Directly under it: no gap larger than the field's own inner spacing (12 px).
+    expect(attached.y - (own.y + own.height)).toBeGreaterThanOrEqual(0);
+    expect(attached.y - (own.y + own.height)).toBeLessThanOrEqual(12);
 
     // Start stays inside the viewport, above the keyboard, and nothing is drawn over it.
     const start = (await startButton(page).boundingBox())!;
@@ -90,12 +99,12 @@ for (const size of [
     const fieldBox = (await field.boundingBox())!;
     expect(fieldBox.y).toBeGreaterThanOrEqual(0);
     expect(fieldBox.y + fieldBox.height).toBeLessThanOrEqual(start.y);
-    const first = (await list.getByRole("button", { name: "Open web-00" }).boundingBox())!;
+    const first = (await list.getByRole("option", { name: "Open web-00" }).boundingBox())!;
     expect(first.height).toBeGreaterThanOrEqual(44);
     expect(first.y + first.height).toBeLessThanOrEqual(start.y);
 
     // A tap on the first row keeps the keyboard and sets the folder with its trailing slash.
-    await list.getByRole("button", { name: "Open web-00" }).tap();
+    await list.getByRole("option", { name: "Open web-00" }).tap();
     await expect(field).toHaveValue("~/work/web-00/");
     await expect(field).toBeFocused();
     expect(await startIsOnTop(page)).toEqual([true, true, true, true, true]);

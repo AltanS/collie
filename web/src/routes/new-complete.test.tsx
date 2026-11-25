@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 
 import { CrewProvider } from "@/components/crew-provider";
-import { COMPLETE_DEBOUNCE_MS, completedText, completePrefix, FolderComplete } from "@/components/new-space-complete";
+import { COMPLETE_DEBOUNCE_MS, completedText, completeFragment, completePrefix, FolderComplete, splitMatch } from "@/components/new-space-complete";
 import type { FilesAnswer } from "@/lib/api";
 import { ROOT_ROUTE_ID, type HomeData } from "@/lib/loaders";
 import { __resetOperatorCommands } from "@/lib/operator-config";
@@ -49,11 +49,11 @@ interface FakeBridge {
   asked: string[];
 }
 
-function serveBridge(answer: ((text: string) => Response) | null = null): FakeBridge {
+function serveBridge(answer: ((text: string) => Response) | null = null, recent: string[] = []): FakeBridge {
   const bridge: FakeBridge = { asked: [] };
   server.use(
     http.get("/api/launchers", () => HttpResponse.json({ launchers: [], home: HOME })),
-    http.get("/api/folders", () => HttpResponse.json({ recent: [], favourites: [], home: HOME })),
+    http.get("/api/folders", () => HttpResponse.json({ recent, favourites: [], home: HOME })),
     http.get("/api/folders/complete", ({ request }) => {
       const text = new URL(request.url).searchParams.get("path") ?? "";
       bridge.asked.push(text);
@@ -120,7 +120,7 @@ const startButton = () => screen.getByRole("button", { name: "Start" });
 const completion = () => document.querySelector<HTMLElement>("[data-slot='folder-complete']");
 const rowNames = (el: HTMLElement) =>
   within(el)
-    .getAllByRole("button")
+    .getAllByRole("option")
     .map((b) => b.getAttribute("aria-label"));
 
 describe("the New page: the Folder field completes", () => {
@@ -140,9 +140,10 @@ describe("the New page: the Folder field completes", () => {
     // Debounced: the typing above read far fewer times than it had keystrokes, and the last read is the field's text.
     expect(bridge.asked.length).toBeLessThan("~/work/al".length);
     expect(bridge.asked.at(-1)).toBe("~/work/al");
-    // The rows are the Recent rows' kind: the name, then the path with its trailing slash, 44px tall.
-    const alpha = within(completion()!).getByRole("button", { name: "Open alpha" });
-    expect(alpha).toHaveTextContent("~/work/alpha/");
+    // A row is a folder's own name and a trailing slash, no path, 44px tall at least.
+    const alpha = within(completion()!).getByRole("option", { name: "Open alpha" });
+    expect(alpha).toHaveTextContent("alpha/");
+    expect(alpha).not.toHaveTextContent("~/work");
     expect(alpha.className).toContain("min-h-11");
     // The typed text is never changed by the list.
     expect(field).toHaveValue("~/work/al");
@@ -163,7 +164,7 @@ describe("the New page: the Folder field completes", () => {
     await waitFor(() => expect(startButton()).toBeEnabled());
     await user.type(field, "~/work/alp");
     await waitFor(() => expect(completion()).not.toBeNull());
-    await user.click(within(completion()!).getByRole("button", { name: "Open alpha" }));
+    await user.click(within(completion()!).getByRole("option", { name: "Open alpha" }));
     expect(field).toHaveValue("~/work/alpha/");
     // The keyboard stays: the field keeps the focus through the tap.
     expect(field).toHaveFocus();
@@ -171,10 +172,74 @@ describe("the New page: the Folder field completes", () => {
     // A few letters narrow the children; a tap goes one level further.
     await user.type(field, "in");
     await waitFor(() => expect(rowNames(completion()!)).toEqual(["Open inner"]));
-    await user.click(within(completion()!).getByRole("button", { name: "Open inner" }));
+    await user.click(within(completion()!).getByRole("option", { name: "Open inner" }));
     expect(field).toHaveValue("~/work/alpha/inner/");
     // A folder with no sub-folders: no list, and no words in its place.
     await waitFor(() => expect(completion()).toBeNull());
+  });
+
+  it("the suggestions sit in a list attached to the field, apart from Recent", async () => {
+    const user = userEvent.setup();
+    serveBridge(null, [`${HOME}/work/alpha`]);
+    mount();
+    const field = await dirField();
+    // The field is a combobox, closed until there is a list.
+    expect(field).toHaveAttribute("role", "combobox");
+    expect(field).toHaveAttribute("aria-expanded", "false");
+    const recent = await screen.findByRole("list", { name: "Recent" });
+    expect(within(recent).getByRole("button", { name: /Use ~\/work\/alpha/ })).toBeInTheDocument();
+
+    await user.type(field, "~/work/al");
+    await waitFor(() => expect(completion()).not.toBeNull());
+    const list = within(completion()!).getByRole("listbox", { name: "Folders" });
+    // The field names its list, and says it is open.
+    expect(field).toHaveAttribute("aria-expanded", "true");
+    expect(field).toHaveAttribute("aria-controls", list.id);
+    expect(list.id).not.toBe("");
+    // The list is not Recent's: another element, another place, rows that are options with a folder mark.
+    expect(recent.contains(list)).toBe(false);
+    expect(list.contains(recent)).toBe(false);
+    expect(within(recent).queryAllByRole("option")).toEqual([]);
+    expect(within(list).queryAllByRole("button")).toEqual([]);
+    for (const row of within(list).getAllByRole("option")) expect(row.querySelector("svg")).not.toBeNull();
+    // It follows the field in the page (it pushes Recent down, it does not float over it).
+    expect(field.compareDocumentPosition(completion()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(completion()!.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Recent keeps its own label and its full-path rows.
+    expect(screen.getByText("Recent")).toBeInTheDocument();
+    // One surface: a uniform border, no thick left accent.
+    expect(completion()!.className).toContain("border-border");
+    expect(completion()!.className).not.toMatch(/border-l/u);
+
+    // Emptied: the list closes and the field says so.
+    await user.clear(field);
+    await waitFor(() => expect(completion()).toBeNull());
+    expect(field).toHaveAttribute("aria-expanded", "false");
+    expect(field).not.toHaveAttribute("aria-controls");
+  });
+
+  it("the matching part of a name is in the normal ink", async () => {
+    const user = userEvent.setup();
+    serveBridge();
+    mount();
+    const field = await dirField();
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await user.type(field, "~/work/al");
+    await waitFor(() => expect(completion()).not.toBeNull());
+    const row = (name: string) => within(completion()!).getByRole("option", { name: `Open ${name}` });
+    // A name that starts with the fragment: its first letters are the match, the rest is muted.
+    const alpha = row("alpha");
+    expect(alpha.querySelector("[data-part='match']")).toHaveTextContent(/^al$/u);
+    expect(alpha.querySelector("[data-part='match']")!.className).toContain("text-foreground");
+    const name = alpha.querySelector("span.font-mono")!;
+    expect(name.className).toContain("text-muted-foreground");
+    expect(name).toHaveTextContent("alpha/");
+    // The match is typed in any case: the name keeps its own letters.
+    expect(row("Alpine").querySelector("[data-part='match']")).toHaveTextContent(/^Al$/u);
+    // A name that only contains the fragment: the match sits inside it.
+    const beta = row("beta-alpha");
+    expect(beta.querySelector("[data-part='match']")).toHaveTextContent(/^al$/u);
+    expect(beta.querySelector("[data-part='match']")!.previousSibling).toHaveTextContent("beta-");
   });
 
   it("Tab on a desktop keyboard takes the first row, as an extra", async () => {
@@ -230,6 +295,15 @@ describe("the completion list on its own", () => {
     await waitFor(() => expect(completion()).not.toBeNull());
     await act(async () => pending[0]!.resolve(body(["apple", "avocado"])));
     expect(rowNames(completion()!)).toEqual(["Open abacus"]);
+  });
+
+  it("a name is cut at the part the fragment matched", () => {
+    expect(splitMatch("alpha", "al")).toEqual({ before: "", match: "al", after: "pha" });
+    expect(splitMatch("beta-Alpha", "al")).toEqual({ before: "beta-", match: "Al", after: "pha" });
+    expect(splitMatch("alpha", "")).toEqual({ before: "", match: "alpha", after: "" });
+    expect(completeFragment("~/work/al")).toBe("al");
+    expect(completeFragment("~/work/")).toBe("");
+    expect(completeFragment("wo")).toBe("wo");
   });
 
   it("each row's text is the folder before the last slash, the name and one trailing slash", () => {
