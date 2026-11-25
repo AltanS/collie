@@ -187,7 +187,7 @@ import {
 } from "./update-action.ts";
 import { type ReleaseLine, type UpdateLineRecord, withLine } from "./update-line.ts";
 import { parseTelemetryRequest, parseTroubleBody, type Telemetry } from "./telemetry.ts";
-import { REPORT_SCREEN_ROWS, reportDoctorRows, reportScreen, type DoctorRowSource, type ReportContext, type ReportDoctorRow } from "./report.ts";
+import { REPORT_SCREEN_ROWS, reportDoctorRows, reportScreen, type DoctorRowSource, type ReportContext, type ReportDoctorRow, type ReportSilhouette } from "./report.ts";
 import type { StateEngine } from "./state-engine.ts";
 import { adapterFor, buildJournalRegistry, journalAgentName } from "./journal/registry.ts";
 import { readClaudeSubagent } from "./journal/claude.ts";
@@ -203,7 +203,10 @@ import type { SurfaceTotals } from "./surface/counters.ts";
 import { SURFACE_VERSION } from "../web/src/lib/surface/surface.ts";
 import { gateFor, isPaneBusy } from "./surface/key-gate.ts";
 import { PANE_BUSY } from "./surface/pane-lock.ts";
-import { BOX_CHANGED, type SendProtocol, type SendRequest } from "./surface/protocol.ts";
+import { BOX_CHANGED, SEND_READ_LINES, type SendProtocol, type SendRequest } from "./surface/protocol.ts";
+import { silhouetteAnswer } from "./report-shape.ts";
+import { parseAnsi } from "../web/src/lib/ansi.ts";
+import { splitLines } from "../web/src/lib/blocks.ts";
 import type { AskAnswerer } from "./surface/ask.ts";
 import type { ClearService } from "./surface/clear.ts";
 import type { DequeueAsk, DequeueJournal, DequeueService } from "./surface/dequeue.ts";
@@ -3783,7 +3786,8 @@ export function startServer(opts: {
           arch: process.arch,
           sendHealth: opts.sendHealth,
         };
-        return reportContextRoute(rt, url.searchParams.get("pane"), url.searchParams.get("screen") === "1", machine, req.headers.get("accept-encoding"));
+        const silhouette = url.searchParams.get("shape") === "1" ? { requests: url.searchParams.getAll("request") } : undefined;
+        return reportContextRoute(rt, url.searchParams.get("pane"), url.searchParams.get("screen") === "1", machine, req.headers.get("accept-encoding"), silhouette);
       }
       // ── Walky talky (M62) ────────────────────────────────────────────────
       // A message from the phone is an operator's, under the paired device's label, and a write under
@@ -11322,6 +11326,8 @@ export function sendReceiptsRoute(rt: Pick<SendRouteRuntime, "send" | "driver"> 
 
 /** What `reportContextRoute` reads of a session runtime: a {@link SessionRuntime} is one. */
 export interface ReportRouteRuntime extends Pick<SendRouteRuntime, "send" | "engine"> {
+  /** The session's name, which keys the kept shapes. */
+  readonly name?: string;
   readonly herdr: Pick<MuxAdapter, "controlTurn" | "readGrid" | "mux">;
   /** The session's Surface shadow, for the pane's cached binary version. Absent with the shadow off and on a program session. */
   readonly surface?: Pick<SurfaceShadow, "cachedVersion">;
@@ -11352,6 +11358,38 @@ function reportDoctor(machine: ReportMachine, harness: string | null): readonly 
   }
 }
 
+/** What the report route takes for a shape: the request ids of the listed sends (`request=`, repeated). */
+export interface ReportSilhouetteAsk {
+  readonly requests: readonly string[];
+}
+
+/** The most request ids a shape ask may name: the sends a report lists. */
+export const REPORT_SILHOUETTE_REQUESTS_MAX = 10;
+
+/**
+ * The shape for a report (ADR 0123 amendment 2026-11-25): the one Collie kept at the refusal of a listed
+ * send, else the screen now. Built and blanked in the bridge (bridge/report-shape.ts); the answer holds the
+ * packed variants, their blanked rows and the reader's codes, never a raw row. A failure answers a fixed
+ * text and logs a fixed line: no text of the screen in either.
+ */
+async function reportSilhouetteOf(rt: ReportRouteRuntime, ask: ReportSilhouetteAsk, pane: string, harness: string): Promise<ReportSilhouette | Response> {
+  try {
+    const kept = rt.name === undefined ? null : (rt.send?.reportSilhouette(rt.name, pane, ask.requests) ?? null);
+    if (kept !== null) return kept;
+    if (rt.send !== undefined) {
+      const now = await rt.send.silhouetteNow(pane, harness);
+      return now ?? text(`${rt.herdr.mux} read failed`, 502);
+    }
+    const read = await rt.herdr.readGrid(pane, { scope: "viewport", lines: SEND_READ_LINES, styling: "preserve" });
+    if (!read.ok) return text(`${rt.herdr.mux} read failed`, 502);
+    const rows = splitLines(parseAnsi(read.value.text));
+    return silhouetteAnswer(rows, { unstyled: read.value.unstyled === true, partial: read.value.partial === true, frame: null, cues: [], strength: "none", sign: null, profile: null }, "report");
+  } catch {
+    console.warn("[report] the shape could not be built");
+    return text("the shape could not be built", 500);
+  }
+}
+
 /**
  * `GET /api/report/context?pane=<id>[&screen=1]` once the paired-device read gate passed and the
  * session resolved (ADR 0123): the setup block of a Report a problem sheet, and with `screen=1` the
@@ -11365,6 +11403,7 @@ export async function reportContextRoute(
   wantScreen: boolean,
   machine: ReportMachine,
   acceptEncoding: string | null,
+  wantSilhouette?: ReportSilhouetteAsk,
 ): Promise<Response> {
   if (pane !== null && (pane.length === 0 || pane.length > 256)) return text("bad pane", 400);
   const harness = pane === null ? null : replySendOf(rt).harnessOf(pane);
@@ -11375,6 +11414,13 @@ export async function reportContextRoute(
   const harnessVersion = harness === null || harness === "" ? null : (pane === null ? null : (rt.surface?.cachedVersion(pane, harness) ?? null));
   const facts: ReportContext = { collie: machine.collie, line: machine.line, os: machine.os, arch: machine.arch, mux: rt.herdr.mux, harness, harnessVersion, screenable };
   const context: ReportContext = doctor === undefined ? facts : { ...facts, doctor };
+  if (wantSilhouette !== undefined) {
+    if (pane === null || !screenable || harness === null) return text("this pane has no screen to include", 400);
+    if (wantSilhouette.requests.length > REPORT_SILHOUETTE_REQUESTS_MAX || wantSilhouette.requests.some((id) => !REQUEST_ID.test(id))) return text("bad request id", 400);
+    const silhouette = await reportSilhouetteOf(rt, wantSilhouette, pane, harness);
+    if (silhouette instanceof Response) return silhouette;
+    return json({ ...context, silhouette } satisfies ReportContext, acceptEncoding);
+  }
   if (!wantScreen) return json(context, acceptEncoding);
   if (pane === null || !screenable) return text("this pane has no screen to include", 400);
   // The mirror's own read shape (`readPane`): `recent` with styling kept, which leaves the operator's

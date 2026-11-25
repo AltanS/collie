@@ -298,6 +298,7 @@ import type { PaneForeground } from "../pane-binary.ts";
 import type { PaneLockFiles } from "./pane-lock.ts";
 import { commandListAnyText, commandListAt, isRunningRow, noticeOver, ownCommandList, popupAt, readCues, readCuesFor, runningSign, withoutCommandList, withoutPopup, withoutPromptEchoes, type CommandListRead, type Cue } from "../../web/src/lib/surface/cues.ts";
 import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
+import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
 import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
@@ -735,6 +736,12 @@ export interface SendDeps {
   readonly generation: (paneId: string) => string | null;
   /** The counters, the cap and the lab's folders. Absent in a test that does not need them. */
   readonly ledger?: SendLedger | undefined;
+  /**
+   * The bridge's ring of blanked shape captures (bridge/report-shape.ts, ADR 0123 amendment 2026-11-25):
+   * a send that ends `refused`, `typed_not_submitted` or `unknown` leaves the shape of its last read
+   * there, for the report of that send. Never a raw row. Absent: no capture is kept.
+   */
+  readonly silhouettes?: SilhouetteRing | undefined;
   /** The session's ask book (M56 spec 08): a dialog a read lifts is named by its single-use id. */
   readonly asks?: AskBook;
   /**
@@ -1493,6 +1500,19 @@ function secretView(typed: string, snap: Snap): Snap {
   const line = typed.trim();
   if (shown === line || !fieldShows(shown, line, secret)) return snap;
   return { ...snap, frame: { ...frame, interior: { ...frame.interior, text: line } } };
+}
+
+/** The outcomes a report may list, whose last read the shape ring keeps (ADR 0123 amendment 2026-11-25). */
+const SILHOUETTE_OUTCOMES: ReadonlySet<SendOutcome> = new Set<SendOutcome>(["refused", "typed_not_submitted", "unknown"]);
+
+function profileOfMatch(match: PaneProfileMatch | null): ReaderSource["profile"] {
+  if (match === null) return null;
+  return { id: match.profile.id, status: match.status, range: match.range?.range ?? null, version: match.version };
+}
+
+/** What the reader made of a read, for its shape capture: codes and row numbers only. */
+function readerOfSnap(snap: Snap, match: PaneProfileMatch | null): ReaderSource {
+  return { unstyled: readIsUnstyled(snap.rows), partial: false, frame: snap.frame, cues: snap.cues, strength: snap.cueStrength, sign: menuSignOf(snap), profile: profileOfMatch(match) };
 }
 
 /** The read's rows for the memory ring: a sign-in field's rows are left out, since they may show the secret. */
@@ -5197,11 +5217,66 @@ export class SendProtocol {
   }
 
   /**
+   * The blanked shape of the last read of a send that a report may list (`refused`, `typed_not_submitted`,
+   * `unknown`), into the bridge's ring. The rows are blanked before they are kept; the raw rows are not.
+   * Never throws: a failure is one fixed log line, with no text of the screen in it.
+   */
+  private keepSilhouette(state: RunState, receipt: SendReceipt): void {
+    const { silhouettes } = this.deps;
+    if (silhouettes === undefined || !SILHOUETTE_OUTCOMES.has(receipt.outcome)) return;
+    const snap = state.lastRead ?? state.marks.s0;
+    if (snap === null) return;
+    try {
+      const answer = silhouetteAnswer(snap.rows, readerOfSnap(snap, state.match), "refusal");
+      const { session, paneId } = state.target;
+      silhouettes.push({ session, paneId, generation: this.deps.generation(paneId), requestId: receipt.requestId, answer });
+    } catch {
+      console.warn("[send] the shape capture of a refused send could not be built");
+    }
+  }
+
+  /**
+   * The shape Collie kept of one of `requestIds` on this pane (Report a problem, ADR 0123), or null. An
+   * entry of an older generation of the pane is dropped on the way.
+   */
+  reportSilhouette(session: string, paneId: string, requestIds: readonly string[]): SilhouetteAnswer | null {
+    return this.deps.silhouettes?.of(session, paneId, this.deps.generation(paneId), requestIds) ?? null;
+  }
+
+  /**
+   * The shape of the pane's screen now, for a report with no kept capture: one styled read, the pane's
+   * profile, its frame, cues and menu sign. A read the multiplexer marks partial says so in the account.
+   * Null when the read fails.
+   */
+  async silhouetteNow(paneId: string, harness: string): Promise<SilhouetteAnswer | null> {
+    const grid = await this.deps.mux.readGrid(paneId, { scope: "viewport", lines: SEND_READ_LINES, styling: "preserve" });
+    if (!grid.ok) return null;
+    const rows = splitLines(parseAnsi(grid.value.text));
+    const match = await this.deps.profile(harness, paneId).catch(() => null);
+    const idle = match?.profile.idle ?? null;
+    const frame = idle === null ? null : inputFrameOf(rows, idle);
+    const cues = readCuesFor(rows, frame, idle);
+    const texts = rows.map((row) => rowText(row).trimEnd());
+    const sign = menuSign(texts, frame === null ? null : { top: frame.top, skip: new Set(Array.from({ length: frame.interior.last - frame.interior.first + 1 }, (_, i) => frame.interior.first + i)) });
+    const source: ReaderSource = {
+      unstyled: grid.value.unstyled === true || readIsUnstyled(rows),
+      partial: grid.value.partial === true,
+      frame,
+      cues: cues.cues,
+      strength: cues.strength,
+      sign,
+      profile: profileOfMatch(match),
+    };
+    return silhouetteAnswer(rows, source, "report");
+  }
+
+  /**
    * One settled request into the counters, and an example into the examples folder: a probed send
    * that went out, or a refusal whose modal read `unreadable` or `unknown` (`refusedOn`, the answer's
    * Surface, else the last read's). Never throws and never waits on anything: a counter is not a verdict.
    */
   private count(state: RunState, receipt: SendReceipt, refusedOn?: Surface): void {
+    this.keepSilhouette(state, receipt);
     const { ledger } = this.deps;
     if (ledger === undefined) return;
     try {

@@ -4,6 +4,7 @@
 // fake draws a box the way the Claude profile reads one (a rule, the prompt glyph, a rule, a status
 // row), or, for a harness with no profile, a bare editor between two rules.
 
+import type { SilhouetteRing } from "../report-shape.ts";
 import { afterEach, beforeEach, expect } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -407,6 +408,8 @@ export function rig(
     holds?: HoldStore;
     generation?: () => string | null;
     clock?: { now: number };
+    /** The bridge's ring of blanked shape captures (bridge/report-shape.ts). */
+    silhouettes?: SilhouetteRing;
   } = {},
 ): Rig {
   const pane = options.pane ?? new FakePane(options.mode ?? "claude");
@@ -443,6 +446,7 @@ export function rig(
     },
     generation: options.generation ?? (() => "gen-1"),
     ledger: options.ledger,
+    silhouettes: options.silhouettes,
     holds: options.holds,
     imageFile: (path: string) => (options.imageFiles ?? []).includes(path),
     now,
