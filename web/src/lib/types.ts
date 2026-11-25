@@ -2532,6 +2532,18 @@ export interface FolderBrowseResponse {
   truncated: boolean;
 }
 
+/**
+ * GET /api/folders/complete — the New page's folder completion while a person types (bridge/folder-browse.ts,
+ * `completeFolders`). The text after the field's last `/` is the fragment, the text before it the parent;
+ * `folders` are the parent's sub-folder NAMES that start with the fragment, then those that contain it,
+ * case-insensitive, at most 30. Names only: no size, no time, no file, nothing about what a folder holds.
+ * Every refusal, and a parent that does not exist, is this same shape with no folders.
+ */
+export interface FolderCompleteResponse {
+  folders: string[];
+  truncated: boolean;
+}
+
 export interface BridgeConfig {
   push: boolean;
   vapidPublicKey: string;

@@ -46,6 +46,8 @@ interface FolderBrowseProps {
   onUse: (text: string) => void;
   /** The read. The bridge's route in the app; a playground card stands in a fixed tree. */
   read?: typeof fetchFolderBrowse;
+  /** Told when the browser opens or closes, so the Folder field's own completion steps aside. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** `name` under `path`, with the separator `path` already uses (a Windows member answers `\`). */
@@ -74,7 +76,7 @@ export function browseCrumbs(path: string, home: string): Crumb[] {
 const ROW =
   `flex min-h-11 w-full items-center gap-2.5 px-3.5 py-1.5 text-left transition-colors active:bg-muted ${FOCUS_RING_INSET} ${HOVER_FILL}`;
 
-export function FolderBrowse({ value, home, scope, onNavigate, onUse, read = fetchFolderBrowse }: FolderBrowseProps) {
+export function FolderBrowse({ value, home, scope, onNavigate, onUse, read = fetchFolderBrowse, onOpenChange }: FolderBrowseProps) {
   useLocale();
   const panelId = useId();
   const listId = useId();
@@ -109,11 +111,13 @@ export function FolderBrowse({ value, home, scope, onNavigate, onUse, read = fet
   function toggle() {
     if (open) {
       setOpen(false);
+      onOpenChange?.(false);
       return;
     }
     immediate.current = value;
     setAnswer(null);
     setOpen(true);
+    onOpenChange?.(true);
   }
 
   function go(text: string) {
@@ -123,6 +127,7 @@ export function FolderBrowse({ value, home, scope, onNavigate, onUse, read = fet
 
   function use(path: string) {
     setOpen(false);
+    onOpenChange?.(false);
     onUse(shortenHome(path, home));
   }
 

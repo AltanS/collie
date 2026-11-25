@@ -1277,6 +1277,9 @@ export const handlers = [
   // that wants a list overrides these two with its own.
   http.get("/api/folders", () => HttpResponse.json({ recent: [], favourites: [], home: "" })),
   http.post("/api/folders/star", () => HttpResponse.json({ recent: [], favourites: [], home: "" })),
+  // The Folder field's completion: no matching folder, so typing in the field shows no list. A test
+  // that wants rows overrides it.
+  http.get("/api/folders/complete", () => HttpResponse.json({ folders: [], truncated: false })),
   // The prompt-cache rule catalog. Two rows are enough for every sheet case: one plain and one the
   // operator moved. A test that wants a different catalog overrides this handler.
   http.get("/api/cache-rules", () => HttpResponse.json({ rules: fixtureCacheRules })),

@@ -1,5 +1,5 @@
 import { Icon } from "@/components/icons/icon";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation } from "react-router";
 
 import { PickCaption } from "@/components/accounts-meter";
@@ -8,6 +8,7 @@ import { RouteHeader } from "@/components/app-header";
 import { useCrew } from "@/components/crew-provider";
 import { CommandPicker } from "@/components/new-command-picker";
 import { FolderBrowse } from "@/components/new-space-browse";
+import { FolderComplete } from "@/components/new-space-complete";
 import { FolderSections } from "@/components/new-space-folders";
 import { NoPromptsBadge } from "@/components/no-prompts-badge";
 import { StatusArea } from "@/components/status-area";
@@ -273,7 +274,28 @@ export function NewPage({ search, frame = "page", onClose }: { search: string; f
   const [folderTaps, setFolderTaps] = useState(0);
   function pickFolder(next: string) {
     editCwd(next);
+    setCompleting(false);
     setFolderTaps((n) => n + 1);
+  }
+  // The field completes only after the person typed in it on this visit (a folder the page filled in
+  // itself asks nothing), and steps aside while Browse is open, whose list already follows the field.
+  const [completing, setCompleting] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  // What Tab puts in the field on a desktop keyboard: the first completion row's text. An extra; a tap is the way.
+  const firstCompletion = useRef<string | null>(null);
+  const noteFirstCompletion = useCallback((text: string | null) => {
+    firstCompletion.current = text;
+  }, []);
+  function typeCwd(next: string) {
+    editCwd(next);
+    setCompleting(true);
+  }
+  function tabCompletes(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== "Tab" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    const next = firstCompletion.current;
+    if (next === null || next === cwd) return;
+    event.preventDefault();
+    typeCwd(next);
   }
   useEffect(() => {
     if (folderTaps > 0) startButton.current?.focus({ preventScroll: true });
@@ -779,7 +801,8 @@ export function NewPage({ search, frame = "page", onClose }: { search: string; f
               <span className="text-xs font-medium text-muted-foreground">{t("newPage.where")}</span>
               <input
                 value={cwd}
-                onChange={(e) => editCwd(e.target.value)}
+                onChange={(e) => typeCwd(e.target.value)}
+                onKeyDown={tabCompletes}
                 placeholder={t("space.new.dir.placeholder")}
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -787,9 +810,11 @@ export function NewPage({ search, frame = "page", onClose }: { search: string; f
                 className="h-11 rounded-md border border-border bg-background px-3 font-mono text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               />
             </label>
+            {/* The field's completion: the matching folders on the chosen machine, tapped, never keyed. */}
+            <FolderComplete value={cwd} active={completing && !browsing} scope={target} onPick={typeCwd} onFirst={noteFirstCompletion} />
             <FolderSections folders={folders} onUse={pickFolder} onStar={(f, s) => void star(f, s)} />
             {/* Browse (#467): the sub-folders of what the field holds, on the chosen machine. */}
-            <FolderBrowse value={cwd} home={home} scope={target} onNavigate={editCwd} onUse={pickFolder} />
+            <FolderBrowse value={cwd} home={home} scope={target} onNavigate={editCwd} onUse={pickFolder} onOpenChange={setBrowsing} />
           </div>
         ) : pinned !== undefined ? (
           <p className="text-xs text-muted-foreground">{t("newPage.where.pinned", { folder: shortenHome(pinned, home) })}</p>
