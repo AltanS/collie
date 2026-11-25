@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **A report about a refused send names the menu Collie saw.** When Collie refuses a send because it read a menu or a yes/no prompt, the send line in the Report a problem preview gains `sign=<kind>@<row>`: the kind of sign and the screen row it stood on, never a word from the screen.
+
 ## [1.30.1] - 2026-11-22
 
 ### Fixed
