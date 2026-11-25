@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from "../json.ts";
+import { cleanProgramStatus, type ProgramStatus, type RawProgramStatus } from "../mux/program-status.ts";
 import { cleanSessionLabel } from "../operator-space-labels.ts";
 import { NARROW_VIEW, type SnapshotView } from "../sessions.ts";
 import { STATUS_RANK } from "../types.ts";
@@ -444,13 +445,38 @@ function untagSession(s: SessionSummary): SessionSummary {
  * is then a plain `blocked`, what an older member sends.
  */
 function untagPane(p: PaneWire): PaneWire {
-  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, ...rest } = p;
-  const errored = p.status === "blocked" && blockedBy === "error" ? { ...rest, blockedBy } : rest;
+  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, ...rest } = p;
+  // The program's own words (`programStatus`) are the member's text and reach the phone: cleaned again by
+  // the lead's own rule (mux/program-status.ts), and dropped when they are not a record.
+  const record = memberProgramStatus(programStatus);
+  const said = record === undefined ? rest : { ...rest, programStatus: record };
+  const errored = p.status === "blocked" && blockedBy === "error" ? { ...said, blockedBy } : said;
   const tokened = typeof instance === "string" && INSTANCE_TOKEN.test(instance) ? { ...errored, instance } : errored;
   // M98: the space's "named" fact is kept only as a boolean; anything else reads as absent, which is the default.
   const named = typeof workspaceNamed === "boolean" ? { ...tokened, workspaceNamed } : tokened;
   return Number.isSafeInteger(pins) && pins !== undefined && pins > 0 ? { ...named, pins } : named;
 }
+
+/**
+ * A member's status record, read again field by field. The type says `ProgramStatus`, but the bytes came
+ * from another machine, so every field is checked for its kind before the one rule cleans it; anything
+ * else reads as absent, which is what an older member sends.
+ */
+function memberProgramStatus(value: ProgramStatus | undefined): ProgramStatus | undefined {
+  if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const { state, kind, msg, progress, app, title } = value;
+  if (typeof state !== "string") return undefined;
+  const raw: MutableRawProgramStatus = { state };
+  if (typeof kind === "string") raw.kind = kind;
+  if (typeof msg === "string") raw.msg = msg;
+  if (typeof progress === "number") raw.progress = progress;
+  if (typeof app === "string") raw.app = app;
+  if (typeof title === "string") raw.title = title;
+  return cleanProgramStatus(raw);
+}
+
+/** A member's record while {@link memberProgramStatus} reads it. */
+type MutableRawProgramStatus = { -readonly [K in keyof RawProgramStatus]: RawProgramStatus[K] };
 
 function untagWorkspace(w: WorkspaceView): WorkspaceView {
   const { host: _ignored, ...rest } = w;

@@ -30,6 +30,11 @@ export const FAKE_REX_SERVER = "unix:///run/user/1000/rex/server.sock";
 interface FakeRecord {
   state: string;
   app: string;
+  /** The record's other fields, in the names rex's `block call program_status` answers with (probed 2026-11-25). */
+  kind?: string;
+  msg?: string;
+  title?: string;
+  progress?: number;
   /** Who wrote it: the agent in the foreground (the default) or the block's own shell. */
   owner?: "foreground" | "shell";
 }
@@ -232,6 +237,12 @@ export class FakeRex implements RexExec {
     if (block) block.records = [{ state, app, owner: "shell" }];
   }
 
+  /** The program in the foreground reports its status, with the record's other fields when a test names them. */
+  reportStatus(paneId: string, record: { state: string; app: string; kind?: string; msg?: string; title?: string; progress?: number }): void {
+    const block = this.blocks.get(paneId);
+    if (block) block.records = [{ ...record, owner: "foreground" }];
+  }
+
   fillHistory(paneId: string, lines: readonly string[]): void {
     const block = this.blocks.get(paneId);
     if (block) block.history = [...block.history, ...lines];
@@ -361,10 +372,15 @@ export class FakeRex implements RexExec {
         );
       }
       if (method === "program_status") {
+        // A field the record does not hold is `undefined` here, which JSON leaves out, as rex does.
         const records = block.records.map((r) => ({
           state: r.state,
+          kind: r.kind,
+          progress: r.progress,
           app: r.app,
           effective_app: r.app,
+          title: r.title,
+          msg: r.msg,
           updated_at: "2026-11-19T00:00:00Z",
           owner: r.owner === "shell" ? { pid: 4242, name: "zsh" } : { pid: 4243, name: block.foreground },
         }));

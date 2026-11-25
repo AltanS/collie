@@ -292,9 +292,17 @@ export class FakeHcCore implements HcRpc {
     this.emit("status", address);
   }
 
-  /** What the program in a terminal reports (OSC 7501): idle, working, done, blocked or error. */
-  reportState(address: string, state: "idle" | "working" | "done" | "blocked" | "error", app = "claude-code"): void {
-    this.setStatus(address, { state, app, kind: "" });
+  /**
+   * What the program in a terminal reports (OSC 7501): idle, working, done, blocked or error, with the
+   * record's other fields when a test names them (`kind`, `msg`, `title`, `progress`).
+   */
+  reportState(
+    address: string,
+    state: "idle" | "working" | "done" | "blocked" | "error",
+    app = "claude-code",
+    said: { readonly kind?: string; readonly msg?: string; readonly title?: string; readonly progress?: number } = {},
+  ): void {
+    this.setStatus(address, { kind: "", ...said, state, app });
   }
 
   /**

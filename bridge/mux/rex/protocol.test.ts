@@ -120,7 +120,7 @@ describe("listings", () => {
         records: [{ state: "blocked", kind: "permission", app: "claude-code", effective_app: "claude-code", msg: "trust this folder", owner: { pid: 3, name: "2.1.327" } }],
       }),
     );
-    expect(records).toEqual([{ state: "blocked", app: "claude-code", id: "", ownerPid: 3 }]);
+    expect(records).toEqual([{ state: "blocked", kind: "permission", app: "claude-code", id: "", ownerPid: 3, msg: "trust this folder" }]);
     expect(parseProgramStatus(JSON.stringify({ records: [] }))).toEqual([]);
   });
 
@@ -236,7 +236,7 @@ describe("keepSgrOnly lets no control byte through", () => {
 });
 
 describe("a status record's fields are bounded before use", () => {
-  const status = (record: Record<string, string>) => JSON.stringify({ records: [record] });
+  const status = (record: Record<string, string | number | null>) => JSON.stringify({ records: [record] });
 
   test("a record with an overlong app, state or id is not read", () => {
     expect(parseProgramStatus(status({ state: "blocked", app: "claude-code".repeat(10) }))).toEqual([]);
@@ -244,9 +244,15 @@ describe("a status record's fields are bounded before use", () => {
     expect(parseProgramStatus(status({ state: "working", app: "codex", id: "i".repeat(65) }))).toEqual([]);
   });
 
-  test("an ordinary record is read, and kind and msg are never carried", () => {
+  test("kind, msg, title and progress are read as rex sent them, for the record's cleaner", () => {
     const [record] = parseProgramStatus(status({ state: "blocked", kind: "permission", msg: "Run rm -rf?", app: "claude-code" }));
-    expect(record).toEqual({ state: "blocked", app: "claude-code", id: "", ownerPid: null });
+    expect(record).toEqual({ state: "blocked", kind: "permission", app: "claude-code", id: "", ownerPid: null, msg: "Run rm -rf?" });
+    // The shape a rex server answered on 2026-11-25 for a working report (neutral text).
+    const [working] = parseProgramStatus(status({ state: "working", progress: 42, app: "claude-code", title: "lab title", msg: "lab working" }));
+    expect(working).toEqual({ state: "working", app: "claude-code", id: "", ownerPid: null, progress: 42, title: "lab title", msg: "lab working" });
+    // A field of another type, or empty, is not read.
+    const [odd] = parseProgramStatus(status({ state: "error", app: "pi", msg: 7, title: "", progress: "40", kind: null }));
+    expect(odd).toEqual({ state: "error", app: "pi", id: "", ownerPid: null });
   });
 });
 

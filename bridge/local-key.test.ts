@@ -75,6 +75,7 @@ const KEPT_PANE: JsonObject = {
   workspaceLabel: kept("workspaceLabel"),
   workspaceNumber: 3,
   lastActiveAt: 1_800_000_000_000,
+  programStatus: { state: "error", msg: kept("programStatus.msg"), progress: 40, app: kept("programStatus.app") },
 };
 
 function world(): JsonObject {
@@ -218,7 +219,7 @@ describe("the leak test: nothing planted reaches the local key", () => {
     const said = answers.flatMap((a) => stringsOf(a)).filter((s) => s.startsWith("KEPT-"));
     expect([...new Set(said)].toSorted()).toEqual(
       [
-        "agent", "crew.name", "crew.reason", "host", "lastRunAt", "model", "paneId", "path", "restartCommand", "runsOn.lead", "server.id", "server.mux", "server.name",
+        "agent", "crew.name", "crew.reason", "host", "lastRunAt", "model", "paneId", "path", "programStatus.app", "programStatus.msg", "restartCommand", "runsOn.lead", "server.id", "server.mux", "server.name",
         "session", "session.host", "session.mux", "session.name", "trick.error", "trick.id", "workspaceLabel",
       ].map(kept).toSorted(),
     );

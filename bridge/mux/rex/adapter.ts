@@ -34,8 +34,9 @@
 // headless server, no pane is focused, and that is the honest answer (MuxPane.focused).
 
 import { MUX_AGENT_NAMES } from "../agents.ts";
-import type { AgentStatus } from "../../types.ts";
+import type { AgentStatus, BlockedBy } from "../../types.ts";
 import { declareCapabilities } from "../capabilities.ts";
+import { cleanProgramStatus, type ProgramStatus } from "../program-status.ts";
 import type { MuxAdapterFactory, MuxTarget } from "../registry.ts";
 import {
   muxAck,
@@ -171,12 +172,17 @@ for (const name of AGENT_BY_APP.values()) {
   if (!MUX_AGENT_NAMES.includes(name)) throw new Error(`rex adapter maps to ${name}, which is not a Collie harness`);
 }
 
-/** OSC 7501's states in the contract's words. `error` has no word of its own, so it says unknown. */
+/**
+ * OSC 7501's states in the contract's words. `error` maps to `blocked`, as on herdr-core: an agent whose
+ * turn stopped on a failure needs you, and the pane says why beside it (`blockedBy: "error"`, {@link agentOf}),
+ * so the crew wire's status union stays as it is.
+ */
 function agentStatus(state: string): AgentStatus {
   switch (state) {
     case "working":
       return "working";
     case "blocked":
+    case "error":
       return "blocked";
     case "idle":
       return "idle";
@@ -191,7 +197,14 @@ function agentStatus(state: string): AgentStatus {
 interface PaneAgent {
   readonly agent: string;
   readonly status: AgentStatus;
+  /** `"error"` when the program reported that its turn stopped on a failure (MuxPane.blockedBy). */
+  readonly blockedBy?: BlockedBy;
+  /** The root record, cleaned (MuxPane.programStatus). Only when that record named the agent. */
+  readonly programStatus?: ProgramStatus;
 }
+
+/** A block's agent while {@link agentOf} names it. */
+type MutablePaneAgent = { -readonly [K in keyof PaneAgent]: PaneAgent[K] };
 
 /**
  * The agent a block's status records name, and how it is doing. The root record (no id) is the
@@ -208,7 +221,13 @@ function agentOf(allRecords: readonly RexStatusRecord[], loginShellPid: number |
   const root = records.find((record) => record.id === "") ?? records[0];
   const agent = root ? AGENT_BY_APP.get(root.app.trim().toLowerCase()) : undefined;
   if (!root || agent === undefined) return { agent: "shell", status: "unknown" };
-  return { agent, status: agentStatus(root.state) };
+  const found: MutablePaneAgent = { agent, status: agentStatus(root.state) };
+  // A turn that stopped on a failure needs a look, not an answer.
+  if (root.state === "error") found.blockedBy = "error";
+  // The program's own words beside the verdict: the root record only, a child task's record is not the pane's.
+  const record = root.id === "" ? cleanProgramStatus(root) : undefined;
+  if (record !== undefined) found.programStatus = record;
+  return found;
 }
 
 /** What the per-block reads found, for one terminal block. */
@@ -763,7 +782,7 @@ function buildSnapshot(readings: readonly SessionReading[]): MuxSnapshot {
       for (const block of window.blocks) {
         const fact = facts.get(block.blockId);
         if (block.creator !== REX_TERMINAL_CREATOR || fact === undefined) continue;
-        const { agent, status } = agentOf(fact.records, fact.process.loginShellPid);
+        const { agent, status, blockedBy, programStatus } = agentOf(fact.records, fact.process.loginShellPid);
         windowPanes.push({
           paneId: block.blockId,
           spaceId,
@@ -777,6 +796,8 @@ function buildSnapshot(readings: readonly SessionReading[]): MuxSnapshot {
           alive: fact.process.alive,
           agent,
           status,
+          blockedBy,
+          programStatus,
           terminalTitle: fact.title.trim() || undefined,
           foregroundCommand: fact.process.foreground ?? undefined,
           readableLines: REX_READABLE_LINES,

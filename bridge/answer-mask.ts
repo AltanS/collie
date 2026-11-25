@@ -15,6 +15,7 @@
 import type { ChangeCommitDiff, ChangeDiff, FileReadAnswer, FilesListing, PaneReadResponse } from "./types.ts";
 import { redactEntry } from "./journal/text.ts";
 import type { TranscriptEntry } from "./journal/types.ts";
+import type { ProgramStatus } from "./mux/program-status.ts";
 import { redactAnsi, redactText } from "./redact.ts";
 
 /**
@@ -54,13 +55,21 @@ export function maskFileBody<TAnswer extends FilesListing | FileReadAnswer>(answ
 }
 
 /**
- * A pane with the titles a program set masked: the terminal title a program in the pane wrote, and the
- * title the agent gave its session in its journal (`agentTitle`). Either can hold a path, a command or
- * a key; the operator's own label and the person's own name in the harness are not touched.
+ * A pane with the titles a program set masked: the terminal title a program in the pane wrote, the
+ * title the agent gave its session in its journal (`agentTitle`), and the free text of the program's own
+ * status record (`programStatus.msg` and `.title`, mux/program-status.ts). Each can hold a path, a command
+ * or a key; the operator's own label and the person's own name in the harness are not touched.
  */
-export function maskTerminalTitle<P extends { terminalTitle?: string; agentTitle?: string }>(pane: P): P {
+export function maskTerminalTitle<P extends { terminalTitle?: string; agentTitle?: string; programStatus?: ProgramStatus }>(pane: P): P {
   const titled = pane.terminalTitle === undefined ? pane : { ...pane, terminalTitle: redactText(pane.terminalTitle) };
-  return titled.agentTitle === undefined ? titled : { ...titled, agentTitle: redactText(titled.agentTitle) };
+  const named = titled.agentTitle === undefined ? titled : { ...titled, agentTitle: redactText(titled.agentTitle) };
+  return named.programStatus === undefined ? named : { ...named, programStatus: maskProgramStatus(named.programStatus) };
+}
+
+/** A status record with its two free-text fields masked. Its words and its number are the protocol's. */
+function maskProgramStatus(record: ProgramStatus): ProgramStatus {
+  const said = record.msg === undefined ? record : { ...record, msg: redactText(record.msg) };
+  return said.title === undefined ? said : { ...said, title: redactText(said.title) };
 }
 
 /**
@@ -104,6 +113,7 @@ export function maskJobList<T extends { id: string; label: string; command: stri
 interface PaneWords {
   terminalTitle?: string;
   agentTitle?: string;
+  programStatus?: ProgramStatus;
   todos?: readonly { text: string; activeForm?: string }[];
   subagents?: readonly { description: string }[];
   jobs?: readonly { id: string; label: string; command: string }[];
@@ -125,7 +135,7 @@ function maskPaneWords<P extends PaneWords>(pane: P): P {
 export function maskSnapshotTitles<
   S extends {
     agents: readonly PaneWords[];
-    shellPanes: readonly { terminalTitle?: string; agentTitle?: string }[];
+    shellPanes: readonly { terminalTitle?: string; agentTitle?: string; programStatus?: ProgramStatus }[];
   },
 >(snapshot: S): S {
   return { ...snapshot, agents: snapshot.agents.map(maskPaneWords), shellPanes: snapshot.shellPanes.map(maskTerminalTitle) };

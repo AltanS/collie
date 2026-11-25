@@ -45,6 +45,20 @@ export interface AgentView {
    * `isQuestion` (lib/triage.ts).
    */
   blockedBy?: "error";
+  /**
+   * What the program in the pane said about itself, its own OSC 7501 root record, cleaned by the bridge
+   * (bridge `AgentView.programStatus`): the Herdr core and Rex only, absent elsewhere and from an older
+   * machine. The program's words beside `status` and `blockedBy`, never instead of them. Nothing in the
+   * app reads it yet; a terminal client does.
+   */
+  programStatus?: {
+    state: "idle" | "working" | "done" | "blocked" | "error";
+    kind?: "permission" | "question" | "auth";
+    msg?: string;
+    progress?: number;
+    app?: string;
+    title?: string;
+  };
   cwd: string;
   focused: boolean;
   /**
