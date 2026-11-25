@@ -4,7 +4,7 @@ import { askAddress, askDecision, askPane } from "@/test/asks-fixtures";
 import { HILL_T0 } from "@/test/hill-fixtures";
 
 import { groupAsks } from "./asks";
-import { askedWords, boardCountWords, clockWords, contextFacts, contextSummary, deckOf, headerLine, markWords, neighboursOf, orderByClock, sendLineWords, sessionClock, sortSessionAsks, wordCount } from "./asks-board";
+import { askedWords, boardCountWords, clockWords, contextFacts, contextSummary, deckOf, headerLine, markWords, neighboursOf, orderByClock, pickChipOf, sendLineWords, sessionClock, sessionFootWords, sortSessionAsks, wordCount } from "./asks-board";
 
 const NOW = HILL_T0 + 3_600_000;
 
@@ -133,5 +133,30 @@ describe("the words of the pages", () => {
     expect(boardCountWords(4, 0, 0)).toBe("4 questions");
     expect(boardCountWords(4, 2, 0)).toBe("2 of 4 answered");
     expect(boardCountWords(4, 2, 1)).toBe("2 of 4 answered · 1 not checked");
+  });
+});
+
+describe("what an ended session's list says", () => {
+  const ended = () => askDecision({ id: "ak_e", at: HILL_T0, endedAt: HILL_T0 + 5 });
+  const live = () => askDecision({ id: "ak_l", at: HILL_T0 + 1 });
+
+  it("says the ended sentence in the foot of an ended session, in place of the count", () => {
+    expect(sessionFootWords([ended(), live()], 1, 0)).toBe("Session ended. Resume it to answer.");
+    expect(sessionFootWords([ended()], 1, 1)).toBe("Session ended. Resume it to answer.");
+  });
+
+  it("keeps the count in the foot of a live session", () => {
+    expect(sessionFootWords([live(), askDecision({ id: "ak_m", at: HILL_T0 + 2 })], 1, 0)).toBe("1 of 2 answered");
+    expect(sessionFootWords([live(), askDecision({ id: "ak_m", at: HILL_T0 + 2 })], 1, 1)).toBe("1 of 2 answered · 1 not checked");
+  });
+
+  it("says Picked, neutral, for a pick on an ended ask", () => {
+    expect(pickChipOf(ended(), "Keep both routes")).toEqual({ words: "Picked: Keep both routes", tone: "neutral" });
+  });
+
+  it("keeps the green Answered for a pick on a live ask, and gives it back after the resume", () => {
+    expect(pickChipOf(live(), "Keep both routes")).toEqual({ words: "Answered: Keep both routes", tone: "ok" });
+    const resumed = askDecision({ id: "ak_e", at: HILL_T0 });
+    expect(pickChipOf(resumed, "Keep both routes")).toEqual({ words: "Answered: Keep both routes", tone: "ok" });
   });
 });

@@ -57,6 +57,21 @@ describe("the answer card", () => {
     expect(done.root().querySelector('[data-slot="ask-card-foot"]')).toHaveClass("h-4");
   });
 
+  it("wears the neutral Picked badge, not the green Answered one, while its session ended", () => {
+    const { root } = card({ answered: true, ended: true });
+    expect(root().querySelector("[data-active] [data-slot]")).toHaveAttribute("data-slot", "ask-badge-picked");
+    expect(root().querySelector('[data-slot="ask-badge-picked"]')).toHaveTextContent("Picked");
+    expect(root().querySelector('[data-slot="ask-badge-picked"]')!.className).not.toMatch(/status-done/u);
+    expect(root().querySelector("button")).toHaveTextContent("Picked.");
+  });
+
+  it("keeps the green Answered badge on a live ask", () => {
+    const { root } = card({ answered: true });
+    const front = root().querySelector("[data-active] [data-slot]");
+    expect(front).toHaveAttribute("data-slot", "ask-badge-answered");
+    expect(root().querySelector("button")).toHaveTextContent("Answered.");
+  });
+
   it("marks the picked card the way the answered one is marked, before it is answered", () => {
     const { root } = card({ picked: true });
     expect(root()).toHaveAttribute("data-state", "picked");

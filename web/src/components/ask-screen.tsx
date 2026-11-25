@@ -276,6 +276,7 @@ export function AskScreen({ ask, facts, clock, now, place, previous, next, draft
                 why={spec.why}
                 recommended={spec.recommended}
                 answered={state.answered}
+                ended={isEnded(ask)}
                 note={state.note}
                 text={state.text}
                 line={spec.line}

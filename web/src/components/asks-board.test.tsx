@@ -186,6 +186,47 @@ describe("the sessions of the board", () => {
     expect(send.send).not.toHaveBeenCalled();
   });
 
+  it("says the ended sentence in the foot of an ended session, beside the Send that stays off", () => {
+    const ended = [askDecision({ id: "ak_e", title: "Keep it?", address: askAddress("w1:p1"), at: HILL_T0, endedAt: HILL_T0 + 5 })];
+    board(ended, new Map([["ak_e", { intent: "keep", text: "" }]]));
+    const foot = document.querySelector('[data-slot="asks-session-foot"]')!;
+    expect(foot.querySelector('[data-slot="asks-session-count"]')).toHaveTextContent("Session ended. Resume it to answer.");
+    expect(foot.querySelector('[data-slot="asks-session-count"]')).toHaveClass("text-muted-foreground");
+    expect(foot).not.toHaveTextContent("answered");
+    expect(foot.querySelector("button")).toBeDisabled();
+  });
+
+  it("shows a held pick on an ended ask as the neutral Picked chip", () => {
+    const ended = [askDecision({ id: "ak_e", title: "Keep it?", address: askAddress("w1:p1"), at: HILL_T0, endedAt: HILL_T0 + 5 })];
+    board(ended, new Map([["ak_e", { intent: "keep", text: "" }]]));
+    const chip = row("ak_e").querySelector<HTMLElement>('[data-slot="asks-row-answered"]')!;
+    expect(chip).toHaveTextContent("Picked: Keep both routes");
+    expect(chip).not.toHaveTextContent("Answered");
+    expect(chip).toHaveAttribute("data-tone", "neutral");
+    expect(chip.className).not.toMatch(/status-done/u);
+  });
+
+  it("keeps the green Answered chip and the count on a live session", () => {
+    board(LEAD_ASKS, new Map([["ak_1", { intent: "keep", text: "" }]]));
+    const chip = row("ak_1").querySelector<HTMLElement>('[data-slot="asks-row-answered"]')!;
+    expect(chip).toHaveTextContent("Answered: Keep both routes");
+    expect(chip).toHaveAttribute("data-tone", "ok");
+    expect(chip.className).toMatch(/status-done/u);
+    expect(document.querySelector('[data-slot="asks-session-count"]')).toHaveTextContent("1 of 3 answered · 1 not checked");
+  });
+
+  it("gives the Answered chip back when the session is resumed", () => {
+    const drafts = new Map([["ak_e", { intent: "keep", text: "" }]]);
+    const ended = [askDecision({ id: "ak_e", title: "Keep it?", address: askAddress("w1:p1"), at: HILL_T0, endedAt: HILL_T0 + 5 })];
+    const { view } = board(ended, drafts);
+    expect(row("ak_e")).toHaveTextContent("Picked: Keep both routes");
+    view.unmount();
+    board([askDecision({ id: "ak_e", title: "Keep it?", address: askAddress("w1:p1"), at: HILL_T0 })], drafts);
+    expect(row("ak_e")).toHaveTextContent("Answered: Keep both routes");
+    expect(row("ak_e").querySelector('[data-slot="asks-row-answered"]')).toHaveAttribute("data-tone", "ok");
+    expect(document.querySelector('[data-slot="asks-session-count"]')).toHaveTextContent("1 of 1 answered");
+  });
+
   it("sends the session's marks from the sheet the ask screen uses, and closes it after", async () => {
     const send = idleSend();
     board(LEAD_ASKS, new Map([["ak_1", { intent: "keep", text: "" }]]), { send });
