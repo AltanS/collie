@@ -65,6 +65,14 @@ export interface RexStatusRecord {
   readonly id: string;
   /** The pid of the process that wrote the record; Rex drops a record once that process exits. */
   readonly ownerPid: number | null;
+  /** `permission`, `question` or `auth`, when the program said (blocked only). Raw: mux/program-status.ts cleans it. */
+  readonly kind?: string;
+  /** The program's free text, decoded by rex. Raw: mux/program-status.ts cleans and caps it. */
+  readonly msg?: string;
+  /** The program's own title. Raw, as `msg`. */
+  readonly title?: string;
+  /** How far, 0 to 100, as the program said. */
+  readonly progress?: number;
 }
 
 /** The creator of a terminal block, the only kind of block this adapter maps to a pane. */
@@ -204,13 +212,18 @@ export function parseProcess(stdout: string): RexProcess {
 
 /**
  * The longest `state` a status record may carry (the protocol's states are words like `working`), and
- * the longest `app` or record `id` (the protocol caps an id at 32 bytes). `kind` and `msg` are never
- * read: no card text comes from a record, only from the screen.
+ * the longest `app` or record `id` (the protocol caps an id at 32 bytes). `kind`, `msg`, `title` and
+ * `progress` are read since the status record (ADR 0180): they ride on the pane as the program's words
+ * (`MuxPane.programStatus`), cleaned and capped by mux/program-status.ts. Still no card, ask or status
+ * comes from them: a card's text comes from the screen.
  */
 export const STATUS_STATE_CAP = 16;
 export const STATUS_FIELD_CAP = 64;
 
-/** `rex block call -b <id> program_status`: `{ records: [{ state, app, effective_app, id, … }] }`. */
+/** A record while {@link parseProgramStatus} reads it. */
+type MutableRexStatusRecord = { -readonly [K in keyof RexStatusRecord]: RexStatusRecord[K] };
+
+/** `rex block call -b <id> program_status`: `{ records: [{ state, kind?, app, effective_app, id, msg?, title?, progress?, owner }] }`. */
 export function parseProgramStatus(stdout: string): RexStatusRecord[] {
   const parsed = parseObject(stdout, "rex block call program_status");
   const records: RexStatusRecord[] = [];
@@ -224,7 +237,18 @@ export function parseProgramStatus(stdout: string): RexStatusRecord[] {
     // The record is what the program in the block says about itself, so its fields are bounded
     // before use: a record with a field past the cap is not a report this adapter reads.
     if (state.length > STATUS_STATE_CAP || app.length > STATUS_FIELD_CAP || id.length > STATUS_FIELD_CAP) continue;
-    records.push({ state, app, id, ownerPid: pid(asObject(raw.owner)?.pid) });
+    const record: MutableRexStatusRecord = { state, app, id, ownerPid: pid(asObject(raw.owner)?.pid) };
+    // Probed on a rex server, 2026-11-25: `block call program_status` names these keys, with `msg` and
+    // `title` decoded from the report's base64 and `progress` a number. Empty means not sent.
+    const kind = str(raw.kind);
+    if (kind !== "") record.kind = kind;
+    const msg = str(raw.msg);
+    if (msg !== "") record.msg = msg;
+    const title = str(raw.title);
+    if (title !== "") record.title = title;
+    const progress = raw.progress;
+    if (typeof progress === "number" && Number.isFinite(progress)) record.progress = progress;
+    records.push(record);
   }
   return records;
 }
