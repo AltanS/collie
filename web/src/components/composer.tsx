@@ -2845,7 +2845,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // The same slot and the same word-in-the-Send-button, asked of a line whose last send ended unknown.
   const confirmingAgain = sendConfirm.pending !== null && sendConfirm.pending === sendAgainId(confirmLine);
   const confirmingSend = confirmingDestructive || confirmingAgain;
-  // A modal ask owns the agent's keyboard: the Send slot and the placeholder say so (spec 10).
+  // A modal ask owns the agent's keyboard: the Send slot says so (spec 10). The placeholder stays the
+  // plain reply line (d3c647fb7, 2026-10-17): it names only the facts listed above `placeholderWords`.
   const askOwnsKeys = slot === "answer" && !direct.active;
   // The mic beside Attach, for a box that holds a draft or a chip (issue 573): the round button is Send
   // then, and a second clip is how a person adds to what is already written. Two mics never show at
