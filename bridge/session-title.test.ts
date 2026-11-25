@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { normalizeTerminalTitle, normalizeTitle, TITLE_MAX } from "./session-title.ts";
+import { normalizeTerminalTitle, normalizeText, normalizeTitle, TITLE_MAX } from "./session-title.ts";
 
 // The one normalizer every session name passes through (session-title.ts): journal names, a screen
 // read, and, with its glyph strip, every multiplexer's terminal title.
@@ -64,4 +64,13 @@ describe("normalizeTerminalTitle", () => {
       expect(normalizeTerminalTitle(raw)).toBe(want);
     });
   }
+});
+
+describe("normalizeText", () => {
+  test("normalizeTitle gives the same output as normalizeText at TITLE_MAX", () => {
+    for (const raw of ["plain", "  a\tb  ", "x".repeat(200), "\u0007", "🚀 launch", FAMILY.repeat(90), undefined, null]) {
+      expect(normalizeTitle(raw)).toBe(normalizeText(raw, TITLE_MAX));
+    }
+    expect(normalizeText("abcdef", 3)).toBe("abc");
+  });
 });

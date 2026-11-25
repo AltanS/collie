@@ -67,11 +67,20 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
  * every source is tested against the same table.
  */
 export function normalizeTitle(raw: string | null | undefined): string | undefined {
+  return normalizeText(raw, TITLE_MAX);
+}
+
+/**
+ * Any one line of display text a program wrote, cleaned as {@link normalizeTitle} cleans a name and cut at
+ * `max` graphemes: the same rule with another cap. The status record's `msg` and `title`
+ * (mux/program-status.ts) use it, so every program-written line on a pane is cleaned in one place.
+ */
+export function normalizeText(raw: string | null | undefined, max: number): string | undefined {
   if (raw === null || raw === undefined) return undefined;
   const visible = raw.replace(CONTROL_CHARS, " ").replace(BLANK_FILLERS, " ").replace(FORMAT_CHARS, "").replace(LOOSE_JOINER, "");
   const collapsed = visible.replace(/\s+/gu, " ").trim();
   if (collapsed === "") return undefined;
-  return cutGraphemes(collapsed, TITLE_MAX);
+  return cutGraphemes(collapsed, max);
 }
 
 /**
