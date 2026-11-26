@@ -45,6 +45,14 @@ export const CUES_BLIND = new Map<string, string>([
     "kiro--v3-replace-edit-w120.txt",
     "Kiro's Modify request editor is a `›` feedback row between two rules with only `esc to close` below it, so the cues see an input box, not a dialog",
   ],
+  [
+    "omp--v19-1-1-ask-multi--w89.txt",
+    "omp 19's Ask form under the Nerd Font preset prints no footer and draws its pointer and radios as private-use glyphs, so no cue reaches it; the Surface reads it unknown, never free",
+  ],
+  [
+    "omp--v19-1-1-ask-single--w89.txt",
+    "omp 19's Ask form under the Nerd Font preset prints no footer and draws its pointer and radios as private-use glyphs, so no cue reaches it; the Surface reads it unknown, never free",
+  ],
 ]);
 
 export type FixtureState = "idle" | "draft" | "running" | "popup" | "dialog" | "screen" | "other";

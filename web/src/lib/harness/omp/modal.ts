@@ -41,6 +41,10 @@
 // not block is a box composer with no text in either border and an empty draft; that is uncaptured,
 // and it matters only when `composerReady` has also failed to find that composer.
 //
+// omp 19's Ask form (issue 866) is the one modal without a footer. It counts when ask-form.ts reads the
+// whole form at the tail with its pointer on an option, over omp's working row, which opens with the
+// escape keycap. A form with no pointer has given the keys back to the composer and does not count.
+//
 // What this does NOT cover, said plainly: `/tree`. Neither tree capture (`omp--tree.txt`,
 // `omp--v18-4-tree.txt`) prints a way out at all: omp clips its hint row, and neither ends in an Esc
 // segment. The picker gets no card from this module and stays the raw mirror it is today. Declaring it
@@ -49,6 +53,7 @@
 // Pure functions over `StyledLine[]`. No I/O.
 
 import type { StyledLine } from "../../blocks";
+import { askFormHasKeys } from "./ask-form";
 import { isBlank, lineText, rstrip } from "./markers";
 
 /** How many non-blank rows from the tail the footer may sit: the approval box paints the footer, a
@@ -125,6 +130,9 @@ function footerOfRow(text: string): OmpFooter | null {
  * header for what that means, why those spellings are the whole list, and why `/tree` is not on it.
  */
 export function ompModalOnScreen(lines: StyledLine[]): boolean {
+  // omp 19's Ask form prints no footer at all. The whole form, holding the keys, at the tail over omp's
+  // working row and its escape keycap, is the evidence instead (ask-form.ts).
+  if (askFormHasKeys(lines)) return true;
   let seen = 0;
   for (let i = lines.length - 1; i >= 0 && seen < FOOTER_WINDOW; i--) {
     const text = rstrip(lineText(lines[i]!));

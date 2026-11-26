@@ -123,6 +123,15 @@ const BOX_COMPOSER_FIXTURES = [
   "omp--v18-12-nerd-band-two-lines--w80.txt",
   "omp--v18-12-nerd-band-wrapped--w130.txt",
   "omp--v18-12-nerd-band-wrapped--w80.txt",
+  // omp 19.1.1 and 19.2.0's Ask form (issue 866): the box composer stays drawn under it, empty while the
+  // form holds the keys, with its skip hint once Ctrl+C gave them back. composerReady (index.ts) rules
+  // the box out while the form holds the pointer (omp/ask-form.ts).
+  "omp--v19-1-1-ask-multi--w89.txt",
+  "omp--v19-1-1-ask-multi-composer--w89.txt",
+  "omp--v19-1-1-ask-single--w89.txt",
+  "omp--v19-2-0-ask-multi--w89.txt",
+  "omp--v19-2-0-ask-multi-composer--w89.txt",
+  "omp--v19-2-0-ask-single--w89.txt",
   // omp 18.11.1's band, stock and with a transparent, slash, minimal or ascii status line (issue 505).
   "omp--v18.11.1-ascii-idle--w120.txt",
   "omp--v18.11.1-minimal-idle--w120.txt",
@@ -373,6 +382,13 @@ describe("locateComposer — the real corpus, pinned so any change to the walk s
     { fixture: "omp--v1861-core-draft--w120.txt", top: 14, bottom: 15, suggestEnd: 16 },
     { fixture: "omp--v1861-core-idle--w120.txt", top: 14, bottom: 15, suggestEnd: 16 },
     { fixture: "omp--v1861-core-working--w120.txt", top: 19, bottom: 20, suggestEnd: 21 },
+    // omp 19's Ask form over the box (issue 866): the statusline row, then the `╰─` row.
+    { fixture: "omp--v19-1-1-ask-multi--w89.txt", top: 50, bottom: 51, suggestEnd: 52 },
+    { fixture: "omp--v19-1-1-ask-multi-composer--w89.txt", top: 50, bottom: 51, suggestEnd: 52 },
+    { fixture: "omp--v19-1-1-ask-single--w89.txt", top: 49, bottom: 50, suggestEnd: 51 },
+    { fixture: "omp--v19-2-0-ask-multi--w89.txt", top: 50, bottom: 51, suggestEnd: 52 },
+    { fixture: "omp--v19-2-0-ask-multi-composer--w89.txt", top: 50, bottom: 51, suggestEnd: 52 },
+    { fixture: "omp--v19-2-0-ask-single--w89.txt", top: 43, bottom: 44, suggestEnd: 45 },
   ];
 
   // These eleven indices are byte-identical to the ones the width-gated scanner produced. That is
@@ -596,7 +612,7 @@ describe("extractStatusLines", () => {
   // captures run on into the same meter (`▶───5%───…128K─`). The 18.11 captures run in a scratch folder
   // with no branch, and the nerd preset draws no `π` and no `▶`. The 18.12 band captures run on into
   // the meter too, and name branch `main`. The 18.11.1 band captures draw no `π` either, bar the ascii
-  // one, which writes `pi`.
+  // one, which writes `pi`. The omp 19 Ask captures run on into the meter and name branch `main`.
   it.each(
     BOX_COMPOSER_FIXTURES.filter(
       (f) =>
@@ -609,7 +625,8 @@ describe("extractStatusLines", () => {
         !f.startsWith("omp--v18-11-") &&
         !f.startsWith("omp--v18-12-") &&
         !f.startsWith("omp--v18.11.1-") &&
-        !f.startsWith("omp--v1861-core-"),
+        !f.startsWith("omp--v1861-core-") &&
+        !f.startsWith("omp--v19-"),
     ),
   )(
     "%s: trims the border glyphs off both ends, keeping the whole powerline",

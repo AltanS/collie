@@ -137,6 +137,13 @@ const MODALS_WITH_A_WAY_OUT = [
   "omp--v18-18-0-nerd-plan-review--w250.txt",
   "omp--v18-18-0-nerd-plan-review-moved--w250.txt",
   "omp--v18-18-0-nerd-switch--w250.txt",
+  // omp 19's Ask form with the keys (issue 866): no footer; the whole form over omp's working row and its
+  // escape keycap is the evidence (omp/ask-form.ts). After Ctrl+C the composer has the keys, so the two
+  // `-composer` captures are not here.
+  "omp--v19-1-1-ask-multi--w89.txt",
+  "omp--v19-1-1-ask-single--w89.txt",
+  "omp--v19-2-0-ask-multi--w89.txt",
+  "omp--v19-2-0-ask-single--w89.txt",
 ];
 
 // The `/tree` picker is a modal that prints NO way out: omp clips its hint row and neither capture

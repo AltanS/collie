@@ -260,3 +260,42 @@ mode on, "Gather task for plan mode"). Four choices with a description and a pre
 last, the footer `⏎ select · n note · ↑/↓ move · ⎋ cancel · Alt+H hide`. The echo block above the panel and the
 status row on its first line are outside the region. The choices are fixed text, so the card is the ordinary one:
 a choice is a walk and Enter, `Other` opens the answer editor (the phone types there), Cancel is Escape.
+
+## omp 19: the Ask form (issue 866, 2026-11-26)
+
+Corpus: `omp--v19-1-1-ask-*--w89.txt` (Nerd Font glyphs in the form) and `omp--v19-2-0-ask-*--w89.txt`
+(unicode glyphs in the form, Nerd Font glyphs in the working row), six pane reads a reporter sent on
+2026-11-25, rewritten with neutral text in the same shape. Grammar: `ask-form.ts`. No live omp 19 run
+happened here, and omp 19's source is not on this host.
+
+omp 19 replaced the dialog above with a form. The title is `╭─ Ask ─╮`, or `╭─ Ask · N of M answered ─╮`
+for several questions. There is no divider and no footer. The open question lists its options with the
+pointer column and a radio (`◉` on the chosen one, the agent's default included), `Other: type your own`
+last, then a blank row and a `Submit` row. Every other question folds to a heading with `✓` or `○` and a
+row two columns in (a value, a placeholder, or a checkbox question's chips, told apart by background).
+Under the form sit omp's working row, opening with the escape keycap, the statusline and the composer's
+`╰─` row. After Ctrl+C the pointer is gone and the composer prints `↑ answer the questions above, or type
+here to skip them`.
+
+| Capture | Form | Pointer | Read as |
+|---|---|---|---|
+| `ask-single` | one radio question | on the first option | the form with the keys: unread-dialog card, Escape |
+| `ask-multi` | radio, checkboxes, text; `2 of 3 answered` | on the first option | the same |
+| `ask-multi-composer` | the same | none | not focused: the composer readers own the screen, no card |
+
+**Not answered, on purpose (ADR 0151 rule 2).** The form prints no key, and no capture shows the effect of
+any key. Enter on a radio could submit the marked answer rather than the pointed one, as an HTML form does;
+Space could mark it; the arrows could move the mark with the pointer. So no option is a button. The card
+shows the form with Esc, and the person drives it with the keys.
+
+What a later slice needs before a tap may answer, one pane read after each step on the single form:
+one `Down` from the first option; then `Space`; then `Enter` on an option that is not marked; and,
+separately, `Enter` on `Submit` (with what the agent received). With those, a tap is the walk, a verified
+mark, a walk to `Submit` and Enter, which is a new named exception under ADR 0151 rule 3 and the owner's
+call. The pointer on `Submit`, on a folded question, a wrapped label and an option description are
+uncaptured, so each of those declines today.
+
+Known limits: the statusline under the form shows the turn's seconds, inside the 12 rows the unread card
+binds, so an Esc tap can be refused as "the screen changed" when the second ticks between the phone's read
+and the tap. And on the `-composer` captures the composer's skip hint reads as a draft (chrome.ts); the
+Surface reads that screen `unreadable`, so a phone reply there is refused, as before.
