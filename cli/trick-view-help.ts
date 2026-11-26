@@ -56,20 +56,50 @@ function rulesLines(rules: string): string[] {
   return lines;
 }
 
+/** One author's text between two Collie frame lines: what it is, as the lines name it, and its lines. */
+interface FramedText {
+  /** What the text is, lower case, for example `the rules of the trick "morph"`. */
+  readonly what: string;
+  /** True when {@link what} is plural: it picks "follow"/"begin"/"end" or "follows"/"begins"/"ends". */
+  readonly plural: boolean;
+  readonly lines: readonly string[];
+}
+
+/** One line with the text's length, the opening frame line, the text as written, the closing frame line. */
+function framedLines({ what, plural, lines }: FramedText): string[] {
+  const s = plural ? "" : "s";
+  return [
+    `${what.charAt(0).toUpperCase()}${what.slice(1)} follow${s}: ${String(lines.length)} ${lines.length === 1 ? "line" : "lines"}, written by its author, between the two lines that start with ${VIEW_FRAME}.`,
+    `${VIEW_FRAME} Collie: ${what} begin${s} ${VIEW_FRAME}`,
+    ...lines,
+    `${VIEW_FRAME} Collie: ${what} end${s} ${VIEW_FRAME}`,
+  ];
+}
+
 /**
  * The trick's rules, framed: one line with their length, the opening frame line, the rules as written,
  * the closing frame line, and the scope sentence (rule 10). Every line but the rules is Collie's.
  */
 export function framedRulesLines(trick: string, rules: string): string[] {
-  const lines = rulesLines(rules);
   return [
-    `The rules of the trick "${trick}" follow: ${String(lines.length)} ${lines.length === 1 ? "line" : "lines"}, written by its author, between the two lines that start with ${VIEW_FRAME}.`,
-    `${VIEW_FRAME} Collie: the rules of the trick "${trick}" begin ${VIEW_FRAME}`,
-    ...lines,
-    `${VIEW_FRAME} Collie: the rules of the trick "${trick}" end ${VIEW_FRAME}`,
+    ...framedLines({ what: `the rules of the trick "${trick}"`, plural: true, lines: rulesLines(rules) }),
     "Collie's rules above still hold where the trick's rules say otherwise.",
     viewScopeLine(trick),
   ];
+}
+
+/** The one character of {@link VIEW_FRAME}, U+2501. */
+const FRAME_CHAR = /\u2501/gu;
+
+/**
+ * A trick's SKILL.md as `collie trick skill <id>` prints it, framed the way the rules are. A rules text is
+ * printable ASCII by schema; a SKILL.md is any text, so the frame's guarantee is made here instead: every
+ * U+2501 in the skill becomes an ASCII `-`. No line of the skill then holds {@link VIEW_FRAME}, so it cannot
+ * end the frame early, and the guard cannot be undone by the text, because the output holds no U+2501 of
+ * the author's at all. A drawn rule of U+2501 still reads as a rule. `trick` is a trick id (a-z, 0-9, -).
+ */
+export function framedSkillLines(trick: string, skill: string): string[] {
+  return framedLines({ what: `the skill of the trick "${trick}"`, plural: false, lines: rulesLines(skill.replace(FRAME_CHAR, "-")) });
 }
 
 /** The whole help one session gets: the core help with its session and rules id filled in, then the framed rules. */
