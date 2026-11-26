@@ -72,6 +72,38 @@ export const RPC = {
   unsupportedVersion: -32022,
 } as const;
 
+/** The server-defined code of a 401 here: "send a client token". */
+export const RPC_AUTH = -32001;
+
+/** The sentence of a 401 with no usable bearer: a missing, unknown or expired token. */
+export const MCP_NEEDS_TOKEN =
+  "This endpoint needs a Collie client token as Authorization: Bearer. Make one with: collie token mint <name> --out <file>";
+/** The sentence of a 401 while the owner has the client tokens switched off. */
+export const MCP_TOKENS_OFF = "Client tokens are off on this Collie. The owner turns them on with: collie token on";
+
+/**
+ * The body of the 401 at this endpoint: a JSON-RPC error with a null id, so a client that parses the answer as
+ * JSON-RPC (Claude Code does) reads the hint and not "token not valid" as text. The answer carries NO
+ * `WWW-Authenticate` header on purpose: a `Bearer` challenge, with or without resource metadata, starts the
+ * client's OAuth discovery, and Collie has no OAuth sign-in; a static bearer is its "custom authentication".
+ */
+export function mcpAuthRefusalBody(off: boolean): string {
+  return JSON.stringify(rpcError(null, RPC_AUTH, off ? MCP_TOKENS_OFF : MCP_NEEDS_TOKEN));
+}
+
+/** Every path under this prefix is an OAuth discovery probe (RFC 8414, RFC 9728); Collie answers none. */
+export const OAUTH_DISCOVERY_PREFIX = "/.well-known/oauth-";
+
+/**
+ * The JSON of the 404 that answers an OAuth discovery probe, so a client reads "no OAuth here" and the hint, not
+ * the app's HTML shell ("JSON Parse error: Unrecognized token '<'").
+ */
+export const OAUTH_DISCOVERY_BODY = JSON.stringify({
+  error: "not_found",
+  error_description:
+    "Collie has no OAuth sign-in. Use a client token: collie token mint <name> --out <file>, then send it as Authorization: Bearer.",
+});
+
 /** One POST, as the route hands it over. */
 export interface McpHttpRequest {
   readonly headers: Headers;

@@ -144,7 +144,17 @@ function writeOrReport(deps: TokenDeps, file: ClientTokenFile): boolean {
 }
 
 const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-const stamp = (ms: number | undefined): string => (ms === undefined || ms <= 0 ? "never" : new Date(ms).toISOString().slice(0, 16).replace("T", " "));
+const two = (n: number): string => String(n).padStart(2, "0");
+
+/** A moment in the operator's own clock, to the minute, with its numeric zone: `2026-11-26 15:22 +01:00`. */
+export function localStampWithOffset(ms: number): string {
+  const d = new Date(ms);
+  const ahead = -d.getTimezoneOffset();
+  const zone = `${ahead < 0 ? "-" : "+"}${two(Math.floor(Math.abs(ahead) / 60))}:${two(Math.abs(ahead) % 60)}`;
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())} ${zone}`;
+}
+
+const stamp = (ms: number | undefined): string => (ms === undefined || ms <= 0 ? "never" : localStampWithOffset(ms));
 
 function expiryText(token: ClientToken, now: number): string {
   if (token.expiresAt === null) return "never";

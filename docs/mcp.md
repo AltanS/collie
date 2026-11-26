@@ -114,6 +114,16 @@ cannot make an agent obey it.
 Titles, folder names, space and tab names in `sessions` come from other programs too. They are no
 quotes: Collie cleans each to one line and cuts it at 60 characters.
 
+## If the client cannot connect
+
+- No `Authorization` header: Collie answers `401` with a JSON hint, "This endpoint needs a Collie client
+  token as Authorization: Bearer". Add the header with a token from `collie token mint <name> --out <file>`.
+  A client that looks for an OAuth sign-in first gets a JSON `404` under `/.well-known/oauth-`: Collie has none.
+- A refused token: Claude Code prints "Server rejected the configured Authorization header (HTTP 401)".
+  The token is wrong, expired, revoked or switched off. Run `collie token list`, then mint a new token
+  if the old one is gone. `collie token on` turns the tokens on again.
+- "too many bad tokens": Collie counted ten unknown tokens in a minute from one address. Wait a minute.
+
 ## Turn it off
 
 - `collie token revoke orchestrator` ends that token. The client's next call is refused.
