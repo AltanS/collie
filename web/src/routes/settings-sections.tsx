@@ -39,6 +39,7 @@ import {
 } from "@/components/pref-cards";
 import { ProjectPicturesControl } from "@/components/project-pictures-control";
 import { PushControl, usePushAvailability } from "@/components/push-control";
+import { ScrollClosesKeyboardControl } from "@/components/scroll-closes-keyboard-control";
 import { SentSuggestionsControl } from "@/components/sent-suggestions-control";
 import { SettingSlot } from "@/components/setting-slot";
 import { SettingsPage } from "@/components/settings-page";
@@ -235,6 +236,9 @@ export function SettingsKeysRoute() {
       <Group page="keys" id="typing">
         <SettingSlot ids={["keys.enterSends"]}>
           <EnterSendsControl />
+        </SettingSlot>
+        <SettingSlot ids={["keys.scrollClosesKeyboard"]}>
+          <ScrollClosesKeyboardControl />
         </SettingSlot>
         <SettingSlot ids={["keys.sentSuggestions"]}>
           <SentSuggestionsControl />

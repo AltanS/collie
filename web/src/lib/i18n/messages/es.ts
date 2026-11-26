@@ -186,6 +186,9 @@ export const es: Dictionary = {
   "settings.projectPictures.title": "Imágenes de proyecto",
   "settings.projectPictures.hint":
     "Muestra la imagen que un repositorio indica en su collie.toml en lugar del logo del agente, con el logo en la esquina y como icono de sus notificaciones push.",
+  "settings.scrollClosesKeyboard.title": "Desplazar cierra el teclado",
+  "settings.scrollClosesKeyboard.hint":
+    "Al desplazarte hacia atrás en un panel con el dedo, el teclado en pantalla se oculta y el cuadro de respuesta conserva su borrador. Desactivado mantiene el teclado abierto mientras relees.",
   "settings.paneNav.title": "Navegación de paneles",
   "settings.paneNav.twoFingers": "Dos dedos",
   "settings.paneNav.joystick": "Joystick",

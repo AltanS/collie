@@ -202,6 +202,9 @@ export const en = {
   "settings.projectPictures.title": "Project pictures",
   "settings.projectPictures.hint":
     "Show the picture a repository names in its collie.toml in place of the agent logo, with the logo in the corner, and as the icon of its pushes.",
+  "settings.scrollClosesKeyboard.title": "Scroll closes the keyboard",
+  "settings.scrollClosesKeyboard.hint":
+    "Scrolling back through a pane with a finger puts the on-screen keyboard away, and the reply box keeps its draft. Off keeps the keyboard up while you read back.",
   "settings.paneNav.title": "Pane navigation",
   "settings.paneNav.twoFingers": "Two fingers",
   "settings.paneNav.joystick": "Joystick",

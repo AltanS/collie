@@ -188,6 +188,9 @@ export const de: Dictionary = {
   "settings.projectPictures.title": "Projektbilder",
   "settings.projectPictures.hint":
     "Zeigt das Bild, das ein Repository in seiner collie.toml nennt, statt des Agent-Logos, mit dem Logo in der Ecke und als Icon seiner Push-Benachrichtigungen.",
+  "settings.scrollClosesKeyboard.title": "Scrollen schließt die Tastatur",
+  "settings.scrollClosesKeyboard.hint":
+    "Wenn du in einem Bereich mit dem Finger zurückscrollst, wird die Bildschirmtastatur ausgeblendet und das Antwortfeld behält seinen Entwurf. Aus lässt die Tastatur beim Zurücklesen offen.",
   "settings.paneNav.title": "Pane-Navigation",
   "settings.paneNav.twoFingers": "Zwei Finger",
   "settings.paneNav.joystick": "Joystick",

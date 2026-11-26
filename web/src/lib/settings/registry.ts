@@ -71,6 +71,7 @@ const LIST = [
 
   // ── 3. Keys and touch ─────────────────────────────────────────────────────────────────────────────
   { id: "keys.enterSends", label: "settings.enterSends.title", hint: "settings.enterSends.hint", kind: "switch", scope: "device", page: "keys", group: "typing", store: local("collie:enter-sends:v1"), words: words("settings.words.keyboard") },
+  { id: "keys.scrollClosesKeyboard", label: "settings.scrollClosesKeyboard.title", hint: "settings.scrollClosesKeyboard.hint", kind: "switch", scope: "device", page: "keys", group: "typing", store: blob(DASH, "scrollClosesKeyboard"), words: words("settings.words.keyboard") },
   { id: "keys.sentSuggestions", label: "settings.sentSuggestions.title", hint: "settings.sentSuggestions.description", kind: "switch", scope: "device", page: "keys", group: "typing", store: blob(DISPLAY, "sentSuggestions") },
   { id: "keys.harnessShortcuts", label: "settings.harnessBar.title", hint: "settings.harnessBar.description", kind: "switch", scope: "device", page: "keys", group: "typing", store: local("collie:harness-bar:v1") },
   { id: "keys.shortcuts", label: "shortcuts.list.title", hint: "shortcuts.settings.description", kind: "action", scope: "device", page: "keys", group: "typing", store: none, when: "keyboard-seen", words: words("settings.words.keyboard") },
@@ -340,6 +341,7 @@ export const BLOB_FIELDS = {
     paneView: true,
     zoomPill: true,
     pageZoom: true,
+    scrollClosesKeyboard: true,
     usageRow: true,
     floatingThings: true,
   } satisfies Record<keyof DashPrefs, true>,

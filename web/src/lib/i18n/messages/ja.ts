@@ -175,6 +175,9 @@ export const ja: Dictionary = {
   "settings.projectPictures.title": "プロジェクト画像",
   "settings.projectPictures.hint":
     "リポジトリの collie.toml が指定する画像を、エージェントのロゴの代わりに表示します（ロゴは角に表示）。プッシュ通知のアイコンにも使います。",
+  "settings.scrollClosesKeyboard.title": "スクロールでキーボードを閉じる",
+  "settings.scrollClosesKeyboard.hint":
+    "ペインを指で過去へスクロールすると画面キーボードが閉じ、返信ボックスの下書きは残ります。オフにすると、読み返している間もキーボードは開いたままです。",
   "settings.paneNav.title": "ペインの移動",
   "settings.paneNav.twoFingers": "2本指",
   "settings.paneNav.joystick": "ジョイスティック",

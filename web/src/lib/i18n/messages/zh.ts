@@ -175,6 +175,9 @@ export const zh: Dictionary = {
   "settings.projectPictures.title": "项目图片",
   "settings.projectPictures.hint":
     "用仓库 collie.toml 中指定的图片代替代理的徽标，徽标显示在角上，并用作推送通知的图标。",
+  "settings.scrollClosesKeyboard.title": "滚动时收起键盘",
+  "settings.scrollClosesKeyboard.hint":
+    "用手指在窗格中向前回滚时会收起屏幕键盘，回复框保留草稿。关闭后，回看时键盘保持打开。",
   "settings.paneNav.title": "窗格导航",
   "settings.paneNav.twoFingers": "双指",
   "settings.paneNav.joystick": "摇杆",
