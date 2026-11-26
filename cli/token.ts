@@ -17,6 +17,7 @@ import { join } from "node:path";
 
 import type { Right } from "../bridge/api/operations.ts";
 import { type AuditEntry, formatAuditLine } from "../bridge/audit.ts";
+import { HOST } from "../bridge/host.ts";
 import {
   type ClientToken,
   type ClientTokenFile,
@@ -160,7 +161,7 @@ export type SecretWrite = { readonly ok: true } | { readonly ok: false; readonly
  * list is cut to the owner, SYSTEM and Administrators BEFORE the token goes in (`restrictNewFileToOwner`). Any
  * failure after the create removes the file.
  */
-export function writeNewSecretFile(path: string, text: string, platform: NodeJS.Platform = process.platform): SecretWrite {
+export function writeNewSecretFile(path: string, text: string, platform: NodeJS.Platform = HOST.platform): SecretWrite {
   try {
     writeFileSync(path, "", { mode: 0o600, flag: "wx" });
   } catch (err) {
