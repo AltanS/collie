@@ -136,6 +136,7 @@ export const GUARD_BUN: readonly (readonly [file: string, rule: string])[] = [
   ["scripts/docs-places.test.ts", "one place picture for every trick place"],
   ["scripts/themes-reference.test.ts", "the themes reference page is the generator's output"],
   ["scripts/tricks-reference.test.ts", "the tricks reference page is the generator's output"],
+  ["scripts/api-reference.test.ts", "the API reference page is the rights table's output"],
   ["scripts/check-quarantine.test.ts", "every quarantined test file says since when and why"],
   ["scripts/test-file-size.test.ts", "no test file is over 100 KB, and a listed one stays under its ceiling"],
 ];

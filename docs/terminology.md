@@ -291,8 +291,8 @@ paired phone does, with no pairing: it reads panes, sends and answers a dialog. 
 
 A credential for a program, not a phone: a name, a level (`see` or `read` in this build) and an expiry.
 `collie token mint <name>` makes one, and the program sends it in the `Authorization` header to the
-web port. The level decides which routes it reaches. It is not a paired device
-([Client tokens](tokens.md)).
+web port, or `collie api` does. The level decides which routes it reaches
+([The API over HTTP](api.md)). It is not a paired device ([Client tokens](tokens.md)).
 
 ## Release line
 
@@ -686,7 +686,8 @@ The files a trick asks to run on: when one of them changes, the trick runs again
 
 A read-only Unix socket on the machine that a trick's run reads with `t.api`: list the sessions, read a
 screen with secrets masked, follow the [events](#event). It is on while tricks are switched on, and it
-answers only a connection that names a live [run token](#run-token). `collie api` lists its operations.
+answers only a connection that names a live [run token](#run-token). `collie api` is not its client: it
+reads the web port with a [client token](#client-token).
 It is experimental, and it is closed to other users, other machines and browser pages
 ([The local API](commands.md#the-local-api-experimental)).
 

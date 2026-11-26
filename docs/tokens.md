@@ -17,8 +17,12 @@ collie token mint orchestrator --level read
 The program sends the token in a header on each request to the port Collie listens on:
 
 ```sh
-curl -H "Authorization: Bearer $COLLIE_CLIENT_TOKEN" http://127.0.0.1:8787/api/snapshot
+curl -H "Authorization: Bearer $COLLIE_API_TOKEN" http://127.0.0.1:8787/api/snapshot
 ```
+
+`collie api sessions` does the same from a terminal, with the token in `COLLIE_API_TOKEN` or in a file
+you name with `--token-file`. [The API over HTTP](api.md) lists every route a token reaches, and how to
+wait for events. Every answer to a token carries the header `Collie-Api: experimental; v=1`.
 
 Collie keeps only a hash of the token, so it cannot show the token again. If you lose it, revoke it
 and make a new one. The name is what the audit log shows for every request of the token. It holds
@@ -42,7 +46,7 @@ refuses every other route, before it does anything else.
 
 | Level | Routes |
 | --- | --- |
-| `see` | `GET /api/snapshot` and `GET /api/config` with no screen or message text, `POST /api/refresh`, `GET /api/crew`, `GET /api/telemetry`, and the short forms of `GET /api/tricks` and `GET /api/update/check`. |
+| `see` | `GET /api/snapshot` and `GET /api/config` with no screen or message text, `POST /api/refresh`, `GET /api/crew`, `GET /api/telemetry`, `GET /api/events` (ids and states, never text), and the short forms of `GET /api/tricks` and `GET /api/update/check`. |
 | `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`, `…/claude-commands`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, and the send receipts. |
 
 A token never reaches pairing, the device list, other tokens, updates, settings that change,
