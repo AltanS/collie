@@ -107,6 +107,18 @@ const LIFTS_397 = new Map<string, Expect>([
   ["pi--v150-gentle-review-consent-moved--w119.txt", "walk"],
   // The Gentle Shell side rail stands over the top rows only, the dialog under it (issue 710): it lifts.
   ["pi--v150-gentle-review-consent-rail-tall--w198.txt", "walk"],
+  // The dialog beside the rail's boxes (issues 710, 778): read from the rows cut at the rail (rail.ts).
+  ["pi--v150-gentle-review-consent-rail-beside--w198.txt", "walk"],
+  // Derived (fixtures README, issue 710): three dialogs beside the rail, and the same three with none.
+  ["pi--v150-gentle-rail-choice--w198.txt", "walk"],
+  ["pi--v150-gentle-rail-confirm--w198.txt", "walk"],
+  ["pi--v150-gentle-rail-review-consent--w198.txt", "walk"],
+  ["pi--v150-gentle-rail-choice-moved--w198.txt", "walk"],
+  ["pi--v150-gentle-rail-confirm-moved--w198.txt", "walk"],
+  ["pi--v150-gentle-rail-review-consent-moved--w198.txt", "walk"],
+  ["pi--v150-gentle-norail-choice--w198.txt", "walk"],
+  ["pi--v150-gentle-norail-confirm--w198.txt", "walk"],
+  ["pi--v150-gentle-norail-review-consent--w198.txt", "walk"],
   // pi 1.3.0's stock question through a herdr-core bridge: a read with no styling at all (M78 spec 07).
   ["pi--v130-core-question--w120.txt", "walk"],
   ["pi--v130-core-question-moved--w120.txt", "walk"],
@@ -160,8 +172,6 @@ const RAW_MODALS = new Set([
   "pi--v0871-model-selector-empty--w120.txt",
   "pi--v130-model-selector-empty--w120.txt",
   "pi--v130-settings-screen--w120.txt",
-  // gentle-pi 4.6.0's review consent with Gentle Shell's side rail beside it (issue 710, open): raw.
-  "pi--v150-gentle-review-consent-rail-beside--w198.txt",
   // The model selector under pi-powerline-footer, which replaces pi's editor with its own (issue 544,
   // live 2026-10-20): pi's selector still takes the editor's place in column zero.
   "pi--v130-powerline-model-selector--w120.txt",
@@ -1411,7 +1421,8 @@ describe("a read with no styling (herdr-core)", () => {
 });
 
 // Issue 712: gentle-pi 4.6.0 on pi 1.5.0 wraps the Effect paragraph under its label and draws one status row
-// under the footer. Four captures lift; the two with Gentle Shell's side rail wait for issue 710.
+// under the footer. Five captures lift as they are; the one beside Gentle Shell's side rail lifts from the
+// rows cut at the rail (issue 710, rail.ts), so its own test reads it through the adapter.
 describe("a frameless dialog with a hanging Effect paragraph and a status row under the footer (issue 712)", () => {
   const CASES: [string, string][] = [
     ["pi--v150-gentle-review-consent--w119.txt", "git and context row straight under the footer"],
@@ -1507,11 +1518,14 @@ describe("a frameless dialog with a hanging Effect paragraph and a status row un
     expect(detectPiQuestion(linesOf(stripSgr(raw("pi--v150-gentle-review-consent--w119.txt"))))).toBeNull();
   });
 
-  // Gentle Shell's side rail (issue 710): the dialog's rows stand beside the rail's boxes, so they do not
-  // read as column-0 rows. Raw until 710 reads the rail; the Escape card is still the way out.
-  it("stays raw while the dialog stands beside the side rail, until issue 710 reads the rail", () => {
+  // Gentle Shell's side rail (issue 710): the dialog's rows stand beside the rail's boxes. The view cuts
+  // them at the rail's column, and the card binds to those columns, so the rail's clock does not refuse
+  // the tap (rail.ts, rail.test.ts).
+  it("lifts beside the side rail, bound to the columns left of the rail", () => {
     const lines = load("pi--v150-gentle-review-consent-rail-beside--w198.txt");
-    expect(piAdapter.buildBlocks(lines).every((b) => b.kind === "raw")).toBe(true);
+    const card = piAdapter.buildBlocks(lines).find((b) => b.kind === "prompt-select");
+    if (card?.kind !== "prompt-select") throw new Error("no card");
+    expect(card.prompt.bindColumns).toEqual({ start: 0, end: 136 });
     expect(detectPiQuestion(lines)).toBeNull();
   });
 });

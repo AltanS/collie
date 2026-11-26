@@ -46,8 +46,10 @@ describeAdapterConformance(piAdapter, {
 describe("pi adapter routing", () => {
   it("lifts every question screen the corpus proves, and no fewer", () => {
     // The system-theme permission fixture joins the upstream corpus. `/login` (2026-11-15) adds four
-    // method lists and six screens of its sign-in card.
-    expect(lifted).toHaveLength(76);
+    // method lists and six screens of its sign-in card. Gentle Shell's side rail (issue 710) adds the
+    // 4.6.0 consent capture beside it and nine derived screens: three dialogs beside the rail, each
+    // with its pointer moved, and the same three with no rail.
+    expect(lifted).toHaveLength(86);
   });
 
   it.each([

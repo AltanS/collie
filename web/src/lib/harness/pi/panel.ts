@@ -46,6 +46,7 @@ import { displayWidth } from "../../text-width";
 import { openFrameTop } from "./ask";
 import { locateComposer, MAX_PICKER_HEADER_ROWS, ruleAbove, tailRule } from "./composer";
 import { keyHintPairs, listDialogHint } from "./footer";
+import { piRail, type PiRail } from "./rail";
 
 /** How far up from the tail a sign is looked for: the reader's own bound on a dialog. */
 const MAX_SCAN_ROWS = 200;
@@ -58,12 +59,19 @@ const PADDED_TO_EDGE = / {2}$/;
 const RULE_RUN = /^(?:─{2,} \S.*? ─{3,}|─+)/;
 
 export interface PiView {
-  /** The rows the readers see: cropped at the panel's column, or the screen as it is. */
+  /** The rows the dialog readers see: cropped at the panel's or the rail's column, or the screen as it is. */
   lines: StyledLine[];
   /** True when the rows were cropped, so nothing read from them binds as whole screen rows. */
   cropped: boolean;
   /** The panel's column, W, when `cropped`: every row was cut to its first W display columns. */
   column: number | null;
+  /** Gentle Shell's side rail when the crop is its (rail.ts): a dialog read from `lines` must start
+   *  between its first and last row. Null for OmO's panel and an uncropped screen. */
+  rail: PiRail | null;
+  /** The rows the editor readers see (the editor, the draft, the status rows). Beside OmO's panel the
+   *  cropped rows; beside Gentle Shell's rail the screen as it is: no capture shows pi's editor beside
+   *  the rail, so its reading does not change. */
+  editor: StyledLine[];
 }
 
 /** The column OmO's side panel starts at, or null when no sign says it is there. */
@@ -213,10 +221,15 @@ export function cropLine(line: StyledLine, columns: number): StyledLine {
   return { ...line, segments };
 }
 
-/** What the pi readers read: the screen, or the screen cropped at OmO's side panel. Row indices are
- *  the screen's either way. */
+/** What the pi readers read: the screen, or the screen cropped at OmO's side panel or at Gentle Shell's
+ *  side rail (rail.ts). Row indices are the screen's either way. */
 export function piView(lines: StyledLine[]): PiView {
   const column = panelColumn(lines);
-  if (column === null) return { lines, cropped: false, column: null };
-  return { lines: lines.map((line) => cropLine(line, column)), cropped: true, column };
+  if (column !== null) {
+    const cropped = lines.map((line) => cropLine(line, column));
+    return { lines: cropped, cropped: true, column, rail: null, editor: cropped };
+  }
+  const rail = piRail(lines);
+  if (rail === null) return { lines, cropped: false, column: null, rail: null, editor: lines };
+  return { lines: lines.map((line) => cropLine(line, rail.column)), cropped: true, column: rail.column, rail, editor: lines };
 }

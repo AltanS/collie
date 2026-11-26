@@ -140,6 +140,10 @@ export const WALK_PAIRS: readonly WalkPair[] = [
   ["pi", "pi--v130-gentle-review-consent.txt", "pi--v130-gentle-review-consent-moved.txt"],
   // gentle-pi 4.6.0 on pi 1.5.0 (issue 712): the hanging Effect paragraph and the status row under the footer; moved is derived (fixtures README).
   ["pi", "pi--v150-gentle-review-consent--w119.txt", "pi--v150-gentle-review-consent-moved--w119.txt"],
+  // Beside Gentle Shell's side rail (issue 710), read from the rows cut at the rail; all derived (fixtures README).
+  ["pi", "pi--v150-gentle-rail-choice--w198.txt", "pi--v150-gentle-rail-choice-moved--w198.txt"],
+  ["pi", "pi--v150-gentle-rail-confirm--w198.txt", "pi--v150-gentle-rail-confirm-moved--w198.txt"],
+  ["pi", "pi--v150-gentle-rail-review-consent--w198.txt", "pi--v150-gentle-rail-review-consent-moved--w198.txt"],
   // A test selector under Gentle Shell 4.5.1 (pi 1.4.0) on herdr-core, its pointer on each of two choices (issue 660).
   ["pi", "pi--v140-gentle-float-dialog--w100.txt", "pi--v140-gentle-float-dialog-moved--w100.txt"],
   // Kiro V3 2.33.0: the startup workspace trust dialog, before and after one Down at each width.

@@ -255,7 +255,30 @@ user, host or path is in either file.
 | `pi--v150-gentle-review-consent-fullscreen--w129.txt`, `-fullscreen--w198.txt` | Gentle Shell fullscreen: one blank row under the footer, then a right-aligned `branch │ mode … ctx … $` row | walk |
 | `pi--v150-gentle-review-consent-regular--w69.txt` | Gentle Shell regular mode: a `✿ gentle shell ⟡ …` row under the footer, and an indented widget row straight over the title. The reporter's user name is cut to `someuse` | walk |
 | `pi--v150-gentle-review-consent-rail-tall--w198.txt` | Gentle Shell's side rail over the top rows, the dialog under it, no status row | walk |
-| `pi--v150-gentle-review-consent-rail-beside--w198.txt` | The dialog's rows beside the rail's boxes (issue 710, open) | raw, Escape card |
+| `pi--v150-gentle-review-consent-rail-beside--w198.txt` | The dialog's rows beside the rail's boxes: pi's content 136 columns wide, columns 136 and 137 blank, the boxes in columns 138 to 196 with their edges in one grey, the footer row under the rail | walk, from the rows cut at column 136, bound to columns 0 to 136 (issue 710, `pi/rail.ts`) |
+
+### Gentle Shell's side rail beside pi's dialogs (issues 710, 778, 779, derived 2026-11-26)
+
+**Derived**, not captured: no capture of a framed dialog beside the rail was posted. Each file is 198
+columns and 26 rows, LF line ends, no trailing newline, written with neutral text of our own. The rail
+copies the structure of `pi--v150-gentle-review-consent-rail-beside--w198.txt`: a tab row from column
+138 on row 0, then a `╶───╴` header and three stacked boxes `┌───┐`, `│ … │`, `└───┘` on rows 1 to 24,
+59 columns wide in columns 138 to 196, edges in `38;2;149;149;149`, column 197 a space. pi's content
+stands in the first 136 columns, padded to column 138; a framed dialog's rules are 136 columns, as
+issue 710 measured them at 198x26, and the rail's row on its top rule reads `─` x 136, two spaces,
+`│ … │`. The `norail` files are the same left rows with nothing in the rail's columns.
+`pi--v130-gentle-review-consent-moved.txt` (gentle-pi 4.2.0, 199 columns) holds a rail too: one Todos
+box in columns 139 to 198, so W is 137 there; the dialog stands under it and reads as before.
+
+| Fixture | State | Reads as |
+| --- | --- | --- |
+| `pi--v150-gentle-rail-choice--w198.txt` | An `ask_user_choice` shape (` → Grid`, `   List`, `   Stack`, each with a description row), framed, the rail beside its top rule and every row to the hint row | walk, bound to columns 0 to 136 |
+| `pi--v150-gentle-rail-confirm--w198.txt` | pi's own `ctx.ui.confirm` shape (` → Yes`, `   No`, `↑↓ navigate  enter select  escape/ctrl+c cancel`), framed, the rail beside it | walk, bound to columns 0 to 136 |
+| `pi--v150-gentle-rail-review-consent--w198.txt` | The review consent, no frame, the rail beside every row but the footer | walk, bound to columns 0 to 136 |
+| `pi--v150-gentle-rail-choice-moved--w198.txt`, `-rail-confirm-moved--w198.txt`, `-rail-review-consent-moved--w198.txt` | The three dialogs beside the rail with the pointer on option 2 (the consent's `Effect:` text is not changed) | walk (the pairs in `walk-pairs.ts`) |
+| `pi--v150-gentle-norail-choice--w198.txt`, `-norail-confirm--w198.txt`, `-norail-review-consent--w198.txt` | The same three dialogs with no rail | walk, whole rows, the same options and signature |
+| `pi--v150-gentle-rail-no-dialog--w198.txt` | The rail beside prose that quotes numbered rows and a key hint, no dialog | raw, no modal |
+| `pi--v150-gentle-rail-choice-cut--w198.txt` | The choice dialog with its marked row running into the rail's columns, the rail over its end | raw: the band is not proven, the screen reads as it is |
 
 ## gentle-pi soft-wrapped draft on pi 1.3.0 (issue 553, captured 2026-10-21, Herdr 0.9.5)
 

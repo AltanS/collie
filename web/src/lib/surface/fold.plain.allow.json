@@ -762,6 +762,62 @@
     "propose": "Upstream: per-row attributes (a dim or fg flag per row) in terminal.read. Text only: none; with no rules, numbered rows over a key-hint line and one status row are also what agent prose quoting the screen looks like.",
     "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
   },
+  "pi--v150-gentle-review-consent-rail-beside--w198.txt": {
+    "why": "Gentle Shell's side rail stands beside the dialog. The rail is proven by its box edges, one painted colour on every row (pi/rail.ts); a read with no styling proves no rail, so the rows are not cut at the rail's column and the dialog's rows carry the rail's text. The modal reads unreadable: no card, and the pane is still not free.",
+    "class": "colour-needed",
+    "rule": "web/src/lib/harness/pi/rail.ts piRail (edges painted in one colour)",
+    "propose": "Upstream: per-cell colour in terminal.read. Text only: the box glyphs at fixed columns alone are also what a quoted screen or a table in agent output can look like, so no text rule is proposed.",
+    "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
+  },
+  "pi--v150-gentle-rail-choice--w198.txt": {
+    "why": "Gentle Shell's side rail stands beside the dialog. The rail is proven by its box edges, one painted colour on every row (pi/rail.ts); a read with no styling proves no rail, so the rows are not cut at the rail's column and the dialog's rows carry the rail's text. The modal reads unreadable: no card, and the pane is still not free.",
+    "class": "colour-needed",
+    "rule": "web/src/lib/harness/pi/rail.ts piRail (edges painted in one colour)",
+    "propose": "Upstream: per-cell colour in terminal.read. Text only: the box glyphs at fixed columns alone are also what a quoted screen or a table in agent output can look like, so no text rule is proposed.",
+    "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
+  },
+  "pi--v150-gentle-rail-choice-moved--w198.txt": {
+    "why": "Gentle Shell's side rail stands beside the dialog. The rail is proven by its box edges, one painted colour on every row (pi/rail.ts); a read with no styling proves no rail, so the rows are not cut at the rail's column and the dialog's rows carry the rail's text. The modal reads unreadable: no card, and the pane is still not free.",
+    "class": "colour-needed",
+    "rule": "web/src/lib/harness/pi/rail.ts piRail (edges painted in one colour)",
+    "propose": "Upstream: per-cell colour in terminal.read. Text only: the box glyphs at fixed columns alone are also what a quoted screen or a table in agent output can look like, so no text rule is proposed.",
+    "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
+  },
+  "pi--v150-gentle-rail-confirm--w198.txt": {
+    "why": "Gentle Shell's side rail stands beside the dialog. The rail is proven by its box edges, one painted colour on every row (pi/rail.ts); a read with no styling proves no rail, so the rows are not cut at the rail's column and the dialog's rows carry the rail's text. The modal reads unreadable: no card, and the pane is still not free.",
+    "class": "colour-needed",
+    "rule": "web/src/lib/harness/pi/rail.ts piRail (edges painted in one colour)",
+    "propose": "Upstream: per-cell colour in terminal.read. Text only: the box glyphs at fixed columns alone are also what a quoted screen or a table in agent output can look like, so no text rule is proposed.",
+    "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
+  },
+  "pi--v150-gentle-rail-confirm-moved--w198.txt": {
+    "why": "Gentle Shell's side rail stands beside the dialog. The rail is proven by its box edges, one painted colour on every row (pi/rail.ts); a read with no styling proves no rail, so the rows are not cut at the rail's column and the dialog's rows carry the rail's text. The modal reads unreadable: no card, and the pane is still not free.",
+    "class": "colour-needed",
+    "rule": "web/src/lib/harness/pi/rail.ts piRail (edges painted in one colour)",
+    "propose": "Upstream: per-cell colour in terminal.read. Text only: the box glyphs at fixed columns alone are also what a quoted screen or a table in agent output can look like, so no text rule is proposed.",
+    "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
+  },
+  "pi--v150-gentle-rail-review-consent--w198.txt": {
+    "why": "Gentle Shell's side rail stands beside the dialog. The rail is proven by its box edges, one painted colour on every row (pi/rail.ts); a read with no styling proves no rail, so the rows are not cut at the rail's column and the dialog's rows carry the rail's text. The modal reads unreadable: no card, and the pane is still not free.",
+    "class": "colour-needed",
+    "rule": "web/src/lib/harness/pi/rail.ts piRail (edges painted in one colour)",
+    "propose": "Upstream: per-cell colour in terminal.read. Text only: the box glyphs at fixed columns alone are also what a quoted screen or a table in agent output can look like, so no text rule is proposed.",
+    "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
+  },
+  "pi--v150-gentle-rail-review-consent-moved--w198.txt": {
+    "why": "Gentle Shell's side rail stands beside the dialog. The rail is proven by its box edges, one painted colour on every row (pi/rail.ts); a read with no styling proves no rail, so the rows are not cut at the rail's column and the dialog's rows carry the rail's text. The modal reads unreadable: no card, and the pane is still not free.",
+    "class": "colour-needed",
+    "rule": "web/src/lib/harness/pi/rail.ts piRail (edges painted in one colour)",
+    "propose": "Upstream: per-cell colour in terminal.read. Text only: the box glyphs at fixed columns alone are also what a quoted screen or a table in agent output can look like, so no text rule is proposed.",
+    "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
+  },
+  "pi--v150-gentle-norail-review-consent--w198.txt": {
+    "why": "A dialog with no rules (the Gentle AI review-consent screen) is told from prose by its paint alone: a painted footer as the screen's last row, a painted title and painted note rows. On a read with no styling the frameless reading is not tried, so the ask is lost. The modal reads unreadable: no card, and the pane is still not free.",
+    "class": "colour-needed",
+    "rule": "web/src/lib/harness/pi/ask.ts framelessFrame (skipped on a plain read in readPiFrame)",
+    "propose": "Upstream: per-row attributes (a dim or fg flag per row) in terminal.read. Text only: none; with no rules, numbered rows over a key-hint line and one status row are also what agent prose quoting the screen looks like.",
+    "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
+  },
   "pi--v150-gentle-review-consent-regular--w69.txt": {
     "why": "A dialog with no rules (the Gentle AI review-consent screen) is told from prose by its paint alone: a painted footer as the screen's last row, a painted title and painted note rows. On a read with no styling the frameless reading is not tried, so the ask is lost. The modal reads unreadable: no card, and the pane is still not free.",
     "class": "colour-needed",
