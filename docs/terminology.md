@@ -302,6 +302,12 @@ Collie's tools for an agent's client, such as Claude Code or Codex, over the Mod
 tools it sees. Text a tool quotes from a session sits between two `collie-quote` marks
 ([The MCP server](mcp.md)).
 
+## Owner token
+
+A [client token](#client-token) of kind `owner`, for a client you use yourself: `collie token mint <name>
+--owner`. It does what you do on the phone for your sessions, writes included, on this machine's panes only,
+and nothing about pairing, devices, tokens, updates, settings, tricks or push ([Client tokens](tokens.md#your-own-client)).
+
 ## Release line
 
 The kind of release a machine takes. **Stable** is the default and takes final releases only, for

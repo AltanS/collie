@@ -35,11 +35,12 @@ letters, digits, `.`, `_` and `-`, at most 40 characters.
 | `--level read` | The default. Also reads the screens and the messages of the sessions. |
 | `--expires 30d` | Ends the token after 30 days. Units: `h`, `d`, `w`. The default is 90 days. |
 | `--expires never` | The token does not expire. Revoke it when you no longer need it. |
+| `--owner` | Makes a token for your own client. See [Your own client](#your-own-client). It takes no `--level`. |
 | `--out <file>` | Writes the token into a new file only your account can read, and prints the path instead of the token. It never writes over a file. |
-| `--json` | Prints the token and its facts as one JSON line. |
+| `--json` | Prints the token and its facts as one JSON line. With `--out`, the line names the file (`tokenFile`) and holds no token. |
 
 No level types into a session, answers a question or changes anything yet. `send` and `control`
-answer "not in this build".
+answer "not in this build". Only an owner token writes.
 
 ## What each level reaches
 
@@ -52,12 +53,40 @@ refuses every other route, before it does anything else.
 | `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`, `…/claude-commands`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, and the send receipts. |
 
 A token never reaches pairing, the device list, other tokens, updates, settings that change,
-uploads, push, tricks other than their list, the Hill, WalkyTalky, the Files and Changes views or the
-crew's own routes. In a crew, a `read` token on the lead can read a member's pane with `?host=`. The
+uploads, push, tricks other than their list, the Hill, WalkyTalky, the Changes view or the crew's own
+routes. Only an owner token reaches the Files view of a pane, and no token reaches the Files view of a
+space. In a crew, a `read` token on the lead can read a member's pane with `?host=`. The
 member sees the request as `token:<name>`.
 
 Secrets on a screen are masked for a token as for a phone, unless `COLLIE_REDACT=off` turns the
 mask off.
+
+## Your own client
+
+An owner token is for a client that you use yourself, such as a terminal client on your desk. It does
+what you do on the phone for your sessions: it reads them, sends, presses keys, answers questions,
+starts a session from your launchers, closes a pane or a tab, stops an agent, and reads a pane's files.
+
+```sh
+collie token mint desk --owner --out ~/.config/my-client/token
+```
+
+The mint says:
+
+> This token acts as you: it can type into every session, answer permission questions, start and close
+> sessions. Any program that runs as you can read the file that holds it. Give it only to your own client.
+
+Use it only for a client that you drive. For an agent, a script or an assistant, mint a `see` or
+`read` token instead.
+
+An owner token does not reach pairing, devices, tokens, crew trust, updates, settings that change,
+tricks, push or uploads. It cannot start a one-off line or a sign-in. It writes only to the panes of
+the machine that made it: a write with `?host=` is refused, so mint one on each crew member you write
+to. A send from it is your own turn, as from the phone, and the receipts and the audit log name the
+token. [The API over HTTP](api.md#the-owners-client) lists its routes and the request id each one needs.
+
+`collie token off` and `collie token revoke` stop an owner token as they stop every other token, from
+the next request, and they end a wait that is open.
 
 ## List, revoke, turn off
 
@@ -67,8 +96,8 @@ mask off.
 collie token list
 ```
 
-It prints the name, the id, the level, when the token was made, when it was last used and when it
-expires. The id is the eight letters after `ct_` in the token, so you can match a token you hold to
+It prints the name, the id, the level, the kind (`owner` or `client`), when the token was made, when
+it was last used and when it expires. The id is the eight letters after `ct_` in the token, so you can match a token you hold to
 its row.
 
 | Command | What it does |

@@ -333,17 +333,6 @@ function applyPrivate(path: string, user: string, folder: boolean, leaks: readon
   return run.code === 0 ? null : `icacls exited ${String(run.code)}`;
 }
 
-/**
- * Restrict one new file a person named outside Collie's folders (`collie token mint --out`, M109 spec 03) to
- * the account that runs Collie, SYSTEM and Administrators, with no inherited entry: the grant-first call the
- * folder repair makes. Windows only; the caller writes the file 0600 elsewhere. `null` when it went through,
- * else why not; then the caller removes the file before anything is written into it.
- */
-export function restrictNewFileToOwner(path: string, deps: OwnerOnlyDeps = realOwnerOnlyDeps): string | null {
-  const user = currentUserSid(deps.acl);
-  if (user === null) return "whoami did not answer";
-  return applyPrivate(path, user, false, [], deps);
-}
 
 /** Saved lists waiting for the state folder: `/restore` takes one parent per file. */
 const pendingBackups = new Map<string, SavedAcl[]>();
@@ -516,6 +505,19 @@ export function createPrivateDir(dir: string, host: Host, deps: OwnerOnlyDeps = 
   const user = currentUserSid(deps.acl);
   if (user === null) return;
   applyPrivate(dir, user, true, [], deps);
+}
+
+/**
+ * A file Collie creates now outside every private root, that holds a credential (`collie token mint --out`,
+ * M109 spec 04a): give it the private list at birth, before anything is written into it. `null` when it went
+ * through, and off Windows (where the file's mode 0600 is the rule); else why not, and the caller removes the
+ * file. Not a repair, so the repair switch does not apply: nothing existed.
+ */
+export function makePrivateFile(path: string, host: Host, deps: OwnerOnlyDeps = realOwnerOnlyDeps): string | null {
+  if (host.platform !== "win32") return null;
+  const user = currentUserSid(deps.acl);
+  if (user === null) return "whoami did not name the account that runs Collie";
+  return applyPrivate(path, user, false, [], deps);
 }
 
 /** The line the bridge prints for an outcome, or `null` when there is nothing to say. */

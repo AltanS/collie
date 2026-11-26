@@ -48,7 +48,6 @@ const ELSEWHERE: readonly Elsewhere[] = [
   { file: "cli/hooks.ts", count: 2, why: "an agent's own settings file (~/.claude), not Collie's; documented as not covered" },
   { file: "cli/codex-hooks.ts", count: 2, why: "an agent's own config file ($CODEX_HOME/config.toml), not Collie's; the same case as cli/hooks.ts" },
   { file: "cli/skill-install.ts", count: 1, why: "the one-time `.collie-backup` copy beside an agent's own instruction file (~/.codex/AGENTS.md and kin), not Collie's; the same case as cli/hooks.ts" },
-  { file: "cli/token.ts", count: 1, why: "`collie token mint --out <file>` creates the file the owner named (M109 spec 03), never over an existing one, at 0600, and on Windows cuts its access list to the owner with `restrictNewFileToOwner` before the token goes in" },
   { file: "cli/update.ts", count: 1, why: "the staging log is `stagingLogPath(deps.ctx.stateDir, runId)`, set further up the same function" },
   { file: "bridge/inside/server.ts", count: 3, why: "the inside socket is `insideSocketPath(cfg.stateDir)`, `<stateDir>/inside/sock` (M99): its folder at 0700 and the socket at 0600; the socket path is handed in, so the root is named in index.ts" },
   { file: "bridge/math/store.ts", count: 7, why: "every path is under `mathPackDir(deps.stateDir)`, `<stateDir>/math` (ADR 0132): the folder, a download's part file, and a version's temporary folder with its files and `pack.json`" },
@@ -90,6 +89,7 @@ const ELSEWHERE: readonly Elsewhere[] = [
   { file: "bridge/pins/store.ts", count: 3, why: "the pin files `PinStore` is handed the folder for, `<stateDir>/pins` from index.ts (M90): the folder at 0700 and each `<sessionKey>.json` at 0600 through its `.tmp` sibling" },
   { file: "bridge/walky/refusals.ts", count: 3, why: "the refusal counter `RefusalCounter` is handed the folder for, `<stateDir>/walky` from index.ts (M62 hardening I): the folder at 0700 and `refusals.json` at 0600 through its `.tmp` sibling" },
   { file: "bridge/surface/hold.ts", count: 3, why: "the hold socket's folder and file, `holdSocketPath(cfg.stateDir)` from index.ts (M56 spec 12): `<stateDir>/hold` at 0700 and its `sock` at 0600; the server does not start on Windows" },
+  { file: "cli/token.ts", count: 1, why: "`collie token mint --out <file>` (M109 specs 03 and 04a) creates the file the person names, a new file only (`wx`, 0600), and gives it its own private access list through `makePrivateFile` (icacls on Windows) before the token goes in; a refused list removes the file and mints nothing" },
   { file: "bridge/owner-only.ts", count: 2, why: "the private-folder code itself: the backup folder inside the state folder, and the folder being made private" },
   { file: "bridge/account-links.ts", count: 2, why: "an account folder and the folders it links, under the person's home (M101), the agent's own folders, not Collie's; the same case as cli/hooks.ts" },
 ];

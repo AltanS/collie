@@ -7,7 +7,7 @@ import { ClientTokenStore, fileClientTokensIo, readClientTokensFile } from "../b
 import { parseJsonObject } from "../web/src/lib/json.ts";
 import { capture, context } from "./fakes.ts";
 import { EXIT } from "./io.ts";
-import { cmdToken, TOKEN_HONEST_LIMIT, writeNewSecretFile, type TokenDeps } from "./token.ts";
+import { cmdToken, TOKEN_HONEST_LIMIT, type TokenDeps } from "./token.ts";
 
 // `collie token mint <name> --out <file>` (M109 spec 03): the token goes into a new owner-only file, never
 // onto the screen. The rest of the verb is token.test.ts.
@@ -81,13 +81,4 @@ describe("collie token mint --out", () => {
     expect(existsSync(out)).toBe(false);
   });
 
-  test("the writer creates, never replaces", () => {
-    const dir = mkdtempSync(join(tmpdir(), "collie-token-out-"));
-    dirs.push(dir);
-    const path = join(dir, "t");
-    expect(writeNewSecretFile(path, "one\n")).toEqual({ ok: true });
-    const again = writeNewSecretFile(path, "two\n");
-    expect(again.ok).toBe(false);
-    expect(readFileSync(path, "utf8")).toBe("one\n");
-  });
 });

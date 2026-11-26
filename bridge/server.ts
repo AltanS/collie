@@ -17,7 +17,7 @@ import { doorCallerOf } from "./door/mark.ts";
 import { doorRefusal } from "./door/refusals.ts";
 import { DOOR_CALLER_HEADER, doorBindingNamed, doorLabel, doorRouteOf, isDoorRoute } from "./door/routes.ts";
 import { clientIdOf, isClientTokenText, type ClientPrincipal, type ClientTokenStore, type ClientVerdict } from "./client-tokens.ts";
-import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay } from "./api/http-routes.ts";
+import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay, isOwnerRow, ownerMay } from "./api/http-routes.ts";
 import { answerEvents, HttpWaitLedger } from "./api/http-events.ts";
 import { answerMcp, MCP_BODY_MAX, MCP_PATH, mcpAuthRefusalBody, OAUTH_DISCOVERY_BODY, OAUTH_DISCOVERY_PREFIX } from "./api/mcp.ts";
 import { chatLinesOf, type ChatLine, type ChatRead, type McpWorld, type WaitPage } from "./api/mcp-tools.ts";
@@ -25,6 +25,7 @@ import type { ApiWorld } from "./api/world.ts";
 import { buildTable } from "./api/operations.ts";
 import type { EventBus } from "./events/bus.ts";
 import { runAsClient, type ClientRecord } from "./client-mark.ts";
+import { OwnerWrites } from "./owner-client.ts";
 import {
   changesParams,
   type ChangesScope,
@@ -1854,6 +1855,8 @@ export function startServer(opts: {
   const worktreeReceipts = opts.worktreeReceipts ?? memoryWorktreeReceipts();
   const worktreeBases = opts.worktreeBases ?? memoryWorktreeBases();
   const launchReceipts = opts.launchReceipts ?? memoryLaunchReceipts();
+  // The receipts of the owner's client's starts, closes, stops, keys and raw replies (spec 04a), in memory.
+  const ownerWrites = new OwnerWrites();
   const starterReceipts = opts.starterReceipts ?? memoryStarterReceipts();
   const answerReceipts = opts.answerReceipts ?? memoryAnswerReceipts();
   const controlReceipts = opts.controlReceipts ?? memoryControlReceipts();
@@ -3376,9 +3379,12 @@ export function startServer(opts: {
 
       // A client token's request runs with its name in the async context, so every audit line it writes
       // names it (bridge/client-mark.ts). Attribution only: `apiFrontGate` above admitted it.
+      // The owner's client (spec 04a) meets its write rules first: local only, the door's ids, a request id
+      // on a start, a close and a stop, and no `run` or `signIn` (bridge/owner-client.ts).
       const client = clientOf(req, pairingGate);
-      if (client !== null) return runAsClient(clientRecordOf(client, req), () => routes(req, url));
-      return routes(req, url);
+      if (client === null) return routes(req, url);
+      const run = () => routes(req, url);
+      return runAsClient(clientRecordOf(client, req), () => (client.owner === true ? ownerWrites.handle(req, url, client.id, run) : run()));
     })),
   });
 
@@ -9980,7 +9986,7 @@ export function guard(
   const client = !local && isClientTokenText(token) && pairing !== undefined ? clientVerdictOf(pairing, token) : null;
   const gate = checkAccess(req, cfg, level === "write" ? "write" : "read", { bearerClient: client?.kind === "client" });
   if (!gate.ok) return text(gate.reason, 403);
-  if (client !== null && pairing !== undefined && token !== null) return clientGuard(req, client, level, pairing, token);
+  if (client !== null && pairing !== undefined && token !== null) return clientGuard(req, client, { level, pathname: routedPathOf(req, cfg) }, pairing, token);
   if (level !== "read" && !deviceAuth(req, cfg).authorized) return text("device not authorised", 403);
   // The pairing credential, on every level: a read needs the token as much as a write does, and an
   // empty registry is not a pass (ADR 0086). Distinct refusal text on purpose: "not authorised" is
@@ -10028,14 +10034,29 @@ function clientVerdictOf(pairing: PairingGate, token: string): ClientRead {
   }
 }
 
+/** The pathname the dispatcher routes `req` on: the mount stripped as the front door's `fetch` strips it. */
+function routedPathOf(req: Request, cfg: Pick<Config, "basePath">): string {
+  const { pathname } = new URL(req.url);
+  return cfg.basePath === "/" ? pathname : stripMount(pathname, cfg.basePath);
+}
+
 /**
  * The rest of {@link guard} for a client token (M109 spec 01). An unknown, wrong or expired token is one
  * answer, and counts toward the brake; the off switch is its own answer; an unreadable token file is 503
- * for a client bearer and for nobody else. A client is never authorised at `write` or `device-read` in
- * this build, whatever the header gate says: no client row of the rights table needs more than `read`,
- * and this is the second wall behind `apiFrontGate`'s table.
+ * for a client bearer and for nobody else. A client is never authorised at `write` or `device-read`,
+ * whatever the header gate says: no client row of the rights table needs more than `read`, and this is
+ * the second wall behind `apiFrontGate`'s table. ONE exception (spec 04a): the owner's client passes at
+ * `write` and `device-read` on a row marked `owner` (bridge/api/http-routes.ts) and on no other row. The
+ * header-device gate (`deviceAuth`) is never asked for it: the token is the credential.
  */
-function clientGuard(req: Request, client: ClientRead, level: GateLevel, pairing: PairingGate, token: string): Response | null {
+function clientGuard(
+  req: Request,
+  client: ClientRead,
+  at: { readonly level: GateLevel; readonly pathname: string },
+  pairing: PairingGate,
+  token: string,
+): Response | null {
+  const { level } = at;
   switch (client.kind) {
     case "unreadable":
       return secure(new Response("client tokens unavailable", { status: 503, headers: { "retry-after": "5" } }));
@@ -10044,7 +10065,9 @@ function clientGuard(req: Request, client: ClientRead, level: GateLevel, pairing
     case "off":
       return text("client tokens are off", 403);
     case "client":
-      return level === "read" ? null : text("this token's level does not reach this route", 403);
+      if (level === "read") return null;
+      if (client.principal.owner === true && isOwnerRow(at.pathname, req.method)) return null;
+      return text("this token's level does not reach this route", 403);
     default: {
       const never: never = client;
       throw new TypeError(`guard: an unknown client verdict ${String(never)}`);
@@ -10065,7 +10088,9 @@ export function clientOf(req: Request, pairing?: PairingGate): ClientPrincipal |
 export function clientRecordOf(client: ClientPrincipal, req: Request): ClientRecord {
   const raw = req.headers.get(DOOR_CALLER_HEADER);
   const claims = raw === null ? null : doorLabel(raw);
-  return claims === null || claims === "unnamed" ? { name: client.name, id: client.id } : { name: client.name, id: client.id, claims };
+  const who: ClientRecord = claims === null || claims === "unnamed" ? { name: client.name, id: client.id } : { name: client.name, id: client.id, claims };
+  // The owner's client (spec 04a) says so in every line and record it writes: `{kind: "owner", ...}`.
+  return client.owner === true ? { kind: "owner", ...who } : who;
 }
 
 /** The 429 of the bad-bearer brake. Not `device not paired`, so a phone never wipes what it stored on it. */
@@ -10295,7 +10320,9 @@ export function apiFrontGate(
   // asked a declared client read. Deny by default: no row is a refusal.
   const client = clientOf(req, pairing);
   if (client !== null) {
-    if (!clientMay(pathname, req.method, client.level)) return text("this token's level does not reach this route", 403);
+    // The owner's client (spec 04a): the client rows at `read`, and the rows marked `owner`, nothing else.
+    const may = client.owner === true ? ownerMay(pathname, req.method) : clientMay(pathname, req.method, client.level);
+    if (!may) return text("this token's level does not reach this route", 403);
     pairing?.clientUsed?.(client.id);
   }
   return null;

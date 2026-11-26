@@ -28,6 +28,7 @@ import { MENU_SIGN_KINDS, type MenuSign } from "../../web/src/lib/surface/menu-s
 import { ASK_CHANNELS } from "../../web/src/lib/surface/surface.ts";
 import { readSendCap, readSurfaceWords, RECEIPT_DETAIL_MAX, REQUEST_ID, SEND_LATES, SEND_MODES, SEND_OUTCOMES, SEND_REASONS, SEND_WORDS, type ReadMark, type SendMode, type SendReceipt, type SendStep } from "../../web/src/lib/surface/send.ts";
 import { SENT_MAX_LINE, sentLineOf } from "../secret-line.ts";
+import { clientNow } from "../client-mark.ts";
 import { doorCallerNow } from "../door/mark.ts";
 
 /** How long a settled request is kept, so a retry after a long network gap still finds its receipt. */
@@ -81,7 +82,42 @@ export interface SendRecord {
    * pid and uid the kernel named. Absent on a send from the phone, and on every record an older Collie wrote.
    */
   readonly caller?: RecordCaller;
+  /**
+   * How a send of the owner's own client came (M109 spec 04a): `token`, beside {@link SendRecord.client}.
+   * Absent on a send from the phone and through the door, and on every record an older Collie wrote.
+   */
+  readonly via?: "token";
+  readonly client?: RecordClient;
   readonly receipt?: SendReceipt;
+}
+
+/**
+ * The owner's client that sent or answered (M109 spec 04a): the token's name and public id, and the program
+ * name it claims to be (its own word). Never the token or its hash. Where the door writes its caller.
+ */
+export interface RecordClient {
+  readonly kind: "owner";
+  readonly name: string;
+  readonly id: string;
+  readonly claims?: string;
+}
+
+/** A stored client read back, every field checked; undefined when it is not one. */
+function parseClient(value: JsonValue | undefined): RecordClient | undefined {
+  const node = asJsonObject(value);
+  if (node === undefined || node.kind !== "owner") return undefined;
+  const name = asJsonString(node.name);
+  const id = asJsonString(node.id);
+  if (name === undefined || name === "" || name.length > 40 || id === undefined || id === "" || id.length > 16) return undefined;
+  const claims = asJsonString(node.claims);
+  return claims === undefined || claims === "" || claims.length > 40 ? { kind: "owner", name, id } : { kind: "owner", name, id, claims };
+}
+
+/** The owner's client of the running request, as a record keeps it; null for every other caller. */
+function ownerClientNow(): RecordClient | null {
+  const client = clientNow();
+  if (client === null || client.kind !== "owner") return null;
+  return client.claims === undefined ? { kind: "owner", name: client.name, id: client.id } : { kind: "owner", name: client.name, id: client.id, claims: client.claims };
 }
 
 /** A door caller as a record keeps it (bridge/door/mark.ts `DoorCallerRecord`). */
@@ -139,6 +175,9 @@ export interface AskRecord {
   readonly phase: "accepted" | "settled";
   /** The door caller that answered (see {@link SendRecord.caller}); absent on the phone's answer. */
   readonly caller?: RecordCaller;
+  /** The owner's client that answered (see {@link SendRecord.via}); absent on the phone's answer. */
+  readonly via?: "token";
+  readonly client?: RecordClient;
   readonly receipt?: AskReceipt;
 }
 
@@ -320,6 +359,8 @@ export function parseSendRecord(raw: JsonValue | undefined): SendRecord | null {
   if (path === "data" || path === "screen") record = { ...record, path };
   const caller = parseCaller(node.caller);
   if (caller !== undefined) record = { ...record, caller };
+  const client = node.via === "token" ? parseClient(node.client) : undefined;
+  if (client !== undefined) record = { ...record, via: "token", client };
   if (node.receipt !== undefined) {
     const receipt = parseReceipt(node.receipt);
     if (receipt === undefined) return null;
@@ -391,7 +432,9 @@ function parseAskRecord(raw: JsonValue | undefined): AskRecord | null {
   if (id === undefined || session === undefined || paneId === undefined || paneGeneration === undefined) return null;
   if (hash === undefined || optionId === undefined || acceptedAt === undefined || phase === undefined) return null;
   const caller = parseCaller(node.caller);
-  const record: AskRecord = caller === undefined ? { id, session, paneId, paneGeneration, hash, optionId, acceptedAt, phase } : { id, session, paneId, paneGeneration, hash, optionId, acceptedAt, phase, caller };
+  const base: AskRecord = caller === undefined ? { id, session, paneId, paneGeneration, hash, optionId, acceptedAt, phase } : { id, session, paneId, paneGeneration, hash, optionId, acceptedAt, phase, caller };
+  const client = node.via === "token" ? parseClient(node.client) : undefined;
+  const record: AskRecord = client === undefined ? base : { ...base, via: "token", client };
   if (node.receipt === undefined) return record;
   const receipt = parseAskReceipt(node.receipt);
   return receipt === undefined ? null : { ...record, receipt };
@@ -472,6 +515,9 @@ export class RequestStore {
     // A send through the local door names its caller (ADR 0181), read from the request's context.
     const caller = doorCallerNow();
     if (caller !== null) record = { ...record, caller };
+    // A send of the owner's own client (M109 spec 04a) names it, where the door names its caller.
+    const client = ownerClientNow();
+    if (client !== null) record = { ...record, via: "token", client };
     this.write(record);
     return { kind: "new", record };
   }
@@ -704,7 +750,9 @@ export class RequestStore {
       return same ? { kind: "replay", record: known } : { kind: "answered", record: known };
     }
     const caller = doorCallerNow();
-    const record: AskRecord = caller === null ? { ...input, acceptedAt: this.now(), phase: "accepted" } : { ...input, acceptedAt: this.now(), phase: "accepted", caller };
+    const base: AskRecord = caller === null ? { ...input, acceptedAt: this.now(), phase: "accepted" } : { ...input, acceptedAt: this.now(), phase: "accepted", caller };
+    const client = ownerClientNow();
+    const record: AskRecord = client === null ? base : { ...base, via: "token", client };
     this.writeAsk(record);
     return { kind: "new", record };
   }

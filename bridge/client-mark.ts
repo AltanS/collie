@@ -11,6 +11,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 /** What an audit line keeps of a client: never the token or its hash. */
 export interface ClientRecord {
+  /** `owner` for the owner's own client (M109 spec 04a); absent for every other client token. */
+  readonly kind?: "owner";
   readonly name: string;
   readonly id: string;
   /** The caller's own label, cleaned by `doorLabel`; absent when it sent none. */
