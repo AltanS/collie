@@ -118,14 +118,18 @@ describe("the rendered skill", () => {
     expect(out).not.toContain("{{");
   });
 
-  test("the Asks section of the rendered skill is at most 1,000 bytes, with a short binary path", () => {
+  test("the Asks section of the rendered skill is at most 1,400 bytes, with a short binary path", () => {
     // The section as an agent reads it, with the binary as the bare word `collie`: the path is the install's.
-    // 480 for the Hill's own section until Asks (2026-11-22); the spec's draft is longer, word for word.
+    // The cap was 1,000, but the old slice ran to the first `{{/ASKS}}`, which sits in the description line
+    // before the section, so it was empty and measured nothing. The real block (from `## Asks` to its own
+    // closing marker) was 1,215 bytes by then.
     const bare = WALKY_TALKY_SKILL_TEMPLATE.replaceAll("{{COLLIE_BIN}}", "collie");
     const start = bare.indexOf("## Asks");
-    const section = bare.slice(start, bare.indexOf("{{/ASKS}}"));
+    const section = bare.slice(start, bare.indexOf("{{/ASKS}}", start));
     expect(start).toBeGreaterThan(0);
-    expect(Buffer.byteLength(section)).toBeLessThanOrEqual(1000);
+    expect(section).toContain("--from <file.json>");
+    expect(section).toContain("--schema");
+    expect(Buffer.byteLength(section)).toBeLessThanOrEqual(1400);
   });
 
   test("the example ask names every flag it needs, as the help names them", () => {

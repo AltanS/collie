@@ -1916,6 +1916,8 @@ The verbs an agent runs to send an ask and read it: `ask`, `asks`, `status` and 
 | `ask` | `--file` | A file the ask points to, as `path`, `path#heading` or `path:line`. Repeat it. |
 | `ask` | `--image` | A picture, with an optional caption. Repeat it. |
 | `ask` | `--replaces` | The id of an open ask that this one replaces. |
+| `ask` | `--from` | The whole ask from a JSON file, or from stdin with `-`. It takes the place of the question and every flag above; `--dry-run`, `--request-id` and `--json` stay. |
+| `ask` | `--schema` | Print the JSON Schema of that file and nothing else. |
 | `ask` | `--request-id` | Send again with the same id and it is sent once. |
 | `ask` | `--dry-run` | Print the card and send nothing. |
 | `ask` | `--json` | Print one JSON document instead of text. |
