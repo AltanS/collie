@@ -643,7 +643,7 @@ export interface LiveProbe {
  * prompt's caption or question, a menu's title). `probes` names the live probes behind a declared key.
  */
 export interface UnprintedKeyException {
-  readonly letter: "a" | "b" | "c" | "d" | "e" | "f" | "g";
+  readonly letter: "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h";
   readonly harnesses: readonly string[];
   readonly dialog: string;
   readonly steps: readonly KeyStep[];
@@ -654,7 +654,7 @@ export interface UnprintedKeyException {
 }
 
 /**
- * THE CLOSED LIST of keys Collie sends that the screen did not print (ADR 0151 rule 3, a to g). A key
+ * THE CLOSED LIST of keys Collie sends that the screen did not print (ADR 0151 rule 3, a to h). A key
  * a lifted block can emit that is neither printed on its screen nor matched here fails the printed-key
  * leg. A new exception changes this list, the pinned test in conformance.test.ts and ADR 0151 in one
  * commit. File paths are from the repository root.
@@ -742,6 +742,16 @@ export const UNPRINTED_KEY_EXCEPTIONS: readonly UnprintedKeyException[] = [
     steps: ["clear"],
     keys: ["ctrl+u", "ctrl+k", "Backspace"],
     files: ["web/src/lib/answer-field.ts", "web/src/lib/preview-action.ts"],
+  },
+  {
+    letter: "h",
+    harnesses: ["omp"],
+    dialog: "omp 19's Ask form prints no key: a tap is the pointer walk then Enter, and the review card's Submit is Enter, as a live lab recorded",
+    steps: ["commit"],
+    title: /^Ask$/u,
+    keys: ["Enter"],
+    files: ["web/src/lib/harness/omp/ask-form.ts"],
+    probes: [{ harness: "omp", screen: "the Ask form of omp 19.0.0, one question", record: "web/src/lib/harness/omp/ASK_NOTES.md" }],
   },
 ];
 

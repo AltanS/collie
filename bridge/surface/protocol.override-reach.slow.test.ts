@@ -14,7 +14,7 @@ useScratchDir();
 describe("2. the harm cases: an override never answers a question (M102 spec 12)", () => {
   const dialogs = Object.entries(LABELS.fixtures).filter(([, label]) => label.state === "dialog");
 
-  // Each of the four walks reads every dialog fixture of the corpus (722 screens). That took 6.5 to 6.9 s
+  // Each of the four walks reads every dialog fixture of the corpus (746 screens). That took 6.5 to 6.9 s
   // on the Windows VM and 4 s on a loaded Linux host, against bun's 5 s. The walk stays whole; the limit is
   // the one that a slow machine needs.
   const WALK_TIMEOUT_MS = 60_000;
@@ -38,6 +38,7 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // footer and the sign is no row of one-key items. Elsewhere (a strong cue alone included) the refusal carries
   // no rows hash and the override is refused too. Never a key on either tap. Measured 2026-11-25: 266 of the
   // 722 dialogs pass (all on a frame), 456 are guarded (436 cue only, 17 no agent rows, 3 single-key on a frame).
+  // Measured again 2026-11-26 over 746 dialogs (pi's side rail, omp 19's Ask forms): 278 pass, 468 are guarded.
   for (const foreground of [undefined, "unknown", "program"] as const) {
     test(`the same dialogs on a pane with no profile (the blind road, foreground ${foreground ?? "not read"}): the first send refused menu_open, the override typed with no key or refused, never a key`, async () => {
       const wrong: string[] = [];
@@ -63,7 +64,7 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
         else passed++;
       }
       expect(wrong).toEqual([]);
-      expect({ passed, guarded }).toEqual({ passed: 266, guarded: 456 });
+      expect({ passed, guarded }).toEqual({ passed: 278, guarded: 468 });
     }, WALK_TIMEOUT_MS);
   }
 });

@@ -14,7 +14,8 @@ import { ompModalOnScreen } from "./modal";
 
 // omp 19's Ask form (issue 866, omp/ask-form.ts). The six captures (omp 19.1.1 under the Nerd Font
 // glyphs, 19.2.0 under the unicode ones, neutral text in the shape of the reporter's pane reads) pin what
-// the reader takes off the screen, and that nothing on it becomes a button: the form prints no key.
+// the reader takes off the screen. A form of several questions offers no button: only the Escape card. The
+// cards of a one-question form are pinned in ask-form-answer.test.ts.
 
 const PANES_DIR = join(import.meta.dirname, "..", "..", "..", "fixtures", "panes");
 const load = (name: string): StyledLine[] => splitLines(parseAnsi(readFileSync(join(PANES_DIR, name), "utf8")));
@@ -23,6 +24,15 @@ const fromRaw = (text: string): StyledLine[] => splitLines(parseAnsi(text));
 
 const SINGLE = ["omp--v19-2-0-ask-single--w89.txt", "omp--v19-1-1-ask-single--w89.txt"];
 const MULTI = ["omp--v19-2-0-ask-multi--w89.txt", "omp--v19-1-1-ask-multi--w89.txt"];
+/** omp 19.0.0, the live lab (issue 866): the one-question forms, and a form of three questions. */
+const LAB_SINGLE = [
+  "omp--v19-0-0-ask-recommended--w120.txt",
+  "omp--v19-0-0-ask-single--w120.txt",
+  "omp--v19-0-0-ask-single--w80.txt",
+  "omp--v19-0-0-ask-single-moved--w120.txt",
+  "omp--v19-0-0-ask-single-third--w120.txt",
+];
+const LAB_MULTI = ["omp--v19-0-0-ask-multi--w120.txt"];
 const COMPOSER = ["omp--v19-2-0-ask-multi-composer--w89.txt", "omp--v19-1-1-ask-multi-composer--w89.txt"];
 const FOCUSED = [...SINGLE, ...MULTI];
 const OPTIONS = ["Small: the quick path", "Large: the full set", "Other: type your own"];
@@ -83,7 +93,19 @@ describe("a single-question omp 19 form", () => {
     }
   });
 
-  it.each(FOCUSED)("%s: offers no answer, only the unread-dialog card with Escape", (name) => {
+  it.each(SINGLE)("%s: is the question card, its options but `Other`", (name) => {
+    const blocks = ompAdapter.buildBlocks(load(name));
+    const card = blocks.at(-1)!;
+    expect(card.kind).toBe("prompt-select");
+    expect(card.kind === "prompt-select" && card.prompt.options.map((o) => [o.label, o.keys])).toEqual([
+      [OPTIONS[0], ["Enter"]],
+      [OPTIONS[1], ["Down", "Enter"]],
+    ]);
+  });
+});
+
+describe("a form of several questions keeps the cannot-read card", () => {
+  it.each([...MULTI, ...LAB_MULTI])("%s: offers no answer, only the unread-dialog card with Escape", (name) => {
     const lines = load(name);
     expect(ompAdapter.buildBlocks(lines).every((b) => b.kind === "raw")).toBe(true);
     expect(detectAskSelect(lines)).toBeNull();
@@ -187,7 +209,7 @@ describe("only omp 19's form reads as one", () => {
   it("no other pane fixture, omp's older Ask dialogs included, is read as the form", () => {
     const all = readdirSync(PANES_DIR).filter((f) => f.endsWith(".txt"));
     const found = all.filter((name) => detectAskFormRegion(load(name)) !== null).toSorted();
-    expect(found).toEqual([...FOCUSED, ...COMPOSER].toSorted());
+    expect(found).toEqual([...FOCUSED, ...COMPOSER, ...LAB_SINGLE, ...LAB_MULTI].toSorted());
   });
 
   it("omp 18's single-select Ask still reads as before", () => {

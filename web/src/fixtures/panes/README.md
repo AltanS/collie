@@ -4315,3 +4315,23 @@ statusline are neutral too. Grammar: `omp/ask-form.ts`. 19.1.1 draws the form in
 | `omp--v19-2-0-ask-multi--w89.txt` | `dialog` | The same in the unicode glyphs. The card with Escape |
 | `omp--v19-1-1-ask-multi-composer--w89.txt` | `running` | The same form after Ctrl+C: no pointer, and the composer row prints `↑ answer the questions above, or type here to skip them`. No card |
 | `omp--v19-2-0-ask-multi-composer--w89.txt` | `running` | The same in the unicode glyphs. No card |
+
+## omp 19.0.0 Ask form, answered (issue 866, a live lab on 2026-11-26, 120 and 80 columns)
+
+`tmux capture-pane -e` of a scratch omp 19.0.0 in a scratch tmux, one read after each key. The prompt and
+the form's labels are the lab's own neutral text; the folder in the statusline is neutral. Grammar:
+`omp/ask-form.ts`; what each key does is in `omp/ASK_NOTES.md`, "omp 19: the answer".
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `omp--v19-0-0-ask-single--w120.txt` | `dialog` | `Pick a colour`: Red, Green, Blue, `Other: type your own`, the pointer on Red, no radio filled. The question card |
+| `omp--v19-0-0-ask-single-moved--w120.txt` | `dialog` | The same after one Down: the pointer on Green, nothing else moved. The walk pair |
+| `omp--v19-0-0-ask-single-third--w120.txt` | `dialog` | `Pick a number`: One, Two, Three, the pointer on Three. The question card |
+| `omp--v19-0-0-ask-recommended--w120.txt` | `dialog` | `Pick a colour` with Green recommended: the pointer on Green and its radio filled. The question card |
+| `omp--v19-0-0-ask-single--w80.txt` | `dialog` | `Pick a fruit` at 80 columns, the pointer on Apple. The question card |
+| `omp--v19-0-0-ask-review--w120.txt` | `dialog` | The review page after Enter on Green: `✓ Pick a colour`, `Red   ✓ Green   Blue`, `❯ Submit`. The review card |
+| `omp--v19-0-0-ask-review-third--w120.txt` | `dialog` | The review page with `✓ Three`. The review card |
+| `omp--v19-0-0-ask-review--w80.txt` | `dialog` | The review page with `✓ Pear` at 80 columns. The review card |
+| `omp--v19-0-0-ask-review-empty--w120.txt` | `dialog` | The review page with no answer: `○ Pick a colour`, `Red   Green   Blue`, `❯ Submit`. Enter there sends no answer: the card with Escape |
+| `omp--v19-0-0-ask-multi--w120.txt` | `dialog` | `Ask · 0 of 3 answered`: a radio question open, a checkbox question and another radio question folded. The card with Escape |
+| `omp--v19-0-0-ask-answered--w80.txt` | `idle` | After Submit: the box collapsed to `✔ Pear`, the agent's reply, the idle composer. No card |

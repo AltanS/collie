@@ -416,13 +416,13 @@ describe("the walk-pair table", () => {
   });
 });
 
-// ADR 0151 rule 3: the named exceptions are a CLOSED list of seven. A new exception changes the list,
+// ADR 0151 rule 3: the named exceptions are a CLOSED list of eight. A new exception changes the list,
 // this test and ADR 0151 in one commit, and cannot ship unnamed.
 describe("the unprinted key exceptions (ADR 0151 rule 3)", () => {
   const REPO = join(import.meta.dirname, "..", "..", "..", "..");
 
-  it("pins the unprinted key list at seven entries, letters a to g, in order", () => {
-    expect(UNPRINTED_KEY_EXCEPTIONS.map((e) => e.letter)).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
+  it("pins the unprinted key list at eight entries, letters a to h, in order", () => {
+    expect(UNPRINTED_KEY_EXCEPTIONS.map((e) => e.letter)).toEqual(["a", "b", "c", "d", "e", "f", "g", "h"]);
   });
 
   it("gives every unprinted key exception a dialog, a step, keys and files that exist", () => {

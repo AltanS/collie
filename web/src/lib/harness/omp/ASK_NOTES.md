@@ -283,19 +283,59 @@ here to skip them`.
 | `ask-multi` | radio, checkboxes, text; `2 of 3 answered` | on the first option | the same |
 | `ask-multi-composer` | the same | none | not focused: the composer readers own the screen, no card |
 
-**Not answered, on purpose (ADR 0151 rule 2).** The form prints no key, and no capture shows the effect of
-any key. Enter on a radio could submit the marked answer rather than the pointed one, as an HTML form does;
-Space could mark it; the arrows could move the mark with the pointer. So no option is a button. The card
-shows the form with Esc, and the person drives it with the keys.
-
-What a later slice needs before a tap may answer, one pane read after each step on the single form:
-one `Down` from the first option; then `Space`; then `Enter` on an option that is not marked; and,
-separately, `Enter` on `Submit` (with what the agent received). With those, a tap is the walk, a verified
-mark, a walk to `Submit` and Enter, which is a new named exception under ADR 0151 rule 3 and the owner's
-call. The pointer on `Submit`, on a folded question, a wrapped label and an option description are
-uncaptured, so each of those declines today.
+**Answered in two taps, for one question with radios (ADR 0151 rule 3h).** See "omp 19: the answer" below.
+A form of several questions, a checkbox question, a form with no pointer, the pointer on `Other`, a wrapped
+label and an option description still decline, to the card with Esc or to the composer's reading.
 
 Known limits: the statusline under the form shows the turn's seconds, inside the 12 rows the unread card
 binds, so an Esc tap can be refused as "the screen changed" when the second ticks between the phone's read
-and the tap. And on the `-composer` captures the composer's skip hint reads as a draft (chrome.ts); the
+and the tap. The two answer cards bind the box alone, title to bottom border, so the seconds do not refuse them. And on the `-composer` captures the composer's skip hint reads as a draft (chrome.ts); the
 Surface reads that screen `unreadable`, so a phone reply there is refused, as before.
+
+## omp 19: the answer (live lab, omp 19.0.0, 2026-11-26)
+
+A scratch omp 19.0.0 (the newest 19.x a seven-day package age guard allowed; 19.1.1 and 19.2.x were not
+reachable) in a scratch tmux at 120 by 40 and 80 by 24, one pane read after every key, and what the agent
+received. Corpus: `omp--v19-0-0-ask-*--w120.txt` and `--w80.txt`, with a neutral folder in the statusline.
+
+The form is a set of tabs, one per question, and a last tab `Submit`, the review page:
+
+```
+╭─ Ask ─────────────────────────╮
+│ ✓ Pick a colour               │   `✓` answered, `○` no answer
+│    Red   ✓ Green   Blue       │   the options on one row, the answer marked
+│                               │
+│ ❯ Submit                      │
+╰───────────────────────────────╯
+```
+
+| Key | On | The screen | The agent |
+|---|---|---|---|
+| Down, Up | an option | the pointer moves one row, the radios stay; both stop at the ends | |
+| Down | the last option (`Other`) | the review page | |
+| Space | an option | fills that radio, nothing else | |
+| Enter | an option | fills it and opens the review page with `✓ <label>` and `❯ Submit` | nothing |
+| Enter | `❯ Submit`, one answer marked | the box collapses to `✔ <label>` | the label |
+| Enter | `❯ Submit`, `○` heading | collapses to `(no answer)` | no answer |
+| a digit, `j`, `k`, Home, End | the question | nothing | |
+| Esc, Ctrl+C | the form | the pointer leaves, the composer has the keys (Up returns) | |
+| Esc twice | the form | the ask is cancelled | |
+| typing | `Other` | fills it (`◉ Other: <text>`) | |
+
+A recommended option opens with the pointer on it and its radio already filled. A tap on another option
+walks Up or Down to it; Enter moves the fill there.
+
+What a tap sends, two cards, each one walk, one read back and one commit (ADR 0080):
+
+| Card | Shown when | A tap | Sends |
+|---|---|---|---|
+| the question | one question, radios, the pointer on an option | an option N rows away | `Down` or `Up` × N, then, after a read that shows the pointer on it, `Enter` |
+| the review | `✓ <question>`, exactly one `✓ <label>`, `❯ Submit` | `Submit` | `Enter` |
+
+`Other` is on no card: typing there fills it, and no card types into it. A review page with the `○` heading,
+with no pointer, or with a row the reader does not know is no card: Enter there would send no answer. It keeps
+the card with Esc. Each card binds the box alone. No digit, no Space, no Tab and no text is ever sent.
+
+Not proven: 19.1.1 and later. Their question tab is the same shape (the corpus above), but no review page of
+theirs was captured. A review page drawn differently there declines, so the second Enter is not sent and the
+person finishes on the screen. A long label that wraps, or a review row that fills the box, declines too.

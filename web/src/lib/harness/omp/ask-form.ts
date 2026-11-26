@@ -27,13 +27,12 @@
 // skip them` (`omp--v19-*-ask-multi-composer--w89.txt`). So a form with no pointer is `focused: false`,
 // and the composer readers stay in charge of that screen.
 //
-// WHAT THIS GRAMMAR DOES NOT DO: ANSWER. The form prints no key at all. There is no footer, and no
-// capture shows what any key does on it: not an arrow, not Space, not Enter on an option, not Enter on
-// `Submit`. The 18.x recipe (walk, verify, Enter) is not evidence for 19, and Enter on a radio could as
-// well submit the answer that is marked, not the one the pointer is on. So no option becomes a button.
-// A focused form takes the unread-dialog card instead (ADR 0053), with omp's declared Escape, the key
-// omp's working row under the form prints as its keycap (`⎋`, or U+F12B7 in the Nerd Font preset). See
-// ASK_NOTES.md, "omp 19: the Ask form", for what a later capture must show before a tap may answer.
+// WHAT A TAP SENDS. The form prints no key. A live lab on omp 19.0.0 recorded what each key does, so a
+// one-question, single-choice form is answered in two taps, the question card and the review card (see
+// "The review page and the two cards" below, ADR 0151 rule 3h). Every other form, a focused one with
+// several questions or a checkbox question, takes the unread-dialog card instead (ADR 0053), with omp's
+// declared Escape, the key omp's working row under the form prints as its keycap (`⎋`, or U+F12B7 in the
+// Nerd Font preset).
 //
 // FAIL CLOSED. Everything below is required, or the result is null:
 //   * the title `╭─ Ask ─╮` (or with ` · N of M answered`, 1 ≤ M, N ≤ M) and the bottom `╰─╯`, every row
@@ -53,6 +52,9 @@
 import type { StyledLine } from "../../blocks";
 import { displayWidth } from "../../text-width";
 import { hasHiddenCharacter } from "../bound-region";
+import { MAX_REGION_CHARS } from "../bound-region";
+import { pointerWalk } from "../menu-hints";
+import type { PromptModel, PromptOption } from "../prompt-model";
 import { OMP_GLYPH_PRESETS, type OmpGlyphPreset } from "./keycaps";
 import { isBlank, lineText, rstrip } from "./markers";
 
@@ -102,6 +104,29 @@ const MAX_TAIL_BLANKS = 3;
 
 /** The omp 19 Ask form at the tail of `lines`, or null. See the header for every requirement. */
 export function detectAskFormRegion(lines: StyledLine[]): AskFormRegion | null {
+  const box = readBox(lines);
+  if (box === null) return null;
+  const { title, body, startLine, endLine } = box;
+  const answered = title[1] === undefined ? null : { done: Number(title[1]), total: Number(title[2]) };
+  if (answered !== null && (answered.total < 1 || answered.done > answered.total)) return null;
+  const read = readBody(body, answered !== null);
+  if (read === null) return null;
+  if (answered !== null && read.form.folded.length + 1 !== answered.total) return null;
+  return { form: { ...read.form, answered }, focused: read.pointers === 1, startLine, endLine };
+}
+
+/** The box at the tail: its title match, its inner rows (padding off), its first and last row. */
+interface FormBox {
+  title: RegExpExecArray;
+  body: string[];
+  /** The inner width of a row, in display columns: what a row that fills the box reaches. */
+  innerWidth: number;
+  startLine: number;
+  endLine: number;
+}
+
+/** omp 19's Ask box at the tail of `lines`, over its working row, statusline and composer row, or null. */
+function readBox(lines: StyledLine[]): FormBox | null {
   const texts = lines.map((l) => rstrip(lineText(l)));
   const endLine = formBottom(texts);
   if (endLine === null) return null;
@@ -117,23 +142,18 @@ export function detectAskFormRegion(lines: StyledLine[]): AskFormRegion | null {
     startLine--;
   }
   if (startLine < 0 || displayWidth(texts[startLine]!) !== width) return null;
-  const title = TITLE.exec(texts[startLine]!)!;
-  const answered = title[1] === undefined ? null : { done: Number(title[1]), total: Number(title[2]) };
-  if (answered !== null && (answered.total < 1 || answered.done > answered.total)) return null;
-  const read = readBody(body, answered !== null);
-  if (read === null) return null;
-  if (answered !== null && read.form.folded.length + 1 !== answered.total) return null;
-  return { form: { ...read.form, answered }, focused: read.pointers === 1, startLine, endLine };
+  return { title: TITLE.exec(texts[startLine]!)!, body, innerWidth: width - 3, startLine, endLine };
 }
 
 /**
  * omp 19's Ask form holds the keys: its pointer is on one of its options. The composer under it is drawn
  * and empty then, but a key typed lands in the form, so no input is ready (index.ts `composerReady`), and
- * the form is the modal the unread-dialog card stands over (modal.ts `ompModalOnScreen`). A form with no
- * pointer leaves the keys to the composer, and this answers false.
+ * the form is the modal the dialog's card stands over (modal.ts `ompModalOnScreen`). The review page holds
+ * the keys the same way, with its pointer on `Submit`. A form or review with no pointer leaves the keys to
+ * the composer, and this answers false.
  */
 export function askFormHasKeys(lines: StyledLine[]): boolean {
-  return detectAskFormRegion(lines)?.focused === true;
+  return detectAskFormRegion(lines)?.focused === true || detectAskReviewRegion(lines)?.focused === true;
 }
 
 /** The form's bottom border, when the rows under it are exactly omp's working row, its statusline and
@@ -212,4 +232,162 @@ function readOption(inner: string, preset: OmpGlyphPreset): AskFormOption | null
   const label = rest.slice((selected ? preset.radioSelected : preset.radio).length + 1);
   if (label.length === 0 || /^\s/.test(label)) return null;
   return { label, selected, pointed };
+}
+
+// ── The review page and the two cards (issue 866, the answer) ──────────────────────────────────────
+//
+// What each key does on the single-choice form was recorded in a live lab on omp 19.0.0 (2026-11-26,
+// ASK_NOTES.md "omp 19: the answer", captures `omp--v19-0-0-ask-*`):
+//
+//   * Down and Up move the pointer one row and nothing else; they stop at both ends. Down on the last
+//     option leaves the question for the review page, so a walk never targets a row below the last
+//     option a card offers (`Other` is offered by no card).
+//   * Enter on an option fills its radio and opens the review page, and submits nothing.
+//   * The review page, the form's last tab:
+//
+//         ╭─ Ask ────────────────────────────╮
+//         │ ✓ Pick a colour                  │     `✓` the question has an answer, `○` it has none
+//         │    Red   ✓ Green   Blue          │     the options on one row, the answer marked `✓`
+//         │                                  │
+//         │ ❯ Submit                         │     the pointer on Submit
+//         │                                  │     blank rows to the form's height
+//         ╰──────────────────────────────────╯
+//
+//   * Enter there submits the marked answer, and the box collapses to `✔ <answer>`. With the `○` mark it
+//     submits no answer at all, so that page is never a card: it keeps the Escape card.
+//
+// So an answer is TWO taps, one card each, the house's walk, verify, commit (ADR 0080) for each:
+//
+//   1. the question card: a tap on an option is the walk to it, the read back, then Enter;
+//   2. the review card, only with `✓`, exactly one marked answer and the pointer on Submit: its one row
+//      is Enter. The card shows the page's own two rows, so the person sees the answer before Submit.
+//
+// The Enter of both is printed nowhere on the screen: ADR 0151 rule 3h names it, and conformance.ts
+// matches it by the card's caption `Ask`, the box's own title. Both cards bind the box alone, title to
+// bottom border; the working row and the statusline under it (its seconds tick) are outside the binding.
+// A form of several questions, a checkbox question, a form with no pointer, and every row this grammar
+// does not know keep today's reading: the Escape card, or the composer's. Captured on 19.0.0 only; where
+// a later version draws its review page differently the review reader declines and no Enter goes.
+
+/** The card's caption: the box's own title word, and the name ADR 0151 rule 3h matches the cards by. */
+export const ASK_FORM_CAPTION = "Ask";
+
+/** The pointed row's badge, as omp 18's cards draw it (ask.ts). */
+const POINTER_BADGE = "❯";
+const REVIEW_HEADING = /^✓ (\S[\s\S]*)$/;
+const REVIEW_EMPTY_HEADING = /^○ \S/;
+/** The answers row: two or three columns in, the options three spaces apart. */
+const REVIEW_ANSWERS = /^ {2,3}(\S[\s\S]*)$/;
+const REVIEW_GAP = "   ";
+const REVIEW_CHOSEN = "✓ ";
+
+/** The review page of a form of one question, as read; null for any other screen. */
+export interface AskReviewRegion {
+  /** The question, without its mark. */
+  question: string;
+  /** The page's own two rows, trimmed: the marked heading and the answers row. */
+  rows: [string, string];
+  /** The marked answer's label; null under the `○` mark. */
+  chosen: string | null;
+  /** The pointer is on `Submit`. */
+  focused: boolean;
+  startLine: number;
+  endLine: number;
+  /** The box verbatim, title to bottom border, padding off. */
+  region: string;
+}
+
+/**
+ * The review page of a one-question form at the tail, or null. Required, all of it: the plain `Ask` title
+ * (no count), a heading row `✓ <question>` or `○ <question>`, one answers row whose items are three spaces
+ * apart and of which at most one carries `✓ ` (exactly one under `✓`, none under `○`), a blank row,
+ * `Submit` with any preset's pointer or with none, then only blank rows. An answers row that fills the
+ * box may be cut, so it declines.
+ */
+export function detectAskReviewRegion(lines: StyledLine[]): AskReviewRegion | null {
+  const box = readBox(lines);
+  if (box === null || box.title[1] !== undefined) return null;
+  const [heading, answers, gap, submit, ...rest] = box.body;
+  if (heading === undefined || answers === undefined || gap !== "" || submit === undefined) return null;
+  if (rest.some((row) => row !== "")) return null;
+  const marked = REVIEW_HEADING.exec(heading);
+  if (marked === null && !REVIEW_EMPTY_HEADING.test(heading)) return null;
+  const listed = REVIEW_ANSWERS.exec(answers)?.[1];
+  if (listed === undefined || displayWidth(answers) >= box.innerWidth) return null;
+  const items = listed.split(REVIEW_GAP);
+  if (items.some((item) => item.trim() === "" || item !== item.trim())) return null;
+  const chosen = items.filter((item) => item.startsWith(REVIEW_CHOSEN));
+  if (chosen.length !== (marked === null ? 0 : 1)) return null;
+  const focused = OMP_GLYPH_PRESETS.some((p) => submit === `${p.pointer} Submit`);
+  if (!focused && submit !== SUBMIT) return null;
+  const texts = lines.slice(box.startLine, box.endLine + 1).map((l) => rstrip(lineText(l)));
+  const region = texts.join("\n");
+  if (region.length > MAX_REGION_CHARS) return null;
+  return {
+    question: marked === null ? heading.slice(2) : marked[1]!,
+    rows: [heading, listed],
+    chosen: chosen.length === 1 ? chosen[0]!.slice(REVIEW_CHOSEN.length) : null,
+    focused,
+    startLine: box.startLine,
+    endLine: box.endLine,
+    region,
+  };
+}
+
+/** A card of the form: its model and its title row (the block runs from there to the tail). */
+export interface AskFormPromptRegion {
+  model: PromptModel;
+  startLine: number;
+}
+
+/**
+ * The card of omp 19's Ask form at the tail, or null: the question card of a one-question, single-choice
+ * form with its pointer on an option, or the review card of a review page that shows one marked answer
+ * with the pointer on Submit. See the section header above for the keys and why there are two cards.
+ */
+export function detectAskFormPromptRegion(lines: StyledLine[]): AskFormPromptRegion | null {
+  return questionCard(lines) ?? reviewCard(lines);
+}
+
+function questionCard(lines: StyledLine[]): AskFormPromptRegion | null {
+  const read = detectAskFormRegion(lines);
+  if (read === null || !read.focused || read.form.answered !== null || read.form.folded.length > 0) return null;
+  const { options } = read.form;
+  const pointedAt = options.findIndex((o) => o.pointed);
+  // The reader reads the pointer on `Other` as no form (its row then reads `Other:  type your own`).
+  if (pointedAt < 0 || pointedAt === options.length - 1) return null;
+  const texts = lines.slice(read.startLine, read.endLine + 1).map((l) => rstrip(lineText(l)));
+  const signature = texts.join("\n");
+  if (signature.length > MAX_REGION_CHARS) return null;
+  const preset = OMP_GLYPH_PRESETS.find((p) => texts.some((row) => row.startsWith(`│ ${p.pointer} `)));
+  if (preset === undefined) return null;
+  const pointedRow = texts.findIndex((row) => row.startsWith(`│ ${preset.pointer} `));
+  const coreSignature = texts.map((row, i) => (i === pointedRow ? row.replace(preset.pointer, " ") : row)).join("\n");
+  // Every option but `Other`, the last: a walk and Enter, the pointed row Enter alone. `Other` is left
+  // out: typing there fills it (the lab), and no card types into it. The screen's rows still show it.
+  const promptOptions: PromptOption[] = options.slice(0, -1).map((option, i) => ({
+    label: option.label,
+    keys: pointerWalk(pointedAt, i),
+    keyLabel: i === pointedAt ? POINTER_BADGE : "",
+  }));
+  return {
+    startLine: read.startLine,
+    model: { question: read.form.question, caption: ASK_FORM_CAPTION, options: promptOptions, family: "select", signature, coreSignature },
+  };
+}
+
+function reviewCard(lines: StyledLine[]): AskFormPromptRegion | null {
+  const review = detectAskReviewRegion(lines);
+  if (review === null || !review.focused || review.chosen === null) return null;
+  return {
+    startLine: review.startLine,
+    model: {
+      question: review.rows.join("\n"),
+      caption: ASK_FORM_CAPTION,
+      options: [{ label: "Submit", keys: ["Enter"], keyLabel: POINTER_BADGE }],
+      family: "select",
+      signature: review.region,
+      coreSignature: review.region,
+    },
+  };
 }
