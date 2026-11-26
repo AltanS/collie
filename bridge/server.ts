@@ -15,7 +15,10 @@ import { DoorKeyReceipts } from "./door/key-receipts.ts";
 import type { DoorHandler } from "./door/listener.ts";
 import { doorCallerOf } from "./door/mark.ts";
 import { doorRefusal } from "./door/refusals.ts";
-import { doorBindingNamed, doorRouteOf, isDoorRoute } from "./door/routes.ts";
+import { DOOR_CALLER_HEADER, doorBindingNamed, doorLabel, doorRouteOf, isDoorRoute } from "./door/routes.ts";
+import { clientIdOf, isClientTokenText, type ClientPrincipal, type ClientTokenStore, type ClientVerdict } from "./client-tokens.ts";
+import { clientGetsLocalView, clientMay } from "./api/http-routes.ts";
+import { runAsClient, type ClientRecord } from "./client-mark.ts";
 import {
   changesParams,
   type ChangesScope,
@@ -1486,6 +1489,12 @@ export function startServer(opts: {
    */
   localCredential?: LocalCredential;
   /**
+   * The named client tokens (M109 spec 01, bridge/client-tokens.ts): `<stateDir>/client-tokens.json`,
+   * re-read per request. Absent (every test that does not name it): a `ct_` bearer is refused as an
+   * unknown token, and nothing else changes.
+   */
+  clients?: ClientTokenStore;
+  /**
    * Speech-to-text, asked for per request rather than resolved once.
    *
    * A FUNCTION, not a provider, because the settings behind it are re-read behind an mtime check
@@ -1745,10 +1754,30 @@ export function startServer(opts: {
    * the address that listener binds, passed in so the gate knows whether this host's own interface
    * addresses count at all ({@link browserPairingGate}).
    */
+  // The bad-bearer brake (M109 spec 01): ten unknown bearers a minute from one source, then 429. The
+  // pairing limiter's form and its source key; a bearer that resolves is never counted and always passes.
+  const bearerLimiter = createPairLimiter();
+  const clients = opts.clients;
   const pairingGate: PairingGate | undefined =
     pairing === undefined
       ? undefined
-      : browserPairingGate(pairing, localCredential, (req) => server.requestIP(req)?.address, cfg.host);
+      : {
+          ...browserPairingGate(pairing, localCredential, (req) => server.requestIP(req)?.address, cfg.host),
+          // No store: `client` answers every client token as unknown, the closed reading.
+          client: (token: string): ClientVerdict => (clients === undefined ? { kind: "unknown" } : clients.resolve(token)),
+          clientUsed: (id: string) => clients?.noteUsed(id),
+          badBearer: (req: Request, token: string) => {
+            const peer = server.requestIP(req)?.address;
+            const source = pairSourceKey(peer, isLoopbackPeer(peer), req.headers.get("x-forwarded-for"));
+            const limited = bearerLimiter.hit(source);
+            if (limited.allowed) return null;
+            if (limited.first) {
+              const id = clientIdOf(token);
+              audit.record({ action: "bearer.limited", detail: id === null ? { source } : { source, client: id } });
+            }
+            return badBearerLimited(limited.retryAfterMs);
+          },
+        };
   const folders = opts.folders;
   const worktreeReceipts = opts.worktreeReceipts ?? memoryWorktreeReceipts();
   const worktreeBases = opts.worktreeBases ?? memoryWorktreeBases();
@@ -3252,6 +3281,10 @@ export function startServer(opts: {
       const frontDenied = apiFrontGate(req, pathname, cfg, pairingGate);
       if (frontDenied) return frontDenied;
 
+      // A client token's request runs with its name in the async context, so every audit line it writes
+      // names it (bridge/client-mark.ts). Attribution only: `apiFrontGate` above admitted it.
+      const client = clientOf(req, pairingGate);
+      if (client !== null) return runAsClient(clientRecordOf(client, req), () => routes(req, url));
       return routes(req, url);
     }),
   });
@@ -3442,7 +3475,7 @@ export function startServer(opts: {
         const merged = crewLead ? crewLead.merge(body, plan) : body;
         const out = crewLead && cfg.redact ? maskSnapshotTitles(merged) : merged;
         // The bridge's own local key gets the CLI's fields and no screen or message text (bridge/local-key.ts).
-        if (isLocalRequest(req, pairingGate)) {
+        if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {
           return withBuildHeader(json(localSnapshotView(parseJsonObject(JSON.stringify(out)) ?? {}), req.headers.get("accept-encoding")), await buildId());
         }
         // The agent views' revision rides beside the hill's (or its off switch), this bridge's own, lead-local as the hill.
@@ -3478,7 +3511,7 @@ export function startServer(opts: {
         const forCli = isLocalRequest(req, pairingGate);
         const reply = await tricks.reply(parseSince(url.searchParams.get("since")), { bound: asksBound(url.searchParams), forCli });
         // The local key gets each trick's row and the PATH, and no part, About or rule (bridge/local-key.ts).
-        if (forCli) return json(localTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
+        if (forCli || clientLocalView(req, pathname, pairingGate)) return json(localTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
         return json(reply, req.headers.get("accept-encoding"));
       }
       // The official list: the read is gated like the list, the add and the update like the switch,
@@ -4117,7 +4150,7 @@ export function startServer(opts: {
         }
         // The bridge's own local key learns only that the session is known: the two 404s above, or this
         // empty body (bridge/local-key.ts). No row, no key, no speech or model fact.
-        if (isLocalRequest(req, pairingGate)) return json(localConfigView(), req.headers.get("accept-encoding"));
+        if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) return json(localConfigView(), req.headers.get("accept-encoding"));
         // A member that has published nothing answers with the LEAD's block, because absent means
         // "use the lead's" — which is byte for byte the reading the phone gives every pane today.
         // The lead's own entry resolves `local`, so it takes its own branch and its own adapter.
@@ -4505,7 +4538,7 @@ export function startServer(opts: {
         const checked = { ...updateStatusWithPeers(), preflight: report, crew: opts.crewLead?.updateRows() ?? [], releaseNotes };
         // The bridge's own local key gets the crew rows `collie crew update` prints, and no run record,
         // log tail or release note (bridge/local-key.ts).
-        if (isLocalRequest(req, pairingGate)) {
+        if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {
           return json(localUpdateCheckView(parseJsonObject(JSON.stringify(checked)) ?? {}), req.headers.get("accept-encoding"));
         }
         return json(checked, req.headers.get("accept-encoding"));
@@ -9693,6 +9726,7 @@ export function checkAccess(
   req: Request,
   cfg: Config,
   level: "read" | "write" = "read",
+  opts: { readonly bearerClient?: boolean } = {},
 ): { ok: true } | { ok: false; reason: string } {
   const host = req.headers.get("host") ?? "";
 
@@ -9713,8 +9747,14 @@ export function checkAccess(
     // The collie's own origin, or one the operator listed. Nothing else, a loopback name included.
     const allowed = originHost === host || cfg.allowedOrigins.includes(origin);
     if (!allowed) return { ok: false, reason: "cross-origin rejected" };
-  } else if (level === "write" && !LOOPBACK_HOST.test(host)) {
+  } else if (level === "write" && !LOOPBACK_HOST.test(host) && opts.bearerClient !== true) {
     // A write with no Origin header from a non-loopback Host isn't a real browser request — refuse.
+    // EXCEPT a request whose bearer is a valid, live client token (M109 spec 01): `guard` sets
+    // `bearerClient` only after the client store resolved it, never on an open route (`/api/pair`
+    // calls this with no flag). Why that is not a CSRF hole: a cross-site page cannot attach an
+    // `Authorization` header without a CORS preflight, this bridge answers no CORS and sets no cookie,
+    // so the credential is never ambient. A present Origin still must match the Host (above), and the
+    // Host allowlist (DNS rebinding) ran first for every request.
     return { ok: false, reason: "origin required" };
   }
 
@@ -9785,8 +9825,15 @@ export function guard(
   // `device-read` (ADR 0083) is checked for ACCESS as a read: it changes nothing, so the `Origin`
   // rule for writes (a CSRF defence, and browsers send no `Origin` on a same-origin GET) does not
   // apply, and a cross-site page cannot read the answer anyway. Its DEVICE half is the write's.
-  const gate = checkAccess(req, cfg, level === "write" ? "write" : "read");
+  const token = pairing === undefined ? null : bearerToken(req.headers);
+  // The local key first: a read credential that may, by chance of its random text, start like a client token.
+  const local = pairing !== undefined && level === "read" && pairing.local?.(token, req) === true;
+  // A client token (M109 spec 01) is read by its own store and never by the device registry. It is read
+  // BEFORE the access check because a valid one skips the Origin rule for writes (`checkAccess`).
+  const client = !local && isClientTokenText(token) && pairing !== undefined ? clientVerdictOf(pairing, token) : null;
+  const gate = checkAccess(req, cfg, level === "write" ? "write" : "read", { bearerClient: client?.kind === "client" });
   if (!gate.ok) return text(gate.reason, 403);
+  if (client !== null && pairing !== undefined && token !== null) return clientGuard(req, client, level, pairing, token);
   if (level !== "read" && !deviceAuth(req, cfg).authorized) return text("device not authorised", 403);
   // The pairing credential, on every level: a read needs the token as much as a write does, and an
   // empty registry is not a pass (ADR 0086). Distinct refusal text on purpose: "not authorised" is
@@ -9795,16 +9842,21 @@ export function guard(
   // real and was the operator's own, but its lifetime ran out — the phone says "pair again", not
   // "pair", and the operator knows no-one guessed at a token.
   if (pairing !== undefined) {
-    const token = bearerToken(req.headers);
     // The host's own CLI (`<stateDir>/local-secret`, bridge/local-secret.ts): a READ credential and
     // nothing else, from this host through no proxy only (`browserPairingGate`) — `local` answers
     // false otherwise. Asked first, so a
     // `collie doctor` still reads while the registry is the thing that is broken. Which reads it
     // reaches is `apiFrontGate`'s question: only the routes in LOCAL_KEY_ROUTES (bridge/local-key.ts).
-    if (level === "read" && pairing.local?.(token, req) === true) return null;
+    if (local) return null;
     try {
       if (pairing.resolve(token) === null) {
-        return pairingRefusal(pairing.expired?.(token) === true ? "device expired" : "device not paired");
+        const expired = pairing.expired?.(token) === true;
+        // An unknown bearer counts toward the brake (M109 spec 01); an expired device keeps its own answer.
+        if (!expired && token !== null) {
+          const limited = pairing.badBearer?.(req, token) ?? null;
+          if (limited !== null) return limited;
+        }
+        return pairingRefusal(expired ? "device expired" : "device not paired");
       }
     } catch {
       // The registry could not be read (RegistryUnreadableError, bridge/pairing.ts). Whether this
@@ -9814,6 +9866,65 @@ export function guard(
     }
   }
   return null;
+}
+
+/** A client bearer as its store read it, or `unreadable` while the token file cannot be read. */
+type ClientRead = ClientVerdict | { readonly kind: "unreadable" };
+
+/** Read a `ct_` bearer through the gate's client store. No store: an unknown token. */
+function clientVerdictOf(pairing: PairingGate, token: string): ClientRead {
+  if (pairing.client === undefined) return { kind: "unknown" };
+  try {
+    return pairing.client(token);
+  } catch {
+    return { kind: "unreadable" };
+  }
+}
+
+/**
+ * The rest of {@link guard} for a client token (M109 spec 01). An unknown, wrong or expired token is one
+ * answer, and counts toward the brake; the off switch is its own answer; an unreadable token file is 503
+ * for a client bearer and for nobody else. A client is never authorised at `write` or `device-read` in
+ * this build, whatever the header gate says: no client row of the rights table needs more than `read`,
+ * and this is the second wall behind `apiFrontGate`'s table.
+ */
+function clientGuard(req: Request, client: ClientRead, level: GateLevel, pairing: PairingGate, token: string): Response | null {
+  switch (client.kind) {
+    case "unreadable":
+      return secure(new Response("client tokens unavailable", { status: 503, headers: { "retry-after": "5" } }));
+    case "unknown":
+      return pairing.badBearer?.(req, token) ?? text("token not valid", 403);
+    case "off":
+      return text("client tokens are off", 403);
+    case "client":
+      return level === "read" ? null : text("this token's level does not reach this route", 403);
+    default: {
+      const never: never = client;
+      throw new TypeError(`guard: an unknown client verdict ${String(never)}`);
+    }
+  }
+}
+
+/** The client this request's bearer is, or null: no client token, an unknown one, the switch off, an unreadable file. */
+export function clientOf(req: Request, pairing?: PairingGate): ClientPrincipal | null {
+  if (pairing === undefined || doorCallerOf(req) !== null) return null;
+  const token = bearerToken(req.headers);
+  if (!isClientTokenText(token)) return null;
+  const verdict = clientVerdictOf(pairing, token);
+  return verdict.kind === "client" ? verdict.principal : null;
+}
+
+/** What the audit log keeps of a client: its name and id, and the program name it claims, cleaned. */
+export function clientRecordOf(client: ClientPrincipal, req: Request): ClientRecord {
+  const raw = req.headers.get(DOOR_CALLER_HEADER);
+  const claims = raw === null ? null : doorLabel(raw);
+  return claims === null || claims === "unnamed" ? { name: client.name, id: client.id } : { name: client.name, id: client.id, claims };
+}
+
+/** The 429 of the bad-bearer brake. Not `device not paired`, so a phone never wipes what it stored on it. */
+export function badBearerLimited(retryAfterMs: number | undefined): Response {
+  const seconds = Math.max(1, Math.ceil((retryAfterMs ?? 60_000) / 1000));
+  return secure(new Response("too many bad tokens; wait and try again", { status: 429, headers: { "retry-after": String(seconds) } }));
 }
 
 /**
@@ -10029,7 +10140,21 @@ export function apiFrontGate(
   // Here, before any route matches and before any `?host=` forward, so the lead's key never reads a
   // member's pane either, and a route added later is closed to the key until someone marks it.
   if (isLocalRequest(req, pairing) && !isLocalKeyRoute(pathname, req.method)) return localKeyRefusal();
+  // A client token reaches only what the rights table gives its level (bridge/api/http-routes.ts, M109
+  // spec 01). Here, before any route matches and before any `?host=` forward, so a member is only ever
+  // asked a declared client read. Deny by default: no row is a refusal.
+  const client = clientOf(req, pairing);
+  if (client !== null) {
+    if (!clientMay(pathname, req.method, client.level)) return text("this token's level does not reach this route", 403);
+    pairing?.clientUsed?.(client.id);
+  }
   return null;
+}
+
+/** Whether this request is a client token's that gets the local key's view of the route's body (bridge/api/http-routes.ts). */
+export function clientLocalView(req: Request, pathname: string, pairing?: PairingGate): boolean {
+  const client = clientOf(req, pairing);
+  return client !== null && clientGetsLocalView(pathname, req.method, client.level);
 }
 
 /** The 403 the local key meets on a route it may not reach: one code, whose sentence names the way in. */
@@ -10064,6 +10189,18 @@ export interface PairingGate {
    * without it (a test's, or a bridge that could not write the file) knows no local credential.
    */
   local?(token: string | null, req: Request): boolean;
+  /**
+   * Who a `ct_` bearer is (M109 spec 01, bridge/client-tokens.ts). THROWS while the token file cannot be
+   * read. Absent: every client token is unknown.
+   */
+  client?(token: string): ClientVerdict;
+  /** Note a client token's use, throttled, into its own seen file. */
+  clientUsed?(id: string): void;
+  /**
+   * Count one bearer that resolved to nobody, and answer the brake's 429 once the source is over its
+   * limit, or null. A bearer that resolves is never counted.
+   */
+  badBearer?(req: Request, token: string): Response | null;
 }
 
 /**
@@ -10079,9 +10216,16 @@ export function requestDevice(req: Request, cfg: Config, pairing?: PairingGate):
   // A program through the local door (ADR 0181): no device of a person is named, and it may write on the
   // door's allow-list. The audit names it by `via: "door"` and its caller (bridge/audit.ts).
   if (doorCallerOf(req) !== null) return { enforced: true, device: null, authorized: true };
+  // A client token (M109 spec 01) is named `token:<name>`, never authorised: the audit line, and the
+  // `X-Crew-Device` of a forward, name it so, and `:` is in no token name, so the value never equals a
+  // device name a member's header allowlist holds.
+  const client = clientOf(req, pairing);
+  if (client !== null) return { enforced: true, device: `token:${client.name}`, authorized: false };
   const header = deviceAuth(req, cfg);
   if (pairing === undefined) return header;
   const token = bearerToken(req.headers);
+  // An unknown client bearer is nobody, and never reaches the device registry.
+  if (isClientTokenText(token)) return { enforced: true, device: header.device, authorized: false };
   // The host's CLI reads under the synthetic label `local`, and is never authorised to write.
   if (pairing.local?.(token, req) === true) return { enforced: true, device: LOCAL_LABEL, authorized: false };
   let paired: { label: string } | null;
@@ -10121,6 +10265,8 @@ export function pairedLabel(req: Request, pairing?: PairingGate): string | null 
   if (pairing === undefined || doorCallerOf(req) !== null) return null;
   const token = bearerToken(req.headers);
   if (pairing.local?.(token, req) === true) return null;
+  // A client token is never a paired device: no push "is looking", no tricks watch, no "Last changed by".
+  if (isClientTokenText(token)) return null;
   try {
     return pairing.resolve(token)?.label ?? null;
   } catch {
@@ -10137,6 +10283,7 @@ export function pairedDeviceId(req: Request, pairing?: PairingGate): string | nu
   if (pairing === undefined || doorCallerOf(req) !== null) return null;
   const token = bearerToken(req.headers);
   if (pairing.local?.(token, req) === true) return null;
+  if (isClientTokenText(token)) return null;
   try {
     const tokenHash = pairing.resolve(token)?.tokenHash;
     return tokenHash === undefined ? null : hillDeviceId(tokenHash);

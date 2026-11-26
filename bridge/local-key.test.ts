@@ -247,20 +247,20 @@ describe("the leak test: nothing planted reaches the local key", () => {
     const src = readFileSync(join(import.meta.dir, "server.ts"), "utf8");
     const snap = src.indexOf('if (pathname === "/api/snapshot")');
     const snapBody = src.slice(snap, src.indexOf("\n      }\n", snap));
-    expect(snapBody).toContain("if (isLocalRequest(req, pairingGate)) {");
+    expect(snapBody).toContain("if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {");
     expect(snapBody).toContain("localSnapshotView(");
     // The view is built from the body the phone would get, after the crew merge and the title mask.
     expect(snapBody.indexOf("localSnapshotView(")).toBeGreaterThan(snapBody.indexOf("maskSnapshotTitles(merged)"));
     const tricks = src.indexOf('if (pathname === "/api/tricks" && req.method === "GET")');
     const tricksBody = src.slice(tricks, src.indexOf("\n      }\n", tricks));
-    expect(tricksBody).toContain("if (forCli) return json(localTricksView(");
+    expect(tricksBody).toContain("if (forCli || clientLocalView(req, pathname, pairingGate)) return json(localTricksView(");
     const check = src.indexOf('if (pathname === "/api/update/check" && req.method === "GET")');
     const checkBody = src.slice(check, src.indexOf("\n      }\n", check));
     expect(checkBody).toContain("localUpdateCheckView(");
     const config = src.indexOf('if (pathname === "/api/config") {');
     const configBody = src.slice(config, src.indexOf("\n      }\n", config));
     // The view comes after both 404s (unknown session, unknown host), so `collie durable list` still tells them apart.
-    expect(configBody).toContain("if (isLocalRequest(req, pairingGate)) return json(localConfigView(),");
+    expect(configBody).toContain("if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) return json(localConfigView(),");
     expect(configBody.indexOf("localConfigView(")).toBeGreaterThan(configBody.indexOf('apiError("host.unknown"'));
     expect(configBody.indexOf("localConfigView(")).toBeGreaterThan(configBody.indexOf('apiError("session.unknown"'));
   });

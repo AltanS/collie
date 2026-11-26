@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from "./json.ts";
 import { appendFile, rename, stat } from "node:fs/promises";
 import { doorCallerNow } from "./door/mark.ts";
+import { clientNow } from "./client-mark.ts";
 
 // Append-only audit trail of write-level actions (a socket call can type into a real terminal, so
 // who-did-what-when is worth recording). One JSONL line per action at `<stateDir>/audit.log`
@@ -110,12 +111,17 @@ export interface AuditEntry {
    * and every line on a solo instance). `"crew"` ⇒ it arrived over a crew link, i.e. a lead forwarded
    * it (CREW_PROTOCOL.md §12) — written on the PEER, whose terminals actually moved.
    */
-  via?: "crew" | "door";
+  via?: "crew" | "door" | "token";
   /**
    * The program that called through the local door (ADR 0181), when `via` is `"door"`: its label (its
    * own word, cleaned), and the pid and uid the kernel named. Never a paired device of a person.
    */
   caller?: { readonly label: string; readonly pid: number; readonly uid: number; readonly exe?: string; readonly argv0?: string };
+  /**
+   * The client token the action came with (M109 spec 01), when `via` is `"token"`: its name and its public
+   * id, and the program name the caller claims to be (its own word). Never the token or its hash.
+   */
+  client?: { readonly name: string; readonly id: string; readonly claims?: string };
   /**
    * Who forwarded it: the originating crew member id, as proven by the link's two factors (§8.1).
    * Peer-side counterpart of {@link AuditEntry.host}, which is what the LEAD writes on the same event
@@ -263,6 +269,12 @@ export function formatAuditLine(
     else if (argv0 !== undefined) who.argv0 = argv0;
     line.caller = who;
   }
+  if (entry.client !== undefined) {
+    const { name, id, claims } = entry.client;
+    const who: JsonObject = { name, id };
+    if (claims !== undefined) who.claims = claims;
+    line.client = who;
+  }
   if (entry.from !== undefined) line.from = entry.from;
   line.detail = sanitize(entry.detail ?? {}, content);
   return JSON.stringify(line);
@@ -370,7 +382,10 @@ export function fileAuditAppender(
  */
 function doorStamp(): Partial<AuditEntry> {
   const caller = doorCallerNow();
-  return caller === null ? {} : { via: "door", caller };
+  if (caller !== null) return { via: "door", caller };
+  // A client token's request (M109 spec 01, bridge/client-mark.ts): its name and id, never its secret.
+  const client = clientNow();
+  return client === null ? {} : { via: "token", client };
 }
 
 export class AuditLog {
