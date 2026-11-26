@@ -1681,6 +1681,8 @@ export const COMMANDS: readonly CommandEntry[] = [
       { flag: "--file", what: "A file the ask points to, as `path`, `path#heading` or `path:line`. Repeat it." },
       { flag: "--image", what: "A picture, with an optional caption. Repeat it." },
       { flag: "--replaces", what: "The id of an open ask that this one replaces." },
+      { flag: "--from", what: "The whole ask from a JSON file, or from stdin with `-`. It takes the place of the question and every flag above; `--dry-run`, `--request-id` and `--json` stay." },
+      { flag: "--schema", what: "Print the JSON Schema of that file and nothing else." },
       { flag: "--request-id", what: "Send again with the same id and it is sent once." },
       { flag: "--dry-run", what: "Print the card and send nothing." },
       JSON_FLAG,

@@ -10,37 +10,26 @@ import type { JsonObject, JsonValue } from "../bridge/json.ts";
 import { asJsonObject, asJsonString } from "../web/src/lib/json.ts";
 import { HILL_POST_ASK_MS } from "../bridge/hill/crew.ts";
 import { readDecision } from "../bridge/hill/parse.ts";
-import { isBareLabel } from "../bridge/hill/ask-rules.ts";
-import { isRequestId } from "../bridge/worktree-receipts.ts";
 import {
   ASK_PRIORITY_FIXED,
   HILL_ASK_BECAUSE_MAX,
   HILL_ASK_BODY_MAX,
   HILL_ASK_CANCEL_MAX,
-  HILL_ASK_COST_MAX,
-  HILL_ASK_DOES_MAX,
-  HILL_ASK_FACT_MAX,
   HILL_ASK_FILE_PATH_MAX,
-  HILL_ASK_FILES_MAX,
-  HILL_ASK_HEADING_MAX,
-  HILL_ASK_LABEL_MAX,
-  HILL_ASK_OPTIONS_MAX,
-  HILL_ASK_OPTIONS_MIN,
-  HILL_ASK_QUESTION_MAX,
-  HILL_ASK_WHY_MAX,
   HILL_ASK_ID_RE,
   HILL_ID_RE,
-  HILL_MEDIA_MAX,
   HILL_MORE_CONTEXT,
   HILL_MORE_CONTEXT_LABEL,
   HILL_OWN_ANSWER_LABEL,
   crewStateLine,
   isHillCrewState,
-  isHillOptionIntent,
   type HillAskFileInput,
   type HillDecision,
   type HillImageInput,
 } from "../web/src/lib/hill/wire.ts";
+import { checkAsk, chars, flagView, oldIdLine, optionArg, type AskArgs, type AskOptionArg, type AskProblem, type AskView } from "./ask-check.ts";
+import { askSchema, problemLines, readAskFrom, readFromSource } from "./ask-from.ts";
+import { isRequestId } from "../bridge/worktree-receipts.ts";
 
 // `collie walky ask` (Asks, 2026-11-22): an agent sends one open question to its operator, who reads it
 // later with no memory of the session. An ask is a Hill Decision with the `ask` field; it travels over
@@ -50,26 +39,27 @@ import {
 // files under the Files rules, which only it can. A refusal names the flag and the limit.
 
 /**
- * How an ask stays open and how it closes (Asks build 2, the reminder that rides on the prompt): the same
- * words in `--help` and in the skill's Asks block (cli/skills/walky-talky.md).
+ * How an ask stays open and how it closes (Asks build 2, the reminder that rides on the prompt): the help's
+ * short form of the skill's Asks block (cli/skills/walky-talky.md), which holds the long one.
  */
 export const ASK_OPEN_RULE: readonly string[] = [
-  "An ask stays open until your operator answers it or you close it. Never confirm an ask: silence keeps it.",
-  "When your operator answers it in the session, or your work settles it, close it with your next command:",
+  "It stays open until answered or closed. Never confirm an ask: silence keeps it.",
+  "Answered in the session, or settled by your work? Close it with your next command:",
   '  collie walky cancel <id>... --answered | --because "<reason>".  One that changed: --replaces <id>.',
 ];
 
 /** `collie walky ask --help`: the flags and the seven rules (spec 2.2). At most 1,500 bytes (cli/ask.test.ts holds it). */
 export const ASK_HELP: readonly string[] = [
   'usage: collie walky ask "<question>" --option <id>=<label> ... [flags]',
-  "One open question to your operator, who reads it later without your session.",
-  '  "<question>"           The decision. At most 90 characters, ends with "?".',
-  "  --option <id>=<label>  2 to 5, label starts with a verb, at most 60. Or --words.",
+  "One open question for your operator, read later without your session.",
+  '  "<question>"  The decision. At most 90 characters, ends with "?".',
+  "  --option <id>=<label>  2 to 5, label starts with a verb (60). Or --words.",
   "Optional:",
   "  --fact <text>  What decides it (240).  --does/--cost <id>=<text>  Then, cost (300).",
   "  --recommend <id> --why <reason>  Both or none (200).",
   "  --body <file.md> or text after --  Background, Markdown.",
   "  --file <path>[#heading|:line] (10)  --image <path>=<caption>  --replaces <id>  --dry-run",
+  "  --from <file.json | ->  The whole ask as JSON, alone.  --schema  Print its schema.",
   "Rules:",
   "1. One ask holds one decision. A second question in the body is a second ask.",
   "2. Write for a stranger to your session. Explain each name they would not know.",
@@ -96,49 +86,18 @@ export const ASK_NO_FACT_NO_BACKGROUND = "No fact and no background. Your operat
 export const ASK_DRY_RUN = "dry run: nothing was sent. Your operator would see:";
 
 /** The flags that take a value. */
-const VALUE_FLAGS = new Set(["--fact", "--option", "--does", "--cost", "--recommend", "--why", "--body", "--file", "--image", "--replaces", "--request-id"]);
+const VALUE_FLAGS = new Set(["--fact", "--option", "--does", "--cost", "--recommend", "--why", "--body", "--file", "--image", "--replaces", "--request-id", "--from"]);
 /** The flags that may be given more than once. */
 const REPEAT_FLAGS = new Set(["--option", "--does", "--cost", "--file", "--image"]);
 /** The flags that take no value. */
-const BARE_FLAGS = new Set(["--words", "--dry-run", "--json"]);
+const BARE_FLAGS = new Set(["--words", "--dry-run", "--json", "--schema"]);
+/** The flags that give the ask's content: `--from` takes the place of every one of them (and of the question). */
+const CONTENT_FLAGS = ["--option", "--words", "--fact", "--does", "--cost", "--recommend", "--why", "--body", "--file", "--image", "--replaces"];
 
-/** One option as the CLI read it. */
-export interface AskOptionArg {
-  readonly intent: string;
-  readonly label: string;
-  /** `--does`, absent when not given. */
-  readonly detail?: string;
-  /** `--cost`, absent when not given. */
-  readonly cost?: string;
-}
-
-/** An `ask`'s arguments, checked as far as the CLI can check them without a file or a bridge. */
-export interface AskArgs {
-  readonly question: string;
-  /** `--fact`, or `""` when not given. */
-  readonly fact: string;
-  readonly options: readonly AskOptionArg[];
-  readonly recommends: { readonly intent: string; readonly why: string } | null;
-  /** `--body <file>`, unread yet. */
-  readonly bodyPath: string | null;
-  /** The text after `--`, or null. */
-  readonly inline: string | null;
-  /** Each `--file` as given: the path and its place, unresolved. */
-  readonly files: readonly HillAskFileInput[];
-  readonly images: readonly HillImageInput[];
-  readonly words: boolean;
-  readonly replaces: string | null;
-  readonly dryRun: boolean;
-  readonly json: boolean;
-  readonly requestId: string | null;
-}
+export type { AskArgs, AskOptionArg } from "./ask-check.ts";
+export { oldIdLine } from "./ask-check.ts";
 
 type Refusal = { readonly error: string };
-
-/** Characters as a person counts them (code points). */
-function chars(text: string): number {
-  return [...text].length;
-}
 
 /** `<id>=<value>`, split at the first `=`. */
 function idValue(flag: string, raw: string, what: string): { readonly id: string; readonly value: string } | Refusal {
@@ -149,15 +108,12 @@ function idValue(flag: string, raw: string, what: string): { readonly id: string
 
 /**
  * One `--file` value: `<path>`, `<path>#<heading>` or `<path>:<line>`. A `:` followed by digits at the end
- * is a line; else the first `#` after the last `/` starts a heading. Neither is ever used to read.
+ * is a line; else the first `#` after the last `/` starts a heading. Neither is ever used to read. The
+ * limits of a heading and a line are the checker's (cli/ask-check.ts).
  */
 export function parseFileArg(raw: string): HillAskFileInput | Refusal {
   const line = /^(.+):(\d+)$/u.exec(raw);
-  if (line !== null) {
-    const n = Number(line[2]);
-    if (!Number.isSafeInteger(n) || n < 1) return { error: `--file ${raw}: the :line is a positive whole number` };
-    return { path: line[1]!, line: n };
-  }
+  if (line !== null) return { path: line[1]!, line: Number(line[2]) };
   const slash = raw.lastIndexOf("/");
   const hash = raw.indexOf("#", slash + 1);
   if (hash < 0) return raw.trim() === "" ? { error: "--file needs a path" } : { path: raw };
@@ -165,7 +121,6 @@ export function parseFileArg(raw: string): HillAskFileInput | Refusal {
   const heading = raw.slice(hash + 1).trim();
   if (path === "") return { error: `--file ${raw}: the path is missing before #` };
   if (heading === "") return { error: `--file ${raw}: the heading after # is empty; leave out the # for none` };
-  if (chars(heading) > HILL_ASK_HEADING_MAX) return { error: `--file ${raw}: the #heading has ${String(chars(heading))} characters. The limit is ${String(HILL_ASK_HEADING_MAX)}.` };
   return { path, heading };
 }
 
@@ -200,22 +155,27 @@ function readFlags(args: readonly string[]): { readonly values: Map<string, stri
 
 /**
  * The `--does` or `--cost` lines, one per option at most, each for an id that is an option. An empty text
- * counts as not given. A refusal names the flag and the id.
+ * counts as not given. A refusal names the flag and the id; the length is the checker's.
  */
-function optionLines(flag: "--does" | "--cost", raws: readonly string[], labels: ReadonlyMap<string, string>, max: number): Map<string, string> | Refusal {
+function optionLines(flag: "--does" | "--cost", raws: readonly string[], ids: ReadonlySet<string>): Map<string, string> | Refusal {
   const lines = new Map<string, string>();
+  const given = new Set<string>();
   for (const raw of raws) {
     const pair = idValue(flag, raw, "text");
     if ("error" in pair) return pair;
-    if (!labels.has(pair.id)) return { error: `${flag} id "${pair.id}" is not one of the options (${[...labels.keys()].join(", ") || "none"}).` };
-    if (lines.has(pair.id)) return { error: `${flag} is given twice for option ${pair.id}. Give one per option.` };
-    if (chars(pair.value) > max) return { error: `${flag} ${pair.id} text has ${String(chars(pair.value))} characters. The limit is ${String(max)}.` };
+    if (!ids.has(pair.id)) return { error: `${flag} id "${pair.id}" is not one of the options (${[...ids].join(", ") || "none"}).` };
+    if (given.has(pair.id)) return { error: `${flag} is given twice for option ${pair.id}. Give one per option.` };
+    given.add(pair.id);
     if (pair.value !== "") lines.set(pair.id, pair.value);
   }
   return lines;
 }
 
-/** `ask`'s flags, checked as far as the CLI can without a file or a bridge. A refusal is one line that names the flag. */
+/**
+ * `ask`'s flags, checked as far as the CLI can without a file or a bridge. A refusal is one line that names the
+ * flag. The flags are read into an {@link AskArgs} and {@link checkAsk} says what is wrong with it, as it does
+ * for `--from`; what stays here is what only a flag can get wrong (a missing `=`, a flag twice).
+ */
 export function parseAskArgs(args: readonly string[]): AskArgs | Refusal {
   const read = readFlags(args);
   if ("error" in read) return read;
@@ -223,47 +183,23 @@ export function parseAskArgs(args: readonly string[]): AskArgs | Refusal {
   const one = (flag: string): string | null => values.get(flag)?.[0] ?? null;
   if (positional.length === 0) return { error: 'the question is missing. Give one argument that ends with "?".' };
   if (positional.length > 1) return { error: "only one argument is allowed, the question. Quote it as one string." };
-  const question = positional[0]!.trim();
-  if (chars(question) > HILL_ASK_QUESTION_MAX) return { error: `the question has ${String(chars(question))} characters. The limit is ${String(HILL_ASK_QUESTION_MAX)}.` };
-  if (!question.endsWith("?")) return { error: 'the question must end with "?".' };
-  const fact = (one("--fact") ?? "").trim();
-  if (chars(fact) > HILL_ASK_FACT_MAX) return { error: `--fact has ${String(chars(fact))} characters. The limit is ${String(HILL_ASK_FACT_MAX)}.` };
-  const words = bare.has("--words");
-  const labels = new Map<string, string>();
+  const pairs: { id: string; label: string }[] = [];
   for (const raw of values.get("--option") ?? []) {
     const pair = idValue("--option", raw, "label");
     if ("error" in pair) return pair;
-    if (pair.id === HILL_MORE_CONTEXT || !isHillOptionIntent(pair.id)) return { error: `--option id "${pair.id}" is not valid. Use a-z, 0-9 and -, start with a letter, at most 32 characters.` };
-    if (labels.has(pair.id)) return { error: `--option id "${pair.id}" is used twice. Each id must be unique.` };
-    if (pair.value === "") return { error: `--option ${pair.id} has an empty label. Give a label of at most ${String(HILL_ASK_LABEL_MAX)} characters.` };
-    if (chars(pair.value) > HILL_ASK_LABEL_MAX) return { error: `--option ${pair.id} label has ${String(chars(pair.value))} characters. The limit is ${String(HILL_ASK_LABEL_MAX)}.` };
-    if (isBareLabel(pair.value)) return { error: `--option ${pair.id} label "${pair.value}" is not allowed: an option says what happens, start it with a verb.` };
-    labels.set(pair.id, pair.value);
+    pairs.push({ id: pair.id, label: pair.value });
   }
-  if (words && labels.size > 0) return { error: "--words takes no --option: the answer is your operator's own words." };
-  if (!words && (labels.size < HILL_ASK_OPTIONS_MIN || labels.size > HILL_ASK_OPTIONS_MAX)) {
-    return { error: `--option must be given ${String(HILL_ASK_OPTIONS_MIN)} to ${String(HILL_ASK_OPTIONS_MAX)} times. You gave ${String(labels.size)}. An ask with no options takes --words.` };
-  }
-  const does = optionLines("--does", values.get("--does") ?? [], labels, HILL_ASK_DOES_MAX);
+  const ids = new Set(pairs.map((pair) => pair.id));
+  const does = optionLines("--does", values.get("--does") ?? [], ids);
   if ("error" in does) return does;
-  const cost = optionLines("--cost", values.get("--cost") ?? [], labels, HILL_ASK_COST_MAX);
+  const cost = optionLines("--cost", values.get("--cost") ?? [], ids);
   if ("error" in cost) return cost;
   const recommend = one("--recommend");
   const why = one("--why");
   if ((recommend === null) !== (why === null)) return { error: "--recommend and --why go together. Give both or neither." };
-  let recommends: AskArgs["recommends"] = null;
-  if (recommend !== null && why !== null) {
-    if (words) return { error: "--recommend needs options; a --words ask has none." };
-    if (!labels.has(recommend)) return { error: `--recommend id "${recommend}" is not one of the options (${[...labels.keys()].join(", ")}).` };
-    const reason = why.trim();
-    if (reason === "" || chars(reason) > HILL_ASK_WHY_MAX) return { error: `--why is 1 to ${String(HILL_ASK_WHY_MAX)} characters. You gave ${String(chars(reason))}.` };
-    recommends = { intent: recommend, why: reason };
-  }
   const bodyPath = one("--body");
   if (bodyPath !== null && read.inline !== null) return { error: "give the body either with --body <file.md> or as text after --, not both." };
-  if (read.inline !== null && chars(read.inline) > HILL_ASK_BODY_MAX) return { error: `the body after -- has ${String(chars(read.inline))} characters. The limit is ${String(HILL_ASK_BODY_MAX)}.` };
   const rawFiles = values.get("--file") ?? [];
-  if (rawFiles.length > HILL_ASK_FILES_MAX) return { error: `--file may be given at most ${String(HILL_ASK_FILES_MAX)} times. You gave ${String(rawFiles.length)}.` };
   const files: HillAskFileInput[] = [];
   for (const raw of rawFiles) {
     const file = parseFileArg(raw);
@@ -271,50 +207,53 @@ export function parseAskArgs(args: readonly string[]): AskArgs | Refusal {
     files.push(file);
   }
   const rawImages = values.get("--image") ?? [];
-  if (rawImages.length > HILL_MEDIA_MAX) return { error: `--image may be given at most ${String(HILL_MEDIA_MAX)} times. You gave ${String(rawImages.length)}.` };
   const images: HillImageInput[] = [];
   for (const raw of rawImages) {
     const image = parseImageArg(raw);
     if ("error" in image) return { error: `--image: ${image.error}` };
     images.push(image);
   }
-  const replaces = one("--replaces");
-  if (replaces !== null && HILL_ID_RE.test(replaces) && !HILL_ASK_ID_RE.test(replaces)) return { error: oldIdLine(replaces) };
-  if (replaces !== null && !HILL_ASK_ID_RE.test(replaces)) return { error: `--replaces "${replaces}" is not an ask id. An ask id is ak_ and 12 characters.` };
   const requestId = one("--request-id");
   if (requestId !== null && !isRequestId(requestId)) return { error: "--request-id is a UUID, for example 1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b." };
-  const options: AskOptionArg[] = [];
-  for (const [intent, label] of labels) {
-    const detail = does.get(intent);
-    const price = cost.get(intent);
-    // An absent field stays absent: no `detail: undefined` key reaches the wire.
-    if (detail !== undefined && price !== undefined) options.push({ intent, label, detail, cost: price });
-    else if (detail !== undefined) options.push({ intent, label, detail });
-    else if (price !== undefined) options.push({ intent, label, cost: price });
-    else options.push({ intent, label });
-  }
-  return { question, fact, options, recommends, bodyPath, inline: read.inline, files, images, words, replaces, dryRun: bare.has("--dry-run"), json: bare.has("--json"), requestId };
+  const options: AskOptionArg[] = pairs.map((pair) => optionArg(pair.id, pair.label, does.get(pair.id), cost.get(pair.id)));
+  const parsed: AskArgs = {
+    question: positional[0]!.trim(),
+    fact: (one("--fact") ?? "").trim(),
+    options,
+    recommends: recommend !== null && why !== null ? { intent: recommend, why: why.trim() } : null,
+    bodyPath,
+    inline: read.inline,
+    files,
+    images,
+    words: bare.has("--words"),
+    replaces: one("--replaces"),
+    dryRun: bare.has("--dry-run"),
+    json: bare.has("--json"),
+    requestId,
+  };
+  const problem = checkAsk(parsed, flagView(rawFiles, rawImages))[0];
+  return problem === undefined ? parsed : { error: problem.text };
 }
 
-/** The `--body` file's text, or why not: it must be a UTF-8 text file of at most 20,000 characters. */
-export function readBodyFile(path: string, cwd: string): { readonly body: string } | Refusal {
+/** The `--body` file's text, or why not: it must be a UTF-8 text file of at most 20,000 characters. `name` is what the messages call it. */
+export function readBodyFile(path: string, cwd: string, name = "--body"): { readonly body: string } | Refusal {
   const absolute = resolve(cwd, path);
   const st = statOf(absolute);
-  if (st === null) return { error: `--body file ${path} does not exist.` };
-  if (!st.isFile()) return { error: `--body path ${path} is not a regular file.` };
+  if (st === null) return { error: `${name} file ${path} does not exist.` };
+  if (!st.isFile()) return { error: `${name} path ${path} is not a regular file.` };
   let bytes: Buffer;
   try {
     bytes = readFileSync(absolute);
   } catch {
-    return { error: `--body file ${path} cannot be read.` };
+    return { error: `${name} file ${path} cannot be read.` };
   }
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    return { error: `--body file ${path} is not UTF-8 text.` };
+    return { error: `${name} file ${path} is not UTF-8 text.` };
   }
-  if (chars(text) > HILL_ASK_BODY_MAX) return { error: `--body file ${path} has ${String(chars(text))} characters. The limit is ${String(HILL_ASK_BODY_MAX)}.` };
+  if (chars(text) > HILL_ASK_BODY_MAX) return { error: `${name} file ${path} has ${String(chars(text))} characters. The limit is ${String(HILL_ASK_BODY_MAX)}.` };
   return { body: text.trim() };
 }
 
@@ -331,17 +270,17 @@ function statOf(path: string): Stats | null {
  * that leaves the workspace shows as the outside path it is), of at most 4096 bytes, that names a regular
  * file. Whether it is under the workspace and one the Files view opens is the bridge's to say.
  */
-export function resolveFiles(files: readonly HillAskFileInput[], cwd: string, realpath: (path: string) => string = (path) => realpathSync(path)): { readonly files: HillAskFileInput[] } | Refusal {
+export function resolveFiles(files: readonly HillAskFileInput[], cwd: string, realpath: (path: string) => string = (path) => realpathSync(path), name = "--file"): { readonly files: HillAskFileInput[] } | Refusal {
   const out: HillAskFileInput[] = [];
   for (const file of files) {
     let real: string;
     try {
       real = realpath(resolve(cwd, file.path));
     } catch {
-      return { error: `--file ${file.path} does not exist.` };
+      return { error: `${name} ${file.path} does not exist.` };
     }
-    if (new TextEncoder().encode(real).byteLength > HILL_ASK_FILE_PATH_MAX) return { error: `--file ${file.path}: the path has more than ${String(HILL_ASK_FILE_PATH_MAX)} bytes.` };
-    if (statOf(real)?.isFile() !== true) return { error: `--file ${file.path} is not a regular file.` };
+    if (new TextEncoder().encode(real).byteLength > HILL_ASK_FILE_PATH_MAX) return { error: `${name} ${file.path}: the path has more than ${String(HILL_ASK_FILE_PATH_MAX)} bytes.` };
+    if (statOf(real)?.isFile() !== true) return { error: `${name} ${file.path} is not a regular file.` };
     out.push({ ...file, path: real });
   }
   return { files: out };
@@ -451,35 +390,114 @@ export function askHelpWanted(args: readonly string[]): boolean {
   return (dd < 0 ? args : args.slice(0, dd)).some((arg) => arg === "--help" || arg === "-h");
 }
 
-/** `walky ask ...`: send one ask (or, with `--dry-run`, only print its card) and print its id and card. */
+/**
+ * What the filesystem says of a `--from` file's paths: the body file, each linked file and each picture, every
+ * one checked and every error kept, each at its pointer. Paths are read from `cwd`, as the flags' are.
+ */
+function settleFromFile(parsed: AskArgs, view: AskView, cwd: string): { readonly body: string; readonly files: HillAskFileInput[]; readonly images: HillImageInput[] } | { readonly problems: AskProblem[] } {
+  const problems: AskProblem[] = [];
+  let body = parsed.inline === null ? "" : parsed.inline.trim();
+  if (parsed.bodyPath !== null) {
+    const read = readBodyFile(parsed.bodyPath, cwd, "body");
+    if ("error" in read) problems.push({ at: "/body/file", text: read.error });
+    else body = read.body;
+  }
+  const files: HillAskFileInput[] = [];
+  for (const [i, file] of parsed.files.entries()) {
+    const resolved = resolveFiles([file], cwd, undefined, "file");
+    if ("error" in resolved) problems.push({ at: `/files/${String(view.place.files?.[i] ?? i)}/path`, text: resolved.error });
+    else files.push(...resolved.files);
+  }
+  const images: HillImageInput[] = [];
+  for (const [i, image] of parsed.images.entries()) {
+    const resolved = imagePathOf(image.path, cwd);
+    if ("error" in resolved) problems.push({ at: `/images/${String(view.place.images?.[i] ?? i)}/path`, text: `image ${image.path}: no such folder.` });
+    else images.push(image.caption === undefined ? { path: resolved.path } : { path: resolved.path, caption: image.caption });
+  }
+  return problems.length > 0 ? { problems } : { body, files, images };
+}
+
+/** The flags that give content and are given beside `--from`, named as a person typed them. */
+function contentBesideFrom(read: Exclude<ReturnType<typeof readFlags>, Refusal>): string[] {
+  const named = CONTENT_FLAGS.filter((flag) => read.values.has(flag) || read.bare.has(flag));
+  if (read.positional.length > 0) named.unshift("the question");
+  if (read.inline !== null) named.push("the text after --");
+  return named;
+}
+
+/**
+ * `walky ask ...`: send one ask (or, with `--dry-run`, only print its card) and print its id and card. The ask
+ * comes from the flags, or from one JSON file with `--from <file.json | ->`; `--schema` prints that file's
+ * JSON Schema and nothing else.
+ */
 export async function cmdWalkyAsk(deps: HillDeps, args: readonly string[]): Promise<number> {
   if (askHelpWanted(args)) {
     for (const line of ASK_HELP) deps.io.out(line);
     return EXIT.OK;
   }
-  const parsed = parseAskArgs(args);
-  if ("error" in parsed) return usage(deps, parsed.error);
+  const flags = readFlags(args);
+  if ("error" in flags) return usage(deps, flags.error);
+  if (flags.bare.has("--schema")) {
+    if (args.length > 1) return usage(deps, "--schema takes nothing else: it prints the JSON Schema of the ask file.");
+    deps.io.out(JSON.stringify(askSchema(), null, 2));
+    return EXIT.OK;
+  }
   const cwd = (deps.cwd ?? (() => process.cwd()))();
-  let body = "";
-  if (parsed.bodyPath !== null) {
-    const read = readBodyFile(parsed.bodyPath, cwd);
+  const from = flags.values.get("--from")?.[0] ?? null;
+  let parsed: AskArgs;
+  let view: AskView | null = null;
+  if (from === null) {
+    const read = parseAskArgs(args);
     if ("error" in read) return usage(deps, read.error);
-    body = read.body;
-  } else if (parsed.inline !== null) body = parsed.inline.trim();
-  else body = await bodyOf(deps, null);
-  if (chars(body) > HILL_ASK_BODY_MAX) return usage(deps, `the body has ${String(chars(body))} characters. The limit is ${String(HILL_ASK_BODY_MAX)}.`);
-  const files = resolveFiles(parsed.files, cwd);
-  if ("error" in files) return usage(deps, files.error);
+    parsed = read;
+  } else {
+    const beside = contentBesideFrom(flags);
+    if (beside.length > 0) return usage(deps, `--from and ${beside.join(", ")} cannot go together: the file holds the whole ask. Put it in the file, or leave out --from.`);
+    const requestId = flags.values.get("--request-id")?.[0] ?? null;
+    if (requestId !== null && !isRequestId(requestId)) return usage(deps, "--request-id is a UUID, for example 1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b.");
+    const source = await readFromSource(deps, from);
+    if ("error" in source) return usage(deps, source.error);
+    const read = readAskFrom(source.text, from === "-" ? "stdin" : `--from ${from}`, { dryRun: flags.bare.has("--dry-run"), json: flags.bare.has("--json"), requestId });
+    if (!read.ok) {
+      for (const line of problemLines(read.problems)) deps.io.err(`ask: ${line}`);
+      return EXIT.USAGE;
+    }
+    parsed = read.args;
+    view = read.view;
+  }
+  let body = "";
+  let linked: HillAskFileInput[];
   const images: HillImageInput[] = [];
-  for (const image of parsed.images) {
-    const resolved = imagePathOf(image.path, cwd);
-    if ("error" in resolved) return usage(deps, resolved.error);
-    images.push(image.caption === undefined ? { path: resolved.path } : { path: resolved.path, caption: image.caption });
+  if (view !== null) {
+    const settled = settleFromFile(parsed, view, cwd);
+    if ("problems" in settled) {
+      for (const line of problemLines(settled.problems)) deps.io.err(`ask: ${line}`);
+      return EXIT.USAGE;
+    }
+    body = settled.body;
+    linked = settled.files;
+    images.push(...settled.images);
+  } else {
+    if (parsed.bodyPath !== null) {
+      const read = readBodyFile(parsed.bodyPath, cwd);
+      if ("error" in read) return usage(deps, read.error);
+      body = read.body;
+    } else if (parsed.inline !== null) body = parsed.inline.trim();
+    else body = await bodyOf(deps, null);
+    if (chars(body) > HILL_ASK_BODY_MAX) return usage(deps, `the body has ${String(chars(body))} characters. The limit is ${String(HILL_ASK_BODY_MAX)}.`);
+    const resolvedFiles = resolveFiles(parsed.files, cwd);
+    if ("error" in resolvedFiles) return usage(deps, resolvedFiles.error);
+    linked = resolvedFiles.files;
+    for (const image of parsed.images) {
+      const resolved = imagePathOf(image.path, cwd);
+      if ("error" in resolved) return usage(deps, resolved.error);
+      images.push(image.caption === undefined ? { path: resolved.path } : { path: resolved.path, caption: image.caption });
+    }
   }
   const background = body === "" ? [parsed.fact === "" ? ASK_NO_FACT_NO_BACKGROUND : ASK_NO_BACKGROUND] : [];
   if (parsed.dryRun) {
     deps.io.out(ASK_DRY_RUN);
-    for (const line of askCard({ question: parsed.question, fact: parsed.fact, options: parsed.options, recommends: parsed.recommends, body, words: parsed.words, files: files.files, images: images.length })) deps.io.out(line);
+    for (const line of askCard({ question: parsed.question, fact: parsed.fact, options: parsed.options, recommends: parsed.recommends, body, words: parsed.words, files: linked, images: images.length })) deps.io.out(line);
     for (const line of background) deps.io.out(line);
     return EXIT.OK;
   }
@@ -489,7 +507,7 @@ export async function cmdWalkyAsk(deps: HillDeps, args: readonly string[]): Prom
   if (!staged.ok) return failed(deps, { ok: false, error: staged.error, code: staged.code, exit: staged.code === null ? EXIT.FAIL : EXIT.REFUSED });
   let answer: HillAnswer;
   try {
-    answer = await request(deps, askLine(parsed, requestId, body, files.files, staged.images), HILL_POST_ASK_MS);
+    answer = await request(deps, askLine(parsed, requestId, body, linked, staged.images), HILL_POST_ASK_MS);
   } finally {
     staged.cleanup();
   }
@@ -572,11 +590,6 @@ function cancelArgs(args: readonly string[]): { readonly ids: readonly string[];
   if (answered && because !== null) return { error: "--answered and --because do not go together: an ask answered in the session needs no reason." };
   if (because !== null && (because === "" || chars(because) > HILL_ASK_BECAUSE_MAX)) return { error: `--because is 1 to ${String(HILL_ASK_BECAUSE_MAX)} characters.` };
   return { ids: unique, answered, because, json };
-}
-
-/** The line an old `dc_` id gets (ADR 0179): ids are `ak_` for every ask now, and the old cards stayed behind. */
-export function oldIdLine(id: string): string {
-  return `${shown(id)} is an old id: that ask is gone. An ask id is ak_ and 12 characters.`;
 }
 
 /** `walky status <ak_ id>`: the ask's state, and the answer when there is one. */

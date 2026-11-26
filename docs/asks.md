@@ -156,6 +156,32 @@ is `collie walky status`, `withdraw` is `collie walky cancel`, and `list` is `co
 `collie walky ask --help` prints the flags and the rules in at most 1,500 bytes, so an agent reads them
 when it runs it. Add `--dry-run` to print the card the person would see and send nothing.
 
+An agent can also send the whole ask as one JSON file: `collie walky ask --from ask.json`, or
+`--from -` to read the file from stdin. The file holds the question and every field the flags hold. Nothing
+else is given beside it, except `--dry-run`, `--request-id` and `--json`.
+
+```json
+{
+  "question": "Ship the fix on Edge first?",
+  "fact": "The fix is green on the leg.",
+  "options": [
+    { "id": "edge", "label": "Ship it on Edge first", "does": "Testers get it today." },
+    { "id": "stable", "label": "Ship it on Stable now", "cost": "A risk for everyone." }
+  ],
+  "recommend": { "id": "edge", "why": "Testers see it first." },
+  "body": { "file": "notes/edge-check.md" },
+  "files": [{ "path": "docs/hill.md", "heading": "Asks" }]
+}
+```
+
+An ask with no options has `"words": true` instead of `options`. `body` is the text itself, or an object
+with `file`. The limits and the rules are the flags' own. A key that is not part of an ask is refused by
+name, also `from`, `about`, `replyTo`, `priority`, `address` and `session`: Collie takes who asks from the
+pane. A relative path in the file is read from the folder where the command runs, as a flag's is, not from
+the folder of the JSON file. The file is at most 185,536 bytes. Collie prints every error of the file in one
+run, up to 12 and then a count, each as `<json pointer>: <reason>`, and exits with 2.
+`collie walky ask --schema` prints the JSON Schema of the file.
+
 The agent writes for a reader who knows nothing of its session. The rules it gets:
 
 1. One ask holds one decision. A second question in the body is a second ask.
