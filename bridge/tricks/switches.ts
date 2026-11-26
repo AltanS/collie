@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import type { JsonObject, JsonValue } from "../json.ts";
 import { asJsonBoolean, asJsonNumber, asJsonObject, asJsonString, parseJson } from "../../web/src/lib/json.ts";
 import { tricksStateDir, switchesPath } from "./paths.ts";
+import { busyError } from "../busy-rename.ts";
 import { holdStat, sameStat, statFactsOf, stillHolds, type StatFacts, type StatHeld } from "../stat-held.ts";
 
 // THE ON AND OFF SWITCH (M94 slice 01, version 3 since the approved copy). Bridge state, not a phone
@@ -322,11 +323,6 @@ const DISK_LOCK_FS: LockFs = { link, rename, unlink };
 
 /** How long a lock step waits after Windows said "not now". */
 const BUSY_STEP_MS = 20;
-
-/** An error that means "another handle has the file open, try again", not "this cannot work". */
-function busyError<T>(err: T): boolean {
-  return err instanceof Error && "code" in err && (err.code === "EPERM" || err.code === "EACCES" || err.code === "EBUSY");
-}
 
 /** Remove a path, trying again while Windows says "not now", within {@link SWITCH_LOCK_WAIT_MS}. Never throws. */
 async function discard(fs: LockFs, path: string): Promise<void> {
