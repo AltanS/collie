@@ -3,7 +3,7 @@ import { addPlugins, precacheAndRoute, createHandlerBoundToURL } from "workbox-p
 import { NavigationRoute, registerRoute } from "workbox-routing";
 import { clientsClaim } from "workbox-core";
 
-import { decidePush, notificationPath, pushOptions, type NotifData, type PushPayload } from "./lib/push-decision";
+import { decidePush, notificationPath, pictureKeyOf, pushOptions, pushWordsOf, type NotifData, type PushPayload } from "./lib/push-decision";
 import { askInApp, openNotificationTarget, type OpenOutcome, type OpenTargetClient } from "./lib/notification-open";
 import { recordSlots, showBadge, slotUpdates } from "./lib/app-badge";
 import { readPushTitles } from "./lib/push-title-store";
@@ -327,8 +327,8 @@ async function handlePush(event: PushEvent): Promise<void> {
   // The project picture of the pane the push is about (ADR 0160) is the notification's icon: the page's own
   // square copy out of Cache Storage, never a fetch. With none the icon is the Collie mark; the badge is
   // always Collie's, and no push sets `image` (lib/push-decision.ts pushOptions).
-  const look = await lookUpPushPicture(self.caches, self.location.origin, MOUNT, { paneId: decision.paneId, host: decision.host });
-  await self.registration.showNotification(decision.title, pushOptions(decision, { icon: ICON, badge: BADGE }, look?.picture ?? null));
+  const look = await lookUpPushPicture(self.caches, self.location.origin, MOUNT, pictureKeyOf(decision));
+  await self.registration.showNotification(pushWordsOf(decision).title, pushOptions(decision, { icon: ICON, badge: BADGE }, look?.picture ?? null));
   // The trace (lib/project-picture-push.ts): why this push did or did not get its picture, and which build
   // decided, for the page to report at its next start. A push about no pane has nothing to say.
   if (look === null) return;
