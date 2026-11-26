@@ -61,7 +61,7 @@ export const TOKEN_HONEST_LIMIT =
  * do, that a program of the same user can read it, and whom it is for.
  */
 export const OWNER_SENTENCE =
-  "This token acts as you: it can type into every session, answer permission questions, start and close sessions. Any program that runs as you can read the file that holds it. Give it only to your own client.";
+  "This token acts as you, here and on every machine of the crew this machine leads: it can type into every session, answer permission questions, start and close sessions. Any program that runs as you can read the file that holds it. Give it only to your own client.";
 
 /** What each mintable level allows, in one line. */
 export const LEVEL_LINES = {

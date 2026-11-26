@@ -48,7 +48,7 @@ describe("collie token mint --owner", () => {
 
   test("mint --owner prints the sentence and, with --out, no token", async () => {
     expect(OWNER_SENTENCE).toBe(
-      "This token acts as you: it can type into every session, answer permission questions, start and close sessions. Any program that runs as you can read the file that holds it. Give it only to your own client.",
+      "This token acts as you, here and on every machine of the crew this machine leads: it can type into every session, answer permission questions, start and close sessions. Any program that runs as you can read the file that holds it. Give it only to your own client.",
     );
     // Without --out: the token once, then the kind, the sentence and the honest limit.
     const plain = deps();

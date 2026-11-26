@@ -73,17 +73,20 @@ collie token mint desk --owner --out ~/.config/my-client/token
 
 The mint says:
 
-> This token acts as you: it can type into every session, answer permission questions, start and close
-> sessions. Any program that runs as you can read the file that holds it. Give it only to your own client.
+> This token acts as you, here and on every machine of the crew this machine leads: it can type into
+> every session, answer permission questions, start and close sessions. Any program that runs as you can
+> read the file that holds it. Give it only to your own client.
 
 Use it only for a client that you drive. For an agent, a script or an assistant, mint a `see` or
 `read` token instead.
 
 An owner token does not reach pairing, devices, tokens, crew trust, updates, settings that change,
-tricks, push or uploads. It cannot start a one-off line or a sign-in. It writes only to the panes of
-the machine that made it: a write with `?host=` is refused, so mint one on each crew member you write
-to. A send from it is your own turn, as from the phone, and the receipts and the audit log name the
-token. [The API over HTTP](api.md#the-owners-client) lists its routes and the request id each one needs.
+tricks, push or uploads. It cannot start a one-off line or a sign-in. On a crew lead it writes to a
+member's panes with `?host=`, as the phone does: the lead checks the token, and the member takes the
+write on its lead's word, also when the member's own device list would not name it. A member that runs
+an older Collie answers `409` with the code `owner.member_too_old`; update Collie on that member. A send
+from it is your own turn, as from the phone, and the receipts and the audit log name the token, on the
+lead and on the member. [The API over HTTP](api.md#the-owners-client) lists its routes and the request id each one needs.
 
 `collie token off` and `collie token revoke` stop an owner token as they stop every other token, from
 the next request, and they end a wait that is open.
