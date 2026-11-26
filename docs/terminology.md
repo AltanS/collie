@@ -294,6 +294,14 @@ A credential for a program, not a phone: a name, a level (`see` or `read` in thi
 web port, or `collie api` does. The level decides which routes it reaches
 ([The API over HTTP](api.md)). It is not a paired device ([Client tokens](tokens.md)).
 
+## MCP server
+
+Collie's tools for an agent's client, such as Claude Code or Codex, over the Model Context Protocol:
+`sessions`, `read_session` and `wait_for`, read only. The client runs `collie mcp`, or calls
+`POST /api/mcp` on the web port, with a [client token](#client-token); the token's level decides which
+tools it sees. Text a tool quotes from a session sits between two `collie-quote` marks
+([The MCP server](mcp.md)).
+
 ## Owner token
 
 A [client token](#client-token) of kind `owner`, for a client you use yourself: `collie token mint <name>

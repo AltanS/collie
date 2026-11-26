@@ -333,6 +333,7 @@ function applyPrivate(path: string, user: string, folder: boolean, leaks: readon
   return run.code === 0 ? null : `icacls exited ${String(run.code)}`;
 }
 
+
 /** Saved lists waiting for the state folder: `/restore` takes one parent per file. */
 const pendingBackups = new Map<string, SavedAcl[]>();
 

@@ -163,6 +163,9 @@ const UPDATE_FIELDS = {
   restartCommand: str,
 } as const satisfies FieldTable;
 
+/** The pane fields of the local view by name: the MCP `sessions` tool at `see` shows no other (bridge/api/mcp.test.ts). */
+export const LOCAL_PANE_FIELD_NAMES: readonly string[] = Object.keys(PANE_FIELDS);
+
 /**
  * `GET /api/snapshot` for the local key: the fields the CLI reads, and nothing else (see the field
  * tables above). `servers` and `update` ride only when the snapshot had them, as on the phone's body.

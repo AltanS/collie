@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { Right } from "./api/operations.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
+import { renameBusy, renameBusySync, type RenameSeams, type RenameSyncSeams } from "./busy-rename.ts";
 import { hashesEqual, sha256Hex } from "./pairing.ts";
 import { asJsonNumber, asJsonObject, asJsonString } from "../web/src/lib/json.ts";
 import { holdStat, statFactsOf, stillHolds, type StatFacts, type StatHeld } from "./stat-held.ts";
@@ -333,7 +334,7 @@ function isMissing(err: Error): boolean {
  * device registry uses (`filePairingIo`, the racy-timestamp rule of bridge/stat-held.ts): one `stat` per
  * request, and a `collie token revoke` or `off` lands on the next request.
  */
-export function fileClientTokensIo(stateDir: string, look: { now?: () => number } = {}): ClientTokensIo {
+export function fileClientTokensIo(stateDir: string, look: { now?: () => number; renames?: RenameSeams } = {}): ClientTokensIo {
   const path = clientTokensPath(stateDir);
   const seenPath = clientSeenPath(stateDir);
   const clock = look.now ?? Date.now;
@@ -374,7 +375,8 @@ export function fileClientTokensIo(stateDir: string, look: { now?: () => number 
       const tmp = `${seenPath}.${String(process.pid)}.${String(++seq)}.tmp`;
       await writeFile(tmp, `${JSON.stringify({ seen: Object.fromEntries(seen) }, null, 2)}\n`, { mode: 0o600 });
       try {
-        await rename(tmp, seenPath);
+        // The CLI's `token list` reads this file; on Windows its open handle refuses the rename for a moment.
+        await renameBusy(tmp, seenPath, look.renames);
       } catch (err) {
         await unlink(tmp).catch(() => undefined);
         throw err;
@@ -409,15 +411,17 @@ export function readClientSeenFile(stateDir: string): SeenStamps {
 
 /**
  * The CLI's write: a temp file of its own name, owner-only, then one rename, so the bridge reads the old
- * file or the new one and never half of one. The folder is the caller's to create privately first.
+ * file or the new one and never half of one. The folder is the caller's to create privately first. On
+ * Windows the bridge's read holds the file open for a moment and the rename is refused (EPERM): it is
+ * tried again ({@link renameBusySync}), and on the last refusal the temp file goes and the error is thrown.
  */
-export function writeClientTokensFile(stateDir: string, file: ClientTokenFile): void {
+export function writeClientTokensFile(stateDir: string, file: ClientTokenFile, renames?: RenameSyncSeams): void {
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const path = clientTokensPath(stateDir);
   const tmp = `${path}.${String(process.pid)}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
   try {
-    renameSync(tmp, path);
+    renameBusySync(tmp, path, renames);
   } catch (err) {
     try {
       unlinkSync(tmp);

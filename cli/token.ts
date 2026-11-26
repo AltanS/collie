@@ -17,6 +17,7 @@ import { join, resolve } from "node:path";
 
 import type { Right } from "../bridge/api/operations.ts";
 import { type AuditEntry, formatAuditLine } from "../bridge/audit.ts";
+import { HOST } from "../bridge/host.ts";
 import {
   type ClientToken,
   type ClientTokenFile,
@@ -149,7 +150,17 @@ function writeOrReport(deps: TokenDeps, file: ClientTokenFile): boolean {
 }
 
 const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-const stamp = (ms: number | undefined): string => (ms === undefined || ms <= 0 ? "never" : new Date(ms).toISOString().slice(0, 16).replace("T", " "));
+const two = (n: number): string => String(n).padStart(2, "0");
+
+/** A moment in the operator's own clock, to the minute, with its numeric zone: `2026-11-26 15:22 +01:00`. */
+export function localStampWithOffset(ms: number): string {
+  const d = new Date(ms);
+  const ahead = -d.getTimezoneOffset();
+  const zone = `${ahead < 0 ? "-" : "+"}${two(Math.floor(Math.abs(ahead) / 60))}:${two(Math.abs(ahead) % 60)}`;
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())} ${zone}`;
+}
+
+const stamp = (ms: number | undefined): string => (ms === undefined || ms <= 0 ? "never" : localStampWithOffset(ms));
 
 function expiryText(token: ClientToken, now: number): string {
   if (token.expiresAt === null) return "never";
@@ -176,15 +187,17 @@ function parseMintArgs(args: readonly string[]): { ok: true; args: MintArgs } | 
       owner = true;
       continue;
     }
-    if (arg === "--level" || arg === "--expires" || arg === "--out") {
+    if (arg === "--out") {
+      const value = args[i + 1];
+      if (value === undefined || value === "" || value.startsWith("--")) return { ok: false, reason: "--out needs a file path" };
+      out = value;
+      i++;
+      continue;
+    }
+    if (arg === "--level" || arg === "--expires") {
       const value = args[i + 1];
       if (value === undefined) return { ok: false, reason: `${arg} needs a value` };
       i++;
-      if (arg === "--out") {
-        if (value === "") return { ok: false, reason: "--out needs a file" };
-        out = value;
-        continue;
-      }
       if (arg === "--level") {
         levelNamed = true;
         if (value !== "see" && value !== "read" && value !== "send" && value !== "control") {
@@ -212,18 +225,21 @@ function parseMintArgs(args: readonly string[]): { ok: true; args: MintArgs } | 
   return { ok: true, args: { name, level, owner, out, lifetimeMs, json } };
 }
 
+/** What creating the `--out` file did. */
+type TokenFileWrite = { readonly ok: true } | { readonly ok: false; readonly exists: boolean; readonly reason: string };
+
 /**
  * Create `path` for the token: a NEW file only (`wx`, mode 0600), given its private list before the token
- * goes in (the ACL on Windows), then the token and a newline. Throws, with the file removed again, on any
- * failure; the message names the path and never the token.
+ * goes in (the ACL on Windows), then the token and a newline. On any failure after the create the file is
+ * removed again; the reason names the path and never the token.
  */
-function writeTokenFile(deps: TokenDeps, path: string, token: string): void {
+function writeTokenFile(deps: TokenDeps, path: string, token: string): TokenFileWrite {
   let fd: number;
   try {
     fd = openSync(path, "wx", 0o600);
   } catch (err) {
-    const code = err instanceof Error && "code" in err ? String(err.code) : "";
-    throw new Error(code === "EEXIST" ? `${path} exists; --out never writes over a file` : `could not create ${path}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    const exists = err instanceof Error && "code" in err && err.code === "EEXIST";
+    return { ok: false, exists, reason: `could not create ${path}: ${err instanceof Error ? err.message : String(err)}` };
   }
   try {
     const refused = (deps.makePrivate ?? ((p: string) => makePrivateFile(p, HOST)))(path);
@@ -232,9 +248,10 @@ function writeTokenFile(deps: TokenDeps, path: string, token: string): void {
   } catch (err) {
     closeSync(fd);
     unlinkSync(path);
-    throw err;
+    return { ok: false, exists: false, reason: err instanceof Error ? err.message : String(err) };
   }
   closeSync(fd);
+  return { ok: true };
 }
 
 async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
@@ -266,11 +283,10 @@ async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
   }
   // The file first, so a refused `--out` (a file in the way, no private list) mints nothing.
   if (out !== null) {
-    try {
-      writeTokenFile(deps, out, minted.token);
-    } catch (err) {
-      deps.io.err(`error: ${err instanceof Error ? err.message : String(err)}. No token was made.`);
-      return EXIT.FAIL;
+    const wrote = writeTokenFile(deps, out, minted.token);
+    if (!wrote.ok) {
+      deps.io.err(wrote.exists ? `error: ${out} exists. Collie never writes over a file: name a new one.` : `error: ${wrote.reason}. No token was made.`);
+      return wrote.exists ? EXIT.STATE : EXIT.FAIL;
     }
   }
   if (!writeOrReport(deps, minted.file)) {
@@ -281,25 +297,24 @@ async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
   audit(deps, { action: "token.mint", detail: { name, id: minted.entry.id, level, kind, expiresAt: minted.entry.expiresAt ?? "never" } });
   if (json) {
     const facts = { id: minted.entry.id, name, level, kind, expiresAt: minted.entry.expiresAt, experimental: true };
-    deps.io.out(JSON.stringify(out === null ? { token: minted.token, ...facts } : { out, ...facts }));
+    deps.io.out(JSON.stringify(out === null ? { token: minted.token, ...facts } : { tokenFile: out, ...facts }));
     return EXIT.OK;
   }
   const expiry = minted.entry.expiresAt === null ? "never" : `${day(minted.entry.expiresAt)}`;
-  if (out === null) {
-    deps.io.out(minted.token);
-    deps.io.out("");
-  }
+  deps.io.out(out === null ? minted.token : `The token is in ${out}, readable by your account only. It is not shown here.`);
+  deps.io.out("");
   deps.io.out(owner ? `Name ${name}, id ${minted.entry.id}, kind owner, expires ${expiry}. Experimental.` : `Name ${name}, id ${minted.entry.id}, level ${level}, expires ${expiry}. Experimental.`);
   deps.io.out(owner ? OWNER_SENTENCE : LEVEL_LINES[level]);
   deps.io.out(
     out === null
       ? "This is the only time the token is shown. A program sends it as `Authorization: Bearer <token>`."
-      : `The token is in ${out}, readable by you only, and is not shown here. A program sends it as \`Authorization: Bearer <token>\`.`,
+      : "A program sends it as `Authorization: Bearer <token>`; `collie api` and `collie mcp` read it with --token-file.",
   );
   deps.io.out(`Revoke it with: collie token revoke ${name}`);
   deps.io.out(TOKEN_HONEST_LIMIT);
   return EXIT.OK;
 }
+
 
 async function list(deps: TokenDeps, args: readonly string[]): Promise<number> {
   const json = args.includes("--json");

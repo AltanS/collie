@@ -82,8 +82,8 @@ describe("collie token mint --owner", () => {
     const { d, io, dir, stateDir } = deps();
     const path = join(dir, "in-the-way");
     writeFileSync(path, "keep me\n");
-    expect(await cmdToken(d, "mint", ["desk-tui", "--owner", "--out", path])).toBe(EXIT.FAIL);
-    expect(io.stderr.join("\n")).toContain("exists; --out never writes over a file");
+    expect(await cmdToken(d, "mint", ["desk-tui", "--owner", "--out", path])).toBe(EXIT.STATE);
+    expect(io.stderr.join("\n")).toContain("Collie never writes over a file");
     expect(readFileSync(path, "utf8")).toBe("keep me\n");
     expect(readClientTokensFile(stateDir).tokens).toEqual([]);
     // A file that cannot be made private is removed again, and nothing is minted.
@@ -104,7 +104,7 @@ describe("collie token mint --owner", () => {
     expect(await cmdToken(d, "mint", ["desk-tui", "--owner", "--out", path, "--json"])).toBe(EXIT.OK);
     const answer = parseJsonObject(io.stdout[0]!) ?? {};
     expect(answer.token).toBeUndefined();
-    expect(asJsonString(answer.out)).toBe(path);
+    expect(asJsonString(answer.tokenFile)).toBe(path);
     expect(answer.kind).toBe("owner");
     expect(io.stdout.join("\n")).not.toMatch(TOKEN);
     // A plain client minted beside it, and the list.
