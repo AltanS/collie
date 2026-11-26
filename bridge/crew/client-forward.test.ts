@@ -142,7 +142,8 @@ describe("the member's router on the client path", () => {
 
   test("a client path with no label or a bad one is refused before any route runs", async () => {
     const { call, seen } = peerRouter();
-    for (const header of [{}, { [LEAD_CLIENT_HEADER]: "name=desk-tui" }]) {
+    const headers: Record<string, string>[] = [{}, { [LEAD_CLIENT_HEADER]: "name=desk-tui" }];
+    for (const header of headers) {
       expect((await call(keys, { method: "POST", headers: { ...authed, ...header } }))?.status).toBe(400);
     }
     expect(seen).toEqual([]);

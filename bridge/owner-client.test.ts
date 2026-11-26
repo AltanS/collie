@@ -284,12 +284,13 @@ describe("the owner's client on the real front door", () => {
 
   test("a plain read token's write with ?host= is still refused at the lead", async () => {
     const before = counts();
-    for (const [path, body] of [
+    const cases: readonly (readonly [string, JsonValue])[] = [
       ["/api/pane/w1%3Ap2/keys?host=laptop", { id: "reader-keys-1", keys: ["Enter"] }],
       ["/api/pane/w1%3Ap2/reply?host=laptop", { id: "reader-reply-1", text: "hi" }],
       ["/api/launch?host=laptop", { command: "htop", requestId: RID(40) }],
       ["/api/pane/w1%3Ap2/close?host=laptop", { requestId: RID(41) }],
-    ] as const) {
+    ];
+    for (const [path, body] of cases) {
       expect({ path, status: (await call("POST", path, reader, body)).status }).toEqual({ path, status: 403 });
     }
     expect(counts()).toEqual(before);
