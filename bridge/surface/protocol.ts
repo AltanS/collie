@@ -3686,6 +3686,10 @@ export class SendProtocol {
       if (receipt.saw !== undefined) row.saw = receipt.saw;
       if (record.line !== undefined) row.line = record.line;
       if (record.caller !== undefined) row.caller = record.caller;
+      if (record.via === "token" && record.client !== undefined) {
+        row.via = "token";
+        row.client = record.client;
+      }
       rows.push(row);
     }
     return rows;

@@ -22,6 +22,7 @@ import { answerEvents, HttpWaitLedger } from "./api/http-events.ts";
 import { buildTable } from "./api/operations.ts";
 import type { EventBus } from "./events/bus.ts";
 import { runAsClient, type ClientRecord } from "./client-mark.ts";
+import { OwnerWrites } from "./owner-client.ts";
 import {
   changesParams,
   type ChangesScope,
@@ -1820,6 +1821,8 @@ export function startServer(opts: {
   const worktreeReceipts = opts.worktreeReceipts ?? memoryWorktreeReceipts();
   const worktreeBases = opts.worktreeBases ?? memoryWorktreeBases();
   const launchReceipts = opts.launchReceipts ?? memoryLaunchReceipts();
+  // The receipts of the owner's client's starts, closes, stops, keys and raw replies (spec 04a), in memory.
+  const ownerWrites = new OwnerWrites();
   const starterReceipts = opts.starterReceipts ?? memoryStarterReceipts();
   const answerReceipts = opts.answerReceipts ?? memoryAnswerReceipts();
   const controlReceipts = opts.controlReceipts ?? memoryControlReceipts();
@@ -3321,9 +3324,12 @@ export function startServer(opts: {
 
       // A client token's request runs with its name in the async context, so every audit line it writes
       // names it (bridge/client-mark.ts). Attribution only: `apiFrontGate` above admitted it.
+      // The owner's client (spec 04a) meets its write rules first: local only, the door's ids, a request id
+      // on a start, a close and a stop, and no `run` or `signIn` (bridge/owner-client.ts).
       const client = clientOf(req, pairingGate);
-      if (client !== null) return runAsClient(clientRecordOf(client, req), () => routes(req, url));
-      return routes(req, url);
+      if (client === null) return routes(req, url);
+      const run = () => routes(req, url);
+      return runAsClient(clientRecordOf(client, req), () => (client.owner === true ? ownerWrites.handle(req, url, client.id, run) : run()));
     })),
   });
 

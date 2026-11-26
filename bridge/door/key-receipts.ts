@@ -9,6 +9,9 @@
 // IN MEMORY, ON PURPOSE, AND THE GAP IS DOCUMENTED: a bridge restart forgets the receipts, so a retry
 // after a restart inside those ten minutes presses again (docs/local-door.md). The phone's path does not
 // change.
+//
+// THE OWNER'S CLIENT SHARES IT (M109 spec 04a, bridge/owner-client.ts): its own instance, keyed on the token's
+// id instead of a uid, with its own refusal. The same bound, the same ten minutes, the same restart gap.
 
 import { doorRefusal } from "./refusals.ts";
 
@@ -19,7 +22,8 @@ export const KEY_RECEIPT_MAX = 1000;
 
 /** One keys request as the store keys it: who, which pane, which id, and a digest of the body. */
 export interface KeyRequest {
-  readonly uid: number;
+  /** Who asks: the door caller's kernel uid, or `ct:<id>` for the owner's client token (bridge/owner-client.ts). */
+  readonly uid: number | string;
   readonly paneId: string;
   readonly id: string;
   readonly body: string;
@@ -52,6 +56,8 @@ export class DoorKeyReceipts {
   constructor(
     private readonly now: () => number = Date.now,
     private readonly max: number = KEY_RECEIPT_MAX,
+    /** The answer to the same id with another body. */
+    private readonly reused: () => Response = () => doorRefusal("door.id_reused"),
   ) {}
 
   /**
@@ -65,7 +71,7 @@ export class DoorKeyReceipts {
     const digest = digestOf(req.body);
     const held = this.kept.get(key);
     if (held !== undefined) {
-      if (held.digest !== digest) return doorRefusal("door.id_reused");
+      if (held.digest !== digest) return this.reused();
       return this.replay(await held.answer);
     }
     const answer = press().then(async (res): Promise<Answer> => ({ status: res.status, type: res.headers.get("content-type"), body: await res.text() }));
