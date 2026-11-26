@@ -176,6 +176,9 @@ export const ru: Dictionary = {
   "settings.projectPictures.title": "Картинки проектов",
   "settings.projectPictures.hint":
     "Показывает картинку, которую репозиторий указал в своём collie.toml, вместо логотипа агента, с логотипом в углу и как значок push-уведомлений.",
+  "settings.scrollClosesKeyboard.title": "Прокрутка закрывает клавиатуру",
+  "settings.scrollClosesKeyboard.hint":
+    "Прокрутка панели пальцем назад убирает экранную клавиатуру, а поле ответа сохраняет черновик. Когда выключено, клавиатура остается открытой, пока вы перечитываете.",
   "settings.paneNav.title": "Навигация по панелям",
   "settings.paneNav.twoFingers": "Два пальца",
   "settings.paneNav.joystick": "Джойстик",

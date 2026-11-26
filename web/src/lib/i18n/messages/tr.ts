@@ -174,6 +174,9 @@ export const tr: Dictionary = {
   "settings.projectPictures.title": "Proje resimleri",
   "settings.projectPictures.hint":
     "Bir deponun collie.toml dosyasında belirttiği resmi, köşede logo ile birlikte ajan logosunun yerine gösterir ve anlık bildirimlerin simgesi olarak da kullanır.",
+  "settings.scrollClosesKeyboard.title": "Kaydırma klavyeyi kapatır",
+  "settings.scrollClosesKeyboard.hint":
+    "Bir bölmede parmakla geriye kaydırmak ekran klavyesini kapatır ve yanıt kutusu taslağını korur. Kapalıyken geriye okurken klavye açık kalır.",
   "settings.paneNav.title": "Bölme gezintisi",
   "settings.paneNav.twoFingers": "İki parmak",
   "settings.paneNav.joystick": "Joystick",

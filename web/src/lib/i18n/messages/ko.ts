@@ -178,6 +178,9 @@ export const ko: Dictionary = {
   "settings.projectPictures.title": "프로젝트 이미지",
   "settings.projectPictures.hint":
     "저장소의 collie.toml에 지정된 이미지를 에이전트 로고 대신 표시하고 로고는 모서리에 둡니다. 푸시 알림의 아이콘으로도 사용합니다.",
+  "settings.scrollClosesKeyboard.title": "스크롤하면 키보드 닫기",
+  "settings.scrollClosesKeyboard.hint":
+    "손가락으로 패널을 이전 내용 쪽으로 스크롤하면 화면 키보드가 닫히고 답장 상자의 초안은 유지됩니다. 끄면 다시 읽는 동안 키보드가 열려 있습니다.",
   "settings.paneNav.title": "창 탐색",
   "settings.paneNav.twoFingers": "두 손가락",
   "settings.paneNav.joystick": "조이스틱",

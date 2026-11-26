@@ -174,6 +174,9 @@ export const zhTW: Dictionary = {
   "settings.projectPictures.title": "專案圖片",
   "settings.projectPictures.hint":
     "以儲存庫 collie.toml 指定的圖片取代代理的標誌，標誌顯示在角落，並作為推播通知的圖示。",
+  "settings.scrollClosesKeyboard.title": "捲動時收起鍵盤",
+  "settings.scrollClosesKeyboard.hint":
+    "用手指在窗格中往回捲動時會收起螢幕鍵盤，回覆框保留草稿。關閉後，回看時鍵盤保持開啟。",
   "settings.paneNav.title": "窗格導覽",
   "settings.paneNav.twoFingers": "雙指",
   "settings.paneNav.joystick": "搖桿",

@@ -176,6 +176,9 @@ export const fr: Dictionary = {
   "settings.projectPictures.title": "Images de projet",
   "settings.projectPictures.hint":
     "Affiche l'image qu'un dépôt indique dans son collie.toml à la place du logo de l'agent, avec le logo dans le coin et comme icône de ses notifications push.",
+  "settings.scrollClosesKeyboard.title": "Le défilement ferme le clavier",
+  "settings.scrollClosesKeyboard.hint":
+    "Faire défiler un volet vers l'arrière avec le doigt range le clavier à l'écran, et la zone de réponse garde son brouillon. Désactivé garde le clavier ouvert pendant que vous relisez.",
   "settings.paneNav.title": "Navigation entre les volets",
   "settings.paneNav.twoFingers": "Deux doigts",
   "settings.paneNav.joystick": "Joystick",
