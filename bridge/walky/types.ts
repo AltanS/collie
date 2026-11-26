@@ -482,6 +482,42 @@ export function formatRead(message: Pick<WalkyMessage, "id" | "kind" | "from" | 
   return `${formatHeader(message, message.kind === "agent" && via === "outside")}\n${escapeBody(message.body)}`;
 }
 
+// ── The closing line (closing marks, step 1) ──────────────────────────────────────────────────────
+// `collie walky inbox` ends each message's body with its own closing line, `[/walky-talky <id>]`, so an
+// agent can tell where another agent's text ends and Collie's words start again. The id proves nothing
+// by itself (a sender mints it): the guard is that no text inside a message can hold the closer's start.
+
+/** How a closing line starts. */
+export const WALKY_CLOSER_PREFIX = "[/walky-talky";
+
+/** The closer's start anywhere in a text, in any case. Matches never overlap: the mark holds one `[`. */
+const CLOSER_START = /\[\/walky-talky/giu;
+
+/** The line that closes one message in the inbox print. */
+export function closerLine(id: string): string {
+  return `${WALKY_CLOSER_PREFIX} ${lineId(id)}]`;
+}
+
+/**
+ * The text with every closer start, anywhere and in any case, neutralised: one space goes after its `[`
+ * (`[ /walky-talky`). The text stays readable, and the guard cannot be undone by the text itself: the
+ * guard only inserts, a space is no part of the mark, and the inserted space sits between the only `[`
+ * and the `/` of each match, so no closer start is left and none is made. Idempotent.
+ */
+export function neutraliseClosers(text: string): string {
+  return text.replace(CLOSER_START, (mark) => `[ ${mark.slice(1)}`);
+}
+
+/**
+ * A message as `collie walky inbox` prints it: {@link formatRead}, every closer start in it neutralised
+ * (the header too, though its sender fields cannot hold a `[`), then {@link closerLine}. The guard runs
+ * here, on the reader's side, so it holds for a message an older bridge stored and for one a crew
+ * member on an older build sent. The typed operator message ({@link formatEnvelope}) does not change.
+ */
+export function formatInbox(message: Pick<WalkyMessage, "id" | "kind" | "from" | "replyTo" | "body" | "subject">, via?: BorderVerdict): string {
+  return `${neutraliseClosers(formatRead(message, via))}\n${closerLine(message.id)}`;
+}
+
 export interface ParsedHeader {
   readonly id: string;
   readonly kind: WalkyKind;

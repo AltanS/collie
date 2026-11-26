@@ -13,7 +13,7 @@ import { BARE_BAD_REQUEST, UNREAD_BY_OLDER_BRIDGE } from "../bridge/walky/refusa
 import type { WalkyTotals } from "../bridge/walky/service.ts";
 import { walkySocketPath } from "../bridge/walky/socket.ts";
 import { groupOfSpace, sameSpace, type WalkySpace } from "../bridge/walky/space.ts";
-import { formatRead, mintWalkyId, OUTCOME_ON_LEAD, readSubject, replyLine, SUBJECT_LEFT_OUT, RESTING, SENDER_OFF, unansweredLine, WALKY_ID, WALKY_OFF, type WalkyMessage, type WalkyReceipt, type WalkyRecipient, type WalkyUnanswered } from "../bridge/walky/types.ts";
+import { formatInbox, mintWalkyId, OUTCOME_ON_LEAD, readSubject, replyLine, SUBJECT_LEFT_OUT, RESTING, SENDER_OFF, unansweredLine, WALKY_ID, WALKY_OFF, type WalkyMessage, type WalkyReceipt, type WalkyRecipient, type WalkyUnanswered } from "../bridge/walky/types.ts";
 
 // `collie walky`: walky talky from a terminal (M62 spec 02). It talks to the
 // running bridge over its local socket, `<stateDir>/walky/sock`, one JSON request per connection.
@@ -780,7 +780,8 @@ export async function cmdWalkyInbox(deps: WalkyDeps, args: readonly string[]): P
   }
   messages.forEach(({ message, receipt }, index) => {
     if (index > 0) deps.io.out("");
-    for (const line of formatRead(message, receipt?.via).split("\n")) deps.io.out(line);
+    // The body ends at the message's own closing line, before Collie's Reply line (closing marks, step 1).
+    for (const line of formatInbox(message, receipt?.via).split("\n")) deps.io.out(line);
     // An agent's message ends with the command that answers it (M98 spec 07): the typed line no longer names it.
     if (message.from.address !== null) deps.io.out(replyLine(message.id));
     if (all && receipt !== null) deps.io.out(`-- ${receiptLine(receipt, true)}`);
