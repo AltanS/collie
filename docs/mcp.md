@@ -85,7 +85,7 @@ of the machine.
 
 | Tool | Level | What it answers |
 | --- | --- | --- |
-| `sessions` | `see` | The agent sessions on this machine: the id, the machine, the space, the tab, the agent program, the state (`idle`, `working`, `blocked`, `done`), what a blocked session waits for (`question` or `error`), and the folder name, never the path. A `read` token also gets the title the phone shows. |
+| `sessions` | `see` | The agent sessions on this machine: the id, the machine, the space, the agent program and the state (`idle`, `working`, `blocked`, `done`). A `read` token also gets the tab, what a blocked session waits for (`question` or `error`), the folder name (never the path) and the title the phone shows. |
 | `read_session` | `read` | One session's newest chat items (`view: "chat"`, the default, `last` from 1 to 50, default 10), or its screen (`view: "screen"`). Secrets are masked as best Collie can, as for a phone. |
 | `wait_for` | `see` | Waits up to 25 seconds (`timeout_seconds`, default 20) until a session is `blocked`, is `done`, or has any `change` (the default), for one `session` or for all. It answers the events and a `cursor`; pass the cursor as `after` in the next call, so no event is lost. `timed_out` is `true` when nothing came. |
 

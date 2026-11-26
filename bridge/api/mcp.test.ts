@@ -8,6 +8,7 @@ import { idOf } from "./ids.ts";
 import { answerMcp, LEGACY_DEFAULT, MCP_INSTRUCTIONS, MCP_VERSIONS, META_CAPABILITIES, META_CLIENT_INFO, META_VERSION, MODERN_VERSION, RPC, type McpDeps, type McpHttpAnswer } from "./mcp.ts";
 import { LABEL_MAX, QUOTE_SENTENCE, chatLinesOf, freshNonce, type ChatRead, type McpWorld } from "./mcp-tools.ts";
 import { buildTable, type Right } from "./operations.ts";
+import { LOCAL_PANE_FIELD_NAMES } from "../local-key.ts";
 
 // The MCP endpoint's protocol and its three tools (M109 spec 03), over the operation table's fixture world.
 // The front door's half (the gates, 401, 405, the marker, the four waits) is mcp-server.test.ts.
@@ -258,6 +259,34 @@ describe("the tools and the level", () => {
     // A see token's sessions carry no title.
     const rows = asJsonObject(resultOf(await post(r, call(4, "sessions"), { level: "see" })).structuredContent)?.sessions;
     for (const row of Array.isArray(rows) ? rows : []) expect(asJsonObject(row)?.title).toBeUndefined();
+  });
+
+  test("the sessions tool at see shows no field the see view of the snapshot hides", async () => {
+    // Each field a `see` row may carry, and the pane field of the snapshot's `see` view (the local key's view) it
+    // comes from. A field added to the row at `see` has no entry here and fails, as does one whose source the view
+    // drops later.
+    const SEE_SOURCES = new Map([["id", "paneId"], ["machine", "host"], ["space", "workspaceLabel"], ["harness", "agent"], ["state", "status"]]);
+    const r = rig();
+    // Every hidden field has a value to leak: a tab, a folder, a title, and a blocked pane that waits for a question.
+    r.w.panes[0] = { ...r.w.panes[0]!, pane: { ...r.w.panes[0]!.pane, paneLabel: "a title", tabLabel: "a tab", cwd: "/home/me/project" } };
+    const rowsAt = async (level: Right): Promise<JsonObject[]> => {
+      const rows = asJsonObject(resultOf(await post(r, call(1, "sessions"), { level })).structuredContent)?.sessions;
+      return (Array.isArray(rows) ? rows : []).flatMap((row) => {
+        const one = asJsonObject(row);
+        return one === undefined ? [] : [one];
+      });
+    };
+    const seen = new Set((await rowsAt("see")).flatMap((row) => Object.keys(row)));
+    expect(seen.size).toBeGreaterThan(0);
+    for (const field of seen) {
+      const source = SEE_SOURCES.get(field);
+      expect({ field, source }).toEqual({ field, source: expect.any(String) });
+      expect(LOCAL_PANE_FIELD_NAMES).toContain(source ?? "");
+    }
+    // The fields the see view hides are there for a token that reads, so the check above is not empty by luck.
+    const read = (await rowsAt("read"))[0]!;
+    expect(read).toMatchObject({ tab: "a tab", folder: "project", title: "a title", waits_for: "question" });
+    for (const hidden of ["tab", "folder", "title", "waits_for"]) expect(seen.has(hidden)).toBe(false);
   });
 
   test("an unknown session is a result with isError and one sentence, and a bad argument is -32602", async () => {
