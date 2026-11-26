@@ -17,7 +17,6 @@ import { join, resolve } from "node:path";
 
 import type { Right } from "../bridge/api/operations.ts";
 import { type AuditEntry, formatAuditLine } from "../bridge/audit.ts";
-import { HOST } from "../bridge/host.ts";
 import {
   type ClientToken,
   type ClientTokenFile,
