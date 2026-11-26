@@ -1069,6 +1069,7 @@ export const en = {
   "chat.tool.question": "Question",
   "chat.question.waiting": "Waiting for an answer",
   "chat.question.answerBelow": "Answer in the card below",
+  "chat.question.unreadDialog": "Collie cannot read this dialog. Answer it with Keys or in the Terminal view.",
   "chat.question.dismissed": "Dismissed",
   "chat.question.multiple": "Pick any that apply",
   "chat.card.output.hide": "Hide output",

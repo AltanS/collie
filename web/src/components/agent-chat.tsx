@@ -1413,8 +1413,8 @@ export function AgentChat({
   // `t()` and keys the memo so the sentence follows a language change.
   const questionNotes = useMemo(() => {
     void localeRevision;
-    return waitingQuestionNote(chatFeed.window.entries, blocks);
-  }, [chatFeed.window.entries, blocks, localeRevision]);
+    return waitingQuestionNote(chatFeed.window.entries, blocks, composerSurface.modal === "unreadable");
+  }, [chatFeed.window.entries, blocks, composerSurface.modal, localeRevision]);
   // THE HANDOVER OWNS THE SWAP WHILE A SHELL BECOMES AN AGENT (hooks/use-handover.ts). The bloom
   // and the body swap are one sequence: the swap is held while the layer covers, applies at its
   // rest, and the reveal follows the rest with nothing else to wait for, because the gate above

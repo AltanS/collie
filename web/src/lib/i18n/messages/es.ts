@@ -945,6 +945,7 @@ export const es: Dictionary = {
   "chat.tool.question": "Pregunta",
   "chat.question.waiting": "Esperando una respuesta",
   "chat.question.answerBelow": "Responde en la tarjeta de abajo",
+  "chat.question.unreadDialog": "Collie no puede leer este diálogo. Respóndelo con Teclas o en la Vista de terminal.",
   "chat.question.dismissed": "Descartada",
   "chat.question.multiple": "Elige las que quieras",
   "chat.card.output.hide": "Ocultar salida",

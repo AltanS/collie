@@ -875,6 +875,7 @@ export const tr: Dictionary = {
   "chat.tool.question": "Soru",
   "chat.question.waiting": "Yanıt bekleniyor",
   "chat.question.answerBelow": "Aşağıdaki kartta yanıtlayın",
+  "chat.question.unreadDialog": "Collie bu iletişim kutusunu okuyamıyor. Tuşlar ile veya Terminal görünümünde yanıtlayın.",
   "chat.question.dismissed": "Kapatıldı",
   "chat.question.multiple": "Uygun olanları seçin",
   "chat.card.output.hide": "Çıktıyı gizle",

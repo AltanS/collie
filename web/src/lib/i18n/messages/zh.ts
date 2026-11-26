@@ -919,6 +919,7 @@ export const zh: Dictionary = {
   "chat.tool.question": "问题",
   "chat.question.waiting": "等待回答",
   "chat.question.answerBelow": "请在下方卡片中回答",
+  "chat.question.unreadDialog": "Collie 无法读取此对话框。请用按键或在终端视图中回答。",
   "chat.question.dismissed": "已忽略",
   "chat.question.multiple": "可多选",
   "chat.card.output.hide": "隐藏输出",

@@ -18,6 +18,13 @@
 // plan), ask about something else, and a "question" note on them would be a lie. A menu, an unread
 // dialog, a preview-select and an autocomplete are not question-shaped and do not bind.
 //
+// ONE STATE LEFT OVER: the screen shows a dialog that Collie cannot read (the dock then draws the
+// unread-dialog card with its one key, or the Surface says `modal: unreadable`). No join exists, the
+// dock has nothing to tap for the question, and the card's option rows look like buttons that do
+// nothing. The newest running question card then says how to answer it (Keys, or the Terminal view)
+// in the place of "Waiting for an answer". Only that one card and only then: an older card, a
+// screen with no such dialog and a dialog the dock reads keep the notes they always had.
+//
 // Pure: no React, no DOM. `t()` is a synchronous lookup, so the note is in whatever language the
 // dictionary holds when this runs, and a view that memoises the result keys it on the locale
 // revision.
@@ -25,6 +32,7 @@
 import type { Block } from "./blocks";
 import type { CardWaiting } from "@/components/chat-cards";
 import { itemsOf } from "./chat-items";
+import { blockOwnsKeyboard } from "./harness/dialog-contract";
 import { t } from "./i18n";
 import type { ChatEntry } from "./types";
 
@@ -42,11 +50,23 @@ function isQuestionDialog(block: Block): boolean {
 }
 
 /**
+ * Whether the dock has no card of its own for the dialog on the pane: no block that owns the keyboard
+ * other than the unread-dialog card, which is the dock's way of saying it cannot read the screen.
+ */
+function dockReadsNothing(blocks: readonly Block[]): boolean {
+  return !blocks.some((block) => block.kind !== "unread-dialog" && blockOwnsKeyboard(block));
+}
+
+/**
  * The note to draw on the one running question card, keyed by that card's item id, or `{}` when the
  * join is not exact. An abandoned turn is not part of the conversation and is not read, exactly as
  * the stream does not draw it.
+ *
+ * `unreadDialog` is whether the pane's current Surface says a dialog Collie cannot read holds the
+ * keys, or the dock already shows the unread-dialog card. It adds one note, to the newest running
+ * question card, and changes no other result.
  */
-export function waitingQuestionNote(entries: readonly ChatEntry[], blocks: readonly Block[]) {
+export function waitingQuestionNote(entries: readonly ChatEntry[], blocks: readonly Block[], unreadDialog = false) {
   const running: string[] = [];
   for (const entry of entries) {
     if (entry.abandoned === true) continue;
@@ -57,8 +77,17 @@ export function waitingQuestionNote(entries: readonly ChatEntry[], blocks: reado
     }
   }
   const [only] = running;
-  if (only === undefined || running.length !== 1) return {};
-  if (blocks.filter(isQuestionDialog).length !== 1) return {};
+  if (only === undefined) return {};
+  const joined = running.length === 1 && blocks.filter(isQuestionDialog).length === 1;
+  if (!joined) return unreadNote(running[running.length - 1]!, blocks, unreadDialog);
   const note = { id: only, note: t("chat.question.answerBelow") } satisfies CardWaiting;
   return { [only]: note };
+}
+
+/** The unread-dialog note on the newest running question card, or `{}` when this state does not hold. */
+function unreadNote(newest: string, blocks: readonly Block[], unreadDialog: boolean) {
+  if (!unreadDialog && !blocks.some((block) => block.kind === "unread-dialog")) return {};
+  if (!dockReadsNothing(blocks)) return {};
+  const note = { id: newest, note: t("chat.question.unreadDialog") } satisfies CardWaiting;
+  return { [newest]: note };
 }
