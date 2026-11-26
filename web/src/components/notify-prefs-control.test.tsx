@@ -23,6 +23,7 @@ interface Prefs {
   cache: boolean;
   machines: boolean;
   decisions: boolean;
+  words: boolean;
 }
 
 // The control sends ONE key per toggle, so a patch is a partial of the same contract — which is
