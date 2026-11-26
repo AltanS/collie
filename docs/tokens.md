@@ -1,0 +1,98 @@
+# Client tokens
+
+A client token lets one of your own programs use Collie's web port: an agent that watches the other
+sessions, a terminal client, a script that waits for "done", or an assistant on another machine.
+
+> **Experimental.** Client tokens are new and can change. `collie token off` refuses every client
+> token at once, and paired phones keep working.
+
+## Make one
+
+`collie token mint` makes a token and prints it once:
+
+```sh
+collie token mint orchestrator --level read
+```
+
+The program sends the token in a header on each request to the port Collie listens on:
+
+```sh
+curl -H "Authorization: Bearer $COLLIE_CLIENT_TOKEN" http://127.0.0.1:8787/api/snapshot
+```
+
+Collie keeps only a hash of the token, so it cannot show the token again. If you lose it, revoke it
+and make a new one. The name is what the audit log shows for every request of the token. It holds
+letters, digits, `.`, `_` and `-`, at most 40 characters.
+
+| Flag | What it sets |
+| --- | --- |
+| `--level see` | Lists the sessions and their states. No screen or message text. |
+| `--level read` | The default. Also reads the screens and the messages of the sessions. |
+| `--expires 30d` | Ends the token after 30 days. Units: `h`, `d`, `w`. The default is 90 days. |
+| `--expires never` | The token does not expire. Revoke it when you no longer need it. |
+| `--json` | Prints the token and its facts as one JSON line. |
+
+No level types into a session, answers a question or changes anything yet. `send` and `control`
+answer "not in this build".
+
+## What each level reaches
+
+A level reaches a fixed list of routes. Collie checks every request of a token against that list and
+refuses every other route, before it does anything else.
+
+| Level | Routes |
+| --- | --- |
+| `see` | `GET /api/snapshot` and `GET /api/config` with no screen or message text, `POST /api/refresh`, `GET /api/crew`, `GET /api/telemetry`, and the short forms of `GET /api/tricks` and `GET /api/update/check`. |
+| `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`, `…/claude-commands`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, and the send receipts. |
+
+A token never reaches pairing, the device list, other tokens, updates, settings that change,
+uploads, push, tricks other than their list, the Hill, WalkyTalky, the Files and Changes views or the
+crew's own routes. In a crew, a `read` token on the lead can read a member's pane with `?host=`. The
+member sees the request as `token:<name>`.
+
+Secrets on a screen are masked for a token as for a phone, unless `COLLIE_REDACT=off` turns the
+mask off.
+
+## List, revoke, turn off
+
+`collie token list` shows every token, and never the token itself:
+
+```sh
+collie token list
+```
+
+It prints the name, the id, the level, when the token was made, when it was last used and when it
+expires. The id is the eight letters after `ct_` in the token, so you can match a token you hold to
+its row.
+
+| Command | What it does |
+| --- | --- |
+| `collie token revoke <name>` | Ends one token. The id works too. |
+| `collie token off` | Refuses every client token. Paired phones keep working. |
+| `collie token on` | Lets the tokens work again, until each expires or is revoked. |
+
+Each command takes effect from the next request, with no restart. Every command refuses in a pane
+where an agent works: a person runs it in a shell pane or a terminal of their own. That check is a
+speed bump, not a wall.
+
+## Use one from another machine
+
+Collie listens on your own front door, such as `tailscale serve` or your reverse proxy. A program on
+another machine uses the same address as your phone and sends the token in the same header. The front
+door's own sign-in still applies: Cloudflare Access needs a service token, and a trusted Tailscale
+user must match. Collie relays nothing and holds no account.
+
+A request with a token needs no `Origin` header. A request that sends one must send Collie's own
+address. After ten unknown tokens in one minute from one address, Collie answers `429` with
+`retry-after`. A token that works is never slowed.
+
+## The limit
+
+Any program that runs as you can read a file that holds a token. A level limits mistakes and outside
+clients, not a program on this machine. Such a program can also write Collie's own files and give
+itself any access ([Security](security.md#what-a-program-running-as-you-can-still-do)). Give a
+token to a program on another machine only at the level it needs, and with an expiry.
+
+Collie keeps the tokens in `client-tokens.json` in the state folder, and the time of last use in
+`client-tokens-seen.json`. Only `collie token` writes the first file. On Windows both files are
+private to you through the state folder's access list.

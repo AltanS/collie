@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-07
+- **Amended in scope by:** [ADR 0184](./0184-named-client-tokens-with-a-level-one-rights-table-for-every-route.md): a
+  named client token is a second kind of bearer, and it reaches only the routes of its level.
 - **Related:** [ADR 0083](./0083-the-files-view-reads-the-changes-root.md), now a stub whose rule [ADR 0150](./0150-files-and-changes-read-under-a-root-the-bridge-picks.md)
   states: its context named reads as open to every device past the front door. The Files view's
   `device-read` level stands; the read-side fact does not.

@@ -38,6 +38,7 @@ import multiplexers from "../docs/multiplexers.md" with { type: "text" };
 import security from "../docs/security.md" with { type: "text" };
 import sessions from "../docs/sessions.md" with { type: "text" };
 import terminology from "../docs/terminology.md" with { type: "text" };
+import tokens from "../docs/tokens.md" with { type: "text" };
 import themes from "../docs/themes.md" with { type: "text" };
 import themesReference from "../docs/themes-reference.md" with { type: "text" };
 import tricks from "../docs/tricks.md" with { type: "text" };
@@ -123,6 +124,11 @@ export const DOC_PAGES: readonly DocPage[] = [
     name: "local-door",
     purpose: "The socket a program of your own user uses with no pairing: its path, routes, ids and refusals",
     text: localDoor,
+  },
+  {
+    name: "tokens",
+    purpose: "Client tokens for your own programs: mint, the levels, list, revoke, off, and the limit",
+    text: tokens,
   },
   {
     name: "commands",
