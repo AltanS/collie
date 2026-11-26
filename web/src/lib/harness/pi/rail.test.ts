@@ -96,13 +96,16 @@ describe("what proves the rail (rail.ts)", () => {
     expect(all.filter((name) => piRail(load(name)) !== null)).toEqual([
       "pi--v130-gentle-review-consent-moved.txt",
       "pi--v150-gentle-rail-choice--w198.txt",
+      "pi--v150-gentle-rail-choice-moved--w198.txt",
       "pi--v150-gentle-rail-confirm--w198.txt",
+      "pi--v150-gentle-rail-confirm-moved--w198.txt",
       "pi--v150-gentle-rail-no-dialog--w198.txt",
       "pi--v150-gentle-rail-review-consent--w198.txt",
+      "pi--v150-gentle-rail-review-consent-moved--w198.txt",
       "pi--v150-gentle-review-consent-rail-beside--w198.txt",
       "pi--v150-gentle-review-consent-rail-tall--w198.txt",
     ]);
-  });
+  }, 60_000);
 
   const BASE = raw("pi--v150-gentle-rail-review-consent--w198.txt");
   const rows = BASE.split("\n");

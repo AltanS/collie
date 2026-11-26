@@ -275,6 +275,7 @@ box in columns 139 to 198, so W is 137 there; the dialog stands under it and rea
 | `pi--v150-gentle-rail-choice--w198.txt` | An `ask_user_choice` shape (` → Grid`, `   List`, `   Stack`, each with a description row), framed, the rail beside its top rule and every row to the hint row | walk, bound to columns 0 to 136 |
 | `pi--v150-gentle-rail-confirm--w198.txt` | pi's own `ctx.ui.confirm` shape (` → Yes`, `   No`, `↑↓ navigate  enter select  escape/ctrl+c cancel`), framed, the rail beside it | walk, bound to columns 0 to 136 |
 | `pi--v150-gentle-rail-review-consent--w198.txt` | The review consent, no frame, the rail beside every row but the footer | walk, bound to columns 0 to 136 |
+| `pi--v150-gentle-rail-choice-moved--w198.txt`, `-rail-confirm-moved--w198.txt`, `-rail-review-consent-moved--w198.txt` | The three dialogs beside the rail with the pointer on option 2 (the consent's `Effect:` text is not changed) | walk (the pairs in `walk-pairs.ts`) |
 | `pi--v150-gentle-norail-choice--w198.txt`, `-norail-confirm--w198.txt`, `-norail-review-consent--w198.txt` | The same three dialogs with no rail | walk, whole rows, the same options and signature |
 | `pi--v150-gentle-rail-no-dialog--w198.txt` | The rail beside prose that quotes numbered rows and a key hint, no dialog | raw, no modal |
 | `pi--v150-gentle-rail-choice-cut--w198.txt` | The choice dialog with its marked row running into the rail's columns, the rail over its end | raw: the band is not proven, the screen reads as it is |

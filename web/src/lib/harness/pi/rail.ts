@@ -27,7 +27,7 @@
 // card titles.
 //
 // Pure, no harness imports.
-import type { StyledLine } from "../../blocks";
+import { lineText, type StyledLine } from "../../blocks";
 import { graphemeSegmenter } from "../../env";
 import { displayWidth } from "../../text-width";
 
@@ -38,6 +38,8 @@ const PAIRS = new Map([
   ["│", "│"],
   ["└", "┘"],
 ]);
+/** A corner row's last glyph. */
+const CORNER_END = /[┐┘╴]$/;
 /** The blank columns between the content and the rail. */
 const GAP = 2;
 /** The narrowest content a rail leaves: far below gentle-pi's 140-column switch. */
@@ -132,6 +134,8 @@ function boxesInOrder(kinds: string[]): boolean {
 
 /** Gentle Shell's side rail as the screen proves it (see the header), or null. */
 export function piRail(lines: StyledLine[]): PiRail | null {
+  // A cheap first look before any row is split into cells: some row must end in a corner's right glyph.
+  if (!lines.some((line) => CORNER_END.test(lineText(line).trimEnd()))) return null;
   const rows = lines.map(cellsOf);
   // The rail is the rightmost thing on the screen.
   const widest = Math.max(-1, ...rows.map(lastFilled));
