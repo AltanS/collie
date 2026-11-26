@@ -20,9 +20,11 @@
 
 import { probeTail, type ProbeTail } from "./journal/cache-probe.ts";
 import { adapterFor } from "./journal/registry.ts";
+import { stripAnsi } from "./journal/text.ts";
 import type { ToolCall } from "./journal/tool-call.ts";
 import type { AgentSessionRef, JournalAdapter, TranscriptEntry, TranscriptPart, TranscriptSource } from "./journal/types.ts";
-import { PUSH_LINE_MAX, PUSH_TITLE_MAX, pushPartOf } from "./mux/durable/clean.ts";
+import { cleanText, lineRule, PUSH_LINE_MAX, PUSH_TITLE_MAX, pushPartOf } from "./mux/durable/clean.ts";
+import { MASK_INPUT_MAX, maskPushWords } from "./push-words-mask.ts";
 import { journalAgentOf, type AgentView, type AskPushText } from "./types.ts";
 
 /** How much of a journal's end is read for the open call. The call is the newest row, so a tail is enough. */
@@ -54,6 +56,19 @@ export function openCall(entries: readonly TranscriptEntry[]): ToolPart | undefi
   return undefined;
 }
 
+/**
+ * One part of a push's words, made safe for a lock screen, in this order: escape sequences out and
+ * every run of whitespace (a newline too) one space, so a two-line command does not run together;
+ * control, direction and invisible characters out (`clean.ts`), so a secret split by a zero-width
+ * character is whole again before the mask looks; every secret shape masked (`push-words-mask.ts`)
+ * on the whole text; and only then cut to `max`, so no half of a secret survives the cut.
+ */
+export function wordsPart(text: string, max: number): string {
+  const flat = stripAnsi(text.slice(0, MASK_INPUT_MAX * 2)).replace(/\s+/g, " ");
+  const clean = cleanText(flat, lineRule(MASK_INPUT_MAX * 4));
+  return pushPartOf(maskPushWords(clean), max);
+}
+
 /** A call, worded for a push: the agent's own words and nothing of Collie's. Undefined when nothing is left. */
 export function callWords(part: ToolPart): AskPushText | undefined {
   const call: ToolCall | undefined = part.call;
@@ -71,8 +86,8 @@ export function callWords(part: ToolPart): AskPushText | undefined {
     title = part.summary.trim() === "" ? part.name : `${part.name}: ${part.summary}`;
   }
   const words: AskPushText = {};
-  const t = title === undefined ? "" : pushPartOf(title, PUSH_TITLE_MAX);
-  const l = line === undefined ? "" : pushPartOf(line, PUSH_LINE_MAX);
+  const t = title === undefined ? "" : wordsPart(title, PUSH_TITLE_MAX);
+  const l = line === undefined ? "" : wordsPart(line, PUSH_LINE_MAX);
   if (t !== "") words.title = t;
   if (l !== "") words.line = l;
   return words.title === undefined && words.line === undefined ? undefined : words;
