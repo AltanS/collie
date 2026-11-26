@@ -103,6 +103,7 @@ import { SentStore, sentFileIo, sentRecorder } from "./sent.ts";
 import { WorktreeChoiceStore } from "./worktree-choices.ts";
 import { WorktreeFolderSettingStore } from "./worktree-folder-setting.ts";
 import { filePairingIo, type PairedRegistry, PairingStore } from "./pairing.ts";
+import { ClientTokenStore, fileClientTokensIo } from "./client-tokens.ts";
 import {
   LOCAL_SECRET_FILENAME,
   type LocalCredential,
@@ -887,6 +888,10 @@ await notifyPrefs.load();
 // needs. Pairing is always on (ADR 0086): an empty registry answers only `/api/health` and
 // `/api/pair`, and `collie pair` on this host is how the first device gets in.
 const pairing = new PairingStore(filePairingIo(cfg.stateDir));
+
+// Named client tokens (M109 spec 01, bridge/client-tokens.ts): their own file, written only by
+// `collie token`, re-read per request like the registry above. Never synced to a deputy.
+const clients = new ClientTokenStore(fileClientTokensIo(cfg.stateDir));
 
 /**
  * The registry for a caller that reports rather than gates, or null while the file is there and
@@ -4677,6 +4682,7 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
   repoTricks,
   crew,
   pairing,
+  clients,
   launcherCopy: launcherCopySeam,
   localCredential,
   stt,

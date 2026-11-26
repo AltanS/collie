@@ -85,9 +85,11 @@ const LINK_VERBS = ["link", "unlink"];
 // internal emitter the entry it writes calls.
 const BEACON_VERBS = ["hooks", "beacon"];
 
-// The device-pairing verbs. Declared between the diagnostics and the crew, because that is where
-// they sit in the table, and grouped separately for the same reason as the two above.
-const PAIRING_VERBS = ["pair", "devices"];
+// The device-pairing verbs, and the named client tokens beside them (M109 spec 01). Declared between the
+// diagnostics and the crew, because that is where they sit in the table, and grouped separately for the
+// same reason as the two above. `token` writes the client token file of this host's real state dir;
+// cli/token.test.ts drives every sub-verb against a scratch folder.
+const PAIRING_VERBS = ["pair", "devices", "token"];
 
 // The push-subscription verb (#104). `push-test` sits in SHELL_VERBS above — it is the shell's, and
 // keeps its spelling — while `push` is the tree that grew around it, declared next to `devices`
@@ -517,6 +519,7 @@ describe("the subcommand trees", () => {
       "hooks",
       "beacon",
       "devices",
+      "token",
       "push",
       "stt",
       "config",

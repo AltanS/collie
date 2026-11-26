@@ -287,6 +287,13 @@ paired phone does, with no pairing: it reads panes, sends and answers a dialog. 
 `collie door on`, and `collie door off` closes it. A caller in a pane where an agent works is refused
 ([The local door](local-door.md)). It is not the standby door.
 
+## Client token
+
+A credential for a program, not a phone: a name, a level (`see` or `read` in this build) and an expiry.
+`collie token mint <name>` makes one, and the program sends it in the `Authorization` header to the
+web port. The level decides which routes it reaches. It is not a paired device
+([Client tokens](tokens.md)).
+
 ## Release line
 
 The kind of release a machine takes. **Stable** is the default and takes final releases only, for

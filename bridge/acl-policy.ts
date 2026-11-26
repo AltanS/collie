@@ -47,6 +47,9 @@ export const PRIVATE_ROOTS: readonly PrivateRoot[] = [
       "crew-trust.json",
       // The CLI's read credential (bridge/local-secret.ts), rotated per bridge start.
       "local-secret",
+      // The named client tokens (bridge/client-tokens.ts, M109 spec 01) and when each was last used.
+      "client-tokens.json",
+      "client-tokens-seen.json",
       "paired-devices.json",
       "pairing-pending.json",
       "push-subscriptions.json",
@@ -78,6 +81,8 @@ const KNOWN_NAMES: ReadonlySet<string> = new Set([
   "activity.json",
   "audit.log",
   "cache-watch.json",
+  "client-tokens-seen.json",
+  "client-tokens.json",
   "crew-ops.json",
   "crew-runtime.json",
   "crew-trust.json",

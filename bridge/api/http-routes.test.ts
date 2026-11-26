@@ -1,0 +1,106 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { DOOR_ROUTES } from "../door/routes.ts";
+import { LOCAL_KEY_ROUTES } from "../local-key.ts";
+import { MUX_LOGO_PATH, OPERATOR_FONTS_PATH } from "../types.ts";
+import { clientMay, HTTP_ROUTES, httpRouteOf } from "./http-routes.ts";
+import { OPERATION_NAMES } from "./operations.ts";
+
+// ── THE RIGHTS TABLE AGAINST THE DISPATCHER'S SOURCE (M109 spec 01) ──────────────────────────────
+// The scan is the one bridge/api-front-gate.test.ts uses: every `"/api/…"` literal and every route regex
+// in server.ts's code lines, expanded to concrete sample paths.
+
+const SERVER_CODE = readFileSync(join(import.meta.dir, "..", "server.ts"), "utf8")
+  .split("\n")
+  .filter((line) => {
+    const t = line.trim();
+    return !(t.startsWith("//") || t.startsWith("*") || t.startsWith("/*"));
+  })
+  .join("\n");
+
+function samplesOf(source: string): string[] {
+  let variants = [source.replace(/^\^/, "").replace(/\$$/, "").replaceAll("([^/]+)", "id1")];
+  const expand = (re: RegExp, alts: (inner: string) => string[]): void => {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      const next: string[] = [];
+      for (const v of variants) {
+        const m = re.exec(v);
+        if (m === null) {
+          next.push(v);
+          continue;
+        }
+        changed = true;
+        for (const alt of alts(m[1]!)) next.push(v.slice(0, m.index) + alt + v.slice(m.index + m[0].length));
+      }
+      variants = next;
+    }
+  };
+  expand(/\(\?:\\\/\(([^()]*)\)\)\?/, (inner) => ["", ...inner.split("|").map((a) => `\\/${a}`)]);
+  expand(/\(([^()?]*)\)/, (inner) => inner.split("|"));
+  return variants.map((v) => v.replaceAll("\\/", "/").replaceAll("\\.", ".").replaceAll(".+", "x"));
+}
+
+function everyApiPath(): string[] {
+  const literals = [...SERVER_CODE.matchAll(/"(\/api\/[^"]*)"/g)].map((m) => m[1]!).filter((p) => p !== "/api/");
+  const regexes = [...new Set([...SERVER_CODE.matchAll(/\/(\^\\\/api\\\/[^\s;]*?\$)\//g)].map((m) => m[1]!))].flatMap(samplesOf);
+  return [...new Set([...literals, ...regexes, MUX_LOGO_PATH, `${OPERATOR_FONTS_PATH}face.woff2`])].toSorted();
+}
+
+describe("the rights table", () => {
+  test("a route with no declared level fails the test", () => {
+    const paths = everyApiPath();
+    expect(paths.length).toBeGreaterThanOrEqual(100);
+    const undeclared = paths.filter((p) => !HTTP_ROUTES.some((r) => r.path.test(p)));
+    expect(undeclared).toEqual([]);
+    // And the negative control: a path nobody routes has no row, so it is device only by default.
+    expect(httpRouteOf("/api/a-route-added-later", "GET")).toBeUndefined();
+    expect(clientMay("/api/a-route-added-later", "GET", "control")).toBe(false);
+  });
+
+  test("the client rows are exactly the local-key routes and the door's read rows", () => {
+    const reach = new Set<string>();
+    for (const r of LOCAL_KEY_ROUTES) reach.add(`${r.method} ${r.path}`);
+    for (const r of DOOR_ROUTES) {
+      if (r.write || r.op === "hello") continue;
+      reach.add(`${r.method} ${r.path.source}`);
+    }
+    // Each door read row and each local-key route is reached by a client row of its method.
+    const doorSample = (source: string): string => source.replace(/^\^/u, "").replace(/\$$/u, "").replaceAll("[^/]+", "id1").replaceAll("\\/", "/").replaceAll("\\.", ".");
+    for (const r of LOCAL_KEY_ROUTES) expect({ path: r.path, row: httpRouteOf(r.path, r.method)?.level }).toEqual({ path: r.path, row: expect.stringMatching(/^(see|read)$/u) });
+    for (const r of DOOR_ROUTES.filter((d) => !d.write && d.op !== "hello")) {
+      const sample = doorSample(r.path.source);
+      expect({ sample, level: httpRouteOf(sample, r.method)?.level }).toEqual({ sample, level: expect.stringMatching(/^(see|read)$/u) });
+    }
+    // And no client row reaches anything else: every client row's paths are on one of the two lists.
+    const clientRows = HTTP_ROUTES.filter((r) => r.level !== "device");
+    for (const row of clientRows) {
+      expect(row.methods).not.toBe("*");
+      const methods = row.methods === "*" ? [] : row.methods;
+      for (const method of methods) {
+        const onKey = LOCAL_KEY_ROUTES.some((k) => k.method === method && row.path.test(k.path));
+        const onDoor = DOOR_ROUTES.some((d) => !d.write && d.method === method && row.path.test(doorSample(d.path.source)));
+        expect({ row: row.path.source, method, listed: onKey || onDoor }).toEqual({ row: row.path.source, method, listed: true });
+      }
+    }
+    // No client row needs more than read in this build.
+    expect(clientRows.every((r) => r.level === "see" || r.level === "read")).toBe(true);
+    expect(reach.size).toBeGreaterThan(10);
+  });
+
+  test("no route or socket op matches token verbs", () => {
+    for (const path of ["/api/token", "/api/tokens", "/api/token/mint", "/api/tokens/revoke", "/api/client-tokens"]) {
+      for (const method of ["GET", "POST", "DELETE", "PUT"]) {
+        const row = httpRouteOf(path, method);
+        expect(row === undefined || row.level === "device").toBe(true);
+      }
+    }
+    expect(OPERATION_NAMES.some((n) => n.startsWith("token"))).toBe(false);
+    expect(DOOR_ROUTES.some((r) => r.path.test("/api/token") || r.path.test("/api/tokens"))).toBe(false);
+    // The dispatcher names no token route either.
+    expect(everyApiPath().filter((p) => /^\/api\/(?:client-)?tokens?(?:\/|$)/u.test(p))).toEqual([]);
+  });
+});
