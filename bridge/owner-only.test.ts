@@ -5,6 +5,7 @@ import { hostFor } from "./host.ts";
 import type { AclTool, RunResult, SaveResult } from "./icacls.ts";
 import {
   createPrivateDir,
+  makePrivateFile,
   dirOutcomeLine,
   ensureOwnerOnlyDir,
   flushAclBackups,
@@ -424,6 +425,19 @@ describe("the rest", () => {
     const posix = fake({ saves: {}, files: {} });
     createPrivateDir("/s", LINUX, posix.deps);
     expect(posix.calls).toEqual(["mkdir /s"]);
+  });
+
+  test("makePrivateFile: a token file born now gets a file's private list, also with the switch off; a failure is named; nothing off Windows", () => {
+    const path = `${HOME}\\tui-token`;
+    const f = fake({ saves: {}, files: {}, env: { COLLIE_NO_ACL_REPAIR: "1" } });
+    expect(makePrivateFile(path, WIN, f.deps)).toBeNull();
+    // One call, no inheritance flags on a file: the three grants by SID, then the end of inheritance.
+    expect(f.sets).toEqual([[path, "/grant:r", `*${SID}:F`, "*S-1-5-18:F", "*S-1-5-32-544:F", "/inheritance:r", "/C", "/Q"]]);
+    expect(makePrivateFile(path, WIN, fake({ saves: {}, files: {}, repairCode: 5 }).deps)).toBe("icacls exited 5");
+    expect(makePrivateFile(path, WIN, fake({ saves: {}, files: {}, whoami: null }).deps)).toBe("whoami did not name the account that runs Collie");
+    const posix = fake({ saves: {}, files: {} });
+    expect(makePrivateFile("/t", LINUX, posix.deps)).toBeNull();
+    expect(posix.calls).toEqual([]);
   });
 
   test("privateCommand: quoted path, grants first, then /inheritance:r, SIDs only, no placeholder", () => {

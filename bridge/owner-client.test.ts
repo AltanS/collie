@@ -279,7 +279,7 @@ describe("the owner's client on the real front door", () => {
 
   test("an owner write to a member's pane is refused as local only", async () => {
     const before = [mux.keys.length, mux.spaces.length, mux.paneCloses.length];
-    for (const [method, path, body] of [
+    const cases: readonly (readonly [string, string, JsonValue])[] = [
       ["POST", "/api/pane/w1%3Ap2/keys?host=laptop", { id: "owner-keys-9", keys: ["Enter"] }],
       ["POST", "/api/pane/w1%3Ap2/reply?host=laptop", { id: "owner-reply-9", text: "hi" }],
       ["POST", "/api/send?host=laptop", { id: "owner-send-9", pane: "w1:p2", text: "hi" }],
@@ -288,7 +288,8 @@ describe("the owner's client on the real front door", () => {
       ["POST", "/api/pane/w1%3Ap2/close?host=laptop", { requestId: RID(31) }],
       ["POST", "/api/tab/w1%3At1/close?host=laptop", { requestId: RID(32) }],
       ["POST", "/api/pane/w1%3Ap1/abort?host=laptop", { requestId: RID(33) }],
-    ] as const) {
+    ];
+    for (const [method, path, body] of cases) {
       const res = await call(method, path, owner, body);
       expect({ path, status: res.status, code: await codeOf(res) }).toEqual({ path, status: 409, code: "owner.local_only" });
     }
