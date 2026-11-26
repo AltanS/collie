@@ -5,6 +5,7 @@
 
 import { cacheOf } from "./asks";
 import type { AskDecision, AskSession } from "./asks";
+import type { NextUp } from "./asks-next";
 import { ageWords } from "./words";
 import { isAskEnded, type HillAskMark } from "./wire";
 import { clockTime } from "../format";
@@ -159,7 +160,7 @@ export function headerAsksWords(asks: number, sessions: number): string {
   return sessions === 1 ? t("asks.header.inOne", { count: asks }) : t("asks.header.inMany", { count: asks, sessions });
 }
 
-/** The right end of the section line: "5 open · 1 answered", the answered part only when there is one. */
+/** The right end of the section line: "5 open · 1 picked", the picked part only when a pick is held. */
 export function sectionCountWords(open: number, answered: number): string {
   return answered > 0 ? t("asks.board.sectionCount", { open, answered }) : t("asks.board.sectionOpen", { open });
 }
@@ -243,37 +244,51 @@ export interface SendLine {
   action: string | null;
 }
 
-/** The send line above the bottom bar: it always holds its place, with words for none, or "2 of 4 answered · Send 2". */
+/** The send line above the bottom bar: it always holds its place, with words for none, or "2 of 4 picked · Send 2". */
 export function sendLineWords(answered: number, total: number): SendLine {
   if (answered === 0) return { words: t("asks.send.none"), action: null };
   return { words: t("asks.send.progress", { answered, total }), action: t("asks.send.action", { count: answered }) };
 }
 
-/** What a held pick's chip on a row says and how it is toned: green "Answered" for a live ask, neutral "Picked" for an ended one. */
+/** What a held pick's chip on a row says and how it is toned: always "Picked", green while the session is live, neutral once it ended. */
 export interface PickChip {
   words: string;
   tone: "ok" | "neutral";
 }
 
+/** The tone of a held pick's chip or badge: green (good, ready to send) while the ask's session lives, neutral once it ended. */
+export function pickToneOf(ask: AskDecision): PickChip["tone"] {
+  return isEnded(ask) ? "neutral" : "ok";
+}
+
 /**
- * The chip of a pick held on this phone. While the ask's session is ended (.adr/0180) nothing can be sent, so the pick is
- * "Picked", not "Answered", and not green; the chip follows {@link isEnded}, so a resumed session gets "Answered" again.
+ * The chip of a pick held on this phone. A held pick is not sent yet, so the word is always "Picked", never "Answered". The
+ * tone follows {@link isEnded} (.adr/0180): green while the session lives, neutral while nothing can be sent.
  */
 export function pickChipOf(ask: AskDecision, option: string): PickChip {
-  if (isEnded(ask)) return { words: t("asks.board.rowPickedWith", { option }), tone: "neutral" };
-  return { words: t("asks.board.rowAnsweredWith", { option }), tone: "ok" };
+  return { words: t("asks.board.rowPickedWith", { option }), tone: pickToneOf(ask) };
 }
 
 /**
  * The left text of a session card's foot: the ended sentence while the session ended (its Send is off, and the sentence says
- * why), else the count of answers held ({@link boardCountWords}).
+ * why), else the count of picks held ({@link boardCountWords}).
  */
 export function sessionFootWords(asks: readonly AskDecision[], answered: number, unchecked: number): string {
   if (sessionEnded(asks)) return t("asks.mark.ended");
   return boardCountWords(asks.length, answered, unchecked);
 }
 
-/** The name of a card on the board: how many questions it holds, how many of them are answered here, how many are not checked. */
+/**
+ * The heading of the Next up card: the ask's title, or for a Send offer the count of picks held ("2 of 4 picked"). While the
+ * session ended, its Send is off, so the heading is the ended sentence in place of the count.
+ */
+export function nextUpHeading(next: NextUp): string {
+  if (next.kind === "ask") return next.ask.title;
+  if (sessionEnded(next.session.asks)) return t("asks.mark.ended");
+  return t("asks.send.progress", { answered: next.answered, total: next.total });
+}
+
+/** The name of a card on the board: how many questions it holds, how many of them hold a pick here, how many are not checked. */
 export function boardCountWords(count: number, answered: number, unchecked: number): string {
   const base = answered > 0 ? t("asks.board.countAnswered", { answered, count }) : tn("asks.board.count", count);
   return unchecked > 0 ? `${base} · ${t("asks.board.unchecked", { count: unchecked })}` : base;

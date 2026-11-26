@@ -43,7 +43,6 @@ describe("the answer card", () => {
     const rest = card({ recommended: true });
     expect(rest.root().querySelector("button")!.className).not.toMatch(/\bborder-(2|4)\b/u);
     expect(rest.root().querySelector('[data-slot="ask-badge-recommended"]')).not.toBeNull();
-    expect(rest.root().querySelector('[data-slot="ask-badge-answered"]')).not.toBeNull();
     expect(rest.root().querySelector('[data-slot="ask-card-foot"]')).toHaveClass("h-4");
     rest.unmount();
 
@@ -52,24 +51,30 @@ describe("the answer card", () => {
     expect(button).toHaveAttribute("aria-pressed", "true");
     expect(button.className).not.toMatch(/\bborder-(2|4)\b/u);
     expect(done.root().querySelector('[data-slot="ask-badge-recommended"]')).not.toBeNull();
-    expect(done.root().querySelector('[data-slot="ask-badge-answered"]')).not.toBeNull();
+    expect(done.root().querySelector('[data-slot="ask-badge-picked"]')).not.toBeNull();
     expect(done.root().querySelector('[data-slot="ask-card-foot"]')).toHaveTextContent("Note: for now and later");
     expect(done.root().querySelector('[data-slot="ask-card-foot"]')).toHaveClass("h-4");
   });
 
-  it("wears the neutral Picked badge, not the green Answered one, while its session ended", () => {
+  it("wears the neutral Picked badge, not the green one, while its session ended", () => {
     const { root } = card({ answered: true, ended: true });
     expect(root().querySelector("[data-active] [data-slot]")).toHaveAttribute("data-slot", "ask-badge-picked");
     expect(root().querySelector('[data-slot="ask-badge-picked"]')).toHaveTextContent("Picked");
+    expect(root().querySelector('[data-slot="ask-badge-picked"]')).toHaveAttribute("data-tone", "neutral");
     expect(root().querySelector('[data-slot="ask-badge-picked"]')!.className).not.toMatch(/status-done/u);
     expect(root().querySelector("button")).toHaveTextContent("Picked.");
   });
 
-  it("keeps the green Answered badge on a live ask", () => {
+  it("wears the green Picked badge on a live ask: the word is Picked, never Answered, because the pick is not sent yet", () => {
     const { root } = card({ answered: true });
     const front = root().querySelector("[data-active] [data-slot]");
-    expect(front).toHaveAttribute("data-slot", "ask-badge-answered");
-    expect(root().querySelector("button")).toHaveTextContent("Answered.");
+    expect(front).toHaveAttribute("data-slot", "ask-badge-picked");
+    expect(front).toHaveAttribute("data-tone", "ok");
+    expect(front).toHaveTextContent("Picked");
+    expect(front).not.toHaveTextContent("Answered");
+    expect(front!.className).toMatch(/status-done/u);
+    expect(root().querySelector("button")).toHaveTextContent("Picked.");
+    expect(root().querySelector("button")).not.toHaveTextContent("Answered");
   });
 
   it("marks the picked card the way the answered one is marked, before it is answered", () => {

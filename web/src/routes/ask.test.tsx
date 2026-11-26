@@ -147,7 +147,7 @@ describe("the ask screen", () => {
     const card = document.querySelector('[data-slot="ask-card"][data-intent="drop"]')!;
     expect(card).toHaveAttribute("data-state", "answered");
     expect(card.querySelector('[data-slot="ask-card-foot"]')).toHaveTextContent("Note: after the next minor");
-    expect(document.querySelector('[data-slot="ask-send-line"]')).toHaveTextContent("1 of 2 answered·Send 1");
+    expect(document.querySelector('[data-slot="ask-send-line"]')).toHaveTextContent("1 of 2 picked·Send 1");
     expect(here(router)).toBe("/asks/ask/ak_one");
     expect(posted).toBe(0);
   });
@@ -253,7 +253,7 @@ describe("the ask screen", () => {
     expect(document.querySelector('[data-slot="ask-mark"]')).toHaveTextContent("Session ended. Resume it to answer.");
     expect(document.querySelector('[data-slot="ask-mark"]')).toHaveAttribute("data-mark", "ended");
     expect(document.querySelector('[data-slot="ask-send-line"]')).toBeDisabled();
-    expect(document.querySelector('[data-slot="ask-send-line"]')).toHaveTextContent("1 of 1 answered");
+    expect(document.querySelector('[data-slot="ask-send-line"]')).toHaveTextContent("1 of 1 picked");
     expect(document.querySelector('[data-slot="ask-cards"]')).toHaveTextContent("after the trip");
   });
 

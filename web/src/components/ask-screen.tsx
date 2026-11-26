@@ -121,7 +121,7 @@ export interface AskScreenProps {
   draft: AskDraft;
   /** The review of the SESSION's marks: what Send would send. */
   review: AsksReview;
-  /** How many open asks the session holds ("2 of 4 answered"). */
+  /** How many open asks the session holds ("2 of 4 picked"). */
   sessionOpen: number;
   /** The session holds an ask whose session ended (.adr/0180): its Send is off until it is resumed. */
   sessionEnded?: boolean;

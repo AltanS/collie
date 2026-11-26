@@ -104,8 +104,8 @@ describe("the counts of the page", () => {
     expect(headerAsksWords(5, 3)).toBe("5 open in 3 sessions");
   });
 
-  it("says the section line, the answered part only when there is one", () => {
-    expect(sectionCountWords(5, 1)).toBe("5 open · 1 answered");
+  it("says the section line, the picked part only when there is one", () => {
+    expect(sectionCountWords(5, 1)).toBe("5 open · 1 picked");
     expect(sectionCountWords(5, 0)).toBe("5 open");
   });
 });

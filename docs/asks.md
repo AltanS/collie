@@ -225,18 +225,18 @@ the Mode bell ([Here, Quiet and Away](#here-quiet-and-away)).
 **Next up** is one card with the question to answer first: the session's name and state, the question, the
 agent's suggestion when it sent one, and **Answer**, the one filled button of the page. It opens the first
 open ask that has no answer marked here. When every ask has an answer marked, the card says "2 of 2
-answered" and its button is **Send 2**, for the first session with marks. With several sessions open, a line
+picked" and its button is **Send 2**, for the first session with marks. With several sessions open, a line
 beside the button says that a warm session's cache runs out first, or that a working session takes the answer
 when its turn ends. On a large screen the keys `prefix+a` do what the button does, from any screen: the
 button wears the key while the prefix waits. The action is `answer_next_ask`, and you can change its key in
 `shortcuts.toml` ([Keyboard shortcuts](keyboard-shortcuts.md)).
 
-**The sessions** follow under "All open asks, by cache time left", with "5 open · 1 answered" at the right.
+**The sessions** follow under "All open asks, by cache time left", with "5 open · 1 picked" at the right.
 There is one card for each session that has an open ask. A card says the session's status mark, name,
 where it works and its state, and the time its prompt cache has left ("12 min left", or "cold"). Under it,
 one row for each question, with a plain number that counts within the card, and, at the right end, "Next"
-on the question that Next up shows, your answer as "Answered: Stop it", or a chevron. A card whose session
-has answers marked ends with a foot: "1 of 2 answered", and **Send 1**, which opens the Send sheet for that
+on the question that Next up shows, your pick as "Picked: Stop it", or a chevron. A card whose session
+has answers marked ends with a foot: "1 of 2 picked", and **Send 1**, which opens the Send sheet for that
 session. The sessions stand in the order of their cache: warm sessions with the fewest minutes left
 first, then working ones, then the rest. A cold session's card has no fill. The asks that the agent has
 not checked, and the asks whose session ended, sink to the end of their card and turn muted. Next up
@@ -268,7 +268,7 @@ screen does not move on by itself: tap **Previous** or **Next** to move between 
 is missing. The agent gets "I need more context" with your words, and sends the ask again with a better
 background and `--replaces`.
 
-**Send.** The line above the bottom bar says "No answers yet", or "2 of 4 answered", with **Send 2**.
+**Send.** The line above the bottom bar says "No answers yet", or "2 of 4 picked", with **Send 2**.
 A Send belongs to one session, so one Send answers every marked ask of that session in one message.
 A partial Send is allowed: an ask with no answer stays open, and the message says so. Send opens a sheet
 with the message the agent gets, its length against the limit of 4,000 characters, and one line about the

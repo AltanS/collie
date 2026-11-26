@@ -4,7 +4,7 @@ import { askAddress, askDecision, askPane } from "@/test/asks-fixtures";
 import { HILL_T0 } from "@/test/hill-fixtures";
 
 import { groupAsks } from "./asks";
-import { askedWords, boardCountWords, clockWords, contextFacts, contextSummary, deckOf, headerLine, markWords, neighboursOf, orderByClock, pickChipOf, sendLineWords, sessionClock, sessionFootWords, sortSessionAsks, wordCount } from "./asks-board";
+import { askedWords, boardCountWords, clockWords, contextFacts, contextSummary, deckOf, headerLine, markWords, neighboursOf, nextUpHeading, orderByClock, pickChipOf, sendLineWords, sessionClock, sessionFootWords, sortSessionAsks, wordCount } from "./asks-board";
 
 const NOW = HILL_T0 + 3_600_000;
 
@@ -125,14 +125,14 @@ describe("the words of the pages", () => {
 
   it("writes the send line so that it always has words", () => {
     expect(sendLineWords(0, 4)).toEqual({ words: "No answers yet", action: null });
-    expect(sendLineWords(2, 4)).toEqual({ words: "2 of 4 answered", action: "Send 2" });
+    expect(sendLineWords(2, 4)).toEqual({ words: "2 of 4 picked", action: "Send 2" });
   });
 
-  it("counts a card's questions, the answered ones and the unchecked ones", () => {
+  it("counts a card's questions, the picked ones and the unchecked ones", () => {
     expect(boardCountWords(1, 0, 0)).toBe("1 question");
     expect(boardCountWords(4, 0, 0)).toBe("4 questions");
-    expect(boardCountWords(4, 2, 0)).toBe("2 of 4 answered");
-    expect(boardCountWords(4, 2, 1)).toBe("2 of 4 answered · 1 not checked");
+    expect(boardCountWords(4, 2, 0)).toBe("2 of 4 picked");
+    expect(boardCountWords(4, 2, 1)).toBe("2 of 4 picked · 1 not checked");
   });
 });
 
@@ -146,17 +146,24 @@ describe("what an ended session's list says", () => {
   });
 
   it("keeps the count in the foot of a live session", () => {
-    expect(sessionFootWords([live(), askDecision({ id: "ak_m", at: HILL_T0 + 2 })], 1, 0)).toBe("1 of 2 answered");
-    expect(sessionFootWords([live(), askDecision({ id: "ak_m", at: HILL_T0 + 2 })], 1, 1)).toBe("1 of 2 answered · 1 not checked");
+    expect(sessionFootWords([live(), askDecision({ id: "ak_m", at: HILL_T0 + 2 })], 1, 0)).toBe("1 of 2 picked");
+    expect(sessionFootWords([live(), askDecision({ id: "ak_m", at: HILL_T0 + 2 })], 1, 1)).toBe("1 of 2 picked · 1 not checked");
   });
 
   it("says Picked, neutral, for a pick on an ended ask", () => {
     expect(pickChipOf(ended(), "Keep both routes")).toEqual({ words: "Picked: Keep both routes", tone: "neutral" });
   });
 
-  it("keeps the green Answered for a pick on a live ask, and gives it back after the resume", () => {
-    expect(pickChipOf(live(), "Keep both routes")).toEqual({ words: "Answered: Keep both routes", tone: "ok" });
+  it("says Picked, green, for a pick on a live ask, and turns it green again after the resume", () => {
+    expect(pickChipOf(live(), "Keep both routes")).toEqual({ words: "Picked: Keep both routes", tone: "ok" });
     const resumed = askDecision({ id: "ak_e", at: HILL_T0 });
-    expect(pickChipOf(resumed, "Keep both routes")).toEqual({ words: "Answered: Keep both routes", tone: "ok" });
+    expect(pickChipOf(resumed, "Keep both routes")).toEqual({ words: "Picked: Keep both routes", tone: "ok" });
+  });
+
+  it("heads the Next up card with the ask, or the count of picks, or the ended sentence when the session ended", () => {
+    const session = (asks: ReturnType<typeof askDecision>[]) => groupAsks(asks)[0]!;
+    expect(nextUpHeading({ kind: "ask", ask: live(), session: session([live()]) })).toBe(live().title);
+    expect(nextUpHeading({ kind: "send", session: session([live()]), answered: 2, total: 4 })).toBe("2 of 4 picked");
+    expect(nextUpHeading({ kind: "send", session: session([ended(), live()]), answered: 2, total: 4 })).toBe("Session ended. Resume it to answer.");
   });
 });
