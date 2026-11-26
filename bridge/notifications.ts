@@ -312,7 +312,8 @@ export class NotificationCoordinator<H = unknown> {
     // Whether each alert is its own notification, read live like `isNotifiable`. Absent: the summary.
     private readonly individual: () => boolean = () => false,
     // What a blocked pane waits on, in the agent's own words (`waiting-words.ts`), asked when its alert
-    // fires. Absent unless the operator turned `push_words` on (ADR 0186): the push stays generic.
+    // fires. Absent when `push_words` is off in the config, or transcripts are off (ADR 0186): the push
+    // stays generic. The caller also answers nothing while the Settings switch is off.
     private readonly wordsFor?: (paneId: string) => AskPushText | undefined,
   ) {
     this.individualShown = individual();

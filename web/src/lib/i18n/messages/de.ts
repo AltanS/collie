@@ -233,6 +233,8 @@ export const de: Dictionary = {
   "settings.notify.done.hint": "ein Agent schließt seine Aufgabe ab",
   "settings.notify.individual.label": "Eine Mitteilung pro Agent",
   "settings.notify.individual.hint": "Jeder Agent, der dich braucht, erhält eine eigene Mitteilung. Aus: eine Zusammenfassung pro Rechner.",
+  "settings.notify.words.label": "Zeigen, was der Agent braucht",
+  "settings.notify.words.hint": "Eine Mitteilung zeigt die Frage oder den Befehl des Agenten. Aus: Frage und Befehl erscheinen nicht auf deinem Sperrbildschirm.",
   "settings.notify.updates.hint": "eine neue Collie-Version ist verfügbar",
   "settings.notify.machines.label": "Maschinenlast bleibt hoch",
   "settings.notify.machines.hint": "CPU oder Speicher bleibt über einer Regel, die du für eine Maschine festgelegt hast",

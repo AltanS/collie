@@ -194,8 +194,8 @@ export const CONFIG_SETTINGS: readonly ConfigSetting[] = [
     env: "COLLIE_PUSH_WORDS",
     section: "bridge",
     kind: "bool",
-    default: false,
-    doc: "Let a push say what a blocked agent waits on, in the agent's own words from its session log.",
+    default: true,
+    doc: "Let a push say what a blocked agent waits on, in the agent's own words from its session log, masked. Off here wins over the switch in Settings.",
     configField: "pushWords",
   },
   {

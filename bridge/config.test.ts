@@ -121,6 +121,7 @@ describe("loadConfig", () => {
     expect(cfg.trustedUserOptional).toBe(false);
     expect(cfg.allowedOrigins).toEqual([]);
     expect(cfg.notifyDelayMs).toBe(30_000);
+    expect(cfg.pushWords).toBe(true);
     expect(cfg.allowAnyHost).toBe(false);
     expect(cfg.allowNonLoopbackBind).toBe(false);
     expect(cfg.tailscaleHosts).toEqual([]);

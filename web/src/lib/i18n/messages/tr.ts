@@ -207,6 +207,8 @@ export const tr: Dictionary = {
   "settings.notify.done.hint": "bir ajan görevini tamamladı",
   "settings.notify.individual.label": "Ajan başına bir bildirim",
   "settings.notify.individual.hint": "Size ihtiyaç duyan her ajan kendi bildirimini alır. Kapalı: makine başına bir özet.",
+  "settings.notify.words.label": "Ajanın neye ihtiyacı olduğunu göster",
+  "settings.notify.words.hint": "Bildirim, ajanın sorusunu veya komutunu gösterir. Kapalı: kilit ekranınızda görünmezler.",
   "settings.notify.updates.hint": "yeni bir Collie sürümü mevcut",
   "settings.notify.machines.label": "Makine yükü yüksek kalıyor",
   "settings.notify.machines.hint": "CPU veya bellek, bir makinede belirlediğiniz kuralın üzerinde kalıyor",

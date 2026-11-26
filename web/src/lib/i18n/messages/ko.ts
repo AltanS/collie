@@ -221,6 +221,8 @@ export const ko: Dictionary = {
   "settings.notify.done.hint": "에이전트 작업이 끝났을 때",
   "settings.notify.individual.label": "에이전트당 알림 1개",
   "settings.notify.individual.hint": "사용자의 확인이 필요한 에이전트마다 개별 알림을 보냅니다. 꺼짐: 머신당 요약 1개.",
+  "settings.notify.words.label": "에이전트에게 필요한 것 표시",
+  "settings.notify.words.hint": "알림에 에이전트의 질문이나 명령을 표시합니다. 꺼짐: 잠금 화면에 표시되지 않습니다.",
   "settings.notify.updates.hint": "새로운 Collie 버전이 릴리스되었을 때",
   "settings.notify.machines.label": "머신 부하가 계속 높음",
   "settings.notify.machines.hint": "머신에 설정한 규칙보다 CPU 또는 메모리가 계속 높습니다",

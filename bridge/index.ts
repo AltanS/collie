@@ -2140,17 +2140,20 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const sink = makeNotifySink(push, herdPushGate(crew.mode, snooze), herdTagFor(isPrimary, name), {
     session: isPrimary ? undefined : name,
   });
-  // With `push_words` on, what each blocked pane waits on, read from its journal on the poll, so its push
-  // can say it (waiting-words.ts, ADR 0186). Off, or with transcripts off, the push stays generic.
-  const waiting = cfg.pushWords && journals !== null ? new WaitingWords(journals) : null;
-  if (waiting !== null) engine.onUpdate((s) => void waiting.refresh(s.agents));
+  // What each blocked pane waits on, read from its journal on the poll, so its push can say it
+  // (waiting-words.ts, ADR 0186). On by default; off when the config says `push_words = false`, when
+  // transcripts are off, or in peer mode (the lead pushes for this machine, with no words). The Settings
+  // switch (notify-prefs `words`) is read live: while it is off nothing is read and nothing is kept.
+  const waiting = cfg.pushWords && journals !== null && crew.mode !== "peer" ? new WaitingWords(journals) : null;
+  const wordsOn = (): boolean => notifyPrefs.current().words;
+  if (waiting !== null) engine.onUpdate((s) => void waiting.refresh(wordsOn() ? s.agents : []));
   const notifications = new NotificationCoordinator(
     clock,
     sink,
     cfg.notifyDelayMs,
     (status) => notifyPrefs.isNotifiable(status),
     () => notifyPrefs.current().individual,
-    waiting === null ? undefined : (paneId) => waiting.get(paneId),
+    waiting === null ? undefined : (paneId) => (wordsOn() ? waiting.get(paneId) : undefined),
   );
   // A pane whose adapter raises asks as data (ADR 0100) does not push on its way into `blocked`: the
   // ask guard decides, once per ask, after each poll. Every other pane, and every other transition,

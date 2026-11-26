@@ -246,6 +246,8 @@ export const en = {
   "settings.notify.done.hint": "an agent completes its task",
   "settings.notify.individual.label": "One notification per agent",
   "settings.notify.individual.hint": "Each agent that needs you gets its own notification. Off: one summary per machine.",
+  "settings.notify.words.label": "Show what the agent needs",
+  "settings.notify.words.hint": "A notification shows the agent's question or command. Off: they stay off your lock screen.",
   "settings.notify.updates.hint": "a new Collie version is available",
   "settings.notify.machines.label": "Machine load stays high",
   "settings.notify.machines.hint": "CPU or memory stays above a rule you set on a machine",

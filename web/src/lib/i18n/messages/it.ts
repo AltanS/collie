@@ -211,6 +211,8 @@ export const it: Dictionary = {
   "settings.notify.done.hint": "un agent completa l'attività",
   "settings.notify.individual.label": "Una notifica per agent",
   "settings.notify.individual.hint": "Ogni agent che richiede il tuo intervento riceve la propria notifica. Disattivato: un riepilogo per macchina.",
+  "settings.notify.words.label": "Mostra cosa serve all'agent",
+  "settings.notify.words.hint": "Una notifica mostra la domanda o il comando dell'agent. Disattivato: non compaiono sulla tua schermata di blocco.",
   "settings.notify.updates.hint": "è disponibile una nuova versione di Collie",
   "settings.notify.machines.label": "Carico macchina sempre alto",
   "settings.notify.machines.hint": "CPU o memoria superano una regola impostata sulla macchina",

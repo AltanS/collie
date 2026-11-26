@@ -214,6 +214,8 @@ export const zhTW: Dictionary = {
   "settings.notify.done.hint": "Agent 已完成目前工作",
   "settings.notify.individual.label": "每個 Agent 一則通知",
   "settings.notify.individual.hint": "每個需要你的 Agent 都會收到各自的通知。關閉時：每台機器一則摘要。",
+  "settings.notify.words.label": "顯示 Agent 需要什麼",
+  "settings.notify.words.hint": "通知會顯示 Agent 的問題或指令。關閉時：它們不會出現在鎖定畫面上。",
   "settings.notify.updates.hint": "Collie 有新版本可用",
   "settings.notify.machines.label": "機器負載持續偏高",
   "settings.notify.machines.hint": "CPU 或記憶體持續高於您為機器設定的規則",

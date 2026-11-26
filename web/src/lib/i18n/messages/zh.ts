@@ -215,6 +215,8 @@ export const zh: Dictionary = {
   "settings.notify.done.hint": "Agent 已完成当前任务",
   "settings.notify.individual.label": "每个 Agent 发送一条通知",
   "settings.notify.individual.hint": "每个需要你的 Agent 都会收到各自的通知。关闭时：每台机器一条摘要。",
+  "settings.notify.words.label": "显示 Agent 需要什么",
+  "settings.notify.words.hint": "通知会显示 Agent 的问题或命令。关闭时：它们不会出现在锁屏上。",
   "settings.notify.updates.hint": "Collie 有新版本可用",
   "settings.notify.machines.label": "机器负载持续偏高",
   "settings.notify.machines.hint": "CPU 或内存持续高于你为机器设置的规则",

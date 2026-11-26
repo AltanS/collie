@@ -32,7 +32,7 @@ let currentPrefs: Prefs;
 
 beforeEach(() => {
   lastPatch = undefined;
-  currentPrefs = { blocked: true, done: false, individual: true, updates: true, cache: false, machines: true, decisions: true };
+  currentPrefs = { blocked: true, done: false, individual: true, updates: true, cache: false, machines: true, decisions: true, words: true };
   server.use(
     http.get("/api/notifications/prefs", () => HttpResponse.json(currentPrefs)),
     http.post<never, Partial<Prefs>>("/api/notifications/prefs", async ({ request }) => {
@@ -153,7 +153,19 @@ describe("NotifyPrefsControl — the fourth switch and the panes it watches", ()
     render(<NotifyPrefsControl />);
     await screen.findByRole("switch", { name: /cache about to go cold/i });
     expect(screen.queryByRole("switch", { name: /an ask marked now/i })).toBeNull();
-    expect(screen.getAllByRole("switch")).toHaveLength(6);
+    expect(screen.getAllByRole("switch")).toHaveLength(7);
+  });
+
+  // A needs-you push says what the agent waits on (ADR 0186): on by default, and this switch turns it off.
+  test("the words switch is on by default and POSTs {words: false}", async () => {
+    const user = userEvent.setup();
+    render(<NotifyPrefsControl />);
+    const words = await screen.findByRole("switch", { name: /show what the agent needs/i });
+    await waitFor(() => expect(words).toBeChecked());
+
+    await user.click(words);
+
+    await waitFor(() => expect(lastPatch).toEqual({ words: false }));
   });
 
   test("toggling the fourth switch POSTs {cache: true}", async () => {
