@@ -165,7 +165,7 @@ describe("the calls", () => {
 
   test("the address is the instance's own listener: its bind, or loopback for a wildcard", () => {
     expect(baseUrlOf(context({}, { port: 8788 }))).toBe("http://127.0.0.1:8788");
-    expect(baseUrlOf(context({ COLLIE_HOST: "100.64.0.8" }, { port: 8795 }))).toBe("http://100.64.0.8:8795");
+    expect(baseUrlOf(context({ COLLIE_HOST: "203.0.113.8" }, { port: 8795 }))).toBe("http://203.0.113.8:8795");
     expect(baseUrlOf(context({ COLLIE_HOST: "::1" }, { port: 8790 }))).toBe("http://[::1]:8790");
     expect(baseUrlOf(context({ COLLIE_HOST: "" }, { port: 8787 }))).toBe("http://127.0.0.1:8787");
   });
