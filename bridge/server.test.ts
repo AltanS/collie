@@ -2235,7 +2235,7 @@ describe("open routes — every /api route but health and pair asks the pairing 
     expect(crewGate("read", cfg(), crewDeviceOf(forwarded))).toEqual({ ok: true });
     expect(crewGate("read", cfg({ deviceHeader: "x-device", deviceAllowlist: [] }), null)).toEqual({ ok: true });
     // And the dispatch closure is the one that asks it, with no `guard` and no pairing store in it.
-    const at = src.indexOf("dispatch: async (req, url, from) => {");
+    const at = src.indexOf("dispatch: async (req, url, from, client) => {");
     expect(at).toBeGreaterThan(0);
     const dispatch = src.slice(at, src.indexOf("\n    },\n", at));
     expect(dispatch).toContain("crewGate(level, cfg, device)");
