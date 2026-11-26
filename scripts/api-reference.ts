@@ -11,6 +11,7 @@
 // or changes its level or its reason, fails there until the page is written again. The page does NOT describe
 // the answers field by field: it names the type each route answers with in the code, and says so.
 import { API_MARKER, API_MARKER_HEADER, HTTP_ROUTES, type HttpRoute } from "../bridge/api/http-routes.ts";
+import { ownerWriteOf } from "../bridge/owner-client.ts";
 import { runReferenceCli, table, word } from "./reference-kit.ts";
 
 /** The page, relative to the repository root. */
@@ -33,6 +34,24 @@ export function displayPath(path: RegExp): string {
 /** The rows a client token can reach: every row of the table that is not `device`. */
 export function clientRows(): readonly HttpRoute[] {
   return HTTP_ROUTES.filter((row) => row.level !== "device");
+}
+
+/** The rows only the owner's client reaches beside a paired device (M109 spec 04a): the rows marked `owner`. */
+export function ownerRows(): readonly HttpRoute[] {
+  return HTTP_ROUTES.filter((row) => row.owner === true);
+}
+
+/** A sample path of a row's pattern, every id as `id1`: what the owner's write rules are asked about. */
+function sampleOf(row: HttpRoute): string {
+  return displayPath(row.path).replaceAll("<id>", "id1");
+}
+
+/** The request id an owner row needs from the owner's client, in words (bridge/owner-client.ts). */
+export function ownerIdRule(row: HttpRoute, method: string): string {
+  const rule = ownerWriteOf(sampleOf(row), method);
+  if (rule === "once") return "`requestId`, required; a repeat acts once";
+  if (rule === null) return "none: it changes nothing";
+  return /\/(?:reply|keys)$/u.test(sampleOf(row)) ? "`id`, required; a repeat acts once" : "the route's own id, as from the phone";
 }
 
 /** One named type: where it is declared in the code. */
@@ -94,6 +113,24 @@ function routesSection(): string[] {
   ];
 }
 
+function ownerSection(): string[] {
+  return [
+    "## The owner's client",
+    "",
+    "A token of kind `owner` (`collie token mint <name> --owner`) is your own client, such as a terminal client on your desk. It reaches every route above at `read`, with the full body, and these routes beside them. No other token reaches these. Any other route answers `403` to it too.",
+    "",
+    ...table(
+      ["Method", "Path", "Operation", "Request id", "What it does"],
+      ownerRows().flatMap((row) => (row.methods === "*" ? [] : row.methods).map((method) => [method, word(displayPath(row.path)), word(row.op), ownerIdRule(row, method), row.reason])),
+    ),
+    "",
+    "- **Request id**: a reply and keys name an `id`, and a start, a close and a stop name a `requestId`, in the JSON body. The same id with the same request answers the first answer and acts once. The same id with another request answers `409` with the code `owner.id_reused`. Collie keeps these for ten minutes, in memory: after a restart a repeat acts again, but a start keeps its own receipt and never opens a second pane.",
+    "- **Local only**: a write with `?host=` answers `409` with the code `owner.local_only`. To write to a crew member's panes, mint a token on that member. Reads with `?host=` work as for every token.",
+    "- **A start** takes the phone's inputs and the phone's limits: a row of `launchers.toml`, an agent by id, or a shell. A one-off line (`run`) and a sign-in start (`signIn`) answer `403` with the code `owner.not_from_token`.",
+    "- A send, a reply and keys are your own turn, exactly as from the phone. The send receipts show `via: \"token\"` and the token's name and id.",
+  ];
+}
+
 /** The whole page. */
 export function renderReference(): string {
   const lines: string[] = [
@@ -140,6 +177,8 @@ export function renderReference(): string {
     "- Events are per machine. `?host=` is refused with `400`.",
     "",
     ...routesSection(),
+    "",
+    ...ownerSection(),
     "",
     "## What this page does not say",
     "",

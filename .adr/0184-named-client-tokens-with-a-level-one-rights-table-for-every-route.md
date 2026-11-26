@@ -83,6 +83,20 @@ answers do not, and no body changes. `v` moves when a shape breaks.
 flag, because a flag shows in the process list. `docs/api.md` is generated from the client rows of the table
 (`scripts/api-reference.ts`), and a test fails when the page and the table differ.
 
+## The owner's client (M109 spec 04a)
+
+The owner's own client gets a token, not more door rows: a record with `owner: true` (`collie token mint <name>
+--owner`, stored at `read`). 18 `device` rows gain `owner?: true`: the door's write rows, the start (launchers,
+folders, launch), the close and the stop (pane close, tab close, abort) and a pane's Files reads. An owner token
+reaches the client rows at `read` and those rows, nothing else, also no `send` or `control` row added later.
+`guard` passes it at `write` and `device-read` only there, on the routed path, and never asks the header-device
+gate: the token is the credential. Its send is the owner's own turn (ADR 0181 §6), recorded with `via: "token"`
+and `{kind: "owner", name, id, claims}`; an answer keeps the route's checks. `bridge/owner-client.ts` holds its
+write rules: local only (`owner.local_only`), an `id` on a reply and keys, a `requestId` on a launch, a close
+and a stop (a repeat acts once, another request under it is `owner.id_reused`), no `run` or `signIn`
+(`owner.not_from_token`). The receipts are the door's in-memory store, gone at a restart; a launch keeps its own
+on disk. `--out <file>` writes a token into a new owner-only file (the ACL on Windows) and never prints it.
+
 ## Consequences
 
 - A program gets the least power it needs, and the audit log names it.

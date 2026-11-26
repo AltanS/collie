@@ -66,6 +66,36 @@ A client token reaches these routes and no others. Any other route answers `403`
 - **Operation** is the name of the row in the operation table that the route maps to, the table a trick's `t.api` reads too.
 - **Type** is the name of the type in the code that the full answer has. A short body has fewer fields. This page does not list the fields of an answer, and they may change in a minor release.
 
+## The owner's client
+
+A token of kind `owner` (`collie token mint <name> --owner`) is your own client, such as a terminal client on your desk. It reaches every route above at `read`, with the full body, and these routes beside them. No other token reaches these. Any other route answers `403` to it too.
+
+| Method | Path | Operation | Request id | What it does |
+| --- | --- | --- | --- | --- |
+| POST | `/api/send` | `send` | the route's own id, as from the phone | a send through the Send Protocol, by request id |
+| DELETE | `/api/send/<id>` | `send.cancel` | the route's own id, as from the phone | the cancel of a queued send, by its request id |
+| DELETE | `/api/pane/<id>/held` | `send.cancel` | the route's own id, as from the phone | the cancel of a queued send, by the pane it sits on |
+| POST | `/api/pane/<id>/reply` | `send` | `id`, required; a repeat acts once | a reply: text with a submit goes through the Send Protocol; raw text or a bare Enter does not; an owner token names an `id` |
+| POST | `/api/pane/<id>/keys` | `keys` | `id`, required; a repeat acts once | keys; an owner token names an `id` |
+| POST | `/api/pane/<id>/send` | `send` | the route's own id, as from the phone | a send to a durable agent, by request id (ADR 0101) |
+| POST | `/api/ask/<id>` | `ask.answer` | the route's own id, as from the phone | an answer to a dialog, by its id and hash |
+| POST | `/api/pane/<id>/answer` | `ask.answer` | the route's own id, as from the phone | an answer to a durable agent's ask, by its id and revision (ADR 0100) |
+| GET | `/api/launchers` | `control` | none: it changes nothing | the launcher rows and the agents this machine starts |
+| GET | `/api/folders` | `control` | none: it changes nothing | the folder list of the new-space sheet |
+| GET | `/api/folders/complete` | `control` | none: it changes nothing | the completion of a typed folder |
+| POST | `/api/launch` | `control` | `requestId`, required; a repeat acts once | a launch of a row or an agent; an owner token names a `requestId` |
+| POST | `/api/pane/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a pane; an owner token names a `requestId` |
+| POST | `/api/pane/<id>/abort` | `control` | `requestId`, required; a repeat acts once | stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId` |
+| POST | `/api/tab/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a tab and its panes; an owner token names a `requestId` |
+| GET | `/api/pane/<id>/files` | `device` | none: it changes nothing | the Files view of a pane: one folder or one file |
+| GET | `/api/pane/<id>/files/image` | `device` | none: it changes nothing | one picture under a pane's Files root |
+| POST | `/api/pane/<id>/files/exist` | `device` | none: it changes nothing | which of a pane's named paths exist under its Files root; changes nothing |
+
+- **Request id**: a reply and keys name an `id`, and a start, a close and a stop name a `requestId`, in the JSON body. The same id with the same request answers the first answer and acts once. The same id with another request answers `409` with the code `owner.id_reused`. Collie keeps these for ten minutes, in memory: after a restart a repeat acts again, but a start keeps its own receipt and never opens a second pane.
+- **Local only**: a write with `?host=` answers `409` with the code `owner.local_only`. To write to a crew member's panes, mint a token on that member. Reads with `?host=` work as for every token.
+- **A start** takes the phone's inputs and the phone's limits: a row of `launchers.toml`, an agent by id, or a shell. A one-off line (`run`) and a sign-in start (`signIn`) answer `403` with the code `owner.not_from_token`.
+- A send, a reply and keys are your own turn, exactly as from the phone. The send receipts show `via: "token"` and the token's name and id.
+
 ## What this page does not say
 
 It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves.

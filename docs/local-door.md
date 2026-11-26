@@ -166,6 +166,9 @@ Reads may name a member. Pairing, devices, the crew's trust, updates,
 tricks, Asks, WalkyTalky, uploads, notifications, settings writes, tabs and spaces, and the Files and
 Changes views are not on the door.
 
+A client that also starts, closes or stops sessions, or reads a pane's files, uses an owner token over
+the web port instead, on every system: `collie token mint <name> --owner` ([Client tokens](tokens.md#your-own-client)).
+
 A send through the door is your own send. It may steer an agent at work, and it is marked as your turn,
 as a send from the phone is. An answer to a permission through the door is an answer: Collie cannot tell
 a person from a program at the socket, so a client must show a permission to a person before it answers.

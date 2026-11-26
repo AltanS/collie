@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { API_MARKER, API_MARKER_HEADER, HTTP_ROUTES } from "../bridge/api/http-routes.ts";
-import { ANSWER_TYPES, bodyOf, clientRows, displayPath, REFERENCE_COMMAND, REFERENCE_PAGE, renderReference } from "./api-reference.ts";
+import { ANSWER_TYPES, bodyOf, clientRows, displayPath, ownerIdRule, ownerRows, REFERENCE_COMMAND, REFERENCE_PAGE, renderReference } from "./api-reference.ts";
 
 const ROOT = join(import.meta.dir, "..");
 
@@ -32,9 +32,11 @@ describe("the API reference page", () => {
       expect(line).toContain(row.reason);
       expect(line).toContain(bodyOf(row));
     }
-    const tableLines = PAGE.split("\n").filter((l) => l.startsWith("| GET") || l.startsWith("| POST"));
+    const routes = PAGE.slice(PAGE.indexOf("## The routes"), PAGE.indexOf("## The owner's client"));
+    const tableLines = routes.split("\n").filter((l) => l.startsWith("| GET") || l.startsWith("| POST"));
     expect(tableLines.length).toBe(rows.length);
-    for (const row of HTTP_ROUTES.filter((r) => r.level === "device")) expect(PAGE).not.toContain(row.reason);
+    // A device row is on the page only in the owner's table, and only when it is marked `owner`.
+    for (const row of HTTP_ROUTES.filter((r) => r.level === "device" && r.owner !== true)) expect(PAGE).not.toContain(row.reason);
   });
 
   test("every client row names the type of its answer, or says none, and every named type is declared in its file", () => {
@@ -54,6 +56,31 @@ describe("the API reference page", () => {
     expect(PAGE).toContain("(tokens.md)");
     expect(PAGE).toContain("Any program that runs as you can read a file that holds this token");
     expect(PAGE).not.toMatch(/ct_[a-z2-7]{8}_/u);
+  });
+
+  test("the owner's table lists every row marked owner, with its request id rule, and nothing else", () => {
+    const owner = PAGE.slice(PAGE.indexOf("## The owner's client"), PAGE.indexOf("## What this page does not say"));
+    const lines = owner.split("\n").filter((l) => /^\| (?:GET|POST|DELETE) /u.test(l));
+    const rows = ownerRows().flatMap((row) => (row.methods === "*" ? [] : row.methods.map((method) => ({ row, method }))));
+    expect(rows.length).toBe(18);
+    expect(lines.length).toBe(rows.length);
+    for (const { row, method } of rows) {
+      const line = lines.find((l) => l.startsWith(`| ${method} | \`${displayPath(row.path)}\` |`));
+      expect(line, `${method} ${displayPath(row.path)}`).toBeDefined();
+      expect(line).toContain(ownerIdRule(row, method));
+      expect(line).toContain(row.reason);
+    }
+    // The rule per route, for the client's author.
+    const rule = (method: string, path: string) => ownerIdRule(ownerRows().find((r) => displayPath(r.path) === path)!, method);
+    expect(rule("POST", "/api/launch")).toContain("`requestId`, required");
+    expect(rule("POST", "/api/pane/<id>/close")).toContain("`requestId`, required");
+    expect(rule("POST", "/api/tab/<id>/close")).toContain("`requestId`, required");
+    expect(rule("POST", "/api/pane/<id>/abort")).toContain("`requestId`, required");
+    expect(rule("POST", "/api/pane/<id>/keys")).toContain("`id`, required");
+    expect(rule("POST", "/api/pane/<id>/reply")).toContain("`id`, required");
+    expect(rule("GET", "/api/pane/<id>/files")).toBe("none: it changes nothing");
+    expect(owner).toContain("owner.local_only");
+    expect(owner).toContain("owner.not_from_token");
   });
 
   test("a path is shown with <id> and {a,b} in place of the patterns", () => {

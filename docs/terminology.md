@@ -294,6 +294,12 @@ A credential for a program, not a phone: a name, a level (`see` or `read` in thi
 web port, or `collie api` does. The level decides which routes it reaches
 ([The API over HTTP](api.md)). It is not a paired device ([Client tokens](tokens.md)).
 
+## Owner token
+
+A [client token](#client-token) of kind `owner`, for a client you use yourself: `collie token mint <name>
+--owner`. It does what you do on the phone for your sessions, writes included, on this machine's panes only,
+and nothing about pairing, devices, tokens, updates, settings, tricks or push ([Client tokens](tokens.md#your-own-client)).
+
 ## Release line
 
 The kind of release a machine takes. **Stable** is the default and takes final releases only, for
