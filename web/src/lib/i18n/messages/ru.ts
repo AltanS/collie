@@ -883,6 +883,7 @@ export const ru: Dictionary = {
   "chat.tool.question": "Вопрос",
   "chat.question.waiting": "Ожидание ответа",
   "chat.question.answerBelow": "Ответьте в карточке ниже",
+  "chat.question.unreadDialog": "Collie не может прочитать этот диалог. Ответьте на него клавишами или в виде терминала.",
   "chat.question.dismissed": "Отклонено",
   "chat.question.multiple": "Выберите подходящие варианты",
   "chat.card.output.hide": "Скрыть вывод",

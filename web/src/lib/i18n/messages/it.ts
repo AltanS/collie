@@ -879,6 +879,7 @@ export const it: Dictionary = {
   "chat.tool.question": "Domanda",
   "chat.question.waiting": "In attesa di risposta",
   "chat.question.answerBelow": "Rispondi nella scheda sotto",
+  "chat.question.unreadDialog": "Collie non riesce a leggere questa finestra di dialogo. Rispondi con i tasti o nella Vista terminale.",
   "chat.question.dismissed": "Ignorato",
   "chat.question.multiple": "Seleziona tutti quelli pertinenti",
   "chat.card.output.hide": "Nascondi output",

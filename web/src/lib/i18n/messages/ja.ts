@@ -930,6 +930,7 @@ export const ja: Dictionary = {
   "chat.tool.question": "質問",
   "chat.question.waiting": "回答を待っています",
   "chat.question.answerBelow": "下のカードで回答してください",
+  "chat.question.unreadDialog": "Collie はこのダイアログを読み取れません。キーまたはターミナル表示で回答してください。",
   "chat.question.dismissed": "却下しました",
   "chat.question.multiple": "当てはまるものをすべて選択",
   "chat.card.output.hide": "出力を隠す",

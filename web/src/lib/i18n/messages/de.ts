@@ -948,6 +948,7 @@ export const de: Dictionary = {
   "chat.tool.question": "Frage",
   "chat.question.waiting": "Wartet auf eine Antwort",
   "chat.question.answerBelow": "Antworte in der Karte unten",
+  "chat.question.unreadDialog": "Collie kann diesen Dialog nicht lesen. Beantworte ihn mit den Tasten oder in der Terminal-Ansicht.",
   "chat.question.dismissed": "Verworfen",
   "chat.question.multiple": "Wähle beliebig viele",
   "chat.card.output.hide": "Ausgabe ausblenden",
