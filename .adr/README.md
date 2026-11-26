@@ -110,13 +110,14 @@ The rule today: Collie manages one front door, `tailscale serve`, and every othe
 
 ### Pairing and devices
 
-The rule today: Every `/api/*` route except `/api/health` and `/api/pair` needs a bearer, reads included, and pairing is always on (0086). An unpaired browser can ask for access, and a paired phone approves by tapping the right code, with no plain Yes (0139). A named client token is the second kind of bearer: it has a level, `see` or `read`, lives in its own file that only the CLI writes, and reaches only the routes of its level in one rights table (0184).
+The rule today: Every `/api/*` route except `/api/health` and `/api/pair` needs a bearer, reads included, and pairing is always on (0086). An unpaired browser can ask for access, and a paired phone approves by tapping the right code, with no plain Yes (0139). A named client token is the second kind of bearer: it has a level, `see` or `read`, lives in its own file that only the CLI writes, and reaches only the routes of its level in one rights table (0184). The MCP endpoint `POST /api/mcp` is one more row of that table: client tokens only, three read tools, quoted text between nonce marks, and `collie mcp` as its stdio proxy (0185).
 
 | # | Decision | Status |
 | --- | --- | --- |
 | [0086](./0086-reads-need-the-pairing-token.md) | Every `/api/*` route needs the pairing token, reads included, and pairing is always on. | Accepted |
 | [0139](./0139-a-paired-phone-lets-a-browser-in-by-picking-its-code.md) | An unpaired browser asks for access, and a paired phone approves by tapping the right code. | Accepted |
 | [0184](./0184-named-client-tokens-with-a-level-one-rights-table-for-every-route.md) | Named client tokens with a level; one rights table for every route. | Accepted |
+| [0185](./0185-an-mcp-endpoint-that-is-a-face-of-the-rights-table.md) | An MCP endpoint that is a face of the rights table: client tokens only, three read tools, both protocol eras, quoted text between nonce marks. | Accepted |
 
 ### Crew and deputy
 

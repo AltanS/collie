@@ -120,7 +120,7 @@ const HILL_VERBS = ["asks", "hill"];
 /** The local door's switch, and its self-check child (ADR 0181). */
 const DOOR_VERBS = ["door", "_door-probe"];
 // The local API's command face (M105), declared right after `hill`.
-const API_VERBS = ["api"];
+const API_VERBS = ["api", "mcp"];
 // `theme check` (M59 spec 05), declared after `walky`. It reads files and touches no state.
 const THEME_VERBS = ["theme"];
 // The manual, printed out of the binary: `collie skill` for an AI agent, `collie docs` for the

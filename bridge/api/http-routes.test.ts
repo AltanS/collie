@@ -51,7 +51,13 @@ function everyApiPath(): string[] {
 }
 
 /** The client rows that are on neither the local key's list nor the door's read rows, each decided by name. */
-const NAMED_CLIENT_ADDITIONS: readonly { readonly method: string; readonly path: string }[] = [{ method: "GET", path: "/api/events" }];
+const NAMED_CLIENT_ADDITIONS: readonly { readonly method: string; readonly path: string }[] = [
+  { method: "GET", path: "/api/events" },
+  // The MCP endpoint (spec 03): its tools read what the rows above read; GET and DELETE answer 405.
+  { method: "POST", path: "/api/mcp" },
+  { method: "GET", path: "/api/mcp" },
+  { method: "DELETE", path: "/api/mcp" },
+];
 
 describe("the rights table", () => {
   test("a route with no declared level fails the test", () => {
@@ -86,13 +92,13 @@ describe("the rights table", () => {
       for (const method of methods) {
         const onKey = LOCAL_KEY_ROUTES.some((k) => k.method === method && row.path.test(k.path));
         const onDoor = DOOR_ROUTES.some((d) => !d.write && d.method === method && row.path.test(doorSample(d.path.source)));
-        // The one named addition (spec 02): the events, ids and states with no text, on no other list.
+        // The named additions: the events (spec 02), ids and states with no text, and the MCP endpoint (spec 03).
         const named = NAMED_CLIENT_ADDITIONS.some((a) => a.method === method && row.path.test(a.path));
         expect({ row: row.path.source, method, listed: onKey || onDoor || named }).toEqual({ row: row.path.source, method, listed: true });
       }
     }
-    // The addition is a `see` row and nothing else is added: the named list holds exactly the events.
-    expect(NAMED_CLIENT_ADDITIONS.map((a) => httpRouteOf(a.path, a.method)?.level)).toEqual(["see"]);
+    // The additions are `see` rows and nothing else is added: the named list holds the events and the MCP endpoint.
+    expect(NAMED_CLIENT_ADDITIONS.map((a) => httpRouteOf(a.path, a.method)?.level)).toEqual(["see", "see", "see", "see"]);
     // No client row needs more than read in this build.
     expect(clientRows.every((r) => r.level === "see" || r.level === "read")).toBe(true);
     expect(reach.size).toBeGreaterThan(10);

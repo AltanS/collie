@@ -35,6 +35,7 @@ import fiveMinuteInstall from "../docs/five-minute-install.md" with { type: "tex
 import install from "../docs/install.md" with { type: "text" };
 import keyboardShortcuts from "../docs/keyboard-shortcuts.md" with { type: "text" };
 import localDoor from "../docs/local-door.md" with { type: "text" };
+import mcp from "../docs/mcp.md" with { type: "text" };
 import multiplexers from "../docs/multiplexers.md" with { type: "text" };
 import security from "../docs/security.md" with { type: "text" };
 import sessions from "../docs/sessions.md" with { type: "text" };
@@ -135,6 +136,11 @@ export const DOC_PAGES: readonly DocPage[] = [
     name: "api",
     purpose: "The API over HTTP a client token calls: every route and its level, the events wait, and collie api",
     text: api,
+  },
+  {
+    name: "mcp",
+    purpose: "The MCP server for an agent's client: a token with --out, the config for each client, the three tools, the quote marks",
+    text: mcp,
   },
   {
     name: "commands",

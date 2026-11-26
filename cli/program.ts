@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 
 import { Command as Program, CommanderError } from "commander";
 
@@ -142,6 +143,7 @@ import {
   type WalkyDeps,
 } from "./walky.ts";
 import { apiHelp, cmdApi } from "./api.ts";
+import { cmdMcp, MCP_USAGE } from "./mcp.ts";
 import { ASK_HELP, cmdAskCancel, cmdAskStatus, cmdWalkyAsk, cmdWalkyAsks, namesAnAsk } from "./ask.ts";
 import { type BeaconAsksDeps, runBeaconAsks, socketAsk } from "./beacon-asks.ts";
 import { ASKS_SUBCOMMANDS, ASKS_WHAT, cmdAsks, cmdHillClear, cmdHillOn, cmdHillState, cmdHillSwitch, cmdOldHill, type HillDeps } from "./hill.ts";
@@ -1030,7 +1032,7 @@ export const COMMANDS: readonly Command[] = [
     name: "token",
     summary: `named client tokens for other programs (experimental): ${TOKEN_SUBCOMMANDS.join(", ")}`,
     subcommands: [
-      { name: "mint", summary: "make a token: `token mint <name> --level see|read [--expires 30d|never]`; shown once", run: (args, s) => cmdToken(tokenDeps(s.io), "mint", args) },
+      { name: "mint", summary: "make a token: `token mint <name> --level see|read [--expires 30d|never] [--out <file>]`; shown once, or written to a new owner-only file", run: (args, s) => cmdToken(tokenDeps(s.io), "mint", args) },
       { name: "list", summary: "the client tokens: name, id, level, created, last used, expires; never a secret", run: (args, s) => cmdToken(tokenDeps(s.io), "list", args) },
       { name: "revoke", summary: "drop one token: `token revoke <name|id>`", run: (args, s) => cmdToken(tokenDeps(s.io), "revoke", args) },
       { name: "off", summary: "refuse every client token, from the next request; paired devices are not touched", run: (args, s) => cmdToken(tokenDeps(s.io), "off", args) },
@@ -1401,6 +1403,26 @@ export const COMMANDS: readonly Command[] = [
           load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
           known: () => listInstancesOnDisk(resolveHome(process.env)),
           ambient: process.env,
+        },
+        args,
+      ),
+  },
+  // ── The MCP server (M109 spec 03) ──────────────────────────────────────────
+  // EXPERIMENTAL. The stdio face of `POST /api/mcp`: an MCP client starts it, it forwards each line to this
+  // machine's Collie with a client token, and stdout carries MCP messages only. It reads only, mints nothing,
+  // and runs in an agent's pane by design. `--print-config <client>` prints a client's config block.
+  {
+    name: "mcp",
+    summary: "experimental: the stdio MCP server for an agent's client, three read tools, with a client token (COLLIE_API_TOKEN or --token-file); --print-config claude|codex|opencode|gemini",
+    usage: () => [...MCP_USAGE],
+    run: (args, s) =>
+      cmdMcp(
+        {
+          io: s.io,
+          load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
+          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          ambient: process.env,
+          lines: () => createInterface({ input: process.stdin, crlfDelay: Infinity }),
         },
         args,
       ),

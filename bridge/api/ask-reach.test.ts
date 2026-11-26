@@ -243,11 +243,16 @@ describe("the keys: the operations hold exactly the world's interface", () => {
   test("bridge/index.ts builds the table only through apiTable(buildApiWorld({ ... })), and the builder narrows its one literal", () => {
     const index = readFileSync(join(BRIDGE, "index.ts"), "utf8");
     expect(index).not.toMatch(/\bbuildTable\(|\bbuildReads\(|\bnarrowWorld\(/u);
+    // One world, built once (M109 spec 03): the trick socket's table and the MCP endpoint's tools both read it.
+    expect(index.split("buildApiWorld(").length - 1).toBe(1);
+    const built = index.indexOf("const apiWorld = buildApiWorld({");
+    expect(built).toBeGreaterThan(-1);
+    expect(index.slice(built, index.indexOf("\n});\n", built) + 4)).toMatch(/^const apiWorld = buildApiWorld\(\{[\s\S]*\n\}\);$/u);
     const start = index.indexOf("table: apiTable(");
     expect(start).toBeGreaterThan(-1);
     const block = index.slice(start, index.indexOf("granted: LOCAL_TIER_RIGHTS", start));
-    expect(block).toMatch(/^table: apiTable\(\s*buildApiWorld\(\{/u);
-    expect(block).toMatch(/\}\),\s*\),\s*$/u);
+    expect(block).toMatch(/^table: apiTable\(apiWorld\),\s*$/u);
+    expect(index).toMatch(/\n {2}apiWorld,\n/u);
     const worldSource = readFileSync(join(BRIDGE, "api", "world.ts"), "utf8");
     const builder = worldSource.slice(worldSource.indexOf("export function buildApiWorld("));
     expect(builder).toMatch(/^export function buildApiWorld\(deps: ApiWorldDeps\): ApiWorld \{\s*return narrowWorld\(\{/u);

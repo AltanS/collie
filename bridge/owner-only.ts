@@ -333,6 +333,18 @@ function applyPrivate(path: string, user: string, folder: boolean, leaks: readon
   return run.code === 0 ? null : `icacls exited ${String(run.code)}`;
 }
 
+/**
+ * Restrict one new file a person named outside Collie's folders (`collie token mint --out`, M109 spec 03) to
+ * the account that runs Collie, SYSTEM and Administrators, with no inherited entry: the grant-first call the
+ * folder repair makes. Windows only; the caller writes the file 0600 elsewhere. `null` when it went through,
+ * else why not; then the caller removes the file before anything is written into it.
+ */
+export function restrictNewFileToOwner(path: string, deps: OwnerOnlyDeps = realOwnerOnlyDeps): string | null {
+  const user = currentUserSid(deps.acl);
+  if (user === null) return "whoami did not answer";
+  return applyPrivate(path, user, false, [], deps);
+}
+
 /** Saved lists waiting for the state folder: `/restore` takes one parent per file. */
 const pendingBackups = new Map<string, SavedAcl[]>();
 
