@@ -1495,7 +1495,7 @@ on this device, and **Enter sends** in Settings still changes the choice.
 
 ## Scroll closes the keyboard
 
-Open **Settings → Appearance → Scroll closes the keyboard** and turn it off to keep the on-screen
+Open **Settings → Keys and touch → Scroll closes the keyboard** and turn it off to keep the on-screen
 keyboard up while you scroll back through a pane.
 
 With the switch on, the default, a one-finger scroll towards older text puts the keyboard away. The
