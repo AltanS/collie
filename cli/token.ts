@@ -12,7 +12,7 @@
 // BUMP, NOT A WALL: a program that strips the pane markers, or writes the file itself, gets past it. The
 // user account is the real boundary (docs/security.md, "What a program running as you can still do").
 
-import { appendFileSync } from "node:fs";
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Right } from "../bridge/api/operations.ts";
@@ -33,6 +33,7 @@ import {
   switchClientTokens,
   writeClientTokensFile,
 } from "../bridge/client-tokens.ts";
+import { restrictNewFileToOwner } from "../bridge/owner-only.ts";
 import { parseLifetime } from "../bridge/pairing.ts";
 import type { CliContext } from "./context.ts";
 import { EXIT, type Io } from "./io.ts";
@@ -43,7 +44,7 @@ export const TOKEN_SUBCOMMANDS = ["mint", "list", "revoke", "off", "on"] as cons
 export type TokenVerb = (typeof TOKEN_SUBCOMMANDS)[number];
 
 export const TOKEN_USAGE = [
-  "usage: collie token mint <name> [--level see|read] [--expires <duration>|never] [--json]",
+  "usage: collie token mint <name> [--level see|read] [--expires <duration>|never] [--out <file>] [--json]",
   "       collie token list [--json]",
   "       collie token revoke <name|id>",
   "       collie token off | on",
@@ -79,6 +80,13 @@ export interface TokenDeps {
   /** Create the state folder privately (cli/sys.ts `mkdirp`, which gives it its ACL on Windows). */
   readonly mkdirPrivate?: (path: string) => void;
   readonly appendAudit?: (line: string) => void;
+  /**
+   * Create `path` as a NEW owner-only file holding `text` (`mint --out`, M109 spec 03): refused when anything
+   * stands there. The program gives {@link writeNewSecretFile}; a test swaps it.
+   */
+  readonly writeSecret?: (path: string, text: string) => SecretWrite;
+  /** Remove a file `writeSecret` made, when the token file could not be written after it. */
+  readonly removeFile?: (path: string) => void;
   /**
    * Whether this verb must refuse here, and the pane the bridge placed (for the audit line). The program
    * gives `paneNotProvenShell` over `askPanePlace` (cli/walky.ts). Absent: never refuse (a unit's deps).
@@ -142,17 +150,53 @@ function expiryText(token: ClientToken, now: number): string {
   return isClientExpired(token, now) ? `EXPIRED ${day(token.expiresAt)}` : day(token.expiresAt);
 }
 
-type MintArgs = { name: string; level: Right; lifetimeMs: number | null; json: boolean };
+type MintArgs = { name: string; level: Right; lifetimeMs: number | null; json: boolean; out: string | undefined };
+
+/** What creating the `--out` file did. */
+export type SecretWrite = { readonly ok: true } | { readonly ok: false; readonly exists: boolean; readonly reason: string };
+
+/**
+ * The real `--out` write: the file is CREATED (`wx`, never over anything), mode 0600, and on Windows its access
+ * list is cut to the owner, SYSTEM and Administrators BEFORE the token goes in (`restrictNewFileToOwner`). Any
+ * failure after the create removes the file.
+ */
+export function writeNewSecretFile(path: string, text: string, platform: NodeJS.Platform = process.platform): SecretWrite {
+  try {
+    writeFileSync(path, "", { mode: 0o600, flag: "wx" });
+  } catch (err) {
+    const exists = err instanceof Error && "code" in err && err.code === "EEXIST";
+    return { ok: false, exists, reason: err instanceof Error ? err.message : String(err) };
+  }
+  try {
+    if (platform === "win32") {
+      const refused = restrictNewFileToOwner(path);
+      if (refused !== null) throw new Error(`could not make it private: ${refused}`);
+    }
+    writeFileSync(path, text, { flag: "r+" });
+    return { ok: true };
+  } catch (err) {
+    rmSync(path, { force: true });
+    return { ok: false, exists: false, reason: err instanceof Error ? err.message : String(err) };
+  }
+}
 
 function parseMintArgs(args: readonly string[]): { ok: true; args: MintArgs } | { ok: false; reason: string } {
   let name: string | undefined;
   let level: Right = "read";
   let lifetimeMs: number | null = DEFAULT_CLIENT_LIFETIME_MS;
   let json = false;
+  let out: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === "--json") {
       json = true;
+      continue;
+    }
+    if (arg === "--out") {
+      const value = args[i + 1];
+      if (value === undefined || value === "" || value.startsWith("--")) return { ok: false, reason: "--out needs a file path" };
+      out = value;
+      i++;
       continue;
     }
     if (arg === "--level" || arg === "--expires") {
@@ -180,7 +224,7 @@ function parseMintArgs(args: readonly string[]): { ok: true; args: MintArgs } | 
     name = arg;
   }
   if (name === undefined) return { ok: false, reason: "name the client: collie token mint <name>" };
-  return { ok: true, args: { name, level, lifetimeMs, json } };
+  return { ok: true, args: { name, level, lifetimeMs, json, out } };
 }
 
 async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
@@ -190,7 +234,7 @@ async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
     for (const line of TOKEN_USAGE) deps.io.err(line);
     return EXIT.USAGE;
   }
-  const { name, level, lifetimeMs, json } = parsed.args;
+  const { name, level, lifetimeMs, json, out } = parsed.args;
   if (!MINTABLE_LEVELS.includes(level)) {
     deps.io.err(`error: level ${level} is not in this build. Mint see or read.`);
     return EXIT.USAGE;
@@ -207,8 +251,21 @@ async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
     if (minted.reason === "level-not-in-build") deps.io.err(`error: level ${level} is not in this build. Mint see or read.`);
     return EXIT.USAGE;
   }
-  if (!writeOrReport(deps, minted.file)) return EXIT.FAIL;
+  // `--out`: the token goes into a new owner-only file, and is not printed. The file first, so a refused path
+  // mints nothing; the token file second, and a failure there removes the new file again.
+  if (out !== undefined) {
+    const wrote = (deps.writeSecret ?? writeNewSecretFile)(out, `${minted.token}\n`);
+    if (!wrote.ok) {
+      deps.io.err(wrote.exists ? `error: ${out} exists. Collie never writes over a file: name a new one.` : `error: could not write ${out}: ${wrote.reason}`);
+      return wrote.exists ? EXIT.STATE : EXIT.FAIL;
+    }
+  }
+  if (!writeOrReport(deps, minted.file)) {
+    if (out !== undefined) (deps.removeFile ?? ((path: string) => rmSync(path, { force: true })))(out);
+    return EXIT.FAIL;
+  }
   audit(deps, { action: "token.mint", detail: { name, id: minted.entry.id, level, expiresAt: minted.entry.expiresAt ?? "never" } });
+  if (out !== undefined) return mintedToFile(deps, out, { name, id: minted.entry.id, level, expiresAt: minted.entry.expiresAt }, json);
   if (json) {
     deps.io.out(JSON.stringify({ token: minted.token, id: minted.entry.id, name, level, expiresAt: minted.entry.expiresAt, experimental: true }));
     return EXIT.OK;
@@ -220,6 +277,23 @@ async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
   deps.io.out(LEVEL_LINES[level]);
   deps.io.out("This is the only time the token is shown. A program sends it as `Authorization: Bearer <token>`.");
   deps.io.out(`Revoke it with: collie token revoke ${name}`);
+  deps.io.out(TOKEN_HONEST_LIMIT);
+  return EXIT.OK;
+}
+
+/** What `mint --out` prints: the path, never the token, and the same lines as a printed mint. */
+function mintedToFile(deps: TokenDeps, out: string, entry: { name: string; id: string; level: Right; expiresAt: number | null }, json: boolean): number {
+  if (json) {
+    deps.io.out(JSON.stringify({ tokenFile: out, id: entry.id, name: entry.name, level: entry.level, expiresAt: entry.expiresAt, experimental: true }));
+    return EXIT.OK;
+  }
+  const expiry = entry.expiresAt === null ? "never" : day(entry.expiresAt);
+  deps.io.out(`The token is in ${out}, readable by your account only. It is not shown here.`);
+  deps.io.out("");
+  deps.io.out(`Name ${entry.name}, id ${entry.id}, level ${entry.level}, expires ${expiry}. Experimental.`);
+  deps.io.out(LEVEL_LINES[entry.level]);
+  deps.io.out("A program sends it as `Authorization: Bearer <token>`; `collie api` and `collie mcp` read it with --token-file.");
+  deps.io.out(`Revoke it with: collie token revoke ${entry.name}`);
   deps.io.out(TOKEN_HONEST_LIMIT);
   return EXIT.OK;
 }
