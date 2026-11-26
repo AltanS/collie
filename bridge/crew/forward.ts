@@ -3,6 +3,8 @@ import type { JsonObject, JsonValue } from "../json.ts";
 import { MASK_VERSION } from "../redact.ts";
 import { REASON_HEADER, REFUSED_BY_HEADER, isRefusalReason, withRefusal, type RefusalReason } from "../refusal.ts";
 import { MAX_UPLOAD_OVERHEAD, uploadTooLarge } from "../uploads.ts";
+import type { ClientRecord } from "../client-mark.ts";
+import { ownerRefusal } from "../owner-client.ts";
 import { DEVICE_HEADER, encodeDeviceHeader } from "./admission.ts";
 import { LEAD_ROW_HEADER, LEAD_ROW_MARK } from "./launcher-rows.ts";
 import {
@@ -543,6 +545,65 @@ export function forwardAuditDetail(entry: ForwardAuditEntry): ForwardAuditDetail
 export const MEMBER_VERSION_HEADER = "x-collie-member-version";
 
 /**
+ * THE CLIENT PATH (M109 spec 04b, the owner's decision of 2026-11-26). A client token's WRITE that the lead's
+ * rights table allowed is forwarded to `/crew/v1/client/<route>`, never to `/crew/v1/<route>`. The path is
+ * the lead's mark: the member's router takes it only on an admitted crew dial (pinned certificate and crew
+ * secret), and then runs the route on the lead's word, whatever its own device allowlist holds. A member
+ * that predates it answers `404 not found` from its router and acts on nothing, so an older member can never
+ * take such a write with a thin audit line (its device gate would read `token:<name>` as a device name).
+ * Not kind-specific: every client the lead lets write takes this one path.
+ */
+export const CLIENT_ROUTE_PREFIX = "client/";
+
+/**
+ * The client the lead names on the client path: `kind=owner; name=<name>; id=<id>; claims=<label>`, the
+ * kind and the claims only when present. Never the token or its hash. Every value is in a small ASCII set
+ * (bridge/client-tokens.ts, `doorLabel`), so the form needs no encoding. A new key needs a new
+ * {@link CLIENT_FORWARD_VERSION}: a member refuses a label with a key it does not know.
+ */
+export const LEAD_CLIENT_HEADER = "x-collie-lead-client";
+
+/** The client path's version, announced by a member in `hello` (`clientForward`, bridge/crew/router.ts). */
+export const CLIENT_FORWARD_VERSION = 1;
+
+const LABEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/u;
+const LABEL_ID = /^[a-z2-7]{8}$/u;
+const LABEL_CLAIMS = /^[A-Za-z0-9._/-]{1,40}$/u;
+
+/** The {@link LEAD_CLIENT_HEADER} value for `client`. */
+export function encodeLeadClient(client: ClientRecord): string {
+  const parts = client.kind === undefined ? [] : [`kind=${client.kind}`];
+  parts.push(`name=${client.name}`, `id=${client.id}`);
+  if (client.claims !== undefined) parts.push(`claims=${client.claims}`);
+  return parts.join("; ");
+}
+
+/**
+ * A {@link LEAD_CLIENT_HEADER} value read back, every field checked, or null: a missing or extra key, a key
+ * twice, or a value outside its set is no label. The member then refuses the request.
+ */
+export function parseLeadClient(raw: string | null): ClientRecord | null {
+  if (raw === null || raw.length > 256) return null;
+  const fields = new Map<string, string>();
+  for (const part of raw.split(";")) {
+    const at = part.indexOf("=");
+    if (at < 1) return null;
+    const key = part.slice(0, at).trim();
+    if (fields.has(key) || !["kind", "name", "id", "claims"].includes(key)) return null;
+    fields.set(key, part.slice(at + 1).trim());
+  }
+  const name = fields.get("name");
+  const id = fields.get("id");
+  const kind = fields.get("kind");
+  const claims = fields.get("claims");
+  if (name === undefined || !LABEL_NAME.test(name) || id === undefined || !LABEL_ID.test(id)) return null;
+  if (kind !== undefined && kind !== "owner") return null;
+  if (claims !== undefined && !LABEL_CLAIMS.test(claims)) return null;
+  const base: ClientRecord = kind === "owner" ? { kind, name, id } : { name, id };
+  return claims === undefined ? base : { ...base, claims };
+}
+
+/**
  * The headers a forwarded request carries. An allowlist, not a copy: a browser's `cookie`,
  * `origin`, `authorization` or device header must never reach a peer, where they would be a second,
  * unaudited basis for a decision the crew link has already made (§6, ADR 0013).
@@ -882,6 +943,14 @@ export interface ForwardDeps {
    * a text submit to this member's reply route before any peer call ({@link REPLY_OLD_MEMBER_TEXT}).
    */
   readonly surfaceVersion?: number | null | undefined;
+  /**
+   * The client token whose request this is, when the lead's rights table let a client through (M109 spec
+   * 04b). A WRITE then takes the client path ({@link CLIENT_ROUTE_PREFIX}) with the client's label. A read
+   * takes the plain path, as before. Absent for a paired device and for the lead's own calls.
+   */
+  readonly client?: ClientRecord | null | undefined;
+  /** Whether this member announced the client path in its last hello. Absent or false refuses a client's write. */
+  readonly clientForward?: boolean | undefined;
   /** Where a pane read that fails is logged ({@link MemberPaneReads}). Absent, nothing is logged. */
   readonly paneReads?: MemberPaneReads | undefined;
   /**
@@ -1206,6 +1275,22 @@ export async function forwardToPeer(req: Request, url: URL, deps: ForwardDeps): 
     }
   }
 
+  // A client token's write to a member that has not announced the client path (M109 spec 04b) is refused
+  // here, before any dial: one clear answer, nothing acted, and the lead's own line says why.
+  const lent = kind === "write" ? (deps.client ?? null) : null;
+  if (lent !== null && deps.clientForward !== true) {
+    const action = forwardAuditAction(route, req.method);
+    if (action !== null && deps.audit !== undefined) {
+      const entry: ForwardAuditEntry = { action, host: deps.link.memberId, outcome: "old_member", reason: "member_old", by: "lead" };
+      const paneId = forwardPaneId(route) ?? (ASK_ROUTE.test(route) ? await askPaneOf(req) : undefined);
+      const session = url.searchParams.get("session");
+      if (paneId !== undefined) entry.paneId = paneId;
+      if (session !== null) entry.session = session;
+      deps.audit(entry);
+    }
+    return withVersion(withRefusal(ownerRefusal("owner.member_too_old"), "lead", "member_old"), deps.state.version);
+  }
+
   // A text reply to a member with no Surface reader (an older build) is refused here, before any dial:
   // that member types blind and answers a bare `ok`. The phone locks its own field for such a member, so
   // this guards the callers that are not that phone. Keys and `submit: false` text go on as they were.
@@ -1249,6 +1334,9 @@ export async function forwardToPeer(req: Request, url: URL, deps: ForwardDeps): 
   // The lead's own mark on a row it carried (ADR 0127 point 3). ADDED after the allowlist, like
   // `X-Crew-Device`, and never copied: `forwardHeaders` does not pass a phone's `X-Collie-Lead-Row`.
   if (deps.leadRow === true) headers.set(LEAD_ROW_HEADER, LEAD_ROW_MARK);
+  // The client the lead's rights table let write (M109 spec 04b), named on the client path only. Added after
+  // the allowlist like the two marks above, so a phone's own header of this name never crosses.
+  if (lent !== null) headers.set(LEAD_CLIENT_HEADER, encodeLeadClient(lent));
   // Text the phone will show is masked here, whatever the member's version (§9.1). Every other answer
   // is not read at all. A masked answer's tag carries the mask's version, both ways ({@link saltTag}).
   const answer = deps.mask === undefined ? null : textAnswerOf(route);
@@ -1283,7 +1371,7 @@ export async function forwardToPeer(req: Request, url: URL, deps: ForwardDeps): 
   // WRITE_BUDGET_MS, on this operator's own request path, and spends none of the sweep's accounting.
   const outcome = await deps.transport(
     deps.link,
-    route,
+    lent === null ? route : `${CLIENT_ROUTE_PREFIX}${route}`,
     forwardParams(url),
     init,
     budget,

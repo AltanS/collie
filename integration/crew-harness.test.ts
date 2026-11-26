@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { createServer } from "node:net";
 
 import { HOST } from "../bridge/host.ts";
+import { EMPTY_CLIENT_TOKENS, mintClientToken, writeClientTokensFile } from "../bridge/client-tokens.ts";
 import { writeTricksFeature } from "../bridge/tricks/feature-switch.ts";
 import type { JsonValue } from "../bridge/json.ts";
 import { EXIT } from "../cli/io.ts";
@@ -1022,6 +1023,84 @@ describe("the lead speaks for the crew", () => {
     const memberAnswer = (): boolean => askLines(peer).some((line) => line.includes('"via":"crew"') && line.includes('"reason":"ask_unknown"'));
     await waitFor(() => Promise.resolve(leadForward()), 5_000, () => `no forwarded ask line on the lead: ${JSON.stringify(askLines(lead))}`);
     await waitFor(() => Promise.resolve(memberAnswer()), 5_000, () => `no crew ask line on the member: ${JSON.stringify(askLines(peer))}`);
+  }, 15_000);
+});
+
+// M109 spec 04b: an owner token's write crosses the crew on the client path, on the lead's word (CREW_PROTOCOL §12).
+describe("an owner token across the crew", () => {
+  let owner = "";
+  const member = (): string => peer.store()!.self.memberId;
+  const keysOn = (pane: string): string => `/api/pane/${encodeURIComponent(pane)}/keys?host=${member()}`;
+  const asOwner = (path: string, body: JsonValue): Promise<Response> =>
+    fetch(`${lead.origin()}${path}`, { method: "POST", headers: { authorization: `Bearer ${owner}`, "content-type": "application/json", "collie-caller": "drill-tui" }, body: JSON.stringify(body) });
+  const lines = (at: Instance, action: string): JsonObject[] =>
+    readFileSync(join(at.stateDir, "audit.log"), "utf8").split("\n").map((l) => parseJsonObject(l)).filter((l): l is JsonObject => l?.action === action);
+  const codeOf = async (res: Response): Promise<string | undefined> => asJsonString(parseJsonObject(await res.text())?.code);
+
+  beforeAll(async () => {
+    const minted = mintClientToken(EMPTY_CLIENT_TOKENS, { name: "drill-tui", level: "read", owner: true, now: Date.now(), lifetimeMs: 3_600_000 });
+    if (!minted.ok) throw new Error(minted.reason);
+    writeClientTokensFile(lead.stateDir, minted.file);
+    owner = minted.token;
+    // Until the lead has swept the member and read its hello, the answer is the lead's own refusal (unreachable,
+    // or the old-member one), which acts on nothing; a pane the member does not have makes the wait type nothing.
+    let n = 0;
+    let last = "";
+    const answered = async (): Promise<boolean> => {
+      const res = await asOwner(keysOn("w9:p404"), { id: `owner-wait-${++n}`, keys: ["Enter"] });
+      last = `${res.status} ${(await codeOf(res)) ?? ""}`;
+      return res.status < 500 && !last.endsWith("owner.member_too_old");
+    };
+    await waitFor(answered, 20_000, () => `the member never answered through the lead: ${last}`);
+  }, 30_000);
+
+  test("an owner token's send to a member's pane is forwarded and the member types it", async () => {
+    const before = peer.herdr!.writes.length;
+    const res = await asOwner(keysOn(peer.paneId), { id: "owner-crew-1", keys: ["Enter"] });
+    expect(res.status).toBe(200);
+    expect(peer.herdr!.writes.length).toBe(before + 1);
+    expect(JSON.stringify(peer.herdr!.writes.at(-1))).toContain(peer.paneId);
+  }, 15_000);
+
+  test("the lead's audit names the token and the member; the member's audit names the lead and the caller's label", async () => {
+    const leadId = lead.store()!.self.memberId;
+    const onLead = (): JsonObject | undefined => lines(lead, "keys").find((l) => l.host === member() && l.via === "token");
+    const onMember = (): JsonObject | undefined => lines(peer, "keys").find((l) => l.via === "crew" && l.from === leadId && l.client !== undefined);
+    await waitFor(() => Promise.resolve(onLead() !== undefined && onMember() !== undefined), 5_000, () => `lead ${JSON.stringify(lines(lead, "keys"))} member ${JSON.stringify(lines(peer, "keys"))}`);
+    expect(onLead()?.client).toMatchObject({ kind: "owner", name: "drill-tui", claims: "drill-tui" });
+    expect(onMember()?.client).toEqual({ ...asJsonObject(onLead()?.client), namedBy: "lead" });
+    expect(onMember()?.device).toBe("token:drill-tui");
+    // Never the token or its hash, on either machine.
+    for (const at of [lead, peer]) expect(readFileSync(join(at.stateDir, "audit.log"), "utf8")).not.toContain(owner.slice(12));
+  }, 15_000);
+
+  test("the same request id replays across the hop and acts once", async () => {
+    const before = peer.herdr!.writes.length;
+    const body = { id: "owner-crew-2", keys: ["Escape"] };
+    const first = await asOwner(keysOn(peer.paneId), body);
+    const again = await asOwner(keysOn(peer.paneId), body);
+    expect([first.status, again.status]).toEqual([200, 200]);
+    expect(peer.herdr!.writes.length).toBe(before + 1);
+    expect(await codeOf(await asOwner(keysOn(peer.paneId), { ...body, keys: ["Enter"] }))).toBe("owner.id_reused");
+    expect(peer.herdr!.writes.length).toBe(before + 1);
+  }, 15_000);
+
+  test("the answer to a member's dialog by an owner token is forwarded with id and hash", async () => {
+    const res = await asOwner(`/api/ask/ask-0123456789abce?host=${member()}`, { pane: peer.paneId, hash: "0abc12", optionId: "1", origin: "person_tap", via: "hold-card" });
+    expect(res.status).toBe(200);
+    // SAFETY: the member's `askRoute` answers an `AskReply` (web/src/lib/surface/ask.ts), read field by field below.
+    expect(((await res.json()) as AskReply).receipt).toMatchObject({ askId: "ask-0123456789abce", outcome: "refused", reason: "ask_unknown", keys: [] });
+    const answered = (): JsonObject | undefined => lines(peer, "ask").find((l) => l.via === "crew" && asJsonObject(l.client)?.namedBy === "lead");
+    await waitFor(() => Promise.resolve(answered() !== undefined), 5_000, () => JSON.stringify(lines(peer, "ask")));
+  }, 15_000);
+
+  test("a direct request to the member with the lead's mark and no crew link is refused", async () => {
+    const before = peer.herdr!.writes.length;
+    const init = { method: "POST", headers: { "content-type": "application/json", "x-collie-lead-client": "kind=owner; name=drill-tui; id=abcdefgh" }, body: JSON.stringify({ keys: ["Enter"] }) };
+    const path = `${CREW_PREFIX}client/pane/${encodeURIComponent(peer.paneId)}/keys`;
+    expect((await dialAsLead(path, init, "not-the-secret")).status).toBe(401);
+    await expect(crewFetch(`https://127.0.0.1:${peer.port}${path}`, { ...init, tls: { ca: [peer.store()!.self.certPem], checkServerIdentity: () => undefined } })).rejects.toThrow();
+    expect(peer.herdr!.writes.length).toBe(before);
   }, 15_000);
 });
 

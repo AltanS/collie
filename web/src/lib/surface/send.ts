@@ -453,7 +453,7 @@ export interface SendReceiptRow {
    * draw it.
    */
   readonly via?: "token";
-  readonly client?: { readonly kind: "owner"; readonly name: string; readonly id: string; readonly claims?: string };
+  readonly client?: { readonly kind: "owner"; readonly name: string; readonly id: string; readonly claims?: string; readonly namedBy?: "lead" };
 }
 
 /** Where a held request stands (M56 spec 15): waiting, going out now, or closed with its text kept. */

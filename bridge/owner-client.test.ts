@@ -277,23 +277,65 @@ describe("the owner's client on the real front door", () => {
     expect(send.status).not.toBe(403);
   });
 
-  test("an owner write to a member's pane is refused as local only", async () => {
-    const before = [mux.keys.length, mux.spaces.length, mux.paneCloses.length];
-    const cases: readonly (readonly [string, string, JsonValue])[] = [
-      ["POST", "/api/pane/w1%3Ap2/keys?host=laptop", { id: "owner-keys-9", keys: ["Enter"] }],
-      ["POST", "/api/pane/w1%3Ap2/reply?host=laptop", { id: "owner-reply-9", text: "hi" }],
-      ["POST", "/api/send?host=laptop", { id: "owner-send-9", pane: "w1:p2", text: "hi" }],
-      ["POST", "/api/ask/a1?host=laptop", { hash: "x", optionId: "1", pane: "w1:p2" }],
-      ["POST", "/api/launch?host=laptop", { command: "htop", requestId: RID(30) }],
-      ["POST", "/api/pane/w1%3Ap2/close?host=laptop", { requestId: RID(31) }],
-      ["POST", "/api/tab/w1%3At1/close?host=laptop", { requestId: RID(32) }],
-      ["POST", "/api/pane/w1%3Ap1/abort?host=laptop", { requestId: RID(33) }],
-    ];
-    for (const [method, path, body] of cases) {
-      const res = await call(method, path, owner, body);
-      expect({ path, status: res.status, code: await codeOf(res) }).toEqual({ path, status: 409, code: "owner.local_only" });
+  // M109 spec 04b: an owner write with `?host=` crosses the crew (integration/crew-harness.test.ts). What stays
+  // refused is refused here, on the lead, before any route or forward runs. This rig is solo, so a route that
+  // ran would act on its own panes: the counts prove that nothing ran.
+  const counts = (): number[] => [mux.keys.length, mux.spaces.length, mux.paneCloses.length, mux.stops.length];
+
+  test("a plain read token's write with ?host= is still refused at the lead", async () => {
+    const before = counts();
+    for (const [path, body] of [
+      ["/api/pane/w1%3Ap2/keys?host=laptop", { id: "reader-keys-1", keys: ["Enter"] }],
+      ["/api/pane/w1%3Ap2/reply?host=laptop", { id: "reader-reply-1", text: "hi" }],
+      ["/api/launch?host=laptop", { command: "htop", requestId: RID(40) }],
+      ["/api/pane/w1%3Ap2/close?host=laptop", { requestId: RID(41) }],
+    ] as const) {
+      expect({ path, status: (await call("POST", path, reader, body)).status }).toEqual({ path, status: 403 });
     }
-    expect([mux.keys.length, mux.spaces.length, mux.paneCloses.length]).toEqual(before);
+    expect(counts()).toEqual(before);
+  });
+
+  test("run and signIn stay refused with ?host=", async () => {
+    const before = counts();
+    for (const body of [{ run: "ls", requestId: RID(42) }, { harness: "claude", signIn: true, requestId: RID(43) }]) {
+      const res = await call("POST", "/api/launch?host=laptop", owner, body);
+      expect({ status: res.status, code: await codeOf(res) }).toEqual({ status: 403, code: "owner.not_from_token" });
+    }
+    expect(counts()).toEqual(before);
+  });
+
+  test("an unmarked row with ?host= is refused before any forward", async () => {
+    const before = counts();
+    for (const [method, path] of [
+      ["POST", "/api/pane/w1%3Ap2/upload?host=laptop"],
+      ["POST", "/api/pane/w1%3Ap2/rename?host=laptop"],
+      ["POST", "/api/tab?host=laptop"],
+      ["POST", "/api/workspace?host=laptop"],
+      ["POST", "/api/launch/recent/clear?host=laptop"],
+      ["POST", "/api/folders/star?host=laptop"],
+      ["POST", "/api/walky/off?host=laptop"],
+    ] as const) {
+      expect({ path, status: (await call(method, path, owner, {})).status }).toEqual({ path, status: 403 });
+    }
+    expect(counts()).toEqual(before);
+  });
+
+  test("the same keys id on another host or query is another request, never the first one's answer", async () => {
+    const before = mux.keys.length;
+    expect((await call("POST", "/api/pane/w1%3Ap2/keys", owner, { id: "owner-keys-h1", keys: ["Enter"] })).status).toBe(200);
+    expect(await codeOf(await call("POST", "/api/pane/w1%3Ap2/keys?host=laptop", owner, { id: "owner-keys-h1", keys: ["Enter"] }))).toBe("owner.id_reused");
+    expect(mux.keys.length - before).toBe(1);
+  });
+
+  test("the lead's client label on a browser request is no credential", async () => {
+    const before = counts();
+    const res = await fetch(`${base}/api/pane/w1%3Ap2/keys`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-collie-lead-client": "kind=owner; name=desk-tui; id=abcdefgh" },
+      body: JSON.stringify({ id: "nobody-1", keys: ["Enter"] }),
+    });
+    expect([401, 403]).toContain(res.status);
+    expect(counts()).toEqual(before);
   });
 
   test("token off stops an owner token's open wait and its next write", async () => {

@@ -5,9 +5,12 @@
 // that); this module holds what a WRITE from it must carry before any route runs, in the TCP front door's
 // `fetch`, as the local door's `doorFetch` holds its own:
 //
-//   - LOCAL ONLY. A write with a host selector (`?host=`) is `409 owner.local_only`: a crew member sees only
-//     the lead's crew call, whose `X-Crew-Device` (`token:<name>`) its header gate would read as a name, and
-//     the member's own audit could not name the owner's client. Reads forward as for every client token.
+//   - EVERY MACHINE OF THE CREW (spec 04b, the owner's decision of 2026-11-26). A write with a host selector
+//     (`?host=`) is checked here like any other, then forwarded by the lead on the client path
+//     (`/crew/v1/client/<route>`, bridge/crew/forward.ts), which the member takes on the strength of the crew
+//     link. A member that does not announce that path is `409 owner.member_too_old`, before any dial. The host
+//     is part of every receipt's digest, so one id never answers for two machines. A later scope that names a
+//     token's machines would be checked here, before `routes()`.
 //   - THE DOOR'S RULES ON THE DOOR'S WRITE ROWS (bridge/door/routes.ts, `repeat`). A reply and keys name an
 //     `id`; keys, raw text and a bare Enter keep a receipt for ten minutes, keyed on the token's id, the pane
 //     and the id with a digest of the body. A reply that submits text, a send, a cancel and an answer are
@@ -26,7 +29,6 @@
 // close finds the pane gone and answers that; a second Stop presses the interrupt key again. A paired
 // device's calls are not touched by any of this.
 
-import { HOST_PARAM } from "./crew/registry.ts";
 import { DoorKeyReceipts, KEY_RECEIPT_MAX } from "./door/key-receipts.ts";
 import { doorRouteOf } from "./door/routes.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
@@ -35,9 +37,9 @@ import { REQUEST_ID } from "../web/src/lib/surface/send.ts";
 
 /** Every code the owner's client's write rules answer. The body has the catalogue's shape, `{ ok, error, code }`. */
 export const OWNER_REFUSALS = {
-  "owner.local_only": {
+  "owner.member_too_old": {
     status: 409,
-    error: "a write from a client token reaches this machine's own panes only; to write to a crew member's panes, use a token minted on that member",
+    error: "this crew member has not said it takes a client token's write from its lead: it runs an older Collie, or the lead has not heard from it since it started; update Collie on that member",
   },
   "owner.id_required": { status: 400, error: "a reply and keys from a client token name their request id (`id`)" },
   "owner.request_id_required": { status: 400, error: "a start, a close and a stop from a client token name their request id (`requestId`)" },
@@ -93,7 +95,6 @@ export class OwnerWrites {
     const { pathname } = url;
     const rule = ownerWriteOf(pathname, req.method);
     if (rule === null) return routes();
-    if ((url.searchParams.get(HOST_PARAM) ?? "") !== "") return ownerRefusal("owner.local_only");
     const raw = await req.clone().text();
     const fields = asJsonObject(parseJson(raw)) ?? {};
     const who = `ct:${tokenId}`;
@@ -107,7 +108,9 @@ export class OwnerWrites {
       const text = asJsonString(fields.text);
       const protocol = input[2] === "reply" && ((asJsonBoolean(fields.submit) !== false && text !== undefined && text !== "") || fields.mode !== undefined);
       if (protocol) return routes();
-      return this.receipts.once({ uid: who, paneId: input[1] ?? "", id, body: raw }, routes);
+      // The query is in the digest, so the same id for the same pane id on another machine (`?host=`) or
+      // session is another request: `owner.id_reused`, never the first machine's answer.
+      return this.receipts.once({ uid: who, paneId: input[1] ?? "", id, body: `${url.search}\n${raw}` }, routes);
     }
     const requestId = requestIdOf(fields.requestId);
     if (requestId === undefined) return ownerRefusal("owner.request_id_required");

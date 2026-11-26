@@ -22,7 +22,8 @@ import {
 import { CREW_MACHINE_FIELD } from "../machine-stats.ts";
 import type { MachineSample } from "../types.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
-import { apiPathFor } from "./forward.ts";
+import type { ClientRecord } from "../client-mark.ts";
+import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
 import {
@@ -135,6 +136,13 @@ export const CREW_STATUS_HOST_FIELD = "host";
  * "a build that computes no Surface"**, never version 0, and it refuses nothing.
  */
 export const CREW_SURFACE_FIELD = "surfaceVersion";
+
+/**
+ * The OPTIONAL field a `hello` answer announces the client path on (M109 spec 04b): one small integer,
+ * `CLIENT_FORWARD_VERSION` (bridge/crew/forward.ts). **Absent means "an older build"**: the lead then refuses
+ * a client token's write to this member before any dial (`owner.member_too_old`).
+ */
+export const CREW_CLIENT_FORWARD_FIELD = "clientForward";
 
 /**
  * The lead's REQUEST for a fresh preflight on the snapshot it is about to read (§19).
@@ -545,7 +553,7 @@ export type SnapshotSource = (view: SnapshotView) => SnapshotResponse | undefine
  * very block the browser routes dispatch through, so "the peer runs the same handler" is a fact about
  * the wiring rather than a claim about two implementations.
  */
-export type ApiDispatch = (req: Request, url: URL, from: string) => Promise<Response>;
+export type ApiDispatch = (req: Request, url: URL, from: string, client?: ClientRecord) => Promise<Response>;
 
 /**
  * This collie's own multiplexer block, exactly as its `/api/config` publishes it, or `null` when it
@@ -954,6 +962,8 @@ type HelloBody = {
   sessions?: SessionCard[];
   /** This peer's Surface reader version (M56 spec 09). See {@link CREW_SURFACE_FIELD}. */
   surfaceVersion?: number;
+  /** The client path's version this peer takes (M109 spec 04b). See {@link CREW_CLIENT_FORWARD_FIELD}. */
+  clientForward?: number;
 };
 
 /**
@@ -1404,6 +1414,9 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       // M56 spec 09: the reader version, one integer, so a lead can show a member's. Absent on a build
       // that computes no Surface; a number names no secret and is admissible for `version`'s reason.
       if (deps.surfaceVersion !== undefined) hello.surfaceVersion = deps.surfaceVersion;
+      // M109 spec 04b: this build takes a client token's write on the client path, whenever it serves the
+      // 1:1 routes at all. One integer, no secret.
+      if (deps.dispatch !== undefined) hello.clientForward = CLIENT_FORWARD_VERSION;
       return new Response(JSON.stringify(hello), {
         status: 200,
         headers: crewResponseHeaders(verdict.self),
@@ -1646,7 +1659,19 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
     //   3. The dispatched response is stamped with the crew headers §6 requires. That is not
     //      cosmetic: the lead checks the version before it reads a byte (§7), and an unstamped
     //      response would read as a version skew.
-    const route = pathname.slice(CREW_PREFIX.length);
+    // The client path (M109 spec 04b, bridge/crew/forward.ts `CLIENT_ROUTE_PREFIX`): a client token's write
+    // that the lead's rights table allowed, with the client the lead names. Only here, behind this dial's
+    // admission, does the label mean anything; a label that does not read is refused before any dispatch.
+    const full = pathname.slice(CREW_PREFIX.length);
+    const lent = full.startsWith(CLIENT_ROUTE_PREFIX);
+    const route = lent ? full.slice(CLIENT_ROUTE_PREFIX.length) : full;
+    const client = lent ? parseLeadClient(req.headers.get(LEAD_CLIENT_HEADER)) : null;
+    if (lent && client === null) {
+      return new Response(JSON.stringify({ error: "a client request names no client its lead vouched for" }), {
+        status: 400,
+        headers: crewResponseHeaders(verdict.self),
+      });
+    }
     const apiPath = apiPathFor(route, req.method);
     if (apiPath !== null && deps.dispatch !== undefined) {
       if (url.searchParams.has(HOST_PARAM)) {
@@ -1657,7 +1682,7 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       }
       const local = new URL(url.toString());
       local.pathname = apiPath;
-      const answer = await deps.dispatch(req, local, verdict.member.memberId);
+      const answer = client === null ? await deps.dispatch(req, local, verdict.member.memberId) : await deps.dispatch(req, local, verdict.member.memberId, client);
       const headers = new Headers(answer.headers);
       headers.set(PROTOCOL_HEADER, String(CREW_PROTOCOL_VERSION));
       headers.set(MEMBER_HEADER, verdict.self);

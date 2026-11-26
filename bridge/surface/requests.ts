@@ -100,6 +100,8 @@ export interface RecordClient {
   readonly name: string;
   readonly id: string;
   readonly claims?: string;
+  /** `lead` on a crew member: the lead checked the token and named the client (M109 spec 04b). */
+  readonly namedBy?: "lead";
 }
 
 /** A stored client read back, every field checked; undefined when it is not one. */
@@ -110,14 +112,16 @@ function parseClient(value: JsonValue | undefined): RecordClient | undefined {
   const id = asJsonString(node.id);
   if (name === undefined || name === "" || name.length > 40 || id === undefined || id === "" || id.length > 16) return undefined;
   const claims = asJsonString(node.claims);
-  return claims === undefined || claims === "" || claims.length > 40 ? { kind: "owner", name, id } : { kind: "owner", name, id, claims };
+  const named: RecordClient = claims === undefined || claims === "" || claims.length > 40 ? { kind: "owner", name, id } : { kind: "owner", name, id, claims };
+  return node.namedBy === "lead" ? { ...named, namedBy: "lead" } : named;
 }
 
 /** The owner's client of the running request, as a record keeps it; null for every other caller. */
 function ownerClientNow(): RecordClient | null {
   const client = clientNow();
   if (client === null || client.kind !== "owner") return null;
-  return client.claims === undefined ? { kind: "owner", name: client.name, id: client.id } : { kind: "owner", name: client.name, id: client.id, claims: client.claims };
+  const named: RecordClient = client.claims === undefined ? { kind: "owner", name: client.name, id: client.id } : { kind: "owner", name: client.name, id: client.id, claims: client.claims };
+  return client.namedBy === "lead" ? { ...named, namedBy: "lead" } : named;
 }
 
 /** A door caller as a record keeps it (bridge/door/mark.ts `DoorCallerRecord`). */

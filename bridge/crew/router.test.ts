@@ -2426,7 +2426,8 @@ describe("a two-anchored peer requires an attested dial, and gives the deputy ZE
       headers: { ...authed, ...attested("desk", "GET", CREW_HELLO_PATH) },
     }))!;
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ protocol: 2, member: "laptop", warrantGeneration: 1, warrantRefreshedAt: T0 });
+    // `clientForward`: this harness serves the 1:1 routes, so its hello announces the client path (M109 spec 04b).
+    expect(await res.json()).toEqual({ protocol: 2, member: "laptop", warrantGeneration: 1, warrantRefreshedAt: T0, clientForward: 1 });
   });
 
   test("a DEPUTY-attested dial reaches ONLY the two routes DEPUTY_ROUTES names", async () => {

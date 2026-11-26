@@ -17,6 +17,7 @@ import {
   CREW_STATUS_HOST_FIELD,
   CREW_STATUS_MUX_FIELD,
   CREW_SURFACE_FIELD,
+  CREW_CLIENT_FORWARD_FIELD,
   CREW_PREFIX,
   PAIRING_LABEL_COLLISION,
   PREFLIGHT_FRESH,
@@ -589,6 +590,11 @@ export interface HelloResult {
    * means "a build that computes no Surface"**, never version 0.
    */
   readonly surfaceVersion?: number;
+  /**
+   * The client path's version that member takes (M109 spec 04b, `clientForward`). Set only when it sent a
+   * whole number. **Absent means "an older build"**: the lead then refuses a client token's write to it.
+   */
+  readonly clientForward?: number;
 }
 
 export interface PeerClientDeps {
@@ -788,6 +794,8 @@ export class PeerClient {
     const sessions = parseSessionCards(outcome.value);
     // M56 spec 09's reader version, read the same absent-means-closed way as `version`.
     const surfaceVersion = parseSurfaceVersion(outcome.value);
+    // M109 spec 04b's client path, read the same absent-means-closed way.
+    const clientForward = parseClientForward(outcome.value);
     const value: HelloResult = {
       protocol,
       member,
@@ -800,7 +808,8 @@ export class PeerClient {
     };
     // Assigned only when sent, so a member that sends none reads exactly as it did before M55.
     const withCards = sessions === null ? value : { ...value, sessions };
-    return { ...outcome, value: surfaceVersion === null ? withCards : { ...withCards, surfaceVersion } };
+    const withSurface = surfaceVersion === null ? withCards : { ...withCards, surfaceVersion };
+    return { ...outcome, value: clientForward === null ? withSurface : { ...withSurface, clientForward } };
   }
 
   /**
@@ -1700,6 +1709,15 @@ export function parseMuxReport(value: JsonValue): MuxConfig | null {
  */
 export function parseSurfaceVersion(value: JsonValue): number | null {
   const version = asRecord(value)?.[CREW_SURFACE_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/**
+ * The client path's version off a `hello` answer (M109 spec 04b), or `null` when it sent none. Read like
+ * {@link parseSurfaceVersion}: only a positive safe integer counts.
+ */
+export function parseClientForward(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_CLIENT_FORWARD_FIELD];
   return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
 }
 

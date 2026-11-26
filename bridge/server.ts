@@ -24,7 +24,7 @@ import { chatLinesOf, type ChatLine, type ChatRead, type McpWorld, type WaitPage
 import type { ApiWorld } from "./api/world.ts";
 import { buildTable } from "./api/operations.ts";
 import type { EventBus } from "./events/bus.ts";
-import { runAsClient, type ClientRecord } from "./client-mark.ts";
+import { clientNow, runAsClient, type ClientRecord } from "./client-mark.ts";
 import { OwnerWrites } from "./owner-client.ts";
 import {
   changesParams,
@@ -3097,9 +3097,16 @@ export function startServer(opts: {
     sessions: () => registry.cards(),
     // M56 spec 09: the Surface reader version, on a build that computes a Surface.
     surfaceVersion: cfg.sendProtocol || cfg.surfaceShadow ? SURFACE_VERSION : undefined,
-    dispatch: async (req, url, from) => {
+    dispatch: async (req, url, from, client) => {
       const session = url.searchParams.get("session") ?? undefined;
       const device = crewDeviceOf(req);
+      // A client token's write that the lead's rights table allowed (M109 spec 04b, the client path,
+      // bridge/crew/forward.ts): the route runs on the lead's word, inside the client's context, so the audit
+      // line, the send record and the ask record name the client as the lead named it. The gate then passes at
+      // every level, whatever this member's device allowlist holds (the owner's decision of 2026-11-26). A
+      // paired phone's forward keeps this member's own device policy.
+      const byLead = client !== undefined;
+      const run = async (): Promise<Response> => {
       // The lead's forget for a device it revoked (ADR 0094). Crew-only by construction: the browser
       // path refuses this path before routing, so only an admitted lead's request reaches it. Admitted
       // as a READ: the link's two factors are the authority, and the revoked device is, by definition,
@@ -3159,6 +3166,7 @@ export function startServer(opts: {
       const routed = await serveSessionRoute(req, url, {
         resolve: async () => localRuntime(session, null),
         gate: (level) => {
+          if (byLead) return null;
           const verdict = crewGate(level, cfg, device);
           return verdict.ok ? null : text(verdict.reason, 403);
         },
@@ -3171,6 +3179,8 @@ export function startServer(opts: {
       // it keeps today's body in this release. Error codes are the phone's vocabulary, not the
       // crew's.
       return routed ?? jsonError({ error: "not found" }, 404, null);
+      };
+      return client === undefined ? run() : runAsClient({ ...client, namedBy: "lead" }, run);
     },
   });
   // Per-session background notifications live in each session's runtime (built by the factory in
@@ -3497,6 +3507,9 @@ export function startServer(opts: {
               await crewLead!.forward(askReq, askUrl, resolved, {
                 device: whois(req).device,
                 leadRow: carried.leadRow,
+                // A client token's request (M109 spec 04b): the rights table admitted it, so a write takes the
+                // client path, with the client named as this lead names it.
+                client: clientNow(),
                 // A member's text is masked here too, by the lead's own switch, so a member one
                 // release behind cannot send a key to the phone in clear (CREW_PROTOCOL.md §9.1).
                 mask: cfg.redact ? maskForwardedAnswer : undefined,

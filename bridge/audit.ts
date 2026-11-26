@@ -121,7 +121,7 @@ export interface AuditEntry {
    * The client token the action came with (M109 spec 01), when `via` is `"token"`: its name and its public
    * id, and the program name the caller claims to be (its own word). Never the token or its hash.
    */
-  client?: { readonly kind?: "owner"; readonly name: string; readonly id: string; readonly claims?: string };
+  client?: { readonly kind?: "owner"; readonly name: string; readonly id: string; readonly claims?: string; readonly namedBy?: "lead" };
   /**
    * Who forwarded it: the originating crew member id, as proven by the link's two factors (§8.1).
    * Peer-side counterpart of {@link AuditEntry.host}, which is what the LEAD writes on the same event
@@ -270,9 +270,11 @@ export function formatAuditLine(
     line.caller = who;
   }
   if (entry.client !== undefined) {
-    const { kind, name, id, claims } = entry.client;
+    const { kind, name, id, claims, namedBy } = entry.client;
     const who: JsonObject = kind === undefined ? { name, id } : { kind, name, id };
     if (claims !== undefined) who.claims = claims;
+    // The lead's word (M109 spec 04b): this machine never saw the token, its lead named the client.
+    if (namedBy === "lead") who.namedBy = namedBy;
     line.client = who;
   }
   if (entry.from !== undefined) line.from = entry.from;
@@ -432,7 +434,11 @@ export class AuditLog {
   record(entry: AuditEntry): void {
     let line: string;
     try {
-      line = formatAuditLine({ ...this.defaults, ...doorStamp(), ...entry }, this.now(), this.content);
+      const stamp = doorStamp();
+      // A client its lead named over the crew link (M109 spec 04b): the line keeps `via: "crew"` and `from`, and
+      // names the client beside them, so it says both who forwarded it and whose word the client's label is.
+      const kept = this.defaults.via === "crew" && stamp.via === "token" ? { client: stamp.client } : stamp;
+      line = formatAuditLine({ ...this.defaults, ...kept, ...entry }, this.now(), this.content);
     } catch (err) {
       console.warn(`[audit] could not format ${entry.action}: ${errorText(err)}`);
       return;
