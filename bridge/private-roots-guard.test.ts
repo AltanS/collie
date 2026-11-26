@@ -89,6 +89,7 @@ const ELSEWHERE: readonly Elsewhere[] = [
   { file: "bridge/pins/store.ts", count: 3, why: "the pin files `PinStore` is handed the folder for, `<stateDir>/pins` from index.ts (M90): the folder at 0700 and each `<sessionKey>.json` at 0600 through its `.tmp` sibling" },
   { file: "bridge/walky/refusals.ts", count: 3, why: "the refusal counter `RefusalCounter` is handed the folder for, `<stateDir>/walky` from index.ts (M62 hardening I): the folder at 0700 and `refusals.json` at 0600 through its `.tmp` sibling" },
   { file: "bridge/surface/hold.ts", count: 3, why: "the hold socket's folder and file, `holdSocketPath(cfg.stateDir)` from index.ts (M56 spec 12): `<stateDir>/hold` at 0700 and its `sock` at 0600; the server does not start on Windows" },
+  { file: "cli/token.ts", count: 1, why: "`collie token mint --out <file>` (M109 spec 04a) creates the file the person names, a new file only (`wx`, 0600), and gives it its own private access list through `makePrivateFile` (icacls on Windows) before the token goes in; a refused list removes the file and mints nothing" },
   { file: "bridge/owner-only.ts", count: 2, why: "the private-folder code itself: the backup folder inside the state folder, and the folder being made private" },
   { file: "bridge/account-links.ts", count: 2, why: "an account folder and the folders it links, under the person's home (M101), the agent's own folders, not Collie's; the same case as cli/hooks.ts" },
 ];
