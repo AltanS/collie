@@ -117,7 +117,7 @@ for (const size of [
       await page.goto("/asks");
       const foot = page.locator('[data-slot="asks-session-foot"]');
       await expect(foot).toHaveCount(1);
-      await expect(foot).toContainText("1 of 2 answered");
+      await expect(foot).toContainText("1 of 2 picked");
       await foot.getByRole("button", { name: "Send 1" }).click();
       const sheet = page.getByRole("dialog", { name: /Send to/u });
       await expect(sheet).toBeVisible();

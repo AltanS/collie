@@ -102,7 +102,7 @@ test("a pick waits as a mark: the card keeps its box, the sheet shows the note, 
   const after = await box();
   expect(after).toEqual(before);
   expect(await card(page, "own").boundingBox()).toEqual(below);
-  await expect(page.locator('[data-slot="ask-send-line"]')).toContainText("1 of 2 answered");
+  await expect(page.locator('[data-slot="ask-send-line"]')).toContainText("1 of 2 picked");
   expect(posted).toBe(0);
 });
 
