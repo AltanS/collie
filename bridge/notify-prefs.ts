@@ -37,6 +37,11 @@ export interface NotifyPrefs {
   /** No longer read for any decision: no ask and no card sends a notification (ADR 0179 addendum). The field stays,
    *  still parsed and written back, so a notify-prefs file round-trips between this build and an older one. */
   decisions: boolean;
+  /** Let a needs-you push say what the agent waits on, in its own words: its question, or the command
+   *  it wants to run, masked and cut (`waiting-words.ts`, ADR 0186). Default ON. Not an agent status;
+   *  the coordinator reads it live when an alert fires. `[bridge] push_words = false` in the config
+   *  turns the words off for the whole bridge whatever this says: an off anywhere is off. */
+  words: boolean;
 }
 
 export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = {
@@ -47,6 +52,7 @@ export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = {
   cache: false,
   machines: true,
   decisions: true,
+  words: true,
 };
 
 /**
@@ -64,6 +70,7 @@ export function coerceNotifyPrefs(raw: JsonValue | undefined): NotifyPrefs {
     cache: typeof o.cache === "boolean" ? o.cache : DEFAULT_NOTIFY_PREFS.cache,
     machines: typeof o.machines === "boolean" ? o.machines : DEFAULT_NOTIFY_PREFS.machines,
     decisions: typeof o.decisions === "boolean" ? o.decisions : DEFAULT_NOTIFY_PREFS.decisions,
+    words: typeof o.words === "boolean" ? o.words : DEFAULT_NOTIFY_PREFS.words,
   };
 }
 
@@ -108,6 +115,7 @@ export class NotifyPrefsStore {
     if (patch.cache !== undefined) this.prefs.cache = patch.cache;
     if (patch.machines !== undefined) this.prefs.machines = patch.machines;
     if (patch.decisions !== undefined) this.prefs.decisions = patch.decisions;
+    if (patch.words !== undefined) this.prefs.words = patch.words;
     await this.save();
     return this.current();
   }

@@ -12,8 +12,9 @@ import type { CacheWatchListEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // Which lifecycle events are worth a push. Bridge-wide (fans out to every device, like the snooze),
-// so the copy says so. Six switches: "Needs you" (blocked, default on), "Finished" (done,
-// default off), "One notification per agent" (individual, default on), "App updates" (updates, default on), "Machine load stays high" (machines, default on)
+// so the copy says so. Seven switches: "Needs you" (blocked, default on), "Finished" (done,
+// default off), "One notification per agent" (individual, default on), "Show what the agent needs" (words,
+// default on, ADR 0186), "App updates" (updates, default on), "Machine load stays high" (machines, default on)
 // and "Cache about to go cold" (cache, default off). The prefs field `decisions` has no switch: no ask sends a notification (ADR 0179 addendum).
 // Optimistic toggle with revert on failure — see useNotifyPrefs.
 //
@@ -29,6 +30,9 @@ const ROWS: ReadonlyArray<{ key: keyof NotifyPrefs; labelKey: MessageKey; hintKe
     labelKey: "settings.notify.individual.label",
     hintKey: "settings.notify.individual.hint",
   },
+  // What a push says, so it sits with how pushes arrive: the agent's question or command, or only that it
+  // needs you (ADR 0186). Default on; an older bridge sends no value and the switch reads off.
+  { key: "words", labelKey: "settings.notify.words.label", hintKey: "settings.notify.words.hint" },
   {
     key: "updates",
     labelKey: "settings.notify.newVersion.label",

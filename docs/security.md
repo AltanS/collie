@@ -681,6 +681,20 @@ strips control and direction characters from it and cuts it to 80 characters. Wi
 on, Collie masks it in the app and in the push, as it masks the terminal title. With the mask off, a
 push can show that title on your lock screen and send it through the browser's push service.
 
+A push for a pane that waits on you also carries the agent's words for the call it stopped on, read
+from its session log: the command it wants to run and its description, or the question it asked and
+its options. This is on by default. Collie turns line breaks into spaces, strips control and direction
+characters, and masks secrets before it cuts the words to one line of 60 characters and one of 120:
+the value after a key, token, secret, password or auth flag or variable, an `Authorization` or
+`Cookie` header, the user and password of a URL, and a long random string. This mask runs also with
+`COLLIE_REDACT` off; with it on, the push is masked again as every push is. The words change only the
+title and the body; the picture, the tap and the slot of the push stay the same. They are never
+written to a log line, the event bus, a receipt, the audit log or a trouble report. A path or a command
+line still reaches your lock screen and the browser's push service. Switch off **Show what the agent
+needs** in Settings → Notifications to keep them off, or set `COLLIE_PUSH_WORDS=off` (`push_words =
+false`) for the whole machine; off in the config wins over the switch. A crew member's panes always
+get the plain push.
+
 Collie keeps the last names of up to 512 sessions in `session-titles.json` in its state folder, with
 owner-only access, so a name stays after a restart. With `COLLIE_REDACT` on, it keeps only the name you
 set there, never the agent's title.

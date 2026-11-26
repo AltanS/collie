@@ -212,6 +212,8 @@ export const ru: Dictionary = {
   "settings.notify.done.hint": "агент завершил задачу",
   "settings.notify.individual.label": "Одно уведомление на агента",
   "settings.notify.individual.hint": "Каждый агент, которому вы нужны, получает отдельное уведомление. Выкл: одна сводка на машину.",
+  "settings.notify.words.label": "Показывать, что нужно агенту",
+  "settings.notify.words.hint": "Уведомление показывает вопрос или команду агента. Выкл: они не появляются на экране блокировки.",
   "settings.notify.updates.hint": "доступна новая версия Collie",
   "settings.notify.machines.label": "Нагрузка на машину остается высокой",
   "settings.notify.machines.hint": "CPU или память превышают заданное вами правило для машины",

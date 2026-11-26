@@ -221,6 +221,8 @@ export const ja: Dictionary = {
   "settings.notify.done.hint": "エージェントがタスクを完了したとき",
   "settings.notify.individual.label": "エージェントごとに1件の通知",
   "settings.notify.individual.hint": "対応が必要なエージェントごとに個別の通知を送信します。オフの場合: マシンごとに1件の要約を送信します。",
+  "settings.notify.words.label": "エージェントが必要としている内容を表示",
+  "settings.notify.words.hint": "通知にエージェントの質問やコマンドを表示します。オフの場合: ロック画面には表示されません。",
   "settings.notify.updates.hint": "新しい Collie のリリースが存在するとき",
   "settings.notify.machines.label": "マシンの負荷が高いまま",
   "settings.notify.machines.hint": "マシンに設定したルールを CPU またはメモリが上回り続けています",

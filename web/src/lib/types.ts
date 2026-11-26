@@ -2799,6 +2799,9 @@ export interface NotifyPrefs {
   /** No longer read for any decision: no ask and no card sends a notification (ADR 0179 addendum). The field stays, still
    *  parsed and written back by the bridge, so a notify-prefs file round-trips between this build and an older one. */
   decisions: boolean;
+  /** A needs-you push says what the agent waits on, in its own words, masked (ADR 0186). Default on. The
+   *  bridge's `push_words = false` turns the words off whatever this says. Absent from an older bridge. */
+  words?: boolean;
 }
 
 /**

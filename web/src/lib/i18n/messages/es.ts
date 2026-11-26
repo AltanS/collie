@@ -233,6 +233,8 @@ export const es: Dictionary = {
   "settings.notify.done.hint": "un agente completa su tarea",
   "settings.notify.individual.label": "Una notificación por agente",
   "settings.notify.individual.hint": "Cada agente que requiera su atención recibe su propia notificación. Desactivado: un resumen por máquina.",
+  "settings.notify.words.label": "Mostrar lo que necesita el agente",
+  "settings.notify.words.hint": "Una notificación muestra la pregunta o el comando del agente. Desactivado: no aparecen en su pantalla de bloqueo.",
   "settings.notify.updates.hint": "hay una nueva versión de Collie disponible",
   "settings.notify.machines.label": "La carga de una máquina sigue alta",
   "settings.notify.machines.hint": "la CPU o la memoria se mantiene por encima de una regla que fijaste para una máquina",

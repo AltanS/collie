@@ -114,6 +114,7 @@
   "notifications.newVersion",
   "notifications.perAgent",
   "notifications.push",
+  "notifications.pushWords",
   "pane.hooks",
   "pane.ownColours",
   "pane.pinToTop",

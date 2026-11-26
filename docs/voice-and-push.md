@@ -481,6 +481,44 @@ per machine instead and rewrites it as more agents need you: "claude needs you",
 Answering an agent, or opening a finished one, closes only that notification. The wait before an
 alert is the same in both modes.
 
+### Say what the agent waits on
+
+A push for an agent that needs you says what the agent waits on, in the agent's own words. This is
+on by default. The title carries the pane's name and the agent's words, and the body their second
+line:
+
+| The agent waits on | The title | The body |
+| --- | --- | --- |
+| a command | `api: Run the database migrations` | the command |
+| a question | `api: Which branch should I deploy?` | its options |
+| another tool | `api: Edit: /home/you/app/main.ts` | the pane's place |
+
+Collie reads the words from the agent's session log while the pane waits. It turns a line break into
+a space, removes control and direction characters, masks secrets, and then cuts the words to 60 and
+120 characters. A pane whose log names no open call, a pane whose log cannot be read, and a crew
+member's pane keep the plain push: "claude needs you" and where it sits. The words change only the
+title and the body. The picture, the tap and the slot of the push stay the same.
+
+Collie masks these before a push leaves the machine, also with `COLLIE_REDACT` off: the value after a
+key, token, secret, password or auth flag or variable (`--token …`, `API_KEY=…`), an `Authorization`
+or `Cookie` header, the user and password in a URL (`postgres://user:pass@host`), and a long random
+string. A masked part shows as `••••`.
+
+> **Caution.** The words can still hold a path or a command line. They show on your lock screen and
+> pass through the browser's push service.
+
+To turn the words off, switch off **Show what the agent needs** under **Settings → Notifications**,
+below **One notification per agent**. The push then says only that the agent needs you. To turn them
+off for the whole machine, add `COLLIE_PUSH_WORDS=off` to the `.env` Collie reads, or
+`push_words = false` under `[bridge]` in `config.toml`, and restart:
+
+```bash
+collie restart
+```
+
+Off in the config wins over the switch. To turn the words back on, remove that line and restart, then
+switch the row on again.
+
 Machine load sends nothing until you set a rule on a machine's page. The switch turns off every rule at
 once. One alert is sent each time a value climbs and stays high, and a tap opens that machine's Status view. See
 [Machines](crew.md#machines).
