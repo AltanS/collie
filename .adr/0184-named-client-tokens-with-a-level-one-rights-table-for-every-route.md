@@ -9,7 +9,8 @@
   ([ADR 0181](./0181-a-local-door-for-programs-of-the-same-user.md)) as the other road. Counsel of
   2026-11-26. Files: `bridge/client-tokens.ts` (`ClientTokenStore`, `findClient`), `bridge/api/http-routes.ts`
   (`HTTP_ROUTES`, `clientMay`), `bridge/server.ts` (`guard`, `clientGuard`, `apiFrontGate`, `badBearer`),
-  `bridge/client-mark.ts`, `bridge/audit.ts` (`via: "token"`), `cli/token.ts`, `docs/tokens.md`.
+  `bridge/client-mark.ts`, `bridge/audit.ts` (`via: "token"`), `cli/token.ts`, `docs/tokens.md`. Events over HTTP
+  (M109 spec 02): `bridge/api/http-events.ts`, `cli/api.ts`, `scripts/api-reference.ts`, `docs/api.md`.
 
 ## Context
 
@@ -60,6 +61,27 @@ route could land with none.
 
 The mint output says, word for word: "Any program that runs as you can read a file that holds this
 token. A level limits mistakes and outside clients, not a program on this machine."
+
+## Events over HTTP (M109 spec 02)
+
+`GET /api/events?after=<cursor>&wait=<seconds>` is a row of the table at level `see`, op `events`. It is not a
+second implementation of the wait: the route builds the operation table's own `events` row over the same bus
+and runs it, so the cursor, the event shapes, the 25 second ceiling and the `gap` and `reset` markers are the
+plugin socket's. The route adds only the caller's side. At most four waits are open per token and the fifth
+answers `429`. A token that is revoked, switched off or expired while a wait is open ends it within two
+seconds: a one second tick asks the store again, and the wait answers `403`. `?host=` is refused, because
+events are per machine in this build. An event holds ids and states and never text, and a test holds every
+event type's wire fields to an allowlist, so a later event with a text field fails there first. The route is
+the one client row that is on neither the local key's list nor the door's read rows; a test names it. A paired
+device reads it through the read gate; the local key and the door do not reach it.
+
+Every answer to a client token carries `Collie-Api: experimental; v=1`, read before the request runs, so the
+answer that ends a revoked token's wait carries it too. A device's, the local key's and an unknown bearer's
+answers do not, and no body changes. `v` moves when a shape breaks.
+
+`collie api` is a client of this port. The token comes from `COLLIE_API_TOKEN` or `--token-file`, never from a
+flag, because a flag shows in the process list. `docs/api.md` is generated from the client rows of the table
+(`scripts/api-reference.ts`), and a test fails when the page and the table differ.
 
 ## Consequences
 

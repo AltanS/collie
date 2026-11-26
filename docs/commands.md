@@ -36,7 +36,7 @@ If the host runs multiple instances, prepend `COLLIE_INSTANCE=<name>` to every v
 | **Asks** | `collie asks on\|off` · `collie asks clear [--spoken]` · `collie asks state [here\|quiet\|away]` | Your own commands for the list of open questions from your agents and tricks. `collie asks off` switches Asks off on this instance, the same switch as Settings → Tricks → Asks; `on` switches it back. `clear` removes every closed ask and prints how many went, open ones stay, and the Answered group on the Asks page has the same Clear button with a second tap to confirm. `state` reads or sets Here, Quiet or Away. An agent asks with `collie walky ask`, not with these ([Asks](asks.md), [Asks from any machine](crew.md#asks-from-any-machine)) |
 | **Local door** | `collie door on\|off\|status [--instance <name>]` | Experimental, Linux only. `on` opens the local door, a socket through which a program that runs as you reaches this Collie with no pairing; `off` closes it; `status` says `on`, `off` or `on, but closed` with the reason. No restart. Every answer names its instance. With several instances on the machine, `on` and `off` need `--instance <name>`, and `status` with no name prints one line for each. `on` is refused in a pane where an agent works ([The local door](local-door.md)) |
 | **Client tokens** | `collie token mint <name> [--level see\|read] [--expires <duration>\|never]` · `collie token list` · `collie token revoke <name\|id>` · `collie token off` · `collie token on` | Experimental: a token for one of your own programs on the web port, at a level. `mint` prints it once; the default is `read` for 90 days. `off` refuses every client token and leaves paired phones working. Every verb is refused in a pane where an agent works ([Client tokens](tokens.md)) |
-| **Local API** | `collie api` · `collie api <operation>` | Experimental: the local, read-only API a trick reads with `t.api`. It answers a trick's own run in this release, so `collie api <operation>` prints one line and reads nothing. `collie api` alone lists the operations and their flags ([The local API](#the-local-api-experimental)) |
+| **API** | `collie api <operation> [--instance <name>] [--token-file <path>] [--json]` | Experimental: read sessions, screens, the Chat view, send receipts, settings, machines and events over HTTP with a client token, from `COLLIE_API_TOKEN` or a token file. It reads only. `collie api` alone lists the operations ([The API over HTTP](api.md), [`collie api`](#collie-api-experimental)). A trick reads its own socket with `t.api` ([The local API](#the-local-api-experimental)) |
 | **Tricks** | `collie trick list` · `collie trick add [<name> \| <https-url>[//<folder>][#<ref>]]` · `collie trick update <id>` · `collie trick remove <id>` · `collie trick on <id>` · `collie trick off <id>` · `collie trick auto <id> on\|off` · `collie trick init [--sh] [--dir <folder>] <id>` · `collie trick dev <folder\|id>` · `collie trick check [--run] [--json] <folder>` · `collie trick helper <id\|folder>` · `collie trick skill [<id>]` | Add a trick from a git repository, switch it on or off, and write one. A trick is a small program that adds parts to Collie. `add` with no source lists the official repository and adds nothing, and a trick stays off until `on`, which is your yes to its code and refuses in an agent's pane. `dev` runs a trick once and prints what the phone would draw, and `check` lists what its code does ([Tricks](tricks.md), [Write a trick](tricks-authoring.md)) |
 | **Theme check** | `collie theme check <file>...` · `collie theme check --json <file>...` | Check theme files with the app's own parser before you share them: one line per refusal and per contrast warning, the words Settings shows. Exits 0 when every file passes, 1 when one is refused, 2 on a usage error. `--shipped` accepts the id of a shipped theme. Reads only the files you name ([Check a theme before you share it](themes.md#check-a-theme-before-you-share-it)) |
 | **Theme brief** | `collie theme skill` · `collie theme --skill` | Print the brief for an AI agent that writes a theme: the steps, with `collie theme check`, and the sections of [Themes](themes.md) that list every key and word a theme file may use |
@@ -157,32 +157,22 @@ group the members under that machine's name, one line per instance.
 
 A trick's run can list your agent sessions, read a screen and follow events, over a Unix socket, while tricks are switched on.
 
-```
-collie api
-```
+A trick reads it with `t.api`. `collie api` does not use this socket: it is a client of the web port
+with a client token ([`collie api`](#collie-api-experimental)).
 
-`collie api` alone lists the operations and their flags. In this release the local API answers a
-trick's own run and nothing else. Run by hand, `collie api <operation>` reads nothing, prints this
-one line and exits 3:
-
-```
-The local API answers a trick's own run in this release. A trick reads it with t.api.
-```
-
-A trick reads it with `t.api`, at the `access` it declares
+The access a trick declares sets what its token may do
 ([Reading Collie through the local API](tricks-reference.md#reading-collie-through-the-local-api)).
-A reader for your own scripts comes later, with a key you make on purpose.
 
-| Operation | Flags | Trick level | What it answers |
+| Operation | Arguments | Trick level | What it answers |
 | --- | --- | --- | --- |
-| `hello` | `--token` | `see` | The first request on every connection, with the run's token. The API version, the Collie version, `experimental: true` and the operations offered at the token's level |
+| `hello` | `token` | `see` | The first request on every connection, with the run's token. The API version, the Collie version, `experimental: true` and the operations offered at the token's level |
 | `sessions` | none | `see` | One row per agent session of this machine: `id`, `machine`, `agent`, `label`, `folder` (the folder name, never the path), `state`, `account` (a label) and `rev` |
-| `brief` | `--session` | `see` | One session's `state`, whether a question card is open, when its last turn ended and whether a draft is in its input box. No text |
-| `read` | `--session`, `--lines` | `read` | One session's screen as plain text, secrets masked and the length capped, with `truncated` |
+| `brief` | `session` | `see` | One session's `state`, whether a question card is open, when its last turn ended and whether a draft is in its input box. No text |
+| `read` | `session`, `lines` | `read` | One session's screen as plain text, secrets masked and the length capped, with `truncated` |
 | `accounts` | none | `see` | Each agent account's `id`, `agent`, `label`, `kind`, `signedIn` and `running`. No email, plan or path |
 | `asks.list` | none | `see` | The open asks, as `cards`: `id`, `machine`, `sender`, `title` and `date`. No body |
 | `machines` | none | `see` | One row per machine of the Machines page, the lead first: `id`, `label` (a short name, never a full host name or an address), `reachable`, `version` and `load` (`cpu`, `memory`, `sessions`). No address, key or path |
-| `events` | `--after`, `--wait` | `see` | Up to 256 events after a cursor, and `next`, the cursor to ask from next. `--wait` holds the request for up to 25 seconds when there is no event |
+| `events` | `after`, `wait` | `see` | Up to 256 events after a cursor, and `next`, the cursor to ask from next. `--wait` holds the request for up to 25 seconds when there is no event |
 
 > **Experimental.** The names, the fields and the exit codes of the local API may change in a
 > later minor release. Treat the output as something to read today, not as a contract.
@@ -248,16 +238,47 @@ The limits keep one program from crowding out the phone:
 | Connections open | 32 |
 | One answer | 1 MiB; a larger one is `api.answer_too_large` |
 
+[ADR 0152](../.adr/0152-one-event-bus-and-a-local-read-only-api-that-exists-where-a-trick-runs.md)
+and [ADR 0155](../.adr/0155-the-local-api-answers-a-run-token.md) hold the reasons. A trick reacts to the same events with `on` ([Tricks](tricks.md)).
+
+## `collie api` (experimental)
+
+`collie api` reads one Collie over its web port, as a client with a client token
+([Client tokens](tokens.md)). It reads only.
+
+```
+collie api sessions
+collie api read <pane> [--lines <number>]
+collie api chat <pane>
+collie api receipts <pane>
+collie api config
+collie api machines
+collie api events [--after <cursor>] [--wait <seconds>]
+```
+
+`collie api` alone lists them, each with the level of token it needs. Each prints a few compact
+lines; `--json` prints the answer as Collie sent it.
+
+The token comes from `COLLIE_API_TOKEN`, or from the first line of the file that `--token-file <path>`
+names; the file wins when both are set. A flag that holds the token itself, `--token`, is refused,
+because a flag shows in the process list of the machine. With no token the verb says how to make one
+(`collie token mint`) and exits 3.
+
+`--instance <name>` picks the Collie to ask, as `collie door` does. With several instances on the
+machine and no name, the verb refuses and lists them, because a token belongs to one instance.
+
 `collie api` exits with these codes:
 
 | Code | Meaning |
 | --- | --- |
-| 0 | `collie api` alone, or with `--help`: the list of operations |
-| 2 | The operation is not one of the list. Nothing was read |
-| 3 | Any operation of the list: the one line. Nothing was read |
+| 0 | The answer was printed, or `collie api` alone listed the operations |
+| 1 | Collie answered with an error this table does not name |
+| 2 | The operation, a flag or a value is wrong, or Collie refused a value (`400`) |
+| 3 | No token |
+| 4 | Collie refused the token or the route (`403`), or slowed the token (`429`), or the machine has several instances and none was named |
+| 5 | Nothing answers at the instance's address |
 
-[ADR 0152](../.adr/0152-one-event-bus-and-a-local-read-only-api-that-exists-where-a-trick-runs.md)
-and [ADR 0155](../.adr/0155-the-local-api-answers-a-run-token.md) hold the reasons. A trick reacts to the same events with `on` ([Tricks](tricks.md)).
+[The API over HTTP](api.md) lists every route, the events wait and the marker header each answer carries.
 
 ## Put `collie` on your PATH
 

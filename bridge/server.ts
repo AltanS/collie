@@ -17,7 +17,10 @@ import { doorCallerOf } from "./door/mark.ts";
 import { doorRefusal } from "./door/refusals.ts";
 import { DOOR_CALLER_HEADER, doorBindingNamed, doorLabel, doorRouteOf, isDoorRoute } from "./door/routes.ts";
 import { clientIdOf, isClientTokenText, type ClientPrincipal, type ClientTokenStore, type ClientVerdict } from "./client-tokens.ts";
-import { clientGetsLocalView, clientMay } from "./api/http-routes.ts";
+import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay } from "./api/http-routes.ts";
+import { answerEvents, HttpWaitLedger } from "./api/http-events.ts";
+import { buildTable } from "./api/operations.ts";
+import type { EventBus } from "./events/bus.ts";
 import { runAsClient, type ClientRecord } from "./client-mark.ts";
 import {
   changesParams,
@@ -496,6 +499,32 @@ const HSTS = "max-age=63072000";
 export function arrivedOverHttps(req: Request): boolean {
   if (req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() === "https") return true;
   return req.url.startsWith("https:");
+}
+
+/**
+ * Wrap the request handler so every answer to a CLIENT token carries `Collie-Api: experimental; v=1` (M109
+ * spec 02). The client is read BEFORE the handler runs: a token revoked while its wait was open still gets the
+ * marker on the answer that ends the wait. A paired device, the local key and an unknown bearer get none, and no
+ * body changes.
+ */
+export function withClientMark(
+  pairing: PairingGate | undefined,
+  handler: (req: Request) => Promise<Response>,
+): (req: Request) => Promise<Response> {
+  return async (req) => {
+    const client = clientOf(req, pairing);
+    const res = await handler(req);
+    if (client === null) return res;
+    try {
+      res.headers.set(API_MARKER_HEADER, API_MARKER);
+      return res;
+    } catch {
+      // A response whose headers are frozen (a forwarded one can be): the same answer, rebuilt with the marker.
+      const headers = new Headers(res.headers);
+      headers.set(API_MARKER_HEADER, API_MARKER);
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    }
+  };
 }
 
 /** Wrap the request handler so an HTTPS arrival gets HSTS on whatever response it produces. */
@@ -1495,6 +1524,11 @@ export function startServer(opts: {
    */
   clients?: ClientTokenStore;
   /**
+   * The event bus's two reads, for `GET /api/events` (M109 spec 02, bridge/api/http-events.ts). Absent (every
+   * test that does not name it): the route answers 503 `events unavailable`, and nothing else changes.
+   */
+  events?: Pick<EventBus, "since" | "waitFor">;
+  /**
    * Speech-to-text, asked for per request rather than resolved once.
    *
    * A FUNCTION, not a provider, because the settings behind it are re-read behind an mtime check
@@ -1758,6 +1792,10 @@ export function startServer(opts: {
   // pairing limiter's form and its source key; a bearer that resolves is never counted and always passes.
   const bearerLimiter = createPairLimiter();
   const clients = opts.clients;
+  // `GET /api/events` runs the operation table's own `events` row (M109 spec 02): the same code the plugin
+  // socket's `events` runs, over this bus. The open waits of each token are counted here, four at most.
+  const eventsRow = opts.events === undefined ? undefined : buildTable({ version: () => opts.version, bus: opts.events }).get("events");
+  const eventWaits = new HttpWaitLedger();
   const pairingGate: PairingGate | undefined =
     pairing === undefined
       ? undefined
@@ -3203,7 +3241,7 @@ export function startServer(opts: {
     // certificate never reaches `fetch` at all, so nothing below has to defend against it.
     tls: listenerTls,
 
-    fetch: withHsts(async (req: Request) => {
+    fetch: withHsts(withClientMark(pairingGate, async (req: Request) => {
       const url = new URL(req.url);
       // A mounted collie (`COLLIE_BASE_PATH`, ADR 0052) is normally reached through a proxy that
       // strips the mount before it forwards — `tailscale serve` does, `http.StripPrefix` on the
@@ -3286,7 +3324,7 @@ export function startServer(opts: {
       const client = clientOf(req, pairingGate);
       if (client !== null) return runAsClient(clientRecordOf(client, req), () => routes(req, url));
       return routes(req, url);
-    }),
+    })),
   });
 
   // Every route after the front door's gates: the session parameter, the host selector, the routes,
@@ -3425,6 +3463,29 @@ export function startServer(opts: {
         }
         return localRuntime(sessionName, req.headers.get("accept-encoding"));
       };
+
+      // ── The events (M109 spec 02) ────────────────────────────────────────
+      // A thin HTTP face of the operation table's `events` row: the cursor, the shapes and the wait are the
+      // socket's own (bridge/api/http-events.ts). Level `see` for a client token; a paired device reads it
+      // through the read gate, and the local key is refused before it gets here (it is not a LOCAL_KEY_ROUTE).
+      // Events are per machine in this build: it never forwards, and `?host=` is refused.
+      if (pathname === "/api/events" && req.method === "GET") {
+        const denied = guard(req, cfg, "read", pairingGate);
+        if (denied) return denied;
+        if (eventsRow === undefined) return text("events unavailable", 503);
+        const client = clientOf(req, pairingGate);
+        const key = client !== null ? `token:${client.id}` : `device:${whois(req).device ?? "unknown"}`;
+        const answer = await answerEvents(eventsRow, eventWaits, {
+          url,
+          signal: req.signal,
+          key,
+          stillValid: () => (client === null ? true : clientOf(req, pairingGate)?.id === client.id),
+        });
+        if (answer.status === 200) return json(answer.body, req.headers.get("accept-encoding"));
+        const refusal = text(answer.text, answer.status);
+        if (answer.retryAfterSeconds !== undefined) refusal.headers.set("retry-after", String(answer.retryAfterSeconds));
+        return refusal;
+      }
 
       // ── Live state (polled by the client) ────────────────────────────────
       if (pathname === "/api/snapshot") {

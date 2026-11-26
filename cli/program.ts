@@ -141,7 +141,7 @@ import {
   WALKY_SUBCOMMANDS,
   type WalkyDeps,
 } from "./walky.ts";
-import { apiHelp, cmdApi, declaredOperations, type ApiDeps } from "./api.ts";
+import { apiHelp, cmdApi } from "./api.ts";
 import { ASK_HELP, cmdAskCancel, cmdAskStatus, cmdWalkyAsk, cmdWalkyAsks, namesAnAsk } from "./ask.ts";
 import { type BeaconAsksDeps, runBeaconAsks, socketAsk } from "./beacon-asks.ts";
 import { ASKS_SUBCOMMANDS, ASKS_WHAT, cmdAsks, cmdHillClear, cmdHillOn, cmdHillState, cmdHillSwitch, cmdOldHill, type HillDeps } from "./hill.ts";
@@ -389,11 +389,6 @@ function walkyDeps(io: Io, ctx: CliContext = loadContext(io.err)): WalkyDeps {
     stdinIsTty: process.stdin.isTTY === true,
     ask: (path, line, ms) => askSocket(path, line, ms),
   };
-}
-
-/** `api` (M105): the state dir, the files that vouch for the socket, and the socket itself. */
-function apiDeps(io: Io): ApiDeps {
-  return { io };
 }
 
 /** `asks` and `walky ask` (M96, ADR 0179): walky's own deps, since asks speak over the walky socket. */
@@ -1391,14 +1386,24 @@ export const COMMANDS: readonly Command[] = [
       return runDoorProbe(args[0], s.io.out);
     },
   },
-  // ── The local API (M105 spec 03) ───────────────────────────────────────────
-  // EXPERIMENTAL. One verb, its help generated from the operation table. The local API answers a trick's
-  // own run (ADR 0155), so `collie api <operation>` prints one line and reads nothing in this release.
+  // ── The API over HTTP (M109 spec 02) ───────────────────────────────────────
+  // EXPERIMENTAL. One verb, a client of the HTTP port with a client token (`collie token mint`), its help
+  // generated from the rights table's client rows. It reads only. The trick socket's operations (ADR 0155)
+  // are a trick's own and unchanged. `--instance <name>` is resolved as `collie door` resolves it.
   {
     name: "api",
-    summary: "experimental: the operations of the local API a trick reads with t.api; it answers a trick's own run in this release",
-    usage: () => apiHelp(declaredOperations()),
-    run: (args, s) => cmdApi(apiDeps(s.io), args),
+    summary: "experimental: read sessions, screens, chat, receipts, config, machines and events over HTTP with a client token (COLLIE_API_TOKEN or --token-file; --instance <name>)",
+    usage: () => apiHelp(),
+    run: (args, s) =>
+      cmdApi(
+        {
+          io: s.io,
+          load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
+          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          ambient: process.env,
+        },
+        args,
+      ),
   },
   // ── Themes (M59 spec 05) ───────────────────────────────────────────────────
   // `theme check` runs the app's own theme parser and contrast report over files on disk, for a

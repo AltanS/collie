@@ -17,6 +17,7 @@
 // lands in `docs/` without a line below. The root contributor specifications are deliberately not
 // here: the largest of them is 194 KB on its own, and an agent that needs them has the checkout.
 
+import api from "../docs/api.md" with { type: "text" };
 import asks from "../docs/asks.md" with { type: "text" };
 import changes from "../docs/changes.md" with { type: "text" };
 import claudeCodeOnYourPhone from "../docs/claude-code-on-your-phone.md" with { type: "text" };
@@ -129,6 +130,11 @@ export const DOC_PAGES: readonly DocPage[] = [
     name: "tokens",
     purpose: "Client tokens for your own programs: mint, the levels, list, revoke, off, and the limit",
     text: tokens,
+  },
+  {
+    name: "api",
+    purpose: "The API over HTTP a client token calls: every route and its level, the events wait, and collie api",
+    text: api,
   },
   {
     name: "commands",

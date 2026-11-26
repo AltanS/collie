@@ -1,0 +1,155 @@
+#!/usr/bin/env bun
+// THE API REFERENCE, GENERATED. `docs/api.md` is written whole from the rights table of the HTTP port
+// (`bridge/api/http-routes.ts`, `HTTP_ROUTES`, the client rows): one row for each route a client token can
+// reach, with the method, the path, the level, the body, the operation and the reason. The head and the
+// tail are text of this script. Nobody edits the page by hand.
+//
+//   bun scripts/api-reference.ts            print a diff and exit 1 when the page is stale
+//   bun scripts/api-reference.ts --write    write the page
+//
+// `scripts/api-reference.test.ts` holds the page to the table, so a route that gains or loses a client row,
+// or changes its level or its reason, fails there until the page is written again. The page does NOT describe
+// the answers field by field: it names the type each route answers with in the code, and says so.
+import { API_MARKER, API_MARKER_HEADER, HTTP_ROUTES, type HttpRoute } from "../bridge/api/http-routes.ts";
+import { runReferenceCli, table, word } from "./reference-kit.ts";
+
+/** The page, relative to the repository root. */
+export const REFERENCE_PAGE = "docs/api.md";
+
+/** The command that writes it, as the page names it. */
+export const REFERENCE_COMMAND = "bun scripts/api-reference.ts --write";
+
+/** A route's path as a person reads it: the id is `<id>`, a choice of words is `{a,b}`. */
+export function displayPath(path: RegExp): string {
+  return path.source
+    .replace(/^\^/u, "")
+    .replace(/\$$/u, "")
+    .replaceAll("\\/", "/")
+    .replaceAll("\\.", ".")
+    .replaceAll("[^/]+", "<id>")
+    .replaceAll(/\(\?:([^()]*)\)/gu, (_all, choice: string) => `{${choice.split("|").join(",")}}`);
+}
+
+/** The rows a client token can reach: every row of the table that is not `device`. */
+export function clientRows(): readonly HttpRoute[] {
+  return HTTP_ROUTES.filter((row) => row.level !== "device");
+}
+
+/** One named type: where it is declared in the code. */
+export interface TypeName {
+  readonly name: string;
+  readonly file: string;
+}
+
+/**
+ * The type each route answers with, by name only: the page does not list fields. A route with no entry
+ * answers something the page does not name (a picture's bytes, a short list) and shows a dash. The test
+ * fails for a client row with no entry here, so a new route gets a decision, and for a name that is not
+ * declared in its file.
+ */
+export const ANSWER_TYPES: ReadonlyMap<string, TypeName | null> = new Map([
+  ["/api/snapshot", { name: "SnapshotResponse", file: "bridge/types.ts" }],
+  ["/api/refresh", { name: "SnapshotResponse", file: "bridge/types.ts" }],
+  ["/api/config", { name: "BridgeConfig", file: "bridge/types.ts" }],
+  ["/api/crew", { name: "CrewStatusResponse", file: "bridge/types.ts" }],
+  ["/api/events", { name: "WireEvent", file: "bridge/api/event-wire.ts" }],
+  ["/api/telemetry", { name: "TelemetryView", file: "web/src/lib/types.ts" }],
+  ["/api/tricks", null],
+  ["/api/update/check", { name: "UpdateCheckResponse", file: "web/src/lib/types.ts" }],
+  ["/api/pane/<id>", { name: "PaneReadResponse", file: "bridge/types.ts" }],
+  ["/api/pane/<id>/{chat,history,pins,claude-commands}", { name: "ChatWindowBody", file: "bridge/journal/live.ts" }],
+  ["/api/blobs/<id>", null],
+  ["/api/durable/conversations", { name: "DurableConversationsResponse", file: "bridge/types.ts" }],
+  ["/api/durable/conversation/<id>/items", null],
+  ["/api/send/receipts", { name: "SendReceiptRow", file: "web/src/lib/surface/send.ts" }],
+]);
+
+/** The words of a row's body column. */
+export function bodyOf(row: HttpRoute): string {
+  if (row.view === "local-always") return "short";
+  if (row.view === "local") return "short at `see`, full at `read`";
+  return "full";
+}
+
+function typeOf(row: HttpRoute): string {
+  const named = ANSWER_TYPES.get(displayPath(row.path));
+  return named === null || named === undefined ? "none named" : word(named.name);
+}
+
+function routesSection(): string[] {
+  return [
+    "## The routes",
+    "",
+    "A client token reaches these routes and no others. Any other route answers `403`, before it does anything. A route that is not in this table is not reachable by a token, whatever the route is.",
+    "",
+    ...table(
+      ["Method", "Path", "Level", "Body", "Operation", "Type", "What it answers"],
+      clientRows().map((row) => [(row.methods === "*" ? ["*"] : row.methods).join(", "), word(displayPath(row.path)), word(row.level), bodyOf(row), word(row.op), typeOf(row), row.reason]),
+    ),
+    "",
+    "- **Level** is the lowest level of a token that reaches the route. A `read` token reaches every route of a `see` token too.",
+    "- **Body** `full` is the whole answer. `short` is the shorter view the same route gives a token of a lower level: it leaves out titles, asks, held sends, the settings rows that name the operator and a log tail, so it holds no screen or message text.",
+    "- **Operation** is the name of the row in the operation table that the route maps to, the table a trick's `t.api` reads too.",
+    "- **Type** is the name of the type in the code that the full answer has. A short body has fewer fields. This page does not list the fields of an answer, and they may change in a minor release.",
+  ];
+}
+
+/** The whole page. */
+export function renderReference(): string {
+  const lines: string[] = [
+    "# The API over HTTP",
+    "",
+    `<!-- This page is generated by \`${REFERENCE_COMMAND}\` from bridge/api/http-routes.ts. Do not edit it by hand. -->`,
+    "",
+    "> **Experimental.** The routes, the fields of the answers and the exit codes of `collie api` may change in a minor release. Every answer to a client token carries the header `" + API_MARKER_HEADER + ": " + API_MARKER + "`; `v` moves when a shape breaks.",
+    "",
+    "A client token lets a program of your own read Collie over its web port, with no phone. [Client tokens](tokens.md) explains what a token is, how to make one and what a level means. This page lists what a token can call.",
+    "",
+    "## Call it",
+    "",
+    "Send the token in the `Authorization` header, to the port Collie listens on:",
+    "",
+    "```sh",
+    'curl -H "Authorization: Bearer $COLLIE_API_TOKEN" http://127.0.0.1:8787/api/snapshot',
+    "```",
+    "",
+    "`collie api` does the same from a terminal. It reads the token from `COLLIE_API_TOKEN`, or from the first line of a file you name with `--token-file <path>`, and never from a flag, because a flag shows in the process list of the machine:",
+    "",
+    "```sh",
+    "collie api sessions",
+    "collie api read <pane>",
+    "collie api events --wait 25",
+    "```",
+    "",
+    "The answer to a token carries the header " + word(`${API_MARKER_HEADER}: ${API_MARKER}`) + ". The body is the same as without it.",
+    "",
+    "## Wait for events",
+    "",
+    "`GET /api/events` answers the events after a cursor. With `wait=<seconds>` (0 to 25, default 0) it holds the request open until there is one, or until the time is up with an empty list:",
+    "",
+    "```sh",
+    'curl -H "Authorization: Bearer $COLLIE_API_TOKEN" "http://127.0.0.1:8787/api/events?after=<cursor>&wait=25"',
+    "```",
+    "",
+    "- Leave out `after` to start at now: the answer has no events and a `next` cursor. Send `next` as `after` in the next call.",
+    "- An event holds ids and states and never text: `session.status` (with the state), `turn.end` and `ask.open`. Delivery is at least once, per machine, so key on the event `id`.",
+    "- A `gap` marker means the cursor is older than the events Collie kept, and a `reset` marker means it is from before Collie last started, or is not a cursor. Read the sessions again after either.",
+    "- One answer holds at most 256 events. Ask again from `next` until it holds fewer.",
+    "- A token can hold 4 waits open at once. The fifth answers `429` with `retry-after`.",
+    "- When a token is revoked, switched off or expires while a wait is open, the wait ends within two seconds with `403`.",
+    "- Events are per machine. `?host=` is refused with `400`.",
+    "",
+    ...routesSection(),
+    "",
+    "## What this page does not say",
+    "",
+    "It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves.",
+    "",
+    "## The limit",
+    "",
+    "Any program that runs as you can read a file that holds this token. A level limits mistakes and clients on other machines, not a program on this machine ([Client tokens](tokens.md#the-limit)).",
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+if (import.meta.main) process.exit(runReferenceCli(process.argv.slice(2), REFERENCE_PAGE, REFERENCE_COMMAND, renderReference()));

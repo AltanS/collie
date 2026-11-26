@@ -107,6 +107,7 @@ const CLIENT_SAMPLES: readonly [string, string, "see" | "read"][] = [
   ["POST", "/api/refresh", "see"],
   ["GET", "/api/config", "see"],
   ["GET", "/api/crew", "see"],
+  ["GET", "/api/events", "see"],
   ["GET", "/api/telemetry", "see"],
   ["GET", "/api/tricks", "see"],
   ["GET", "/api/update/check", "see"],
