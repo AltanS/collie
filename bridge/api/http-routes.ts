@@ -7,7 +7,9 @@
 // own gates (`guard`, LOCAL_KEY_ROUTES). http-routes.test.ts reads every `/api/` path off server.ts and
 // fails when one has no row here, so a route added later is declared before it ships, and the client rows
 // are held to exactly the local key's routes and the local door's read rows (the spec's reach for a
-// client in this build: no new operation is exposed).
+// client in this build: no new operation is exposed), plus one named addition, `GET /api/events` (spec 02):
+// an event holds ids and states and no text (bridge/api/event-wire.ts), so it opens nothing a `read` token
+// could not read already.
 //
 // `see` is lists and states, never the text of a screen or a message: where a route's body holds such
 // text, `view: "local"` makes a `see` client get the local key's view of it (bridge/local-key.ts), and a
@@ -17,6 +19,11 @@
 // in a shell (`collie token`), never an HTTP or socket operation (http-routes.test.ts holds it).
 
 import { holds, type Right } from "./operations.ts";
+
+/** The header every answer to a CLIENT token carries (M109 spec 02). A paired device's answers do not. */
+export const API_MARKER_HEADER = "Collie-Api";
+/** Its value: the client API says it is experimental, and `v` moves when a shape breaks. */
+export const API_MARKER = "experimental; v=1";
 
 /** What a client needs for a row: a level, or `device` (no client, at any level). */
 export type RouteLevel = Right | "device";
@@ -51,6 +58,7 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/telemetry"), level: "see", op: "hello", reason: "whether the install ping is on, and which switch decided" },
   { methods: ["GET"], path: exact("/api/tricks"), level: "see", view: "local-always", op: "sessions", reason: "each trick's switch, state and last error; every client gets the local key's view, never a part" },
   { methods: ["GET"], path: exact("/api/update/check"), level: "see", view: "local-always", op: "machines", reason: "the crew's update verdicts; every client gets the local key's view, never the log tail" },
+  { methods: ["GET"], path: exact("/api/events"), level: "see", op: "events", reason: "the events after a cursor, waiting up to 25 seconds for one: ids and states, never text; `?host=` is refused, events are per machine" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}$`, "u"), level: "read", op: "read", reason: "a pane's screen, masked" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/(?:chat|history|pins|claude-commands)$`, "u"), level: "read", op: "chat", reason: "the Chat view, the scrollback, the pins and the composer's command list of a pane" },
   { methods: ["GET"], path: new RegExp(`^/api/blobs/${ID}$`, "u"), level: "read", op: "chat", reason: "a picture a Chat view names, by its hash" },

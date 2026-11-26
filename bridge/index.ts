@@ -4683,6 +4683,7 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
   crew,
   pairing,
   clients,
+  events: eventBus,
   launcherCopy: launcherCopySeam,
   localCredential,
   stt,
