@@ -232,6 +232,7 @@ An ask stays open until your operator answers it or you close it. Never confirm 
 When your operator answers it in the session, or your work settles it, close it with your next command:
   {{COLLIE_BIN}} walky cancel <id>... --answered | --because "<reason>".  One that changed: --replaces <id>.
 A dialog that blocks a command, such as a permission prompt, is not an ask.
+One file in place of the flags: {{COLLIE_BIN}} walky ask --from <file.json>. Its shape: {{COLLIE_BIN}} walky ask --schema
 Rules and flags: {{COLLIE_BIN}} walky ask --help
 
 {{/ASKS}}
