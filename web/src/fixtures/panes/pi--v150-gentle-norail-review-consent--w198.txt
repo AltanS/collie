@@ -1,0 +1,26 @@
+
+ [0m[38;2;127;127;127mv1.5.0[0m                                                                                                                                                                                               
+
+ [0m[38;2;127;127;127mStartup notes are hidden.[0m                                                                                                                                                                            
+
+ The agent read the plan and wants one choice before it goes on.                                                                                                                                      
+
+
+
+
+
+
+
+
+
+[0m[1m[38;2;157;157;157mReview consent[0m                                                                                                                                                                                        
+A second look can check this change before you finish.                                                                                                                                                
+This change gets a closer look because it edits the build steps in tools/build/steps.toml.                                                                                                            
+[0m[38;2;157;157;157m→ 1. Look at it now[0m                                                                                                                                                                                   
+  2. Skip this time                                                                                                                                                                                   
+  3. Look and allow for this session                                                                                                                                                                  
+
+[0m[38;2;157;157;157mEffect: Looks at this one change now; nothing is allowed for later changes, so each later change of medium or high risk asks[0m                                                                          
+[0m[38;2;157;157;157m        once more.[0m                                                                                                                                                                                    
+
+[0m[38;2;127;127;127m↑↓ choose · Enter confirm · Esc cancel · D details[0m                                                                                                                                                    

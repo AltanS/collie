@@ -281,6 +281,25 @@ and the audit line carries the columns. A first attempt was refused at entry, co
 the title's countdown went from `30m` to `29m` between the read and the tap. On a 20-row pane the
 same question lost its bottom rule off the screen; see the next section.
 
+## Gentle Shell's side rail
+
+gentle-pi draws a side rail at the right on a pane of 140 columns or more. pi's content is narrowed to
+W columns, two columns stay blank, and from column W + 2 the rail stacks its boxes from the top of
+the screen, as tall as its boxes and not as the pane. On a short pane the boxes run down beside a
+dialog: a framed dialog's top rule then carries a rail row two columns after its run, and a frameless
+dialog's rows carry rail text after column 0 (issues 710, 778). OmO's signs above do not hold, because
+the run is not followed by text and no tail frame is found.
+
+`rail.ts` proves the band from the screen alone: one left and one right column for every row of one
+run, a matching pair of box glyphs in one painted colour on each row, blank cells in the two gap
+columns, nothing right of the rail anywhere on the screen, whole boxes in order, and nothing past W on
+any row under the run. Then the dialog readers read the rows cut at W, and a question that starts
+inside the run binds to columns 0 to W, as beside OmO's panel. A question above the run or under it,
+and every editor reader, read the screen as it is. When the band is not proven (a plain read, round
+corners, a row that runs into the gap, a glyph right of the rail), the screen reads as before.
+Captured: gentle-pi 4.6.0 at 198 columns (W 136) and 4.2.0 at 199 columns (W 137). The framed dialogs
+beside the rail are derived (fixtures README); no live tap went through the rail.
+
 ## A dialog taller than the pane
 
 OmO's fullscreen mode draws a dialog from the top down. On a short pane (an 18-row `/tree`, a
@@ -356,6 +375,10 @@ to honour `NO_COLOR`, capture it first, then read it.
 - Multi-select on any pi screen. The only evidence for a Space-then-Enter recipe is the PR 397
   extension, and OmO's Enter toggles. It stays raw until a published extension proves the recipe.
 - OmO with several questions, or with an answered question.
+- A framed dialog beside Gentle Shell's side rail: no capture, the fixtures are derived from the
+  frameless capture's rail and the widths of issue 710. pi's editor beside the rail is read as the
+  whole screen, as before; no capture shows it there. Round corners and other pane widths than 198 and
+  199 are not captured.
 - A Submit page or a walked question beside OmO's side panel: no capture. Only OmO's one-question
   digit card is proven there.
 - A dialog taller than the pane whose options are on the screen but whose footer is not: Escape
