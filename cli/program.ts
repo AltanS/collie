@@ -122,6 +122,7 @@ import { realExec, realFiles } from "./sys.ts";
 import { HOST } from "../bridge/host.ts";
 import { cmdSupervise, realSuperviseDeps } from "./task-scheduler.ts";
 import { cmdApplyUpdate, cmdUpdate } from "./update.ts";
+import { cmdToken, TOKEN_SUBCOMMANDS, TOKEN_USAGE, type TokenDeps } from "./token.ts";
 import {
   askPaneKind,
   askPanePlace,
@@ -135,6 +136,8 @@ import {
   cmdWalkySend,
   cmdWalkyStatus,
   cmdWalkyWho,
+  paneNotProvenShell,
+  type PanePlace,
   WALKY_SUBCOMMANDS,
   type WalkyDeps,
 } from "./walky.ts";
@@ -266,6 +269,28 @@ function pairingDeps(io: Io): PairingDeps {
     appendAudit: (line) => appendFileSync(join(ctx.stateDir, "audit.log"), `${line}\n`, { mode: 0o600 }),
     // `pair` asks the running bridge whether its pane runs an agent, as `trick on` does.
     panePlace: () => askPanePlace(walkyDeps(io)),
+  };
+}
+
+/**
+ * The token verbs' seams (cli/token.ts): the context, the state folder made privately, the audit trail,
+ * and the pane check every verb asks: `paneNotProvenShell` over the bridge's placement of this pane.
+ */
+function tokenDeps(io: Io): TokenDeps {
+  const ctx = loadContext(io.err);
+  return {
+    ctx,
+    io,
+    mkdirPrivate: (path) => realFiles.mkdirp(path, 0o700),
+    appendAudit: (line) => appendFileSync(join(ctx.stateDir, "audit.log"), `${line}\n`, { mode: 0o600 }),
+    paneCheck: async () => {
+      let place: PanePlace = { kind: "unknown" };
+      const refuse = await paneNotProvenShell(ctx.env, async () => {
+        place = await askPanePlace(walkyDeps(io));
+        return place.kind;
+      });
+      return { refuse, place };
+    },
   };
 }
 
@@ -1001,6 +1026,24 @@ export const COMMANDS: readonly Command[] = [
     ],
     // Bare or misspelt lands here, and `cmdDevices` owns that message — as `cmdCrew` does.
     run: (args, s) => cmdDevices(pairingDeps(s.io), args),
+  },
+  // ── Named client tokens (M109 spec 01, cli/token.ts) ───────────────────────
+  // Another program's way in: a name, a level and an expiry, in their own file the bridge re-reads per
+  // request. Every verb is a person's act and refuses in a pane the bridge does not prove a shell.
+  {
+    name: "token",
+    summary: `named client tokens for other programs (experimental): ${TOKEN_SUBCOMMANDS.join(", ")}`,
+    subcommands: [
+      { name: "mint", summary: "make a token: `token mint <name> --level see|read [--expires 30d|never]`; shown once", run: (args, s) => cmdToken(tokenDeps(s.io), "mint", args) },
+      { name: "list", summary: "the client tokens: name, id, level, created, last used, expires; never a secret", run: (args, s) => cmdToken(tokenDeps(s.io), "list", args) },
+      { name: "revoke", summary: "drop one token: `token revoke <name|id>`", run: (args, s) => cmdToken(tokenDeps(s.io), "revoke", args) },
+      { name: "off", summary: "refuse every client token, from the next request; paired devices are not touched", run: (args, s) => cmdToken(tokenDeps(s.io), "off", args) },
+      { name: "on", summary: "let client tokens work again", run: (args, s) => cmdToken(tokenDeps(s.io), "on", args) },
+    ],
+    run: (_args, s) => {
+      for (const line of TOKEN_USAGE) s.io.err(line);
+      return EXIT.USAGE;
+    },
   },
   // ── Push subscriptions ─────────────────────────────────────────────────────
   // Next to `devices` because it answers the same shape of question — who is registered with this
