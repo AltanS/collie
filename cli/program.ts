@@ -281,6 +281,7 @@ function tokenDeps(io: Io): TokenDeps {
   return {
     ctx,
     io,
+    // token.ts hands it `ctx.stateDir` only: the state folder, a private root.
     mkdirPrivate: (path) => realFiles.mkdirp(path, 0o700),
     appendAudit: (line) => appendFileSync(join(ctx.stateDir, "audit.log"), `${line}\n`, { mode: 0o600 }),
     paneCheck: async () => {
