@@ -4,7 +4,7 @@
 
 > **Experimental.** The routes, the fields of the answers and the exit codes of `collie api` may change in a minor release. Every answer to a client token carries the header `Collie-Api: experimental; v=1`; `v` moves when a shape breaks.
 
-A client token lets a program of your own read Collie over its web port, with no phone. [Client tokens](tokens.md) explains what a token is, how to make one and what a level means. This page lists what a token can call.
+A client token lets a program of your own read Collie over its web port, with no phone. [Client tokens](tokens.md) explains what a token is, how to make one and what a level means. This page lists what a token can call. An agent's client, such as Claude Code or Codex, calls the same port through [the MCP server](mcp.md).
 
 ## Call it
 

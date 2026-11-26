@@ -22,7 +22,8 @@ curl -H "Authorization: Bearer $COLLIE_API_TOKEN" http://127.0.0.1:8787/api/snap
 
 `collie api sessions` does the same from a terminal, with the token in `COLLIE_API_TOKEN` or in a file
 you name with `--token-file`. [The API over HTTP](api.md) lists every route a token reaches, and how to
-wait for events. Every answer to a token carries the header `Collie-Api: experimental; v=1`.
+wait for events. Every answer to a token carries the header `Collie-Api: experimental; v=1`. An agent's
+client, such as Claude Code or Codex, uses a token through [the MCP server](mcp.md).
 
 Collie keeps only a hash of the token, so it cannot show the token again. If you lose it, revoke it
 and make a new one. The name is what the audit log shows for every request of the token. It holds
@@ -34,6 +35,7 @@ letters, digits, `.`, `_` and `-`, at most 40 characters.
 | `--level read` | The default. Also reads the screens and the messages of the sessions. |
 | `--expires 30d` | Ends the token after 30 days. Units: `h`, `d`, `w`. The default is 90 days. |
 | `--expires never` | The token does not expire. Revoke it when you no longer need it. |
+| `--out <file>` | Writes the token into a new file only your account can read, and prints the path instead of the token. It never writes over a file. |
 | `--json` | Prints the token and its facts as one JSON line. |
 
 No level types into a session, answers a question or changes anything yet. `send` and `control`
