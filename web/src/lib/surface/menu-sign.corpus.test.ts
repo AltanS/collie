@@ -112,6 +112,10 @@ const ANCHORED_DIALOG_MISSES = [
   "oc--v226-command-palette.txt",
   "oc--v226-models-picker.txt",
   "oc--v1195-slash-comp.txt",
+  // omp 19's Ask form of several questions (issue 866): its options sit above the folded questions and
+  // the Submit row, out of the tail the reading anchors on. Under the omp profile they never read free.
+  "omp--v19-1-1-ask-multi--w89.txt",
+  "omp--v19-2-0-ask-multi--w89.txt",
 ];
 
 /** The one shell screen the anchored reading fires on: a dev server's key list ("press r + enter to restart") that waits for a key. */
