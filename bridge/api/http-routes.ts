@@ -15,6 +15,14 @@
 // text, `view: "local"` makes a `see` client get the local key's view of it (bridge/local-key.ts), and a
 // `read` client the full body. `view: "local-always"` gives every client the view.
 //
+// THE OWNER'S CLIENT (M109 spec 04a). A token of kind `owner` (`collie token mint --owner`) is the person's
+// own client: it reaches every client row at `read`, and the rows marked `owner: true` below, which stay
+// `device` for every other client. Exactly those: the local door's write rows (a send, its cancel, a reply,
+// keys, a durable send, an answer), the start (launchers, folders, launch), the close and the stop, and the
+// pane's Files reads. Deny by default for it too: a row with no mark is refused to an owner token, also a
+// `send` or `control` row a client of that level may reach later. They sit BEFORE the `device` families,
+// because the first row that matches decides.
+//
 // No row matches `/api/token*`, and none ever may: minting, listing and revoking tokens is a person's act
 // in a shell (`collie token`), never an HTTP or socket operation (http-routes.test.ts holds it).
 
@@ -40,6 +48,8 @@ export interface HttpRoute {
   /** The operation of the API table this row maps to (bridge/api/operations.ts, the door's names). */
   readonly op: string;
   readonly reason: string;
+  /** An owner token reaches this `device` row (spec 04a). Only on `device` rows; a client row is reached anyway. */
+  readonly owner?: true;
 }
 
 const ID = "[^/]+";
@@ -66,6 +76,30 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: new RegExp(`^/api/durable/conversation/${ID}/items$`, "u"), level: "read", op: "chat", reason: "one durable conversation's items" },
   { methods: ["GET"], path: exact("/api/send/receipts"), level: "read", op: "send.receipts", reason: "the receipts of a pane's recent sends" },
 
+  // ── A paired device, and the owner's client (spec 04a) ──────────────────────────────────────────────
+  // The local door's write rows, with the door's methods and patterns (bridge/door/routes.ts).
+  { methods: ["POST"], path: exact("/api/send"), level: "device", owner: true, op: "send", reason: "a send through the Send Protocol, by request id" },
+  { methods: ["DELETE"], path: new RegExp(`^/api/send/${ID}$`, "u"), level: "device", owner: true, op: "send.cancel", reason: "the cancel of a queued send, by its request id" },
+  { methods: ["DELETE"], path: new RegExp(`^/api/pane/${ID}/held$`, "u"), level: "device", owner: true, op: "send.cancel", reason: "the cancel of a queued send, by the pane it sits on" },
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/reply$`, "u"), level: "device", owner: true, op: "send", reason: "a reply: text with a submit goes through the Send Protocol; raw text or a bare Enter does not; an owner token names an `id`" },
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/keys$`, "u"), level: "device", owner: true, op: "keys", reason: "keys; an owner token names an `id`" },
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/send$`, "u"), level: "device", owner: true, op: "send", reason: "a send to a durable agent, by request id (ADR 0101)" },
+  { methods: ["POST"], path: new RegExp(`^/api/ask/${ID}$`, "u"), level: "device", owner: true, op: "ask.answer", reason: "an answer to a dialog, by its id and hash" },
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/answer$`, "u"), level: "device", owner: true, op: "ask.answer", reason: "an answer to a durable agent's ask, by its id and revision (ADR 0100)" },
+  // Start a session: the phone's sheet, with the phone's limits (no `run`, no `signIn` from a token).
+  { methods: ["GET"], path: exact("/api/launchers"), level: "device", owner: true, op: "control", reason: "the launcher rows and the agents this machine starts" },
+  { methods: ["GET"], path: exact("/api/folders"), level: "device", owner: true, op: "control", reason: "the folder list of the new-space sheet" },
+  { methods: ["GET"], path: exact("/api/folders/complete"), level: "device", owner: true, op: "control", reason: "the completion of a typed folder" },
+  { methods: ["POST"], path: exact("/api/launch"), level: "device", owner: true, op: "control", reason: "a launch of a row or an agent; an owner token names a `requestId`" },
+  // Close and stop.
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/close$`, "u"), level: "device", owner: true, op: "control", reason: "close a pane; an owner token names a `requestId`" },
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/abort$`, "u"), level: "device", owner: true, op: "control", reason: "stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId`" },
+  { methods: ["POST"], path: new RegExp(`^/api/tab/${ID}/close$`, "u"), level: "device", owner: true, op: "control", reason: "close a tab and its panes; an owner token names a `requestId`" },
+  // A pane's Files view: a folder or a file, a picture, and which named paths exist.
+  { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files$`, "u"), level: "device", owner: true, op: "device", reason: "the Files view of a pane: one folder or one file" },
+  { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files/image$`, "u"), level: "device", owner: true, op: "device", reason: "one picture under a pane's Files root" },
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/files/exist$`, "u"), level: "device", owner: true, op: "device", reason: "which of a pane's named paths exist under its Files root; changes nothing" },
+
   // ── A paired device only ───────────────────────────────────────────────────────────────────────────
   { methods: "*", path: /^\/api\/pair(?:\/.*)?$/u, level: "device", op: "pair", reason: "pairing: open routes for an unpaired phone, and the approve of a paired one; never a client" },
   { methods: "*", path: /^\/api\/devices(?:\/.*)?$/u, level: "device", op: "devices", reason: "the paired devices and their revoke" },
@@ -91,6 +125,22 @@ export function clientMay(pathname: string, method: string, level: Right): boole
   const row = httpRouteOf(pathname, method);
   if (row === undefined || row.level === "device") return false;
   return holds(level, row.level);
+}
+
+/**
+ * Whether the OWNER's client (spec 04a) may make this request: a client row it holds at `read`, or a row
+ * marked `owner`. Deny by default: no row, or an unmarked `device` row, is no.
+ */
+export function ownerMay(pathname: string, method: string): boolean {
+  const row = httpRouteOf(pathname, method);
+  if (row === undefined) return false;
+  if (row.owner === true) return true;
+  return row.level !== "device" && holds("read", row.level);
+}
+
+/** Whether this request is on a row marked `owner` (the rows a paired device and the owner's client share). */
+export function isOwnerRow(pathname: string, method: string): boolean {
+  return httpRouteOf(pathname, method)?.owner === true;
 }
 
 /** Whether a client of `level` gets the local key's view of this route's body instead of the full one. */

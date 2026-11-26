@@ -82,6 +82,12 @@ export interface ClientToken {
   readonly createdAt: number;
   /** Epoch ms from which the token is refused, or null for a token minted with `--expires never`. */
   readonly expiresAt: number | null;
+  /**
+   * The owner's own client (M109 spec 04a, `collie token mint --owner`): it reaches the client rows at
+   * `read` and the rows of bridge/api/http-routes.ts marked `owner`. Absent: an agent's or an assistant's
+   * client. Stored only as `true`, and only with level `read` ({@link coerceClientTokens}).
+   */
+  readonly owner?: true;
 }
 
 /** The file. `off` is the one switch for every client token; paired devices never read it. */
@@ -99,6 +105,8 @@ export interface ClientPrincipal {
   readonly id: string;
   readonly name: string;
   readonly level: Right;
+  /** The owner's own client ({@link ClientToken.owner}). */
+  readonly owner?: true;
 }
 
 /** The token file is there and cannot be read as one. Client bearers get 503; paired devices are untouched. */
@@ -163,7 +171,10 @@ function tokenOf(value: JsonValue): ClientToken | undefined {
   const createdAt = asJsonNumber(t.createdAt) ?? 0;
   // Null is "never"; any other value that is not a number is ALREADY EXPIRED (0).
   const expiresAt = t.expiresAt === null ? null : (asJsonNumber(t.expiresAt) ?? 0);
-  return { id, name, level, tokenHash, createdAt, expiresAt };
+  // The owner kind (spec 04a) is `true` or nothing: any other value is an agent's client, the smaller
+  // reach. An owner entry at any level but `read` is not one this build writes, and is dropped whole.
+  if (t.owner !== true) return { id, name, level, tokenHash, createdAt, expiresAt };
+  return level === "read" ? { id, name, level, tokenHash, createdAt, expiresAt, owner: true } : undefined;
 }
 
 /**
@@ -217,6 +228,8 @@ export interface MintRequest {
   readonly now: number;
   readonly lifetimeMs: number | null;
   readonly random?: (n: number) => Buffer;
+  /** The owner's own client (spec 04a). Its level is always `read`: another level is `level-not-in-build`. */
+  readonly owner?: boolean;
 }
 
 /**
@@ -229,7 +242,8 @@ export function mintClientToken(
   req: MintRequest,
 ): { ok: true; file: ClientTokenFile; token: string; entry: ClientToken } | { ok: false; reason: MintFailure } {
   if (!isClientName(req.name)) return { ok: false, reason: "bad-name" };
-  if (!MINTABLE_LEVELS.includes(req.level)) return { ok: false, reason: "level-not-in-build" };
+  const owner = req.owner === true;
+  if (owner ? req.level !== "read" : !MINTABLE_LEVELS.includes(req.level)) return { ok: false, reason: "level-not-in-build" };
   if (file.tokens.some((t) => t.name === req.name)) return { ok: false, reason: "name-taken" };
   const random = req.random ?? randomBytes;
   let id = generateClientId(random);
@@ -238,7 +252,7 @@ export function mintClientToken(
     id = generateClientId(random);
   }
   const secret = random(32).toString("base64url");
-  const entry: ClientToken = {
+  const plain: ClientToken = {
     id,
     name: req.name,
     level: req.level,
@@ -246,6 +260,7 @@ export function mintClientToken(
     createdAt: req.now,
     expiresAt: req.lifetimeMs === null ? null : req.now + req.lifetimeMs,
   };
+  const entry: ClientToken = owner ? { ...plain, owner: true } : plain;
   return { ok: true, file: { ...file, tokens: [...file.tokens, entry] }, token: `${CLIENT_TOKEN_PREFIX}${id}_${secret}`, entry };
 }
 
@@ -445,7 +460,8 @@ export class ClientTokenStore {
     const token = findClient(file, bearer, this.now());
     if (token === null) return { kind: "unknown" };
     if (file.off) return { kind: "off" };
-    return { kind: "client", principal: { kind: "client", id: token.id, name: token.name, level: token.level } };
+    const principal: ClientPrincipal = { kind: "client", id: token.id, name: token.name, level: token.level };
+    return { kind: "client", principal: token.owner === true ? { ...principal, owner: true } : principal };
   }
 
   /**

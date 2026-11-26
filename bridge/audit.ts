@@ -121,7 +121,7 @@ export interface AuditEntry {
    * The client token the action came with (M109 spec 01), when `via` is `"token"`: its name and its public
    * id, and the program name the caller claims to be (its own word). Never the token or its hash.
    */
-  client?: { readonly name: string; readonly id: string; readonly claims?: string };
+  client?: { readonly kind?: "owner"; readonly name: string; readonly id: string; readonly claims?: string };
   /**
    * Who forwarded it: the originating crew member id, as proven by the link's two factors (§8.1).
    * Peer-side counterpart of {@link AuditEntry.host}, which is what the LEAD writes on the same event
@@ -270,8 +270,8 @@ export function formatAuditLine(
     line.caller = who;
   }
   if (entry.client !== undefined) {
-    const { name, id, claims } = entry.client;
-    const who: JsonObject = { name, id };
+    const { kind, name, id, claims } = entry.client;
+    const who: JsonObject = kind === undefined ? { name, id } : { kind, name, id };
     if (claims !== undefined) who.claims = claims;
     line.client = who;
   }
