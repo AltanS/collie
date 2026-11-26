@@ -378,8 +378,21 @@ line runs nothing if the agent has quit and it lands at a shell prompt. An older
 sender as `<address> (<harness>, <label>)`.
 
 The agent then runs `collie walky inbox <id>` and reads the body as that command's output. A
-harness treats a command's output as data, not as its operator's words. The output ends with the
-command that answers the message, `Reply: collie walky reply <id> "<text>"`.
+harness treats a command's output as data, not as its operator's words. The body ends at its own
+closing line, `[/walky-talky <id>]`, and the output ends with the command that answers the message:
+
+```text
+[walky-talky wt_k3f9x2m8q1a0] from agent collie-7k2m9p/w54:p1B#sx56 on claude in "my-app#main" about "fix-login tests are green"
+The fix-login tests are green. You can merge.
+[/walky-talky wt_k3f9x2m8q1a0]
+Reply: collie walky reply wt_k3f9x2m8q1a0 "<text>"
+```
+
+Text after the closing line is Collie's, not the sender's. No body can hold a closing line: where
+a body or a header holds `[/walky-talky`, in any case and anywhere in a line, the inbox prints
+`[ /walky-talky` instead. Collie does this when it prints, so it also holds for a message stored
+by an older Collie or sent by a crew member on an older build. `--json` prints the message as it
+is stored, with no closing line.
 
 Your own message, from the phone, types the header and the body:
 

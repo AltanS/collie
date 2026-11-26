@@ -70,6 +70,7 @@ import {
 import { readTricksFeature } from "../bridge/tricks/feature-switch.ts";
 import { readEnvMarkers } from "./beacon.ts";
 import { namedPictureWarnings, readTrickFolder } from "./trick-folder.ts";
+import { framedSkillLines } from "./trick-view-help.ts";
 import { paneNotProvenShell, type PaneKind } from "./walky.ts";
 import type { CliContext } from "./context.ts";
 import { hillWordingWarnings } from "./hill-rules.ts";
@@ -437,7 +438,8 @@ export async function cmdTrickSkill(deps: TrickDeps, args: readonly string[]): P
   if (bytes === null) return skillRefusal(deps, `${id} has a ${SKILL_FILE} that cannot be read`);
   if (bytes.length > SKILL_BYTES_MAX) return skillRefusal(deps, `${id} has a ${SKILL_FILE} larger than ${String(SKILL_BYTES_MAX / 1024)} KiB, so it is not read`);
   if (looksBinary(new TextDecoder().decode(bytes))) return skillRefusal(deps, `${id} has a ${SKILL_FILE} that is not text`);
-  deps.io.out(redactText(new TextDecoder().decode(bytes)).replace(/\n+$/u, ""));
+  // Framed like a view's rules (cli/trick-view-help.ts): the skill is a third party's text, and an agent sees where it ends.
+  for (const line of framedSkillLines(id, redactText(new TextDecoder().decode(bytes)).replace(/\n+$/u, ""))) deps.io.out(line);
   return EXIT.OK;
 }
 
