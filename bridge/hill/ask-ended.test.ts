@@ -7,6 +7,8 @@ import { askStanding, processKey, type AskStandingFacts } from "./ask-ended.ts";
 import { AskForegroundBook, parseProcRow, procAskAncestry } from "./ask-foreground.ts";
 import { AskProcessLiveness, ASK_PROCESS_FRESH_MS } from "./ask-process.ts";
 import { AskStamps, type AskProcess } from "./ask-stamps.ts";
+import { HOST } from "../host.ts";
+import { ensureOwnerOnlyDir, isOwnerOnly, privateRoot } from "../owner-only.ts";
 
 // The one decider of "Keep, mark ended" (.adr/0180), row by row; the stamp file; the liveness reader.
 
@@ -88,12 +90,18 @@ describe("askStanding", () => {
 
 describe("AskStamps", () => {
   test("keeps stamps in a 0600 file in a 0700 folder, reads them back, and moves a process only when it changed", () => {
-    const dir = join(mkdtempSync(join(tmpdir(), "collie-stamps-")), "asks");
+    const state = mkdtempSync(join(tmpdir(), "collie-stamps-"));
+    // Windows: the bridge gives the state dir an owner-only access list at start (M43 spec 04), and the
+    // asks folder inherits it. NTFS has no 0600 or 0700, so the check reads that list instead.
+    if (HOST.platform === "win32") ensureOwnerOnlyDir(state, HOST, { root: privateRoot("state"), repair: true });
+    const dir = join(state, "asks");
     const book = new AskStamps(dir);
     book.put({ id: "ak_1", agentSession: "x", session: "main", paneId: "%1", process: P });
     book.put({ id: "ak_1", agentSession: "other", session: "main", paneId: "%1", process: null });
-    expect(statSync(dir).mode & 0o777).toBe(0o700);
-    expect(statSync(join(dir, "stamps.json")).mode & 0o777).toBe(0o600);
+    for (const [path, mode] of [[dir, 0o700], [join(dir, "stamps.json"), 0o600]] as const) {
+      if (HOST.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(mode);
+      else expect(isOwnerOnly(path, HOST)).toEqual({ state: "private" });
+    }
     book.noteProcess("main", "%1", "x", Q);
     book.put({ id: "ak_2", agentSession: "x", session: "main", paneId: "%2", process: P });
     const again = new AskStamps(dir);

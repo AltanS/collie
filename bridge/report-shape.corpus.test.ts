@@ -6,6 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 
 import { parseAnsi } from "../web/src/lib/ansi.ts";
@@ -14,7 +15,8 @@ import { readSilhouetteBody, silhouetteTextProblem } from "../web/src/lib/report
 import { displayWidth } from "../web/src/lib/text-width.ts";
 import { blankSilhouette, blankText, silhouetteVariants, silhouetteWindow } from "./report-shape.ts";
 
-const ROOT = new URL("../web/src/fixtures/", import.meta.url).pathname;
+// fileURLToPath, not `.pathname`: on Windows the pathname is "/C:/..." and no folder (bridge/host-guard.test.ts).
+const ROOT = fileURLToPath(new URL("../web/src/fixtures/", import.meta.url));
 
 function screens(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

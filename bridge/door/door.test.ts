@@ -100,12 +100,14 @@ describe("the door's mark", () => {
           continue;
         }
         if (!entry.name.endsWith(".ts") || entry.name.endsWith(".test.ts")) continue;
-        if (/\bmarkDoor\(/u.test(readFileSync(path, "utf8"))) callers.push(path.slice(root.length + 1));
+        if (/\bmarkDoor\(/u.test(readFileSync(path, "utf8"))) callers.push(path.slice(root.length + 1).replaceAll("\\", "/"));
       }
     };
     walk(root);
     expect(callers.toSorted()).toEqual(["door/listener.ts", "door/mark.ts"]);
-  });
+    // It reads every source file of bridge/. On a cold Windows file cache under load the walk took 4.4 s,
+    // close to bun's 5 s default; the time is file reads, so the bound is raised.
+  }, 60_000);
 
   test("the async context names the caller inside the door's work only", async () => {
     expect(doorCallerNow()).toBeNull();
