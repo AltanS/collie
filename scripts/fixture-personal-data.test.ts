@@ -169,7 +169,9 @@ describe.skipIf(!inGit())("personal data in fixtures", () => {
     const files = fixtureFiles();
     expect(files.length).toBeGreaterThan(100);
     expect(offences(files, (file) => readFileSync(resolve(ROOT, file), "latin1"))).toEqual([]);
-  });
+    // It reads about 1600 files. On a cold Windows file cache under load it took 8.2 s (0.2 s warm), over
+    // bun's 5 s default; the time is file reads, so the bound is raised.
+  }, 60_000);
 });
 
 describe("the checks themselves", () => {

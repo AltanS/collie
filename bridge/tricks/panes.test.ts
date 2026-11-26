@@ -268,5 +268,7 @@ describe("the one filter for real agent panes (review row 30)", () => {
     for (const file of ["crew/notify.ts", "hill/walky.ts"]) {
       expect(readFileSync(join(root, file), "utf8"), file).toContain("realAgentPanes(");
     }
-  });
+    // Same walk as the door's source test: it reads every source file of bridge/, and on a cold Windows file
+    // cache under load that took seconds, near bun's 5 s default; the time is file reads, so the bound is raised.
+  }, 60_000);
 });

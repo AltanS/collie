@@ -133,7 +133,9 @@ describe("blankRow: the property over any input", () => {
       });
       expect({ n, wrong: wrong.length }).toEqual({ n, wrong: 0 });
     }
-  });
+    // 20000 rows with a grapheme segmenter each: 4.2 s on an idle Windows VM (2026-11-26), over bun's 5 s default
+    // as soon as the host has load. The time is the work, not a hang, so the bound is raised, not the work cut.
+  }, 60_000);
 
   test("each cluster keeps its own display width, so every glyph keeps its column", () => {
     const next = rng(7);

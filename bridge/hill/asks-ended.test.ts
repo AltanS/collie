@@ -11,6 +11,8 @@ import { AskStamps, type AskProcess } from "./ask-stamps.ts";
 import { AskRemindBook, type AskPane, type PaneAgentSession } from "./remind.ts";
 import { ASK_SESSION_ENDED, TARGET_ENDED, type HillServiceDeps } from "./service.ts";
 import { HillStore } from "./store.ts";
+import { HOST } from "../host.ts";
+import { ensureOwnerOnlyDir, isOwnerOnly, privateRoot } from "../owner-only.ts";
 
 // "Keep, mark ended" (.adr/0180): when the agent of a pane exits and the pane stays, its stamped asks stay open
 // with an ended mark; an answer is refused and nothing is typed; a resume of the same conversation brings them
@@ -437,13 +439,16 @@ describe("an ask belongs to its conversation", () => {
 describe("a bridge restart", () => {
   test("keeps the ended mark and the stamp; the resume restores; the file is 0600 and holds no answer", async () => {
     const dir = mkdtempSync(join(tmpdir(), "collie-ask-ended-"));
+    // Windows: NTFS has no 0600, so the check reads the access list the folder inherits from an owner-only parent.
+    if (HOST.platform === "win32") ensureOwnerOnlyDir(dir, HOST, { root: privateRoot("state"), repair: true });
     const store = new HillStore(dir, () => 1000);
     const r = rig(dir, store);
     const a = await postFromPane(r, 1);
     exitAgent(r);
     sweep(r);
     expect(isAskEnded(r.store.get(a.id)!)).toBe(true);
-    expect(statSync(join(dir, "stamps.json")).mode & 0o777).toBe(0o600);
+    if (HOST.platform !== "win32") expect(statSync(join(dir, "stamps.json")).mode & 0o777).toBe(0o600);
+    else expect(isOwnerOnly(join(dir, "stamps.json"), HOST)).toEqual({ state: "private" });
     expect(readFileSync(join(dir, "stamps.json"), "utf8")).toContain('"agentSession":"s1"');
 
     const again = rig(dir, new HillStore(dir, () => 1000));
