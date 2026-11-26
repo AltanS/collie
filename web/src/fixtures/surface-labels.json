@@ -5455,6 +5455,61 @@
    "version": "unversioned",
    "state": "draft"
   },
+  "omp--v19-0-0-ask-answered--w80.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "idle"
+  },
+  "omp--v19-0-0-ask-multi--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-recommended--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-review--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-review--w80.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-review-empty--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-review-third--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-single--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-single--w80.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-single-moved--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
+  "omp--v19-0-0-ask-single-third--w120.txt": {
+   "harness": "omp",
+   "version": "19.0.0",
+   "state": "dialog"
+  },
   "omp--v19-1-1-ask-multi--w89.txt": {
    "harness": "omp",
    "version": "19.1.1",

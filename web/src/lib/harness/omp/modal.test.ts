@@ -140,6 +140,17 @@ const MODALS_WITH_A_WAY_OUT = [
   // omp 19's Ask form with the keys (issue 866): no footer; the whole form over omp's working row and its
   // escape keycap is the evidence (omp/ask-form.ts). After Ctrl+C the composer has the keys, so the two
   // `-composer` captures are not here.
+  // omp 19.0.0 (the live lab): the forms, and the review page with its pointer on Submit, answer or none.
+  "omp--v19-0-0-ask-multi--w120.txt",
+  "omp--v19-0-0-ask-recommended--w120.txt",
+  "omp--v19-0-0-ask-review--w120.txt",
+  "omp--v19-0-0-ask-review--w80.txt",
+  "omp--v19-0-0-ask-review-empty--w120.txt",
+  "omp--v19-0-0-ask-review-third--w120.txt",
+  "omp--v19-0-0-ask-single--w120.txt",
+  "omp--v19-0-0-ask-single--w80.txt",
+  "omp--v19-0-0-ask-single-moved--w120.txt",
+  "omp--v19-0-0-ask-single-third--w120.txt",
   "omp--v19-1-1-ask-multi--w89.txt",
   "omp--v19-1-1-ask-single--w89.txt",
   "omp--v19-2-0-ask-multi--w89.txt",

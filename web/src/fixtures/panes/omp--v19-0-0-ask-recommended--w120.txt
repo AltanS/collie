@@ -1,0 +1,40 @@
+[38;2;31;37;45m[48;2;15;18;22m╭───[39m [38;2;0;180;255m?[39m [38;2;0;180;255mAsk[39m [38;2;31;37;45m────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│[39m  Pick a colour                                                                                                       [38;2;31;37;45m│
+│[39m  [38;2;0;255;136m✔[39m [38;2;156;163;176mRed[39m                                                                                                               [38;2;31;37;45m│
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+[39m[49m GOT: "Red"                                                                                                             
+
+[38;2;255;179;71m⚠[39m [38;2;0;180;255mAsk[39m                         
+[38;2;107;114;128mAsk interrupted by message. Answers the user gave before it:                                                            
+{                                                                                                                       
+  "colour": "Green"                                                                                                     
+}[39m                                                                                                                       
+
+[48;2;15;18;22m                                                                                                                        
+ [38;2;229;229;231mstop asking now, reply only with the word done[39m                                                                         
+                                                                                                                        
+
+[49m done                                                                                                                   
+
+[48;2;15;18;22m                                                                                                                        
+ [38;2;229;229;231mNew task. Use only your ask tool, in this order. Step 1: one ask call with one single-choice question "Pick a colour", 
+[39m [38;2;229;229;231moptions Red, Green, Blue, and mark Green (the second option) as the recommended one. After the answer, write one line  
+[39m [38;2;229;229;231mstarting with "GOT:" that quotes the exact answer. Step 2: one single ask call that holds three questions: q1 "Pick a  
+[39m [38;2;229;229;231mcolour" single-choice Red, Green, Blue; q2 "Pick pets" multi-select Cat, Dog, Bird; q3 "Confirm" single-choice Yes,    
+[39m [38;2;229;229;231mNo. After the answer, write one line starting with "GOT:" and the exact result, then stop.[39m                             
+                                                                                                                        
+[38;2;42;48;56m[49m╭─[1m[38;2;0;180;255m Ask [0m[38;2;42;48;56m────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│[39m [1mPick a colour[0m                                                                                                        [38;2;42;48;56m│
+│[39m   [38;2;107;114;128m○[39m Red                                                                                                              [38;2;42;48;56m│
+│[39m [38;2;0;180;255m❯ [38;2;0;255;136m◉[39m [38;2;0;180;255mGreen[39m                                                                                                            [38;2;42;48;56m│
+│[39m   [38;2;107;114;128m○[39m Blue                                                                                                             [38;2;42;48;56m│
+│[39m   [38;2;107;114;128m○[39m Other: [38;2;107;114;128mtype your own[39m                                                                                             [38;2;42;48;56m│
+│[39m                                                                                                                      [38;2;42;48;56m│
+│[39m [38;2;156;163;176m  Submit[39m                                                                                                             [38;2;42;48;56m│
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+[39m [38;2;166;127;75m ⎋[39m [38;2;107;114;128mPick a colour[39m                                                              [2;3m🎨 COLOR: Ask color preference repeatedly
+[0;2m[48;2;15;18;22m [38;2;255;148;0m❓ 13s[39m [38;2;42;48;56m>[39m [38;2;255;148;0m⦸ Haiku 4.5[39m [38;2;42;48;56m>[39m [38;2;232;236;244m📁 …/home/user0/.cache/scrap-labs/omp19-lab[39m [38;2;42;48;56m>[39m [38;2;212;192;144m$0.04[39m [38;2;15;18;22m[49m▶[38;2;255;148;0m───7%[38;2;42;48;56m───────────────────────────[38;2;191;135;57m┃[38;2;42;48;56m─────[38;2;191;135;57m200K[38;2;42;48;56m─
+[38;2;255;148;0m╰─ [39m                                                                                                                     
