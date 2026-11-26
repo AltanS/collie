@@ -1029,6 +1029,7 @@ describe("the lead speaks for the crew", () => {
 // M109 spec 04b: an owner token's write crosses the crew on the client path, on the lead's word (CREW_PROTOCOL §12).
 describe("an owner token across the crew", () => {
   let owner = "";
+  let kept = 0;
   const member = (): string => peer.store()!.self.memberId;
   const keysOn = (pane: string): string => `/api/pane/${encodeURIComponent(pane)}/keys?host=${member()}`;
   const asOwner = (path: string, body: JsonValue): Promise<Response> =>
@@ -1043,16 +1044,21 @@ describe("an owner token across the crew", () => {
     writeClientTokensFile(lead.stateDir, minted.file);
     owner = minted.token;
     // Until the lead has swept the member and read its hello, the answer is the lead's own refusal (unreachable,
-    // or the old-member one), which acts on nothing; a pane the member does not have makes the wait type nothing.
+    // or the old-member one), which acts on nothing. No keys is the member's own `400` before any key: the wait
+    // types nothing, and that answer proves the client path got through.
+    kept = peer.herdr!.writes.length;
     let n = 0;
     let last = "";
     const answered = async (): Promise<boolean> => {
-      const res = await asOwner(keysOn("w9:p404"), { id: `owner-wait-${++n}`, keys: ["Enter"] });
+      const res = await asOwner(keysOn(peer.paneId), { id: `owner-wait-${++n}`, keys: [] });
       last = `${res.status} ${(await codeOf(res)) ?? ""}`;
       return res.status < 500 && !last.endsWith("owner.member_too_old");
     };
     await waitFor(answered, 20_000, () => `the member never answered through the lead: ${last}`);
+    expect(peer.herdr!.writes.length).toBe(kept);
   }, 30_000);
+  // The member's fake Herdr is shared with the cases below, which count its writes from none.
+  afterAll(() => void peer.herdr!.writes.splice(kept));
 
   test("an owner token's send to a member's pane is forwarded and the member types it", async () => {
     const before = peer.herdr!.writes.length;
