@@ -92,10 +92,16 @@ reaches the client rows at `read` and those rows, nothing else, also no `send` o
 `guard` passes it at `write` and `device-read` only there, on the routed path, and never asks the header-device
 gate: the token is the credential. Its send is the owner's own turn (ADR 0181 §6), recorded with `via: "token"`
 and `{kind: "owner", name, id, claims}`; an answer keeps the route's checks. `bridge/owner-client.ts` holds its
-write rules: local only (`owner.local_only`), an `id` on a reply and keys, a `requestId` on a launch, a close
+write rules: local only (withdrawn, see below), an `id` on a reply and keys, a `requestId` on a launch, a close
 and a stop (a repeat acts once, another request under it is `owner.id_reused`), no `run` or `signIn`
 (`owner.not_from_token`). The receipts are the door's in-memory store, gone at a restart; a launch keeps its own
 on disk. `--out <file>` writes a token into a new owner-only file (the ACL on Windows) and never prints it.
+
+## Amendment 2026-11-26: the crew (M109 spec 04b, the owner's decision)
+
+A token's write holds on every machine of the crew; `owner.local_only` is gone. The lead's table decides, then sends it
+on `/crew/v1/client/<route>` with `X-Collie-Lead-Client` (CREW_PROTOCOL §5, §6, §12); the member acts on that word,
+not its device gate. No `clientForward` in its hello: `409 owner.member_too_old`. Any kind; a machine scope sits on the lead.
 
 ## Consequences
 

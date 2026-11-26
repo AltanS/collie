@@ -79,7 +79,7 @@ describe("the API reference page", () => {
     expect(rule("POST", "/api/pane/<id>/keys")).toContain("`id`, required");
     expect(rule("POST", "/api/pane/<id>/reply")).toContain("`id`, required");
     expect(rule("GET", "/api/pane/<id>/files")).toBe("none: it changes nothing");
-    expect(owner).toContain("owner.local_only");
+    expect(owner).toContain("owner.member_too_old");
     expect(owner).toContain("owner.not_from_token");
   });
 

@@ -93,7 +93,7 @@ A token of kind `owner` (`collie token mint <name> --owner`) is your own client,
 | POST | `/api/pane/<id>/files/exist` | `device` | none: it changes nothing | which of a pane's named paths exist under its Files root; changes nothing |
 
 - **Request id**: a reply and keys name an `id`, and a start, a close and a stop name a `requestId`, in the JSON body. The same id with the same request answers the first answer and acts once. The same id with another request answers `409` with the code `owner.id_reused`. Collie keeps these for ten minutes, in memory: after a restart a repeat acts again, but a start keeps its own receipt and never opens a second pane.
-- **Local only**: a write with `?host=` answers `409` with the code `owner.local_only`. To write to a crew member's panes, mint a token on that member. Reads with `?host=` work as for every token.
+- **A crew member's panes**: on a crew lead, a write with `?host=` reaches that member, as from the phone. The lead checks the token, and the member takes the write on its lead's word. A member that runs an older Collie answers `409` with the code `owner.member_too_old`, and nothing happens there: update Collie on that member. Reads with `?host=` work as for every token.
 - **A start** takes the phone's inputs and the phone's limits: a row of `launchers.toml`, an agent by id, or a shell. A one-off line (`run`) and a sign-in start (`signIn`) answer `403` with the code `owner.not_from_token`.
 - A send, a reply and keys are your own turn, exactly as from the phone. The send receipts show `via: "token"` and the token's name and id.
 

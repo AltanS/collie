@@ -17,6 +17,11 @@ export interface ClientRecord {
   readonly id: string;
   /** The caller's own label, cleaned by `doorLabel`; absent when it sent none. */
   readonly claims?: string;
+  /**
+   * `lead` on a crew member, for a client its lead named on the client path (M109 spec 04b): the lead checked
+   * the token and vouches for this label; this machine never saw the token. Absent on the machine that did.
+   */
+  readonly namedBy?: "lead";
 }
 
 const CONTEXT = new AsyncLocalStorage<ClientRecord>();

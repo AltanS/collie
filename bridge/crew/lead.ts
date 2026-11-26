@@ -5,7 +5,7 @@ import { WALKY_REPORT_FIELD } from "../walky/crew.ts";
 import { readWalkyReport } from "../walky/parse.ts";
 import type { WalkyReceipt } from "../walky/types.ts";
 import type { MachineSample, MuxConfig, SessionCard, SnapshotResponse } from "../types.ts";
-import { forwardToPeer, MemberPaneReads, type ForwardDeps, type ForwardTransport } from "./forward.ts";
+import { CLIENT_FORWARD_VERSION, forwardToPeer, MemberPaneReads, type ForwardDeps, type ForwardTransport } from "./forward.ts";
 import {
   mergeSnapshot,
   narrowPeerBody,
@@ -300,7 +300,7 @@ export interface CrewLeadDeps {
   readonly hello?: (
     link: CrewLink,
   ) => Promise<
-    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number }>
+    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number }>
   >;
   /** This collie's member id and label — the `servers[0]` entry (§9.2). */
   readonly self: { readonly id: string; readonly name: string };
@@ -546,6 +546,8 @@ export class CrewLead {
   private readonly sessionCards = new Map<string, readonly SessionCard[]>();
   /** The Surface reader version each member sent on its last hello (M56 spec 09), assigned like {@link muxBlocks}. */
   private readonly surfaceVersions = new Map<string, number>();
+  /** The client path's version each member sent on its last hello (M109 spec 04b), assigned like {@link surfaceVersions}. */
+  private readonly clientForwards = new Map<string, number>();
   /**
    * Members whose CURRENT link has already answered a hello, so their block is as fresh as the link.
    *
@@ -685,6 +687,7 @@ export class CrewLead {
         this.muxBlocks.delete(id);
         this.sessionCards.delete(id);
         this.surfaceVersions.delete(id);
+        this.clientForwards.delete(id);
         this.sweptVersions.delete(id);
         this.muxAsked.delete(id);
         this.loggedState.delete(id);
@@ -1240,6 +1243,8 @@ export class CrewLead {
         if (outcome.ok) this.setCapabilities(link.memberId, outcome.value.mux ?? null, outcome.value.sessions ?? null);
         // M56 spec 09: ASSIGNED too. A member that stops sending the field has no reader version here.
         if (outcome.ok) this.setSurfaceVersion(link.memberId, outcome.value.surfaceVersion ?? null);
+        // M109 spec 04b: ASSIGNED too. A member that stops sending it takes no client token's write any more.
+        if (outcome.ok) this.setClientForward(link.memberId, outcome.value.clientForward ?? null);
       }
     } catch (err) {
       // Defensive, exactly as `sweep` is: failure is a value everywhere in the crew client, so a
@@ -1275,6 +1280,17 @@ export class CrewLead {
   private setSurfaceVersion(memberId: string, version: number | null): void {
     if (version === null) this.surfaceVersions.delete(memberId);
     else this.surfaceVersions.set(memberId, version);
+  }
+
+  /** Record the client path's version one hello carried, or drop the entry when it carried none. */
+  private setClientForward(memberId: string, version: number | null): void {
+    if (version === null) this.clientForwards.delete(memberId);
+    else this.clientForwards.set(memberId, version);
+  }
+
+  /** Whether a member's last hello announced the client path this build sends (M109 spec 04b). It dials nobody. */
+  takesClientForward(memberId: string): boolean {
+    return (this.clientForwards.get(memberId) ?? 0) >= CLIENT_FORWARD_VERSION;
   }
 
   /** The Surface reader version a member sent on its last hello, or `null` (M56 spec 09). It dials nobody. */
@@ -1346,6 +1362,7 @@ export class CrewLead {
       readonly device?: string | null;
       readonly mask?: ForwardDeps["mask"];
       readonly leadRow?: ForwardDeps["leadRow"];
+      readonly client?: ForwardDeps["client"];
     } = {},
   ): Promise<Response> {
     return forwardToPeer(req, url, {
@@ -1355,6 +1372,8 @@ export class CrewLead {
       // What this member's last hello said about its Surface reader: `null` for an older build, which
       // makes the forward refuse a text reply instead of letting that build type it blind.
       surfaceVersion: this.surfaceVersionFor(resolved.link.memberId),
+      // Whether this member's last hello announced the client path: without it a client token's write is refused.
+      clientForward: this.takesClientForward(resolved.link.memberId),
       // This lead's own cap, for §13's refuse-before-forward. The peer enforces its own on arrival.
       maxUploadBytes: this.deps.maxUploadBytes,
       // Every landed forward refreshes this member's receipt, so a watched peer's freshness tracks
