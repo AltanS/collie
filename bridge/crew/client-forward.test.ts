@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { AuditLog, type AuditEntry } from "../audit.ts";
 import type { ClientRecord } from "../client-mark.ts";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "../uploads.ts";
-import { CREW, peerStore, T0 } from "./fixtures.ts";
+import { CREW, leadStore, material, member, peerStore, T0 } from "./fixtures.ts";
 import {
   CLIENT_ROUTE_PREFIX,
   encodeLeadClient,
@@ -17,8 +17,9 @@ import {
 import type { CrewLink, CrewParams, PeerOutcome } from "./peer-client.ts";
 import type { PeerState } from "./registry.ts";
 import { createCrewRouter, CREW_HELLO_PATH, CREW_PREFIX } from "./router.ts";
+import { DIAL_HEADER, signDial, TIMESTAMP_HEADER } from "./signing.ts";
 import type { CrewRequestInit } from "./transport.ts";
-import { serializeTrustStore, TrustStore, type TrustStoreIo } from "./trust-store.ts";
+import { serializeTrustStore, TrustStore, type TrustStoreData, type TrustStoreIo } from "./trust-store.ts";
 
 // THE CLIENT PATH (M109 spec 04b): a client token's write the lead's rights table allowed crosses the crew on
 // `/crew/v1/client/<route>` with the lead's label, and a member that has not announced it is refused before
@@ -105,8 +106,8 @@ describe("the lead's forward of a client token's write", () => {
 });
 
 describe("the member's router on the client path", () => {
-  function peerRouter() {
-    let contents: string | null = serializeTrustStore(peerStore());
+  function peerRouter(data: TrustStoreData = peerStore(), transportPinned = true) {
+    let contents: string | null = serializeTrustStore(data);
     const io: TrustStoreIo = { read: async () => contents, write: async (_p, d) => void (contents = d) };
     const lines: AuditEntry[] = [];
     const seen: { path: string; from: string; client: ClientRecord | undefined }[] = [];
@@ -114,7 +115,8 @@ describe("the member's router on the client path", () => {
       store: new TrustStore("/unused", io),
       // SAFETY: the appender only ever sees formatAuditLine's own output.
       audit: new AuditLog((l) => void lines.push(JSON.parse(l) as AuditEntry), { now: () => T0 }),
-      transportPinned: true,
+      transportPinned,
+      now: () => T0,
       dispatch: async (_req, url, from, client) => {
         seen.push({ path: url.pathname, from, client });
         return new Response(`{"ok":true}`, { status: 200 });
@@ -154,6 +156,26 @@ describe("the member's router on the client path", () => {
     const res = await call(keys, { method: "POST", headers: { authorization: "Bearer not-the-secret", "x-crew-protocol": "2", [LEAD_CLIENT_HEADER]: encodeLeadClient(OWNER) } });
     expect(res?.status).toBe(401);
     expect(seen).toEqual([]);
+  });
+
+  // Only a member's own lead may take the client path. On a LEAD, admission admits no member there: its listener
+  // pins nothing (index.ts `transportPinned`, transport.ts `peerListenerTls` is null off a peer), a signature is
+  // read on SIGNABLE_PATHS only, and a dial attestation names only this machine's lead or deputy (`resolveDial`).
+  // The router's own lead check (403) stands behind that. Member to member is proved over real TLS in
+  // integration/crew-harness.test.ts.
+  test("a member's dial to its lead on the client path is refused and nothing acts", async () => {
+    const onLead = leadStore({ peers: [member({ memberId: "laptop" })] });
+    const headers = {
+      ...authed,
+      [LEAD_CLIENT_HEADER]: encodeLeadClient(OWNER),
+      [DIAL_HEADER]: signDial(material("laptop").keyPem, { method: "POST", path: keys, timestamp: T0, to: "desk" }),
+      [TIMESTAMP_HEADER]: String(T0),
+    };
+    for (const pinned of [false, true]) {
+      const { call, seen } = peerRouter(onLead, pinned);
+      expect({ pinned, status: (await call(keys, { method: "POST", headers }))?.status }).toEqual({ pinned, status: 401 });
+      expect(seen).toEqual([]);
+    }
   });
 
   test("a member announces the client path in its hello", async () => {

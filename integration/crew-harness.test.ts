@@ -1108,6 +1108,14 @@ describe("an owner token across the crew", () => {
     await expect(crewFetch(`https://127.0.0.1:${peer.port}${path}`, { ...init, tls: { ca: [peer.store()!.self.certPem], checkServerIdentity: () => undefined } })).rejects.toThrow();
     expect(peer.herdr!.writes.length).toBe(before);
   }, 15_000);
+
+  test("a member's dial to another member on the client path is refused", async () => {
+    // Another member: the secret, its own cert. A listener pins its lead (and a deputy) only.
+    const other = mintIdentity({ commonName: "collie-other", sans: ["127.0.0.1"] });
+    const tls = { cert: other.certPem, key: other.keyPem, ca: [peer.store()!.self.certPem], checkServerIdentity: () => undefined };
+    const headers = { authorization: `Bearer ${peer.store()!.crew!.secret}`, "x-crew-protocol": "2", "x-collie-lead-client": "kind=owner; name=drill-tui; id=abcdefgh" };
+    await expect(crewFetch(`https://127.0.0.1:${peer.port}${CREW_PREFIX}client/pane/${encodeURIComponent(peer.paneId)}/keys`, { method: "POST", headers, body: `{"keys":["Enter"]}`, tls })).rejects.toThrow();
+  }, 15_000);
 });
 
 describe("walky talky across the crew (CREW_PROTOCOL §21)", () => {

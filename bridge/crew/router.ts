@@ -1665,6 +1665,15 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
     const full = pathname.slice(CREW_PREFIX.length);
     const lent = full.startsWith(CLIENT_ROUTE_PREFIX);
     const route = lent ? full.slice(CLIENT_ROUTE_PREFIX.length) : full;
+    // Only from THIS machine's own lead. Admission already admits no one else here (a lead's listener pins nothing,
+    // and a signature is read on SIGNABLE_PATHS only; a member's listener pins its lead and at most the deputy,
+    // which `deputyAnswer` stops above), and this line says so on its own: any other admitted caller is a 403.
+    if (lent && (data === null || data.lead === null || verdict.member.memberId !== data.lead.memberId)) {
+      return new Response(JSON.stringify({ error: "the client path is taken only from this machine's own lead" }), {
+        status: 403,
+        headers: crewResponseHeaders(verdict.self),
+      });
+    }
     const client = lent ? parseLeadClient(req.headers.get(LEAD_CLIENT_HEADER)) : null;
     if (lent && client === null) {
       return new Response(JSON.stringify({ error: "a client request names no client its lead vouched for" }), {
