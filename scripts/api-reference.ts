@@ -53,6 +53,7 @@ export const ANSWER_TYPES: ReadonlyMap<string, TypeName | null> = new Map([
   ["/api/config", { name: "BridgeConfig", file: "bridge/types.ts" }],
   ["/api/crew", { name: "CrewStatusResponse", file: "bridge/types.ts" }],
   ["/api/events", { name: "WireEvent", file: "bridge/api/event-wire.ts" }],
+  ["/api/mcp", { name: "McpHttpAnswer", file: "bridge/api/mcp.ts" }],
   ["/api/telemetry", { name: "TelemetryView", file: "web/src/lib/types.ts" }],
   ["/api/tricks", null],
   ["/api/update/check", { name: "UpdateCheckResponse", file: "web/src/lib/types.ts" }],

@@ -4298,6 +4298,38 @@ const repoFacts =
 // tells it (`onLocalApi`, from `TricksService.localApiWanted`: `switchedOn()` and `deps.active`) when it
 // moves, on a scan and on every tick, so a switch written by the terminal closes the socket within a second.
 const localApiWanted = (wanted: boolean): boolean => wanted;
+// The API's world, once: the trick socket's table reads it, and so do the MCP endpoint's tools (M109 spec 03,
+// `startServer({ apiWorld })`), so both faces see the bridge through the same narrow getters.
+const apiWorld = buildApiWorld({
+  version: () => collieVersion(rootDir),
+  machine: () => bridgeId.id,
+  // The one filter for real panes (review row 30): no trick session reaches an operation.
+  panes: () => registry.all().flatMap((rt) => realAgentPanes(rt.engine.current().agents).map((pane) => ({ muxSession: rt.name, pane }))),
+  instances: walkyInstances,
+  bus: eventBus,
+  accounts,
+  inside: insideHub,
+  // The phone's own read of a pane (server.ts `readPane`): same request shape, same hint.
+  readScreen: async (muxSession, paneId, lines) => {
+    const rt = registry.all().find((candidate) => candidate.name === muxSession);
+    if (rt === undefined) return { ok: false };
+    const grid = await rt.herdr.readGrid(paneId, recentRead(lines, paneReadHint(rt.engine, paneId)));
+    return grid.ok ? { ok: true, text: grid.value.text, truncated: grid.value.truncated } : { ok: false };
+  },
+  hill,
+  // `machines` (spec 04, decision 6): the Machines page's rows and the crew overview, from memory.
+  machineWatch: machineWatch ?? null,
+  crewStatus: () => crewStatus?.() ?? null,
+  // A crew peer keeps no watch: its own row, from the sampler it serves its lead from.
+  selfMachine: () => {
+    const self = machineRoster().find((entry) => entry.isLead) ?? { id: bridgeId.id, name: hostname() };
+    const row: MachineRow = { id: self.id, name: self.name, isLead: true, health: "reachable", alerts: {}, firing: [] };
+    const sample = machineSampler.latest();
+    if (sample !== null) row.sample = sample;
+    return row;
+  },
+  defaultLines: cfg.readLines,
+});
 const localApi =
   cfg.tricksDir === undefined
     ? undefined
@@ -4311,38 +4343,7 @@ const localApi =
         },
         // Exactly the API's world (bridge/api/world.ts `buildApiWorld`): the real services by narrow types;
         // the builder holds the one literal, `satisfies ApiWorld`, then `narrowWorld`.
-        table: apiTable(
-          buildApiWorld({
-            version: () => collieVersion(rootDir),
-            machine: () => bridgeId.id,
-            // The one filter for real panes (review row 30): no trick session reaches an operation.
-            panes: () => registry.all().flatMap((rt) => realAgentPanes(rt.engine.current().agents).map((pane) => ({ muxSession: rt.name, pane }))),
-            instances: walkyInstances,
-            bus: eventBus,
-            accounts,
-            inside: insideHub,
-            // The phone's own read of a pane (server.ts `readPane`): same request shape, same hint.
-            readScreen: async (muxSession, paneId, lines) => {
-              const rt = registry.all().find((candidate) => candidate.name === muxSession);
-              if (rt === undefined) return { ok: false };
-              const grid = await rt.herdr.readGrid(paneId, recentRead(lines, paneReadHint(rt.engine, paneId)));
-              return grid.ok ? { ok: true, text: grid.value.text, truncated: grid.value.truncated } : { ok: false };
-            },
-            hill,
-            // `machines` (spec 04, decision 6): the Machines page's rows and the crew overview, from memory.
-            machineWatch: machineWatch ?? null,
-            crewStatus: () => crewStatus?.() ?? null,
-            // A crew peer keeps no watch: its own row, from the sampler it serves its lead from.
-            selfMachine: () => {
-              const self = machineRoster().find((entry) => entry.isLead) ?? { id: bridgeId.id, name: hostname() };
-              const row: MachineRow = { id: self.id, name: self.name, isLead: true, health: "reachable", alerts: {}, firing: [] };
-              const sample = machineSampler.latest();
-              if (sample !== null) row.sample = sample;
-              return row;
-            },
-            defaultLines: cfg.readLines,
-          }),
-        ),
+        table: apiTable(apiWorld),
         granted: LOCAL_TIER_RIGHTS,
         platform: HOST.platform,
       });
@@ -4684,6 +4685,8 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
   pairing,
   clients,
   events: eventBus,
+  // The MCP endpoint's tools (M109 spec 03) read through the same world as the trick socket's table.
+  apiWorld,
   launcherCopy: launcherCopySeam,
   localCredential,
   stt,

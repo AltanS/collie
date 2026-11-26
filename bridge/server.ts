@@ -19,6 +19,9 @@ import { DOOR_CALLER_HEADER, doorBindingNamed, doorLabel, doorRouteOf, isDoorRou
 import { clientIdOf, isClientTokenText, type ClientPrincipal, type ClientTokenStore, type ClientVerdict } from "./client-tokens.ts";
 import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay } from "./api/http-routes.ts";
 import { answerEvents, HttpWaitLedger } from "./api/http-events.ts";
+import { answerMcp, MCP_BODY_MAX, MCP_PATH } from "./api/mcp.ts";
+import { chatLinesOf, type ChatLine, type ChatRead, type McpWorld, type WaitPage } from "./api/mcp-tools.ts";
+import type { ApiWorld } from "./api/world.ts";
 import { buildTable } from "./api/operations.ts";
 import type { EventBus } from "./events/bus.ts";
 import { runAsClient, type ClientRecord } from "./client-mark.ts";
@@ -1529,6 +1532,12 @@ export function startServer(opts: {
    */
   events?: Pick<EventBus, "since" | "waitFor">;
   /**
+   * The operation table's world (bridge/api/world.ts), for the MCP endpoint's tools (M109 spec 03): the same
+   * object the trick socket's table reads. Absent (every test that does not name it): `POST /api/mcp` answers
+   * 503 `mcp unavailable` after the gates, and nothing else changes.
+   */
+  apiWorld?: ApiWorld;
+  /**
    * Speech-to-text, asked for per request rather than resolved once.
    *
    * A FUNCTION, not a provider, because the settings behind it are re-read behind an mtime check
@@ -1796,6 +1805,31 @@ export function startServer(opts: {
   // socket's `events` runs, over this bus. The open waits of each token are counted here, four at most.
   const eventsRow = opts.events === undefined ? undefined : buildTable({ version: () => opts.version, bus: opts.events }).get("events");
   const eventWaits = new HttpWaitLedger();
+  // The MCP endpoint's tools (M109 spec 03) see the bridge through the operation table's world, the Chat
+  // route's window and the events row above, with the same ledger, so a `wait_for` is one of the token's four.
+  const apiWorld = opts.apiWorld;
+  const mcpWorld =
+    apiWorld === undefined
+      ? undefined
+      : (clientId: string, stillValid: () => boolean): McpWorld => ({
+          world: apiWorld,
+          chat: (muxSession, paneId, last) => mcpChat(muxSession, paneId, last),
+          wait: async (after, wait, signal): Promise<WaitPage> => {
+            if (eventsRow === undefined) return { ok: false, status: 503, text: "events unavailable" };
+            const query = new URLSearchParams();
+            if (after !== undefined) query.set("after", after);
+            query.set("wait", String(wait));
+            const answer = await answerEvents(eventsRow, eventWaits, { url: new URL(`http://collie/api/events?${query.toString()}`), signal, key: `token:${clientId}`, stillValid });
+            if (answer.status !== 200) return { ok: false, status: answer.status, text: answer.text };
+            const events = Array.isArray(answer.body.events)
+              ? answer.body.events.flatMap((event) => {
+                  const one = asJsonObject(event);
+                  return one === undefined ? [] : [one];
+                })
+              : [];
+            return { ok: true, events, next: asJsonString(answer.body.next) ?? after ?? "" };
+          },
+        });
   const pairingGate: PairingGate | undefined =
     pairing === undefined
       ? undefined
@@ -2009,6 +2043,19 @@ export function startServer(opts: {
   // the live window's numbering put back on it, so the two must share one cache or a "load older" tap
   // would re-read a 32 MB log the History view already holds.
   const live = transcripts === null ? null : new LiveWindows(transcripts);
+  // `read_session` with view chat (M109 spec 03): the Chat route's own window, masked always (a program is not
+  // the person's phone, as the operation table's `read` masks always), read with no ETag and no "seen" stamp.
+  const mcpChat = async (muxSession: string, paneId: string, last: number): Promise<ChatRead> => {
+    const rt = registry.all().find((one) => one.name === muxSession);
+    if (rt === undefined) return { ok: false, reason: "This session is gone. List the sessions again with the sessions tool." };
+    const chatUrl = new URL(`http://collie/api/pane/${encodeURIComponent(paneId)}/chat?limit=${String(last)}`);
+    const res = await paneChat({ ...cfg, redact: true }, journals, live, rt.engine, rt.herdr, paneId, chatUrl, new Request(chatUrl));
+    if (!res.ok) return { ok: false, reason: "The chat of this session could not be read now. Try again." };
+    const body = parseJsonObject(await res.text());
+    if (body === undefined || body.available !== true) return { ok: false, reason: "Collie has no chat to read for this session. Read its screen with view screen." };
+    const items: ChatLine[] = chatLinesOf(body, last);
+    return { ok: true, items };
+  };
   // The agents pill's second source: Oh My Pi's and Gentle Shell's ongoing task cards, read from the
   // live windows above. Only for a pane whose journal has no subagent files (bridge/subagents-journal.ts).
   const journalSubagents = live === null || journals === null ? null : new JournalSubagents(journals, live, () => Date.now());
@@ -3485,6 +3532,37 @@ export function startServer(opts: {
         const refusal = text(answer.text, answer.status);
         if (answer.retryAfterSeconds !== undefined) refusal.headers.set("retry-after", String(answer.retryAfterSeconds));
         return refusal;
+      }
+
+      // ── The MCP endpoint (M109 spec 03) ──────────────────────────────────
+      // A face of the rights table for a client token (bridge/api/mcp.ts): `apiFrontGate` admitted it at
+      // level `see` and refused a device and the local key; each tool checks the level again. Per machine.
+      if (pathname === MCP_PATH) {
+        if (req.method !== "POST") {
+          const refusal = text("method not allowed: the MCP endpoint takes POST only", 405);
+          refusal.headers.set("allow", "POST");
+          return refusal;
+        }
+        if (url.searchParams.has("host")) return text("the MCP endpoint is per machine in this build: ?host= is not supported", 400);
+        const client = clientOf(req, pairingGate);
+        if (client === null) return text("this endpoint is for client tokens", 403);
+        if (mcpWorld === undefined) return text("mcp unavailable", 503);
+        const declared = Number(req.headers.get("content-length") ?? "0");
+        if (Number.isFinite(declared) && declared > MCP_BODY_MAX) return text("request too large", 413);
+        const raw = await req.arrayBuffer();
+        if (raw.byteLength > MCP_BODY_MAX) return text("request too large", 413);
+        const record = clientRecordOf(client, req);
+        const answer = await answerMcp(
+          { headers: req.headers, body: new TextDecoder().decode(raw), signal: req.signal },
+          { level: client.level },
+          {
+            version: opts.version,
+            mcp: mcpWorld(client.id, () => clientOf(req, pairingGate)?.id === client.id),
+            withClaims: (claims, work) => (claims === undefined ? work() : runAsClient({ name: record.name, id: record.id, claims }, work)),
+          },
+        );
+        if (answer.body === null) return secure(new Response(null, { status: answer.status }));
+        return secure(new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
       }
 
       // ── Live state (polled by the client) ────────────────────────────────
@@ -10196,7 +10274,10 @@ export function apiFrontGate(
   if (!pathname.startsWith("/api/")) return null;
   if (isOpenApiRoute(pathname, req.method)) return null;
   const denied = guard(req, cfg, "read", pairing);
-  if (denied) return denied;
+  if (denied) return pathname === MCP_PATH ? mcpAuthRefusal(req, cfg, denied, pairing) : denied;
+  // The MCP endpoint (M109 spec 03) is for client tokens only: a paired device and the local key are refused
+  // here, before the local key's own refusal, with the endpoint's one sentence.
+  if (pathname === MCP_PATH && clientOf(req, pairing) === null) return text("this endpoint is for client tokens", 403);
   // The bridge's own local key reaches only the routes marked in LOCAL_KEY_ROUTES (bridge/local-key.ts).
   // Here, before any route matches and before any `?host=` forward, so the lead's key never reads a
   // member's pane either, and a route added later is closed to the key until someone marks it.
@@ -10210,6 +10291,20 @@ export function apiFrontGate(
     pairing?.clientUsed?.(client.id);
   }
   return null;
+}
+
+/**
+ * The front gate's refusal at the MCP endpoint (M109 spec 03). The gates are the same as on every route; only
+ * the status of one answer moves: an unknown or missing bearer is 401 there, the MCP specification's status for
+ * it, with the same text and no `WWW-Authenticate` (Collie implements none of the specification's OAuth flow; a
+ * static bearer is its "custom authentication"). The brake's 429, the 503 of an unreadable token file, a refused
+ * Host or Origin and the off switch keep their own answers. The bad bearer was counted by `guard` already.
+ */
+function mcpAuthRefusal(req: Request, cfg: Config, denied: Response, pairing: PairingGate | undefined): Response {
+  if (denied.status !== 403 || pairing === undefined || !checkAccess(req, cfg, "read").ok) return denied;
+  const token = bearerToken(req.headers);
+  if (token !== null && isClientTokenText(token) && clientVerdictOf(pairing, token).kind !== "unknown") return denied;
+  return text("token not valid", 401);
 }
 
 /** Whether this request is a client token's that gets the local key's view of the route's body (bridge/api/http-routes.ts). */

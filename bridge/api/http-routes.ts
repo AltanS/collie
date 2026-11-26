@@ -7,9 +7,9 @@
 // own gates (`guard`, LOCAL_KEY_ROUTES). http-routes.test.ts reads every `/api/` path off server.ts and
 // fails when one has no row here, so a route added later is declared before it ships, and the client rows
 // are held to exactly the local key's routes and the local door's read rows (the spec's reach for a
-// client in this build: no new operation is exposed), plus one named addition, `GET /api/events` (spec 02):
-// an event holds ids and states and no text (bridge/api/event-wire.ts), so it opens nothing a `read` token
-// could not read already.
+// client in this build: no new operation is exposed), plus two named additions: `GET /api/events` (spec 02),
+// whose events hold ids and states and no text (bridge/api/event-wire.ts), and `/api/mcp` (spec 03), the MCP
+// endpoint, whose tools read what these rows read and check the token's level again (bridge/api/mcp-tools.ts).
 //
 // `see` is lists and states, never the text of a screen or a message: where a route's body holds such
 // text, `view: "local"` makes a `see` client get the local key's view of it (bridge/local-key.ts), and a
@@ -59,6 +59,7 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/tricks"), level: "see", view: "local-always", op: "sessions", reason: "each trick's switch, state and last error; every client gets the local key's view, never a part" },
   { methods: ["GET"], path: exact("/api/update/check"), level: "see", view: "local-always", op: "machines", reason: "the crew's update verdicts; every client gets the local key's view, never the log tail" },
   { methods: ["GET"], path: exact("/api/events"), level: "see", op: "events", reason: "the events after a cursor, waiting up to 25 seconds for one: ids and states, never text; `?host=` is refused, events are per machine" },
+  { methods: ["POST", "GET", "DELETE"], path: exact("/api/mcp"), level: "see", op: "mcp", reason: "the MCP server for an agent's client: one JSON-RPC message per POST, three read tools, each held to the token's level; GET and DELETE answer 405; client tokens only" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}$`, "u"), level: "read", op: "read", reason: "a pane's screen, masked" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/(?:chat|history|pins|claude-commands)$`, "u"), level: "read", op: "chat", reason: "the Chat view, the scrollback, the pins and the composer's command list of a pane" },
   { methods: ["GET"], path: new RegExp(`^/api/blobs/${ID}$`, "u"), level: "read", op: "chat", reason: "a picture a Chat view names, by its hash" },
