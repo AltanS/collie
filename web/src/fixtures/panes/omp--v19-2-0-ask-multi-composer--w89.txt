@@ -1,0 +1,52 @@
+[0m[48;2;22;27;34m                                                                                         [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mplan and the list what left careful step from one careful tests note reads              [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mchecking-finished-requirements finished-checking-requirements requirements              [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mimplementation implementation checking screen any clean checking-finished-without       [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mrequirements implementation configuration screen any left checking-finished-readability[0m[48;2;22;27;34m [0m
+[0m[48;2;22;27;34m                                                                                         [0m
+
+ [0m[3m[38;2;139;148;158mthe each keeps to do left run new from part done written note task the written short    [0m
+ [0m[3m[38;2;139;148;158mplan order a screen do already state[0m                                                    
+
+[0m[38;2;33;38;45m[48;2;13;17;23m╭───[0m[48;2;13;17;23m [0m[38;2;88;166;255m[48;2;13;17;23m[0m[48;2;13;17;23m [0m[38;2;88;166;255m[48;2;13;17;23mAsk[0m[48;2;13;17;23m [0m[38;2;33;38;45m[48;2;13;17;23m─────────────────────────────────────────────────────────────────────────────╮[0m
+[0m[38;2;33;38;45m[48;2;13;17;23m│[0m[48;2;13;17;23m  Target platform                                                                      [0m[38;2;33;38;45m[48;2;13;17;23m│[0m
+[0m[38;2;33;38;45m[48;2;13;17;23m│[0m[48;2;13;17;23m  [0m[38;2;63;185;80m[48;2;13;17;23m[0m[48;2;13;17;23m [0m[38;2;139;148;158m[48;2;13;17;23mSmall: the quick path[0m[48;2;13;17;23m                                                              [0m[38;2;33;38;45m[48;2;13;17;23m│[0m
+[0m[38;2;33;38;45m[48;2;13;17;23m╰───────────────────────────────────────────────────────────────────────────────────────╯[0m
+
+ [0m[3m[38;2;139;148;158mthe each checking documents any readability run to from one done path without task line [0m
+ [0m[3m[38;2;139;148;158mthe already keeps list start set next new from documents done straightforward a screen  [0m
+ [0m[3m[38;2;139;148;158mplan each[0m                                                                               
+
+ report already carefully                                                                
+
+[0m[48;2;22;27;34m                                                                                         [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mplan and the list what left careful step from one careful tests note reads              [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mchecking-finished-requirements finished-checking-requirements requirements              [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mimplementation implementation checking screen any clean checking-finished-without       [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mrequirements implementation configuration short report                                  [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mchecking-finished-checking-finished-checking-finished-checking-readability              [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mstraightforward finished-careful configuration finished checking-finished-checking      [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mstraightforward finished-careful implementation finished-checking-finished              [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mstraightforward finished-careful checking-written                                       [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mchecking-finished-checking-configuration each report readability readability            [0m
+[0m[48;2;22;27;34m [0m[38;2;229;229;231m[48;2;22;27;34mchecking-finished-checking-readability[0m[48;2;22;27;34m                                                  [0m
+[0m[48;2;22;27;34m                                                                                         [0m
+[0m[38;2;48;54;61m╭─[0m[1m[38;2;88;166;255m Ask · 2 of 3 answered [0m[38;2;48;54;61m───────────────────────────────────────────────────────────────╮[0m
+[0m[38;2;48;54;61m│[0m [0m[1mTarget platform[0m                                                                       [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m   [0m[38;2;63;185;80m◉[0m [0m[38;2;139;148;158mSmall: the quick path[0m                                                             [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m   [0m[38;2;110;118;129m○[0m Large: the full set                                                               [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m   [0m[38;2;110;118;129m○[0m Other: [0m[38;2;110;118;129mtype your own[0m                                                              [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m                                                                                       [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m [0m[38;2;63;185;80m✓[0m Languages                                                                           [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m   [0m[38;2;63;185;80m[48;2;13;17;23m ✓ Greek [0m [0m[38;2;139;148;158m[48;2;28;33;40m Latin [0m [0m[38;2;139;148;158m[48;2;28;33;40m Russian [0m                                                         [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m                                                                                       [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m [0m[38;2;110;118;129m○[0m Comment line                                                                        [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m   [0m[38;2;110;118;129moptional[0m                                                                            [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m                                                                                       [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m [0m[38;2;139;148;158m  Submit[0m                                                                              [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m│[0m                                                                                       [0m[38;2;48;54;61m│[0m
+[0m[38;2;48;54;61m╰───────────────────────────────────────────────────────────────────────────────────────╯[0m
+
+ [0m[38;2;166;112;129m 󱊷[0m [0m[38;2;110;118;129mreport each the written checking everything nex[0m[38;2;255;105;151mt[0m           [0m[2m[3m󰘎 guess old one done tests[0m
+[0m[38;2;1;4;9m[0m[48;2;1;4;9m [0m[38;2;255;105;151m[48;2;1;4;9m 9s[0m[48;2;1;4;9m [0m[38;2;48;54;61m[48;2;1;4;9m[0m[48;2;1;4;9m [0m[38;2;255;105;151m[48;2;1;4;9m model-a-small[0m[48;2;1;4;9m [0m[38;2;48;54;61m[48;2;1;4;9m[0m[48;2;1;4;9m [0m[38;2;121;192;255m[48;2;1;4;9m …ple/form-demo/app/src/main/lib[0m[48;2;1;4;9m [0m[38;2;48;54;61m[48;2;1;4;9m[0m[48;2;1;4;9m [0m[38;2;63;185;80m[48;2;1;4;9m main[0m[48;2;1;4;9m [0m[38;2;48;54;61m[48;2;1;4;9m[0m[48;2;1;4;9m [0m[38;2;210;168;255m[48;2;1;4;9m$0.00[0m[48;2;1;4;9m [0m[38;2;1;4;9m[0m[38;2;255;105;151m─[0m[38;2;191;113;137m󰁨[0m[38;2;255;105;151m0.9%[0m[38;2;48;54;61m─[0m[38;2;191;113;137m1M[0m[38;2;48;54;61m─[0m
+[0m[38;2;255;105;151m╰─ [0m[38;2;229;229;231m                               ↑ answer the questions above, or type here to skip them[0m

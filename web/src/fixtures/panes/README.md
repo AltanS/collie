@@ -4298,3 +4298,20 @@ the probe tells them apart). The tests that read them name the folder.
 | `omp--v18-22-0-suggestion-probe-dark--w120.txt` | `draft` | One probe character `⌁` typed into the dark box: the suggestion is gone, the box shows `⌁` alone in the typed colour `rgb(229,229,231)`. One Backspace brings `Mountains.` back |
 | `omp--v18-22-0-suggestion-typed-light--w120.txt` | `draft` | `hey` typed in the light theme, in `rgb(0,0,0)`: a typed draft, the suggestion gone |
 | `omp--v18-22-0-suggestion-under-typed-dark--w120.txt` | `draft` | `Moun` typed (it starts the suggestion), so omp keeps the rest `tains.` after it in the `dim` colour: `Moun` in `rgb(229,229,231)`, `tains.` in `rgb(95,102,115)`. A real draft: a probe after `Moun` keeps `Moun` |
+
+## omp 19.1.1 and 19.2.0 Ask form (issue 866, pane reads sent by a reporter on 2026-11-25, 89 columns)
+
+`herdr pane read --source visible --format ansi` from the reporter's machine, rewritten here with neutral
+text in the same shape: every word of the prompt, the thinking, the working row and the form's own labels
+is new, each the same width, and the escape sequences are kept in place. The model and folder in the
+statusline are neutral too. Grammar: `omp/ask-form.ts`. 19.1.1 draws the form in the Nerd Font glyphs,
+19.2.0 in the unicode ones; both draw the working row's escape keycap as U+F12B7.
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `omp--v19-1-1-ask-single--w89.txt` | `dialog` | omp's Update Available notice, the prompt, then `╭─ Ask ─╮`: `Target platform`, the pointer and `◉` on the first option, `Other: type your own`, a blank row, `Submit`. The working row, statusline and empty `╰─` composer row under it. The card with Escape |
+| `omp--v19-2-0-ask-single--w89.txt` | `dialog` | The same form in the unicode glyphs, under omp's logo and tip. The card with Escape |
+| `omp--v19-1-1-ask-multi--w89.txt` | `dialog` | An earlier answered Ask echoed above, then `╭─ Ask · 2 of 3 answered ─╮`: the radio question open, `✓ Languages` folded to its chips, `○ Comment line` folded to its placeholder, `Submit`. The card with Escape |
+| `omp--v19-2-0-ask-multi--w89.txt` | `dialog` | The same in the unicode glyphs. The card with Escape |
+| `omp--v19-1-1-ask-multi-composer--w89.txt` | `running` | The same form after Ctrl+C: no pointer, and the composer row prints `↑ answer the questions above, or type here to skip them`. No card |
+| `omp--v19-2-0-ask-multi-composer--w89.txt` | `running` | The same in the unicode glyphs. No card |

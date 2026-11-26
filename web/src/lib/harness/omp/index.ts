@@ -5,6 +5,8 @@
 // single-select grammar is ask.ts, the tool-approval grammar is approval.ts, the compact model picker
 // grammar is switch.ts, the plan-mode review grammar is plan-review.ts, and the modal gate that lets
 // the unread-dialog card stand over every other omp modal is modal.ts.
+// omp 19's Ask form, which prints no key, is read by ask-form.ts and lifted nowhere: it only tells
+// `composerReady` and the modal gate that the form, not the composer, holds the keys (issue 866).
 //
 // This adapter is TIER 1 EVERYWHERE EXCEPT FIVE SCREENS. The fifth is omp's plan review (plan-review.ts,
 // added 2026-11-07 against omp 18.16.0; its header carries its own corpus and choreography), and the
@@ -130,6 +132,7 @@ import { decorateOmpDisplay, prepareOmpDisplay } from "./display";
 import { ompModalOnScreen } from "./modal";
 import { detectApprovalRegion } from "./approval";
 import { detectAskSelectRegion } from "./ask";
+import { askFormHasKeys, detectAskFormRegion } from "./ask-form";
 import { detectResumePickerRegion } from "./resume";
 import { detectSwitchPickerRegion } from "./switch";
 import { detectPlanReviewRegion } from "./plan-review";
@@ -163,6 +166,7 @@ import { detectSignInCard } from "../sign-in-card";
 const OMP_DIALOG_DETECTORS: readonly DialogDetector[] = [
   { name: "resume-picker", detect: detectResumePickerRegion },
   { name: "ask-select", detect: detectAskSelectRegion },
+  { name: "ask-form", detect: detectAskFormRegion },
   { name: "approval", detect: detectApprovalRegion },
   { name: "switch-picker", detect: detectSwitchPickerRegion },
   { name: "plan-review", detect: detectPlanReviewRegion },
@@ -261,7 +265,8 @@ export const ompAdapter: HarnessAdapter = {
   // The reply path's pre-flight. Either input is a place typing belongs; their absence is exactly the
   // condition under which typing would land in a modal instead. The `ask` answer editor is an input,
   // so it answers `true` here and never draws the unread-dialog card below.
-  composerReady: (lines) => hasComposer(lines) || locateAnswerEditor(lines) !== null,
+  // omp 19's Ask form with the keys (ask-form.ts) draws the empty composer under it, so it is ruled out first.
+  composerReady: (lines) => !askFormHasKeys(lines) && (hasComposer(lines) || locateAnswerEditor(lines) !== null),
   // The way OUT of an omp modal, for the unread-dialog card (.adr/0053, .adr/0076): omp's own footers
   // print it as `⎋ cancel` / `⎋ close` / `⎋ to close` (omp 18.4, `omp--v18-4-menu-model.txt`,
   // `omp--v18-4-menu-settings.txt`, `omp--v18-4-resume.txt`) and as `Esc cancel` / `Esc close` /
@@ -283,7 +288,10 @@ export const ompAdapter: HarnessAdapter = {
   // box's bottom prompt row or all of the rule composer's prompt rows. The box scanner declines when
   // a long palette pushes that row out of range; the rule region ends one status row from the tail.
   // The answer editor's region is its last answer row, four rows above the tail.
-  composerPrompt: (lines) => (hasComposer(lines) ? composerPrompt(lines) : answerEditorPrompt(lines)),
+  composerPrompt: (lines) => {
+    if (askFormHasKeys(lines)) return null;
+    return hasComposer(lines) ? composerPrompt(lines) : answerEditorPrompt(lines);
+  },
   // The composer inserts a raw newline; the answer editor SUBMITS on one (answer-editor.ts).
   newlineSubmits: (lines) => !hasComposer(lines) && locateAnswerEditor(lines) !== null,
   // Numbered paste chips contain no content evidence. Keep literal verification

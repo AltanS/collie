@@ -493,6 +493,15 @@ const DECLINED = new Set([
   ...BORDERLESS_FIELD_COMPOSERS,
   // omp 18.6.1 `/login` (2026-11-15): the provider list, a modal with no grammar. Its sign-in box is SIGN_IN.
   "omp--v18-6-1-login-providers--w61.txt",
+  // omp 19.1.1 and 19.2.0's Ask form (issue 866, omp/ask-form.ts). It prints no key and no capture shows
+  // what a key does on it, so no option becomes a button. With the keys, it stays raw under the Escape
+  // card; after Ctrl+C the keys are the composer's.
+  "omp--v19-1-1-ask-multi--w89.txt",
+  "omp--v19-1-1-ask-multi-composer--w89.txt",
+  "omp--v19-1-1-ask-single--w89.txt",
+  "omp--v19-2-0-ask-multi--w89.txt",
+  "omp--v19-2-0-ask-multi-composer--w89.txt",
+  "omp--v19-2-0-ask-single--w89.txt",
 ]);
 
 // The own cohort is the lifted captures, so every conformance leg that needs one runs on them
@@ -808,6 +817,12 @@ describe("the omp corpus", () => {
     "omp--v1861-core-draft--w120.txt",
     "omp--v1861-core-idle--w120.txt",
     "omp--v1861-core-working--w120.txt",
+    "omp--v19-1-1-ask-multi--w89.txt",
+    "omp--v19-1-1-ask-multi-composer--w89.txt",
+    "omp--v19-1-1-ask-single--w89.txt",
+    "omp--v19-2-0-ask-multi--w89.txt",
+    "omp--v19-2-0-ask-multi-composer--w89.txt",
+    "omp--v19-2-0-ask-single--w89.txt",
     "omp--working.txt",
   ];
 
@@ -1039,6 +1054,9 @@ const COMPOSER_FIXTURES = [
   ...STATUS_ROWS,
   ...ASCII_SYMBOL_LISTS,
   ...TOKEN_WRAPPED_DRAFTS,
+  // omp 19's Ask form after Ctrl+C (issue 866): no pointer, the composer has the keys and its skip hint.
+  "omp--v19-1-1-ask-multi-composer--w89.txt",
+  "omp--v19-2-0-ask-multi-composer--w89.txt",
 ];
 
 describe("composerReady — the gate the reply path pre-flights on", () => {
