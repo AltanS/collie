@@ -314,6 +314,7 @@
     ],
     "dialogsInBox": true,
     "overlayRows": [
+      "^╭─ Ask(?: · \\d+ of \\d+ answered)? ─+╮$",
       "^\\s*\\d+/\\d+\\s{2}↑/↓ step\\s{2}←/→ user turns\\s{2}f filter\\s{2}.*\\brewind\\b.*\\bcancel\\s*$"
     ],
     "inlineHint": {
