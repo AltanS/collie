@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { ActivityLedger } from "../activity.ts";
 import { AuditLog } from "../audit.ts";
-import { ClientTokenStore, EMPTY_CLIENT_TOKENS, fileClientTokensIo, mintClientToken, writeClientTokenFile, type ClientTokenFile } from "../client-tokens.ts";
+import { ClientTokenStore, EMPTY_CLIENT_TOKENS, fileClientTokensIo, mintClientToken, writeClientTokensFile, type ClientTokenFile } from "../client-tokens.ts";
 import { loadConfig } from "../config.ts";
 import { localCredentialOf, mintLocalSecret } from "../local-secret.ts";
 import { muxOk } from "../mux/types.ts";
@@ -56,7 +56,7 @@ describe("a client that cannot sign in at the MCP endpoint", () => {
     const b = mintClientToken(a.file, { name: "old", level: "read", now: now - 2 * 86_400_000, lifetimeMs: 86_400_000 });
     if (!b.ok) throw new Error(b.reason);
     file = b.file;
-    writeClientTokenFile(stateDir, file);
+    writeClientTokensFile(stateDir, file);
     readToken = a.token;
     expiredToken = b.token;
     const updateMonitor: Pick<UpdateMonitor, "status"> = {
@@ -151,14 +151,14 @@ describe("a client that cannot sign in at the MCP endpoint", () => {
     }
     expect(MCP_NEEDS_TOKEN).toBe("This endpoint needs a Collie client token as Authorization: Bearer. Make one with: collie token mint <name> --out <file>");
     // Switched off: its own sentence, still 401 and still no challenge.
-    writeClientTokenFile(stateDir, { ...file, off: true });
+    writeClientTokensFile(stateDir, { ...file, off: true });
     const off = await ping(readToken);
     expect(off.status).toBe(401);
     expect(off.headers.get("www-authenticate")).toBeNull();
     const body = parseJsonObject(await off.text());
     expect(asJsonString(asJsonObject(body?.error)?.message)).toBe(MCP_TOKENS_OFF);
     expect(MCP_TOKENS_OFF).toBe("Client tokens are off on this Collie. The owner turns them on with: collie token on");
-    writeClientTokenFile(stateDir, file);
+    writeClientTokensFile(stateDir, file);
     expect((await ping(readToken)).status).toBe(200);
   });
 
