@@ -19,7 +19,7 @@ import { DOOR_CALLER_HEADER, doorBindingNamed, doorLabel, doorRouteOf, isDoorRou
 import { clientIdOf, isClientTokenText, type ClientPrincipal, type ClientTokenStore, type ClientVerdict } from "./client-tokens.ts";
 import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay } from "./api/http-routes.ts";
 import { answerEvents, HttpWaitLedger } from "./api/http-events.ts";
-import { answerMcp, MCP_BODY_MAX, MCP_PATH } from "./api/mcp.ts";
+import { answerMcp, MCP_BODY_MAX, MCP_PATH, mcpAuthRefusalBody, OAUTH_DISCOVERY_BODY, OAUTH_DISCOVERY_PREFIX } from "./api/mcp.ts";
 import { chatLinesOf, type ChatLine, type ChatRead, type McpWorld, type WaitPage } from "./api/mcp-tools.ts";
 import type { ApiWorld } from "./api/world.ts";
 import { buildTable } from "./api/operations.ts";
@@ -3358,6 +3358,14 @@ export function startServer(opts: {
         if (req.method !== "GET" && req.method !== "HEAD") return text("method not allowed", 405);
         return json(healthBody(opts.version, crew.mode, opts.surfaceTotals?.() ?? null), req.headers.get("accept-encoding"));
       }
+
+      // ── OAuth discovery: not here (M109) ─────────────────────────────────
+      // An MCP client given no bearer probes `/.well-known/oauth-*` and parses the answer as JSON; the
+      // app's shell would answer 200 HTML there. It sits after the peer check, the Access gate and the
+      // deposed page above, and asks the Host and Origin check itself (a request that check refuses is not
+      // answered here and carries on to the routes as before). Before the front gate and the routes, any
+      // method; no route and no service-worker asset lives under that prefix.
+      if (pathname.startsWith(OAUTH_DISCOVERY_PREFIX) && checkAccess(req, cfg, "read").ok) return oauthDiscoveryNotFound();
 
       // ── DENY BY DEFAULT (ADR 0086) ───────────────────────────────────────
       // One pairing check in front of every `/api/` route but `OPEN_API_ROUTES` (`/api/health`
@@ -10296,15 +10304,27 @@ export function apiFrontGate(
 /**
  * The front gate's refusal at the MCP endpoint (M109 spec 03). The gates are the same as on every route; only
  * the status of one answer moves: an unknown or missing bearer is 401 there, the MCP specification's status for
- * it, with the same text and no `WWW-Authenticate` (Collie implements none of the specification's OAuth flow; a
- * static bearer is its "custom authentication"). The brake's 429, the 503 of an unreadable token file, a refused
- * Host or Origin and the off switch keep their own answers. The bad bearer was counted by `guard` already.
+ * it, as a JSON-RPC error and with no `WWW-Authenticate` (Collie implements none of the specification's OAuth flow; a
+ * static bearer is its "custom authentication"); the switch being off is a 401 of its own sentence. The brake's 429,
+ * the 503 of an unreadable token file and a refused Host or Origin keep their own answers. The bad bearer was counted by `guard` already.
  */
 function mcpAuthRefusal(req: Request, cfg: Config, denied: Response, pairing: PairingGate | undefined): Response {
   if (denied.status !== 403 || pairing === undefined || !checkAccess(req, cfg, "read").ok) return denied;
   const token = bearerToken(req.headers);
-  if (token !== null && isClientTokenText(token) && clientVerdictOf(pairing, token).kind !== "unknown") return denied;
-  return text("token not valid", 401);
+  if (token === null || !isClientTokenText(token)) return mcpUnauthorized(false);
+  const verdict = clientVerdictOf(pairing, token).kind;
+  if (verdict === "unknown") return mcpUnauthorized(false);
+  return verdict === "off" ? mcpUnauthorized(true) : denied;
+}
+
+/** The 401 of the MCP endpoint: JSON-RPC, no `WWW-Authenticate` (why: {@link mcpAuthRefusalBody}). */
+function mcpUnauthorized(off: boolean): Response {
+  return secure(new Response(mcpAuthRefusalBody(off), { status: 401, headers: { "content-type": "application/json; charset=utf-8" } }));
+}
+
+/** The 404 of an OAuth discovery probe: JSON with the token hint (bridge/api/mcp.ts). */
+function oauthDiscoveryNotFound(): Response {
+  return secure(new Response(OAUTH_DISCOVERY_BODY, { status: 404, headers: { "content-type": "application/json" } }));
 }
 
 /** Whether this request is a client token's that gets the local key's view of the route's body (bridge/api/http-routes.ts). */
