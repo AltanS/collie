@@ -394,3 +394,4 @@ One live record for this topic is being written.
 | [0074](./0074-a-push-title-is-a-code-the-phone-translates.md) | A push title is a code the phone translates. | Accepted |
 | [0162](./0162-an-adapter-that-reads-raw-vt-keeps-two-stateless-row-transforms.md) | An adapter that reads raw VT turns a cursor-forward into spaces and drops what is not SGR, row by row, and nothing more. | Proposed |
 | [0182](./0182-a-pane-carries-the-programs-own-status-record.md) | A pane carries the program's own OSC 7501 record (`programStatus`), cleaned by one function, beside `status` and `blockedBy` and deciding neither; herdr-core and rex fill it, the rest leave it absent, and no screen is read to make one. | Accepted |
+| [0152](./0152-a-push-may-say-what-the-agent-waits-on.md) | With `push_words` on, a blocked pane's push says what the agent waits on, in its own words. | Proposed |
