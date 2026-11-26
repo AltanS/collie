@@ -1,4 +1,4 @@
-// ── WHAT A BLOCKED PANE WAITS ON, IN THE AGENT'S OWN WORDS (opt-in: `push_words`, ADR 0152) ──────
+// ── WHAT A BLOCKED PANE WAITS ON, IN THE AGENT'S OWN WORDS (opt-in: `push_words`, ADR 0186) ──────
 //
 // A push for a pane that needs you says "<agent> needs you" and where the pane sits, by rule: the
 // words of the call it stopped on are the agent's, and can carry a path, a command or a secret onto a

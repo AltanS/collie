@@ -1,4 +1,4 @@
-# 0152: A push may say what the agent waits on, when the operator turns it on
+# 0186: A push may say what the agent waits on, when the operator turns it on
 
 - **Status:** Proposed. Accepted at the tag that ships it.
 - **Date:** 2026-11-14

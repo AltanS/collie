@@ -2141,7 +2141,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
     session: isPrimary ? undefined : name,
   });
   // With `push_words` on, what each blocked pane waits on, read from its journal on the poll, so its push
-  // can say it (waiting-words.ts, ADR 0152). Off, or with transcripts off, the push stays generic.
+  // can say it (waiting-words.ts, ADR 0186). Off, or with transcripts off, the push stays generic.
   const waiting = cfg.pushWords && journals !== null ? new WaitingWords(journals) : null;
   if (waiting !== null) engine.onUpdate((s) => void waiting.refresh(s.agents));
   const notifications = new NotificationCoordinator(
