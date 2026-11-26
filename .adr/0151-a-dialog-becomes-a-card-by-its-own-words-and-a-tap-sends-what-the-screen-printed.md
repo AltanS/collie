@@ -39,24 +39,13 @@ ADR 0080 (walk, read back, confirm) and ADR 0113 (the AskUserQuestion field) sta
       modal evidence (omp: its key-hint footer, or omp 19's footerless Ask form holding the keys over its working row's escape keycap, `omp/modal.ts`, `omp/ask-form.ts`; ADR 0053, changed by 0142).
    g. A field Collie types into is cleared with edit keys the screen does not print: AskUserQuestion's
       `ctrl+u ctrl+k` (ADR 0113) and the preview note's `ctrl+k` and Backspace sweep.
-   h. A key recipe proven in a live lab, for a dialog that prints no key. It may be sent only when all
-      four hold: (i) a live lab recorded what each key of the recipe does on that dialog, and the lab
-      note is named; (ii) every key is followed by a read that must match the expected next state, as
-      rule 5 does: each tap is one walk, one read back and one commit, and the next step is its own card,
-      read off the screen again; (iii) no key of the recipe can submit another answer than the tapped
-      one in any state the lab reached; (iv) a failed check stops the recipe, sends nothing more and tells
-      the person what the screen shows. The first case is omp 19's one-question, single-choice Ask form
-      (`omp/ask-form.ts`, lab note `omp/ASK_NOTES.md`, "omp 19: the answer"). A tap on an option walks
-      to it and sends Enter, which marks it and opens the review page. Only a review page with the
-      question marked, exactly one marked answer and the pointer on Submit is a card, and its Submit is
-      Enter. A review with no answer, a form of several questions or with checkboxes keeps 3f's card.
+   h. A key recipe proven in a live lab, for a dialog that prints no key. It may be sent only when all four hold: (i) a live lab recorded what each key of the recipe does on that dialog, and the lab note is named; (ii) every key is followed by a read that must match the expected next state, as rule 5 does: each tap is one walk, one read back and one commit, and the next step is its own card, read off the screen again; (iii) no key of the recipe can submit another answer than the tapped one in any state the lab reached; (iv) a failed
+      check stops the recipe, sends nothing more and tells the person what the screen shows. The first case is omp 19's one-question, single-choice Ask form (`omp/ask-form.ts`, lab note `omp/ASK_NOTES.md`, "omp 19: the answer"). A tap on an option walks to it and sends Enter, which marks it and opens the review page. Only a review page with the question marked, exactly one marked answer and the pointer on Submit is a card, and its Submit is Enter. A review with no answer, a form of several questions or with checkboxes keeps 3f's card.
 4. **A printed scale is chips.** When the screen prints the whole scale an `←/→` row moves along, each
    value is a chip, and a tap sends the footer's arrow, repeated by the distance. The scale is part of
    the menu's identity. Fewer than two values, or a value not among them, keeps the plain arrows.
-5. **A pointed list is walked, verified, then confirmed (ADR 0080).** A plan is `pointerWalk`: arrows of
-   one direction, then the commit key. The pointed row shows `❯`, because a bare Enter takes it. The
-   arrows go bound to the tapped screen; Enter goes only bound to a fresh read with the pointer on the
-   tapped row. A grammar never shapes a plan to survive a race.
+5. **A pointed list is walked, verified, then confirmed (ADR 0080).** A plan is `pointerWalk`: arrows of one direction, then the commit key. The pointed row shows `❯`, because a bare
+   Enter takes it. The arrows go bound to the tapped screen; Enter goes only bound to a fresh read with the pointer on the tapped row. A grammar never shapes a plan to survive a race.
 6. **On omp's tool approval, a race never turns a denial into an approval.** On the clamped list of omp 18.1 to 18.6, the first row
    commits as `Up, Enter` and the last as `Down, Enter`, so a desk arrow between the bridge's read and its send cannot move the commit
    off the tapped edge row. On the wrapping list of 18.12, Deny is the footer's own Escape, which denies from any row; a desk arrow can
@@ -96,8 +85,7 @@ ADR 0080 (walk, read back, confirm) and ADR 0113 (the AskUserQuestion field) sta
   (`web/src/lib/prompt-action.ts`, `grammar/PLAN_FEEDBACK_NOTES.md`). d. `harness/agy/artifact.ts`.
   e. `commitKeysFor` (`harness/prompt-model.ts`), declared in `harness/omp/approval.ts`,
   `harness/kiro/workspace-trust.ts` and `harness/claude/first-run-theme.ts`. f. `cancelKey` in each adapter's `index.ts`. g. `clearField`
-  (`web/src/lib/answer-field.ts`); the note clear (`web/src/lib/preview-action.ts`). h. `detectAskFormPromptRegion`
-  (`harness/omp/ask-form.ts`), matched by the cards' caption `Ask`.
+  (`web/src/lib/answer-field.ts`); the note clear (`web/src/lib/preview-action.ts`). h. `detectAskFormPromptRegion` (`harness/omp/ask-form.ts`), matched by the cards' caption `Ask`.
 - Rule 4: `MenuLeftRight.values`, `menusSameIdentity` (`harness/menu-model.ts`); `menu-block.tsx`.
 - Rule 5: `pointerWalk`; `splitWalk`, `sameKeysModuloWalk`, `identityDiff` (`harness/prompt-model.ts`);
   `submitPromptOption`, `walkVerifyCommit` (`web/src/lib/prompt-action.ts`); `WALK_PAIRS` and the
