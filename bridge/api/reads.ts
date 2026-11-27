@@ -144,6 +144,8 @@ export const SENDER_COLLIE = "Collie";
 export const SENDER_AGENT = "agent";
 /** The sender label of a trick's card whose name is empty. */
 export const SENDER_TRICK = "trick";
+/** The label of a program's ask (M109 spec 04), which `asks.list` never lists. */
+export const SENDER_PROGRAM = "program";
 
 /** An epoch-ms time as an ISO date, or undefined when it is no date. */
 function isoDate(at: number): string | undefined {
@@ -343,6 +345,9 @@ export function buildReads(deps: ReadsDeps): ReadHandlers {
     switch (from.kind) {
       case "collie":
         return SENDER_COLLIE;
+      // A program's ask never reaches this list (world.ts `hillOpen` leaves it out); a fixed word if it ever did.
+      case "client":
+        return SENDER_PROGRAM;
       case "trick":
         return clip(from.label) || SENDER_TRICK;
       case "agent": {

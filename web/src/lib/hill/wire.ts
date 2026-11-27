@@ -439,8 +439,10 @@ export interface HillDecision {
     /**
      * "agent" posts on the socket. "trick" posts only through code inside the bridge. "collie" is
      * Collie itself (a trick's new version): only bridge code mints it, and its answer types nothing.
+     * "client" is a program with a `send` client token (M109 spec 04): it posts an ask over the local
+     * API or MCP, has no pane and no session, and its answer is never typed; the program reads it as data.
      */
-    kind: "agent" | "trick" | "collie";
+    kind: "agent" | "trick" | "collie" | "client";
     /** The poster's walky address. Null for a trick. */
     address: string | null;
     trickId: string | null;
@@ -469,6 +471,11 @@ export interface HillDecision {
      * older bridge has none and the phone falls back to `ref.id`. Display only, never a key.
      */
     name?: string;
+    /**
+     * A program's ask only: the public id of the client token that posted it, the key its asks are filed
+     * under. The bridge stores it and never serves it: the phone gets the token's stored name (`label`).
+     */
+    clientId?: string;
   };
   /** A walky address. The card opens that session's Chat. */
   about: string | null;

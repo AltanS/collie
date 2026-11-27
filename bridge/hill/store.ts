@@ -179,7 +179,7 @@ export class HillStore {
     const opaque: JsonValue[] = [];
     for (const entry of file.decisions) {
       // This bridge's own file: the one place a Decision of Collie's own reads (parse.ts `collie`).
-      const decision = readDecision(entry, { collie: true });
+      const decision = readDecision(entry, { collie: true, client: true });
       // An id that is not an ask id (an old `dc_`, ADR 0179) is not read: kept raw, never listed.
       if (decision === null || !HILL_ASK_ID_RE.test(decision.id)) opaque.push(entry);
       // A second entry under a held id is a duplicate this build wrote; the first one stands.
