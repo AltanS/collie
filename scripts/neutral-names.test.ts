@@ -27,7 +27,6 @@ const NO_TOUCH: readonly string[] = [
   "web/e2e/rig/cassettes-data/", // recordings: the skill text in each prompt is part of the replay key
   "web/e2e/rig/cassettes/", // recordings: the skill text in each prompt is part of the replay key
   "web/src/fixtures/", // captured panes, traces and labels are real screens
-  "cli/skills/", // the WalkyTalky skill text keys every cassette (walky-talky.md lines 69-71)
   "CHANGELOG.md", // release notes quote what shipped
   "CREW_PROTOCOL.md", // wire spec examples
   "HC_API.md", // API reference examples
@@ -42,15 +41,12 @@ const KEPT = {
   "bridge/surface/protocol.not-sure.test.ts": "reads the captured pane file the starship motd pane fixture by name",
   "bridge/surface/protocol.rig.ts": "names the captured pane file the starship motd pane fixture",
   "bridge/themes/registry.ts": "comments name the CGNAT range 100.64/10",
-  "cli/testdata/walky-skill-v2.golden.md": "golden copy of the skill text; its digest keys the cassettes",
   "experiments/harnesses/steer-queue-2026-10-23.md": "dated lab note about the real lab path; history, not code",
   "MUX_CONTRACT.md": "contract document with a captured tmux probe line",
   "scripts/build-ui-font.sh": "dev default: glyph list for the UI font subset",
   "web/e2e/rig/replay-stub.test.ts": "asserts the masking of these names in recordings",
   "web/e2e/rig/replay/check.ts": "the cassette check that refuses these names (cassettes-check HOSTS)",
   "web/e2e/rig/replay/tier.ts": "OWNER_HOSTS and the skill hash mask these names in recordings",
-  "web/src/lib/surface/profiles/agy.json": "profile note, part of the fixture class",
-  "web/src/lib/surface/profiles/muse.json": "profile note, part of the fixture class",
   "web/src/lib/table-run.test.ts": "names the captured pane file the starship motd pane fixture",
   "web/vite.config.ts": "dev default: COLLIE_DEV_HOSTS example in comments and a startup hint",
 } satisfies Record<string, string>;

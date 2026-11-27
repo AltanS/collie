@@ -195,10 +195,11 @@ export function hostLiterals(host: string): Literal[] {
 }
 
 /**
- * The owner's host names that the shipped walky talky skill text names in its `collie walky who` example
- * (cli/skills/walky-talky.md). Claude loads that text into its prompt, so a recording would carry them
- * on every machine. They are fixed, so they are masked the same way everywhere; the digest of a prompt
- * is then the same on every machine. Changing the skill text changes its hash and re-records anyway.
+ * The owner's host names, which the shipped walky talky skill text named in its `collie walky who` example
+ * until that example took the neutral names (cli/skills/walky-talky.md). A recording made with the old text
+ * carries them, and the owner's machines print their own name, so they stay masked the same way everywhere;
+ * the digest of a prompt is then the same on every machine. Changing the skill text changes its hash and
+ * re-records anyway.
  */
 export const OWNER_HOSTS: readonly Literal[] = [
   ["bluefin", "{{skillhosta}}"],
