@@ -104,6 +104,7 @@ import { WorktreeChoiceStore } from "./worktree-choices.ts";
 import { WorktreeFolderSettingStore } from "./worktree-folder-setting.ts";
 import { filePairingIo, type PairedRegistry, PairingStore } from "./pairing.ts";
 import { ClientTokenStore, fileClientTokensIo } from "./client-tokens.ts";
+import { ClientBoxes } from "./walky/client-box.ts";
 import {
   LOCAL_SECRET_FILENAME,
   type LocalCredential,
@@ -2684,6 +2685,9 @@ walkyInstanceTimer.unref();
 const walkySeen = new WalkySeen(join(cfg.stateDir, "walky"));
 // How many messages this machine refused, per reason and with no body: for `doctor` and the Crew page.
 const walkyRefusals = new RefusalCounter(join(cfg.stateDir, "walky"));
+// The mailboxes of the client tokens at level `send` (M109 spec 04): a token that stops working gets nothing
+// new, and its held messages are taken back.
+const clientBoxes = new ClientBoxes(join(cfg.stateDir, "walky"), (tokenId) => clients.liveById(tokenId, "send"));
 // Across the crew (CREW_PROTOCOL §21). A member hands every message for another machine to its lead,
 // signed; the lead delivers and routes it on with its attestation. The lead's half needs the lead
 // runtime, which is built after the sessions, so it is assigned below and read through this holder.
@@ -2710,6 +2714,7 @@ const walky = new WalkyService({
   refusals: walkyRefusals,
   off: walkyOff,
   host: walkyHost,
+  clients: clientBoxes,
   memberId: walkyMemberId,
   enabled: () => cfg.walky,
   pairLimit: cfg.walkyPairLimit,

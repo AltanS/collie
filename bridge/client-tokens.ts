@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "no
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { Right } from "./api/operations.ts";
+import { holds, type Right } from "./api/operations.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
 import { renameBusy, renameBusySync, type RenameSeams, type RenameSyncSeams } from "./busy-rename.ts";
 import { hashesEqual, sha256Hex } from "./pairing.ts";
@@ -466,6 +466,22 @@ export class ClientTokenStore {
     if (file.off) return { kind: "off" };
     const principal: ClientPrincipal = { kind: "client", id: token.id, name: token.name, level: token.level };
     return { kind: "client", principal: token.owner === true ? { ...principal, owner: true } : principal };
+  }
+
+  /**
+   * Whether the token with this id still works at `level` or above, read from the file now: the switch on,
+   * the token present, not expired, its level high enough (M109 spec 04: a held client message and a
+   * mailbox wait end once this turns false). An unreadable file reads as not live, the closed side.
+   */
+  liveById(id: string, level: Right): boolean {
+    try {
+      const file = this.file();
+      if (file.off) return false;
+      const token = file.tokens.find((t) => t.id === id);
+      return token !== undefined && !isClientExpired(token, this.now()) && holds(token.level, level);
+    } catch {
+      return false;
+    }
   }
 
   /**
