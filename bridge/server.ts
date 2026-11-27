@@ -17,7 +17,8 @@ import { doorCallerOf } from "./door/mark.ts";
 import { doorRefusal } from "./door/refusals.ts";
 import { DOOR_CALLER_HEADER, doorBindingNamed, doorLabel, doorRouteOf, isDoorRoute } from "./door/routes.ts";
 import { clientIdOf, isClientTokenText, type ClientPrincipal, type ClientTokenStore, type ClientVerdict } from "./client-tokens.ts";
-import { refusal as clientRefusal, refusalBody, type ClientAnswer, type ClientSend } from "./walky/client-send.ts";
+import { refusal as clientRefusal, type ClientAnswer, type ClientSend } from "./walky/client-send.ts";
+import { askRefusal, CLIENT_ASK_BODY_MAX, type AskAnswer, type ClientAsks } from "./hill/client-ask.ts";
 import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay, isOwnerRow, isSendRow, ownerMay } from "./api/http-routes.ts";
 import { answerEvents, HttpWaitLedger } from "./api/http-events.ts";
 import { answerMcp, MCP_BODY_MAX, MCP_PATH, mcpAuthRefusalBody, OAUTH_DISCOVERY_BODY, OAUTH_DISCOVERY_PREFIX } from "./api/mcp.ts";
@@ -1530,6 +1531,8 @@ export function startServer(opts: {
   clients?: ClientTokenStore;
   /** A program's message and its mailbox (M109 spec 04, bridge/walky/client-send.ts). Absent: both routes answer 503. */
   clientSend?: ClientSend;
+  /** A program's ask on the person's phone (M109 spec 04, build 2, bridge/hill/client-ask.ts). Absent: its routes answer 503. */
+  clientAsks?: ClientAsks;
   /**
    * The event bus's two reads, for `GET /api/events` (M109 spec 02, bridge/api/http-events.ts). Absent (every
    * test that does not name it): the route answers 503 `events unavailable`, and nothing else changes.
@@ -3627,6 +3630,24 @@ export function startServer(opts: {
                 claimWait: () => eventWaits.claim(`token:${client.id}`),
               });
         return clientAnswerResponse(answer);
+      }
+
+      // ── A program's ask on the person's phone (M109 spec 04, build 2) ────
+      // Only a client token at level `send`, as above. It reaches no pane and types nothing; the person's answer
+      // comes back as data. No route here answers: every answer route stays a paired device's.
+      const clientAskId = CLIENT_ASK_ROUTE.exec(pathname);
+      if ((pathname === "/api/client/ask" && req.method === "POST") || (clientAskId !== null && (req.method === "GET" || req.method === "DELETE"))) {
+        const denied = guard(req, cfg, req.method === "GET" ? "read" : "write", pairingGate);
+        if (denied) return denied;
+        const client = clientOf(req, pairingGate);
+        if (client === null || client.owner === true || !holds(client.level, "send")) return text("this route is for a client token at level send", 403);
+        if (opts.clientAsks === undefined) return text("a program's asks are unavailable on this bridge", 503);
+        if (host.kind !== "local") return clientAnswerResponse(askRefusal("ask.no_host"));
+        const who = { id: client.id, name: client.name };
+        if (clientAskId === null) return clientAnswerResponse(await clientAskOf(req, who, opts.clientAsks));
+        const id = clientAskId[1] ?? "";
+        if (req.method === "DELETE") return clientAnswerResponse(opts.clientAsks.withdraw({ client: who, id }));
+        return clientAnswerResponse(await opts.clientAsks.status({ client: who, id, wait: url.searchParams.get("wait"), signal: req.signal, claimWait: () => eventWaits.claim(`token:${client.id}`) }));
       }
 
       // ── Live state (polled by the client) ────────────────────────────────
@@ -10073,6 +10094,8 @@ export function guard(
 
 /** The route of a program's message (M109 spec 04): the session id is the one path part. */
 const CLIENT_MESSAGE_ROUTE = /^\/api\/pane\/([^/]+)\/message$/u;
+/** `GET` and `DELETE /api/client/ask/<ask id>` (M109 spec 04, build 2). */
+const CLIENT_ASK_ROUTE = /^\/api\/client\/ask\/([^/]+)$/u;
 /** The largest body of a program's message: 4,000 characters of text and a subject, as JSON. */
 const CLIENT_MESSAGE_BODY_MAX = 64 * 1024;
 
@@ -10135,10 +10158,23 @@ export function mcpClientDoor(client: ClientPrincipal, send: ClientSend | undefi
   };
 }
 
-/** The HTTP answer of a program's message or mailbox read. */
-function clientAnswerResponse(answer: ClientAnswer): Response {
+/** A program's ask from its body (M109 spec 04, build 2): read, capped and handed on. */
+async function clientAskOf(req: Request, client: { readonly id: string; readonly name: string }, asks: ClientAsks): Promise<AskAnswer> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > CLIENT_ASK_BODY_MAX) return askRefusal("ask.bad_body");
+  const raw = await req.arrayBuffer();
+  if (raw.byteLength > CLIENT_ASK_BODY_MAX) return askRefusal("ask.bad_body");
+  const fields = asJsonObject(parseJson(new TextDecoder().decode(raw)));
+  if (fields === undefined) return askRefusal("ask.bad_body");
+  return asks.post({ client, fields });
+}
+
+/** The HTTP answer of a program's message, mailbox read or ask. */
+function clientAnswerResponse(answer: ClientAnswer | AskAnswer): Response {
   if (answer.ok) return secure(new Response(JSON.stringify(answer.body), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }));
-  const res = new Response(JSON.stringify(refusalBody(answer)), { status: answer.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  const body: JsonObject = { ok: false, error: answer.error, code: answer.code };
+  if (answer.reason !== undefined) body.reason = answer.reason;
+  const res = new Response(JSON.stringify(body), { status: answer.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   if (answer.retryAfterSeconds !== undefined) res.headers.set("retry-after", String(answer.retryAfterSeconds));
   return secure(res);
 }

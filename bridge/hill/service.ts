@@ -138,7 +138,7 @@ import { parseAddress } from "../walky/address.ts";
 import { cleanBody } from "../walky/clean.ts";
 import type { WalkyPane } from "../walky/deliver.ts";
 import { headerField, WALKY_BODY_MAX, WALKY_LABEL_MAX } from "../walky/types.ts";
-import { digestDiffers, payloadDigest, withDigest } from "../worktree-receipts.ts";
+import { digestDiffers, isRequestId, payloadDigest, withDigest } from "../worktree-receipts.ts";
 import { HILL_GROUP_NOT_YOURS, readPostFields } from "./parse.ts";
 import { makeGroup } from "./group.ts";
 import { mintMediaId, type HillImageBytes, type HillMediaFile, type HillMediaStore } from "./media.ts";
@@ -1653,6 +1653,8 @@ export class HillService {
     if (this.deps.clientLive === undefined) return refuse(null, "this bridge takes no program's ask");
     if (this.refusesHere()) return refuse("hill_off", HILL_CLIENT_REFUSED_OFF);
     if (this.deps.crewMode() === "peer" || this.deps.deposed?.() === true) return refuse("not_on_lead", HILL_CLIENT_NOT_ON_LEAD);
+    // The program's own request id is mapped to a UUID by client-ask.ts (`hillRequestIdOf`) before it gets here.
+    if (!isRequestId(input.requestId)) return refuse(null, "bad request: an ask's request id is a UUID");
     const key = senderKey(client);
     const hours = input.expiresHours ?? HILL_CLIENT_ASK_HOURS_DEFAULT;
     if (!Number.isSafeInteger(hours) || hours < HILL_CLIENT_ASK_HOURS_MIN || hours > HILL_CLIENT_ASK_HOURS_MAX) return refuse("bad_body", `expiresHours is a whole number of hours from ${String(HILL_CLIENT_ASK_HOURS_MIN)} to ${String(HILL_CLIENT_ASK_HOURS_MAX)}`);
@@ -1715,6 +1717,12 @@ export class HillService {
     // Ids and counts only: never the question, an option or the token's name.
     this.deps.audit?.({ action: "hill.post", detail: { decisionId: id, options: decision.options.length, ask: true, client: client.tokenId } });
     return { ok: true, decision: served(decision) };
+  }
+
+  /** Whether this program already posted under the request id (held or cleared): a repeat, which no cap counts. */
+  clientPosted(client: HillClientSender, requestId: string): boolean {
+    const key = senderKey(client);
+    return this.deps.store.all().some((decision) => decision.requestId === requestId && keyOf(decision) === key) || this.deps.store.tombstoneOfRequest(requestId, key) !== undefined;
   }
 
   /** One of the program's own asks: held, or left the Hill with the state it closed in. Another token's ask is missing, as an unknown id is. */

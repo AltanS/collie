@@ -23,8 +23,9 @@
 // `send` or `control` row a client of that level may reach later. They sit BEFORE the `device` families,
 // because the first row that matches decides.
 //
-// THE `send` ROWS (M109 spec 04, build 1). A token at level `send` is a `read` token plus two rows: a program's
-// message to one agent session (`message.send`) and its own mailbox of replies (`message.inbox`). They sit BEFORE
+// THE `send` ROWS (M109 spec 04, builds 1 and 2). A token at level `send` is a `read` token plus a program's
+// message to one agent session (`message.send`), its own mailbox (`message.inbox`), and its own asks on the
+// person's phone (`ask.post`, `ask.status`, `ask.withdraw`). No `send` row answers anything. They sit BEFORE
 // the `device` families too, and a `read` or `see` token does not hold them. An owner token does not reach them
 // either (it writes as the person, not as a program; `ownerMay` holds only `read` and the `owner` rows). The
 // family `/api/client/*` is a client's own: no paired device has a route there.
@@ -85,7 +86,12 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
 
   // ── What a `send` client reaches besides (spec 04) ──────────────────────────────────────────────────
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/message$`, "u"), level: "send", op: "message.send", reason: "a program's message to one agent session, named by its session id; the agent sees a program wrote it, never the operator; `?host=` names a crew member" },
-  { methods: ["GET"], path: exact("/api/client/inbox"), level: "send", op: "message.inbox", reason: "the replies to this token's own messages, after a cursor, waiting up to 25 seconds for one; no other token's" },
+  { methods: ["GET"], path: exact("/api/client/inbox"), level: "send", op: "message.inbox", reason: "the replies to this token's own messages, and the answers to its own asks, after a cursor, waiting up to 25 seconds for one; no other token's" },
+  // Build 2: a program's question with options on the person's phone, through Asks. It reaches no pane and
+  // types nothing; the answer comes back as data. No row here answers anything: every answer row stays `device`.
+  { methods: ["POST"], path: exact("/api/client/ask"), level: "send", op: "ask.post", reason: "a program's question with 2 to 5 options on the person's phone, through Asks; it reaches no session and its answer is never typed" },
+  { methods: ["GET"], path: new RegExp(`^/api/client/ask/${ID}$`, "u"), level: "send", op: "ask.status", reason: "where this token's own ask stands, and the person's answer as data, waiting up to 25 seconds for one; another token's ask is not found" },
+  { methods: ["DELETE"], path: new RegExp(`^/api/client/ask/${ID}$`, "u"), level: "send", op: "ask.withdraw", reason: "this token takes its own open ask back; another token's ask is not found" },
 
   // ── A paired device, and the owner's client (spec 04a) ──────────────────────────────────────────────
   // The local door's write rows, with the door's methods and patterns (bridge/door/routes.ts).

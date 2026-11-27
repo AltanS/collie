@@ -199,7 +199,7 @@ describe("the mailbox", () => {
     expect(r.boxes.waiting("abcdefgh")).toBe(1);
     r.live.delete("abcdefgh");
     const answer = await wait;
-    expect(answer).toEqual({ replies: [], next: 0, ended: true });
+    expect(answer).toEqual({ replies: [], answers: [], next: 0, ended: true });
     expect(Date.now() - started).toBeLessThan(WAIT_CHECK_MS * 3);
     expect(r.boxes.waiting("abcdefgh")).toBe(0);
     // A drop (the revoke's own path) ends a wait at once and removes the file.

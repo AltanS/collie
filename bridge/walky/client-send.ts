@@ -42,7 +42,7 @@ import { asJsonNumber, asJsonString } from "../../web/src/lib/json.ts";
 import { decodeSessionId } from "../events/session-id.ts";
 import type { JsonObject, JsonValue } from "../json.ts";
 import { paneAddress } from "./address.ts";
-import { READ_MAX, type ClientBoxes, type ClientReply } from "./client-box.ts";
+import { READ_MAX, type ClientAskAnswer, type ClientBoxes, type ClientReply } from "./client-box.ts";
 import { CLIENT_OFF } from "./deliver.ts";
 import { RateLimiter } from "./rate.ts";
 import { CLIENT_INLINE_TOO_LONG, type WalkyService } from "./service.ts";
@@ -502,9 +502,10 @@ export class ClientSend {
     if (release === null) return refusal("inbox.too_many_waits", { retryAfterSeconds: 1 });
     try {
       const read = await this.deps.boxes.wait(input.client.id, after, wait * 1000, input.signal);
-      const replies = read.replies.slice(0, limit);
-      const next = replies.length === 0 ? after : replies[replies.length - 1]!.seq;
-      const body: JsonObject = { ok: true, items: replies.map(itemOf), cursor: String(next), timedOut: wait > 0 && replies.length === 0 && !read.ended };
+      // Replies and answers (build 2) under one counter, oldest first.
+      const items = [...read.replies.map((reply) => ({ seq: reply.seq, item: itemOf(reply) })), ...read.answers.map((answer) => ({ seq: answer.seq, item: answerItemOf(answer) }))].toSorted((a, b) => a.seq - b.seq).slice(0, limit);
+      const next = items.length === 0 ? after : items[items.length - 1]!.seq;
+      const body: JsonObject = { ok: true, items: items.map((entry) => entry.item), cursor: String(next), timedOut: wait > 0 && items.length === 0 && !read.ended };
       if (read.ended) body.ended = CLIENT_OFF;
       return { ok: true, body };
     } finally {
@@ -516,6 +517,22 @@ export class ClientSend {
 /** One reply as the inbox answers it. */
 export function itemOf(reply: ClientReply): JsonObject {
   return { kind: "reply", id: reply.id, replyTo: reply.replyTo, session: reply.session, from: reply.from, subject: reply.subject, text: reply.body, at: new Date(reply.at).toISOString(), cursor: String(reply.seq) };
+}
+
+/**
+ * The person's answer to one of the token's asks, as the inbox answers it (build 2): which choice, the
+ * option's number and label, and the person's own words. Never the device or the person's name.
+ */
+export function answerItemOf(answer: ClientAskAnswer): JsonObject {
+  return { kind: "answer", askId: answer.askId, ...askChoiceOf(answer.state, answer.intent, answer.label, answer.text), at: new Date(answer.at).toISOString(), cursor: String(answer.seq) };
+}
+
+/** An answer's choice as a program reads it: `option` with its number, `own`, `more-context`, or `dismissed`. */
+export function askChoiceOf(state: "answered" | "dismissed", intent: string, label: string | null, text: string | null): JsonObject {
+  if (state === "dismissed" || intent === "dismiss") return { choice: "dismissed", label: null, text: null };
+  const option = /^option-([1-5])$/u.exec(intent);
+  if (option !== null) return { choice: "option", option: Number(option[1]), label, text };
+  return { choice: intent === "own" ? "own" : "more-context", label, text };
 }
 
 /** A whole number from `low` to `high`, or null. */

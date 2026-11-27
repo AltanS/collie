@@ -11,7 +11,13 @@
 //   { "v": 1, "seq": <last reply number>,
 //     "sent":    [ { "id": "wt_...", "target": "<member>/<pane>", "session": "ses_...", "at": <ms> } ],
 //     "replies": [ { "seq": 1, "id": "wt_...", "replyTo": "wt_...", "session": "ses_...", "from": "<label>",
-//                    "subject": <string|null>, "body": "<text>", "at": <ms> } ] }
+//                    "subject": <string|null>, "body": "<text>", "at": <ms> } ],
+//     "answers": [ { "seq": 2, "askId": "ak_...", "state": "answered", "intent": "option-1", "label": "<label>",
+//                    "text": <string|null>, "at": <ms> } ] }
+//
+// ANSWERS (build 2). The person's answer to one of the token's own asks (bridge/hill/client-ask.ts) enters
+// the box as an `answer` item, once per ask, under the same counter as the replies. It is data for the
+// program: the text is the person's, untrusted on the way back, and private like a reply's body.
 //
 // THE MATCH (decision 2). A reply enters the box only when the box's `sent` list holds the message it
 // answers (`replyTo`), sent to the very pane the reply comes from (`target`, the bare address in this
@@ -73,10 +79,24 @@ export interface ClientReply {
   readonly at: number;
 }
 
+/** The person's answer to one of the token's own asks, in its mailbox. */
+export interface ClientAskAnswer {
+  readonly seq: number;
+  readonly askId: string;
+  /** How it closed: `answered` (an option, the person's own words, or "I need more context") or `dismissed`. */
+  readonly state: "answered" | "dismissed";
+  /** The answer's intent: `option-<n>`, `own`, `more-context`, or `dismiss`. */
+  readonly intent: string;
+  readonly label: string | null;
+  readonly text: string | null;
+  readonly at: number;
+}
+
 interface BoxFile {
   seq: number;
   sent: ClientSent[];
   replies: ClientReply[];
+  answers: ClientAskAnswer[];
 }
 
 /** Why a reply did not enter a box. */
@@ -85,8 +105,14 @@ export type AddRefusal = "not a reply" | "client off" | "too many replies";
 /** What a read answers: the replies after the cursor, and the cursor to ask with next. */
 export interface BoxRead {
   readonly replies: readonly ClientReply[];
+  /** The answers to the token's asks after the cursor, in the same read as the replies (build 2). */
+  readonly answers: readonly ClientAskAnswer[];
   readonly next: number;
 }
+
+/** The most answers one token's box keeps. */
+export const ANSWERS_MAX = 200;
+const ASK_ID = /^ak_[a-z0-9]{12}$/u;
 
 const TOKEN_ID = /^[a-z2-7]{8}$/u;
 
@@ -112,6 +138,19 @@ function readReply(value: JsonValue): ClientReply[] {
   const at = asJsonNumber(row?.at);
   if (seq === undefined || id === undefined || replyTo === undefined || session === undefined || from === undefined || subject === undefined || body === undefined || at === undefined) return [];
   return [{ seq, id, replyTo, session, from, subject, body, at }];
+}
+
+function readAnswer(value: JsonValue): ClientAskAnswer[] {
+  const row = asJsonObject(value);
+  const seq = asJsonNumber(row?.seq);
+  const askId = asJsonString(row?.askId);
+  const state = row?.state === "answered" || row?.state === "dismissed" ? row.state : undefined;
+  const intent = asJsonString(row?.intent);
+  const label = row?.label === null ? null : asJsonString(row?.label);
+  const text = row?.text === null ? null : asJsonString(row?.text);
+  const at = asJsonNumber(row?.at);
+  if (seq === undefined || askId === undefined || !ASK_ID.test(askId) || state === undefined || intent === undefined || label === undefined || text === undefined || at === undefined) return [];
+  return [{ seq, askId, state, intent, label, text, at }];
 }
 
 /** The mailboxes of every client token of this bridge, and the record of what each sent. */
@@ -159,14 +198,16 @@ export class ClientBoxes {
     const held = this.memory.get(tokenId);
     if (held !== undefined) return this.prune(held);
     const path = this.pathOf(tokenId);
-    const empty: BoxFile = { seq: 0, sent: [], replies: [] };
+    const empty: BoxFile = { seq: 0, sent: [], replies: [], answers: [] };
     if (path === null || !existsSync(path)) return empty;
     const row = parseJsonObject(readFileSync(path, "utf8"));
     if (row?.v !== 1) return empty;
     const sent = Array.isArray(row.sent) ? row.sent.flatMap(readSent) : [];
     const replies = Array.isArray(row.replies) ? row.replies.flatMap(readReply) : [];
-    const seq = Math.max(asJsonNumber(row.seq) ?? 0, ...replies.map((reply) => reply.seq));
-    const box = this.prune({ seq, sent, replies });
+    // Absent in a box written before asks (build 1): none.
+    const answers = Array.isArray(row.answers) ? row.answers.flatMap(readAnswer) : [];
+    const seq = Math.max(asJsonNumber(row.seq) ?? 0, ...replies.map((reply) => reply.seq), ...answers.map((answer) => answer.seq));
+    const box = this.prune({ seq, sent, replies, answers });
     this.memory.set(tokenId, box);
     return box;
   }
@@ -175,6 +216,7 @@ export class ClientBoxes {
     const floor = this.now() - BOX_KEEP_MS;
     box.sent = box.sent.filter((entry) => entry.at >= floor).slice(-SENT_MAX);
     box.replies = box.replies.filter((entry) => entry.at >= floor).slice(-REPLIES_MAX);
+    box.answers = box.answers.filter((entry) => entry.at >= floor).slice(-ANSWERS_MAX);
     return box;
   }
 
@@ -186,7 +228,7 @@ export class ClientBoxes {
     if (!existsSync(this.dir)) createPrivateDir(this.dir, HOST);
     chmodSync(this.dir, 0o700);
     const temp = `${path}.tmp`;
-    writeFileSync(temp, `${JSON.stringify({ v: 1, seq: box.seq, sent: box.sent, replies: box.replies })}\n`, { mode: 0o600 });
+    writeFileSync(temp, `${JSON.stringify({ v: 1, seq: box.seq, sent: box.sent, replies: box.replies, answers: box.answers })}\n`, { mode: 0o600 });
     renameSync(temp, path);
   }
 
@@ -236,12 +278,42 @@ export class ClientBoxes {
     return { ok: true, seq: box.seq };
   }
 
-  /** The replies after the cursor `after`, oldest first, at most `limit`. */
-  read(tokenId: string, after: number, limit: number = READ_MAX): BoxRead {
-    if (!TOKEN_ID.test(tokenId)) return { replies: [], next: after };
+  /**
+   * Put the person's answer to one of the token's own asks into its box, once per ask: the same ask again is
+   * kept once. Refused while the token is off. Wakes the token's waits.
+   */
+  addAnswer(tokenId: string, answer: Omit<ClientAskAnswer, "seq" | "at">): { readonly ok: true; readonly seq: number } | { readonly ok: false; readonly reason: "client off" | "not an ask" } {
+    if (!this.isLive(tokenId)) return { ok: false, reason: "client off" };
+    if (!ASK_ID.test(answer.askId)) return { ok: false, reason: "not an ask" };
     const box = this.load(tokenId);
-    const replies = box.replies.filter((reply) => reply.seq > after).slice(0, Math.max(1, Math.min(READ_MAX, limit)));
-    return { replies, next: replies.length === 0 ? Math.max(after, 0) : replies[replies.length - 1]!.seq };
+    const again = box.answers.find((held) => held.askId === answer.askId);
+    if (again !== undefined) return { ok: true, seq: again.seq };
+    box.seq += 1;
+    box.answers.push({ ...answer, seq: box.seq, at: this.now() });
+    this.save(tokenId, this.prune(box));
+    this.wake(tokenId);
+    return { ok: true, seq: box.seq };
+  }
+
+  /** The answer to one of the token's asks, as its box holds it, or null. */
+  answerOf(tokenId: string, askId: string): ClientAskAnswer | null {
+    if (!TOKEN_ID.test(tokenId)) return null;
+    return this.load(tokenId).answers.find((held) => held.askId === askId) ?? null;
+  }
+
+  /** The replies and answers after the cursor `after`, oldest first, at most `limit` of both together. */
+  read(tokenId: string, after: number, limit: number = READ_MAX): BoxRead {
+    if (!TOKEN_ID.test(tokenId)) return { replies: [], answers: [], next: after };
+    const box = this.load(tokenId);
+    const cap = Math.max(1, Math.min(READ_MAX, limit));
+    const seqs = [...box.replies.map((reply) => reply.seq), ...box.answers.map((answer) => answer.seq)]
+      .filter((seq) => seq > after)
+      .toSorted((a, b) => a - b)
+      .slice(0, cap);
+    const last = seqs.at(-1);
+    if (last === undefined) return { replies: [], answers: [], next: Math.max(after, 0) };
+    const within = (seq: number): boolean => seq > after && seq <= last;
+    return { replies: box.replies.filter((reply) => within(reply.seq)), answers: box.answers.filter((answer) => within(answer.seq)), next: last };
   }
 
   /**
@@ -250,7 +322,7 @@ export class ClientBoxes {
    */
   async wait(tokenId: string, after: number, ms: number, signal?: AbortSignal): Promise<BoxRead & { readonly ended: boolean }> {
     const first = this.read(tokenId, after);
-    if (first.replies.length > 0 || ms <= 0) return { ...first, ended: !this.isLive(tokenId) };
+    if (first.replies.length > 0 || first.answers.length > 0 || ms <= 0) return { ...first, ended: !this.isLive(tokenId) };
     if (!this.isLive(tokenId)) return { ...first, ended: true };
     const { promise, resolve } = Promise.withResolvers<void>();
     const set = this.waiters.get(tokenId) ?? new Set<() => void>();

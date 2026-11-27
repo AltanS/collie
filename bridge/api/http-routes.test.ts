@@ -63,6 +63,9 @@ const NAMED_CLIENT_ADDITIONS: readonly { readonly method: string; readonly path:
 const SEND_ROWS: readonly { readonly method: string; readonly path: string }[] = [
   { method: "POST", path: "/api/pane/ses_x/message" },
   { method: "GET", path: "/api/client/inbox" },
+  { method: "POST", path: "/api/client/ask" },
+  { method: "GET", path: "/api/client/ask/ak_aaaaaaaaaaaa" },
+  { method: "DELETE", path: "/api/client/ask/ak_aaaaaaaaaaaa" },
 ];
 
 describe("the rights table", () => {
@@ -105,9 +108,9 @@ describe("the rights table", () => {
     }
     // The additions are `see` rows and nothing else is added: the named list holds the events and the MCP endpoint.
     expect(NAMED_CLIENT_ADDITIONS.map((a) => httpRouteOf(a.path, a.method)?.level)).toEqual(["see", "see", "see", "see"]);
-    // No client row needs more than read in this build, but the two `send` rows of spec 04; none needs `control`.
-    expect(SEND_ROWS.map((a) => httpRouteOf(a.path, a.method)?.level)).toEqual(["send", "send"]);
-    expect(clientRows.filter((r) => r.level === "send").map((r) => r.op)).toEqual(["message.send", "message.inbox"]);
+    // No client row needs more than read, but the `send` rows of spec 04 (builds 1 and 2); none needs `control`.
+    expect(SEND_ROWS.map((a) => httpRouteOf(a.path, a.method)?.level)).toEqual(["send", "send", "send", "send", "send"]);
+    expect(clientRows.filter((r) => r.level === "send").map((r) => r.op)).toEqual(["message.send", "message.inbox", "ask.post", "ask.status", "ask.withdraw"]);
     expect(clientRows.every((r) => r.level === "see" || r.level === "read" || r.level === "send")).toBe(true);
     expect(reach.size).toBeGreaterThan(10);
   });
