@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { FoldPanel, NoteToggle } from "@/components/ui/fold-toggle";
 import { BottomSheet } from "@/components/ui/sheet";
 import { useLocale } from "@/hooks/use-locale";
-import { markedAnswer, optionCost, type AskDecision } from "@/lib/hill/asks";
+import { isProgramAsk, markedAnswer, optionCost, type AskDecision } from "@/lib/hill/asks";
 import { ASK_NOTE_MAX, type AskDraft } from "@/lib/hill/asks-drafts";
 import { confirmsOnKey } from "@/lib/hill/asks-keys";
 import { HILL_MORE_CONTEXT, HILL_OWN_ANSWER } from "@/lib/hill/wire";
@@ -128,6 +128,8 @@ function ConfirmBody({ ask, pick, draft, answered, onConfirm, onClose }: { ask: 
   const [text, setText] = useState(() => startText(pick, draft));
   const touch = coarsePointer();
   const required = pick.kind === "own" || pick.kind === "words";
+  // A program's ask says "the program" where an agent's says "the agent".
+  const program = isProgramAsk(ask);
   const [noteOpen, setNoteOpen] = useState(() => text.trim() !== "" || (pick.byKey && !touch));
   const canConfirm = !required || text.trim() !== "";
   const confirm = () => {
@@ -154,7 +156,7 @@ function ConfirmBody({ ask, pick, draft, answered, onConfirm, onClose }: { ask: 
       <Field
         id="ask-confirm-field"
         label={own ? t("asks.confirm.ownLabel") : t("asks.confirm.wordsLabel")}
-        placeholder={own ? t("asks.confirm.ownPlaceholder") : t("asks.confirm.wordsPlaceholder")}
+        placeholder={own ? t(program ? "asks.confirm.ownPlaceholder.program" : "asks.confirm.ownPlaceholder") : t("asks.confirm.wordsPlaceholder")}
         rows={4}
         value={text}
         onChange={setText}
@@ -167,13 +169,13 @@ function ConfirmBody({ ask, pick, draft, answered, onConfirm, onClose }: { ask: 
     const more = pick.kind === "more";
     body = (
       <>
-        {more ? <Tile number={null} title={t("asks.moreContext")} then={t("asks.confirm.askBackLine")} /> : <Tile number={option + 1} title={chosen?.label ?? ""} then={chosen?.detail} cost={chosen === undefined ? undefined : optionCost(chosen)} />}
+        {more ? <Tile number={null} title={t("asks.moreContext")} then={t(program ? "asks.confirm.askBackLine.program" : "asks.confirm.askBackLine")} /> : <Tile number={option + 1} title={chosen?.label ?? ""} then={chosen?.detail} cost={chosen === undefined ? undefined : optionCost(chosen)} />}
         <div className="-mx-3 flex flex-col">
           <NoteToggle open={noteOpen} onToggle={() => setNoteOpen((open) => !open)} controls="ask-confirm-note" label={t("asks.confirm.note")} className="self-start" />
           <FoldPanel id="ask-confirm-note" open={noteOpen} className="flex flex-col gap-2 px-3 pb-1">
             <Field
               id="ask-confirm-field"
-              label={more ? t("asks.confirm.askBackLabel") : t("asks.confirm.noteLabel")}
+              label={more ? t("asks.confirm.askBackLabel") : t(program ? "asks.confirm.noteLabel.program" : "asks.confirm.noteLabel")}
               placeholder={more ? t("asks.confirm.askBackPlaceholder") : t("asks.confirm.notePlaceholder")}
               rows={3}
               value={text}

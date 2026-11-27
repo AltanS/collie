@@ -155,8 +155,13 @@ export function nextUpLine(sessionCount: number, clock: SessionClock): string | 
   return null;
 }
 
-/** The header's sub line, "5 open in 3 sessions". */
-export function headerAsksWords(asks: number, sessions: number): string {
+/**
+ * The header's sub line, "5 open in 3 sessions". A program is no session: with only programs' asks open it says "5 open
+ * from 2 programs", and with both kinds open it names no sender count ("5 open"), so no program is counted as a session.
+ */
+export function headerAsksWords(asks: number, sessions: number, programs = 0): string {
+  if (programs > 0 && sessions > 0) return tn("hill.open", asks);
+  if (programs > 0) return programs === 1 ? t("asks.header.inOne.program", { count: asks }) : t("asks.header.inMany.program", { count: asks, programs });
   return sessions === 1 ? t("asks.header.inOne", { count: asks }) : t("asks.header.inMany", { count: asks, sessions });
 }
 

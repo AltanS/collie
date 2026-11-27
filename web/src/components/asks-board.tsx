@@ -298,6 +298,7 @@ export function AsksBoard({
           open
           onClose={close}
           name={sessionFacts(sendSession, live).name}
+          program={sendSession.program}
           review={review}
           clock={sessionClock(livePaneAt(sendSession.key, live), now)}
           state={send.state}
