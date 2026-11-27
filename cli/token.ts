@@ -12,7 +12,7 @@
 // BUMP, NOT A WALL: a program that strips the pane markers, or writes the file itself, gets past it. The
 // user account is the real boundary (docs/security.md, "What a program running as you can still do").
 
-import { appendFileSync, closeSync, openSync, unlinkSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, openSync, rmSync, unlinkSync, writeSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import type { Right } from "../bridge/api/operations.ts";
@@ -34,6 +34,7 @@ import {
   writeClientTokensFile,
 } from "../bridge/client-tokens.ts";
 import { HOST } from "../bridge/host.ts";
+import { clientBoxesDir, clientBoxPath } from "../bridge/walky/client-box.ts";
 import { makePrivateFile } from "../bridge/owner-only.ts";
 import { parseLifetime } from "../bridge/pairing.ts";
 import type { CliContext } from "./context.ts";
@@ -45,7 +46,7 @@ export const TOKEN_SUBCOMMANDS = ["mint", "list", "revoke", "off", "on"] as cons
 export type TokenVerb = (typeof TOKEN_SUBCOMMANDS)[number];
 
 export const TOKEN_USAGE = [
-  "usage: collie token mint <name> [--level see|read | --owner] [--out <file>] [--expires <duration>|never] [--json]",
+  "usage: collie token mint <name> [--level see|read|send | --owner] [--out <file>] [--expires <duration>|never] [--json]",
   "       collie token list [--json]",
   "       collie token revoke <name|id>",
   "       collie token off | on",
@@ -63,11 +64,18 @@ export const TOKEN_HONEST_LIMIT =
 export const OWNER_SENTENCE =
   "This token acts as you, here and on every machine of the crew this machine leads: it can type into every session, answer permission questions, start and close sessions. Any program that runs as you can read the file that holds it. Give it only to your own client.";
 
+/**
+ * What the mint of a `send` token prints before it mints (M109 spec 04, decided). One place in the code: the
+ * wording waits for the owner's look.
+ */
+export const SEND_WARNING =
+  "This token can put messages into every agent session, here and on every machine of the crew this machine leads. The agent sees that a program wrote them. Any program that runs as you can read the file that holds it.";
+
 /** What each mintable level allows, in one line. */
 export const LEVEL_LINES = {
   see: "Level see: this token lists the sessions and their states. It reads no screen or message text, and it types nothing.",
   read: "Level read: this token lists the sessions and reads their screens and messages. It types nothing and changes nothing.",
-  send: "Level send: not in this build.",
+  send: "Level send: this token does all that read does, and it puts a program's message into one agent session at a time. It reads the replies from its own mailbox. It answers no permission question and presses no key.",
   control: "Level control: not in this build.",
 } as const satisfies { readonly [L in Right]: string };
 
@@ -264,10 +272,13 @@ async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
   const level: Right = owner ? "read" : parsed.args.level;
   const out = parsed.args.out === null ? null : resolve(parsed.args.out);
   if (!owner && !MINTABLE_LEVELS.includes(level)) {
-    deps.io.err(`error: level ${level} is not in this build. Mint see or read.`);
+    deps.io.err(`error: level ${level} is not in this build. Mint see, read or send.`);
     return EXIT.USAGE;
   }
   if (await refusedHere(deps, "mint")) return EXIT.REFUSED;
+  // A send token writes into sessions: the warning comes before it exists, on stderr, so the token or the JSON on
+  // stdout stays one clean answer.
+  if (!owner && level === "send") deps.io.err(SEND_WARNING);
   const file = readOrReport(deps);
   if (file === null) return EXIT.FAIL;
   const now = nowOf(deps);
@@ -277,7 +288,7 @@ async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
   if (!minted.ok) {
     if (minted.reason === "bad-name") deps.io.err(`error: \`${name}\` is not a name: a letter or digit, then letters, digits, \`.\`, \`_\` or \`-\`, at most ${String(CLIENT_NAME_MAX)} characters.`);
     if (minted.reason === "name-taken") deps.io.err(`error: a token named \`${name}\` exists. Revoke it first (collie token revoke ${name}), or choose another name.`);
-    if (minted.reason === "level-not-in-build") deps.io.err(`error: level ${level} is not in this build. Mint see or read.`);
+    if (minted.reason === "level-not-in-build") deps.io.err(`error: level ${level} is not in this build. Mint see, read or send.`);
     return EXIT.USAGE;
   }
   // The file first, so a refused `--out` (a file in the way, no private list) mints nothing.
@@ -362,6 +373,8 @@ async function revoke(deps: TokenDeps, args: readonly string[]): Promise<number>
     return EXIT.STATE;
   }
   if (!writeOrReport(deps, next.file)) return EXIT.FAIL;
+  // A send token's mailbox goes with it (M109 spec 04): its replies are nobody's now.
+  rmSync(clientBoxPath(clientBoxesDir(deps.ctx.stateDir), next.gone.id), { force: true });
   audit(deps, { action: "token.revoke", detail: { name: next.gone.name, id: next.gone.id } });
   deps.io.out(`Revoked ${next.gone.name} (${next.gone.id}). The bridge refuses it from its next request.`);
   return EXIT.OK;

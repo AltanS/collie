@@ -289,15 +289,22 @@ paired phone does, with no pairing: it reads panes, sends and answers a dialog. 
 
 ## Client token
 
-A credential for a program, not a phone: a name, a level (`see` or `read` in this build) and an expiry.
+A credential for a program, not a phone: a name, a level (`see`, `read` or `send` in this build) and an expiry.
 `collie token mint <name>` makes one, and the program sends it in the `Authorization` header to the
 web port, or `collie api` does. The level decides which routes it reaches
 ([The API over HTTP](api.md)). It is not a paired device ([Client tokens](tokens.md)).
 
+## A program's message
+
+A WalkyTalky message that a program sent with a [client token](#client-token) at level `send`: the sender
+kind `client`. The agent sees `from client "<name>"` and that a program wrote it, never the operator. Its
+replies go into the token's own mailbox. On the phone it is a card of its own, `From a program: <name>`
+([A program's message](tokens.md#a-programs-message)).
+
 ## MCP server
 
 Collie's tools for an agent's client, such as Claude Code or Codex, over the Model Context Protocol:
-`sessions`, `read_session` and `wait_for`, read only. The client runs `collie mcp`, or calls
+`sessions`, `read_session` and `wait_for`, read only, and for a `send` token also `send_message` and `inbox`. The client runs `collie mcp`, or calls
 `POST /api/mcp` on the web port, with a [client token](#client-token); the token's level decides which
 tools it sees. Text a tool quotes from a session sits between two `collie-quote` marks
 ([The MCP server](mcp.md)).

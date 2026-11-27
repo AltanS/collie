@@ -47,11 +47,11 @@ describe("collie token", () => {
     expect(new ClientTokenStore(fileClientTokensIo(dir), () => NOW).resolve(io.stdout[0]!).kind).toBe("client");
   });
 
-  test("mint takes --level see and --expires never; send and control are not in this build", async () => {
+  test("mint takes --level see and --expires never; control is not in this build (send: token-send.test.ts)", async () => {
     const { d, io, dir } = deps();
     expect(await cmdToken(d, "mint", ["watcher", "--level", "see", "--expires", "never"])).toBe(EXIT.OK);
     expect(readClientTokensFile(dir).tokens[0]).toMatchObject({ level: "see", expiresAt: null });
-    for (const level of ["send", "control"]) {
+    for (const level of ["control"]) {
       expect(await cmdToken(d, "mint", [`x-${level}`, "--level", level])).toBe(EXIT.USAGE);
     }
     expect(io.stderr.join("\n")).toContain("not in this build");

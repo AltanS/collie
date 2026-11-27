@@ -54,7 +54,8 @@ export const MCP_USAGE = [
   "usage: collie mcp [--instance <name>] [--token-file <path>]",
   "       collie mcp --print-config claude|codex|opencode|gemini [--http] [--instance <name>]",
   "Experimental. The stdio MCP server: an MCP client starts it, and it asks this machine's Collie with a client token",
-  "from COLLIE_API_TOKEN or the first line of --token-file. It only reads. Make a token with: collie token mint <name> --level read --out <file>",
+  "from COLLIE_API_TOKEN or the first line of --token-file. A see or read token only reads; a send token also gets send_message and inbox.",
+  "Make a token with: collie token mint <name> --level read --out <file>",
 ];
 
 export interface McpDeps {

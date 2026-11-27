@@ -118,6 +118,19 @@ export const LEAD_OFF_KEEP_MS = 2 * 60 * 60 * 1000;
 /** The most such notes a member keeps. */
 const LEAD_OFF_MAX = 1000;
 
+/**
+ * The file of one token's box under `<walky>/clients/`, named by a hash of the token's public id, never the id
+ * itself. `collie token revoke` deletes it (cli/token.ts).
+ */
+export function clientBoxPath(clientsDir: string, tokenId: string): string {
+  return join(clientsDir, `${createHash("sha256").update(tokenId, "utf8").digest("hex").slice(0, 32)}.json`);
+}
+
+/** The folder of the boxes inside a bridge's state folder. */
+export function clientBoxesDir(stateDir: string): string {
+  return join(stateDir, "walky", "clients");
+}
+
 export class ClientBoxes {
   private readonly dir: string | null;
   private readonly memory = new Map<string, BoxFile>();
@@ -137,7 +150,7 @@ export class ClientBoxes {
 
   private pathOf(tokenId: string): string | null {
     if (this.dir === null) return null;
-    return join(this.dir, `${createHash("sha256").update(tokenId, "utf8").digest("hex").slice(0, 32)}.json`);
+    return clientBoxPath(this.dir, tokenId);
   }
 
   private load(tokenId: string): BoxFile {

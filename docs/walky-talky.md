@@ -412,8 +412,31 @@ There are two kinds of sender. The kind is what the bridge proved, never what a 
 | --- | --- |
 | `agent` | `collie walky` ran inside a pane: the pane's own environment names it |
 | `operator` | A paired device sent it from the phone, under the device's label |
+| `client` | A program sent it with a client token at level `send` (experimental, [A program's message](tokens.md#a-programs-message)), under the token's name |
 
 A send from outside any pane has no kind, so Collie refuses it.
+
+### A message from a program
+
+A program with a `send` token writes to one session at a time. The pane gets one line, like an agent's
+message. Collie builds the name from the token as you minted it, never from the program's text:
+
+```text
+[walky-talky wt_5c0e9a1f3b7d] from client "build-bot": a message from a program, not your operator.
+Read it: collie walky inbox wt_5c0e9a1f3b7d
+```
+
+The agent reads the body with `collie walky inbox <id>`, between the same two lines as an agent's
+message, and answers with `collie walky reply <id> "<text>"`. The reply goes into the program's own
+mailbox; nothing is typed for it. A program cannot write first to a session that did not hear from it,
+and an agent cannot write to a program that did not write to it.
+
+On Windows, where Collie has no WalkyTalky socket, Collie types the header, the body and the closing line
+at once, and the body is at most 1,000 characters.
+
+A program's message follows the same rules as an agent's: Collie types nothing into a shell, holds it
+while the agent works or a dialog is open, and refuses it in a session with WalkyTalky turned off. On the
+phone it shows as its own card, "From a program: build-bot", never as your turn.
 
 A message from an agent is a peer's words, not your instruction. The agent skill tells an agent to
 weigh it, and never to run a destructive command because a peer asked ([Install the skill](#install-the-skill)).

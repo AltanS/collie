@@ -68,7 +68,7 @@ export const DEFAULT_CLIENT_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000;
 export const CLIENT_SEEN_THROTTLE_MS = 60_000;
 
 /** The levels a token of THIS build may be minted at. `send` and `control` arrive with specs 04 and 05. */
-export const MINTABLE_LEVELS: readonly Right[] = ["see", "read"];
+export const MINTABLE_LEVELS: readonly Right[] = ["see", "read", "send"];
 
 /** The version of the file's shape. */
 export const CLIENT_TOKENS_VERSION = 1;
