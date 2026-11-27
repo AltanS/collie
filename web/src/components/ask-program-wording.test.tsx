@@ -33,8 +33,8 @@ function confirm(ask: ReturnType<typeof askDecision>, pick: Parameters<typeof As
 describe("the ask's own-answer card", () => {
   it("tells a program what to do, and an agent as before", () => {
     const own = (ask: ReturnType<typeof askDecision>) => cardsOf(ask).find((card) => card.kind === "own")?.line;
-    expect(own(PROGRAM_ASK)).toBe("Write what the program should do instead.");
-    expect(own(AGENT_ASK)).toBe("Write what the agent should do instead.");
+    expect(own(PROGRAM_ASK)).toBe("Describe what the program should do instead.");
+    expect(own(AGENT_ASK)).toBe("Describe what the agent should do instead.");
   });
 });
 
@@ -61,13 +61,13 @@ describe("the confirm sheet of a program's ask", () => {
 
   it("says the program sends the ask again after Ask back", async () => {
     confirm(PROGRAM_ASK, { kind: "more", byKey: false });
-    expect(await screen.findByRole("dialog")).toHaveTextContent("The program sends this ask again with what you miss.");
+    expect(await screen.findByRole("dialog")).toHaveTextContent("The program resends this ask with the context you need.");
   });
 
   it("keeps the agent's Ask back line", async () => {
     confirm(AGENT_ASK, { kind: "more", byKey: false });
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("The agent sends this ask again with what you miss.");
+    expect(dialog).toHaveTextContent("The agent resends this ask with the context you need.");
     expect(dialog).not.toHaveTextContent("program");
   });
 });
@@ -81,14 +81,14 @@ describe("the Send sheet of a program's asks", () => {
   it("says what the program gets, and not a word of a session", async () => {
     sheet(true);
     const dialog = await screen.findByRole("dialog", { name: "Send to nightly-report" });
-    expect(dialog).toHaveTextContent("What the program gets");
-    expect(dialog).not.toHaveTextContent("What the agent gets");
+    expect(dialog).toHaveTextContent("What the program receives");
+    expect(dialog).not.toHaveTextContent("What the agent receives");
     expect(dialog.querySelectorAll('[data-slot="notice"]')).toHaveLength(0);
   });
 
   it("says what the agent gets when no program asked", async () => {
     sheet(undefined);
-    expect(await screen.findByRole("dialog")).toHaveTextContent("What the agent gets");
+    expect(await screen.findByRole("dialog")).toHaveTextContent("What the agent receives");
   });
 });
 
@@ -102,12 +102,12 @@ describe("the board's Send sheet", () => {
 
   it("opens a program's Send with the program's words", () => {
     open(PROGRAM_ASK, "client:nightly-report");
-    expect(screen.getByRole("dialog", { name: "Send to nightly-report" })).toHaveTextContent("What the program gets");
+    expect(screen.getByRole("dialog", { name: "Send to nightly-report" })).toHaveTextContent("What the program receives");
   });
 
   it("opens an agent's Send with the agent's words", () => {
     open(AGENT_ASK, askAddress("w1:p1"));
-    expect(screen.getByRole("dialog")).toHaveTextContent("What the agent gets");
+    expect(screen.getByRole("dialog")).toHaveTextContent("What the agent receives");
   });
 });
 
@@ -142,7 +142,7 @@ describe("a Send never mixes a program's ask with an agent's", () => {
   });
 });
 
-// What the Send sheet shows under "What the program gets" is what the program reads through the API: the choice, the
+// What the Send sheet shows under "What the program receives" is what the program reads through the API: the choice, the
 // option's number and label, and the note or words (bridge/hill/client-ask.ts, `askChoiceOf`). Never the agent's typed
 // message. An agent's ask keeps that message byte for byte.
 describe("the Send preview of a program's ask", () => {

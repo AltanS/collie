@@ -50,7 +50,7 @@ export interface AskAnswerCardProps {
   ended?: boolean;
   /** The note of an answered option card, drawn on one line in the foot. */
   note?: string;
-  /** The card's own line while it is not answered ("Write what the agent should do instead."), and the text once it is. */
+  /** The card's own line while it is not answered ("Describe what the agent should do instead."), and the text once it is. */
   line?: string;
   text?: string;
   /** The confirm sheet is open on this card: it stays marked above the sheet. */

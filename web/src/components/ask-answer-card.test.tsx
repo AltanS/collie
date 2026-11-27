@@ -84,10 +84,10 @@ describe("the answer card", () => {
   });
 
   it("draws Your own answer with a dashed edge and its prompt, then the text it holds", () => {
-    const { root, rerender, onPick } = card({ kind: "own", intent: "own", number: 3, title: "Your own answer", line: "Write what the agent should do instead." });
+    const { root, rerender, onPick } = card({ kind: "own", intent: "own", number: 3, title: "Your own answer", line: "Describe what the agent should do instead." });
     expect(root().querySelector("button")).toHaveClass("border-dashed");
-    expect(root()).toHaveTextContent("Write what the agent should do instead.");
-    rerender(<AskAnswerCard kind="own" number={3} title="Your own answer" intent="own" line="Write what the agent should do instead." answered text="Ask me again" onPick={onPick} />);
+    expect(root()).toHaveTextContent("Describe what the agent should do instead.");
+    rerender(<AskAnswerCard kind="own" number={3} title="Your own answer" intent="own" line="Describe what the agent should do instead." answered text="Ask me again" onPick={onPick} />);
     expect(root().querySelector('[data-slot="ask-card-text"]')).toHaveTextContent("Ask me again");
   });
 
