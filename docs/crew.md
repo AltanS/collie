@@ -55,7 +55,7 @@ merges them on the host each name resolves to ([below](#herdr-machines-and-the-c
 numbers or the names of the machines you want, separated by spaces or commas, or type `all`. Each
 machine then gets its own confirm, after Collie has probed it and before anything is written there.
 The confirm names the machine, the `user@address` ssh will dial, and the member id, for example
-`Add minibuch (altan@minibuch) to this crew as "minibuch"?`, so a Herdr name that leads to another
+`Add workshop (sam@workshop) to this crew as "workshop"?`, so a Herdr name that leads to another
 address shows before you say yes. With no terminal to answer, every picked machine reads as No:
 `crew add` prints `✗ declined (no terminal to confirm)` and exits non-zero. A host you type on the
 command line is never asked. Press Enter on a blank line to stop.
@@ -70,7 +70,7 @@ A picked machine joins under the name Herdr gives it, so the phone shows the sam
 With several picks, `--label` and `--peer-address` are refused, and each machine is asked for its
 own address. A machine the core reaches with a command of its own (`hc machine add --via`) shows in
 the list with `cannot be added:` and a reason that says what to do, for example `reached through
-altan@10.0.0.7; add altan@10.0.0.7 first, or type its address`, and you cannot pick it. A sandbox is
+sam@10.0.0.7; add sam@10.0.0.7 first, or type its address`, and you cannot pick it. A sandbox is
 not listed at all. A name in a list that ssh could read as an option, or that holds a space, shell
 syntax or a control character, is refused with `refused: Herdr machine name "..." is not a valid
 host` and left off the list. Typing a host on the command line always works.
@@ -207,8 +207,8 @@ collie crew join https://lead.tail1234.ts.net - --address 127.0.0.1:8788
 
 **Every machine has its own name.** `--label <name>` is the name a member shows in the crew. Without it, a
 member takes the host name. A named instance (`COLLIE_INSTANCE=hc`) takes `<hostname>-<instance>`, so a
-second instance on the lead's host joins as `bluefin-hc`, not as a second `bluefin`. The lead refuses a
-name that is its own, or one that another member already has, with a reason like `the name "bluefin" is
+second instance on the lead's host joins as `lodge-hc`, not as a second `lodge`. The lead refuses a
+name that is its own, or one that another member already has, with a reason like `the name "lodge" is
 already taken by the lead. Pass --label <another name>.` The match ignores capital letters. The lead has
 spent the invite by then, so run `collie crew invite` again and join with another `--label`. A member that
 joins again under its own name is not refused. This needs a lead on 1.25.0 or later. An older lead
@@ -626,7 +626,7 @@ A machine has a health that sums its instances:
 | down | No instance answers |
 
 When a machine runs two instances, a pane's chip reads `<host> · <mux>`, for example
-`bluefin · herdr-core`. On a crew where every machine runs one instance, the chip shows the member
+`lodge · herdr-core`. On a crew where every machine runs one instance, the chip shows the member
 name as before. `collie status` and `collie crew status` group members under their host in the same
 way.
 

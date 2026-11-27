@@ -84,9 +84,9 @@ instance's own snapshot and changes nothing.
 ```text
 $ collie sessions
 MEMBER   MUX         SEAT         HARNESS                 STATE    SESSION  ACTIVE
-bluefin  herdr       collie (t1)  claude claude-opus-5-5  blocked  yes      3m
-bluefin  herdr       docs (t2)    codex gpt-9             working  yes      2h
-bluefin  durable     -            desk                    working  yes      1m
+lodge    herdr       collie (t1)  claude claude-opus-5-5  blocked  yes      3m
+lodge    herdr       docs (t2)    codex gpt-9             working  yes      2h
+lodge    durable     -            desk                    working  yes      1m
 lab      herdr-core  api (p9)     claude                  idle     yes      12m
 
 4 sessions: 1 blocked, 2 working, 1 idle

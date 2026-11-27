@@ -473,13 +473,13 @@ becomes the lead. A second instance, `hc`, drives the core.
    ```
 
 In step 5, use the lead address that `invite` prints. The instance `hc` joins as `<hostname>-hc`,
-for example `bluefin-hc`. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
+for example `lodge-hc`. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
 Every verb for the second instance needs `COLLIE_INSTANCE=hc` in front of it. A hook reaches every
 running bridge on the machine, so one hook install serves both. `collie mux list` shows which
 instance drives which multiplexer.
 
 The phone draws the two instances as one machine, with a line for each instance. A pane's chip
-reads `<host> · <mux>`, for example `bluefin · herdr-core`. [A machine can run several
+reads `<host> · <mux>`, for example `lodge · herdr-core`. [A machine can run several
 instances](crew.md#a-machine-can-run-several-instances) explains the machine card and its health, and
 [Multiple Collie instances on one host](deployment.md#multiple-collie-instances-on-one-host) has
 the service unit and the refusal rules.
