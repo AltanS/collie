@@ -296,7 +296,7 @@ dataDescribe("WalkyTalky by data (M99 spec 05)", () => {
       await receiptReason(r, "wt_aaaaaaaaaa41", "draft present");
       const served = r.part.serveOnce({ waitMs: 3000 });
       await r.part.event("draft.state", { present: false });
-      expect(await served).toEqual({ id: sendId, kind: "mail", text: "[walky-talky wt_aaaaaaaaaa41] from operator \"cli\"\nhello" });
+      expect(await served).toEqual({ id: sendId, kind: "mail", text: "[walky-talky wt_aaaaaaaaaa41] from operator \"cli\"\nhello\n[/walky-talky wt_aaaaaaaaaa41]" });
       await r.service.deliverer.settled();
       expect(r.service.status("wt_aaaaaaaaaa41").receipts[0]?.state).toBe("delivered");
       // Exactly once: more "no draft" words and a turn end hand out nothing more.
@@ -408,7 +408,7 @@ dataDescribe("WalkyTalky by data (M99 spec 05)", () => {
       const sendId = await heldForDraft(r, "wt_aaaaaaaaaa61");
       const served = r.part.serveOnce({ waitMs: 3000 });
       const result = await deliverNow(r, "wt_aaaaaaaaaa61");
-      expect(await served).toEqual({ id: sendId, kind: "mail", text: "[walky-talky wt_aaaaaaaaaa61] from operator \"cli\"\nhello", overDraft: true });
+      expect(await served).toEqual({ id: sendId, kind: "mail", text: "[walky-talky wt_aaaaaaaaaa61] from operator \"cli\"\nhello\n[/walky-talky wt_aaaaaaaaaa61]", overDraft: true });
       expect(result).toMatchObject({ result: "delivered", receipt: { state: "delivered", overDraft: true, sendId } });
       await r.service.deliverer.settled();
       expect(r.service.status("wt_aaaaaaaaaa61").receipts[0]).toMatchObject({ state: "delivered", overDraft: true });

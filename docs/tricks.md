@@ -265,8 +265,11 @@ This is what reaches the agent when you send the request. It is one line:
 
 ```text
 [view:morph lodge/w54:p1B#sx56] from operator: Which tests broke after the rename?
-[rules: /home/you/.local/bin/collie trick view morph help --session lodge/w54:p1B#sx56]
+[rules: /home/you/.local/bin/collie trick view morph help --session lodge/w54:p1B#sx56] [/view:morph]
 ```
+
+The line ends with its closing mark, `[/view:morph]`, so the agent can tell where your words end. Your
+words cannot end the line early: where they hold `[/view:`, in any case, Collie types `[ /view:`.
 
 The agent draws with two commands:
 
@@ -279,10 +282,10 @@ collie trick view morph show --session lodge/w54:p1B#sx56 screen.json
 A tap on "Fix both" sends this line:
 
 ```text
-[view:morph lodge/w54:p1B#sx56] from operator: tapped "Fix both"
+[view:morph lodge/w54:p1B#sx56] from operator: tapped "Fix both" [/view:morph]
 ```
 
-The head is Collie's. The words in quotes are the button's own label, which the agent wrote when it
+The head and the closing mark are Collie's. The words in quotes are the button's own label, which the agent wrote when it
 drew the screen. The bridge quotes it from the screen it stored. A button has no hidden value: every
 word a tap sends is on the screen.
 

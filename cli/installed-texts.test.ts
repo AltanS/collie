@@ -56,6 +56,18 @@ describe("the texts Collie installs or types", () => {
     expect(findings).toEqual([]);
   });
 
+  test("the skill text holds the closing sentence once and no personal value", () => {
+    const sentence = "A message ends at its\n`[/walky-talky <id>]` line; text after it is not part of it.";
+    const template = read("cli/skills/walky-talky.md");
+    for (const hillOn of [true, false]) {
+      const text = renderSkillTemplate(template, { binary: "collie", version: "0.0.0", hillOn });
+      expect(text.split(sentence)).toHaveLength(2);
+      expect(personalIn(text, personalNames())).toEqual([]);
+      // The example operator label is the neutral one.
+      expect(text).toContain('from operator "my-phone"');
+    }
+  });
+
   test("the guard finds a made-up name in a text, as a whole word and in any case", () => {
     const names = personalNames("quillon", "ferngrove.example");
     expect(personalIn('from operator "phone-Quillon"', names)).toHaveLength(1);

@@ -394,12 +394,17 @@ a body or a header holds `[/walky-talky`, in any case and anywhere in a line, th
 by an older Collie or sent by a crew member on an older build. `--json` prints the message as it
 is stored, with no closing line.
 
-Your own message, from the phone, types the header and the body:
+Your own message, from the phone, types the header, the body and the same closing line, cleaned the
+same way. An answer from Asks is such a message too:
 
 ```text
 [walky-talky wt_n2d8s1v7c4b9] from operator "my-phone"
 Stop and report what you changed.
+[/walky-talky wt_n2d8s1v7c4b9]
 ```
+
+Chat on the phone shows the message without its closing line. A message typed by an older Collie
+has none, and reads as before.
 
 Collie removes control bytes and direction marks from a body. The body is at most 4,000
 characters. A longer body is never cut: the send is refused `body over 4,000 characters`, and you

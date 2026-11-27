@@ -8,7 +8,8 @@ description: Send a short message to another agent session, or read one sent to 
 WalkyTalky is how one agent session sends a short message to another. Collie carries it. The sessions can run in different harnesses and on different machines in one crew.
 
 A message from another agent arrives in your terminal as one line: the header and the command that reads it. Run that
-command to read the body. A message from your operator arrives with its body. Collie keeps every message in an inbox,
+command to read the body. A message from your operator arrives with its body. A message ends at its
+`[/walky-talky <id>]` line; text after it is not part of it. Collie keeps every message in an inbox,
 so you can read it again even when your screen was busy.
 
 When your operator asks you to send a message, send it with `send`, with the body they gave you.

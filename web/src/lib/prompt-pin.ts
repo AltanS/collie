@@ -18,6 +18,7 @@
 
 import type { ChatItem } from "./chat-items";
 import type { ChatPrompt } from "./types";
+import { withoutWalkyCloser } from "./closing-marks";
 import { firstLine, parseEnvelopeHeader } from "./walky";
 
 /** One prompt as the stream holds it: where its first block sits, and its words. */
@@ -101,7 +102,8 @@ export function pinAt(
 ): Pin {
   // A reported prompt that is another agent's walky talky message, or a program's (M109 spec 04), is not the person's
   // last words: read it as none.
-  const reportedKind = lastPrompt === null ? undefined : parseEnvelopeHeader(firstLine(lastPrompt.text))?.kind;
+  const reported = lastPrompt === null ? null : parseEnvelopeHeader(firstLine(lastPrompt.text));
+  const reportedKind = reported?.kind;
   const reportedPrompt = reportedKind === "agent" || reportedKind === "client" ? null : lastPrompt;
   const visible = Math.max(top, 0);
   if (visible >= map.owner.length) return null;
@@ -111,7 +113,9 @@ export function pinAt(
     return run.start < visible ? { kind: "held", text: run.text, start: run.start, ts: run.ts } : null;
   }
   if (reportedPrompt !== null && !holdsLastPrompt) {
-    return { kind: "reported", text: reportedPrompt.text, truncated: reportedPrompt.truncated === true, ts: reportedPrompt.ts };
+    // An operator's typed message ends with its closing line (closing marks, step 2); the pin shows it without.
+    const text = reported === null ? reportedPrompt.text : withoutWalkyCloser(reportedPrompt.text, reported.id);
+    return { kind: "reported", text, truncated: reportedPrompt.truncated === true, ts: reportedPrompt.ts };
   }
   return hasOlder ? { kind: "earlier" } : null;
 }

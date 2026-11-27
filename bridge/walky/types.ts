@@ -7,6 +7,7 @@
 
 import type { WalkySpace } from "./space.ts";
 import { cleanSubject, isCleanSubject, lineField, readHeaderPart, WALKY_SUBJECT_MAX, WALKY_SUBJECT_WORDS } from "../../web/src/lib/walky-subject.ts";
+import { neutraliseClosers, WALKY_CLOSER_PREFIX } from "../../web/src/lib/closing-marks.ts";
 import { randomBytes } from "node:crypto";
 
 /** The wire version of a message. */
@@ -510,13 +511,13 @@ export function escapeBody(body: string): string {
  * What the target pane receives. An agent's message: the one nudge line ({@link formatNudge}). A
  * client's (M109 spec 04): the nudge line with {@link CLIENT_MARK}, or the inline form ({@link formatInline})
  * when the message says so; never the operator's form. An operator's: the header line, then the body,
- * every header-like line escaped. `via`: how the message passed the space border here (M98); `outside`
+ * every header-like line escaped and every closer start neutralised, then its closing line ({@link formatInbox}). `via`: how the message passed the space border here (M98); `outside`
  * puts {@link OUTSIDE_WORD} in the header, and only an agent's message ever passes that way.
  */
 export function formatEnvelope(message: Pick<WalkyMessage, "id" | "kind" | "from" | "replyTo" | "body" | "subject" | "inline">, via?: BorderVerdict): string {
   if (message.kind === "agent") return formatNudge(message, via === "outside");
   if (message.kind === "client") return message.inline === true ? formatInline(message) : formatNudge(message);
-  return formatRead(message, via);
+  return formatInbox(message, via);
 }
 
 /**
@@ -529,37 +530,25 @@ export function formatRead(message: Pick<WalkyMessage, "id" | "kind" | "from" | 
   return `${formatHeader(message, message.kind === "agent" && via === "outside")}${mark}\n${escapeBody(message.body)}`;
 }
 
-// ── The closing line (closing marks, step 1) ──────────────────────────────────────────────────────
-// `collie walky inbox` ends each message's body with its own closing line, `[/walky-talky <id>]`, so an
-// agent can tell where another agent's text ends and Collie's words start again. The id proves nothing
-// by itself (a sender mints it): the guard is that no text inside a message can hold the closer's start.
+// ── The closing line (closing marks, experiments/closing-marks/DESIGN.md) ──────────────────────────
+// A message whose words reach the agent inline ends with its own closing line, `[/walky-talky <id>]`: the
+// inbox print (step 1), the operator's typed message and a client's inline form (step 2). An agent can tell
+// where the sender's text ends and Collie's words start again. The id proves nothing by itself (a sender
+// mints it): the guard is that no text inside a message can hold a closer's start. The mark and the guard
+// are shared with the agent view's closer (web/src/lib/closing-marks.ts).
 
-/** How a closing line starts. */
-export const WALKY_CLOSER_PREFIX = "[/walky-talky";
+export { neutraliseClosers, WALKY_CLOSER_PREFIX };
 
-/** The closer's start anywhere in a text, in any case. Matches never overlap: the mark holds one `[`. */
-const CLOSER_START = /\[\/walky-talky/giu;
-
-/** The line that closes one message in the inbox print. */
+/** The line that closes one message. */
 export function closerLine(id: string): string {
   return `${WALKY_CLOSER_PREFIX} ${lineId(id)}]`;
 }
 
 /**
- * The text with every closer start, anywhere and in any case, neutralised: one space goes after its `[`
- * (`[ /walky-talky`). The text stays readable, and the guard cannot be undone by the text itself: the
- * guard only inserts, a space is no part of the mark, and the inserted space sits between the only `[`
- * and the `/` of each match, so no closer start is left and none is made. Idempotent.
- */
-export function neutraliseClosers(text: string): string {
-  return text.replace(CLOSER_START, (mark) => `[ ${mark.slice(1)}`);
-}
-
-/**
- * A message as `collie walky inbox` prints it: {@link formatRead}, every closer start in it neutralised
- * (the header too, though its sender fields cannot hold a `[`), then {@link closerLine}. The guard runs
- * here, on the reader's side, so it holds for a message an older bridge stored and for one a crew
- * member on an older build sent. The typed operator message ({@link formatEnvelope}) does not change.
+ * A message with its words inline, as `collie walky inbox` prints it and as the operator's message is typed:
+ * {@link formatRead}, every closer start in it neutralised (the header too, though its sender fields cannot
+ * hold a `[`), then {@link closerLine}. For the print the guard runs on the reader's side, so it holds for a
+ * message an older bridge stored and for one a crew member on an older build sent.
  */
 export function formatInbox(message: Pick<WalkyMessage, "id" | "kind" | "from" | "replyTo" | "body" | "subject">, via?: BorderVerdict): string {
   return `${neutraliseClosers(formatRead(message, via))}\n${closerLine(message.id)}`;
