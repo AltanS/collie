@@ -141,3 +141,52 @@ describe("a Send never mixes a program's ask with an agent's", () => {
     ]);
   });
 });
+
+// What the Send sheet shows under "What the program gets" is what the program reads through the API: the choice, the
+// option's number and label, and the note or words (bridge/hill/client-ask.ts, `askChoiceOf`). Never the agent's typed
+// message. An agent's ask keeps that message byte for byte.
+describe("the Send preview of a program's ask", () => {
+  const preview = (ask: ReturnType<typeof askDecision>, draft: AskDraft) => reviewOf([ask], new Map([[ask.id, draft]])).message;
+  const MORE = { intent: "more-context", text: "" };
+
+  it("says more context is needed, with the note, and holds no command", () => {
+    const text = preview(PROGRAM_ASK, { ...MORE, text: "Which night?" });
+    expect(text).toBe("More context needed: Which night?");
+    expect(text).not.toContain("collie walky");
+    expect(text).not.toContain("--replaces");
+    expect(text).not.toContain("collie");
+    expect(text).not.toContain("ak_prog");
+  });
+
+  it("says more context is needed, with no note", () => {
+    const text = preview(PROGRAM_ASK, MORE);
+    expect(text).toBe("More context needed.");
+    expect(text).not.toContain("collie walky");
+    expect(text).not.toContain("--replaces");
+  });
+
+  it("shows an option as the program reads it, and an own answer as its words", () => {
+    expect(preview(PROGRAM_ASK, { intent: "drop", text: "" })).toBe("Option 2: Drop the old route");
+    expect(preview(PROGRAM_ASK, { intent: "keep", text: "Not on Monday" })).toBe("Option 1: Keep both routes. Note: Not on Monday");
+    expect(preview(PROGRAM_ASK, { intent: "own", text: "Run it at six" })).toBe("Your own answer: Run it at six");
+  });
+
+  it("lists no open ask that stays open: the program is told nothing of it", () => {
+    const other = askDecision({ id: "ak_prog2", title: "Send the mail?", decision: { from: PROGRAM_FROM } });
+    const text = reviewOf([PROGRAM_ASK, other], new Map([["ak_prog", { intent: "keep", text: "" }]])).message;
+    expect(text).toBe("Option 1: Keep both routes");
+  });
+
+  it("renders the Send sheet with the program's preview", async () => {
+    render(<AskSendSheet open onClose={vi.fn()} name="nightly-report" program review={reviewOf([PROGRAM_ASK], new Map([["ak_prog", { ...MORE, text: "Which night?" }]]))} clock={{ kind: "unknown" }} state={{ phase: "idle" }} onSend={vi.fn()} />);
+    const dialog = await screen.findByRole("dialog", { name: "Send to nightly-report" });
+    expect(dialog.querySelector('[data-slot="ask-send-message"]')?.textContent).toBe("More context needed: Which night?");
+  });
+
+  it("keeps an agent's message byte for byte", () => {
+    const tail = "Send the ask again with a better background: collie walky ask ... --replaces ak_agent";
+    expect(preview(AGENT_ASK, { ...MORE, text: "Which route?" })).toBe(`ak_agent "Keep the route?": I need more context. Note: Which route? ${tail}`);
+    expect(preview(AGENT_ASK, MORE)).toBe(`ak_agent "Keep the route?": I need more context. ${tail}`);
+    expect(preview(AGENT_ASK, { intent: "drop", text: "" })).toBe('ak_agent "Keep the route?": drop (Drop the old route).');
+  });
+});

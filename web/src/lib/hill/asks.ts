@@ -15,6 +15,7 @@ import type { AgentStatus, AgentView, ServerSummary, SessionSummary } from "../t
 import { livePaneAt, type WalkyLivePanes } from "../walky-names";
 import { NO_DRAFT, type AskDraft } from "./asks-drafts";
 import { answersMessage, answersMessageLength, answersMessageOver, type MarkedAnswer } from "./answers-message";
+import { programPreview } from "./program-preview";
 import { askTakenBackBecause, HILL_ANSWERS_MAX, HILL_ANSWERS_MESSAGE_MAX, HILL_ASK_ANSWERED_HERE, HILL_ASK_CLEARED, HILL_MORE_CONTEXT, HILL_MORE_CONTEXT_LABEL, HILL_OWN_ANSWER, HILL_OWN_ANSWER_LABEL, isAsk, type HillAsk, type HillAskFile, type HillDecision, type HillOption } from "./wire";
 
 /** What an option costs (`--cost`), or undefined when the agent sent none or only spaces. */
@@ -308,7 +309,7 @@ export interface AsksReview {
   /** The marked answers, in the session's order. */
   answers: MarkedAnswer[];
   count: number;
-  /** The exact text the bridge types (`answersMessage`): the answers, then a line for each open ask left out. */
+  /** The exact text the bridge types (`answersMessage`): the answers, then a line for each open ask left out. For a program's asks, one line per answer of what the program reads (`programPreview`); nothing is typed. */
   message: string;
   length: number;
   max: number;
@@ -322,7 +323,9 @@ export interface AsksReview {
 /** The review of a session's open asks and the marks on this phone. Never builds the text itself. */
 export function reviewOf(open: readonly AskDecision[], drafts: ReadonlyMap<string, AskDraft>): AsksReview {
   const answers = markedAnswersOf(open, drafts);
-  const message = answersMessage(answers, open);
+  // A program's asks get their answers as data, nothing typed: the preview is that, never the agent's message.
+  const program = open.length > 0 && open.every(isProgramAsk);
+  const message = program ? programPreview(answers) : answersMessage(answers, open);
   const over = answersMessageOver(message);
   return { answers, count: answers.length, message, length: answersMessageLength(message), max: HILL_ANSWERS_MESSAGE_MAX, over, tooLong: over > 0, canSend: answers.length > 0 && answers.length <= HILL_ANSWERS_MAX && over === 0 };
 }
