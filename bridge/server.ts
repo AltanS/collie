@@ -21,7 +21,7 @@ import { refusal as clientRefusal, refusalBody, type ClientAnswer, type ClientSe
 import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay, isOwnerRow, isSendRow, ownerMay } from "./api/http-routes.ts";
 import { answerEvents, HttpWaitLedger } from "./api/http-events.ts";
 import { answerMcp, MCP_BODY_MAX, MCP_PATH, mcpAuthRefusalBody, OAUTH_DISCOVERY_BODY, OAUTH_DISCOVERY_PREFIX } from "./api/mcp.ts";
-import { chatLinesOf, type ChatLine, type ChatRead, type McpWorld, type WaitPage } from "./api/mcp-tools.ts";
+import { chatLinesOf, type ChatLine, type ChatRead, type McpClientDoor, type McpWorld, type WaitPage } from "./api/mcp-tools.ts";
 import type { ApiWorld } from "./api/world.ts";
 import { buildTable, holds } from "./api/operations.ts";
 import type { EventBus } from "./events/bus.ts";
@@ -1815,15 +1815,18 @@ export function startServer(opts: {
   const mcpWorld =
     apiWorld === undefined
       ? undefined
-      : (clientId: string, stillValid: () => boolean): McpWorld => ({
+      : (client: ClientPrincipal, stillValid: () => boolean): McpWorld => ({
           world: apiWorld,
+          // The two send tools (M109 spec 04) for a token at level `send` only, bound to that token: its id and
+          // stored name, never an argument. The owner's client writes as the person, so it gets none.
+          client: mcpClientDoor(client, opts.clientSend, () => eventWaits.claim(`token:${client.id}`)),
           chat: (muxSession, paneId, last) => mcpChat(muxSession, paneId, last),
           wait: async (after, wait, signal): Promise<WaitPage> => {
             if (eventsRow === undefined) return { ok: false, status: 503, text: "events unavailable" };
             const query = new URLSearchParams();
             if (after !== undefined) query.set("after", after);
             query.set("wait", String(wait));
-            const answer = await answerEvents(eventsRow, eventWaits, { url: new URL(`http://collie/api/events?${query.toString()}`), signal, key: `token:${clientId}`, stillValid });
+            const answer = await answerEvents(eventsRow, eventWaits, { url: new URL(`http://collie/api/events?${query.toString()}`), signal, key: `token:${client.id}`, stillValid });
             if (answer.status !== 200) return { ok: false, status: answer.status, text: answer.text };
             const events = Array.isArray(answer.body.events)
               ? answer.body.events.flatMap((event) => {
@@ -3587,7 +3590,7 @@ export function startServer(opts: {
           { level: client.level },
           {
             version: opts.version,
-            mcp: mcpWorld(client.id, () => clientOf(req, pairingGate)?.id === client.id),
+            mcp: mcpWorld(client, () => clientOf(req, pairingGate)?.id === client.id),
             withClaims: (claims, work) => (claims === undefined ? work() : runAsClient({ name: record.name, id: record.id, claims }, work)),
           },
         );
@@ -10082,6 +10085,16 @@ async function clientMessageOf(req: Request, client: ClientPrincipal, rawSession
   }
   if (host.kind !== "local" && host.kind !== "member") return clientRefusal("send.no_crew");
   return send.send({ client: { id: client.id, name: client.name }, session, host: host.kind === "member" ? host.id : null, text: fields.text, subject: fields.subject, requestId: fields.requestId });
+}
+
+/** The MCP door of a program's message and mailbox (M109 spec 04): a `send` token's, bound to it; none for any other. */
+export function mcpClientDoor(client: ClientPrincipal, send: ClientSend | undefined, claimWait: () => (() => void) | null): McpClientDoor | undefined {
+  if (send === undefined || client.owner === true || !holds(client.level, "send")) return undefined;
+  const who = { id: client.id, name: client.name };
+  return {
+    send: (input) => send.send({ client: who, session: input.session, host: null, text: input.text, subject: input.subject, requestId: input.requestId }),
+    inbox: (input) => send.inbox({ client: who, after: input.after, wait: String(input.wait), limit: String(input.limit), signal: input.signal, claimWait }),
+  };
 }
 
 /** The HTTP answer of a program's message or mailbox read. */

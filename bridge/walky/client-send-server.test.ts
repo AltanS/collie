@@ -11,11 +11,13 @@ import { muxOk } from "../mux/types.ts";
 import { NotifyPrefsStore } from "../notify-prefs.ts";
 import { filePairingIo, PairingStore } from "../pairing.ts";
 import { Push } from "../push.ts";
-import { startServer } from "../server.ts";
+import { mcpClientDoor, startServer } from "../server.ts";
 import { SessionRegistry, type SessionParts } from "../sessions.ts";
 import { Snooze } from "../snooze.ts";
 import type { UpdateMonitor } from "../update.ts";
 import { ClientBoxes } from "./client-box.ts";
+import { pane } from "./deliver.rig.ts";
+import type { WalkySenderRef } from "./service.ts";
 import { asJsonObject, parseJsonObject } from "../../web/src/lib/json.ts";
 import { ClientSend } from "./client-send.ts";
 import { idOf } from "../api/ids.ts";
@@ -128,5 +130,34 @@ describe("the routes of a send token", () => {
     const crew = await fetch(`${base}/api/pane/${session}/message?host=desk`, { method: "POST", headers: { authorization: `Bearer ${tokens.send}`, "content-type": "application/json" }, body: JSON.stringify({ text: "hi", requestId: "req-00000003" }) });
     // A solo bridge has no host grammar: the parameter is no host, and the session is looked up here.
     expect([404, 400]).toContain(crew.status);
+  });
+
+  test("the MCP door is a send token's alone, bound to its own id and stored name", async () => {
+    const senders: WalkySenderRef[] = [];
+    const target = pane("w1:p2");
+    const send = new ClientSend({
+      sessions: { machine: () => "m1", panes: () => [{ muxSession: "main", paneId: "w1:p2" }], instanceOf: () => "aaaa" },
+      memberId: () => null,
+      walky: {
+        send: async (input, sender) => {
+          senders.push(sender);
+          return { ok: true, receipts: [{ id: input.id, target: "local/w1:p2", state: "delivered", verified: "local", at: 0, by: "solo" }] };
+        },
+        status: () => ({ receipts: [], message: null, elsewhere: [] }),
+        paneAt: () => target,
+      },
+      enabled: () => true,
+      boxes: new ClientBoxes(null, () => true),
+      inline: () => false,
+    });
+    const claim = () => () => undefined;
+    expect(mcpClientDoor({ kind: "client", id: "aaaaaaaa", name: "reader", level: "read" }, send, claim)).toBeUndefined();
+    expect(mcpClientDoor({ kind: "client", id: "bbbbbbbb", name: "watcher", level: "see" }, send, claim)).toBeUndefined();
+    expect(mcpClientDoor({ kind: "client", id: "cccccccc", name: "desk-tui", level: "read", owner: true }, send, claim)).toBeUndefined();
+    expect(mcpClientDoor({ kind: "client", id: "dddddddd", name: "build-bot", level: "send" }, undefined, claim)).toBeUndefined();
+    const door = mcpClientDoor({ kind: "client", id: "dddddddd", name: "build-bot", level: "send" }, send, claim);
+    const answer = await door?.send({ session: idOf("m1", "w1:p2", "aaaa"), text: "hi", subject: null, requestId: "req-00000001" });
+    expect(answer?.ok).toBe(true);
+    expect(senders).toEqual([{ kind: "client", client: { home: null, tokenId: "dddddddd", name: "build-bot" } }]);
   });
 });

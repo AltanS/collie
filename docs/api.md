@@ -54,7 +54,7 @@ A client token reaches these routes and no others. Any other route answers `403`
 | GET | `/api/tricks` | `see` | short | `sessions` | none named | each trick's switch, state and last error; every client gets the local key's view, never a part |
 | GET | `/api/update/check` | `see` | short | `machines` | `UpdateCheckResponse` | the crew's update verdicts; every client gets the local key's view, never the log tail |
 | GET | `/api/events` | `see` | full | `events` | `WireEvent` | the events after a cursor, waiting up to 25 seconds for one: ids and states, never text; `?host=` is refused, events are per machine |
-| POST, GET, DELETE | `/api/mcp` | `see` | full | `mcp` | `McpHttpAnswer` | the MCP server for an agent's client: one JSON-RPC message per POST, three read tools, each held to the token's level; GET and DELETE answer 405; client tokens only |
+| POST, GET, DELETE | `/api/mcp` | `see` | full | `mcp` | `McpHttpAnswer` | the MCP server for an agent's client: one JSON-RPC message per POST, three read tools, and for a `send` token `send_message` and `inbox`, each held to the token's level; GET and DELETE answer 405; client tokens only |
 | GET | `/api/pane/<id>` | `read` | full | `read` | `PaneReadResponse` | a pane's screen, masked |
 | GET | `/api/pane/<id>/{chat,history,pins,claude-commands}` | `read` | full | `chat` | `ChatWindowBody` | the Chat view, the scrollback, the pins and the composer's command list of a pane |
 | GET | `/api/blobs/<id>` | `read` | full | `chat` | none named | a picture a Chat view names, by its hash |
