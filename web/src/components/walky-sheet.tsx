@@ -15,7 +15,7 @@ import { useDeliverNow } from "@/hooks/use-deliver-now";
 import { useLocale } from "@/hooks/use-locale";
 import { clockTime, timeAgoShort } from "@/lib/format";
 import { t } from "@/lib/i18n";
-import { directionOf, isHeld, ownerStateWord, signerOf, stateWord, verifiedWord, waitReasonOf, type DeliverNow, type WalkyRow } from "@/lib/walky";
+import { directionOf, isHeld, ownerStateWord, signerOf, stateWord, verifiedWord, waitReasonOf, walkyKindWord, type DeliverNow, type WalkyRow } from "@/lib/walky";
 import { cn } from "@/lib/utils";
 import { senderNameOf } from "@/lib/walky-names";
 
@@ -292,7 +292,7 @@ function WalkyListRow({
         ) : (
           <>
             <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-medium">
-              {t(row.kind === "agent" ? "walky.kind.agent" : "walky.kind.operator")}
+              {walkyKindWord(row.kind)}
             </Badge>
             <span className="min-w-0 flex-1 truncate font-medium text-foreground">{sender}</span>
           </>

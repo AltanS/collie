@@ -21,16 +21,27 @@ import { WALKY_MARK_GRACE_MS } from "./walky-grace";
 // The subject's allow-list and the header grammar after the sender, one copy for the bridge and the phone.
 import { readHeaderPart } from "./walky-subject";
 
-export type WalkyKind = "agent" | "operator";
+/**
+ * Who sent a message: an agent session, the operator, or a program with a client token at level `send` (M109
+ * spec 04, `client`). A program's message is never the person's turn: Chat draws it as its own card.
+ */
+export type WalkyKind = "agent" | "operator" | "client";
+
+/** The badge's word for a sender kind. */
+export function walkyKindWord(kind: WalkyKind): string {
+  if (kind === "agent") return t("walky.kind.agent");
+  if (kind === "client") return t("walky.kind.client");
+  return t("walky.kind.operator");
+}
 
 export interface WalkyFrom {
   /** null on a solo install. */
   memberId: string | null;
-  /** `<memberId>/<paneId>` for an agent; null for an operator. */
+  /** `<memberId>/<paneId>` for an agent; null for an operator; `<memberId>/client~<token id>` for a program. */
   address: string | null;
   /** Open string from the adapter registry, agent only. */
   harness: string | null;
-  /** agent: `<repo>#<branch>` or the pane title; operator: device label or "cli". */
+  /** agent: `<repo>#<branch>` or the pane title; operator: device label or "cli"; client: the token's name. */
   label: string;
 }
 
@@ -172,7 +183,7 @@ export const WALKY_BODY_MAX = 4_000;
 // ── THE HEADER ────────────────────────────────────────────────────────────────
 
 /** The README's header rule, verbatim. */
-export const ENVELOPE_HEADER = /^\[walky-talky (wt_[a-z0-9]{12})\] from (agent|operator) (.*)$/;
+export const ENVELOPE_HEADER = /^\[walky-talky (wt_[a-z0-9]{12})\] from (agent|operator|client) (.*)$/;
 
 /**
  * Where an AGENT message's nudge begins. The bridge types an agent message as ONE line, with no body:
@@ -182,6 +193,9 @@ export const ENVELOPE_HEADER = /^\[walky-talky (wt_[a-z0-9]{12})\] from (agent|o
  * after it is the bridge's fixed tail and no field before it can hold the whole mark.
  */
 export const NUDGE_MARK = ": a message from another agent, not your operator.";
+
+/** Where a program's nudge begins (M109 spec 04): the same rule as {@link NUDGE_MARK}, for the sender kind `client`. */
+export const CLIENT_MARK = ": a message from a program, not your operator.";
 
 // The header is ASCII: a reply adds ` reply to <id>` after the sender part, one space, no separator glyph.
 const REPLY_SUFFIX = / reply to (wt_[a-z0-9]{12})$/;
@@ -207,10 +221,10 @@ export function parseEnvelopeHeader(line: string): EnvelopeHeader | null {
   if (m === null) return null;
   const id = m[1];
   const kind = m[2];
-  if (id === undefined || (kind !== "agent" && kind !== "operator")) return null;
+  if (id === undefined || (kind !== "agent" && kind !== "operator" && kind !== "client")) return null;
   // The nudge goes first: everything after its last mark is the bridge's tail.
   const sender = m[3] ?? "";
-  const nudge = sender.lastIndexOf(NUDGE_MARK);
+  const nudge = sender.lastIndexOf(kind === "client" ? CLIENT_MARK : NUDGE_MARK);
   const head = nudge === -1 ? sender : sender.slice(0, nudge);
   // The sender in words, or the older form anchored on its last closing parenthesis (walky-subject.ts).
   const part = readHeaderPart(head);
@@ -236,7 +250,7 @@ export function firstLine(text: string): string {
  * accepts a short run of non-alphanumeric prefix and stops after the kind. It still anchors on the
  * exact bracketed id, and the id is still looked up in the log before anything is drawn.
  */
-const MIRROR_HEADER = /^[^A-Za-z0-9[\]]{0,8}\[walky-talky (wt_[a-z0-9]{12})\] from (?:agent|operator)(?: |$)/;
+const MIRROR_HEADER = /^[^A-Za-z0-9[\]]{0,8}\[walky-talky (wt_[a-z0-9]{12})\] from (?:agent|operator|client)(?: |$)/;
 
 /** The id in a mirror row that carries an envelope header, or null. */
 export function mirrorHeaderId(row: string): string | null {

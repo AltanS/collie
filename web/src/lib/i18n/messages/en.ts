@@ -3242,6 +3242,8 @@ export const en = {
   // title, or a device label) and is never translated.
   "walky.card.title": "Message from {label}",
   "walky.card.titleRemote": "Message from {label} on {machine}",
+  // A message from a program with a `send` token (M109 spec 04). `{name}` is the token's name and is never translated.
+  "walky.card.titleClient": "From a program: {name}",
   "walky.card.replyTo": "reply to {id}",
   "walky.card.replyToNamed": "in reply to {name}, {time}",
   "walky.card.notInLog": "no log record on this machine",
@@ -3262,6 +3264,7 @@ export const en = {
   "walky.sheet.sentTo": "Sent to {target}",
   "walky.kind.agent": "agent",
   "walky.kind.operator": "operator",
+  "walky.kind.client": "program",
   // The receipt's `verified` as a small word. `{by}` is the machine that checked it.
   "walky.verified.signedBy": "signed by {member}",
   "walky.verified.lead": "relayed by the lead",

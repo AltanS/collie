@@ -7,7 +7,7 @@ import { WalkyIcon } from "@/components/walky-icon";
 import { useLocale } from "@/hooks/use-locale";
 import { clockTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
-import { remoteMachineOf, signerOf, verifiedWord, type WalkyKind, type WalkyRow } from "@/lib/walky";
+import { remoteMachineOf, signerOf, verifiedWord, walkyKindWord, type WalkyKind, type WalkyRow } from "@/lib/walky";
 import { senderNameOf } from "@/lib/walky-names";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +38,12 @@ import { cn } from "@/lib/utils";
 // conversation and takes the working orange the reader's own turns wear (chat-cards.tsx, UserTurn).
 // The badge says the kind in words, so colour is never the only carrier.
 //
+// ── A PROGRAM'S MESSAGE IS ITS OWN CARD (M109 spec 04) ─────────────────────────
+// A message from a program with a `send` token (`client`) is never the person's turn and never an agent's:
+// the head reads "From a program: <the token's name>" with a neutral program glyph, the badge says
+// "program", and the card takes the muted tone of neither side. The name is the log's label, which the
+// bridge built from the token's stored name, never the printed header.
+//
 // ── THE BODY SHOWS ITS FIRST THREE LINES ──────────────────────────────────────
 // A brief between agents can run to a thousand characters, and the card sits in the flow of Chat. The
 // body takes `line-clamp-3` (display -webkit-box, overflow hidden) and keeps `whitespace-pre-wrap`, so
@@ -61,7 +67,14 @@ import { cn } from "@/lib/utils";
 const TONE = {
   agent: { box: "border-status-info/25 bg-status-info/8", head: "text-status-info" },
   operator: { box: "border-status-working/25 bg-status-working/8", head: "text-status-working" },
+  client: { box: "border-border bg-muted/40", head: "text-muted-foreground" },
 } satisfies Record<WalkyKind, { box: string; head: string }>;
+
+/** The card's head: a program's name, or "Message from <sender>", with the machine when it is another. */
+function headOf(row: WalkyRow, sender: string, machine: string | null): string {
+  if (row.kind === "client") return t("walky.card.titleClient", { name: row.from.label });
+  return machine === null ? t("walky.card.title", { label: sender }) : t("walky.card.titleRemote", { label: sender, machine });
+}
 
 export function WalkyCard({ row }: { row: WalkyRow }) {
   useLocale();
@@ -76,10 +89,10 @@ export function WalkyCard({ row }: { row: WalkyRow }) {
   const body = (
     <>
       <span className={cn("mb-1 flex items-center gap-1.5 text-[11px] font-semibold", tone.head)}>
-        <WalkyIcon className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 truncate">{machine === null ? t("walky.card.title", { label: sender }) : t("walky.card.titleRemote", { label: sender, machine })}</span>
+        {row.kind === "client" ? <Icon name="command" className="size-3.5 shrink-0" aria-hidden="true" /> : <WalkyIcon className="size-3.5 shrink-0" aria-hidden="true" />}
+        <span className="min-w-0 truncate">{headOf(row, sender, machine)}</span>
         <Badge variant="outline" className="ml-auto px-1.5 py-0 text-[10px] font-medium">
-          {t(row.kind === "agent" ? "walky.kind.agent" : "walky.kind.operator")}
+          {walkyKindWord(row.kind)}
         </Badge>
         {open !== null && <Icon name="row-go" className="size-3.5 shrink-0" aria-hidden="true" />}
       </span>

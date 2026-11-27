@@ -2810,6 +2810,7 @@ export const tr: Dictionary = {
   // title, or a device label) and is never translated.
   "walky.card.title": "{label} kaynağından mesaj",
   "walky.card.titleRemote": "{machine} üzerindeki {label} kaynağından mesaj",
+  "walky.card.titleClient": "Bir programdan: {name}",
   "walky.card.replyTo": "{id} yanıtı",
   "walky.card.replyToNamed": "in reply to {name}, {time}",
   "walky.card.notInLog": "bu makinede günlük kaydı yok",
@@ -2824,6 +2825,7 @@ export const tr: Dictionary = {
   "walky.sheet.sentTo": "Hedef: {target}",
   "walky.kind.agent": "aracı",
   "walky.kind.operator": "operatör",
+  "walky.kind.client": "program",
   // The receipt's `verified` as a small word. `{by}` is the machine that checked it.
   "walky.verified.signedBy": "{member} tarafından imzalandı",
   "walky.verified.lead": "lider tarafından aktarıldı",

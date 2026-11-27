@@ -99,9 +99,10 @@ export function pinAt(
   holdsLastPrompt: boolean,
   hasOlder: boolean,
 ): Pin {
-  // A reported prompt that is another agent's walky talky message is not the person's last words: read it as none.
-  const reportedPrompt =
-    lastPrompt !== null && parseEnvelopeHeader(firstLine(lastPrompt.text))?.kind === "agent" ? null : lastPrompt;
+  // A reported prompt that is another agent's walky talky message, or a program's (M109 spec 04), is not the person's
+  // last words: read it as none.
+  const reportedKind = lastPrompt === null ? undefined : parseEnvelopeHeader(firstLine(lastPrompt.text))?.kind;
+  const reportedPrompt = reportedKind === "agent" || reportedKind === "client" ? null : lastPrompt;
   const visible = Math.max(top, 0);
   if (visible >= map.owner.length) return null;
   const at = map.owner[visible]!;
