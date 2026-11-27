@@ -422,7 +422,7 @@ describe("end to end", () => {
       {
         paneId: "%2",
         // The answer goes to another session than the poster's: no title, no label (the poster's words).
-        text: "[walky-talky wt_e2e0000001] from operator \"Pixel 9\"\nAnswer to ak_e2e000000001\nOption: yes\nNot before the browser leg is green.\nRead the ask with: collie walky status ak_e2e000000001",
+        text: "[walky-talky wt_e2e0000001] from operator \"Pixel 9\"\nAnswer to ak_e2e000000001\nOption: yes\nNot before the browser leg is green.\nRead the ask with: collie walky status ak_e2e000000001\n[/walky-talky wt_e2e0000001]",
       },
     ]);
     expect(r.walky.status("wt_e2e0000001").message).toMatchObject({ kind: "operator", from: { label: "Pixel 9", address: null } });

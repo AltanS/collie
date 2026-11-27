@@ -540,8 +540,9 @@ describe("the help and the skill", () => {
   });
 
   test("the skill's recording key did not move", () => {
-    // The key of the rig's recordings (web/e2e/rig/replay/skill-text.ts), as it was before `--from`: the
-    // rig renders the skill with the Asks block off, and this change touched nothing outside that block.
-    expect(skillHash()).toBe("1b62724c3fd6484e");
+    // The key of the rig's recordings (web/e2e/rig/replay/skill-text.ts). The rig renders the skill with the
+    // Asks block off, so a change inside that block keeps it; a change outside it moves it, and every
+    // recording of the browser leg is made again. It moved last for the closing-line sentence.
+    expect(skillHash()).toBe("3f95ef4ef6662575");
   });
 });

@@ -13,6 +13,7 @@
 // Nothing in it is async, touches the DOM or imports React, so every rule in it is table-testable.
 
 import type { ToolCall, TranscriptEntry, TranscriptPart } from "./types";
+import { withoutWalkyCloser } from "./closing-marks";
 import { firstLine, parseEnvelopeHeader, type EnvelopeHeader } from "./walky";
 
 /** What became of a tool call, as a card colours it. */
@@ -162,7 +163,9 @@ export function itemsOf(entry: TranscriptEntry, showCompactions = false): ChatIt
         if (!part.text.trim()) return;
         if (said === "user") {
           const header = firstText ? parseEnvelopeHeader(firstLine(part.text)) : null;
-          const item: ChatItem = { id, ts, kind: said, text: part.text, ...asked };
+          // A typed WalkyTalky message ends with its closing line (closing marks, step 2); the turn shows it without.
+          const text = header === null ? part.text : withoutWalkyCloser(part.text, header.id);
+          const item: ChatItem = { id, ts, kind: said, text, ...asked };
           if (header !== null) item.walky = header;
           firstText = false;
           items.push(item);

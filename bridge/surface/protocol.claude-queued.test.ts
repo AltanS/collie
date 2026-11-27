@@ -124,11 +124,12 @@ describe("a walky talky message into a running Claude Code 2.1.310 turn (browser
     expect(view.surface).toMatchObject({ turn: "running", modal: "none", composer: "empty" });
   });
 
-  test("Claude queues the two-line envelope: the receipt says sent and queued, never unknown(dialog_after_enter)", async () => {
+  test("Claude queues the operator envelope (header, body, closing line): the receipt says sent and queued, never unknown(dialog_after_enter)", async () => {
     const pane = new ClaudeTurnPane(TURN);
     const { send } = rig(pane);
     const envelope = formatEnvelope({ id: "wt_93st11a9o2in", kind: "operator", from: { memberId: null, address: null, harness: null, label: "browser-leg" }, replyTo: null, body: "Walky busy check: reply with only the word BUSY-OK, nothing else." });
-    expect(envelope.split("\n")).toHaveLength(2);
+    // The header, the body and its closing line (closing marks, step 2).
+    expect(envelope.split("\n")).toHaveLength(3);
     const answer = await send(envelope, { draftHolds: true });
     expect(answer.receipt).toMatchObject({ outcome: "sent", queued: true, profileId: "claude" });
     expect(answer.receipt?.reason).toBeUndefined();

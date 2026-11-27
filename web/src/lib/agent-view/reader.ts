@@ -31,6 +31,7 @@
 // lists that exact line among the view's `sent` lines (lead condition 7): a typed line of the same shape
 // that the bridge did not send stays as it was, head and all.
 
+import { withoutViewCloser } from "@/lib/closing-marks";
 import { reservedLead } from "@/lib/surface/send";
 import { kidsOf } from "@/lib/tricks/layout";
 import { isTrickUrl, type View, type ViewNode } from "@/lib/tricks/schema";
@@ -376,7 +377,7 @@ function tailStart(rest: string, trick: string, address: string | undefined): nu
 }
 
 /**
- * A line the bridge sent from a view, without the head and the tail it put on it: the words the person
+ * A line the bridge sent from a view, without the head, the tail and the closing mark it put on it: the words the person
  * tapped or typed. Only for a line the bridge lists as sent (see {@link viewTurnText}); a text that merely
  * looks like one is never passed here. A line with no head is left as it is: the bridge writes no tail
  * without a head.
@@ -384,7 +385,8 @@ function tailStart(rest: string, trick: string, address: string | undefined): nu
 export function sentWords(line: string): string {
   const head = SENT_HEAD.exec(line);
   if (head === null) return line;
-  const rest = line.slice(head[0].length);
+  // The closing mark ` [/view:<trick>]` ends the line (closing marks, step 2); a line from an older bridge has none.
+  const rest = withoutViewCloser(line.slice(head[0].length), head[1] ?? "");
   const at = tailStart(rest, head[1] ?? "", head[2]);
   return at === -1 ? rest : rest.slice(0, at);
 }

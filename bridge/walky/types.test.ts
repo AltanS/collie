@@ -54,9 +54,9 @@ describe("the envelope", () => {
     expect(parseEnvelopeHeader(line)).toEqual({ id: "wt_k3f9x2m8q1a0", kind: "agent", sender: "lodge/w6:p3 on claude in \"collie-workspace#fix-465\"", replyTo: "wt_8ab2k1m4q7zx" });
   });
 
-  test("an operator's message types the header, then the body", () => {
+  test("an operator's message types the header, then the body, then its closing line", () => {
     const operator = { ...agent, kind: "operator" as const, from: { memberId: null, address: null, harness: null, label: "phone-dev" } };
-    expect(formatEnvelope(operator)).toBe("[walky-talky wt_k3f9x2m8q1a0] from operator \"phone-dev\"\nTests are green on fix-465. You can merge.");
+    expect(formatEnvelope(operator)).toBe("[walky-talky wt_k3f9x2m8q1a0] from operator \"phone-dev\"\nTests are green on fix-465. You can merge.\n[/walky-talky wt_k3f9x2m8q1a0]");
   });
 
   test("the inbox reads any message as its header, then its body", () => {

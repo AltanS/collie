@@ -20,7 +20,8 @@
 //
 // THE RULES HANDSHAKE. A send from a view carries a head that names the trick and the session,
 // `[view:<id> <address>] from operator:`, and, while the session is not known to hold the trick's rules,
-// a tail that points at them, `[rules: <bin> trick view <id> help --session <address>]`. A session proves
+// a tail that points at them, `[rules: <bin> trick view <id> help --session <address>]`, and it ends with its
+// closing mark, `[/view:<id>]` (web/src/lib/closing-marks.ts). A session proves
 // it holds them with `trick view <id> start --rules <rid>`: the rules id is a hash of Collie's core view
 // help and the trick's approved rules (cli/trick-view-help.ts `viewRulesIdOf`). The proof is held in
 // memory with the pane's mark at that start, and it goes when the mark changes, on `clear`, and when the
@@ -45,6 +46,7 @@ import { isAbsolute } from "node:path";
 
 import type { JsonObject, JsonValue } from "../json.ts";
 import { asJsonObject, asJsonString } from "../../web/src/lib/json.ts";
+import { neutraliseClosers, viewCloser } from "../../web/src/lib/closing-marks.ts";
 import { LOCAL_MEMBER, parseAddress } from "../walky/address.ts";
 import {
   BAD_HEAD,
@@ -982,11 +984,15 @@ export class AgentViewService {
     };
   }
 
-  /** `<head> <words>`, and ` <tail>` while the session does not hold the trick's rules. One line for a tap. */
+  /**
+   * `<head> <words>`, ` <tail>` while the session does not hold the trick's rules, then the closing mark
+   * ` [/view:<trick>]` (closing marks, step 2). One line for a tap. Every closer start in the words, typed or
+   * a label the agent drew, is neutralised first, so no words can end the message early.
+   */
   private withHeadAndTail(entry: ViewEntry, rules: string, words: string): string {
     const head = viewHead(entry.trick, entry.session);
     const tail = head === viewHeadBare(entry.trick) || !this.holdsRules(entry, rules) ? ` ${this.hint(entry.trick, entry.session)}` : "";
-    return `${head} ${words}${tail}`;
+    return `${head} ${neutraliseClosers(words)}${tail} ${viewCloser(entry.trick)}`;
   }
 
   /**

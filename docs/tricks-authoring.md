@@ -309,7 +309,7 @@ collie trick view triage show --session <address> screen.json
 ]
 ```
 
-A tap on "Fix both" types `[view:triage <address>] from operator: tapped "Fix both"` into the session.
+A tap on "Fix both" types `[view:triage <address>] from operator: tapped "Fix both" [/view:triage]` into the session.
 A button sends its label and nothing else. Every verb of `collie trick view` is in the
 [reference](tricks-reference.md#collie-trick-view).
 

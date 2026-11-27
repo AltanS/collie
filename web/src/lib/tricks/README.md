@@ -1268,8 +1268,9 @@ every miss is the same 404. Set ids and picture ids are minted at random by the 
 host's local credential, a device known by its header alone, a crew route and a read-only device get 403.
 The bridge builds the line from its own stored screen, under the pane lock:
 `[view:<trick> <address>] from operator: tapped "<label>"`, then ` in "<group>"` when the button sits in a
-labelled group, then ` [rules: ...]` while the session does not hold the rules. Labels have `"` and `\`
-escaped. A button carries no `value` and no `does`, so every word a tap sends is on the screen. The rev
+labelled group, then ` [rules: ...]` while the session does not hold the rules, then the closing mark
+` [/view:<trick>]` (`web/src/lib/closing-marks.ts`). Labels have `"` and `\` escaped, and every
+`[/view:` or `[/walky-talky` in a label or a typed text, in any case, gets a space after its `[`. A button carries no `value` and no `does`, so every word a tap sends is on the screen. The rev
 must equal the stored one, and the screen must not be stale (`stale_view`). Once a tap's send went,
 that screen takes no second tap (`stale_view`, "answered already"), also after a restart. A tap is refused at a
 question, a dialog or an answer box (`question`, `not_free`), over the person's draft in the box
