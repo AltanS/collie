@@ -301,6 +301,12 @@ kind `client`. The agent sees `from client "<name>"` and that a program wrote it
 replies go into the token's own mailbox. On the phone it is a card of its own, `From a program: <name>`
 ([A program's message](tokens.md#a-programs-message)).
 
+## A program's ask
+
+A question with options that a program put in Asks with a [client token](#client-token) at level `send`:
+the sender kind `client`. The phone shows it under **Programs**, as "A program asks: `<name>`". The answer
+goes to that token as data and is never typed into a session ([A program's ask](asks.md#a-programs-ask)).
+
 ## MCP server
 
 Collie's tools for an agent's client, such as Claude Code or Codex, over the Model Context Protocol:

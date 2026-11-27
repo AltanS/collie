@@ -119,8 +119,9 @@ never closes for that. On Herdr Collie reads which process is in front. On tmux 
 ask is muted until the agent's next step. Asks from other agents and from crew
 members keep the old rule: they close as gone about half a minute after their agent exits.
 
-Three kinds of sender ask. **An agent** asks with `collie walky ask`, and the bridge names the agent from
-its pane. **A trick** asks with its `asks` list ([An ask from a trick](#an-ask-from-a-trick)). **Collie
+Four kinds of sender ask. **An agent** asks with `collie walky ask`, and the bridge names the agent from
+its pane. **A trick** asks with its `asks` list ([An ask from a trick](#an-ask-from-a-trick)). **A program**
+asks with a `send` token ([A program's ask](#a-programs-ask)). **Collie
 itself** sends its own cards: "Use the new version of `<name>`?" asks about a trick's new code
 ([A new version of a trick](tricks.md#a-new-version-of-a-trick)), and "Switch on the trick `<id>`?" asks
 about a trick an agent proposed ([A trick an agent proposes](#a-trick-an-agent-proposes)).
@@ -431,6 +432,37 @@ start again in that pane later does not find them open.
 Writing in the session does not close an ask. An ask stays open until you answer it, the agent takes it
 back or replaces it, or the session is gone.
 
+## A program's ask
+
+A program that holds a `send` [client token](tokens.md#a-programs-ask) can ask you a question too, over
+`collie api ask post`, HTTP or the MCP tool `ask_operator`. It is experimental. The program is not an agent
+session and not Collie, and the phone says so:
+
+- Its ask shows in the list under **Programs**, after every agent session, in a card named with the
+  token's name as you minted it, and the line "A program, not an agent session".
+- Its screen says "A program asks: `<name>`" in the header, where an agent's ask names its session.
+- A closed one says only "This ask is closed.", never that an agent took it back.
+
+A program's ask is plain: the question, up to 240 characters of details, and 2 to 5 options. It has no
+background, no file, no picture and no suggestion. You mark an answer, your own words or Ask back as for an
+agent, and tap Send. **Your answer is never typed into a session.** The program reads it as data, and only
+the token that asked can read it. A program's ask also takes no reminder: the Asks reminder of an agent
+never names it.
+
+It closes by itself:
+
+- when its hours end (24 by default, at most 168). It shows as closed;
+- when the program takes it back;
+- when you turn Asks off. Unlike an agent's ask, it does not stay stored for later;
+- when its token stops working: `collie token revoke <name>`, the token's end date, or `collie token off`.
+
+A session that ends, a pane that closes and a clear in a pane do not touch it. **Clear** removes it from
+the list once it is closed, and the program still reads how it closed.
+
+To stop programs from asking, turn Asks off ([Turn Asks on or off](#turn-asks-on-or-off)): a post is then
+refused with a sentence that says how to turn Asks on. To stop one program, revoke its token. A program's
+ask sends no notification. In a crew it goes to the lead's list.
+
 ## Clear
 
 Clear removes the asks and cards that are closed.
@@ -572,7 +604,7 @@ This build does not do these things:
 - An answer does not reach a session in the middle of its turn. A working session gets your answers when
   its turn ends.
 - An ask has no priority and sends no notification. An ask of an agent never expires: it stays open until
-  you answer it or the agent takes it back. A trick's ask and Collie's own cards can expire.
+  you answer it or the agent takes it back. A trick's ask, a program's ask and Collie's own cards can expire.
 - Asks has no test button. It has no card that Collie sends to show you how it works.
 
 ## After an update
