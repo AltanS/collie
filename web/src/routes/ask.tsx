@@ -8,7 +8,8 @@ import { useAsksSend } from "@/hooks/use-asks-send";
 import { useLocale } from "@/hooks/use-locale";
 import { useNav } from "@/hooks/use-nav";
 import { useBoundedHold } from "@/hooks/use-bounded-hold";
-import { closedAskWhy, positionOf, reviewOf, sessionFacts } from "@/lib/hill/asks";
+import { closedAskWhy, isProgramAsk, positionOf, reviewOf, sessionFacts, sessionKeyOf } from "@/lib/hill/asks";
+import { t } from "@/lib/i18n";
 import { askedWords, neighboursOf, sessionClock, sessionEnded } from "@/lib/hill/asks-board";
 import { NO_DRAFT, setAskDraft, useAskDrafts, type AskDraft } from "@/lib/hill/asks-drafts";
 import { useAskNote } from "@/lib/hill/asks-notes";
@@ -82,11 +83,12 @@ export function AskRoute() {
 
   const decision = [...closed, ...open].find((candidate) => candidate.id === id);
   const why = decision === undefined ? null : closedAskWhy(decision);
-  const facts = decision === undefined ? null : sessionFacts({ key: decision.from.address ?? decision.from.label, label: decision.from.label }, live);
+  const program = decision !== undefined && isProgramAsk(decision);
+  const facts = decision === undefined ? null : sessionFacts({ key: sessionKeyOf(decision), label: decision.from.label, program }, live);
   const newerId = why !== null && why.kind === "replaced" ? why.by : null;
   return (
     <AskClosed
-      name={facts?.name ?? ""}
+      name={facts === null ? "" : program ? t("asks.program.caption", { name: facts.name }) : facts.name}
       line={decision === undefined ? " " : askedWords(decision.at, now)}
       title={decision?.title ?? null}
       why={why}

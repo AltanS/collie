@@ -234,7 +234,7 @@ export function AskScreen({ ask, facts, clock, now, place, previous, next, draft
   return (
     <div data-slot="ask-screen" data-id={ask.id} className="mx-auto flex min-h-0 w-full max-w-screen-sm flex-1 flex-col">
       <AskHeader
-        name={facts.name}
+        name={facts.program ? t("asks.program.caption", { name: facts.name }) : facts.name}
         line={headerLine(ask.at, clock, now)}
         place={place === null ? null : t("asks.position", { index: place.index, count: place.count })}
         backLabel={t("asks.back")}

@@ -36,9 +36,24 @@ export function openCardsOf(open: readonly HillDecision[]): HillDecision[] {
   return open.filter((decision) => !isAsk(decision));
 }
 
-/** The key of an ask's session: the sender's address, which the bridge keeps one Send to (`mixed_sessions`). */
+/**
+ * The key of an ask's session: the sender's address, which the bridge keeps one Send to (`mixed_sessions`). A program's
+ * ask (M109 spec 04, build 2) has no address: its key is its token's stored name, which is unique on the bridge, under a
+ * prefix no address has.
+ */
 export function sessionKeyOf(decision: Pick<HillDecision, "from">): string {
+  if (decision.from.kind === "client") return `client:${decision.from.label}`;
   return decision.from.address ?? decision.from.label;
+}
+
+/** Whether an ask is a program's (M109 spec 04, build 2): no pane, no session, and its answer is never typed. */
+export function isProgramAsk(decision: Pick<HillDecision, "from">): boolean {
+  return decision.from.kind === "client";
+}
+
+/** The sessions with the programs' groups after every agent session's, each part in its own order. */
+export function programsLast<T extends Pick<AskSession, "program">>(sessions: readonly T[]): T[] {
+  return [...sessions.filter((session) => !session.program), ...sessions.filter((session) => session.program)];
 }
 
 /** One session's asks, oldest first: the order "2 of 4" counts in and "Later" walks. */
@@ -49,6 +64,8 @@ export interface AskSession {
   asks: AskDecision[];
   /** When the newest of them arrived, ms. */
   newest: number;
+  /** A program's asks (M109 spec 04, build 2): the board draws them in their own group, after the sessions. */
+  program: boolean;
 }
 
 /** The asks of a list grouped by session. The sessions come in the order of their first ask; `orderSessions` stands them. */
@@ -57,7 +74,7 @@ export function groupAsks(asks: readonly AskDecision[]): AskSession[] {
   for (const ask of asks.toSorted((a, b) => a.at - b.at || a.id.localeCompare(b.id))) {
     const key = sessionKeyOf(ask);
     const held = byKey.get(key);
-    if (held === undefined) byKey.set(key, { key, label: ask.from.label, asks: [ask], newest: ask.at });
+    if (held === undefined) byKey.set(key, { key, label: ask.from.label, asks: [ask], newest: ask.at, program: isProgramAsk(ask) });
     else {
       held.asks.push(ask);
       held.newest = Math.max(held.newest, ask.at);
@@ -105,6 +122,8 @@ export interface SessionFacts {
   gone: boolean;
   /** The live pane, null when `gone`. */
   pane: AgentView | null;
+  /** A program asks, not an agent session: no pane, no status, no link. */
+  program: boolean;
 }
 
 /** The Dashboard's word for each status (`status.label.*`). */
@@ -124,12 +143,14 @@ function statusWordOf(status: AgentStatus): string {
 }
 
 /** A session's header facts, read from the live panes. */
-export function sessionFacts(session: Pick<AskSession, "key" | "label">, live: WalkyLivePanes): SessionFacts {
+export function sessionFacts(session: Pick<AskSession, "key" | "label"> & { readonly program?: boolean }, live: WalkyLivePanes): SessionFacts {
+  // A program has no pane to read: its name is its token's, and the line says what it is.
+  if (session.program === true) return { name: session.label, line: t("asks.program.line"), status: null, stateWord: null, gone: false, pane: null, program: true };
   const pane = livePaneAt(session.key, live);
-  if (pane === null) return { name: session.label, line: null, status: null, stateWord: null, gone: true, pane: null };
+  if (pane === null) return { name: session.label, line: null, status: null, stateWord: null, gone: true, pane: null, program: false };
   const head = paneGitHead(pane);
   const parts = [panePlace(pane), head?.kind === "branch" ? head.name : null].filter((part): part is string => part !== null && part !== "");
-  return { name: paneName(pane), line: parts.length === 0 ? null : parts.join(" \u00b7 "), status: pane.status, stateWord: statusWordOf(pane.status), gone: false, pane };
+  return { name: paneName(pane), line: parts.length === 0 ? null : parts.join(" \u00b7 "), status: pane.status, stateWord: statusWordOf(pane.status), gone: false, pane, program: false };
 }
 
 /**
@@ -258,7 +279,10 @@ export type ClosedAskWhy =
   | { kind: "closed" };
 
 /** Why a closed ask closed, or null for an open one. */
-export function closedAskWhy(ask: Pick<HillDecision, "state" | "closedReason" | "supersededBy" | "answer">): ClosedAskWhy | null {
+export function closedAskWhy(ask: Pick<HillDecision, "state" | "closedReason" | "supersededBy" | "answer"> & { readonly from?: Pick<HillDecision["from"], "kind"> }): ClosedAskWhy | null {
+  // A program's ask that closed unanswered (taken back, its token stopped, Asks off, expired) says only that it is
+  // closed: the agent's words do not fit it.
+  if (ask.from?.kind === "client" && ask.state !== "open" && ask.state !== "answered") return { kind: "closed" };
   switch (ask.state) {
     case "open":
       return null;

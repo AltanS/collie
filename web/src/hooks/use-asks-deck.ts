@@ -2,7 +2,7 @@ import { useEffect, useMemo } from "react";
 
 import { useCrew } from "@/components/crew-provider";
 import { useTick } from "@/hooks/use-tick";
-import { groupAsks, openAsksOf, type AskDecision, type AskSession } from "@/lib/hill/asks";
+import { groupAsks, openAsksOf, programsLast, type AskDecision, type AskSession } from "@/lib/hill/asks";
 import { deckOf, orderByClock } from "@/lib/hill/asks-board";
 import { useHillOpen } from "@/lib/hill/store";
 import { useOptionalRootData } from "@/lib/route-data";
@@ -49,7 +49,8 @@ export function useAsksDeck(): AsksDeck {
   const open = useHillOpen();
   const live = useAsksLive();
   const now = useTick(true, ASKS_CLOCK_MS);
-  const sessions = useMemo(() => orderByClock(groupAsks(openAsksOf(open)), live, now, held), [open, live, now]);
+  // A program's asks (M109 spec 04, build 2) stand after every agent session's, as the board draws them.
+  const sessions = useMemo(() => programsLast(orderByClock(groupAsks(openAsksOf(open)), live, now, held)), [open, live, now]);
   useEffect(() => {
     held = sessions.map((session) => session.key);
   }, [sessions]);
