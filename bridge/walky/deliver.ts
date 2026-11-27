@@ -395,7 +395,7 @@ export interface DelivererDeps {
    * answered, and a message to a client's address is refused {@link CLIENT_NOT_A_REPLY}. It also says
    * whether a client's token still works: a held message from a token that does not is taken back.
    */
-  readonly clients?: Pick<ClientBoxes, "isLive" | "matches" | "addReply">;
+  readonly clients?: Pick<ClientBoxes, "isLive" | "matches" | "addReply" | "offByLead">;
 }
 
 /** The Send Protocol request id of one message to one target: deterministic, so a retry is a replay there too. */
@@ -718,13 +718,14 @@ export class WalkyDeliverer {
 
   /**
    * The reason a client's placed message may no longer be typed because its token stopped working (off,
-   * revoked, expired: decision 6), or null. Only for a client of this bridge: a member learns it from its
-   * lead (the client path's take-back, crew route).
+   * revoked, expired: decision 6), or null. A client of this bridge: its token file decides. A client of the
+   * lead, on a member: the lead's word on the client path decides (client-box.ts `noteLeadOff`).
    */
   private clientGone(message: WalkyMessage): string | null {
     if (message.kind !== "client" || message.from.address === null || this.deps.clients === undefined) return null;
     const from = parseAddress(message.from.address);
-    if (from?.kind !== "client" || !isSelf(from.memberId, this.deps.memberId)) return null;
+    if (from?.kind !== "client") return null;
+    if (!isSelf(from.memberId, this.deps.memberId)) return this.deps.clients.offByLead(from.memberId, from.tokenId) ? CLIENT_OFF : null;
     return this.deps.clients.isLive(from.tokenId) ? null : CLIENT_OFF;
   }
 

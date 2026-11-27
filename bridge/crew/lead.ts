@@ -5,7 +5,7 @@ import { WALKY_REPORT_FIELD } from "../walky/crew.ts";
 import { readWalkyReport } from "../walky/parse.ts";
 import type { WalkyReceipt } from "../walky/types.ts";
 import type { MachineSample, MuxConfig, SessionCard, SnapshotResponse } from "../types.ts";
-import { CLIENT_FORWARD_VERSION, forwardToPeer, MemberPaneReads, type ForwardDeps, type ForwardTransport } from "./forward.ts";
+import { CLIENT_FORWARD_MESSAGE, CLIENT_FORWARD_WRITES, forwardToPeer, MemberPaneReads, type ForwardDeps, type ForwardTransport } from "./forward.ts";
 import {
   mergeSnapshot,
   narrowPeerBody,
@@ -1290,7 +1290,12 @@ export class CrewLead {
 
   /** Whether a member's last hello announced the client path this build sends (M109 spec 04b). It dials nobody. */
   takesClientForward(memberId: string): boolean {
-    return (this.clientForwards.get(memberId) ?? 0) >= CLIENT_FORWARD_VERSION;
+    return (this.clientForwards.get(memberId) ?? 0) >= CLIENT_FORWARD_WRITES;
+  }
+
+  /** Whether a member's last hello announced client path version 2, a program's message (M109 spec 04). It dials nobody. */
+  takesClientMessage(memberId: string): boolean {
+    return (this.clientForwards.get(memberId) ?? 0) >= CLIENT_FORWARD_MESSAGE;
   }
 
   /** The Surface reader version a member sent on its last hello, or `null` (M56 spec 09). It dials nobody. */
@@ -1374,6 +1379,8 @@ export class CrewLead {
       surfaceVersion: this.surfaceVersionFor(resolved.link.memberId),
       // Whether this member's last hello announced the client path: without it a client token's write is refused.
       clientForward: this.takesClientForward(resolved.link.memberId),
+      // Whether it announced version 2: without it a program's message is refused before any dial (M109 spec 04).
+      clientMessage: this.takesClientMessage(resolved.link.memberId),
       // This lead's own cap, for §13's refuse-before-forward. The peer enforces its own on arrival.
       maxUploadBytes: this.deps.maxUploadBytes,
       // Every landed forward refreshes this member's receipt, so a watched peer's freshness tracks

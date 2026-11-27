@@ -3169,6 +3169,13 @@ export function startServer(opts: {
         const answer = await handler.fromLead(segment, body, from);
         return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json; charset=utf-8" } });
       }
+      // A program's message to one of this machine's sessions, from the lead (M109 spec 04, client path version 2).
+      // Only on the client path, so only from this machine's own lead (the router refuses any other caller
+      // there), and only for a client that is no owner. The sender is built from the label the lead sent and
+      // the lead's member id, never from the body: the body gives the message id, the session, the text and
+      // the subject. The route runs inside the client's context, so the audit line names the lead and the client.
+      const fromLead = await clientMessageFromLead(req, url.pathname, from, client, opts.clientSend);
+      if (fromLead !== null) return fromLead;
       const routed = await serveSessionRoute(req, url, {
         resolve: async () => localRuntime(session, null),
         gate: (level) => {
@@ -10085,6 +10092,37 @@ async function clientMessageOf(req: Request, client: ClientPrincipal, rawSession
   }
   if (host.kind !== "local" && host.kind !== "member") return clientRefusal("send.no_crew");
   return send.send({ client: { id: client.id, name: client.name }, session, host: host.kind === "member" ? host.id : null, text: fields.text, subject: fields.subject, requestId: fields.requestId });
+}
+
+/**
+ * On a member, the crew dispatch's route for a program's message from the lead (M109 spec 04, client path version
+ * 2), or null for any other request. `client` is the label the router read on the client path, absent on the plain
+ * path: a program's message comes only with one, for a client that is no owner. The dispatch runs it inside the
+ * client's context, so the audit line names the lead and the client.
+ */
+export async function clientMessageFromLead(req: Request, pathname: string, from: string, client: ClientRecord | undefined, send: ClientSend | undefined): Promise<Response | null> {
+  const route = req.method === "POST" ? CLIENT_MESSAGE_ROUTE.exec(pathname) : null;
+  if (route === null) return null;
+  if (send === undefined) return jsonError({ error: "not found" }, 404, null);
+  if (client === undefined || client.kind === "owner") return text("a program's message comes only on the client path, from a client that is no owner", 403);
+  return clientAnswerResponse(await clientFromLeadOf(req, from, client, route[1]!, send));
+}
+
+/** A program's message the lead sent this member on the client path (M109 spec 04): its body read, capped and handed on. */
+async function clientFromLeadOf(req: Request, lead: string, client: ClientRecord, rawPane: string, send: ClientSend): Promise<ClientAnswer> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > CLIENT_MESSAGE_BODY_MAX) return clientRefusal("send.bad_body");
+  const raw = await req.arrayBuffer();
+  if (raw.byteLength > CLIENT_MESSAGE_BODY_MAX) return clientRefusal("send.bad_body");
+  const fields = asJsonObject(parseJson(new TextDecoder().decode(raw)));
+  if (fields === undefined) return clientRefusal("send.bad_body");
+  let paneId: string;
+  try {
+    paneId = decodeURIComponent(rawPane);
+  } catch {
+    return clientRefusal("api.session_unknown");
+  }
+  return send.fromLead({ lead, client: { id: client.id, name: client.name }, paneId, fields });
 }
 
 /** The MCP door of a program's message and mailbox (M109 spec 04): a `send` token's, bound to it; none for any other. */

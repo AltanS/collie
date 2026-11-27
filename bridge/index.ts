@@ -105,7 +105,8 @@ import { WorktreeFolderSettingStore } from "./worktree-folder-setting.ts";
 import { filePairingIo, type PairedRegistry, PairingStore } from "./pairing.ts";
 import { ClientTokenStore, fileClientTokensIo } from "./client-tokens.ts";
 import { ClientBoxes } from "./walky/client-box.ts";
-import { ClientSend } from "./walky/client-send.ts";
+import { ClientSend, type ClientSendDeps } from "./walky/client-send.ts";
+import { clientCrewDoor } from "./walky/client-crew.ts";
 import { sessionViewOf } from "./api/mcp-tools.ts";
 import {
   LOCAL_SECRET_FILENAME,
@@ -4348,6 +4349,16 @@ const apiWorld = buildApiWorld({
   },
   defaultLines: cfg.readLines,
 });
+/** How often the lead looks at the program's messages held on members (M109 spec 04, decision 6). */
+const CLIENT_SWEEP_MS = 10_000;
+
+/** The lead's half of the client path for a program's message, or nothing on a bridge that leads no crew. */
+function clientCrewDeps(): Pick<ClientSendDeps, "knowsMember" | "memberTakes" | "toMember" | "offToMember"> {
+  const lead = crewLead;
+  if (lead === undefined) return {};
+  return clientCrewDoor(lead, (entry) => audit.record({ action: entry.action, host: entry.host, detail: forwardAuditDetail(entry) }));
+}
+
 // A program's message to one session and its mailbox (M109 spec 04): the HTTP routes and the MCP tools call it.
 // Sessions are resolved as the local API resolves them; the delivery is walky's own.
 const clientSend = new ClientSend({
@@ -4358,7 +4369,14 @@ const clientSend = new ClientSend({
   boxes: clientBoxes,
   inline: () => !walkySocketUp,
   audit: (action, detail) => audit.record({ action, detail }),
+  // On a lead, a member's session by the client path, version 2 (bridge/walky/client-crew.ts). The forward's own
+  // line names the member and the outcome; the text is in no line.
+  ...clientCrewDeps(),
 });
+// On a lead, the take-back across the crew (decision 6): every 10 seconds one look at the messages held on members;
+// a dial only for a client that stopped working, once per member and client.
+const clientSweepTimer = setInterval(() => void clientSend.sweepRemote(), CLIENT_SWEEP_MS);
+clientSweepTimer.unref();
 const localApi =
   cfg.tricksDir === undefined
     ? undefined
@@ -4874,6 +4892,7 @@ const shutdown = async () => {
   await removeLocalSecret(cfg.stateDir, localSecret);
   clearInterval(refreshTimer);
   clearInterval(walkyInstanceTimer);
+  clearInterval(clientSweepTimer);
   edgeRouter?.stop();
   hookTarget?.remove();
   holdServer?.stop();

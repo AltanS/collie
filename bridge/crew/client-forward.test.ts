@@ -181,6 +181,6 @@ describe("the member's router on the client path", () => {
   test("a member announces the client path in its hello", async () => {
     const { call } = peerRouter();
     const hello = await call(CREW_HELLO_PATH, { headers: authed });
-    expect(await hello?.json()).toMatchObject({ clientForward: 1 });
+    expect(await hello?.json()).toMatchObject({ clientForward: 2 });
   });
 });

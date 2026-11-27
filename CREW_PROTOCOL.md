@@ -320,6 +320,7 @@ the same handlers. There is no second handler set, no second semantic, and no He
 | `POST` | `/crew/v1/walky/off` | `POST /api/walky/off` | forwarded — additive-optional (§7.1), added 2026-11-06 (M89). The phone's walky talky switch for one session, `{ pane, off }`: the flag lives on the member that owns the pane, which alone enforces it (§21), so the set lands there, `by: "operator"`. A WRITE, refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12); an idempotent set, so it carries no request id. Audited on both sides as `walky.off`. A peer that predates it answers 404, which the phone shows as a failed switch |
 | `POST` | `/crew/v1/ask/:id` | `POST /api/ask/:id` (`ASK_ROUTE`) | forwarded, additive-optional (§7.1), added 2026-11-09 (M56 spec 12). A tap on the hook hold card of a member's pane: one Answer to an ask the member's own ask book minted, `{ pane, hash, optionId, origin: "person_tap", via? }`, the pane in the body. The member answers it through its own `/api/ask/:id`, with its own device gate (§12), its own hash check and its own receipt, and audits `ask`; the lead audits `ask` for the forward with the pane read from the body. A WRITE: refused before it is attempted when the member is not taking writes (§10.3), dialled once on the pane write budget, never retried. The member's answer reaches the phone unchanged. A forward whose outcome the lead cannot know (sent, no reply) is answered by the lead in the ask route's own shape, a `200` `{ receipt: { askId, outcome: "unknown", reason: "no_evidence" } }`, never `write_outcome_unknown`. A lead that predates it answers the phone `400` without a call, and a peer that predates it answers 404, which the phone shows as a refusal. *(Amended 2026-11-17, M102 spec 14: the same route also carries a tap on a **screen** card of a member's terminal pane, an Answer to a keys ask the member's ask book minted, when that member marks the pane `askRoute: true` in its snapshot (additive-optional, absent-means-closed). The route, the gate, the budget and the member's checks are unchanged: the member answers it exactly as its own phone's tap, through its ask book's id, hash and screen check, its key gate and its own `ask` audit line. No route is added. A member that predates the mark sends none, and the phone keeps the guarded `…/keys` route for its cards and says that the machine runs an older Collie.)* |
 | any | `/crew/v1/client/<route>` | the same `/api/<route>` as `/crew/v1/<route>` (every row above) | forwarded, additive-optional (§7.1), added 2026-11-26 (M109 spec 04b, the client path). A WRITE of a client token whose `?host=` names this member, after the LEAD's rights table allowed it (ADR 0184): the same route, method, query and body as the plain row, with `X-Collie-Lead-Client` (§6) naming the client. The member runs the route on its lead's word: its own device gate (§12) is not asked, every other check of the route is (ids, hashes, the launcher allowlist). It is taken only from the member's own lead: any other admitted caller is `403` (admission admits no other caller there anyway). Without a label that reads, it is `400` before any route runs. Not kind-specific: every client the lead lets write takes it. A lead sends it only to a member whose last `hello` carried `clientForward`, and answers the client `409 owner.member_too_old` without a call otherwise. A peer that predates it answers `404 not found` from its router and acts on nothing. A client token's READ stays on the plain row |
+| `POST` | `/crew/v1/client/pane/:id/message` | none on the plain path; on the client path only | forwarded, additive-optional (§7.1), added 2026-11-27 (M109 spec 04, client path version 2). A program's message to one agent session of this member, from a client token at level `send` on the lead (§21, "A program's message"). Body `{ id, session, text, subject? }`, or `{ off: true }` for the take-back. Only on the client path, so only from this member's own lead, and only with a label that has no `kind`: the plain path, an owner's label or any other caller is `403`. The lead sends it only to a member whose last `hello` carried `clientForward` 2 or more, and answers the client `409 send.member_too_old` without a call otherwise. A member that predates it answers `404`; the lead does not send it there |
 | `GET` | `/crew/v1/folders/browse` | `GET /api/folders/browse` | proxied byte-for-byte — additive-optional (§7.1), added 2026-10-19 (#467). The New page's folder browser: the sub-folders of one folder under **the member's own home**, by name, with a `git` bit, off its own disk (`bridge/folder-browse.ts`, ADR 0083's bound with home as the root); `?path=` rides through untouched and the member resolves it by its own New page rule. A READ for forwarding (attempted against a stale member, read budget, audited on neither side, never masked: names only), answered only for a device the member's **own** device policy authorises, as the Files read is (§12, `crewGate`'s write branch). A refusal is the Files view's `404 { "error": "unknown-path" }`; a peer that predates it answers a plain 404, which the phone reads as "update this member" |
 | `GET` | `/crew/v1/folders/complete` | `GET /api/folders/complete` | proxied byte-for-byte — additive-optional (§7.1), added 2026-11-25. The New page's Folder field completion while a person types: the text before the field's last `/` names one folder under **the member's own home**, and the answer is the NAMES of its sub-folders that start with the text after it, then those that contain it, at most 30, no `git` bit (`bridge/folder-browse.ts` `completeFolders`, the browser's bound and deny list, no walk up). `?path=` rides through untouched. A READ for forwarding exactly as `folders/browse` is (stale member attempted, read budget, audited on neither side, never masked), answered only for a device the member's **own** device policy authorises (§12, `crewGate`'s write branch). Every refusal past that gate, and a folder that does not exist, is `200 { "folders": [], "truncated": false }`; a peer that predates it answers a plain 404, which the phone reads as no list |
 | `GET` | `/crew/v1/accounts` | `GET /api/accounts` | proxied byte-for-byte, additive-optional (§7.1), added 2026-11-16 (M101 spec 06). The member's own accounts list, `{ harnesses, accounts, found }`, for the account pick in New: accounts are per machine. A row may carry `panes` (additive-optional, added 2026-11-17, M101): the ids of that machine's own panes that run in the row's folder, at most 64, absent when none; the phone reads it only from its own machine, because the Change login row is not offered over the link. For a **GET only**: the lead forwards no other method on this path (`route_not_federated`) and the member dispatches none (404). A READ (attempted against a stale member, read budget, audited on neither side, never masked); the lead keeps nothing of the answer, which holds a sign-in email. A peer that predates it answers a plain 404 and a Windows member its own `404 accounts.unavailable`; the phone reads both as "no accounts here" and hides the pick. A start with an account rides `launch` with its `account` id unchanged, and the member resolves the id against its own list (`accounts.unknown` otherwise); a `launch` with `signIn: true` over the link is refused by the member, `400 bad body` |
@@ -482,7 +483,10 @@ answering build:
   `hello`, on the same seam as the first.
 
 - `clientForward` is **OPTIONAL**, added 2026-11-26 (M109 spec 04b): one positive integer, the version of
-  the client path this member takes (`CLIENT_FORWARD_VERSION`, `1`). Sent by every build that serves the
+  the client path this member takes (`CLIENT_FORWARD_VERSION`, `2` since 2026-11-27: version 2 adds a
+  program's message, `pane/:id/message`, §21; a lead sends a 04b write to a member at 1 or more and a
+  program's message only to one at 2 or more, and answers `409 send.member_too_old` before any call
+  otherwise). Sent by every build that serves the
   1:1 routes. **Absent means "an older build"** (§7.1): the lead then refuses a client token's write to
   that member before any call (`409 owner.member_too_old`) and forwards everything else as before. A value
   that is not a positive whole number reads as absent. The lead replaces it on every successful hello, as it
@@ -4322,6 +4326,37 @@ key is the `<repo>` part of a pane's walky label, the part before its first `#` 
 A member that predates this subsection answers a routed scope with a 400 (its shape check reads the
 `to` as no address), which the lead writes as that pane's refusal. A lead that predates it answers a
 member's scope the same way, and the member writes the refusal on the scope's own line.
+
+### A program's message *(added 2026-11-27, M109 spec 04)*
+
+A client token at level `send` lives on the lead and puts a message into one agent session as a
+program, the sender kind `client`. Its address is `<home>/client~<token id>`, where `<home>` is the lead.
+A client's message **never crosses the walky seam**: the shape check refuses `kind: "client"` on both
+hops (`checkCrewMessage`), so no member can speak for a client there. To a session of a member it goes
+by the client path instead (§5), `POST /crew/v1/client/pane/:id/message` with `X-Collie-Lead-Client`:
+
+- **The lead** derives the message id (`wt_` and 12 hex characters, from the token id and the caller's
+  request id), counts the caps (30 per token per 10 minutes, 12 per token and session), and writes the
+  record of the message (id, `<member>/<pane>`, token id) in the token's mailbox, all before the dial. A
+  member whose last `hello` did not carry `clientForward` 2 or more is refused `409 send.member_too_old`
+  before any call.
+- **The member** takes it only on the client path, so only from its own lead (§5), and only for a label
+  with no `kind` (never an owner's). It composes the message itself: the sender's `memberId` is the lead
+  from the crew dial and its label is the name in the lead's label, never a body field. The body gives the
+  id, the session id, the text and the subject. The session must resolve on this member to the pane the
+  route names. The delivery is the walky delivery of its own clients: a shell is refused, a dialog or a
+  running turn holds it, the session's off switch refuses it. Its audit line `client.message` names the
+  lead (`detail.lead`) and the client (`client`, `namedBy: "lead"`), and carries ids and lengths, never
+  the text.
+- **The reply** is an agent's walky message from the member's pane to `<lead>/client~<id>`. It rides
+  the walky seam to the lead like any agent's message, and the lead puts it into the token's mailbox
+  only when its record of a message from that token to that pane matches the reply's `replyTo`. Nothing
+  is typed into a pane for it. A member never routes a client address itself: it is no route of a member.
+- **The take-back** (`{ off: true }`): when the token stops working on the lead (off, revoked, expired)
+  while one of its messages waits on a member, the lead tells that member once. The member keeps that
+  word for two hours and takes back every held message from that client at its next check, reason
+  `client off`. A lead restart forgets which messages wait on members; a message held across it still
+  ends at its hold's end (60 minutes).
 
 ### Compatibility
 

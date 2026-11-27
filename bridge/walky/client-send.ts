@@ -65,6 +65,8 @@ const SETTLE_POLL_MS = 200;
 export const REPLAY_KEEP_MS = 24 * 60 * 60 * 1000;
 /** The most answers kept for repeats. */
 const REPLAY_MAX = 5000;
+/** A message id the lead derived ({@link messageIdOf}). */
+const LEAD_MESSAGE_ID = /^wt_[0-9a-f]{12}$/u;
 /** The default and the most replies one `inbox` call answers. */
 export const INBOX_DEFAULT = 20;
 
@@ -78,6 +80,7 @@ export const SEND_REFUSALS = {
   "send.walky_off": { status: 503, error: "WalkyTalky is off on this machine (COLLIE_WALKY=off), so no program's message goes in" },
   "send.member_too_old": { status: 409, error: "this crew member runs an older Collie that does not take a program's message from its lead; update Collie on that member" },
   "send.no_crew": { status: 404, error: "this machine leads no crew member of that name" },
+  "send.member_unreachable": { status: 502, error: "the crew member that holds this session did not answer; try again later" },
   "api.session_unknown": { status: 404, error: "no session on this machine has that id; list the sessions again for the ids of now" },
   "api.session_replaced": { status: 409, error: "that session has ended and its pane now holds another one; list the sessions again for the ids of now" },
   "inbox.bad_query": { status: 400, error: `the query cannot be read: after is a cursor this answer gave, wait is 0 to ${String(WAIT_MAX_SECONDS)} seconds, limit is 1 to ${String(READ_MAX)}` },
@@ -148,6 +151,8 @@ export interface SendRequest {
 export interface MemberSend {
   readonly member: string;
   readonly session: string;
+  /** The pane id inside the session id: the route's segment on the member. */
+  readonly paneId: string;
   readonly id: string;
   readonly text: string;
   readonly subject: string | null;
@@ -172,6 +177,13 @@ export interface ClientSendDeps {
   readonly toMember?: (send: MemberSend) => Promise<ClientAnswer>;
   /** Whether this lead knows that member (a refusal before any dial). */
   readonly knowsMember?: (member: string) => boolean;
+  /** Whether that member's last hello announced client path version 2 (a refusal before the caps and any dial). */
+  readonly memberTakes?: (member: string) => boolean;
+  /**
+   * On a lead, the take-back across the crew (decision 6): tell one member, by the client path, that this client
+   * stopped working. Its held messages from the client are taken back there at their next check.
+   */
+  readonly offToMember?: (member: string, client: SendingClient, paneId: string) => Promise<boolean>;
   /** One audit line: ids, a state and lengths, never text. */
   readonly audit?: (action: string, detail: JsonObject) => void;
   readonly now?: () => number;
@@ -212,6 +224,30 @@ function refusalOfReason(reason: string | undefined): SendRefusal | null {
   }
 }
 
+/** The longest a held message waits (deliver.ts, 60 minutes), and a minute more: how long the lead watches one on a member. */
+const REMOTE_WATCH_MS = 61 * 60 * 1000;
+/** The most messages on members the lead watches for a take-back. */
+const REMOTE_WATCH_MAX = 1000;
+
+/** A message on a member that was not typed yet when the member answered: watched for a take-back. */
+interface RemoteOpen {
+  readonly member: string;
+  readonly paneId: string;
+  readonly client: SendingClient;
+  readonly at: number;
+}
+
+/** A message the lead sent this member on the client path (M109 spec 04): the body's fields, unchecked. */
+export interface FromLead {
+  /** The lead's member id, from the crew dial. */
+  readonly lead: string;
+  /** The client as the lead's label names it. */
+  readonly client: SendingClient;
+  /** The pane id the route names. */
+  readonly paneId: string;
+  readonly fields: JsonObject;
+}
+
 interface Replay {
   readonly digest: string;
   readonly answer: ClientAnswer;
@@ -227,6 +263,8 @@ export class ClientSend {
   private readonly replays = new Map<string, Replay>();
   /** The request ids a send runs for now: a second ask while the first runs waits for it. */
   private readonly running = new Map<string, Promise<ClientAnswer>>();
+  /** On a lead: the messages on members that were not typed yet, by message id. */
+  private readonly remoteOpen = new Map<string, RemoteOpen>();
 
   constructor(private readonly deps: ClientSendDeps) {
     this.now = deps.now ?? Date.now;
@@ -299,6 +337,24 @@ export class ClientSend {
   private async sendHere(req: SendRequest, id: string, text: string, subject: string | null): Promise<ClientAnswer> {
     const resolved = resolveSession(req.session, this.deps.sessions);
     if (!resolved.ok) return refusal(resolved.code);
+    return this.deliverHere({ id, session: req.session, text, subject, resolved, sender: { home: this.deps.memberId(), tokenId: req.client.id, name: req.client.name }, caps: req.client.id });
+  }
+
+  /**
+   * One message into one session of this machine, by the walky delivery. `caps`: the token whose caps count here
+   * and whose box records the message (this machine's own client), or null for a lead's client, which the lead
+   * counted and recorded.
+   */
+  private async deliverHere(input: {
+    readonly id: string;
+    readonly session: string;
+    readonly text: string;
+    readonly subject: string | null;
+    readonly resolved: Extract<ReturnType<typeof resolveSession>, { ok: true }>;
+    readonly sender: { readonly home: string | null; readonly tokenId: string; readonly name: string };
+    readonly caps: string | null;
+  }): Promise<ClientAnswer> {
+    const { id, text, subject, resolved } = input;
     const pane = this.deps.walky.paneAt(resolved.muxSession, resolved.paneId);
     if (pane === null || pane.instance !== resolved.instance) return refusal("api.session_replaced");
     if (!pane.agent) return refusal("send.not_an_agent");
@@ -309,12 +365,14 @@ export class ClientSend {
     const target = paneAddress(memberId, resolved.paneId);
     // The same message again (a request id repeated after a restart) is not counted twice: the walky log knows it.
     const again = this.deps.walky.status(id).receipts.length > 0;
-    if (!again) {
-      const capped = this.capped(req.client.id, target);
-      if (capped !== null) return capped;
+    if (input.caps !== null) {
+      if (!again) {
+        const capped = this.capped(input.caps, target);
+        if (capped !== null) return capped;
+      }
+      this.deps.boxes.noteSent(input.caps, { id, target, session: input.session, at: this.now() });
     }
-    this.deps.boxes.noteSent(req.client.id, { id, target, session: req.session, at: this.now() });
-    const sent = await this.deps.walky.send({ id, to: paneAddress(memberId, resolved.paneId, resolved.instance), body: text, subject, replyTo: null, inline }, { kind: "client", client: { home: memberId, tokenId: req.client.id, name: req.client.name } });
+    const sent = await this.deps.walky.send({ id, to: paneAddress(memberId, resolved.paneId, resolved.instance), body: text, subject, replyTo: null, inline }, { kind: "client", client: input.sender });
     if (!sent.ok) return refusal("send.bad_body");
     const first = sent.receipts[0];
     if (first?.state === "refused") {
@@ -322,7 +380,7 @@ export class ClientSend {
       if (code !== null) return refusal(code, code === "send.rate_limit" ? { retryAfterSeconds: 60, reason: first.reason } : { reason: first.reason });
     }
     const settled = first?.state === "accepted" ? await this.settle(id, first.target) : first;
-    return { ok: true, body: sentBody(id, req.session, settled, inline ? "inline" : "nudge") };
+    return { ok: true, body: sentBody(id, input.session, settled, inline ? "inline" : "nudge") };
   }
 
   /** Wait up to {@link SETTLE_MS} for the message's first outcome: typed, held with its reason, or ended. */
@@ -338,13 +396,89 @@ export class ClientSend {
 
   private async sendToMember(req: SendRequest, member: string, id: string, text: string, subject: string | null): Promise<ClientAnswer> {
     if (this.deps.toMember === undefined || this.deps.knowsMember?.(member) !== true) return refusal("send.no_crew");
+    if (this.deps.memberTakes?.(member) !== true) return refusal("send.member_too_old");
     const paneId = paneIdOf(req.session);
     if (paneId === null) return refusal("api.session_unknown");
     const target = paneAddress(member, paneId);
     const capped = this.capped(req.client.id, target);
     if (capped !== null) return capped;
     this.deps.boxes.noteSent(req.client.id, { id, target, session: req.session, at: this.now() });
-    return this.deps.toMember({ member, session: req.session, id, text, subject, client: req.client });
+    const answer = await this.deps.toMember({ member, session: req.session, paneId, id, text, subject, client: req.client });
+    // Not typed yet (held, or still on its way): watched, so a token that stops takes it back there too.
+    if (answer.ok && answer.body.state === "accepted") this.watchRemote(id, { member, paneId, client: req.client, at: this.now() });
+    return answer;
+  }
+
+  private watchRemote(id: string, open: RemoteOpen): void {
+    this.remoteOpen.delete(id);
+    this.remoteOpen.set(id, open);
+    while (this.remoteOpen.size > REMOTE_WATCH_MAX) {
+      const oldest = this.remoteOpen.keys().next().value;
+      if (oldest === undefined) break;
+      this.remoteOpen.delete(oldest);
+    }
+  }
+
+  /**
+   * On a lead, one look at the messages on members that were not typed yet (decision 6): a message past the
+   * hold's end is forgotten; for a client that stopped working, each member that holds one of its messages is
+   * told once, by the client path, and those messages are forgotten. No dial while every client still works.
+   * Answers the number of members told.
+   */
+  async sweepRemote(): Promise<number> {
+    const now = this.now();
+    const tell = new Map<string, { readonly member: string; readonly client: SendingClient; readonly paneId: string }>();
+    for (const [id, open] of this.remoteOpen) {
+      if (now - open.at > REMOTE_WATCH_MS) {
+        this.remoteOpen.delete(id);
+        continue;
+      }
+      if (this.deps.boxes.isLive(open.client.id)) continue;
+      this.remoteOpen.delete(id);
+      tell.set(`${open.member}\n${open.client.id}`, { member: open.member, client: open.client, paneId: open.paneId });
+    }
+    const offToMember = this.deps.offToMember;
+    if (offToMember === undefined) return 0;
+    let told = 0;
+    for (const one of tell.values()) {
+      const ok = await offToMember(one.member, one.client, one.paneId).catch(() => false);
+      this.deps.audit?.("client.off", { host: one.member, told: ok });
+      if (ok) told++;
+    }
+    return told;
+  }
+
+  /** How many messages on members the lead watches (a test reads it). */
+  watchedRemote(): number {
+    return this.remoteOpen.size;
+  }
+
+  /**
+   * On a member: a program's message its lead sent by the client path (M109 spec 04). The lead counted the caps
+   * and wrote the record; this machine resolves the session, checks it as for its own client, and types it by the
+   * same delivery. The sender is the lead's client: its home is the lead, from the crew dial, and its name is the
+   * lead's label. `{off: true}` instead is the lead's word that this client stopped working: its held messages here
+   * are taken back at their next check.
+   */
+  async fromLead(input: FromLead): Promise<ClientAnswer> {
+    if (input.fields.off === true) {
+      this.deps.boxes.noteLeadOff(input.lead, input.client.id);
+      this.deps.audit?.("client.off", { lead: input.lead });
+      return { ok: true, body: { ok: true, off: true } };
+    }
+    const id = asJsonString(input.fields.id);
+    const session = asJsonString(input.fields.session);
+    const text = asJsonString(input.fields.text);
+    const subjectRaw = input.fields.subject === undefined || input.fields.subject === null ? null : asJsonString(input.fields.subject);
+    if (id === undefined || !LEAD_MESSAGE_ID.test(id) || session === undefined || text === undefined || text.trim() === "" || [...text].length > WALKY_BODY_MAX || subjectRaw === undefined) return refusal("send.bad_body");
+    const resolved = resolveSession(session, this.deps.sessions);
+    if (!resolved.ok) return refusal(resolved.code);
+    // The route and the session name the same pane: a lead never names one and means another.
+    if (resolved.paneId !== input.paneId) return refusal("api.session_unknown");
+    const answer = await this.deliverHere({ id, session, text, subject: subjectRaw, resolved, sender: { home: input.lead, tokenId: input.client.id, name: input.client.name }, caps: null });
+    const state = answer.ok ? (asJsonString(answer.body.state) ?? "accepted") : answer.code;
+    this.deps.audit?.("client.message", { id, session, state, chars: [...text].length, subjectChars: subjectRaw === null ? 0 : [...subjectRaw].length, lead: input.lead });
+    return answer;
   }
 
   /**

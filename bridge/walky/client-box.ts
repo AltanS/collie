@@ -113,10 +113,17 @@ function readReply(value: JsonValue): ClientReply[] {
 }
 
 /** The mailboxes of every client token of this bridge, and the record of what each sent. */
+/** How long a member keeps its lead's word that a client stopped: two hours, past the 60 minutes a message is held. */
+export const LEAD_OFF_KEEP_MS = 2 * 60 * 60 * 1000;
+/** The most such notes a member keeps. */
+const LEAD_OFF_MAX = 1000;
+
 export class ClientBoxes {
   private readonly dir: string | null;
   private readonly memory = new Map<string, BoxFile>();
   private readonly waiters = new Map<string, Set<() => void>>();
+  /** On a member: the lead's word that a client of it stopped working, `<lead>\n<token id>` to the time it came. */
+  private readonly leadOff = new Map<string, number>();
 
   /** `walkyDir` null keeps the boxes in memory only (a test). */
   constructor(
@@ -261,6 +268,30 @@ export class ClientBoxes {
   /** How many waits are open for one token, for a test and the wait cap. */
   waiting(tokenId: string): number {
     return this.waiters.get(tokenId)?.size ?? 0;
+  }
+
+  /**
+   * On a member: the lead said that one of its clients stopped working (off, revoked, expired; the client path's
+   * take-back, M109 spec 04, decision 6). Held messages from it are taken back at their next check. The note is
+   * kept {@link LEAD_OFF_KEEP_MS}, longer than any message is held, and at most {@link LEAD_OFF_MAX} notes.
+   */
+  noteLeadOff(lead: string, tokenId: string): void {
+    if (!TOKEN_ID.test(tokenId)) return;
+    const now = this.now();
+    for (const [key, at] of this.leadOff) if (now - at > LEAD_OFF_KEEP_MS) this.leadOff.delete(key);
+    this.leadOff.delete(`${lead}\n${tokenId}`);
+    this.leadOff.set(`${lead}\n${tokenId}`, now);
+    while (this.leadOff.size > LEAD_OFF_MAX) {
+      const oldest = this.leadOff.keys().next().value;
+      if (oldest === undefined) break;
+      this.leadOff.delete(oldest);
+    }
+  }
+
+  /** On a member: whether the lead said that client stopped working. */
+  offByLead(lead: string, tokenId: string): boolean {
+    const at = this.leadOff.get(`${lead}\n${tokenId}`);
+    return at !== undefined && this.now() - at <= LEAD_OFF_KEEP_MS;
   }
 
   /** A token was revoked: its box goes, and every wait on it ends. */
