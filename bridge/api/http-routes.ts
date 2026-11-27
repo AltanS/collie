@@ -23,6 +23,12 @@
 // `send` or `control` row a client of that level may reach later. They sit BEFORE the `device` families,
 // because the first row that matches decides.
 //
+// THE `send` ROWS (M109 spec 04, build 1). A token at level `send` is a `read` token plus two rows: a program's
+// message to one agent session (`message.send`) and its own mailbox of replies (`message.inbox`). They sit BEFORE
+// the `device` families too, and a `read` or `see` token does not hold them. An owner token does not reach them
+// either (it writes as the person, not as a program; `ownerMay` holds only `read` and the `owner` rows). The
+// family `/api/client/*` is a client's own: no paired device has a route there.
+//
 // No row matches `/api/token*`, and none ever may: minting, listing and revoking tokens is a person's act
 // in a shell (`collie token`), never an HTTP or socket operation (http-routes.test.ts holds it).
 
@@ -69,13 +75,17 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/tricks"), level: "see", view: "local-always", op: "sessions", reason: "each trick's switch, state and last error; every client gets the local key's view, never a part" },
   { methods: ["GET"], path: exact("/api/update/check"), level: "see", view: "local-always", op: "machines", reason: "the crew's update verdicts; every client gets the local key's view, never the log tail" },
   { methods: ["GET"], path: exact("/api/events"), level: "see", op: "events", reason: "the events after a cursor, waiting up to 25 seconds for one: ids and states, never text; `?host=` is refused, events are per machine" },
-  { methods: ["POST", "GET", "DELETE"], path: exact("/api/mcp"), level: "see", op: "mcp", reason: "the MCP server for an agent's client: one JSON-RPC message per POST, three read tools, each held to the token's level; GET and DELETE answer 405; client tokens only" },
+  { methods: ["POST", "GET", "DELETE"], path: exact("/api/mcp"), level: "see", op: "mcp", reason: "the MCP server for an agent's client: one JSON-RPC message per POST, three read tools, and for a `send` token `send_message` and `inbox`, each held to the token's level; GET and DELETE answer 405; client tokens only" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}$`, "u"), level: "read", op: "read", reason: "a pane's screen, masked" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/(?:chat|history|pins|claude-commands)$`, "u"), level: "read", op: "chat", reason: "the Chat view, the scrollback, the pins and the composer's command list of a pane" },
   { methods: ["GET"], path: new RegExp(`^/api/blobs/${ID}$`, "u"), level: "read", op: "chat", reason: "a picture a Chat view names, by its hash" },
   { methods: ["GET"], path: exact("/api/durable/conversations"), level: "read", op: "chat", reason: "a durable agent's conversations" },
   { methods: ["GET"], path: new RegExp(`^/api/durable/conversation/${ID}/items$`, "u"), level: "read", op: "chat", reason: "one durable conversation's items" },
   { methods: ["GET"], path: exact("/api/send/receipts"), level: "read", op: "send.receipts", reason: "the receipts of a pane's recent sends" },
+
+  // ── What a `send` client reaches besides (spec 04) ──────────────────────────────────────────────────
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/message$`, "u"), level: "send", op: "message.send", reason: "a program's message to one agent session, named by its session id; the agent sees a program wrote it, never the operator; `?host=` names a crew member" },
+  { methods: ["GET"], path: exact("/api/client/inbox"), level: "send", op: "message.inbox", reason: "the replies to this token's own messages, after a cursor, waiting up to 25 seconds for one; no other token's" },
 
   // ── A paired device, and the owner's client (spec 04a) ──────────────────────────────────────────────
   // The local door's write rows, with the door's methods and patterns (bridge/door/routes.ts).
@@ -113,6 +123,7 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: "*", path: /^\/api\/(?:subscribe|notifications)(?:\/.*)?$/u, level: "device", op: "device", reason: "push and notification settings" },
   { methods: "*", path: /^\/api\/(?:update|telemetry|stt|math|themes)(?:\/.*)?$/u, level: "device", op: "device", reason: "updates (but the check above), telemetry writes and trouble reports, speech, math packs, themes" },
   { methods: "*", path: /^\/api\/(?:durable|blobs|config|crew|snapshot|refresh)(?:\/.*)?$/u, level: "device", op: "device", reason: "any other method or path under the families a client reads above" },
+  { methods: "*", path: /^\/api\/client(?:\/.*)?$/u, level: "device", op: "device", reason: "a client's own family: any other method or path under it; no paired device has a route there" },
   { methods: "*", path: exact("/api/health"), level: "device", op: "hello", reason: "open to every caller before any gate; a client needs no row for it" },
 ];
 
@@ -142,6 +153,11 @@ export function ownerMay(pathname: string, method: string): boolean {
 /** Whether this request is on a row marked `owner` (the rows a paired device and the owner's client share). */
 export function isOwnerRow(pathname: string, method: string): boolean {
   return httpRouteOf(pathname, method)?.owner === true;
+}
+
+/** Whether this request is on a row of level `send` (spec 04): the only rows a non-owner client writes on. */
+export function isSendRow(pathname: string, method: string): boolean {
+  return httpRouteOf(pathname, method)?.level === "send";
 }
 
 /** Whether a client of `level` gets the local key's view of this route's body instead of the full one. */

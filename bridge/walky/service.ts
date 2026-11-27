@@ -8,7 +8,7 @@
 // pane, so the kind fails closed. The local uid can lie about its pane (decision 4); the docs say so.
 
 import { hasViewHead } from "../../web/src/lib/agent-view/wire.ts";
-import { isScopeAddress, isSelf, paneAddress, parseAddress, LOCAL_MEMBER, type WalkyAddress } from "./address.ts";
+import { clientAddress, isScopeAddress, isSelf, paneAddress, parseAddress, LOCAL_MEMBER, type WalkyAddress } from "./address.ts";
 import { signMessage } from "./canonical.ts";
 import { BODY_TOO_LONG, cleanBody } from "./clean.ts";
 import { CANCELLED_BY_SENDER, DROPPED_BY_OWNER, isFanOut, isResting, sendIdOf, withoutAnsweredLegs, WalkyDeliverer, type DelivererDeps, type DeliverNow, type DeliverOptions, type SenderPane, type TakeBack, type WalkyPane } from "./deliver.ts";
@@ -16,13 +16,31 @@ import { sameInstance, type LogRecord, type WalkyLog } from "./log.ts";
 import { withNames } from "./names.ts";
 import { WalkyOff, type WalkyOffBy } from "./off.ts";
 import { MEMBER_UNREACHABLE, NO_ADDRESS, type RefusalCounts } from "./refusals.ts";
-import { headerField, readSubject, UNANSWERED_WINDOW_MS, WALKY_LABEL_MAX, type WalkyEntry, type WalkyMessage, type WalkyReceipt, type WalkyReceiptState, type WalkyRecipient, type WalkySkipped, type WalkyTarget, type WalkyUnanswered, type WalkyVerified } from "./types.ts";
+import { CLIENT_INLINE_MAX, headerField, readSubject, UNANSWERED_WINDOW_MS, WALKY_LABEL_MAX, type WalkyEntry, type WalkyMessage, type WalkyReceipt, type WalkyReceiptState, type WalkyRecipient, type WalkySkipped, type WalkyTarget, type WalkyUnanswered, type WalkyVerified } from "./types.ts";
+
+/** The receipt's reason for a client's message past {@link CLIENT_INLINE_MAX} in the inline form (M109 spec 04). */
+export const CLIENT_INLINE_TOO_LONG = "over 1,000 characters: this machine types a program's message whole, so shorten it";
 
 /** The receipt's reason for a walky body with a line that starts with an agent view's head (`bad_head`). */
 export const WALKY_BAD_HEAD = "bad_head: a line starts with an agent view's head, which only that view sends; rewrite the line";
 
-/** Who is sending: an agent's pane, or an operator by label. */
-export type WalkySenderRef = { readonly kind: "agent"; readonly pane: WalkyPane } | { readonly kind: "operator"; readonly label: string };
+/**
+ * A client as a message names it (M109 spec 04): the machine that holds its token, the token's public id and
+ * its stored name. Built only from the token record the bridge admitted (or, on a crew member, from the lead's
+ * label and the crew dial's own member id), never from a request body.
+ */
+export interface WalkyClientRef {
+  /** The member id of the machine that holds the token: this bridge, or on a member its lead. Null: solo. */
+  readonly home: string | null;
+  readonly tokenId: string;
+  readonly name: string;
+}
+
+/** Who is sending: an agent's pane, an operator by label, or a client by its token (M109 spec 04). */
+export type WalkySenderRef =
+  | { readonly kind: "agent"; readonly pane: WalkyPane }
+  | { readonly kind: "operator"; readonly label: string }
+  | { readonly kind: "client"; readonly client: WalkyClientRef };
 
 export interface SendInput {
   readonly id: string;
@@ -39,6 +57,8 @@ export interface SendInput {
    * limit (`readSubject`, types.ts); `compose` takes it clean. Absent, null or empty after cleaning: none.
    */
   readonly subject?: string | null;
+  /** M109 spec 04: a client's message in the inline form ({@link WalkyMessage.inline}). Read for a client only. */
+  readonly inline?: boolean;
 }
 
 export type SendAnswer =
@@ -168,6 +188,25 @@ export type TakeBackAnswer = { readonly ok: true; readonly results: readonly Tak
 /** Who asks to take a message back: the agent in a pane of this bridge, or the operator on a paired device. */
 export type TakeBackRef = { readonly kind: "agent"; readonly pane: WalkyPane } | { readonly kind: "operator" };
 
+/**
+ * The sender block of a message, from the sender the bridge proved. A client's (M109 spec 04): its home
+ * machine, its address `<home>/client~<id>`, no harness, no space, and the token's name as its label.
+ */
+function senderOf(sender: WalkySenderRef, memberId: string | null): WalkyMessage["from"] {
+  switch (sender.kind) {
+    case "agent":
+      return { memberId, address: paneAddress(memberId, sender.pane.paneId, sender.pane.instance), harness: sender.pane.harness, label: sender.pane.label, space: sender.pane.space };
+    case "operator":
+      return { memberId, address: null, harness: null, label: headerField(sender.label, WALKY_LABEL_MAX), space: null };
+    case "client":
+      return { memberId: sender.client.home, address: clientAddress(sender.client.home, sender.client.tokenId), harness: null, label: headerField(sender.client.name, WALKY_LABEL_MAX), space: null };
+    default: {
+      const never: never = sender;
+      throw new TypeError(`walky: an unknown sender ${String(never)}`);
+    }
+  }
+}
+
 /** A message with its newest receipt. */
 function entryOf(message: WalkyMessage, receipt: WalkyReceipt): WalkyEntry {
   return { ...message, receipt };
@@ -248,15 +287,13 @@ export class WalkyService {
     const clean = cleanBody(input.body);
     if (clean.body === "") return null;
     const memberId = this.deps.memberId;
-    const from =
-      sender.kind === "agent"
-        ? { memberId, address: paneAddress(memberId, sender.pane.paneId, sender.pane.instance), harness: sender.pane.harness, label: sender.pane.label, space: sender.pane.space }
-        : { memberId, address: null, harness: null, label: headerField(sender.label, WALKY_LABEL_MAX), space: null };
+    const from = senderOf(sender, memberId);
     const base: WalkyMessage = { v: 1, id: input.id, kind: sender.kind, from, to: input.to, replyTo: input.replyTo, at: this.now(), body: clean.body, signer: null, signature: null };
     const woken: WalkyMessage = input.wake === true ? { ...base, wake: true } : base;
     const outside: WalkyMessage = input.outside === true ? { ...woken, outside: true } : woken;
+    const inline: WalkyMessage = sender.kind === "client" && input.inline === true ? { ...outside, inline: true } : outside;
     const subject = readSubject(input.subject);
-    const message: WalkyMessage = "subject" in subject && subject.subject !== null ? { ...outside, subject: subject.subject } : outside;
+    const message: WalkyMessage = "subject" in subject && subject.subject !== null ? { ...inline, subject: subject.subject } : inline;
     const key = this.deps.keyPem();
     return key === null || memberId === null ? message : signMessage(message, key, memberId);
   }
@@ -272,6 +309,10 @@ export class WalkyService {
     if (to === null) return { ok: false, error: NO_ADDRESS };
     // Past the cap the send is refused, never cut: the receipt says why, and the count keeps it.
     if (cleanBody(input.body).cut) return { ok: true, receipts: [this.deliverer.refusal(input.id, to, BODY_TOO_LONG)] };
+    // A client's message typed whole (M109 spec 04, decision 1) carries at most 1,000 characters, never cut.
+    if (sender.kind === "client" && input.inline === true && [...cleanBody(input.body).body].length > CLIENT_INLINE_MAX) {
+      return { ok: true, receipts: [this.deliverer.refusal(input.id, to, CLIENT_INLINE_TOO_LONG)] };
+    }
     // The subject too (M98 spec 07): past a limit it is refused, never cut.
     const subject = readSubject(input.subject);
     if ("error" in subject) return { ok: true, receipts: [this.deliverer.refusal(input.id, to, subject.error)] };

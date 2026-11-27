@@ -145,6 +145,9 @@ function inSpace(input: BorderInput, space: WalkySpace): boolean {
 export function borderVerdict(input: BorderInput): BorderAnswer {
   const { message } = input;
   if (message.kind === "operator" && message.from.address === null) return { via: "operator" };
+  // A client (M109 spec 04, decision 3) has no space, so the border does not apply to it. Its kind is the
+  // bridge's word: built only from the client token it admitted (service.ts), never sent across a crew seam.
+  if (message.kind === "client") return { via: "client" };
   const space = message.from.space ?? null;
   if (space === null) return input.signerVersion === "older" ? { via: "legacy" } : { refuse: NO_SPACE };
   if (inSpace(input, space)) return { via: "in" };

@@ -2969,6 +2969,7 @@ export const ja: Dictionary = {
   // title, or a device label) and is never translated.
   "walky.card.title": "{label} からのメッセージ",
   "walky.card.titleRemote": "{machine} の {label} からのメッセージ",
+  "walky.card.titleClient": "プログラムから: {name}",
   "walky.card.replyTo": "{id} に返信",
   "walky.card.replyToNamed": "in reply to {name}, {time}",
   "walky.card.notInLog": "このマシンにログレコードがありません",
@@ -2983,6 +2984,7 @@ export const ja: Dictionary = {
   "walky.sheet.sentTo": "{target} 宛て",
   "walky.kind.agent": "エージェント",
   "walky.kind.operator": "オペレーター",
+  "walky.kind.client": "プログラム",
   // The receipt's `verified` as a small word. `{by}` is the machine that checked it.
   "walky.verified.signedBy": "{member} により署名済み",
   "walky.verified.lead": "リードにより中継",

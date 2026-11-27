@@ -1032,7 +1032,7 @@ export const COMMANDS: readonly Command[] = [
     name: "token",
     summary: `named client tokens for other programs (experimental): ${TOKEN_SUBCOMMANDS.join(", ")}`,
     subcommands: [
-      { name: "mint", summary: "make a token: `token mint <name> --level see|read [--expires 30d|never] [--out <file>]`, or `--owner` for your own client; shown once, or written to a new owner-only file", run: (args, s) => cmdToken(tokenDeps(s.io), "mint", args) },
+      { name: "mint", summary: "make a token: `token mint <name> --level see|read|send [--expires 30d|never] [--out <file>]`, or `--owner` for your own client; shown once, or written to a new owner-only file", run: (args, s) => cmdToken(tokenDeps(s.io), "mint", args) },
       { name: "list", summary: "the client tokens: name, id, level, kind, created, last used, expires; never a secret", run: (args, s) => cmdToken(tokenDeps(s.io), "list", args) },
       { name: "revoke", summary: "drop one token: `token revoke <name|id>`", run: (args, s) => cmdToken(tokenDeps(s.io), "revoke", args) },
       { name: "off", summary: "refuse every client token, from the next request; paired devices are not touched", run: (args, s) => cmdToken(tokenDeps(s.io), "off", args) },

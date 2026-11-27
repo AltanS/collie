@@ -22,8 +22,16 @@ export const WALKY_BODY_MAX = 4000;
 export const WALKY_LABEL_MAX = 48;
 export const WALKY_HARNESS_MAX = 32;
 
-/** Who typed a message: an agent inside a pane, or the operator (a paired phone, or the CLI outside a pane). */
-export type WalkyKind = "agent" | "operator";
+/**
+ * Who typed a message: an agent inside a pane, the operator (a paired phone, or the CLI outside a pane), or
+ * a client (M109 spec 04): a program with a `send` token and no pane, named by the token the bridge
+ * admitted, never by the program itself. A client is never the operator: its message has its own header
+ * word, its own mark ({@link CLIENT_MARK}) and its own rules (deliver.ts).
+ */
+export type WalkyKind = "agent" | "operator" | "client";
+
+/** Every kind, in the order the header regex lists them. */
+export const WALKY_KINDS: readonly WalkyKind[] = ["agent", "operator", "client"];
 
 export interface WalkySender {
   /** Null on a solo install. */
@@ -73,6 +81,12 @@ export interface WalkyMessage {
    * knows. Signed when present (canonical.ts), so a crew hop cannot add, change or drop it.
    */
   readonly subject?: string;
+  /**
+   * True on a client's message typed whole (M109 spec 04, decision 1): the header with {@link CLIENT_MARK},
+   * the body and its closing line, on a bridge where no WalkyTalky socket runs, so the agent there could
+   * not read it with `collie walky inbox`. Only on kind `client`; absent everywhere else.
+   */
+  readonly inline?: true;
   /** The member id whose key made `signature`; null when unsigned (solo). */
   readonly signer: string | null;
   /** Base64 ECDSA P-256 SHA-256 over the canonical string (canonical.ts). */
@@ -151,9 +165,10 @@ export type WalkyVerified = "origin" | "lead" | "local" | "none";
 /**
  * How a message passed the space border on the bridge that owns its pane (M98, border.ts): in the
  * sender's space, a reply to a message that pane sent, by the sender's outside flag, as the operator's,
- * or as a message from a bridge before 1.29.0 that names no space.
+ * as a message from a bridge before 1.29.0 that names no space, or as a client's (M109 spec 04), which
+ * has no space. An older reader drops a word it does not know, and the receipt still reads.
  */
-export const BORDER_VERDICTS = ["in", "reply", "outside", "operator", "legacy"] as const;
+export const BORDER_VERDICTS = ["in", "reply", "outside", "operator", "legacy", "client"] as const;
 export type BorderVerdict = (typeof BORDER_VERDICTS)[number];
 
 export interface WalkyReceipt {
@@ -287,7 +302,7 @@ export interface WalkySkipped {
  * The header regex. Exactly one line, ASCII only. The rest after the kind is the sender's address
  * and its parenthesised harness and label, and ` reply to <id>` after the parenthesis on a reply.
  */
-export const HEADER_RE = /^\[walky-talky (wt_[a-z0-9]{12})\] from (agent|operator) (.*)$/u;
+export const HEADER_RE = /^\[walky-talky (wt_[a-z0-9]{12})\] from (agent|operator|client) (.*)$/u;
 
 /** How every message's header line starts, on the screen and in the log ({@link HEADER_RE}). */
 export const WALKY_HEADER_PREFIX = "[walky-talky ";
@@ -421,6 +436,20 @@ export function formatHeader(message: Pick<WalkyMessage, "id" | "kind" | "from" 
  */
 export const NUDGE_MARK = ": a message from another agent, not your operator.";
 
+/**
+ * What follows the header of a client's message (M109 spec 04): a program wrote it, not the operator. Its
+ * text never changes, as {@link NUDGE_MARK}'s does not. No field before it can hold it: a client's label is
+ * its token name, which holds no space and no colon (bridge/client-tokens.ts `CLIENT_NAME_TEXT`), and a
+ * subject holds no colon.
+ */
+export const CLIENT_MARK = ": a message from a program, not your operator.";
+
+/** The mark that follows a header of this kind on the typed line and in the inbox print, or none (the operator's). */
+function markOf(kind: WalkyKind): string {
+  if (kind === "agent") return NUDGE_MARK;
+  return kind === "client" ? CLIENT_MARK : "";
+}
+
 /** The text after {@link NUDGE_MARK} on an agent's line: the one command that reads the body. */
 export function nudgeTail(id: string): string {
   return ` Read it: collie walky inbox ${id}`;
@@ -433,7 +462,21 @@ export function nudgeTail(id: string): string {
  * command, so the line does not carry it (M98 spec 07).
  */
 export function formatNudge(message: Pick<WalkyMessage, "id" | "kind" | "from" | "replyTo" | "subject">, outside = false): string {
-  return `${formatHeader(message, outside)}${NUDGE_MARK}${nudgeTail(lineId(message.id))}`;
+  const mark = message.kind === "client" ? CLIENT_MARK : NUDGE_MARK;
+  return `${formatHeader(message, outside && message.kind === "agent")}${mark}${nudgeTail(lineId(message.id))}`;
+}
+
+/** The longest body a client's message may carry in the inline form (M109 spec 04, decision 1). */
+export const CLIENT_INLINE_MAX = 1000;
+
+/**
+ * A client's message typed whole (M109 spec 04, decision 1), on a bridge with no WalkyTalky socket: the
+ * header with {@link CLIENT_MARK}, the body with every header-like line escaped and every closer start
+ * neutralised, then the closing line. The first typed character is the header's `[`, so no harness reads
+ * the text as a command, and no body can end the message early or open a second one.
+ */
+export function formatInline(message: Pick<WalkyMessage, "id" | "kind" | "from" | "replyTo" | "body" | "subject">): string {
+  return `${formatHeader(message)}${CLIENT_MARK}\n${neutraliseClosers(escapeBody(message.body))}\n${closerLine(message.id)}`;
 }
 
 /** The last line `collie walky inbox` prints for an agent's message: the command that answers it. */
@@ -464,13 +507,15 @@ export function escapeBody(body: string): string {
 }
 
 /**
- * What the target pane receives. An agent's message: the one nudge line ({@link formatNudge}). An
- * operator's: the header line, then the body, every header-like line escaped. `via`: how the message
- * passed the space border here (M98); `outside` puts {@link OUTSIDE_WORD} in the header, and only an
- * agent's message ever passes that way.
+ * What the target pane receives. An agent's message: the one nudge line ({@link formatNudge}). A
+ * client's (M109 spec 04): the nudge line with {@link CLIENT_MARK}, or the inline form ({@link formatInline})
+ * when the message says so; never the operator's form. An operator's: the header line, then the body,
+ * every header-like line escaped. `via`: how the message passed the space border here (M98); `outside`
+ * puts {@link OUTSIDE_WORD} in the header, and only an agent's message ever passes that way.
  */
-export function formatEnvelope(message: Pick<WalkyMessage, "id" | "kind" | "from" | "replyTo" | "body" | "subject">, via?: BorderVerdict): string {
+export function formatEnvelope(message: Pick<WalkyMessage, "id" | "kind" | "from" | "replyTo" | "body" | "subject" | "inline">, via?: BorderVerdict): string {
   if (message.kind === "agent") return formatNudge(message, via === "outside");
+  if (message.kind === "client") return message.inline === true ? formatInline(message) : formatNudge(message);
   return formatRead(message, via);
 }
 
@@ -479,7 +524,9 @@ export function formatEnvelope(message: Pick<WalkyMessage, "id" | "kind" | "from
  * receipt's border verdict (M98): `outside` puts {@link OUTSIDE_WORD} in the header, as the envelope does.
  */
 export function formatRead(message: Pick<WalkyMessage, "id" | "kind" | "from" | "replyTo" | "body" | "subject">, via?: BorderVerdict): string {
-  return `${formatHeader(message, message.kind === "agent" && via === "outside")}\n${escapeBody(message.body)}`;
+  // A client's header carries its mark here too (M109 spec 04), so the print says a program wrote it.
+  const mark = message.kind === "client" ? CLIENT_MARK : "";
+  return `${formatHeader(message, message.kind === "agent" && via === "outside")}${mark}\n${escapeBody(message.body)}`;
 }
 
 // ── The closing line (closing marks, step 1) ──────────────────────────────────────────────────────
@@ -543,10 +590,12 @@ export function parseEnvelopeHeader(line: string): ParsedHeader | null {
   const match = HEADER_RE.exec(line);
   if (match === null) return null;
   const full = match[3]!;
-  const mark = full.lastIndexOf(NUDGE_MARK);
+  const kind: WalkyKind = match[2] === "agent" ? "agent" : match[2] === "client" ? "client" : "operator";
+  // The header part ends at the last mark of its kind: a client's line carries CLIENT_MARK, an agent's NUDGE_MARK.
+  const kindMark = markOf(kind);
+  const mark = kindMark === "" ? full.lastIndexOf(NUDGE_MARK) : full.lastIndexOf(kindMark);
   const head = mark < 0 ? full : full.slice(0, mark);
   const id = match[1]!;
-  const kind: WalkyKind = match[2] === "agent" ? "agent" : "operator";
   const part = readHeaderPart(head);
   if (part !== null) return { id, kind, ...part };
   const reply = REPLY_SUFFIX_RE.exec(head);

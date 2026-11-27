@@ -54,7 +54,7 @@ export class RateLimiter {
 }
 
 /** The key a sender is counted under: its kind, its machine and its pane address. Never the label. */
-export function senderKey(kind: "agent" | "operator", memberId: string | null, address: string | null): string {
+export function senderKey(kind: "agent" | "operator" | "client", memberId: string | null, address: string | null): string {
   return `${kind}:${memberId ?? "-"}:${address ?? "-"}`;
 }
 

@@ -11,7 +11,7 @@ import { HILL_ASK_CANCEL_MAX, HILL_ID_RE, isHillCrewState, type HillCrewState } 
 import type { AskRemindEvent } from "../hill/remind.ts";
 import { HILL_BAD_ID } from "../hill/parse.ts";
 import { isTrickId } from "../../web/src/lib/tricks/schema.ts";
-import { LOCAL_MEMBER, parseAddress } from "./address.ts";
+import { isClientAddress, LOCAL_MEMBER, parseAddress } from "./address.ts";
 import { bounded, withNames, type WalkyNames } from "./names.ts";
 import type { WalkySpace } from "./space.ts";
 import { BAD_ACK_IDS, BAD_MESSAGE_ID, BAD_REQUEST_LINE, bodyOverRaw, NO_ADDRESS, unknownOp, unreadAddress } from "./refusals.ts";
@@ -98,7 +98,9 @@ function readSender(value: JsonValue | undefined): WalkySender | null {
   const label = text(row, "label");
   const space = readSpace(row.space);
   if (memberId === undefined || address === undefined || harness === undefined || label === null || space === false) return null;
-  if (address !== null && parseAddress(address)?.kind !== "pane") return null;
+  // A pane's address, or a client's (M109 spec 04); which one fits the kind is `readMessage`'s check.
+  const at = address === null ? null : parseAddress(address);
+  if (address !== null && at?.kind !== "pane" && at?.kind !== "client") return null;
   if (harness !== null && !/^[a-z0-9][a-z0-9._-]{0,31}$/u.test(harness)) return null;
   const sender: WalkySender = { memberId, address, harness, label: label.slice(0, 200) };
   // Absent stays absent: a message from an older bridge has no space, and its canonical string no line.
@@ -111,7 +113,7 @@ export function readMessage(value: JsonValue | undefined): WalkyMessage | null {
   if (row === undefined || row.v !== 1) return null;
   const id = text(row, "id");
   const kindText = text(row, "kind");
-  const kind: WalkyKind | null = kindText === "agent" || kindText === "operator" ? kindText : null;
+  const kind: WalkyKind | null = kindText === "agent" || kindText === "operator" || kindText === "client" ? kindText : null;
   const from = readSender(row.from);
   const to = text(row, "to");
   const replyTo = textOrNull(row, "replyTo");
@@ -120,6 +122,12 @@ export function readMessage(value: JsonValue | undefined): WalkyMessage | null {
   const signer = textOrNull(row, "signer");
   const signature = textOrNull(row, "signature");
   if (!isWalkyId(id) || kind === null || from === null || to === null || parseAddress(to) === null) return null;
+  // A client's address only on a client's message, and every client's message names one, with no harness
+  // and no space (M109 spec 04). Anything else fails the record: a kind is what decides how it is typed.
+  if ((kind === "client") !== isClientAddress(from.address)) return null;
+  if (kind === "client" && (from.harness !== null || (from.space !== undefined && from.space !== null))) return null;
+  // A client's message never names a client as its target: a program writes to a session.
+  if (kind === "client" && parseAddress(to)?.kind !== "pane") return null;
   if (replyTo === undefined || (replyTo !== null && !isWalkyId(replyTo))) return null;
   if (at === undefined || !Number.isSafeInteger(at) || body === null || signer === undefined || signature === undefined) return null;
   const message: WalkyMessage = { v: 1, id, kind, from, to, replyTo, at, body, signer, signature };
@@ -129,7 +137,9 @@ export function readMessage(value: JsonValue | undefined): WalkyMessage | null {
   if (subject === null || (subject !== undefined && !isCleanSubject(subject))) return null;
   const woken: WalkyMessage = asJsonBoolean(row.wake) === true ? { ...message, wake: true } : message;
   const outside: WalkyMessage = asJsonBoolean(row.outside) === true ? { ...woken, outside: true } : woken;
-  return subject === undefined ? outside : { ...outside, subject };
+  // The inline form (M109 spec 04): only a literal true, and only on a client's message.
+  const inline: WalkyMessage = kind === "client" && row.inline === true ? { ...outside, inline: true } : outside;
+  return subject === undefined ? inline : { ...inline, subject };
 }
 
 const VERIFIED: readonly WalkyVerified[] = ["origin", "lead", "local", "none"];

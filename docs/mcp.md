@@ -6,8 +6,9 @@ agent then gets three tools: it lists the sessions, reads one, and waits for one
 you.
 
 > **Experimental.** The tools, their fields and the wire can change in a minor release. Every answer
-> carries the header `Collie-Api: experimental; v=1`. The tools only read: none types into a session,
-> answers a question or changes anything.
+> carries the header `Collie-Api: experimental; v=1`. The tools of a `see` or `read` token only read:
+> none types into a session, answers a question or changes anything. A `send` token adds two tools: one
+> puts a program's message into one session, and one reads the replies ([The send tools](#the-send-tools)).
 
 The MCP server is one more way in for a [client token](tokens.md). It reaches nothing a token could not
 read already, and the token's level decides which tools the agent sees.
@@ -93,6 +94,16 @@ A tool the token's level does not hold is not listed, and a call to it answers "
 `wait_for` counts as one of the four waits a token can hold open, with `GET /api/events`
 ([The API over HTTP](api.md#wait-for-events)). The events hold ids and states and never text.
 
+## The send tools
+
+A `send` token ([A program's message](tokens.md#a-programs-message)) also gets these two tools. A `see` or
+`read` token does not see them, and its list of tools does not change.
+
+| Tool | Level | What it answers |
+| --- | --- | --- |
+| `send_message` | `send` | Puts one message into one session (`session`, `text` of 1 to 4,000 characters, an optional `subject`, and a `request_id`). The agent sees that a program wrote it, under the token's name. It answers the `message_id`, the `state` and the `form`. The same `request_id` again types nothing new. |
+| `inbox` | `send` | The replies to this token's messages, after a `cursor` (`after`), waiting up to 25 seconds (`wait_seconds`). A reply's text sits between the quote marks below. |
+
 ## Quoted text has marks
 
 Text that comes from a session's screen or chat can hold anything, also words that read like an order
@@ -133,7 +144,8 @@ quotes: Collie cleans each to one line and cuts it at 60 characters.
 
 ## What it does not do
 
-- No tool writes. Sending to a session and starting or stopping one are not in this build.
+- No tool types as you, answers a question, or starts or stops a session. Only `send_message` writes, for
+  a `send` token, as a program.
 - No events stream: each answer is one JSON message, and `wait_for` holds one call open instead.
 - No OAuth: the token in the header is the sign-in. A missing or unknown token answers `401`, and after
   ten unknown tokens in a minute from one address Collie answers `429`.

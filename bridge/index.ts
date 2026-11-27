@@ -104,6 +104,10 @@ import { WorktreeChoiceStore } from "./worktree-choices.ts";
 import { WorktreeFolderSettingStore } from "./worktree-folder-setting.ts";
 import { filePairingIo, type PairedRegistry, PairingStore } from "./pairing.ts";
 import { ClientTokenStore, fileClientTokensIo } from "./client-tokens.ts";
+import { ClientBoxes } from "./walky/client-box.ts";
+import { ClientSend, type ClientSendDeps } from "./walky/client-send.ts";
+import { clientCrewDoor } from "./walky/client-crew.ts";
+import { sessionViewOf } from "./api/mcp-tools.ts";
 import {
   LOCAL_SECRET_FILENAME,
   type LocalCredential,
@@ -2684,6 +2688,9 @@ walkyInstanceTimer.unref();
 const walkySeen = new WalkySeen(join(cfg.stateDir, "walky"));
 // How many messages this machine refused, per reason and with no body: for `doctor` and the Crew page.
 const walkyRefusals = new RefusalCounter(join(cfg.stateDir, "walky"));
+// The mailboxes of the client tokens at level `send` (M109 spec 04): a token that stops working gets nothing
+// new, and its held messages are taken back.
+const clientBoxes = new ClientBoxes(join(cfg.stateDir, "walky"), (tokenId) => clients.liveById(tokenId, "send"));
 // Across the crew (CREW_PROTOCOL §21). A member hands every message for another machine to its lead,
 // signed; the lead delivers and routes it on with its attestation. The lead's half needs the lead
 // runtime, which is built after the sessions, so it is assigned below and read through this holder.
@@ -2710,6 +2717,7 @@ const walky = new WalkyService({
   refusals: walkyRefusals,
   off: walkyOff,
   host: walkyHost,
+  clients: clientBoxes,
   memberId: walkyMemberId,
   enabled: () => cfg.walky,
   pairLimit: cfg.walkyPairLimit,
@@ -3056,7 +3064,9 @@ const walkyServer = new WalkyServer({
     return [...edgeTargets].filter(([name]) => live.has(name)).map(([, target]) => target);
   },
 });
-if (await walkyServer.start()) console.log(`[walky] socket at ${walkySocketPath(cfg.stateDir)}`);
+// No socket (Windows): a program's message is typed whole there, the inline form (M109 spec 04, decision 1).
+const walkySocketUp = await walkyServer.start();
+if (walkySocketUp) console.log(`[walky] socket at ${walkySocketPath(cfg.stateDir)}`);
 const refreshTimer = setInterval(() => {
   void registry.refresh();
   void checkpointRuntime();
@@ -4339,6 +4349,34 @@ const apiWorld = buildApiWorld({
   },
   defaultLines: cfg.readLines,
 });
+/** How often the lead looks at the program's messages held on members (M109 spec 04, decision 6). */
+const CLIENT_SWEEP_MS = 10_000;
+
+/** The lead's half of the client path for a program's message, or nothing on a bridge that leads no crew. */
+function clientCrewDeps(): Pick<ClientSendDeps, "knowsMember" | "memberTakes" | "toMember" | "offToMember"> {
+  const lead = crewLead;
+  if (lead === undefined) return {};
+  return clientCrewDoor(lead, (entry) => audit.record({ action: entry.action, host: entry.host, detail: forwardAuditDetail(entry) }));
+}
+
+// A program's message to one session and its mailbox (M109 spec 04): the HTTP routes and the MCP tools call it.
+// Sessions are resolved as the local API resolves them; the delivery is walky's own.
+const clientSend = new ClientSend({
+  sessions: sessionViewOf(apiWorld),
+  memberId: () => walkyMemberId,
+  walky,
+  enabled: () => cfg.walky,
+  boxes: clientBoxes,
+  inline: () => !walkySocketUp,
+  audit: (action, detail) => audit.record({ action, detail }),
+  // On a lead, a member's session by the client path, version 2 (bridge/walky/client-crew.ts). The forward's own
+  // line names the member and the outcome; the text is in no line.
+  ...clientCrewDeps(),
+});
+// On a lead, the take-back across the crew (decision 6): every 10 seconds one look at the messages held on members;
+// a dial only for a client that stopped working, once per member and client.
+const clientSweepTimer = setInterval(() => void clientSend.sweepRemote(), CLIENT_SWEEP_MS);
+clientSweepTimer.unref();
 const localApi =
   cfg.tricksDir === undefined
     ? undefined
@@ -4693,6 +4731,7 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
   crew,
   pairing,
   clients,
+  clientSend,
   events: eventBus,
   // The MCP endpoint's tools (M109 spec 03) read through the same world as the trick socket's table.
   apiWorld,
@@ -4853,6 +4892,7 @@ const shutdown = async () => {
   await removeLocalSecret(cfg.stateDir, localSecret);
   clearInterval(refreshTimer);
   clearInterval(walkyInstanceTimer);
+  clearInterval(clientSweepTimer);
   edgeRouter?.stop();
   hookTarget?.remove();
   holdServer?.stop();

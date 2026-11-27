@@ -2962,6 +2962,7 @@ export const ko: Dictionary = {
   // title, or a device label) and is never translated.
   "walky.card.title": "{label}의 메시지",
   "walky.card.titleRemote": "{machine}의 {label}에서 온 메시지",
+  "walky.card.titleClient": "프로그램에서: {name}",
   "walky.card.replyTo": "{id}에 답장",
   "walky.card.replyToNamed": "in reply to {name}, {time}",
   "walky.card.notInLog": "이 머신에 로그 레코드 없음",
@@ -2976,6 +2977,7 @@ export const ko: Dictionary = {
   "walky.sheet.sentTo": "받는 사람: {target}",
   "walky.kind.agent": "에이전트",
   "walky.kind.operator": "운영자",
+  "walky.kind.client": "프로그램",
   // The receipt's `verified` as a small word. `{by}` is the machine that checked it.
   "walky.verified.signedBy": "{member}이(가) 서명함",
   "walky.verified.lead": "lead가 전달함",

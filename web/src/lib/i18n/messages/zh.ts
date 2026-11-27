@@ -2949,6 +2949,7 @@ export const zh: Dictionary = {
   // title, or a device label) and is never translated.
   "walky.card.title": "来自 {label} 的消息",
   "walky.card.titleRemote": "来自 {machine} 上 {label} 的消息",
+  "walky.card.titleClient": "来自程序：{name}",
   "walky.card.replyTo": "回复 {id}",
   "walky.card.replyToNamed": "in reply to {name}, {time}",
   "walky.card.notInLog": "此机器上无日志记录",
@@ -2963,6 +2964,7 @@ export const zh: Dictionary = {
   "walky.sheet.sentTo": "发送至 {target}",
   "walky.kind.agent": "代理",
   "walky.kind.operator": "操作员",
+  "walky.kind.client": "程序",
   // The receipt's `verified` as a small word. `{by}` is the machine that checked it.
   "walky.verified.signedBy": "由 {member} 签名",
   "walky.verified.lead": "由 lead 转发",

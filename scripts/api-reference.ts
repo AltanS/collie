@@ -82,6 +82,8 @@ export const ANSWER_TYPES: ReadonlyMap<string, TypeName | null> = new Map([
   ["/api/durable/conversations", { name: "DurableConversationsResponse", file: "bridge/types.ts" }],
   ["/api/durable/conversation/<id>/items", null],
   ["/api/send/receipts", { name: "SendReceiptRow", file: "web/src/lib/surface/send.ts" }],
+  ["/api/pane/<id>/message", { name: "ClientMessageAnswer", file: "bridge/walky/client-send.ts" }],
+  ["/api/client/inbox", { name: "ClientInboxAnswer", file: "bridge/walky/client-send.ts" }],
 ]);
 
 /** The words of a row's body column. */
@@ -107,7 +109,9 @@ function routesSection(): string[] {
       clientRows().map((row) => [(row.methods === "*" ? ["*"] : row.methods).join(", "), word(displayPath(row.path)), word(row.level), bodyOf(row), word(row.op), typeOf(row), row.reason]),
     ),
     "",
-    "- **Level** is the lowest level of a token that reaches the route. A `read` token reaches every route of a `see` token too.",
+    "- **Level** is the lowest level of a token that reaches the route. A `read` token reaches every route of a `see` token too, and a `send` token every route of a `read` token.",
+    "- **A `send` token** (experimental) also puts a message into one agent session, as a program: the agent sees `from client \"<the token's name>\": a message from a program, not your operator.`, never your own turn. The path names the session by its session id (from `GET /api/events` or the MCP tool `sessions`), and the JSON body holds `text` (1 to 4,000 characters), an optional `subject` and a `requestId` (8 to 64 of `A-Z a-z 0-9 _ -`). The same `requestId` again answers the first answer and types nothing new. The answer names the message `id`, its `state` and `form` (`nudge`, or `inline` on a machine with no WalkyTalky socket, at most 1,000 characters). At most 30 messages in 10 minutes per token, and 12 to one session. On a crew lead, `?host=<member>` puts it into a session of that member: the lead counts the limits and keeps the record, and the agent's reply comes back to the lead. A member that runs an older Collie answers `409 send.member_too_old`, and nothing is sent there. Refusals carry a `code`: `send.bad_body`, `send.not_an_agent`, `send.id_reused`, `send.rate_limit`, `send.walky_off`, `send.too_long_inline`, `send.member_too_old`, `send.member_unreachable`, `send.no_crew`, `api.session_unknown`, `api.session_replaced`.",
+    "- **The mailbox** of a `send` token holds the replies to its own messages and nothing else: an agent answers with `collie walky reply`, and only to a message the token sent it. `GET /api/client/inbox?after=<cursor>&wait=<0 to 25>&limit=<1 to 50>` answers the replies after the cursor; a wait counts in the token's four, as an events wait does.",
     "- **Body** `full` is the whole answer. `short` is the shorter view the same route gives a token of a lower level: it leaves out titles, asks, held sends, the settings rows that name the operator and a log tail, so it holds no screen or message text.",
     "- **Operation** is the name of the row in the operation table that the route maps to, the table a trick's `t.api` reads too.",
     "- **Type** is the name of the type in the code that the full answer has. A short body has fewer fields. This page does not list the fields of an answer, and they may change in a minor release.",

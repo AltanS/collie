@@ -33,14 +33,16 @@ letters, digits, `.`, `_` and `-`, at most 40 characters.
 | --- | --- |
 | `--level see` | Lists the sessions and their states. No screen or message text. |
 | `--level read` | The default. Also reads the screens and the messages of the sessions. |
+| `--level send` | Experimental. All of `read`, and a program's message to one agent session at a time, with its replies in the token's mailbox. See [A program's message](#a-programs-message). |
 | `--expires 30d` | Ends the token after 30 days. Units: `h`, `d`, `w`. The default is 90 days. |
 | `--expires never` | The token does not expire. Revoke it when you no longer need it. |
 | `--owner` | Makes a token for your own client. See [Your own client](#your-own-client). It takes no `--level`. |
 | `--out <file>` | Writes the token into a new file only your account can read, and prints the path instead of the token. It never writes over a file. |
 | `--json` | Prints the token and its facts as one JSON line. With `--out`, the line names the file (`tokenFile`) and holds no token. |
 
-No level types into a session, answers a question or changes anything yet. `send` and `control`
-answer "not in this build". Only an owner token writes.
+A `see` or `read` token types into no session, answers no question and changes nothing. A `send`
+token puts a program's message into a session and does nothing else that writes. `control` answers "not
+in this build". Only an owner token writes as you.
 
 ## What each level reaches
 
@@ -51,6 +53,7 @@ refuses every other route, before it does anything else.
 | --- | --- |
 | `see` | `GET /api/snapshot` and `GET /api/config` with no screen or message text, `POST /api/refresh`, `GET /api/crew`, `GET /api/telemetry`, `GET /api/events` (ids and states, never text), and the short forms of `GET /api/tricks` and `GET /api/update/check`. |
 | `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`, `…/claude-commands`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, and the send receipts. |
+| `send` | All of `read`, `POST /api/pane/<session id>/message` (a program's message to one session) and `GET /api/client/inbox` (the replies). |
 
 A token never reaches pairing, the device list, other tokens, updates, settings that change,
 uploads, push, tricks other than their list, the Hill, WalkyTalky, the Changes view or the crew's own
@@ -60,6 +63,42 @@ member sees the request as `token:<name>`.
 
 Secrets on a screen are masked for a token as for a phone, unless `COLLIE_REDACT=off` turns the
 mask off.
+
+## A program's message
+
+A `send` token lets a program write to one agent session at a time, as a program and never as you. The
+agent sees who wrote: Collie types `from client "<the token's name>": a message from a program, not your
+operator.`, with the name as you minted it ([A message from a program](walky-talky.md#a-message-from-a-program)).
+The agent's reply goes into the token's own mailbox, and the program reads it there.
+
+```sh
+collie token mint build-bot --level send --out ~/.config/collie/build-bot.token
+```
+
+Before it mints, the command says:
+
+> This token can put messages into every agent session, here and on every machine of the crew this machine
+> leads. The agent sees that a program wrote them. Any program that runs as you can read the file that
+> holds it.
+
+The program sends a message and reads the replies with `collie api message send <session> --text "<text>"`
+and `collie api message inbox`, over HTTP ([The API over HTTP](api.md)), or with the MCP tools
+`send_message` and `inbox` ([The MCP server](mcp.md)).
+
+- **One session per message.** No `all`, no space, no folder. At most 30 messages in 10 minutes per token,
+  and 12 to one session.
+- **The same rules as an agent's message.** Collie types nothing into a shell, holds the message while the
+  agent works or a dialog is open, and refuses it in a session with WalkyTalky turned off
+  ([Turn it off for one session](walky-talky.md#turn-it-off-for-one-session)).
+- **Replies only.** An agent can write to a program only to answer a message that program sent it.
+- **A request id.** Each message names one. The same id again answers as before and types nothing new.
+- **Across a crew.** A `send` token on the lead writes to a member's session with `?host=<member>`. A member
+  that runs an older Collie answers `409 send.member_too_old`.
+- **An owner token does not get the mailbox.** It writes as you, so its words are your turn.
+
+To stop it: `collie token revoke build-bot` ends the token and deletes its mailbox. `collie token off` stops
+every client token at once; a message that still waits is taken back. `COLLIE_WALKY=off` stops every
+WalkyTalky message on the machine, a program's included.
 
 ## Your own client
 

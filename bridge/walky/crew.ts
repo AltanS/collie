@@ -108,7 +108,8 @@ function crewAddressable(to: string): boolean {
 function routeFits(to: WalkyAddress, self: string, segment: string): boolean {
   if (to.kind === "all") return segment === WALKY_ALL_SEGMENT;
   if (isScopeAddress(to)) return segment !== WALKY_ALL_SEGMENT && isPaneId(segment);
-  if (to.memberId !== self) return false;
+  // A client's address (M109 spec 04) is never a route of a member: a reply to a client goes to its lead.
+  if (to.memberId !== self || to.kind === "client") return false;
   return to.kind === "member-all" ? segment === WALKY_ALL_SEGMENT : segment === to.paneId;
 }
 
@@ -162,6 +163,9 @@ export function checkCrewMessage(message: WalkyMessage): CrewMessageProblem {
     return { status: 400, error: "the sender's harness is not a header field of at most 32 characters" };
   }
   if (!cleanEnough(message.body)) return { status: 400, error: "a walky message needs a clean body of at most 4000 characters" };
+  // A client's message (M109 spec 04) never crosses this seam: the lead hands it to a member on the client
+  // path, as a request it composes there, so a member can never claim to speak for a client here.
+  if (message.kind === "client") return { status: 400, error: "a program's message does not cross the walky seam" };
   if (message.kind === "operator" && (message.from.address !== null || message.from.harness !== null)) {
     return { status: 400, error: "the sender's address does not fit its kind" };
   }

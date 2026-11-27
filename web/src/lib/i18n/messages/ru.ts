@@ -2931,6 +2931,7 @@ export const ru: Dictionary = {
   // title, or a device label) and is never translated.
   "walky.card.title": "Сообщение от {label}",
   "walky.card.titleRemote": "Сообщение от {label} на {machine}",
+  "walky.card.titleClient": "От программы: {name}",
   "walky.card.replyTo": "ответ на {id}",
   "walky.card.replyToNamed": "in reply to {name}, {time}",
   "walky.card.notInLog": "нет записи в журнале на этой машине",
@@ -2945,6 +2946,7 @@ export const ru: Dictionary = {
   "walky.sheet.sentTo": "Кому: {target}",
   "walky.kind.agent": "агент",
   "walky.kind.operator": "оператор",
+  "walky.kind.client": "программа",
   // The receipt's `verified` as a small word. `{by}` is the machine that checked it.
   "walky.verified.signedBy": "подписано {member}",
   "walky.verified.lead": "передано ведущим узлом",

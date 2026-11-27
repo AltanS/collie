@@ -59,6 +59,12 @@ const NAMED_CLIENT_ADDITIONS: readonly { readonly method: string; readonly path:
   { method: "DELETE", path: "/api/mcp" },
 ];
 
+/** The rows of level `send` (spec 04, build 1): a program's message to one session and its own mailbox. Nothing else. */
+const SEND_ROWS: readonly { readonly method: string; readonly path: string }[] = [
+  { method: "POST", path: "/api/pane/ses_x/message" },
+  { method: "GET", path: "/api/client/inbox" },
+];
+
 describe("the rights table", () => {
   test("a route with no declared level fails the test", () => {
     const paths = everyApiPath();
@@ -93,14 +99,16 @@ describe("the rights table", () => {
         const onKey = LOCAL_KEY_ROUTES.some((k) => k.method === method && row.path.test(k.path));
         const onDoor = DOOR_ROUTES.some((d) => !d.write && d.method === method && row.path.test(doorSample(d.path.source)));
         // The named additions: the events (spec 02), ids and states with no text, and the MCP endpoint (spec 03).
-        const named = NAMED_CLIENT_ADDITIONS.some((a) => a.method === method && row.path.test(a.path));
+        const named = [...NAMED_CLIENT_ADDITIONS, ...SEND_ROWS].some((a) => a.method === method && row.path.test(a.path));
         expect({ row: row.path.source, method, listed: onKey || onDoor || named }).toEqual({ row: row.path.source, method, listed: true });
       }
     }
     // The additions are `see` rows and nothing else is added: the named list holds the events and the MCP endpoint.
     expect(NAMED_CLIENT_ADDITIONS.map((a) => httpRouteOf(a.path, a.method)?.level)).toEqual(["see", "see", "see", "see"]);
-    // No client row needs more than read in this build.
-    expect(clientRows.every((r) => r.level === "see" || r.level === "read")).toBe(true);
+    // No client row needs more than read in this build, but the two `send` rows of spec 04; none needs `control`.
+    expect(SEND_ROWS.map((a) => httpRouteOf(a.path, a.method)?.level)).toEqual(["send", "send"]);
+    expect(clientRows.filter((r) => r.level === "send").map((r) => r.op)).toEqual(["message.send", "message.inbox"]);
+    expect(clientRows.every((r) => r.level === "see" || r.level === "read" || r.level === "send")).toBe(true);
     expect(reach.size).toBeGreaterThan(10);
   });
 
