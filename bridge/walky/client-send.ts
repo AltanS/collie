@@ -80,6 +80,7 @@ export const SEND_REFUSALS = {
   "send.walky_off": { status: 503, error: "WalkyTalky is off on this machine (COLLIE_WALKY=off), so no program's message goes in" },
   "send.member_too_old": { status: 409, error: "this crew member runs an older Collie that does not take a program's message from its lead; update Collie on that member" },
   "send.no_crew": { status: 404, error: "this machine leads no crew member of that name" },
+  "send.unknown_machine": { status: 404, error: "that session id names no machine of this crew; list the sessions again for the ids of now" },
   "send.member_unreachable": { status: 502, error: "the crew member that holds this session did not answer; try again later" },
   "api.session_unknown": { status: 404, error: "no session on this machine has that id; list the sessions again for the ids of now" },
   "api.session_replaced": { status: 409, error: "that session has ended and its pane now holds another one; list the sessions again for the ids of now" },
@@ -269,6 +270,20 @@ export class ClientSend {
   constructor(private readonly deps: ClientSendDeps) {
     this.now = deps.now ?? Date.now;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  }
+
+  /**
+   * `message.send` by the session id alone (the MCP tool `send_message`, build 2): the bridge finds the machine
+   * from the id. This machine's own session goes here; a session of a crew member this lead knows goes there by
+   * the client path; an id of no known machine is refused before anything else (`404 send.unknown_machine`).
+   */
+  async sendBySession(req: Omit<SendRequest, "host">): Promise<ClientAnswer> {
+    const session = asJsonString(req.session);
+    const parts = session === undefined ? null : decodeSessionId(session);
+    if (parts === null) return refusal("api.session_unknown");
+    if (parts.machine === this.deps.sessions.machine()) return this.send({ ...req, host: null });
+    if (this.deps.toMember !== undefined && this.deps.knowsMember?.(parts.machine) === true) return this.send({ ...req, host: parts.machine });
+    return refusal("send.unknown_machine");
   }
 
   /** `message.send`: one message into one session, as the program the token names. */

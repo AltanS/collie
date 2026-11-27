@@ -71,7 +71,7 @@ describe("the send tools", () => {
     }
     for (const result of await listBoth(d, "see")) expect(namesOf(result)).toEqual(["sessions", "wait_for"]);
     for (const result of await listBoth(d, "send")) {
-      expect(namesOf(result)).toEqual(["sessions", "read_session", "wait_for", "send_message", "inbox"]);
+      expect(namesOf(result)).toEqual(["sessions", "read_session", "wait_for", "send_message", "inbox", "ask_operator"]);
       const tools = (Array.isArray(result.tools) ? result.tools : []).map((tool) => asJsonObject(tool)!);
       expect(tools.find((tool) => tool.name === "send_message")?.annotations).toEqual({ title: "Send a message to a session", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
       expect(tools.find((tool) => tool.name === "inbox")?.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: false });

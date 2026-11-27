@@ -1822,7 +1822,7 @@ export function startServer(opts: {
           world: apiWorld,
           // The two send tools (M109 spec 04) for a token at level `send` only, bound to that token: its id and
           // stored name, never an argument. The owner's client writes as the person, so it gets none.
-          client: mcpClientDoor(client, opts.clientSend, () => eventWaits.claim(`token:${client.id}`)),
+          client: mcpClientDoor(client, opts.clientSend, () => eventWaits.claim(`token:${client.id}`), opts.clientAsks),
           chat: (muxSession, paneId, last) => mcpChat(muxSession, paneId, last),
           wait: async (after, wait, signal): Promise<WaitPage> => {
             if (eventsRow === undefined) return { ok: false, status: 503, text: "events unavailable" };
@@ -10148,13 +10148,23 @@ async function clientFromLeadOf(req: Request, lead: string, client: ClientRecord
   return send.fromLead({ lead, client: { id: client.id, name: client.name }, paneId, fields });
 }
 
-/** The MCP door of a program's message and mailbox (M109 spec 04): a `send` token's, bound to it; none for any other. */
-export function mcpClientDoor(client: ClientPrincipal, send: ClientSend | undefined, claimWait: () => (() => void) | null): McpClientDoor | undefined {
+/**
+ * The MCP door of a program's message, mailbox and asks (M109 spec 04): a `send` token's, bound to it; none for
+ * any other. A message names its session by the id alone, and the bridge finds the machine (build 2).
+ */
+export function mcpClientDoor(client: ClientPrincipal, send: ClientSend | undefined, claimWait: () => (() => void) | null, asks?: ClientAsks): McpClientDoor | undefined {
   if (send === undefined || client.owner === true || !holds(client.level, "send")) return undefined;
   const who = { id: client.id, name: client.name };
-  return {
-    send: (input) => send.send({ client: who, session: input.session, host: null, text: input.text, subject: input.subject, requestId: input.requestId }),
+  const door: McpClientDoor = {
+    send: (input) => send.sendBySession({ client: who, session: input.session, text: input.text, subject: input.subject, requestId: input.requestId }),
     inbox: (input) => send.inbox({ client: who, after: input.after, wait: String(input.wait), limit: String(input.limit), signal: input.signal, claimWait }),
+  };
+  if (asks === undefined) return door;
+  return {
+    ...door,
+    askPost: (fields) => Promise.resolve(asks.post({ client: who, fields })),
+    askStatus: (input) => asks.status({ client: who, id: input.id, wait: String(input.wait), signal: input.signal, claimWait }),
+    askWithdraw: (input) => Promise.resolve(asks.withdraw({ client: who, id: input.id })),
   };
 }
 
