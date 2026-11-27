@@ -809,7 +809,7 @@ async function daemon(): Promise<void> {
     const leg = crew ? "crew" : "solo";
     const tiers = tiersFromEnv() ?? planTiers(leg, process.env, readVersions());
     const taken = [run.port, ...(run.member === undefined ? [] : [run.member.port]), ...(run.second === undefined ? [] : [run.second.port])];
-    stub = await startStub({ root: cassetteRoot(), leg: cassetteLeg(leg), plans: tiers, literals: rigLiterals(STATE_ROOT), speed: Number(process.env.COLLIE_RIG_REPLAY_SPEED ?? "1") || 1, log: (line) => log(`stub: ${line}`) }, await freePort(taken));
+    stub = await startStub({ root: cassetteRoot(), leg: cassetteLeg(leg), plans: tiers, literals: rigLiterals(STATE_ROOT), refusedLog: join(P.results, "refused-recordings.log"), speed: Number(process.env.COLLIE_RIG_REPLAY_SPEED ?? "1") || 1, log: (line) => log(`stub: ${line}`) }, await freePort(taken));
     run.stub = { port: stub.port, tiers };
     writeRun(run);
     for (const machine of machines) await (muxOf(machine) === "herdr-core" ? startCore(machine) : startHerdr(machine));

@@ -40,6 +40,7 @@ export function costLines(report: ModelReport): string[] {
     if (plan.tier === "live") live.push(`${h} ${String(report.turns[h] ?? 0)}${vendor === "anthropic" ? ` (${PAID[vendor]})` : ""}`);
     else if (h === "claude") live.push("claude 0");
   }
+  for (const r of report.stub?.refused ?? []) lines.push(`RECORDING REFUSED: ${r.harness} ${r.case}: ${r.kind}, ${String(r.lines)} line(s); nothing of it was kept (results/refused-recordings.log)`);
   lines.push(`live model turns: ${live.length === 0 ? "none" : live.join(", ")}`);
   if (report.stub === null) {
     lines.push("OpenRouter requests: unknown (no stub counters)");
