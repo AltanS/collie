@@ -17,12 +17,13 @@ import { doorCallerOf } from "./door/mark.ts";
 import { doorRefusal } from "./door/refusals.ts";
 import { DOOR_CALLER_HEADER, doorBindingNamed, doorLabel, doorRouteOf, isDoorRoute } from "./door/routes.ts";
 import { clientIdOf, isClientTokenText, type ClientPrincipal, type ClientTokenStore, type ClientVerdict } from "./client-tokens.ts";
-import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay, isOwnerRow, ownerMay } from "./api/http-routes.ts";
+import { refusal as clientRefusal, refusalBody, type ClientAnswer, type ClientSend } from "./walky/client-send.ts";
+import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay, isOwnerRow, isSendRow, ownerMay } from "./api/http-routes.ts";
 import { answerEvents, HttpWaitLedger } from "./api/http-events.ts";
 import { answerMcp, MCP_BODY_MAX, MCP_PATH, mcpAuthRefusalBody, OAUTH_DISCOVERY_BODY, OAUTH_DISCOVERY_PREFIX } from "./api/mcp.ts";
 import { chatLinesOf, type ChatLine, type ChatRead, type McpWorld, type WaitPage } from "./api/mcp-tools.ts";
 import type { ApiWorld } from "./api/world.ts";
-import { buildTable } from "./api/operations.ts";
+import { buildTable, holds } from "./api/operations.ts";
 import type { EventBus } from "./events/bus.ts";
 import { clientNow, runAsClient, type ClientRecord } from "./client-mark.ts";
 import { OwnerWrites } from "./owner-client.ts";
@@ -1527,6 +1528,8 @@ export function startServer(opts: {
    * unknown token, and nothing else changes.
    */
   clients?: ClientTokenStore;
+  /** A program's message and its mailbox (M109 spec 04, bridge/walky/client-send.ts). Absent: both routes answer 503. */
+  clientSend?: ClientSend;
   /**
    * The event bus's two reads, for `GET /api/events` (M109 spec 02, bridge/api/http-events.ts). Absent (every
    * test that does not name it): the route answers 503 `events unavailable`, and nothing else changes.
@@ -3590,6 +3593,30 @@ export function startServer(opts: {
         );
         if (answer.body === null) return secure(new Response(null, { status: answer.status }));
         return secure(new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json", "cache-control": "no-store" } }));
+      }
+
+      // ── A program's message and its mailbox (M109 spec 04) ───────────────
+      // Only a client token at level `send` (both gates read the rights table's `send` rows); a paired device,
+      // the owner's client and the local key are refused. The work is bridge/walky/client-send.ts.
+      const clientMessage = req.method === "POST" ? CLIENT_MESSAGE_ROUTE.exec(pathname) : null;
+      if (clientMessage !== null || (pathname === "/api/client/inbox" && req.method === "GET")) {
+        const denied = guard(req, cfg, clientMessage !== null ? "write" : "read", pairingGate);
+        if (denied) return denied;
+        const client = clientOf(req, pairingGate);
+        if (client === null || client.owner === true || !holds(client.level, "send")) return text("this route is for a client token at level send", 403);
+        if (opts.clientSend === undefined) return text("a program's messages are unavailable on this bridge", 503);
+        const answer =
+          clientMessage !== null
+            ? await clientMessageOf(req, client, clientMessage[1] ?? "", host, opts.clientSend)
+            : await opts.clientSend.inbox({
+                client,
+                after: url.searchParams.get("after"),
+                wait: url.searchParams.get("wait"),
+                limit: url.searchParams.get("limit"),
+                signal: req.signal,
+                claimWait: () => eventWaits.claim(`token:${client.id}`),
+              });
+        return clientAnswerResponse(answer);
       }
 
       // ── Live state (polled by the client) ────────────────────────────────
@@ -10034,6 +10061,37 @@ export function guard(
   return null;
 }
 
+/** The route of a program's message (M109 spec 04): the session id is the one path part. */
+const CLIENT_MESSAGE_ROUTE = /^\/api\/pane\/([^/]+)\/message$/u;
+/** The largest body of a program's message: 4,000 characters of text and a subject, as JSON. */
+const CLIENT_MESSAGE_BODY_MAX = 64 * 1024;
+
+/** One `POST /api/pane/<session id>/message`: the body read, the host named, the send run. */
+async function clientMessageOf(req: Request, client: ClientPrincipal, rawSession: string, host: HostSelector, send: ClientSend): Promise<ClientAnswer> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > CLIENT_MESSAGE_BODY_MAX) return clientRefusal("send.bad_body");
+  const raw = await req.arrayBuffer();
+  if (raw.byteLength > CLIENT_MESSAGE_BODY_MAX) return clientRefusal("send.bad_body");
+  const fields = asJsonObject(parseJson(new TextDecoder().decode(raw)));
+  if (fields === undefined) return clientRefusal("send.bad_body");
+  let session: string;
+  try {
+    session = decodeURIComponent(rawSession);
+  } catch {
+    return clientRefusal("api.session_unknown");
+  }
+  if (host.kind !== "local" && host.kind !== "member") return clientRefusal("send.no_crew");
+  return send.send({ client: { id: client.id, name: client.name }, session, host: host.kind === "member" ? host.id : null, text: fields.text, subject: fields.subject, requestId: fields.requestId });
+}
+
+/** The HTTP answer of a program's message or mailbox read. */
+function clientAnswerResponse(answer: ClientAnswer): Response {
+  if (answer.ok) return secure(new Response(JSON.stringify(answer.body), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }));
+  const res = new Response(JSON.stringify(refusalBody(answer)), { status: answer.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  if (answer.retryAfterSeconds !== undefined) res.headers.set("retry-after", String(answer.retryAfterSeconds));
+  return secure(res);
+}
+
 /** A client bearer as its store read it, or `unreadable` while the token file cannot be read. */
 type ClientRead = ClientVerdict | { readonly kind: "unreadable" };
 
@@ -10058,9 +10116,11 @@ function routedPathOf(req: Request, cfg: Pick<Config, "basePath">): string {
  * answer, and counts toward the brake; the off switch is its own answer; an unreadable token file is 503
  * for a client bearer and for nobody else. A client is never authorised at `write` or `device-read`,
  * whatever the header gate says: no client row of the rights table needs more than `read`, and this is
- * the second wall behind `apiFrontGate`'s table. ONE exception (spec 04a): the owner's client passes at
- * `write` and `device-read` on a row marked `owner` (bridge/api/http-routes.ts) and on no other row. The
- * header-device gate (`deviceAuth`) is never asked for it: the token is the credential.
+ * the second wall behind `apiFrontGate`'s table. TWO exceptions: the owner's client (spec 04a) passes at
+ * `write` and `device-read` on a row marked `owner` (bridge/api/http-routes.ts) and on no other row; a client
+ * at level `send` (spec 04) passes at `write` on a row whose level is `send` and on no other row. The table is
+ * read here too, at every level, so this wall holds without the front gate. The header-device gate
+ * (`deviceAuth`) is never asked for a client: the token is the credential.
  */
 function clientGuard(
   req: Request,
@@ -10077,10 +10137,16 @@ function clientGuard(
       return pairing.badBearer?.(req, token) ?? text("token not valid", 403);
     case "off":
       return text("client tokens are off", 403);
-    case "client":
+    case "client": {
+      const principal = client.principal;
+      const owner = principal.owner === true;
+      const may = owner ? ownerMay(at.pathname, req.method) : clientMay(at.pathname, req.method, principal.level);
+      if (!may) return text("this token's level does not reach this route", 403);
       if (level === "read") return null;
-      if (client.principal.owner === true && isOwnerRow(at.pathname, req.method)) return null;
+      if (owner) return isOwnerRow(at.pathname, req.method) ? null : text("this token's level does not reach this route", 403);
+      if (level === "write" && isSendRow(at.pathname, req.method)) return null;
       return text("this token's level does not reach this route", 403);
+    }
     default: {
       const never: never = client;
       throw new TypeError(`guard: an unknown client verdict ${String(never)}`);

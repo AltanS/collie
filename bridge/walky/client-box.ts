@@ -1,6 +1,6 @@
 // A PROGRAM'S MAILBOX AND THE LEAD'S RECORD OF WHAT IT SENT (M109 spec 04, decisions 2 and 5).
 //
-// A client token at level `send` puts a message into one agent session (bridge/api/client-send.ts). The
+// A client token at level `send` puts a message into one agent session (bridge/walky/client-send.ts). The
 // agent answers it with `collie walky reply`, and the reply is addressed to the client
 // (`<member>/client~<token id>`, address.ts). A reply never goes into a pane: it goes into the client's
 // mailbox, here, and the client reads it with `message.inbox`. Nothing else is ever written to it.

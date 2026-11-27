@@ -49,12 +49,13 @@ describe("generated from the client rows", () => {
     for (const op of CLIENT_OPS) {
       const row = rowOf(op);
       expect(row).toBeDefined();
-      expect(row?.level === "see" || row?.level === "read").toBe(true);
+      // The reads, and the two operations of a `send` token (spec 04): a program's message and its mailbox.
+      expect(row?.level === "see" || row?.level === "read" || (row?.level === "send" && op.name.startsWith("message "))).toBe(true);
       expect(text).toContain(op.name);
       expect(text).toContain(`(${row?.level ?? ""}) ${row?.reason ?? ""}`);
-      expect(httpRouteOf(op.sample, "GET")).toBe(row);
+      expect(httpRouteOf(op.sample, op.method ?? "GET")).toBe(row);
     }
-    expect(CLIENT_OPS.map((op) => op.name)).toEqual(["sessions", "read", "chat", "receipts", "config", "machines", "events"]);
+    expect(CLIENT_OPS.map((op) => op.name)).toEqual(["sessions", "read", "chat", "receipts", "config", "machines", "events", "message send", "message inbox"]);
   });
 
   test("the flags of events are the operation table's own declaration", () => {

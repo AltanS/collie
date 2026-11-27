@@ -105,6 +105,8 @@ import { WorktreeFolderSettingStore } from "./worktree-folder-setting.ts";
 import { filePairingIo, type PairedRegistry, PairingStore } from "./pairing.ts";
 import { ClientTokenStore, fileClientTokensIo } from "./client-tokens.ts";
 import { ClientBoxes } from "./walky/client-box.ts";
+import { ClientSend } from "./walky/client-send.ts";
+import { sessionViewOf } from "./api/mcp-tools.ts";
 import {
   LOCAL_SECRET_FILENAME,
   type LocalCredential,
@@ -3061,7 +3063,9 @@ const walkyServer = new WalkyServer({
     return [...edgeTargets].filter(([name]) => live.has(name)).map(([, target]) => target);
   },
 });
-if (await walkyServer.start()) console.log(`[walky] socket at ${walkySocketPath(cfg.stateDir)}`);
+// No socket (Windows): a program's message is typed whole there, the inline form (M109 spec 04, decision 1).
+const walkySocketUp = await walkyServer.start();
+if (walkySocketUp) console.log(`[walky] socket at ${walkySocketPath(cfg.stateDir)}`);
 const refreshTimer = setInterval(() => {
   void registry.refresh();
   void checkpointRuntime();
@@ -4344,6 +4348,17 @@ const apiWorld = buildApiWorld({
   },
   defaultLines: cfg.readLines,
 });
+// A program's message to one session and its mailbox (M109 spec 04): the HTTP routes and the MCP tools call it.
+// Sessions are resolved as the local API resolves them; the delivery is walky's own.
+const clientSend = new ClientSend({
+  sessions: sessionViewOf(apiWorld),
+  memberId: () => walkyMemberId,
+  walky,
+  enabled: () => cfg.walky,
+  boxes: clientBoxes,
+  inline: () => !walkySocketUp,
+  audit: (action, detail) => audit.record({ action, detail }),
+});
 const localApi =
   cfg.tricksDir === undefined
     ? undefined
@@ -4698,6 +4713,7 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
   crew,
   pairing,
   clients,
+  clientSend,
   events: eventBus,
   // The MCP endpoint's tools (M109 spec 03) read through the same world as the trick socket's table.
   apiWorld,

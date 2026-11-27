@@ -597,7 +597,7 @@ export class WalkyDeliverer {
     const address = parseAddress(message.to);
     if (address === null) return refuse("no such pane");
     // A client's message (M109 spec 04) goes to exactly one session, on this machine: the lead's client
-    // path hands a member's session its message as a request of its own (bridge/api/client-send.ts).
+    // path hands a member's session its message as a request of its own (bridge/walky/client-send.ts).
     if (message.kind === "client" && (address.kind !== "pane" || !isSelf(address.memberId, this.deps.memberId))) return refuse(CLIENT_ONE_SESSION);
     if (isScopeAddress(address)) return this.deliverScope(message, address, sender, options);
     // The same id again: the receipts of the targets it already has. One pane, or another machine,

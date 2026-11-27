@@ -238,7 +238,7 @@ const SESSIONS: McpTool = {
 // ── read_session ─────────────────────────────────────────────────────────────────────────────────
 
 /** The session ids of the agent panes, resolved as the operation table resolves them. */
-function viewOf(world: ApiWorld): SessionView {
+export function sessionViewOf(world: ApiWorld): SessionView {
   return {
     machine: () => world.machine(),
     panes: () => world.panes().filter((source) => apiListedPane(source.pane)).map((source) => ({ muxSession: source.muxSession, paneId: source.pane.paneId })),
@@ -323,7 +323,7 @@ const READ_SESSION: McpTool = {
     if (view !== "chat" && view !== "screen") return badArgs('view must be "chat" or "screen"');
     const last = wholeIn(args.last, 1, MAX_LAST, DEFAULT_LAST);
     if (last === null) return badArgs(`last must be a whole number from 1 to ${String(MAX_LAST)}`);
-    const found = resolveSession(session, viewOf(mcp.world));
+    const found = resolveSession(session, sessionViewOf(mcp.world));
     if (!found.ok) return errorResult(found.code === "api.session_replaced" ? REPLACED_SESSION : UNKNOWN_SESSION);
     if (view === "screen") {
       // The operation table's own `read` row: masked always, escapes stripped, capped.

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { httpRouteOf, type HttpRoute } from "../bridge/api/http-routes.ts";
@@ -15,7 +16,9 @@ import { EXIT, type Io } from "./io.ts";
 //
 // It is a client like any other program: it sends a CLIENT TOKEN (`collie token mint`, docs/tokens.md) to the
 // HTTP port of one instance, on the address that instance's bridge binds (loopback for a default install).
-// It reads a few operations of the rights table (bridge/api/http-routes.ts) and no more. No write operation.
+// It reads a few operations of the rights table (bridge/api/http-routes.ts) and no more. One write: with a token
+// at level `send` (M109 spec 04), `message send` puts a program's message into one agent session, and
+// `message inbox` reads the replies to it. The agent sees that a program wrote it, never the operator.
 //
 // THE TOKEN comes from `COLLIE_API_TOKEN`, or from the first line of the file `--token-file <path>` names
 // (the file wins when both are given). NEVER from a flag value: `--token` is refused with the reason, because a
@@ -48,7 +51,11 @@ export const TOKEN_FLAG_REFUSAL = "error: --token is refused: a flag value shows
 interface ClientOp {
   readonly name: string;
   /** What the pane or other word after the name is, when the operation takes one. */
-  readonly positional: "pane" | null;
+  readonly positional: "pane" | "session" | null;
+  /** The method of the route. Default `GET`. */
+  readonly method?: "POST";
+  /** The JSON body a `POST` sends, from the flags. */
+  readonly body?: (flags: ReadonlyMap<string, string>) => JsonObject;
   /** A path of the route, as a sample the rights table matches; the help reads the row's level and reason. */
   readonly sample: string;
   /** The flags of the operation: `--lines`, `--after`, `--wait`. */
@@ -68,6 +75,35 @@ export const CLIENT_OPS: readonly ClientOp[] = [
   { name: "config", positional: null, sample: "/api/config", flags: [], url: () => "/api/config" },
   { name: "machines", positional: null, sample: "/api/crew", flags: [], url: () => "/api/crew" },
   { name: "events", positional: null, sample: "/api/events", flags: DECLARED.events.args, url: (_pane, flags) => `/api/events${queryOf(flags, ["after", "wait"])}` },
+  {
+    name: "message send",
+    positional: "session",
+    method: "POST",
+    sample: "/api/pane/x/message",
+    flags: [
+      { name: "text", type: "string", required: true, help: "The message, 1 to 4,000 characters. The agent sees that a program wrote it." },
+      { name: "subject", type: "string", required: false, help: "A short subject the agent sees in the header." },
+      { name: "requestId", type: "string", required: false, help: "8 to 64 of A-Z, a-z, 0-9, _ and -. The same id again sends nothing new. Default: a new one." },
+    ],
+    url: (session) => `/api/pane/${encodeURIComponent(session ?? "")}/message`,
+    body: (flags) => {
+      const subject = flags.get("subject");
+      const body: JsonObject = { text: flags.get("text") ?? "", requestId: flags.get("requestId") ?? randomBytes(12).toString("base64url") };
+      if (subject !== undefined) body.subject = subject;
+      return body;
+    },
+  },
+  {
+    name: "message inbox",
+    positional: null,
+    sample: "/api/client/inbox",
+    flags: [
+      { name: "after", type: "string", required: false, help: "The cursor of the last answer: only newer replies." },
+      { name: "wait", type: "integer", required: false, help: "Wait up to this many seconds (0 to 25) for a reply." },
+      { name: "limit", type: "integer", required: false, help: "At most this many replies (1 to 50). Default 20." },
+    ],
+    url: (_pane, flags) => `/api/client/inbox${queryOf(flags, ["after", "wait", "limit"])}`,
+  },
 ];
 
 function queryOf(flags: ReadonlyMap<string, string>, names: readonly string[]): string {
@@ -85,7 +121,7 @@ export function flagOf(name: string): string {
 
 /** The rights table's client row an operation calls. Every operation has one (api.test.ts holds it). */
 export function rowOf(op: ClientOp): HttpRoute | undefined {
-  const row = httpRouteOf(op.sample, "GET");
+  const row = httpRouteOf(op.sample, op.method ?? "GET");
   return row === undefined || row.level === "device" ? undefined : row;
 }
 
@@ -111,7 +147,7 @@ export function apiHelp(): string[] {
   const lines = [
     "usage: collie api <operation> [flags] [--instance <name>] [--token-file <path>] [--json]",
     "",
-    "Experimental: the shapes of the API may change in a minor release. It only reads.",
+    "Experimental: the shapes of the API may change in a minor release. It reads, and with a token at level send, `message send` writes to one agent session as a program.",
     "It is a client of the HTTP port: it needs a client token, from COLLIE_API_TOKEN or the first line of --token-file <path>.",
     "A token never goes in a flag, because a flag shows in the process list. Make one with: collie token mint <name> --level read",
     "",
@@ -191,9 +227,11 @@ function tokenFrom(path: string, read: (path: string) => string): string | null 
 
 /** `api <operation> ...`. */
 export async function cmdApi(deps: ApiDeps, argv: readonly string[]): Promise<number> {
-  const first = argv[0];
+  // `message send` and `message inbox` are two words.
+  const twoWords = argv[0] === "message" && argv[1] !== undefined && !argv[1].startsWith("-");
+  const first = twoWords ? `message ${argv[1] ?? ""}` : argv[0];
   if (first === undefined || first === "--help" || first === "-h") return cmdApiHelp(deps);
-  const chosen = chooseDoctorInstance(argv.slice(1), deps.known);
+  const chosen = chooseDoctorInstance(argv.slice(twoWords ? 2 : 1), deps.known);
   if (!chosen.ok) {
     deps.io.err(chosen.message);
     return EXIT.USAGE;
@@ -226,10 +264,14 @@ export async function cmdApi(deps: ApiDeps, argv: readonly string[]): Promise<nu
   const url = `${baseUrlOf(ctx)}${op.url(parsed.pane, parsed.flags)}`;
   // An `events` wait holds the request open: give the bridge its wait and some slack.
   const waitSeconds = Number(parsed.flags.get("wait") ?? "0");
-  const timeoutMs = 15_000 + (Number.isFinite(waitSeconds) ? waitSeconds : 0) * 1000;
+  // A program's message waits up to 15 seconds for its first outcome on the bridge: give it slack too.
+  const timeoutMs = (op.method === "POST" ? 25_000 : 15_000) + (Number.isFinite(waitSeconds) ? waitSeconds : 0) * 1000;
   let res: Response;
   try {
-    res = await (deps.fetch ?? fetch)(url, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
+    const body = op.body === undefined ? undefined : JSON.stringify(op.body(parsed.flags));
+    const headers = new Headers({ authorization: `Bearer ${token}`, accept: "application/json" });
+    if (body !== undefined) headers.set("content-type", "application/json");
+    res = await (deps.fetch ?? fetch)(url, { method: op.method ?? "GET", headers, body, signal: AbortSignal.timeout(timeoutMs) });
   } catch {
     deps.io.err(`error: nothing answers at ${baseUrlOf(ctx)}. Is Collie running for this instance?`);
     return EXIT.UNREACHABLE;
