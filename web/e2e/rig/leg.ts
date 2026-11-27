@@ -729,13 +729,18 @@ function staleRecordingNotes(caseId: string, title: string): string[] {
   });
 }
 
-/** The stub's cassette mismatches in one case, as one note each. */
+/**
+ * The stub's cassette mismatches in one case, as one note each, and its refused recordings: the recorder
+ * refused to write the case's recording (a guard found a value that must not be stored), so the case fails
+ * with the refusal's note (the guard and the kind of value, never the value).
+ */
 async function stubMismatches(port: number | null, caseId: string): Promise<string[]> {
   if (port === null) return [];
   const stats = await fetch(`http://127.0.0.1:${String(port)}/_rig/stats`)
     .then(async (r) => asJsonObject(parseJson(await r.text())))
     .catch(() => undefined);
-  return jsonRows(stats?.mismatches).flatMap((m) => (m.case === caseId ? [`${String(m.harness)}: ${String(m.message)}`] : []));
+  const refused = jsonRows(stats?.refused).flatMap((r) => (r.case === caseId ? [String(r.message)] : []));
+  return [...refused, ...jsonRows(stats?.mismatches).flatMap((m) => (m.case === caseId ? [`${String(m.harness)}: ${String(m.message)}`] : []))];
 }
 
 /**

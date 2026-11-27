@@ -19,10 +19,10 @@
 // The leg tells the stub which case runs (`POST /_rig/case`, leg.ts runScenario), and reads its
 // counters and mismatches (`GET /_rig/stats`, global-teardown.ts). The stub never reads a key file
 // and never logs a header.
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import {
   apiOf,
@@ -74,7 +74,36 @@ export interface StubConfig {
   /** Replay pacing: recorded delays are divided by this (1: as recorded). Never below 1. */
   readonly speed?: number;
   readonly log?: (line: string) => void;
+  /**
+   * A file that keeps one dated line per refused recording (see {@link Refusal}). It lives outside the
+   * rig's per-run logs, so the next run does not overwrite it; the rig puts it in the results folder
+   * (rig.ts). Without it the refusal still fails the case and shows in the stats and the log callback.
+   */
+  readonly refusedLog?: string;
+  /** The names the personal-name guard refuses. Default: this machine's (personalNames, read at write time); a test injects a made-up one. */
+  readonly personal?: readonly string[];
 }
+
+/**
+ * A recording the recorder refused to write because a guard found a value that must not be stored.
+ * Holds the guard and the KIND of value, never the value or the text around it.
+ */
+export interface Refusal {
+  readonly harness: string;
+  readonly version: string;
+  readonly case: string;
+  /** The guard that refused. Only one today: the personal-name guard (cassette.ts `personalIn`). */
+  readonly guard: "personal-name";
+  /** What kind of value the guard found. */
+  readonly kind: string;
+  /** How many lines of the recording held it. */
+  readonly lines: number;
+  /** The failing case's note: names the guard and the kind, says what to do. */
+  readonly message: string;
+}
+
+/** The kind of value the personal-name guard looks for, as the guard's finding words it. */
+const PERSONAL_KIND = "the user name or host name of this machine";
 
 export interface Mismatch {
   readonly harness: string;
@@ -102,6 +131,8 @@ export interface StubStats {
   readonly mismatches: readonly Mismatch[];
   /** Cassette files written in this run. */
   readonly written: readonly string[];
+  /** Recordings the recorder refused in this run (their cases fail, nothing of them is on disk). Absent from an older stats file. */
+  readonly refused?: readonly Refusal[];
   /**
    * The reminders of open asks Claude Code sent with a prompt (cassette.ts `promptReminders`), in order, one
    * row per change, at most {@link REMINDERS_KEPT}: case 38 reads that the hook's text reached the model's
@@ -176,6 +207,11 @@ interface Recording {
   readonly before: Before;
 }
 
+/** The note of a refused recording: the guard, the kind of value (never the value), what to do. */
+export function refusalMessage(harness: string, caseId: string, lines: number): string {
+  return `${harness} ${caseId}: recording refused by the recorder's personal-name guard (writeCase, replay/stub.ts): the recording holds ${PERSONAL_KIND}, on ${String(lines)} line${lines === 1 ? "" : "s"}. The case fails and nothing of it is kept. Mask it in the rig's literals (rigLiterals, replay/tier.ts) or remove it from the source text (for example an example label in a skill text), then record the case again.`;
+}
+
 /**
  * Remove a case's recording: its cassette file, and its name from `cases` and `failed` of the leg in
  * meta.json. The stub calls it when a record run's case passes and the harness made no model call in
@@ -220,6 +256,9 @@ export async function startStub(config: StubConfig, port = 0, host = "127.0.0.1"
     if (reminders.length > REMINDERS_KEPT) reminders.shift();
   };
   const written = new Set<string>();
+  const refused: Refusal[] = [];
+  /** `<harness>|<case>` of a recording that was refused: the case takes no more entries in this run. */
+  const refusedKeys = new Set<string>();
   const counts: Record<string, HarnessCounts> = {};
   for (const h of STUB_HARNESSES) {
     const planned = config.plans[h];
@@ -286,6 +325,36 @@ export async function startStub(config: StubConfig, port = 0, host = "127.0.0.1"
     return { caseText, metaText, good };
   };
 
+  /**
+   * A guard refused this case's recording. The case fails, so no file of it may stay: a short file that
+   * the next replay trusts is the defect this prevents. The files this run wrote for the case go away,
+   * the case is not listed as recorded, and the earlier good recording (if any) comes back. The refusal
+   * goes into the stats and into the kept log, a file the next run does not overwrite.
+   */
+  const refuse = (plan: TierPlan, rec: Recording, lines: number) => {
+    const key = `${plan.harness}|${rec.caseId}`;
+    if (refusedKeys.has(key) || plan.version === null) return;
+    refusedKeys.add(key);
+    const file = join(config.root, plan.harness, versionDir(plan.version), caseFile(rec.caseId));
+    recordedCases.get(plan.harness)?.delete(rec.caseId);
+    failedCases.get(plan.harness)?.delete(rec.caseId);
+    written.delete(file);
+    const c = counts[plan.harness];
+    if (c !== undefined) c.recorded -= rec.slots.filter((slot) => slot !== null).length;
+    if (rec.before.good && rec.before.caseText !== null) writeFileSync(file, rec.before.caseText);
+    else dropRecording(config.root, config.leg, plan.harness, plan.version, rec.caseId);
+    const refusal: Refusal = { harness: plan.harness, version: plan.version, case: rec.caseId, guard: "personal-name", kind: PERSONAL_KIND, lines, message: refusalMessage(plan.harness, rec.caseId, lines) };
+    refused.push(refusal);
+    log(`REFUSED ${refusal.message}`);
+    if (config.refusedLog === undefined) return;
+    try {
+      mkdirSync(dirname(config.refusedLog), { recursive: true });
+      appendFileSync(config.refusedLog, `${new Date().toISOString()} refused case=${refusal.case} harness=${refusal.harness} version=${refusal.version} leg=${config.leg} guard=${refusal.guard} kind="${refusal.kind}" lines=${String(lines)}\n`);
+    } catch (err) {
+      log(`the refusal of ${refusal.case} could not be written to ${config.refusedLog}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
   const writeCase = (plan: TierPlan, rec: Recording) => {
     if (plan.version === null) return;
     const dir = join(config.root, plan.harness, versionDir(plan.version));
@@ -294,9 +363,13 @@ export async function startStub(config: StubConfig, port = 0, host = "127.0.0.1"
     const file = join(dir, caseFile(rec.caseId));
     const text = formatCassette({ header: { v: 1, harness: plan.harness, version: plan.version, case: rec.caseId, leg: config.leg, recordedAt: new Date().toISOString() }, entries });
     // Refuse to write a recording that carries this machine's user or host name (what `e2e:recordings:check` refuses later).
-    // The skill text's example operator label is one way in: Claude quotes it back. Nothing is written and the finding names no value.
-    const personal = personalIn(text, personalNames());
-    if (personal.length > 0) throw new Error(`${plan.harness} ${rec.caseId}: not recorded, the recording holds the user name or host name of this machine (${personal.join("; ")})`);
+    // The skill text's example operator label is one way in: Claude quotes it back. The case fails (leg.ts reads
+    // the stats), nothing of it stays on disk, and the finding names the kind of value, never the value.
+    const personal = personalIn(text, [...(config.personal ?? personalNames())]);
+    if (personal.length > 0) {
+      refuse(plan, rec, personal.length);
+      return;
+    }
     writeFileSync(file, text);
     written.add(file);
     const set = recordedCases.get(plan.harness) ?? new Set<string>();
@@ -318,6 +391,11 @@ export async function startStub(config: StubConfig, port = 0, host = "127.0.0.1"
     const key = `${h}|${caseId}`;
     const rec = recordings.get(key);
     const passed = verdict === "pass";
+    // A refused recording is already gone and its case already fails; the verdict adds nothing to the files.
+    if (refusedKeys.has(key)) {
+      recordings.delete(key);
+      return;
+    }
     if (rec === undefined) {
       if (passed && plan.version !== null && dropRecording(config.root, config.leg, h, plan.version, caseId)) log(`${h} ${caseId}: passed with no model call, recording removed`);
       return;
@@ -410,7 +488,7 @@ export async function startStub(config: StubConfig, port = 0, host = "127.0.0.1"
     let rec: Recording | undefined;
     let slot = -1;
     let ordinal = 0;
-    if (plan.record) {
+    if (plan.record && !refusedKeys.has(`${h}|${caseId}`)) {
       const recKey = `${h}|${caseId}`;
       rec = recordings.get(recKey);
       if (rec === undefined) {
@@ -552,7 +630,7 @@ export async function startStub(config: StubConfig, port = 0, host = "127.0.0.1"
     })();
   });
 
-  const statsNow = (): StubStats => ({ upstream, harnesses: counts, mismatches: [...mismatches], written: [...written].toSorted(), reminders: [...reminders] });
+  const statsNow = (): StubStats => ({ upstream, harnesses: counts, mismatches: [...mismatches], written: [...written].toSorted(), refused: [...refused], reminders: [...reminders] });
 
   await new Promise<void>((done, failed) => {
     server.once("error", failed);

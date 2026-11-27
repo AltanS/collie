@@ -595,8 +595,13 @@ Record again.
   names come from the OS at run time (`personalNames` in `replay/cassette.ts`), never from a file. A name
   under four characters and a short list of generic runner and image names (`runner`, `root`, `ubuntu`,
   `fedora` and the like) are skipped, so a CI runner's user is not a finding. The recorder refuses to
-  write a recording that holds such a name (the stub logs `not recorded`), because Claude can quote the
-  skill text's example operator label back, and a prompt can carry it;
+  write a recording that holds such a name, because Claude can quote the skill text's example operator
+  label back, and a prompt can carry it. A refusal fails the case in the recording run, with a note that
+  names the guard and the kind of value (never the value). Nothing of that case stays on disk and it is
+  not listed as recorded. One dated line per refusal (case, harness, version, guard, kind) is appended to
+  `refused-recordings.log` in the rig's results folder (`~/.cache/collie-lab/browser-leg-state/results/`),
+  a file no run overwrites, and the leg's cost lines print `RECORDING REFUSED`. Mask the value in the rig's
+  literals (`rigLiterals`, `replay/tier.ts`) or remove it from the source text, then record the case again;
 - a `.jsonl` file over 1 MiB;
 - a case listed under `failed` in a `meta.json`.
 
