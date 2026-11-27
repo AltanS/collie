@@ -407,7 +407,16 @@ export interface ReadDecisionOptions {
    * for a proposal card is the proposing session as the lead placed it). Default: no.
    */
   readonly collie?: boolean;
+  /**
+   * Whether a program's ask (`from.kind` `client`, M109 spec 04) reads. Only this bridge's own store says
+   * yes (store.ts): a program's ask is posted here, by a token of this machine, and never arrives from a
+   * crew wire or a deputy's copy. Default: no.
+   */
+  readonly client?: boolean;
 }
+
+/** A client token's public id, as the token file names it (bridge/client-tokens.ts). */
+const CLIENT_ID_RE = /^[a-z2-7]{8}$/u;
 
 function readFrom(value: JsonValue | undefined, opts: ReadDecisionOptions): HillDecision["from"] | null {
   const row = asJsonObject(value);
@@ -422,6 +431,7 @@ function readFrom(value: JsonValue | undefined, opts: ReadDecisionOptions): Hill
   const trickKey = stringOrNull(row, "trickKey");
   const trickHost = stringOrNull(row, "trickHost");
   const collie = kind === "collie" && opts.collie === true;
+  if (kind === "client") return opts.client === true ? readClientFrom(row, { address, trickId, trickKey, trickHost, memberId, harness, label, host }) : null;
   if ((kind !== "agent" && kind !== "trick" && !collie) || address === undefined || trickId === undefined || memberId === undefined) return null;
   if (harness === undefined || label === undefined || host === undefined || trickKey === undefined || trickHost === undefined) return null;
   // A trick's decision names its trick, its key and the bridge its tap goes to. One without them (the dev
@@ -437,6 +447,21 @@ function readFrom(value: JsonValue | undefined, opts: ReadDecisionOptions): Hill
   const name = cardName(asJsonString(row.name));
   const base = { kind: "collie" as const, address, trickId, trickKey, memberId, harness, label, host, trickHost, ref };
   return name === undefined ? base : { ...base, name };
+}
+
+/**
+ * A program's `from`: its token's id and stored name, and nothing of an agent's, a trick's or Collie's own.
+ * Any field that says otherwise fails the decision.
+ */
+function readClientFrom(
+  row: JsonObject,
+  read: { readonly address: string | null | undefined; readonly trickId: string | null | undefined; readonly trickKey: string | null | undefined; readonly trickHost: string | null | undefined; readonly memberId: string | null | undefined; readonly harness: string | null | undefined; readonly label: string | undefined; readonly host: string | null | undefined },
+): HillDecision["from"] | null {
+  const clientId = asJsonString(row.clientId);
+  if (clientId === undefined || !CLIENT_ID_RE.test(clientId) || row.ref !== undefined || row.name !== undefined) return null;
+  if (read.address !== null || read.trickId !== null || read.trickKey !== null || read.trickHost !== null || read.harness !== null) return null;
+  if (read.memberId === undefined || read.label === undefined || read.host === undefined) return null;
+  return { kind: "client", address: null, trickId: null, trickKey: null, memberId: read.memberId, harness: null, label: read.label, host: read.host, trickHost: null, clientId };
 }
 
 function readTarget(value: JsonValue | undefined): HillDecision["target"] | undefined {
@@ -625,7 +650,9 @@ export function readDecision(value: JsonValue | undefined, opts: ReadDecisionOpt
   }
   // An ask (`collie walky ask`): only an agent posts one, and any part that fails drops the decision.
   if (row.ask !== undefined) {
-    const ask = from.kind === "agent" ? readStoredAsk(row.ask) : null;
+    const read = from.kind === "agent" || from.kind === "client" ? readStoredAsk(row.ask) : null;
+    // A program's ask links no file and has no Files root (M109 spec 04).
+    const ask = from.kind === "client" && read !== null && (read.files.length > 0 || read.root !== null) ? null : read;
     if (ask === null) return null;
     decision.ask = ask;
   }

@@ -160,7 +160,9 @@ export function buildApiWorld(deps: ApiWorldDeps): ApiWorld {
     readScreen: (muxSession, paneId, lines) => deps.readScreen(muxSession, paneId, lines),
     // The Hill's list: an agent card's sender label is NOT read from it (reads.ts builds it with `labelOf`
     // from the pane), so its `named()` rename never reaches an answer.
-    hillOpen: () => deps.hill.list().open,
+    // A program's ask (M109 spec 04) is left out: its question is for the person, never for a trick or
+    // another client of the local API.
+    hillOpen: () => deps.hill.list().open.filter((decision) => decision.from.kind !== "client"),
     machines: () => machineSourcesOf(deps.machineWatch?.census().machines ?? [deps.selfMachine()], deps.crewStatus()),
     defaultLines: deps.defaultLines,
   } satisfies ApiWorld);

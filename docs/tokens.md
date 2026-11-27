@@ -33,7 +33,7 @@ letters, digits, `.`, `_` and `-`, at most 40 characters.
 | --- | --- |
 | `--level see` | Lists the sessions and their states. No screen or message text. |
 | `--level read` | The default. Also reads the screens and the messages of the sessions. |
-| `--level send` | Experimental. All of `read`, and a program's message to one agent session at a time, with its replies in the token's mailbox. See [A program's message](#a-programs-message). |
+| `--level send` | Experimental. All of `read`, and a program's message to one agent session at a time, with its replies in the token's mailbox. It can also ask you a question on the phone. See [A program's message](#a-programs-message) and [A program's ask](#a-programs-ask). |
 | `--expires 30d` | Ends the token after 30 days. Units: `h`, `d`, `w`. The default is 90 days. |
 | `--expires never` | The token does not expire. Revoke it when you no longer need it. |
 | `--owner` | Makes a token for your own client. See [Your own client](#your-own-client). It takes no `--level`. |
@@ -41,7 +41,8 @@ letters, digits, `.`, `_` and `-`, at most 40 characters.
 | `--json` | Prints the token and its facts as one JSON line. With `--out`, the line names the file (`tokenFile`) and holds no token. |
 
 A `see` or `read` token types into no session, answers no question and changes nothing. A `send`
-token puts a program's message into a session and does nothing else that writes. `control` answers "not
+token puts a program's message into a session, asks you a question through Asks, and does nothing else
+that writes. It never answers an ask. `control` answers "not
 in this build". Only an owner token writes as you.
 
 ## What each level reaches
@@ -53,7 +54,7 @@ refuses every other route, before it does anything else.
 | --- | --- |
 | `see` | `GET /api/snapshot` and `GET /api/config` with no screen or message text, `POST /api/refresh`, `GET /api/crew`, `GET /api/telemetry`, `GET /api/events` (ids and states, never text), and the short forms of `GET /api/tricks` and `GET /api/update/check`. |
 | `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`, `…/claude-commands`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, and the send receipts. |
-| `send` | All of `read`, `POST /api/pane/<session id>/message` (a program's message to one session) and `GET /api/client/inbox` (the replies). |
+| `send` | All of `read`, `POST /api/pane/<session id>/message` (a program's message to one session), `GET /api/client/inbox` (the replies and the answers), and `POST /api/client/ask`, `GET` and `DELETE /api/client/ask/<id>` (a program's ask). |
 
 A token never reaches pairing, the device list, other tokens, updates, settings that change,
 uploads, push, tricks other than their list, the Hill, WalkyTalky, the Changes view or the crew's own
@@ -99,6 +100,39 @@ and `collie api message inbox`, over HTTP ([The API over HTTP](api.md)), or with
 To stop it: `collie token revoke build-bot` ends the token and deletes its mailbox. `collie token off` stops
 every client token at once; a message that still waits is taken back. `COLLIE_WALKY=off` stops every
 WalkyTalky message on the machine, a program's included.
+
+## A program's ask
+
+A `send` token can also ask you a question with options, on the phone, through [Asks](asks.md#a-programs-ask).
+The question reaches no agent session, and your answer is never typed into one. The program reads it as data.
+
+```sh
+collie api ask post --question "Deploy the nightly build?" \
+  --option "Deploy it" --option "Skip tonight" --expires-hours 8
+collie api ask status <ask id> --wait 25
+collie api ask withdraw <ask id>
+```
+
+The same three are `POST /api/client/ask`, `GET /api/client/ask/<id>` and `DELETE /api/client/ask/<id>`
+over HTTP ([The API over HTTP](api.md)), and the MCP tool `ask_operator` ([The MCP server](mcp.md)).
+
+- **What you see.** The ask shows in Asks under **Programs**, below the agent sessions, with the caption
+  "A program asks: `<the token's name>`" and the line "A program, not an agent session". The name is the one
+  you minted. The program cannot pick another.
+- **Plain.** A question of up to 90 characters that ends with `?`, 2 to 5 options, and up to 240 characters
+  of plain details. No file, link, picture or view. A body that names one is refused (`ask.not_plain`).
+- **Its own asks only.** A token reads, waits on and takes back only the asks it posted. Another token's ask
+  answers "not found", as an id that does not exist.
+- **Limits.** At most 5 open asks and 10 posts in an hour per token. The same request id again answers the
+  first ask and posts nothing new.
+- **The answer.** `ask status` answers the state and, once you answered, your choice: an option by its
+  number, your own words, a request for more context, or dismissed. The answer also goes into the token's
+  mailbox, once.
+- **It closes** when its hours end (`expiresHours`, 1 to 168, default 24), when the program takes it back,
+  when you turn Asks off, and when the token stops working (revoked, expired, or `collie token off`). A
+  wait that is open ends then too. After you Clear it on the phone, the program still reads how it closed.
+- **On a crew** the ask goes to the lead's Asks. A member answers `409 ask.not_on_lead`.
+- **Asks off.** With Asks off a post is refused (`503 ask.asks_off`) with a sentence that says how to turn it on.
 
 ## Your own client
 

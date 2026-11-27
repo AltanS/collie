@@ -241,6 +241,8 @@ export function AsksBoard({
   const open = openAskCount(sessions);
   const answered = sessions.reduce((sum, session) => sum + session.asks.filter((ask) => markedAnswer(ask, drafts.get(ask.id) ?? NO_DRAFT) !== null).length, 0);
   const sendSession = sessions.find((session) => session.key === sending);
+  const agentSessions = sessions.filter((session) => !session.program);
+  const programSessions = sessions.filter((session) => session.program);
   const review = sendSession === undefined ? null : reviewOf(sendSession.asks, drafts);
 
   // A shortcut asked for a session's Send: open it when the session still holds a mark. The request waits while the deck is
@@ -274,10 +276,23 @@ export function AsksBoard({
         </span>
       </div>
       <div className="flex flex-col gap-3">
-        {sessions.map((session) => (
+        {agentSessions.map((session) => (
           <SessionCard key={session.key} session={session} live={live} now={now} drafts={drafts} nextId={next?.kind === "ask" ? next.ask.id : null} onOpen={onOpen} onSend={setSending} />
         ))}
       </div>
+      {/* A program's asks (M109 spec 04, build 2): their own group after the sessions', the same section line and card. */}
+      {programSessions.length > 0 && (
+        <>
+          <div data-slot="asks-section" data-group="programs" className="mt-7 mb-2 flex items-baseline justify-between gap-3 text-xs leading-4 font-medium text-muted-foreground">
+            <span>{t("asks.program.section")}</span>
+          </div>
+          <div className="flex flex-col gap-3">
+            {programSessions.map((session) => (
+              <SessionCard key={session.key} session={session} live={live} now={now} drafts={drafts} nextId={next?.kind === "ask" ? next.ask.id : null} onOpen={onOpen} onSend={setSending} />
+            ))}
+          </div>
+        </>
+      )}
       {sendSession !== undefined && review !== null && (
         <AskSendSheet
           open

@@ -42,7 +42,7 @@ import { asJsonNumber, asJsonString } from "../../web/src/lib/json.ts";
 import { decodeSessionId } from "../events/session-id.ts";
 import type { JsonObject, JsonValue } from "../json.ts";
 import { paneAddress } from "./address.ts";
-import { READ_MAX, type ClientBoxes, type ClientReply } from "./client-box.ts";
+import { READ_MAX, type ClientAskAnswer, type ClientBoxes, type ClientReply } from "./client-box.ts";
 import { CLIENT_OFF } from "./deliver.ts";
 import { RateLimiter } from "./rate.ts";
 import { CLIENT_INLINE_TOO_LONG, type WalkyService } from "./service.ts";
@@ -80,6 +80,7 @@ export const SEND_REFUSALS = {
   "send.walky_off": { status: 503, error: "WalkyTalky is off on this machine (COLLIE_WALKY=off), so no program's message goes in" },
   "send.member_too_old": { status: 409, error: "this crew member runs an older Collie that does not take a program's message from its lead; update Collie on that member" },
   "send.no_crew": { status: 404, error: "this machine leads no crew member of that name" },
+  "send.unknown_machine": { status: 404, error: "that session id names no machine of this crew; list the sessions again for the ids of now" },
   "send.member_unreachable": { status: 502, error: "the crew member that holds this session did not answer; try again later" },
   "api.session_unknown": { status: 404, error: "no session on this machine has that id; list the sessions again for the ids of now" },
   "api.session_replaced": { status: 409, error: "that session has ended and its pane now holds another one; list the sessions again for the ids of now" },
@@ -269,6 +270,20 @@ export class ClientSend {
   constructor(private readonly deps: ClientSendDeps) {
     this.now = deps.now ?? Date.now;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  }
+
+  /**
+   * `message.send` by the session id alone (the MCP tool `send_message`, build 2): the bridge finds the machine
+   * from the id. This machine's own session goes here; a session of a crew member this lead knows goes there by
+   * the client path; an id of no known machine is refused before anything else (`404 send.unknown_machine`).
+   */
+  async sendBySession(req: Omit<SendRequest, "host">): Promise<ClientAnswer> {
+    const session = asJsonString(req.session);
+    const parts = session === undefined ? null : decodeSessionId(session);
+    if (parts === null) return refusal("api.session_unknown");
+    if (parts.machine === this.deps.sessions.machine()) return this.send({ ...req, host: null });
+    if (this.deps.toMember !== undefined && this.deps.knowsMember?.(parts.machine) === true) return this.send({ ...req, host: parts.machine });
+    return refusal("send.unknown_machine");
   }
 
   /** `message.send`: one message into one session, as the program the token names. */
@@ -502,9 +517,10 @@ export class ClientSend {
     if (release === null) return refusal("inbox.too_many_waits", { retryAfterSeconds: 1 });
     try {
       const read = await this.deps.boxes.wait(input.client.id, after, wait * 1000, input.signal);
-      const replies = read.replies.slice(0, limit);
-      const next = replies.length === 0 ? after : replies[replies.length - 1]!.seq;
-      const body: JsonObject = { ok: true, items: replies.map(itemOf), cursor: String(next), timedOut: wait > 0 && replies.length === 0 && !read.ended };
+      // Replies and answers (build 2) under one counter, oldest first.
+      const items = [...read.replies.map((reply) => ({ seq: reply.seq, item: itemOf(reply) })), ...read.answers.map((answer) => ({ seq: answer.seq, item: answerItemOf(answer) }))].toSorted((a, b) => a.seq - b.seq).slice(0, limit);
+      const next = items.length === 0 ? after : items[items.length - 1]!.seq;
+      const body: JsonObject = { ok: true, items: items.map((entry) => entry.item), cursor: String(next), timedOut: wait > 0 && items.length === 0 && !read.ended };
       if (read.ended) body.ended = CLIENT_OFF;
       return { ok: true, body };
     } finally {
@@ -516,6 +532,22 @@ export class ClientSend {
 /** One reply as the inbox answers it. */
 export function itemOf(reply: ClientReply): JsonObject {
   return { kind: "reply", id: reply.id, replyTo: reply.replyTo, session: reply.session, from: reply.from, subject: reply.subject, text: reply.body, at: new Date(reply.at).toISOString(), cursor: String(reply.seq) };
+}
+
+/**
+ * The person's answer to one of the token's asks, as the inbox answers it (build 2): which choice, the
+ * option's number and label, and the person's own words. Never the device or the person's name.
+ */
+export function answerItemOf(answer: ClientAskAnswer): JsonObject {
+  return { kind: "answer", askId: answer.askId, ...askChoiceOf(answer.state, answer.intent, answer.label, answer.text), at: new Date(answer.at).toISOString(), cursor: String(answer.seq) };
+}
+
+/** An answer's choice as a program reads it: `option` with its number, `own`, `more-context`, or `dismissed`. */
+export function askChoiceOf(state: "answered" | "dismissed", intent: string, label: string | null, text: string | null): JsonObject {
+  if (state === "dismissed" || intent === "dismiss") return { choice: "dismissed", label: null, text: null };
+  const option = /^option-([1-5])$/u.exec(intent);
+  if (option !== null) return { choice: "option", option: Number(option[1]), label, text };
+  return { choice: intent === "own" ? "own" : "more-context", label, text };
 }
 
 /** A whole number from `low` to `high`, or null. */

@@ -25,7 +25,9 @@ describe("the API reference page", () => {
     const rows = clientRows();
     expect(rows.length).toBeGreaterThanOrEqual(14);
     for (const row of rows) {
-      const line = PAGE.split("\n").find((l) => l.startsWith("| ") && l.includes(`\`${displayPath(row.path)}\``));
+      const methods = (row.methods === "*" ? ["*"] : row.methods).join(", ");
+      // Two rows can share a path (GET and DELETE of one ask), so the method picks the line.
+      const line = PAGE.split("\n").find((l) => l.startsWith(`| ${methods} | `) && l.includes(`\`${displayPath(row.path)}\``));
       expect(line, displayPath(row.path)).toBeDefined();
       expect(line).toContain(`\`${row.level}\``);
       expect(line).toContain(`\`${row.op}\``);
@@ -33,7 +35,7 @@ describe("the API reference page", () => {
       expect(line).toContain(bodyOf(row));
     }
     const routes = PAGE.slice(PAGE.indexOf("## The routes"), PAGE.indexOf("## The owner's client"));
-    const tableLines = routes.split("\n").filter((l) => l.startsWith("| GET") || l.startsWith("| POST"));
+    const tableLines = routes.split("\n").filter((l) => l.startsWith("| GET") || l.startsWith("| POST") || l.startsWith("| DELETE"));
     expect(tableLines.length).toBe(rows.length);
     // A device row is on the page only in the owner's table, and only when it is marked `owner`.
     for (const row of HTTP_ROUTES.filter((r) => r.level === "device" && r.owner !== true)) expect(PAGE).not.toContain(row.reason);

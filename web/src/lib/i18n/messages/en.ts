@@ -4038,6 +4038,10 @@ export const en = {
   "asks.closed.replaced": "The agent sent a newer ask in its place.",
   "asks.closed.gone": "The session that asked has ended.",
   "asks.closed.closed": "This ask is closed.",
+  // A program's ask (M109 spec 04, build 2): its group on the board, the ask page's caption, and its card's line.
+  "asks.program.section": "Programs",
+  "asks.program.caption": "A program asks: {name}",
+  "asks.program.line": "A program, not an agent session",
   "asks.closed.notFound": "This ask is not on the board.",
   "asks.closed.openNewer": "Open the newer ask",
   "asks.contextPage.title": "Context for this ask",

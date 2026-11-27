@@ -106,6 +106,7 @@ import { filePairingIo, type PairedRegistry, PairingStore } from "./pairing.ts";
 import { ClientTokenStore, fileClientTokensIo } from "./client-tokens.ts";
 import { ClientBoxes } from "./walky/client-box.ts";
 import { ClientSend, type ClientSendDeps } from "./walky/client-send.ts";
+import { ClientAsks } from "./hill/client-ask.ts";
 import { clientCrewDoor } from "./walky/client-crew.ts";
 import { sessionViewOf } from "./api/mcp-tools.ts";
 import {
@@ -2921,6 +2922,15 @@ const hill = new HillService({
   }),
   memberId: bridgeId.id,
   keepId: bridgeId.keep,
+  // A program's ask (M109 spec 04, build 2): the sweep closes the open asks of a token that stopped working, and
+  // the person's answer goes to the token's mailbox as data. Nothing of it is ever typed.
+  clientLive: (tokenId) => clients.liveById(tokenId, "send"),
+  clientAnswered: (decision) => {
+    const tokenId = decision.from.clientId;
+    const answer = decision.answer;
+    if (tokenId === undefined || answer === null || (decision.state !== "answered" && decision.state !== "dismissed")) return;
+    clientBoxes.addAnswer(tokenId, { askId: decision.id, state: decision.state, intent: answer.intent, label: answer.label, text: answer.text });
+  },
   machine: hostname(),
   audit: (entry) => audit.record(entry),
   // A trick's decision (M94): the answer reaches the trick's program as a tap. `tricks` is made further
@@ -4373,6 +4383,12 @@ const clientSend = new ClientSend({
   // line names the member and the outcome; the text is in no line.
   ...clientCrewDeps(),
 });
+// A program's ask on the person's phone (M109 spec 04, build 2): the HTTP routes and the MCP tool call it.
+const clientAsks = new ClientAsks({
+  hill,
+  boxes: clientBoxes,
+  audit: (action, detail) => audit.record({ action, detail }),
+});
 // On a lead, the take-back across the crew (decision 6): every 10 seconds one look at the messages held on members;
 // a dial only for a client that stopped working, once per member and client.
 const clientSweepTimer = setInterval(() => void clientSend.sweepRemote(), CLIENT_SWEEP_MS);
@@ -4732,6 +4748,7 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
   pairing,
   clients,
   clientSend,
+  clientAsks,
   events: eventBus,
   // The MCP endpoint's tools (M109 spec 03) read through the same world as the trick socket's table.
   apiWorld,

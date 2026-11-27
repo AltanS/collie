@@ -125,7 +125,7 @@ describe("sessionFacts", () => {
   });
 
   it("is gone with the sender's own label and no way to open it when no live pane holds the address", () => {
-    expect(sessionFacts({ key: "lodge/w6:p3#tok1", label: "agent one" }, live([]))).toEqual({ name: "agent one", line: null, status: null, stateWord: null, gone: true, pane: null });
+    expect(sessionFacts({ key: "lodge/w6:p3#tok1", label: "agent one" }, live([]))).toEqual({ name: "agent one", line: null, status: null, stateWord: null, gone: true, pane: null, program: false });
     // A pane id handed to another instance is no live pane.
     expect(sessionFacts({ key: "lodge/w6:p3#tok1", label: "agent one" }, live([pane({ instance: "other" })])).gone).toBe(true);
   });

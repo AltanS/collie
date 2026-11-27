@@ -86,10 +86,13 @@ const SEND_ROWS = HTTP_ROUTES.filter((row) => row.level === "send");
 const DEVICE_ROWS = HTTP_ROUTES.filter((row) => row.level === "device" && row.path.source !== "^\\/api\\/health$");
 
 describe("a send token at the gates", () => {
-  test("the send rows are a program's message and its mailbox, and nothing else", () => {
+  test("the send rows are a program's message, its mailbox and its own asks, and nothing else", () => {
     expect(SEND_ROWS.flatMap(samplesOf)).toEqual([
       ["POST", "/api/pane/w1/message"],
       ["GET", "/api/client/inbox"],
+      ["POST", "/api/client/ask"],
+      ["GET", "/api/client/ask/w1"],
+      ["DELETE", "/api/client/ask/w1"],
     ]);
     // No send row is an owner row, and the send rows sit before every device family.
     expect(SEND_ROWS.some((row) => row.owner === true)).toBe(false);

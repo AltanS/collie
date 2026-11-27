@@ -18,7 +18,9 @@ import { EXIT, type Io } from "./io.ts";
 // HTTP port of one instance, on the address that instance's bridge binds (loopback for a default install).
 // It reads a few operations of the rights table (bridge/api/http-routes.ts) and no more. One write: with a token
 // at level `send` (M109 spec 04), `message send` puts a program's message into one agent session, and
-// `message inbox` reads the replies to it. The agent sees that a program wrote it, never the operator.
+// `message inbox` reads the replies to it. The agent sees that a program wrote it, never the operator. And
+// (build 2) `ask post` puts a question with options on the person's phone through Asks, `ask status` reads
+// where it stands and the person's answer as data, and `ask withdraw` takes it back. Nothing is ever typed.
 //
 // THE TOKEN comes from `COLLIE_API_TOKEN`, or from the first line of the file `--token-file <path>` names
 // (the file wins when both are given). NEVER from a flag value: `--token` is refused with the reason, because a
@@ -51,9 +53,11 @@ export const TOKEN_FLAG_REFUSAL = "error: --token is refused: a flag value shows
 interface ClientOp {
   readonly name: string;
   /** What the pane or other word after the name is, when the operation takes one. */
-  readonly positional: "pane" | "session" | null;
+  readonly positional: "pane" | "session" | "ask" | null;
   /** The method of the route. Default `GET`. */
-  readonly method?: "POST";
+  readonly method?: "POST" | "DELETE";
+  /** The flags that may be given more than once (`--option`): their values, in order, joined by {@link REPEAT}. */
+  readonly repeat?: readonly string[];
   /** The JSON body a `POST` sends, from the flags. */
   readonly body?: (flags: ReadonlyMap<string, string>) => JsonObject;
   /** A path of the route, as a sample the rights table matches; the help reads the row's level and reason. */
@@ -65,6 +69,9 @@ interface ClientOp {
 }
 
 const LINES_FLAG: ArgDecl = { name: "lines", type: "integer", required: false, help: "How many lines of the screen. Default: the bridge's own." };
+
+/** How the values of a flag given more than once are joined in the flags map: a character no value holds. */
+const REPEAT = "\u0000";
 
 /** The operations of the command face, in the order the help lists them. */
 export const CLIENT_OPS: readonly ClientOp[] = [
@@ -103,6 +110,48 @@ export const CLIENT_OPS: readonly ClientOp[] = [
       { name: "limit", type: "integer", required: false, help: "At most this many replies (1 to 50). Default 20." },
     ],
     url: (_pane, flags) => `/api/client/inbox${queryOf(flags, ["after", "wait", "limit"])}`,
+  },
+  {
+    name: "ask post",
+    positional: null,
+    method: "POST",
+    sample: "/api/client/ask",
+    repeat: ["option"],
+    flags: [
+      { name: "question", type: "string", required: true, help: 'The question, at most 90 characters, ending with "?". Your person sees that a program asks.' },
+      { name: "option", type: "string", required: true, help: "One answer your person can tap, at most 60 characters. Give it 2 to 5 times." },
+      { name: "details", type: "string", required: false, help: "Plain text under the question, at most 240 characters." },
+      { name: "expiresHours", type: "integer", required: false, help: "Close the ask after this many hours (1 to 168). Default 24." },
+      { name: "requestId", type: "string", required: false, help: "8 to 64 of A-Z, a-z, 0-9, _ and -. The same id again asks nothing new. Default: a new one." },
+    ],
+    url: () => "/api/client/ask",
+    body: (flags) => {
+      const body: JsonObject = {
+        question: flags.get("question") ?? "",
+        options: (flags.get("option") ?? "").split(REPEAT).map((label) => ({ label })),
+        requestId: flags.get("requestId") ?? randomBytes(12).toString("base64url"),
+      };
+      const details = flags.get("details");
+      if (details !== undefined) body.details = details;
+      const hours = flags.get("expiresHours");
+      if (hours !== undefined) body.expiresHours = /^\d{1,4}$/u.test(hours) ? Number(hours) : hours;
+      return body;
+    },
+  },
+  {
+    name: "ask status",
+    positional: "ask",
+    sample: "/api/client/ask/ak_x",
+    flags: [{ name: "wait", type: "integer", required: false, help: "Wait up to this many seconds (0 to 25) while the ask is open." }],
+    url: (ask, flags) => `/api/client/ask/${encodeURIComponent(ask ?? "")}${queryOf(flags, ["wait"])}`,
+  },
+  {
+    name: "ask withdraw",
+    positional: "ask",
+    method: "DELETE",
+    sample: "/api/client/ask/ak_x",
+    flags: [],
+    url: (ask) => `/api/client/ask/${encodeURIComponent(ask ?? "")}`,
   },
 ];
 
@@ -174,6 +223,11 @@ interface Parsed {
   readonly tokenFile: string | undefined;
 }
 
+/** Whether the flag `name` may be given again and already was: its next value joins the first. */
+function repeated(op: ClientOp, name: string | undefined, flags: ReadonlyMap<string, string>): name is string {
+  return name !== undefined && op.repeat?.includes(name) === true && flags.has(name);
+}
+
 /** Take the flags every operation shares out of the arguments: `--json`, `--token-file`, and the refusal of `--token`. */
 function parseArgs(args: readonly string[], op: ClientOp): Parsed | { readonly error: string } {
   const own = new Map(op.flags.map((arg) => [flagOf(arg.name), arg]));
@@ -199,6 +253,7 @@ function parseArgs(args: readonly string[], op: ClientOp): Parsed | { readonly e
     if (value === undefined || (eq < 0 && value.startsWith("--"))) return { error: `error: ${flag} needs a value` };
     if (eq < 0) i++;
     if (flag === "--token-file") tokenFile = value;
+    else if (repeated(op, own.get(flag)?.name, flags)) flags.set(own.get(flag)?.name ?? "", `${flags.get(own.get(flag)?.name ?? "") ?? ""}${REPEAT}${value}`);
     else flags.set(flag.slice(2).replace(/-([a-z])/gu, (_all, c: string) => c.toUpperCase()), value);
   }
   const wanted = op.positional === null ? 0 : 1;
@@ -227,9 +282,9 @@ function tokenFrom(path: string, read: (path: string) => string): string | null 
 
 /** `api <operation> ...`. */
 export async function cmdApi(deps: ApiDeps, argv: readonly string[]): Promise<number> {
-  // `message send` and `message inbox` are two words.
-  const twoWords = argv[0] === "message" && argv[1] !== undefined && !argv[1].startsWith("-");
-  const first = twoWords ? `message ${argv[1] ?? ""}` : argv[0];
+  // `message send`, `message inbox` and `ask post|status|withdraw` are two words.
+  const twoWords = (argv[0] === "message" || argv[0] === "ask") && argv[1] !== undefined && !argv[1].startsWith("-");
+  const first = twoWords ? `${argv[0] ?? ""} ${argv[1] ?? ""}` : argv[0];
   if (first === undefined || first === "--help" || first === "-h") return cmdApiHelp(deps);
   const chosen = chooseDoctorInstance(argv.slice(twoWords ? 2 : 1), deps.known);
   if (!chosen.ok) {

@@ -138,7 +138,7 @@ import { parseAddress } from "../walky/address.ts";
 import { cleanBody } from "../walky/clean.ts";
 import type { WalkyPane } from "../walky/deliver.ts";
 import { headerField, WALKY_BODY_MAX, WALKY_LABEL_MAX } from "../walky/types.ts";
-import { digestDiffers, payloadDigest, withDigest } from "../worktree-receipts.ts";
+import { digestDiffers, isRequestId, payloadDigest, withDigest } from "../worktree-receipts.ts";
 import { HILL_GROUP_NOT_YOURS, readPostFields } from "./parse.ts";
 import { makeGroup } from "./group.ts";
 import { mintMediaId, type HillImageBytes, type HillMediaFile, type HillMediaStore } from "./media.ts";
@@ -174,7 +174,7 @@ import { answersMessage, ASKS_ANSWERS_SUBJECT } from "../../web/src/lib/hill/ans
  * "Collie" once case, width and compatibility forms are set aside gets `(a session)` or `(a trick)` after
  * it. The card's mark (the agent's logo or the trick's glyph, never the app's) says the rest.
  */
-export function notCollie(label: string, what: "a session" | "a trick"): string {
+export function notCollie(label: string, what: "a session" | "a trick" | "a program"): string {
   return label.normalize("NFKC").trim().toLowerCase() === "collie" ? `${label} (${what})` : label;
 }
 
@@ -233,6 +233,45 @@ export interface HillCollieSender {
   readonly name?: string;
 }
 
+/**
+ * A program with a `send` client token (M109 spec 04, build 2): the authenticated token, never a field of
+ * a body. Only the client-ask operations (bridge/hill/client-ask.ts) build one, from the principal the
+ * HTTP gate or the MCP door resolved. Its ask has no pane and no session: no answer to it is ever typed.
+ */
+export interface HillClientSender {
+  readonly kind: "client";
+  /** The token's public id (`ct_<id>_...`'s id part). The key its asks are filed under. */
+  readonly tokenId: string;
+  /** The token's stored name, as `collie token mint` took it. The phone shows it. */
+  readonly name: string;
+}
+
+/** What a program's ask takes (bridge/hill/client-ask.ts reads the body strictly before this). */
+export interface HillClientAskInput {
+  readonly requestId: string;
+  /** The question: at most {@link HILL_ASK_QUESTION_MAX} characters, ending with "?". */
+  readonly question: string;
+  /** Plain text under the question, at most {@link HILL_ASK_FACT_MAX} characters. Never Markdown, never a link. */
+  readonly details?: string;
+  /** 2 to 5 options, each a label and an optional line of what it does. */
+  readonly options: ReadonlyArray<{ readonly label: string; readonly does?: string }>;
+  /** Hours until it closes `expired`: {@link HILL_CLIENT_ASK_HOURS_MIN} to {@link HILL_CLIENT_ASK_HOURS_MAX}, default {@link HILL_CLIENT_ASK_HOURS_DEFAULT}. */
+  readonly expiresHours?: number;
+}
+
+/** A program's ask closes `expired` after this many hours unless it asks for other. */
+export const HILL_CLIENT_ASK_HOURS_DEFAULT = 24;
+export const HILL_CLIENT_ASK_HOURS_MIN = 1;
+/** Seven days. */
+export const HILL_CLIENT_ASK_HOURS_MAX = 168;
+/** The reason a program's open ask closes `withdrawn` when its token is off, revoked or expired. */
+export const HILL_CLIENT_TOKEN_OFF = "the program's token stopped working";
+/** The reason a program's open ask closes `withdrawn` when Asks is turned off. */
+export const HILL_CLIENT_ASKS_OFF = "Asks was turned off";
+
+/** Where one of a program's asks stands, for that program only: held, left the Hill (cleared), or not its own. */
+export type HillClientAskLook = { readonly kind: "held"; readonly decision: HillDecision } | { readonly kind: "left"; readonly state: HillState } | { readonly kind: "missing" };
+
 /** What the answer to a Collie Decision did: done, or refused in plain words (the card then stays open). */
 /**
  * What Collie's own handler made of an answer. `told`: one plain line of what happened (installed, nothing
@@ -242,7 +281,7 @@ export interface HillCollieSender {
 export type HillCollieVerdict = { readonly ok: true; readonly told?: string } | { readonly ok: false; readonly reason: string };
 
 /** Every sender a decision can have; the public doors take only {@link HillSender}. */
-type AnySender = HillSender | HillCollieSender;
+type AnySender = HillSender | HillCollieSender | HillClientSender;
 
 /** One live session a walky address names now, as the probe resolves it. */
 export interface HillPlace {
@@ -298,6 +337,18 @@ export interface HillServiceDeps {
   readonly memberId: string;
   /** Write `memberId` to the state folder before the first Decision stores it (bridge-id.ts `keep`). Absent in a test. */
   readonly keepId?: () => void;
+  /**
+   * Whether the client token `tokenId` is still live at level `send` (on, not revoked, not expired), read
+   * from its file now (bridge/client-tokens.ts `liveById`). The sweep closes the open asks of a token that
+   * is not. Absent: no program's ask is ever taken (M109 spec 04).
+   */
+  readonly clientLive?: (tokenId: string) => boolean;
+  /**
+   * A program's ask was answered by the person: hand the answer to its program as data (its mailbox,
+   * bridge/walky/client-box.ts). Called once per answer, after the close is saved. Never types anything.
+   * Absent in a test.
+   */
+  readonly clientAnswered?: (decision: HillDecision) => void;
   /** This machine's name, as walky's `who` prints it. */
   readonly machine: string;
   readonly now?: () => number;
@@ -519,6 +570,8 @@ export function adoptCarriedInto(
   const kept: HillDecision[] = [];
   for (const decision of decisions) {
     if (store.taken(decision.id)) continue;
+    // A program's ask stays with the machine its token lives on: it never moves with the crown (M109 spec 04).
+    if (decision.from.kind === "client") continue;
     const files = media.get(decision.id) ?? [];
     // A picture this Hill could not keep leaves the card without it rather than pointing at nothing.
     kept.push(files.length === 0 || mediaStore?.save(decision.id, files) === true ? decision : { ...decision, media: [] });
@@ -548,6 +601,10 @@ export const HILL_OFF = "Asks is off on this Collie; your person can switch it o
 export const HILL_OFF_ON_LEAD = "Asks is off on the lead of this crew; your person can switch it on in Settings, Tricks, on the phone";
 /** The sentence a bridge with WalkyTalky off answers a post with. */
 export const HILL_WALKY_OFF = "WalkyTalky is off on this machine (COLLIE_WALKY=off), so no answer could reach you";
+/** What a program's post is refused with while Asks is off on this machine. */
+export const HILL_CLIENT_REFUSED_OFF = "Asks is off on this Collie, so the question cannot reach your person. They can switch it on in Settings, Tricks, on the phone.";
+/** What a program's post is refused with on a crew member or a deposed lead. */
+export const HILL_CLIENT_NOT_ON_LEAD = "This machine does not hold the crew's Asks. Post the ask to the crew's lead.";
 /** The closed reason of a withdrawn decision. */
 export const BY_THE_POSTER = HILL_BY_THE_POSTER;
 /** The closed reason of a decision its trick no longer lists, or replaced while closed. */
@@ -740,9 +797,17 @@ export function hillPostDigest(input: HillPostInput): string {
 
 /** A decision as the phone and the socket get it: without `postDigest`, which only the bridge needs. */
 function served(decision: HillDecision): HillDecision {
-  if (decision.postDigest === undefined) return decision;
-  const copy = { ...decision };
+  const plain = decision.from.clientId === undefined ? decision : { ...decision, from: withoutClientId(decision.from) };
+  if (plain.postDigest === undefined) return plain;
+  const copy = { ...plain };
   delete copy.postDigest;
+  return copy;
+}
+
+/** A program's `from` without its token id, which only the bridge's store keeps. */
+function withoutClientId(from: HillDecision["from"]): HillDecision["from"] {
+  const copy = { ...from };
+  delete copy.clientId;
   return copy;
 }
 
@@ -798,7 +863,13 @@ function paneKeyOf(where: AskPane): string {
 function senderKey(sender: AnySender): string {
   if (sender.kind === "agent") return sender.address;
   if (sender.kind === "trick") return `trick:${sender.trickId}`;
+  if (sender.kind === "client") return clientKey(sender.tokenId);
   return collieKey(sender.ref);
+}
+
+/** A program's asks are filed under its token's id: no agent address, trick or Collie key starts so. */
+function clientKey(tokenId: string): string {
+  return `client:${tokenId}`;
 }
 
 function collieKey(ref: Pick<HillCollieRef, "type" | "id">): string {
@@ -809,6 +880,8 @@ function keyOf(decision: HillDecision): string {
   const { from } = decision;
   if (from.kind === "agent") return from.address ?? "";
   if (from.kind === "trick") return `trick:${from.trickId ?? ""}`;
+  // A program's decision without its token id files under a key no sender has.
+  if (from.kind === "client") return from.clientId === undefined ? "client:" : clientKey(from.clientId);
   // A collie decision without its ref files under a key no sender has.
   return from.ref === undefined ? "collie:" : collieKey(from.ref);
 }
@@ -1361,8 +1434,9 @@ export class HillService {
    */
   carryView(closedMax: number): HillCarryView {
     const all = this.deps.store.all();
+    // A program's ask is not carried: its token, and the only reader of its answer, live on this machine.
     const open = all
-      .filter((decision) => decision.state === "open")
+      .filter((decision) => decision.state === "open" && decision.from.kind !== "client")
       .toSorted((a, b) => b.at - a.at);
     const closedHeld = all
       .filter((decision) => decision.state !== "open")
@@ -1562,6 +1636,137 @@ export class HillService {
     return null;
   }
 
+  // ── A PROGRAM'S ASK (M109 spec 04, build 2) ───────────────────────────────────────────────────────
+  //
+  // A program with a `send` client token asks the person a question with options. The ask has no pane and
+  // no session: `about`, `replyTo` and `target` are null, so no path that types an answer, re-addresses an
+  // ask to a pane or follows a pane's end ever finds it (the table in SPEC-04-NOTES "Build 2"). The answer
+  // closes it and goes to the program as data through `clientAnswered`; nothing is typed.
+
+  /**
+   * Post a program's ask. The sender is the authenticated token; nothing of the input names it. Refused
+   * while Asks is off here, on a crew member or a deposed lead, without `clientLive`, and past the caps: 5
+   * open asks per token and the Hill's total. A repeated request id with the same content answers the
+   * stored ask; with other content it is refused.
+   */
+  postClient(client: HillClientSender, input: HillClientAskInput): HillPostAnswer {
+    if (this.deps.clientLive === undefined) return refuse(null, "this bridge takes no program's ask");
+    if (this.refusesHere()) return refuse("hill_off", HILL_CLIENT_REFUSED_OFF);
+    if (this.deps.crewMode() === "peer" || this.deps.deposed?.() === true) return refuse("not_on_lead", HILL_CLIENT_NOT_ON_LEAD);
+    // The program's own request id is mapped to a UUID by client-ask.ts (`hillRequestIdOf`) before it gets here.
+    if (!isRequestId(input.requestId)) return refuse(null, "bad request: an ask's request id is a UUID");
+    const key = senderKey(client);
+    const hours = input.expiresHours ?? HILL_CLIENT_ASK_HOURS_DEFAULT;
+    if (!Number.isSafeInteger(hours) || hours < HILL_CLIENT_ASK_HOURS_MIN || hours > HILL_CLIENT_ASK_HOURS_MAX) return refuse("bad_body", `expiresHours is a whole number of hours from ${String(HILL_CLIENT_ASK_HOURS_MIN)} to ${String(HILL_CLIENT_ASK_HOURS_MAX)}`);
+    const post: HillPostInput = {
+      requestId: input.requestId,
+      title: input.question,
+      summary: input.details ?? "",
+      options: input.options.map((option, at) => (option.does === undefined ? { intent: `option-${String(at + 1)}`, label: option.label } : { intent: `option-${String(at + 1)}`, label: option.label, detail: option.does })),
+      text: "optional",
+    };
+    const digest = payloadDigest(["collie client ask", JSON.stringify([post.title, post.summary, post.options, hours])]);
+    const repeat = this.deps.store.all().find((decision) => decision.requestId === input.requestId && keyOf(decision) === key);
+    if (repeat !== undefined && repeat.postDigest !== digest) return refuse("request_id_reused", `this request id already posted ${repeat.id} with other content; post with a new request id`);
+    if (repeat !== undefined) return { ok: true, decision: served(repeat) };
+    const cleared = this.deps.store.tombstoneOfRequest(input.requestId, key);
+    if (cleared !== undefined && cleared.digest !== digest) return refuse("request_id_reused", `this request id already posted ${cleared.id} with other content; post with a new request id`);
+    if (cleared !== undefined) return refuse(null, `this request id already posted ${cleared.id}, which was cleared from Asks; post with a new request id to ask again`);
+    const cleaned = cleanPost(post, HILL_ASK_LIMITS);
+    if (!cleaned.ok) return cleaned;
+    const rule = askRuleRefusal(cleaned.fields, false);
+    if (rule !== null) return refuse(rule.code, rule.error.replaceAll("--option", "options"));
+    const allOpen = this.deps.store.all().filter((decision) => decision.state === "open");
+    const own = allOpen.filter((decision) => keyOf(decision) === key);
+    if (own.length >= HILL_ASK_OPEN_MAX) return refuse("too_many_open", `this program has ${String(own.length)} open asks, the limit is ${String(HILL_ASK_OPEN_MAX)}; take one back or wait for an answer`);
+    if (allOpen.length >= HILL_OPEN_TOTAL_MAX) return refuse("too_many_open", `Asks holds ${String(HILL_OPEN_TOTAL_MAX)} open decisions; take one back or wait for answers`);
+    const now = this.now();
+    const mint = this.deps.mintAskId ?? (() => mintDecisionId());
+    let id = mint();
+    for (let tries = 0; this.deps.store.taken(id) && tries < 8; tries += 1) id = mint();
+    if (this.deps.store.taken(id)) return refuse(null, "could not mint an ask id; try again");
+    this.deps.keepId?.();
+    const decision: HillDecision = {
+      v: 1,
+      id,
+      requestId: input.requestId,
+      from: this.fromOf(client),
+      about: null,
+      priority: ASK_PRIORITY_FIXED,
+      priorityAsked: ASK_PRIORITY_FIXED,
+      ...cleaned.fields,
+      // Plain text only: no body (the Context page), no links, no recommendation.
+      body: "",
+      links: [],
+      recommends: null,
+      media: [],
+      replyTo: null,
+      target: null,
+      supersedes: null,
+      supersededBy: null,
+      expiresAt: now + hours * 3_600_000,
+      at: now,
+      state: "open",
+      closedAt: null,
+      closedReason: null,
+      answer: null,
+      postDigest: digest,
+      ask: { words: false, files: [], root: null, mark: "fresh" },
+    };
+    if (!this.save(decision)) return refuse(null, "the ask could not be saved on this machine; nothing was posted");
+    // Ids and counts only: never the question, an option or the token's name.
+    this.deps.audit?.({ action: "hill.post", detail: { decisionId: id, options: decision.options.length, ask: true, client: client.tokenId } });
+    return { ok: true, decision: served(decision) };
+  }
+
+  /** Whether this program already posted under the request id (held or cleared): a repeat, which no cap counts. */
+  clientPosted(client: HillClientSender, requestId: string): boolean {
+    const key = senderKey(client);
+    return this.deps.store.all().some((decision) => decision.requestId === requestId && keyOf(decision) === key) || this.deps.store.tombstoneOfRequest(requestId, key) !== undefined;
+  }
+
+  /** One of the program's own asks: held, or left the Hill with the state it closed in. Another token's ask is missing, as an unknown id is. */
+  clientLook(client: HillClientSender, id: string): HillClientAskLook {
+    const decision = this.mine(client, id);
+    if (decision !== null) return { kind: "held", decision: served(decision) };
+    if (this.deps.store.get(id) !== undefined) return { kind: "missing" };
+    const stone = this.deps.store.tombstone(id);
+    return stone !== undefined && stone.key === senderKey(client) ? { kind: "left", state: stone.state } : { kind: "missing" };
+  }
+
+  /** The program takes its own open ask back: it closes `withdrawn`, "by the poster". */
+  clientWithdraw(client: HillClientSender, id: string): HillOneAnswer {
+    if (this.busy(id)) return { ok: false, missing: false, error: HILL_ANSWER_RUNNING };
+    return this.withdrawAny(client, id, BY_THE_POSTER);
+  }
+
+  /**
+   * The sweep's part for programs: every open ask of a token that is not live any more, and every open
+   * program's ask while Asks is off here, closes `withdrawn` with its reason. An ask an answer holds waits.
+   */
+  private clientEnds(skip: ReadonlySet<string>, now: number): HillDecision[] {
+    const live = this.deps.clientLive;
+    const off = this.refusesHere();
+    const out: HillDecision[] = [];
+    for (const decision of this.deps.store.all()) {
+      if (decision.state !== "open" || decision.from.kind !== "client" || skip.has(decision.id) || this.busy(decision.id)) continue;
+      const tokenId = decision.from.clientId;
+      const reason = off ? HILL_CLIENT_ASKS_OFF : live === undefined || tokenId === undefined || !live(tokenId) ? HILL_CLIENT_TOKEN_OFF : null;
+      if (reason !== null) out.push({ ...decision, state: "withdrawn", closedAt: now, closedReason: reason });
+    }
+    return out;
+  }
+
+  /** Hand a program's answered ask to its program. Never throws to the answer path. */
+  private toClient(decision: HillDecision): void {
+    if (decision.from.kind !== "client") return;
+    try {
+      this.deps.clientAnswered?.(decision);
+    } catch {
+      // The answer is stored on the Hill; the program reads it with a status call.
+    }
+  }
+
   /** The `from` a new decision stores for its sender. */
   private fromOf(from: AnySender): HillDecision["from"] {
     if (from.kind === "agent") {
@@ -1569,6 +1774,10 @@ export class HillService {
     }
     if (from.kind === "trick") {
       return { kind: "trick", address: null, trickId: from.trickId, trickKey: from.trickKey, memberId: from.memberId, harness: null, label: notCollie(headerField(from.label, WALKY_LABEL_MAX), "a trick"), host: this.deps.machine, trickHost: from.memberId };
+    }
+    if (from.kind === "client") {
+      // A program: its token's stored name, never a word of the body; no address, no harness, no session.
+      return { kind: "client", address: null, trickId: null, trickKey: null, memberId: this.deps.memberId, harness: null, label: notCollie(headerField(from.name, WALKY_LABEL_MAX), "a program"), host: this.deps.machine, trickHost: null, clientId: from.tokenId };
     }
     const ref = { type: from.ref.type, id: from.ref.id, hash: from.ref.hash };
     const name = cardName(from.name);
@@ -1824,7 +2033,8 @@ export class HillService {
     const due = this.deps.store.all().filter((decision) => decision.state === "open" && decision.expiresAt !== null && decision.expiresAt <= now);
     const expired = due.map((decision): HillDecision => Object.assign({}, decision, { state: "expired" as const, closedAt: now, closedReason: EXPIRED }));
     const left = this.leftTheCrew(new Set(due.map((decision) => decision.id)));
-    const skip = new Set([...due, ...left].map((decision) => decision.id));
+    const programs = this.clientEnds(new Set([...due, ...left].map((decision) => decision.id)), now);
+    const skip = new Set([...due, ...left, ...programs].map((decision) => decision.id));
     const ended = this.look(() => this.endedTargets(skip));
     const kept = this.look(() => this.keptAsks(skip, now));
     const closed = [
@@ -1832,6 +2042,7 @@ export class HillService {
       ...left.map((decision): HillDecision => Object.assign({}, decision, { state: "undeliverable" as const, closedAt: now, closedReason: LEFT_THE_CREW })),
       ...ended.map((decision): HillDecision => Object.assign({}, decision, { state: "undeliverable" as const, closedAt: now, closedReason: TARGET_ENDED })),
       ...kept.closed,
+      ...programs,
     ];
     this.pruneStamps();
     if (closed.length === 0 && kept.marked.length === 0) return 0;
@@ -2400,6 +2611,8 @@ export class HillService {
     const tap = trick === null ? null : { host: trick.host, trickId: trick.trickId, decisionId: id, tap: { rid, node: asksNode(trick.trickKey), intent, value: { text } } };
     if (send === null && tap === null) {
       this.auditAnswer(closed, request, by, record.receipt);
+      // A program's ask: its answer goes to the program as data. It has no target, so `send` is null here.
+      this.toClient(closed);
       return { kind: "done", outcome: { kind: "receipt", receipt: record.receipt } };
     }
     return { kind: "deliver", decision: closed, record, send, tap };
@@ -2735,7 +2948,7 @@ export class HillService {
   private openAsksOf(key: string): HillDecision[] {
     return this.deps.store
       .all()
-      .filter((decision) => decision.state === "open" && decision.ask !== undefined && keyOf(decision) === key)
+      .filter((decision) => decision.state === "open" && decision.ask !== undefined && decision.from.kind === "agent" && keyOf(decision) === key)
       .toSorted((a, b) => a.at - b.at);
   }
 
@@ -2830,7 +3043,7 @@ export class HillService {
         gone.set(answer.id, receiptOf(askAnswerRid(request.rid, answer.id), now, "gone", `the ask is ${stone.state}`, stone.state, null));
         continue;
       }
-      if (stored.ask === undefined || stored.from.kind !== "agent") return { kind: "done", outcome: refusedSend("not_an_ask", `${answer.id} is not an ask`, { id: answer.id }) };
+      if (stored.ask === undefined || (stored.from.kind !== "agent" && stored.from.kind !== "client")) return { kind: "done", outcome: refusedSend("not_an_ask", `${answer.id} is not an ask`, { id: answer.id }) };
       // A STAMPED ASK (.adr/0180), decided now: one whose session ended refuses the whole Send, nothing closed
       // and nothing typed; one a different conversation took closes and is reported gone; one whose
       // conversation is back is answered at the pane's current address.
@@ -2849,6 +3062,9 @@ export class HillService {
     if (senders.size > 1) return { kind: "done", outcome: refusedSend("mixed_sessions", "one Send answers the asks of one session; these are of more than one") };
     const address = [...senders][0] ?? null;
     if (live.length === 0 || address === null) return { kind: "done", outcome: await this.settleSend(request, digest, now, gone, "none", false) };
+    // A program's asks (M109 spec 04): no message is built and nothing is typed. Each closes as answered and
+    // goes to the program as data.
+    if (live.every((entry) => entry.decision.from.kind === "client")) return { kind: "done", outcome: await this.answerProgram(request, by, digest, now, live, gone, deviceId) };
     // The session's other open asks, oldest first, close the message as "no answer yet".
     const answered = new Set(live.map((entry) => entry.decision.id));
     const others = this.sendOthers(address, answered, live[0]?.decision.id ?? null);
@@ -2920,6 +3136,47 @@ export class HillService {
       .filter((decision) => decision.state === "open" && decision.ask !== undefined && keyOf(decision) === address && !answered.has(decision.id))
       .filter((decision) => !isAskEnded(decision) && (conversation === undefined || (book?.stampOf(decision.id) ?? conversation) === conversation))
       .toSorted((a, b) => a.at - b.at);
+  }
+
+  /**
+   * A Send to a program's asks: each answer's receipt first (delivery `none`, nothing is typed), then every
+   * close at once, then the answers to the program. Never `send`, `place` or `away`: a program has no session.
+   */
+  private async answerProgram(
+    request: HillAnswersRequest,
+    by: string,
+    digest: string,
+    now: number,
+    live: ReadonlyArray<{ readonly decision: HillDecision; readonly intent: string; readonly text: string | null }>,
+    gone: Map<string, HillReceipt>,
+    deviceId: string | null,
+  ): Promise<HillAnswersOutcome> {
+    const device = deviceId !== null && HILL_DEVICE_ID_RE.test(deviceId) ? deviceId : null;
+    for (const entry of live) {
+      const rid = askAnswerRid(request.rid, entry.decision.id);
+      const plain = receiptOf(rid, now, "ok", null, "answered", "none", "none");
+      const record: HillReceiptRecord = { requestId: rid, payloadDigest: hillAnswerDigest(hillNode(entry.decision.id), entry.intent, entry.text), receipt: device === null ? plain : { ...plain, deviceId: device } };
+      if (!(await this.deps.receipts.recordFirst(record))) return { kind: "unsaved" };
+    }
+    const closed: HillDecision[] = [];
+    for (const entry of live) {
+      const fresh = this.deps.store.get(entry.decision.id);
+      if (fresh === undefined || fresh.state !== "open") {
+        gone.set(entry.decision.id, receiptOf(askAnswerRid(request.rid, entry.decision.id), now, "gone", `the ask is ${fresh?.state ?? "gone"}`, fresh?.state ?? null, null));
+        continue;
+      }
+      const label = fixedAnswerLabel(entry.intent) ?? fresh.options.find((option) => option.intent === entry.intent)?.label ?? null;
+      const answer: NonNullable<HillDecision["answer"]> = { rid: askAnswerRid(request.rid, fresh.id), intent: entry.intent, label, text: entry.text, by: headerField(by, WALKY_LABEL_MAX), at: now, delivery: "none", trick: "none" };
+      closed.push({ ...fresh, state: "answered", closedAt: now, closedReason: null, answer: device === null ? answer : { ...answer, deviceId: device } });
+    }
+    if (closed.length > 0 && !this.save(...closed)) return { kind: "unsaved" };
+    for (const decision of closed) this.toClient(decision);
+    for (const [id, receipt] of gone) await this.deps.receipts.record({ requestId: askAnswerRid(request.rid, id), payloadDigest: digest, receipt });
+    const send = sendRecord(request.rid, digest, now, "ok", "none", false);
+    await this.deps.receipts.record(send);
+    // Counts only: never a label, a note or the program's name.
+    this.deps.audit?.({ action: "hill.answers", device: by, detail: { answered: closed.length, gone: gone.size, delivery: "none", program: true } });
+    return { kind: "done", result: resultOf(request, send.receipt, (rid) => this.deps.receipts.get(rid)?.receipt) };
   }
 
   /** Write the records of a Send that typed nothing (every ask gone) and answer its result. */
