@@ -784,7 +784,7 @@ updated machines, so build skew is the steady state (§7), and this section is t
   and no new header.
 
 - **A member's snapshot answer gained an optional `host`** (added in 1.25.0, M77 spec 01). It is the
-  machine's own host name, a short string such as `minibuch`. Additive-optional with the same closed
+  machine's own host name, a short string such as `workshop`. Additive-optional with the same closed
   reading as `mux` and `panes`: **absent, blank or malformed means the member did not say**, which
   `collie crew status --json` and `collie status --json` print as `null`. An older lead passes the field
   over untouched, and a lead on the new build treats an older member as its own machine, so neither
@@ -1041,7 +1041,7 @@ Run **on the peer**, once.
 
    > **Note, added in 1.25.0. A name that is already taken is refused, not suffixed.** The `label` in the
    > enroll request is the member id the joiner asks for. Before 1.25.0 a lead whose roster already held
-   > that id minted `<label>-<random>` instead, so a second `bluefin` joined as `bluefin-x7k2` and two
+   > that id minted `<label>-<random>` instead, so a second `lodge` joined as `lodge-x7k2` and two
    > rows read alike. A 1.25.0 lead now refuses a **new** member whose label is the lead's own display
    > name (the short hostname, `servers[0].name`) or an enrolled member's id, compared without regard to
    > case and as the member id the label would become. The answer is **`422`** with the body
@@ -3486,7 +3486,7 @@ that answers. Same seat as `mux` and `panes`, same reason, same protocol integer
 stays `2`.
 
 ```json
-{ "mux": "herdr", "panes": 4, "host": "minibuch" }
+{ "mux": "herdr", "panes": 4, "host": "workshop" }
 ```
 
 - `host` is what `os.hostname()` returns on the member, trimmed. A machine whose OS gives none, or
