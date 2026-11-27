@@ -23,16 +23,18 @@
 // {@link BOX_KEEP_MS}; past a cap the oldest go first. At most {@link REPLIES_PER_MESSAGE} replies to one
 // sent message. A token turned off or revoked (`live` false) gets nothing new, and a revoke drops the file.
 //
-// PRIVATE. The folder is 0700 and each file 0600, written through a `.tmp` sibling and a rename, as the
-// walky log's (private-roots-guard.test.ts names this file and why). The body of a reply lives here and
+// PRIVATE. The folder is 0700, born with the private access list on Windows (owner-only.ts `createPrivateDir`),
+// and each file 0600, written through a `.tmp` sibling and a rename, as the walky log's (private-roots-guard.test.ts names this file and why). The body of a reply lives here and
 // nowhere else: no console line, no event, no audit line. A file that does not parse reads as empty.
 
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { asJsonNumber, asJsonObject, asJsonString, parseJsonObject } from "../../web/src/lib/json.ts";
+import { HOST } from "../host.ts";
 import type { JsonValue } from "../json.ts";
+import { createPrivateDir } from "../owner-only.ts";
 import { WALKY_ID } from "./types.ts";
 
 /** How long a sent record and a reply are kept. */
@@ -180,7 +182,8 @@ export class ClientBoxes {
     this.memory.set(tokenId, box);
     const path = this.pathOf(tokenId);
     if (path === null || this.dir === null) return;
-    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    // Born private: 0700, and on Windows the private access list (owner-only.ts), which each box file inherits.
+    if (!existsSync(this.dir)) createPrivateDir(this.dir, HOST);
     chmodSync(this.dir, 0o700);
     const temp = `${path}.tmp`;
     writeFileSync(temp, `${JSON.stringify({ v: 1, seq: box.seq, sent: box.sent, replies: box.replies })}\n`, { mode: 0o600 });
