@@ -27,7 +27,7 @@ function field(value: string | null): string {
 }
 
 /** The fields a signature covers. */
-export type SignedFields = Pick<WalkyMessage, "id" | "kind" | "from" | "to" | "replyTo" | "at" | "body" | "wake" | "outside" | "subject">;
+export type SignedFields = Pick<WalkyMessage, "id" | "kind" | "from" | "to" | "replyTo" | "at" | "body" | "wake" | "outside" | "subject" | "inline">;
 
 /**
  * The space line (M98): `space ` and the key as a JSON string. JSON spells every control character as an
@@ -71,6 +71,9 @@ export function canonicalMessage(message: SignedFields): string {
   if (space !== undefined && space !== null) fields.push(spaceLine(space.key));
   if (message.outside === true) fields.push("outside");
   if (message.subject !== undefined) fields.push(subjectLine(message.subject));
+  // A client's message in the inline form (M109 spec 04): a client's message is never signed, but the line
+  // keeps the two forms of one id apart, so a replay of the same id in the other form is `id reused`.
+  if (message.inline === true) fields.push("inline");
   return fields.join("\n");
 }
 

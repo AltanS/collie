@@ -7,6 +7,9 @@
 //   `<repo>`               every agent pane in a folder of that name, on every machine of the crew
 //   `<repo>#<branch>`      the same, on one branch
 //   `here`                 the sender's own folder on every machine, without the sender's own pane
+//   `<memberId>/client~<id>` a client (M109 spec 04): the program behind the client token `<id>`, on
+//                         the machine that holds the token. Only ever a sender's address, and the
+//                         address of a reply to it; `~` is no pane id character, so it never names a pane
 // Every address is checked here before it is used, and none ever becomes a path: the log names its
 // files by a hash (log.ts). A shell pane is never a target.
 
@@ -29,8 +32,19 @@ export function isPaneId(value: string): boolean {
   return PANE_ID.test(value) && !/^\.+$/u.test(value);
 }
 
+/** How a client's address marks itself after the member id's `/` (M109 spec 04). */
+export const CLIENT_ADDRESS_MARK = "client~";
+
+/** A client token's public id as a client's address carries it (bridge/client-tokens.ts `CLIENT_ID_LENGTH`). */
+export const CLIENT_TOKEN_ID = /^[a-z2-7]{8}$/u;
+
 export type WalkyAddress =
   | { readonly kind: "all" }
+  /**
+   * A client (M109 spec 04): the program behind one client token on the machine `memberId`. A message is
+   * never typed to it; a reply to its message goes into its mailbox (bridge/walky/client-box.ts).
+   */
+  | { readonly kind: "client"; readonly memberId: string; readonly tokenId: string }
   | { readonly kind: "member-all"; readonly memberId: string }
   /** A folder name (the `<repo>` of a pane's label), on one branch or on any (`branch: null`). */
   | { readonly kind: "workspace"; readonly repo: string; readonly branch: string | null }
@@ -82,6 +96,10 @@ export function parseAddress(raw: string): WalkyAddress | null {
   const rest = value.slice(slash + 1);
   if (!isMember(memberId)) return null;
   if (rest === "all") return { kind: "member-all", memberId };
+  if (rest.startsWith(CLIENT_ADDRESS_MARK)) {
+    const tokenId = rest.slice(CLIENT_ADDRESS_MARK.length);
+    return CLIENT_TOKEN_ID.test(tokenId) ? { kind: "client", memberId, tokenId } : null;
+  }
   // `#` is not a pane id character, so the first one ends the id and starts the token.
   const hash = rest.indexOf("#");
   const paneId = hash < 0 ? rest : rest.slice(0, hash);
@@ -95,6 +113,16 @@ export function parseAddress(raw: string): WalkyAddress | null {
 export function paneAddress(memberId: string | null, paneId: string, instance?: string | null): string {
   const bare = `${memberId ?? LOCAL_MEMBER}/${paneId}`;
   return instance === undefined || instance === null ? bare : `${bare}#${instance}`;
+}
+
+/** The address of the client behind token `tokenId`, on the machine with this member id (null: solo). */
+export function clientAddress(memberId: string | null, tokenId: string): string {
+  return `${memberId ?? LOCAL_MEMBER}/${CLIENT_ADDRESS_MARK}${tokenId}`;
+}
+
+/** Whether a value is a client's address (M109 spec 04). */
+export function isClientAddress(raw: string | null): boolean {
+  return raw !== null && parseAddress(raw)?.kind === "client";
 }
 
 /**

@@ -27,7 +27,7 @@
 
 import { createHash } from "node:crypto";
 
-import { bareAddress, inScope, isScopeAddress, LOCAL_MEMBER, isSelf, labelScope, paneAddress, parseAddress, type WalkyAddress, type WalkyScope } from "./address.ts";
+import { bareAddress, clientAddress, inScope, isScopeAddress, LOCAL_MEMBER, isSelf, labelScope, paneAddress, parseAddress, type WalkyAddress, type WalkyScope } from "./address.ts";
 import { borderVerdict, NO_SPACE, OLDER_MEMBER, OUTSIDE_YOUR_SPACE, type BorderAnswer, type BorderParent } from "./border.ts";
 import { canonicalMessage } from "./canonical.ts";
 import { WALKY_LEG_PANES_MAX } from "./crew.ts";
@@ -298,6 +298,11 @@ export function sameMessage(a: WalkyMessage, b: WalkyMessage): boolean {
 }
 
 /** Whether a target names a fan-out (`all`, `<member>/all`, or a scope a member handed its lead whole), not one pane. */
+/** The reason a client's message that names anything but one session of this machine is refused with (M109 spec 04). */
+export const CLIENT_ONE_SESSION = "a program's message goes to one session";
+/** The reason a message to a client's address is refused with when it answers nothing that client sent (M109 spec 04, decision 2). */
+export const CLIENT_NOT_A_REPLY = "a program is answered only with reply, to a message it sent you";
+
 export function isFanOut(target: string): boolean {
   return target === "all" || target.endsWith("/all") || isScopeAddress(parseAddress(target));
 }
@@ -510,6 +515,7 @@ export class WalkyDeliverer {
     const address = parseAddress(raw);
     if (address === null || address.kind === "all" || address.kind === "workspace" || address.kind === "here") return raw;
     const member = isSelf(address.memberId, this.deps.memberId) ? (this.deps.memberId ?? LOCAL_MEMBER) : address.memberId;
+    if (address.kind === "client") return clientAddress(member, address.tokenId);
     return address.kind === "pane" ? paneAddress(member, address.paneId, address.instance) : `${member}/all`;
   }
 
@@ -579,6 +585,9 @@ export class WalkyDeliverer {
     const refuse = (reason: string): WalkyReceipt[] => [this.refusal(message.id, message.to, reason, verified)];
     const address = parseAddress(message.to);
     if (address === null) return refuse("no such pane");
+    // A client's message (M109 spec 04) goes to exactly one session, on this machine: the lead's client
+    // path hands a member's session its message as a request of its own (bridge/api/client-send.ts).
+    if (message.kind === "client" && (address.kind !== "pane" || !isSelf(address.memberId, this.deps.memberId))) return refuse(CLIENT_ONE_SESSION);
     if (isScopeAddress(address)) return this.deliverScope(message, address, sender, options);
     // The same id again: the receipts of the targets it already has. One pane, or another machine,
     // ends here; a fan-out goes on and finishes the targets it lacks (a crashed fan-out resumes).
@@ -587,8 +596,11 @@ export class WalkyDeliverer {
     if (done.size > 0 && address.kind === "pane") return [...done.values()];
     if (this.spaceless(message)) return refuse(NO_SPACE);
     // An agent's broadcast leaves its space by definition: only with the outside flag (M98, README decision 3).
-    if (address.kind !== "pane" && message.kind === "agent" && message.outside !== true) return refuse(OUTSIDE_YOUR_SPACE);
+    // A reply to a client is no broadcast: it goes to one program's mailbox (M109 spec 04).
+    if (address.kind !== "pane" && address.kind !== "client" && message.kind === "agent" && message.outside !== true) return refuse(OUTSIDE_YOUR_SPACE);
     const remote = address.kind !== "all" && !isSelf(address.memberId, this.deps.memberId);
+    // A client's address on this machine: the reply goes into that client's mailbox, never into a pane.
+    if (address.kind === "client" && !remote) return this.toClient(message, address, options, done);
     if (remote && options.localOnly === true) return refuse("no such pane");
     if (message.from.address !== null && this.ownPane(message.from.address, message.to)) return refuse("that is your own pane");
     if (this.senderOff(message, sender)) return refuse(SENDER_OFF);
@@ -661,6 +673,14 @@ export class WalkyDeliverer {
   }
 
   /**
+   * A message to a client's address on this machine (M109 spec 04). Until the mailbox is built, every such
+   * message is refused: nothing is typed and nothing is logged.
+   */
+  private toClient(message: WalkyMessage, _address: Extract<WalkyAddress, { kind: "client" }>, options: DeliverOptions, _done: ReadonlyMap<string, WalkyReceipt>): WalkyReceipt[] {
+    return [this.refusal(message.id, message.to, CLIENT_NOT_A_REPLY, options.verified ?? "local")];
+  }
+
+  /**
    * Log one message for one pane of this bridge and start typing it: seen first, then logged, then
    * typed, so a crash between any two never types twice. Answers the `accepted` receipt.
    *
@@ -679,7 +699,8 @@ export class WalkyDeliverer {
   private place(message: WalkyMessage, target: string, pane: WalkyPane, sender: SenderPane | null, verified: WalkyVerified, fan = false): WalkyReceipt {
     const verdict = this.borderOf(message, target, pane);
     if ("refuse" in verdict) return this.refusal(message.id, target, verdict.refuse, verified);
-    if (message.kind === "agent" && pane.off) return this.refusal(message.id, target, WALKY_OFF, verified);
+    // A client obeys the session's off switch as an agent does (M109 spec 04, decision 3); the operator never reads it.
+    if (message.kind !== "operator" && pane.off) return this.refusal(message.id, target, WALKY_OFF, verified);
     const accepted = this.receipt(message.id, target, "accepted", { verified, via: verdict.via });
     this.seen.add(message, target);
     const record = this.deps.log.record(message, target, { session: pane.session, paneId: pane.paneId, instance: pane.instance }, accepted, sender);
@@ -1231,9 +1252,11 @@ export class WalkyDeliverer {
     }
     if (result.outcome === "sent" || result.outcome === "effective") {
       this.deps.log.update(this.next(record, "delivered", undefined, sendId));
-      // The operator's body was typed: read. An agent's was not: it waits for `inbox <id>`.
+      // The operator's body was typed: read, and so was a client's in the inline form. An agent's was not,
+      // nor a client's nudge: it waits for `inbox <id>`.
       // A record from before instances names no inbox this log still writes: nothing to ack.
-      if (message.kind === "operator" && instance !== null) this.deps.log.ack(session, paneId, instance, [message.id]);
+      const typedWhole = message.kind === "operator" || (message.kind === "client" && message.inline === true);
+      if (typedWhole && instance !== null) this.deps.log.ack(session, paneId, instance, [message.id]);
       return;
     }
     if (result.outcome === "unknown") {
@@ -1262,7 +1285,7 @@ export class WalkyDeliverer {
     if (pane === undefined || (record.instance !== null && pane.instance !== record.instance)) return null;
     const verdict = this.borderOf(record.message, record.target, pane, this.senderSessionOf(record));
     if ("refuse" in verdict) return verdict.refuse;
-    return record.message.kind === "agent" && pane.off ? WALKY_OFF : null;
+    return record.message.kind !== "operator" && pane.off ? WALKY_OFF : null;
   }
 
   /**
