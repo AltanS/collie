@@ -60,7 +60,7 @@ export function HillHeader({
   off?: boolean;
   held?: boolean;
   /** How many asks are open and in how many sessions: the line then says "5 open in 3 sessions". */
-  asks?: { count: number; sessions: number };
+  asks?: { count: number; sessions: number; programs?: number };
   /** The mode control (components/hill-crew-state.tsx), at the right end of the band. */
   mode?: ReactNode;
 }) {
@@ -70,7 +70,7 @@ export function HillHeader({
     : held
       ? "\u00a0"
       : asks !== undefined && asks.count > 0
-        ? headerAsksWords(asks.count, asks.sessions)
+        ? headerAsksWords(asks.count, asks.sessions, asks.programs ?? 0)
         : count === 0
           ? t("hill.clear")
           : tn("hill.open", count);

@@ -33,6 +33,7 @@ export function AskSendSheet({
   open,
   onClose,
   name,
+  program = false,
   review,
   clock,
   state,
@@ -42,6 +43,8 @@ export function AskSendSheet({
   onClose: () => void;
   /** The session's name. */
   name: string;
+  /** A program's asks: the sheet says "the program", not "the agent" (nothing is typed into a session). */
+  program?: boolean;
   review: AsksReview;
   clock: SessionClock;
   state: AsksSendState;
@@ -60,7 +63,7 @@ export function AskSendSheet({
           </Notice>
         )}
         <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">{t("asks.sendSheet.message")}</span>
+          <span className="text-xs font-medium text-muted-foreground">{t(program ? "asks.sendSheet.message.program" : "asks.sendSheet.message")}</span>
           <pre data-slot="ask-send-message" className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed text-foreground">
             {review.message}
           </pre>

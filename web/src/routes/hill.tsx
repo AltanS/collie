@@ -112,7 +112,7 @@ export function HillRoute() {
     );
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-screen-sm flex-1 flex-col">
-      <HillHeader count={open.length} onBack={() => nav.up(homePath(scope))} off={off} held={holding} asks={{ count: askCount, sessions: board.sessions.length }} mode={off ? undefined : mode} />
+      <HillHeader count={open.length} onBack={() => nav.up(homePath(scope))} off={off} held={holding} asks={{ count: askCount, sessions: board.sessions.filter((session) => !session.program).length, programs: board.sessions.filter((session) => session.program).length }} mode={off ? undefined : mode} />
       <BandMain base={16} data-slot="hill-scroll" className={cn("relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4", footAir(bar.shown, "pb-4"))}>
         {off ? (
           <HillOff canWrite={sw.canWrite} busy={sw.busy} onTurnOn={() => void sw.set(true)} />

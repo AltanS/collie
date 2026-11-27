@@ -13,7 +13,7 @@ import { BandMain } from "@/components/ui/strip-host";
 import type { AsksSend } from "@/hooks/use-asks-send";
 import { useLocale } from "@/hooks/use-locale";
 import { useWidthClass } from "@/hooks/use-width-class";
-import { markedAnswer, optionCost, recommendedOption, type AskDecision, type AsksReview, type SessionFacts } from "@/lib/hill/asks";
+import { isProgramAsk, markedAnswer, optionCost, recommendedOption, type AskDecision, type AsksReview, type SessionFacts } from "@/lib/hill/asks";
 import type { AskDraft } from "@/lib/hill/asks-drafts";
 import { askMarkLine, contextFacts, contextSummary, headerLine, isEnded, sendLineWords, type SessionClock } from "@/lib/hill/asks-board";
 import { askKeyAction, isTypingTarget } from "@/lib/hill/asks-keys";
@@ -59,7 +59,7 @@ export function cardsOf(ask: AskDecision): CardSpec[] {
     if (spec.recommended && ask.recommends !== null && ask.recommends.why !== "") spec.why = ask.recommends.why;
     return spec;
   });
-  return [...options, { kind: "own", intent: HILL_OWN_ANSWER, number: options.length + 1, title: t("asks.own.title"), line: t("asks.own.line"), recommended: false }];
+  return [...options, { kind: "own", intent: HILL_OWN_ANSWER, number: options.length + 1, title: t("asks.own.title"), line: t(isProgramAsk(ask) ? "asks.own.line.program" : "asks.own.line"), recommended: false }];
 }
 
 /** The header: Back up one level, the session, when it asked and what its cache is, and the place in the deck. */
@@ -331,6 +331,7 @@ export function AskScreen({ ask, facts, clock, now, place, previous, next, draft
           send.reset();
         }}
         name={facts.name}
+        program={facts.program}
         review={review}
         clock={clock}
         state={send.state}
