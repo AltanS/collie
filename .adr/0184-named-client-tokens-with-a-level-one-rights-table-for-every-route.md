@@ -118,3 +118,9 @@ not its device gate. No `clientForward` in its hello: `409 owner.member_too_old`
 - **Fields in `paired-devices.json`.** An older reader drops them and grants full rights.
 - **The local door only.** It does not reach a program on another machine.
 - **A guard per route with no table.** A new route could land with no level.
+
+## Addendum 2026-11-28: the control level (M109 spec 05, build 1)
+
+The `control` level is mintable since ADR 0189 (M109 spec 05, build 1). A control token lists the operator's launcher
+rows, starts one, and stops only the sessions it started, on the machine it talks to. `?host=` is refused until a later
+build adds the crew form.
