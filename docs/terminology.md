@@ -289,7 +289,7 @@ paired phone does, with no pairing: it reads panes, sends and answers a dialog. 
 
 ## Client token
 
-A credential for a program, not a phone: a name, a level (`see`, `read` or `send` in this build) and an expiry.
+A credential for a program, not a phone: a name, a level (`see`, `read`, `send` or `control`) and an expiry.
 `collie token mint <name>` makes one, and the program sends it in the `Authorization` header to the
 web port, or `collie api` does. The level decides which routes it reaches
 ([The API over HTTP](api.md)). It is not a paired device ([Client tokens](tokens.md)).

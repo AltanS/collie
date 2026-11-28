@@ -3976,7 +3976,7 @@ describe("the host gate — `?host=` selects among enrolled members and nothing 
     expect([...src.matchAll(new RegExp(String.raw`await caller\.resolve\((?:leadRows|${carry})?\);`, "g"))]).toHaveLength(35);
     expect([...src.matchAll(/await caller\.resolve\(leadRows\);/g)]).toHaveLength(1);
     expect([...src.matchAll(new RegExp(String.raw`await caller\.resolve\(${carry}\);`, "g"))]).toHaveLength(2);
-    // Exactly eight `registry.get(` calls remain, and each is a sanctioned one, named here rather
+    // Exactly nine `registry.get(` calls remain, and each is a sanctioned one, named here rather
     // than exempted: assembling THIS collie's own snapshot body; `localRuntime`, the single
     // "(session) → runtime, or 404" helper both callers share; `/api/config`, which reports THIS
     // collie's own multiplexer (M10/06) and is not session-scoped at all; `/api/mux/logo.svg`,
@@ -3992,9 +3992,11 @@ describe("the host gate — `?host=` selects among enrolled members and nothing 
     // swept body instead, exactly as `bridge/crew/notify.ts` does, and writes to no terminal at all;
     // and the hot intent after an input FORWARDED to a member, which tightens THIS collie's primary
     // engine because the sweep that brings the member's answer back rides its tick (CREW_PROTOCOL.md
-    // §10.1). It runs after the forward has answered and writes nothing. A NINTH would be a route
-    // reaching past the gate.
-    expect([...src.matchAll(/registry\.get\(/g)]).toHaveLength(8);
+    // §10.1). It runs after the forward has answered and writes nothing; and a control token's start
+    // (M109 spec 05, ADR 0189), which is THIS machine's primary session by design: its route refuses
+    // `?host=` and every other query before it runs, so there is no member to resolve. A TENTH would be
+    // a route reaching past the gate.
+    expect([...src.matchAll(/registry\.get\(/g)]).toHaveLength(9);
     // The mux read is a read of a LOCAL session (the primary unless `?session=` names one, M55), never
     // `?host=`, because a peer's capabilities are its own business and reach the lead over the crew
     // API, never out of this registry.

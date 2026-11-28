@@ -71,10 +71,9 @@ describe("the token text", () => {
     expect(findClient(file, token, entry.expiresAt!)).toBeNull();
   });
 
-  test("control cannot be minted in this build; send can (M109 spec 04)", () => {
-    expect(mintClientToken(EMPTY_CLIENT_TOKENS, { name: "x", level: "send", now: NOW, lifetimeMs: null })).toMatchObject({ ok: true, entry: { level: "send" } });
-    for (const level of ["control"] as const) {
-      expect(mintClientToken(EMPTY_CLIENT_TOKENS, { name: "x", level, now: NOW, lifetimeMs: null })).toEqual({ ok: false, reason: "level-not-in-build" });
+  test("every level can be minted, send (M109 spec 04) and control (spec 05) included", () => {
+    for (const level of ["see", "read", "send", "control"] as const) {
+      expect(mintClientToken(EMPTY_CLIENT_TOKENS, { name: "x", level, now: NOW, lifetimeMs: null })).toMatchObject({ ok: true, entry: { level } });
     }
   });
 

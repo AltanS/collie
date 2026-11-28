@@ -34,6 +34,7 @@ letters, digits, `.`, `_` and `-`, at most 40 characters.
 | `--level see` | Lists the sessions and their states. No screen or message text. |
 | `--level read` | The default. Also reads the screens and the messages of the sessions. |
 | `--level send` | Experimental. All of `read`, and a program's message to one agent session at a time, with its replies in the token's mailbox. It can also ask you a question on the phone. See [A program's message](#a-programs-message) and [A program's ask](#a-programs-ask). |
+| `--level control` | Experimental. All of `send`, and it starts a program listed in your `launchers.toml` on this machine and stops a session it started. See [Start and stop a session](#start-and-stop-a-session). |
 | `--expires 30d` | Ends the token after 30 days. Units: `h`, `d`, `w`. The default is 90 days. |
 | `--expires never` | The token does not expire. Revoke it when you no longer need it. |
 | `--owner` | Makes a token for your own client. See [Your own client](#your-own-client). It takes no `--level`. |
@@ -42,8 +43,8 @@ letters, digits, `.`, `_` and `-`, at most 40 characters.
 
 A `see` or `read` token types into no session, answers no question and changes nothing. A `send`
 token puts a program's message into a session, asks you a question through Asks, and does nothing else
-that writes. It never answers an ask. `control` answers "not
-in this build". Only an owner token writes as you.
+that writes. It never answers an ask. A `control` token also starts a row of your `launchers.toml` and
+stops the sessions it started, and nothing else. Only an owner token writes as you.
 
 ## What each level reaches
 
@@ -55,6 +56,7 @@ refuses every other route, before it does anything else.
 | `see` | `GET /api/snapshot` and `GET /api/config` with no screen or message text, `POST /api/refresh`, `GET /api/crew`, `GET /api/telemetry`, `GET /api/events` (ids and states, never text), and the short forms of `GET /api/tricks` and `GET /api/update/check`. |
 | `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`, `…/claude-commands`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, and the send receipts. |
 | `send` | All of `read`, `POST /api/pane/<session id>/message` (a program's message to one session), `GET /api/client/inbox` (the replies and the answers), and `POST /api/client/ask`, `GET` and `DELETE /api/client/ask/<id>` (a program's ask). |
+| `control` | All of `send`, `GET /api/client/launchers` (your `launchers.toml` rows), `POST /api/client/session` (start one) and `POST /api/client/session/<session id>/stop` (stop a session it started). |
 
 A token never reaches pairing, the device list, other tokens, updates, settings that change,
 uploads, push, tricks other than their list, the Hill, WalkyTalky, the Changes view or the crew's own
@@ -133,6 +135,47 @@ over HTTP ([The API over HTTP](api.md)), and the MCP tool `ask_operator` ([The M
   wait that is open ends then too. After you Clear it on the phone, the program still reads how it closed.
 - **On a crew** the ask goes to the lead's Asks. A member answers `409 ask.not_on_lead`.
 - **Asks off.** With Asks off a post is refused (`503 ask.asks_off`) with a sentence that says how to turn it on.
+
+## Start and stop a session
+
+A `control` token is experimental. It lets a program, such as an agent that runs other agents, start
+one of the programs you listed in [`launchers.toml`](configure.md#your-own-launchers) on this machine, and stop the sessions
+it started. It never gives a command line of its own.
+
+```sh
+collie token mint conductor --level control --out ~/.config/collie/conductor.token
+```
+
+Before it mints, the command says:
+
+> A control token can start the programs listed in launchers.toml, in any folder, and stop the sessions
+> it started. A level is not a wall between programs of the same user: give this token only to a
+> program you trust. Turn every token off with: collie token off
+
+The program lists your rows, starts one by its command, and stops it again, over HTTP
+([The API over HTTP](api.md)) or with the MCP tools `list_launchers`, `start_session` and `stop_session`
+([The MCP server](mcp.md#the-control-tools)).
+
+- **Only your rows.** The program names a row by its `command`, exactly as you wrote it. Collie types
+  that row's line. No other field is taken: no command line, no agent by name, no sign-in, no account,
+  no pane.
+- **Any folder, by the phone's rule.** The program may name a folder: it must exist, and it holds no
+  `..` part. A row with a pinned `cwd` always starts there.
+- **Only its own sessions.** A stop of a session that another token, a phone or you started answers
+  `404`, as an id that does not exist. The stop closes the pane, as Close does on the phone.
+- **In memory.** Collie keeps which token started which session until the bridge restarts. After a
+  restart, the program cannot stop those sessions any more; close them yourself. A pane id that the
+  multiplexer reuses within 30 seconds of a close can still be reached by the old session id.
+- **A limit.** At most 6 starts in 10 minutes per token.
+- **This machine only.** A crew member's sessions are not reached in this build (`?host=` is refused).
+- **An owner token does not get these routes.** It starts sessions as you, through the phone's routes.
+
+The audit log names the token (`token:<name>`) on each start and stop, and holds no command line and no
+folder.
+
+To stop it: `collie token revoke conductor` ends the token, and Collie forgets which sessions it
+started. `collie token off` stops every client token at once. The sessions it started keep running
+until you close them.
 
 ## Your own client
 

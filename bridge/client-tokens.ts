@@ -67,8 +67,8 @@ export const DEFAULT_CLIENT_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000;
 /** At most one "last used" write per token per this interval. */
 export const CLIENT_SEEN_THROTTLE_MS = 60_000;
 
-/** The levels a token of THIS build may be minted at. `send` and `control` arrive with specs 04 and 05. */
-export const MINTABLE_LEVELS: readonly Right[] = ["see", "read", "send"];
+/** The levels a token of THIS build may be minted at: every level; `control` is experimental (M109 spec 05). */
+export const MINTABLE_LEVELS: readonly Right[] = ["see", "read", "send", "control"];
 
 /** The version of the file's shape. */
 export const CLIENT_TOKENS_VERSION = 1;
