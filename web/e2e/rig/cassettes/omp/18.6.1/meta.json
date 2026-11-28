@@ -5,8 +5,8 @@
   "legs": {
     "solo": {
       "model": "openrouter/anthropic/claude-haiku-4.5",
-      "skill": "1b62724c3fd6484e",
-      "recordedAt": "2026-11-24T01:05:55.656Z",
+      "skill": "bfdf1fe8069f638c",
+      "recordedAt": "2026-11-28T20:18:08.557Z",
       "cases": [
         "claude.walky-broadcast",
         "claude.walky-space-reply",
