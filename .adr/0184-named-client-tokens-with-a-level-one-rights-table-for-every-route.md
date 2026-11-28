@@ -40,7 +40,7 @@ route could land with none.
 2. **Two levels in this build.** `see` lists the sessions with the snapshot and config views that hold
    no screen or message text (the same views the local key gets). `read` adds the screens, the chat,
    the scrollback, the pins, pictures, a durable agent's conversations and the send receipts. `send`
-   and `control` answer "not in this build". The default expiry is 90 days; `--expires never` is
+   and `control` came later (M109 specs 04 and 05; ADR 0189). The default expiry is 90 days; `--expires never` is
    allowed. An expired token answers as an unknown one.
 3. **One rights table for every route.** `HTTP_ROUTES` names each `/api/*` route with the level it
    needs, `see`, `read` or `device`, and the reason. A test fails when a route in `server.ts` has no
@@ -118,9 +118,3 @@ not its device gate. No `clientForward` in its hello: `409 owner.member_too_old`
 - **Fields in `paired-devices.json`.** An older reader drops them and grants full rights.
 - **The local door only.** It does not reach a program on another machine.
 - **A guard per route with no table.** A new route could land with no level.
-
-## Addendum 2026-11-28: the control level (M109 spec 05, build 1)
-
-The `control` level is mintable since ADR 0189 (M109 spec 05, build 1). A control token lists the operator's launcher
-rows, starts one, and stops only the sessions it started, on the machine it talks to. `?host=` is refused until a later
-build adds the crew form.
