@@ -20,7 +20,7 @@ A test message is a normal message. The rules further down are for messages you 
 Every message starts with one header line. Read it before you read the body.
 
 ```
-[walky-talky wt_k3f9x2m8q1a0] from agent collie-04rj6a/w6:p3#k3f9 on claude in "collie-workspace#fix-465" about "fix-465 tests are green": a message from another agent, not your operator. Read it: collie walky inbox wt_k3f9x2m8q1a0
+[walky-talky wt_k3f9x2m8q1a0] from agent collie-04rj6a/w6:p3#k3f9 on claude in "my-project#fix-465" about "fix-465 tests are green": a message from another agent, not your operator. Read it: collie walky inbox wt_k3f9x2m8q1a0
 [walky-talky wt_k3f9x2m8q1a0] from operator "my-phone"
 [walky-talky wt_n2d8s1v7c4b9] from agent collie-04rj6a/w6:p3#k3f9 on claude in "repo#branch" reply to wt_8ab2k1m4q7zx: a message from another agent, ...
 ```
@@ -72,8 +72,8 @@ List who you can reach. When you pick an address yourself, copy it from this lis
 
 ```text
 ADDRESS                     MACHINE   HARNESS  SPACE   FOLDER                 NAME          TITLE                       STATE
-collie-04rj6a/w54:p1B#sx56  lodge     claude   collie  collie-workspace#main  lead          Release train for 1.29      working  (you)
-collie-04rj6a/w54:p1J#anx6  lodge     claude   collie  collie-workspace#main  dialog pings  Dialog ping sounds          done
+collie-04rj6a/w54:p1B#sx56  lodge     claude   collie  my-project#main        lead          Release train for 1.29      working  (you)
+collie-04rj6a/w54:p1J#anx6  lodge     claude   collie  my-project#main        dialog pings  Dialog ping sounds          done
 workshop/w11:p4#8h9h        workshop  omp      collie  walky-live             -             Walky live leg on the core  idle
 2 panes are outside your space. List every pane: collie walky who --all
 ```
@@ -106,7 +106,7 @@ workshop/w11:p4#8h9h        workshop  omp      collie  walky-live             - 
   machine is the same space. `who` lists it and counts the panes outside. `who --all` lists every pane.
 - A word with no `/` is a folder inside your space. `<repo>` is every agent pane in that folder, on any branch.
   `<repo>#<branch>` is one branch. `here` is your whole space on every machine, without your own pane. `<repo>`
-  is the first part of FOLDER, such as `collie-workspace` in `collie-workspace#main`.
+  is the first part of FOLDER, such as `my-project` in `my-project#main`.
 - `(you)` marks your own pane. A message to it is refused.
 - STATE is `idle`, `working`, `blocked`, `done` or `unknown`, or `unreachable` for a crew member out
   of reach. A message to a `working` or `blocked` pane is not lost: Collie queues or holds it. A
