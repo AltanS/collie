@@ -55,3 +55,24 @@ operator never wrote, or start under an account it should not hold.
 - **A caller's request id.** A caller who knew a phone's id would get that phone's pane.
 - **Ownership on disk.** In memory is the safe side: a restart forgets, and a stale record can never reach a
   pane that now holds another session.
+
+## Addendum (2026-11-28): the counsel round
+
+Added after a counsel review of build 1. The decided text above stays; these points tighten it.
+
+- **The stop resolves strictly (point 4).** A record keeps the pane the start made: multiplexer session, pane id
+  and instance token. A stop closes only when that pane is in the live pane list now and holds exactly that
+  instance; anything else answers `404` and drops the record. The 30 second grace of `bridge/api/ids.ts` no longer
+  holds for a stop: each sweep, and each poll of the session's engine, drops a record as soon as its pane is not in
+  the live list. What is left is a close and a reuse of the same pane id between two polls (about 1.5 seconds),
+  which Collie cannot see. A record no poll has seen yet waits up to 30 seconds for one.
+- **A revoke during a start (point 4).** After the launch returns, the token is checked again. A token that stopped
+  working meanwhile owns nothing: the start answers `403 control.token_gone`, the pane stays for the person, and
+  the audit line says so.
+- **Live caps (point 5).** Besides the start cap, at most 5 live token-started sessions per token and 10 across all
+  tokens, counted from the records after a sweep plus the starts still running; above either `429`
+  (`control.live_limit`, `control.live_limit_total`). A stop frees a live slot and never refills the start budget.
+- **The audit (point 6).** A start's line adds the row's label (never its command) and whether its pinned folder
+  was used. A refused start (a bad body, no such row, the folder rule, a cap) and a refused stop (`404`) write a
+  line too, with ids and a code only: no folder, no command, no body text. A folder that starts with `-` is
+  refused (`control.bad_folder`); the folder reaches the multiplexer as its own argument, never as a typed `cd`.

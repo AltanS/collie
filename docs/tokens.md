@@ -159,19 +159,42 @@ The program lists your rows, starts one by its command, and stops it again, over
 - **Only your rows.** The program names a row by its `command`, exactly as you wrote it. Collie types
   that row's line. No other field is taken: no command line, no agent by name, no sign-in, no account,
   no pane.
-- **Any folder, by the phone's rule.** The program may name a folder: it must exist, and it holds no
-  `..` part. A row with a pinned `cwd` always starts there.
+- **Any folder, by the phone's rule.** The program may name a folder: it must exist, it holds no
+  `..` part, and it does not start with `-`. A row with a pinned `cwd` always starts there.
 - **Only its own sessions.** A stop of a session that another token, a phone or you started answers
   `404`, as an id that does not exist. The stop closes the pane, as Close does on the phone.
-- **In memory.** Collie keeps which token started which session until the bridge restarts. After a
-  restart, the program cannot stop those sessions any more; close them yourself. A pane id that the
-  multiplexer reuses within 30 seconds of a close can still be reached by the old session id.
-- **A limit.** At most 6 starts in 10 minutes per token.
+- **Only the pane it made.** A stop needs the very pane the start made. Once Collie has seen that pane
+  gone, the session id answers `404`, also when the multiplexer gives the pane id to a new pane.
+- **A restart forgets.** Collie keeps which token started which session in memory only. After a
+  restart, the program cannot stop those sessions any more: close them from the phone.
+- **Limits.** At most 6 starts in 10 minutes per token, at most 5 sessions open at once per token, and
+  10 across all tokens. A stop frees an open slot; it does not give a start back.
 - **This machine only.** A crew member's sessions are not reached in this build (`?host=` is refused).
 - **An owner token does not get these routes.** It starts sessions as you, through the phone's routes.
 
-The audit log names the token (`token:<name>`) on each start and stop, and holds no command line and no
-folder.
+The audit log names the token (`token:<name>`) on each start and stop, refused ones too. A start's line
+holds the row's label and whether its pinned folder was used, never the command line or the folder.
+
+A worked example, with a row such as this in `launchers.toml`:
+
+```toml
+[[launchers]]
+command = "claude"
+label = "Claude"
+cwd = "~/dev/my-project"
+```
+
+```sh
+collie token mint conductor --level control --out ~/.config/collie/conductor.token
+export COLLIE_API_TOKEN="$(head -n 1 ~/.config/collie/conductor.token)"
+curl -H "Authorization: Bearer $COLLIE_API_TOKEN" http://127.0.0.1:8787/api/client/launchers
+curl -H "Authorization: Bearer $COLLIE_API_TOKEN" -H "content-type: application/json" \
+  -d '{"command":"claude"}' http://127.0.0.1:8787/api/client/session
+curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" http://127.0.0.1:8787/api/client/session/<session id>/stop
+```
+
+The start answers the new `session` id; the stop takes it. [The API over HTTP](api.md#start-and-stop-a-session)
+shows the answers.
 
 To stop it: `collie token revoke conductor` ends the token, and Collie forgets which sessions it
 started. `collie token off` stops every client token at once. The sessions it started keep running

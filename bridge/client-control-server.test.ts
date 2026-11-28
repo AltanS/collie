@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { ActivityLedger } from "./activity.ts";
+import { HTTP_ROUTES } from "./api/http-routes.ts";
 import { idOf } from "./api/ids.ts";
 import type { ApiWorld } from "./api/world.ts";
 import { AuditLog } from "./audit.ts";
@@ -121,6 +122,7 @@ describe("the routes of a control token", () => {
           bridge: "connected",
         }),
         noteAttention: () => undefined,
+        onUpdate: () => () => undefined,
         pokeNow: () => undefined,
         stop: () => undefined,
       }),
@@ -217,7 +219,12 @@ describe("the routes of a control token", () => {
     const action = (line: JsonObject): string => asJsonString(line.action) ?? "";
     expect(actions.filter((line) => action(line).startsWith("client.session.") || action(line) === "pane.close").map((line) => [action(line), line.device, line.via, asJsonObject(line.client)?.name])).toEqual([
       ["client.session.start", "token:conductor", "token", "conductor"],
+      // The other token's two refused stops: a line each, with an id and a code.
+      ["client.session.stop", "token:second-conductor", "token", "second-conductor"],
+      ["client.session.stop", "token:second-conductor", "token", "second-conductor"],
       ["pane.close", "token:conductor", "token", "conductor"],
+      ["client.session.stop", "token:conductor", "token", "conductor"],
+      // The second stop of the same session, refused: not found.
       ["client.session.stop", "token:conductor", "token", "conductor"],
     ]);
     // No line holds the command or the folder.
@@ -235,6 +242,41 @@ describe("the routes of a control token", () => {
     expect(await refused(await halt(tokens.control, idOf("m1", "w1:p1", "t001"), "?host=inst-member-b2"))).toEqual({ status: 400, code: "control.no_host" });
     expect(await refused(await start(tokens.control, { command: "claude" }, "?session=other"))).toEqual({ status: 400, code: "control.bad_query" });
     expect(mux.spaces).toHaveLength(1);
+  });
+
+  test("drift: the routes and both gates agree with the rights table's send and control rows", async () => {
+    // A concrete path per row: each id part becomes a session id (none of them exists, so nothing acts).
+    const sample = idOf("m1", "w9:p9", "zzzz");
+    const pathOf = (path: RegExp): string => path.source.replace(/^\^/u, "").replace(/\$$/u, "").replaceAll("[^\\/]+", "[^/]+").replaceAll("\\/", "/").replaceAll("[^/]+", encodeURIComponent(sample));
+    const call = (token: string, method: string, path: string): Promise<Response> =>
+      fetch(`${base}${path}`, method === "GET" || method === "DELETE" ? { method, headers: headers(token) } : { method, headers: headers(token), body: "{}" });
+    const rows = HTTP_ROUTES.filter((row) => row.level === "send" || row.level === "control");
+    expect(rows.map((row) => row.op).toSorted()).toEqual(["ask.post", "ask.status", "ask.withdraw", "launchers.list", "message.inbox", "message.send", "session.start", "session.stop"]);
+    const seen: { op: string; method: string; who: string; passed: boolean }[] = [];
+    for (const row of rows) {
+      for (const method of row.methods === "*" ? [] : row.methods) {
+        for (const who of ["send", "control"] as const) {
+          const res = await call(tokens[who], method, pathOf(row.path));
+          seen.push({ op: row.op, method, who, passed: res.status !== 403 });
+        }
+      }
+    }
+    // A control token passes exactly the send and the control rows; a send token exactly the send rows.
+    expect(seen.filter((one) => !one.passed).map((one) => [one.op, one.who])).toEqual([
+      ["launchers.list", "send"],
+      ["session.start", "send"],
+      ["session.stop", "send"],
+    ]);
+    expect(seen.filter((one) => one.passed && one.who === "send").every((one) => rows.find((row) => row.op === one.op)?.level === "send")).toBe(true);
+    // And no write row of a paired device (the owner's included) lets a control token through. The `see` rows that
+    // take a POST (a refresh, the MCP endpoint) type nothing and are not write rows.
+    for (const row of HTTP_ROUTES.filter((one) => one.level === "device" && one.methods !== "*")) {
+      for (const method of (row.methods === "*" ? [] : row.methods).filter((one) => one !== "GET")) {
+        expect({ op: row.op, method, status: (await call(tokens.control, method, pathOf(row.path))).status }).toEqual({ op: row.op, method, status: 403 });
+      }
+    }
+    expect(mux.spaces).toHaveLength(1);
+    expect(mux.closes).toEqual(["w1:p1"]);
   });
 
   test("the MCP door is a control token's alone, bound to its own id and stored name", () => {
