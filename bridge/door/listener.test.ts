@@ -79,9 +79,11 @@ linuxDescribe("the door's listener", () => {
     // A socket file whose process is gone, as a crash leaves it: bound by a process that then exits.
     const bound = Bun.spawnSync(["python3", "-c", "import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])", doorSocketPath(state)]);
     expect(bound.exitCode).toBe(0);
-    const ino = lstatSync(doorSocketPath(state)).ino;
+    // Dead: nobody listens, so a client is refused. (Not an inode compare: a file system may hand the number back.)
+    await expect(onDoor(state, "/api/health")).rejects.toThrow();
     expect(await door(state).door.start()).toBe(true);
-    expect(lstatSync(doorSocketPath(state)).ino).not.toBe(ino);
+    // Replaced: the same path now answers.
+    expect((await onDoor(state, "/api/health")).status).toBe(200);
   });
 
   test("a socket another process answers on is left alone, and the start refuses with its reason after the wait", async () => {
