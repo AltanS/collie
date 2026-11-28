@@ -234,8 +234,11 @@ describe("the mailbox", () => {
     const files = readdirSync(folder);
     expect(files).toHaveLength(1);
     expect(files[0]!.includes("abcdefgh")).toBe(false);
-    expect(statSync(folder).mode & 0o777).toBe(0o700);
-    expect(statSync(join(folder, files[0]!)).mode & 0o777).toBe(0o600);
+    // POSIX file modes do not exist on Windows.
+    if (process.platform !== "win32") {
+      expect(statSync(folder).mode & 0o777).toBe(0o700);
+      expect(statSync(join(folder, files[0]!)).mode & 0o777).toBe(0o600);
+    }
     const held: unknown = JSON.parse(readFileSync(join(folder, files[0]!), "utf8"));
     expect(held).toMatchObject({ v: 1, sent: expect.any(Array) });
     expect(readFileSync(join(folder, files[0]!), "utf8").match(/"id":/gu)).toHaveLength(SENT_MAX);

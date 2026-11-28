@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 
 import { idOf } from "./api/ids.ts";
 import { AuditLog } from "./audit.ts";
@@ -156,7 +157,8 @@ describe("a control token's start on the real launch", () => {
   });
 
   test("the folder rule is the phone's: no .., no control character, a directory; a relative folder is under home", async () => {
-    const r = rig({ folders: ["/srv/repo", `${HOME}/src`] });
+    const under = join(HOME, "src");
+    const r = rig({ folders: ["/srv/repo", under] });
     for (const cwd of ["/srv/../etc", "../x", "a/../../b", "/srv/re\u0007po", "/srv/re\npo", "~root"]) {
       const answer = await r.control.start({ client: BOT, fields: { command: "claude", cwd } });
       expect({ cwd, status: statusOf(answer), code: codeOf(answer) }).toEqual({ cwd, status: 400, code: "launch.bad_folder" });
@@ -165,7 +167,7 @@ describe("a control token's start on the real launch", () => {
     expect({ status: statusOf(missing), code: codeOf(missing) }).toEqual({ status: 400, code: "launch.folder_missing" });
     expect(r.mux.spaces).toEqual([]);
     expect(codeOf(await r.control.start({ client: BOT, fields: { command: "claude", cwd: "src" } }))).toBe("ok");
-    expect(r.mux.spaces).toEqual([{ cwd: `${HOME}/src`, label: "src" }]);
+    expect(r.mux.spaces).toEqual([{ cwd: under, label: "src" }]);
   });
 
   test("a row's pinned folder: the token starts it only there, and a cwd that differs is refused", async () => {
