@@ -139,8 +139,8 @@ over HTTP ([The API over HTTP](api.md)), and the MCP tool `ask_operator` ([The M
 ## Start and stop a session
 
 A `control` token is experimental. It lets a program, such as an agent that runs other agents, start
-one of the programs you listed in [`launchers.toml`](configure.md#your-own-launchers) on this machine, and stop the sessions
-it started. It never gives a command line of its own.
+one of the rows you marked with `token = true` in [`launchers.toml`](configure.md#your-own-launchers) on this machine, and
+stop the sessions it started. It never gives a command line of its own.
 
 ```sh
 collie token mint conductor --level control --out ~/.config/collie/conductor.token
@@ -148,19 +148,23 @@ collie token mint conductor --level control --out ~/.config/collie/conductor.tok
 
 Before it mints, the command says:
 
-> A control token can start the programs listed in launchers.toml, in any folder, and stop the sessions
-> it started. A level is not a wall between programs of the same user: give this token only to a
-> program you trust. Turn every token off with: collie token off
+> A control token can start the launchers.toml rows you mark with token = true, and stop the sessions
+> it started. A row with a fixed folder starts only there; a row without one starts in any folder. A
+> level is not a wall between programs of the same user: give this token only to a program you trust.
+> Turn every token off with: collie token off
 
 The program lists your rows, starts one by its command, and stops it again, over HTTP
 ([The API over HTTP](api.md)) or with the MCP tools `list_launchers`, `start_session` and `stop_session`
 ([The MCP server](mcp.md#the-control-tools)).
 
-- **Only your rows.** The program names a row by its `command`, exactly as you wrote it. Collie types
-  that row's line. No other field is taken: no command line, no agent by name, no sign-in, no account,
-  no pane.
-- **Any folder, by the phone's rule.** The program may name a folder: it must exist, it holds no
-  `..` part, and it does not start with `-`. A row with a pinned `cwd` always starts there.
+- **Only the rows you mark.** A row reaches a token only with `token = true`; it is false when left
+  out. The program names a marked row by its `command`, exactly as you wrote it, and Collie types that
+  row's line. A row without the mark is not listed, and a start of it answers as a command that is no
+  row. No other field is taken: no command line, no agent by name, no sign-in, no account, no pane. The
+  phone's own launches ignore the mark.
+- **The folder.** A marked row with a pinned `cwd` starts only there: a different `cwd` is refused
+  (`control.fixed_folder`). For a marked row with no pinned `cwd` the program may name any folder by the
+  phone's rule: it must exist, it holds no `..` part, and it does not start with `-`.
 - **Only its own sessions.** A stop of a session that another token, a phone or you started answers
   `404`, as an id that does not exist. The stop closes the pane, as Close does on the phone.
 - **Only the pane it made.** A stop needs the very pane the start made. Once Collie has seen that pane
@@ -182,6 +186,7 @@ A worked example, with a row such as this in `launchers.toml`:
 command = "claude"
 label = "Claude"
 cwd = "~/dev/my-project"
+token = true
 ```
 
 ```sh

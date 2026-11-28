@@ -2149,6 +2149,11 @@ export interface Launcher {
   harness?: string;
   /** True when the line skips permission prompts: the phone badges it and asks once per device. */
   noPrompts?: boolean;
+  /**
+   * True when the operator marked the row `token = true` in `launchers.toml`: a client token at level `control`
+   * may list and start it (M109 spec 05). Absent: no token reaches the row. The phone's launches ignore it.
+   */
+  token?: true;
   /** The pairing label of the device that added the row. Added rows only. */
   addedBy?: string;
   /** Epoch ms of the add. Added rows only. */

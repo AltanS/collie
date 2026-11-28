@@ -99,7 +99,7 @@ describe("the routes of a control token", () => {
   beforeAll(async () => {
     const cfg = { ...loadConfig({ HOME: stateDir, COLLIE_STATE_DIR: stateDir }), host: "127.0.0.1", port: 0 };
     mkdirSync(dirname(cfg.launchersFile), { recursive: true });
-    writeFileSync(cfg.launchersFile, `[[launchers]]\ncommand = "claude"\nlabel = "Claude"\n\n[[launchers]]\ncommand = "htop"\ncwd = "${stateDir}"\n`);
+    writeFileSync(cfg.launchersFile, `[[launchers]]\ncommand = "claude"\nlabel = "Claude"\ntoken = true\n\n[[launchers]]\ncommand = "htop"\ncwd = "${stateDir}"\ntoken = true\n\n[[launchers]]\ncommand = "top"\nlabel = "Phone only"\n`);
     const pairing = new PairingStore(filePairingIo(stateDir));
     tokens.phone = (await pairing.enrolApproved("phone")).token;
     const a = mint(EMPTY_CLIENT_TOKENS, "reader", "read");
@@ -237,6 +237,10 @@ describe("the routes of a control token", () => {
     expect(await refused(await start(tokens.control, { command: "claude", harness: "codex" }))).toEqual({ status: 400, code: "control.bad_body" });
     expect(await refused(await startRaw(tokens.control, "not json"))).toEqual({ status: 400, code: "control.bad_body" });
     expect(await refused(await start(tokens.control, { command: "bash" }))).toEqual({ status: 403, code: "control.not_a_row" });
+    // A row the operator did not mark `token = true` answers exactly as no row.
+    const unmarked = await start(tokens.control, { command: "top" });
+    expect(unmarked.status).toBe(403);
+    expect(await bodyOf(unmarked)).toEqual(await bodyOf(await start(tokens.control, { command: "bash" })));
     expect(await refused(await start(tokens.control, { command: "claude" }, "?host=inst-member-b2"))).toEqual({ status: 400, code: "control.no_host" });
     expect(await refused(await list(tokens.control, "?host="))).toEqual({ status: 400, code: "control.no_host" });
     expect(await refused(await halt(tokens.control, idOf("m1", "w1:p1", "t001"), "?host=inst-member-b2"))).toEqual({ status: 400, code: "control.no_host" });

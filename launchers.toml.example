@@ -33,7 +33,9 @@
 #
 # Fields: `command` (required, the shell line typed verbatim), `label` (optional; defaults to
 # the command's first whitespace-separated token), `cwd` (optional; absent means "here", as
-# described above — leading `~` is expanded to your home dir when you do pin one).
+# described above — leading `~` is expanded to your home dir when you do pin one), `token`
+# (optional, default false; `true` lets a client token at level control start the row, only in its
+# pinned `cwd` when it has one — docs/tokens.md; the phone's launches ignore it).
 #
 # With every row commented out (as shipped) neither surface appears — no Launch section on the
 # dashboard and none in the switcher, exactly as shipped. A malformed row is dropped with a

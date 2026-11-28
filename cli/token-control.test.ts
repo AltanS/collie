@@ -37,7 +37,7 @@ describe("a control token", () => {
   test("mint --level control prints the warning before it mints, then the level line", async () => {
     const { d, io, dir, order } = deps();
     expect(CONTROL_WARNING).toBe(
-      "A control token can start the programs listed in launchers.toml, in any folder, and stop the sessions it started. A level is not a wall between programs of the same user: give this token only to a program you trust. Turn every token off with: collie token off",
+      "A control token can start the launchers.toml rows you mark with token = true, and stop the sessions it started. A row with a fixed folder starts only there; a row without one starts in any folder. A level is not a wall between programs of the same user: give this token only to a program you trust. Turn every token off with: collie token off",
     );
     expect(await cmdToken(d, "mint", ["conductor", "--level", "control"])).toBe(EXIT.OK);
     expect(order[0]).toBe(`err:${CONTROL_WARNING}`);

@@ -113,19 +113,21 @@ also gets these three tools. A token of a lower level does not see them.
 
 | Tool | Level | What it answers |
 | --- | --- | --- |
-| `list_launchers` | `control` | The programs you listed in `launchers.toml` on this machine: each row's `label`, `command` and pinned `cwd`. |
+| `list_launchers` | `control` | The rows you marked with `token = true` in `launchers.toml` on this machine: each row's `label`, `command` and pinned `cwd`. |
 | `start_session` | `control` | Starts one row in a new space (`command`, exactly as listed, and an optional `cwd`). Collie types the row's own line. It answers the new `session` id and its `pane_id`. At most 6 starts in 10 minutes, and at most 5 sessions open at once per token and 10 across all tokens. |
 | `stop_session` | `control` | Closes the pane of a session that `start_session` started for this token (`session`). Any other session is not found. |
 
 Their answers hold ids and rows, never the text of a screen.
 
-A worked example. With this row in `launchers.toml`:
+A worked example. With this row in `launchers.toml` (only a row marked `token = true` reaches a token,
+and one with a pinned `cwd` starts only there):
 
 ```toml
 [[launchers]]
 command = "claude"
 label = "Claude"
 cwd = "~/dev/my-project"
+token = true
 ```
 
 mint the token in a shell (`collie token mint conductor --level control --out ~/.config/collie/conductor.token`)

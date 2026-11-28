@@ -100,8 +100,8 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["DELETE"], path: new RegExp(`^/api/client/ask/${ID}$`, "u"), level: "send", op: "ask.withdraw", reason: "this token takes its own open ask back; another token's ask is not found" },
 
   // ── What a `control` client reaches besides (spec 05, build 1) ──────────────────────────────────────
-  { methods: ["GET"], path: exact("/api/client/launchers"), level: "control", op: "launchers.list", reason: "the rows of the operator's launchers.toml: label, command and pinned folder only" },
-  { methods: ["POST"], path: exact("/api/client/session"), level: "control", op: "session.start", reason: "start one launchers.toml row by its exact command, in a folder; the bridge builds the launch and types the row's line; this machine only" },
+  { methods: ["GET"], path: exact("/api/client/launchers"), level: "control", op: "launchers.list", reason: "the rows of the operator's launchers.toml marked `token = true`: label, command and pinned folder only" },
+  { methods: ["POST"], path: exact("/api/client/session"), level: "control", op: "session.start", reason: "start one launchers.toml row marked `token = true` by its exact command, in its pinned folder or one the phone's rule allows; the bridge builds the launch and types the row's line; this machine only" },
   { methods: ["POST"], path: new RegExp(`^/api/client/session/${ID}/stop$`, "u"), level: "control", op: "session.stop", reason: "close the pane of a session this token started; any other session is not found; this machine only" },
 
   // ── A paired device, and the owner's client (spec 04a) ──────────────────────────────────────────────

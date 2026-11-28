@@ -21,8 +21,8 @@ import { asJsonString } from "../web/src/lib/json.ts";
 
 const MACHINE = "inst-fixture-a1";
 const ROWS: readonly Launcher[] = [
-  { command: "claude", label: "Claude" },
-  { command: "htop", label: "Monitor", cwd: "/srv/pinned" },
+  { command: "claude", label: "Claude", token: true },
+  { command: "htop", label: "Monitor", cwd: "/srv/pinned", token: true },
 ];
 const A = { id: "aaaaaaaa", name: "bot-a" };
 const B = { id: "bbbbbbbb", name: "bot-b" };
@@ -245,7 +245,7 @@ describe("item 5: the refusal sentences", () => {
 describe("item 6: the audit lines", () => {
   test("a start names the row's label and the pinned folder, never the command or the folder", async () => {
     const r = rig();
-    sessionOf(await start(r, A, { command: "htop", cwd: "/srv/private-place" }));
+    sessionOf(await start(r, A, { command: "htop" }));
     sessionOf(await start(r, A, { command: "claude", cwd: "/srv/private-place" }));
     expect(r.audits.map((entry) => entry.detail)).toEqual([
       expect.objectContaining({ label: "Monitor", pinnedFolder: true, state: "started" }),

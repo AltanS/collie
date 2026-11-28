@@ -76,14 +76,14 @@ export const SEND_WARNING =
  * waits for the owner's look before an Edge build.
  */
 export const CONTROL_WARNING =
-  "A control token can start the programs listed in launchers.toml, in any folder, and stop the sessions it started. A level is not a wall between programs of the same user: give this token only to a program you trust. Turn every token off with: collie token off";
+  "A control token can start the launchers.toml rows you mark with token = true, and stop the sessions it started. A row with a fixed folder starts only there; a row without one starts in any folder. A level is not a wall between programs of the same user: give this token only to a program you trust. Turn every token off with: collie token off";
 
 /** What each mintable level allows, in one line. */
 export const LEVEL_LINES = {
   see: "Level see: this token lists the sessions and their states. It reads no screen or message text, and it types nothing.",
   read: "Level read: this token lists the sessions and reads their screens and messages. It types nothing and changes nothing.",
   send: "Level send: this token does all that read does, and it puts a program's message into one agent session at a time. It reads the replies from its own mailbox. It answers no permission question and presses no key.",
-  control: "Level control (experimental): this token does all that send does, and it starts a row of launchers.toml on this machine and stops the sessions it started. It answers no permission question and presses no key.",
+  control: "Level control (experimental): this token does all that send does, and it starts a row of launchers.toml marked token = true on this machine and stops the sessions it started. It answers no permission question and presses no key.",
 } as const satisfies { readonly [L in Right]: string };
 
 /** What a token verb says inside a pane the bridge does not prove a shell, on stderr. */

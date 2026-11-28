@@ -26,8 +26,8 @@ import { asJsonString } from "../web/src/lib/json.ts";
 
 const MACHINE = "inst-fixture-a1";
 const ROWS: readonly Launcher[] = [
-  { command: "claude", label: "Claude" },
-  { command: "htop", label: "Monitor", cwd: "/srv/pinned" },
+  { command: "claude", label: "Claude", token: true },
+  { command: "htop", label: "Monitor", cwd: "/srv/pinned", token: true },
 ];
 const BOT = { id: "aaaaaaaa", name: "build-bot" };
 const OTHER = { id: "bbbbbbbb", name: "other-bot" };
@@ -97,7 +97,7 @@ const statusOf = (answer: ControlAnswer): number => (answer.ok ? 200 : answer.st
 
 describe("launchers.list", () => {
   test("the rows carry label, command and pinned folder only", async () => {
-    const r = rig({ rows: async () => [{ command: "claude", label: "Claude", source: "operator", kind: "agent", harness: "claude", noPrompts: true }, ROWS[1]!] });
+    const r = rig({ rows: async () => [{ command: "claude", label: "Claude", source: "operator", kind: "agent", harness: "claude", noPrompts: true, token: true }, ROWS[1]!] });
     const answer = await r.control.launchers();
     expect(answer).toEqual({ ok: true, body: { ok: true, launchers: [{ label: "Claude", command: "claude" }, { label: "Monitor", command: "htop", cwd: "/srv/pinned" }] } });
   });
@@ -306,10 +306,10 @@ describe("the audit line", () => {
     });
     const folder = "/srv/secret-project-folder";
     await runAsClient({ name: BOT.name, id: BOT.id }, async () => {
-      const session = sessionOf(await r.control.start({ client: BOT, fields: { command: "htop", cwd: folder } }));
+      const session = sessionOf(await r.control.start({ client: BOT, fields: { command: "htop" } }));
       await r.control.stop({ client: BOT, session });
       r.next = { ok: false, status: 400, code: "launch.folder_missing", error: `no folder ${folder}` };
-      await r.control.start({ client: BOT, fields: { command: "htop", cwd: folder } });
+      await r.control.start({ client: BOT, fields: { command: "claude", cwd: folder } });
     });
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(lines).toHaveLength(3);

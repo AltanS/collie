@@ -13,11 +13,13 @@
 //
 // WHAT A TOKEN MAY NAME. A start's body is `{ command, cwd? }` and nothing else: every other field is refused
 // before anything runs (`launch()` also reads `run`, `shell`, `harness`, `signIn`, `account`, `paneId`, `row` and
-// a starter body; none of them may come from a token). `command` must equal one row of the operator's
-// `launchers.toml` EXACTLY; the bridge, never the token, supplies the line that is typed. The folder rule is the
-// phone's, and it runs inside `launch()`: no `..`, no control character, a directory on this machine's disk; a
-// row's pinned folder wins. The body handed to `launch()` is built here, {@link launchBodyOf}, and holds the
-// command, the folder and a request id, nothing more.
+// a starter body; none of them may come from a token). `command` must equal EXACTLY one row of the operator's
+// `launchers.toml` that the operator marked `token = true`; an unmarked row answers as no row at all, so a token
+// learns nothing of it, and the list shows marked rows only. The bridge, never the token, supplies the line that
+// is typed. A marked row with a pinned folder starts only there: a `cwd` that differs is refused. A marked row with
+// no pinned folder takes the phone's folder rule, inside `launch()`: no `..`, no control character, a directory on
+// this machine's disk; and no `-` at the start. The body handed to `launch()` is built here, {@link launchBodyOf},
+// and holds the command, the folder and a request id, nothing more.
 //
 // THE REQUEST ID. Derived from the token id and a fresh random value ({@link controlRequestId}), never the
 // caller's: the launch's receipt store answers a known id with the pane its first request made, and a token
@@ -76,6 +78,7 @@ export const START_FIELDS: readonly string[] = ["command", "cwd"];
 export const CONTROL_REFUSALS = {
   "control.bad_body": { status: 400, error: "the request cannot be read: send JSON with `command`, one row's command from GET /api/client/launchers, and an optional `cwd`, and no other field" },
   "control.bad_folder": { status: 400, error: "a folder may not start with -: name it as an absolute path, or under home with ~/" },
+  "control.fixed_folder": { status: 400, error: "this row has a fixed folder; leave cwd out" },
   "control.no_host": { status: 400, error: "control works on this machine only in this build; use that machine's own bridge" },
   "control.bad_query": { status: 400, error: "this route takes no query" },
   "control.not_a_row": { status: 403, error: "no launcher row has this command; call list_launchers (GET /api/client/launchers) for the exact strings" },
@@ -239,9 +242,17 @@ function checkStart(fields: JsonObject, rows: readonly Launcher[]): CheckedStart
     // A multiplexer takes the folder as its own argument (`-c`, `--cwd`); one that starts with `-` could read as a flag.
     if (cwd.startsWith("-")) return { ok: false, code: "control.bad_folder" };
   }
-  const row = rows.find((one) => one.command === command);
+  // An unmarked row answers exactly as no row: the same code and the same body.
+  const row = rows.find((one) => one.command === command && tokenMay(one));
   if (row === undefined) return { ok: false, code: "control.not_a_row" };
+  // A row with a fixed folder starts only there.
+  if (row.cwd !== undefined && cwd !== undefined && cwd !== row.cwd) return { ok: false, code: "control.fixed_folder" };
   return { ok: true, command, cwd, row };
+}
+
+/** Whether a token may list and start this row: the operator marked it `token = true` in launchers.toml. */
+export function tokenMay(row: Launcher): boolean {
+  return row.token === true;
 }
 
 /** The pane one start made, as its record keeps it. */
@@ -273,10 +284,10 @@ export class ClientControl {
     this.nonce = deps.nonce ?? randomUUID;
   }
 
-  /** `launchers.list`: label, command and pinned folder of each row, nothing else. */
+  /** `launchers.list`: label, command and pinned folder of each row marked `token = true`, nothing else. */
   async launchers(): Promise<ControlAnswer> {
     this.sweep();
-    const rows = await this.deps.rows();
+    const rows = (await this.deps.rows()).filter(tokenMay);
     return {
       ok: true,
       body: {

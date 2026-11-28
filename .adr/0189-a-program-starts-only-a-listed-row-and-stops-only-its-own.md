@@ -76,3 +76,19 @@ Added after a counsel review of build 1. The decided text above stays; these poi
   was used. A refused start (a bad body, no such row, the folder rule, a cap) and a refused stop (`404`) write a
   line too, with ids and a code only: no folder, no command, no body text. A folder that starts with `-` is
   refused (`control.bad_folder`); the folder reaches the multiplexer as its own argument, never as a typed `cd`.
+
+## Addendum (2026-11-28): only rows the operator marks
+
+Decided by the owner after the counsel round. It narrows point 2; the decided text above stays.
+
+- **A row reaches a token only with `token = true`** in `launchers.toml` (default false; any other value drops
+  the row with a warning, as every bad field does). `GET /api/client/launchers` and `list_launchers` list marked
+  rows only. A start of an unmarked row answers exactly as a command that is no row (the same code and body), so a
+  token learns nothing of it. The launch behind a token's start is handed the marked rows only.
+- **A marked row with a pinned folder starts only there.** A `cwd` that differs is `400 control.fixed_folder`. A
+  marked row with no pinned folder keeps the phone's folder rule, and a folder that starts with `-` is refused.
+- **The phone's launches are unchanged** by the mark.
+- The mint warning for `control` says so: "A control token can start the launchers.toml rows you mark with token =
+  true, and stop the sessions it started. A row with a fixed folder starts only there; a row without one starts in
+  any folder. A level is not a wall between programs of the same user: give this token only to a program you
+  trust. Turn every token off with: collie token off"
