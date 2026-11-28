@@ -177,6 +177,34 @@ export const VOLATILE: readonly { readonly name: string; readonly re: RegExp }[]
  */
 const CLAUDE_BILLING = /cc_version=[^;\s"\\]*/gu;
 
+/**
+ * The paragraphs Claude Code adds to its system prompt only under a live login, never under the dummy login of
+ * a replay, as the sha256 (hex) of each paragraph's text: a recording made live holds them and its replay does
+ * not, so the context digest leaves them out on both sides (withoutLiveOnly). A paragraph is a run of a system
+ * block's text between blank lines.
+ * - 2.1.332 on Sonnet (case 38), first seen 2026-11-28: a paragraph the live login adds and a replay never gets,
+ *   at the end of the last system block. Haiku sessions of the same run never got it.
+ */
+export const LIVE_ONLY_PARAGRAPHS: ReadonlySet<string> = new Set(["97215b261ddf9763e4a3525a65fa96f3ce17b10117d64ad07e5418ddf48811d0"]);
+
+/** The `system` value with each paragraph in {@link LIVE_ONLY_PARAGRAPHS} dropped from its text blocks. */
+export function withoutLiveOnly(system: JsonValue, live: ReadonlySet<string> = LIVE_ONLY_PARAGRAPHS): JsonValue {
+  const drop = (text: string): string =>
+    text
+      .split("\n\n")
+      .filter((paragraph) => !live.has(createHash("sha256").update(paragraph).digest("hex")))
+      .join("\n\n");
+  const s = asJsonString(system);
+  if (s !== undefined) return drop(s);
+  const blocks = asJsonArray(system);
+  if (blocks === undefined) return system;
+  return blocks.map((block) => {
+    const b = asJsonObject(block);
+    const text = asJsonString(b?.text);
+    return b === undefined || text === undefined ? block : Object.assign({}, b, { text: drop(text) });
+  });
+}
+
 /** The address and pane classes after a JSON line or tab escape (volatileValues). */
 const ESCAPED = new Map([
   ["address", /(?<=\\[nt])(?:local|rig-lead|rig-member)\/[A-Za-z0-9_.:%@+=-]+#[a-z0-9]{4}\b/gu],
@@ -383,7 +411,7 @@ function withoutCacheControl(value: JsonValue): JsonValue {
 
 /** The `anthropic` vendor's context digest: the system blocks and the tool definitions, normalised. */
 function contextOf(body: JsonObject, literals: readonly Literal[]): string {
-  const text = JSON.stringify([withoutCacheControl(body.system ?? null), withoutCacheControl(body.tools ?? [])]).replace(CLAUDE_BILLING, "cc_version=<build>");
+  const text = JSON.stringify([withoutCacheControl(withoutLiveOnly(body.system ?? null)), withoutCacheControl(body.tools ?? [])]).replace(CLAUDE_BILLING, "cc_version=<build>");
   return shortHash(normalizeText(text, literals));
 }
 
