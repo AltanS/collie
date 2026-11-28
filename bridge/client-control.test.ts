@@ -5,6 +5,7 @@ import { AuditLog } from "./audit.ts";
 import { runAsClient } from "./client-mark.ts";
 import {
   ClientControl,
+  CONTROL_LIVE_PER_TOKEN,
   CONTROL_START_LIMIT,
   CONTROL_WINDOW_MS,
   controlRefusalBody,
@@ -25,8 +26,8 @@ import { asJsonString } from "../web/src/lib/json.ts";
 
 const MACHINE = "inst-fixture-a1";
 const ROWS: readonly Launcher[] = [
-  { command: "claude", label: "Claude" },
-  { command: "htop", label: "htop", cwd: "/srv/pinned" },
+  { command: "claude", label: "Claude", token: true },
+  { command: "htop", label: "Monitor", cwd: "/srv/pinned", token: true },
 ];
 const BOT = { id: "aaaaaaaa", name: "build-bot" };
 const OTHER = { id: "bbbbbbbb", name: "other-bot" };
@@ -96,9 +97,9 @@ const statusOf = (answer: ControlAnswer): number => (answer.ok ? 200 : answer.st
 
 describe("launchers.list", () => {
   test("the rows carry label, command and pinned folder only", async () => {
-    const r = rig({ rows: async () => [{ command: "claude", label: "Claude", source: "operator", kind: "agent", harness: "claude", noPrompts: true }, ROWS[1]!] });
+    const r = rig({ rows: async () => [{ command: "claude", label: "Claude", source: "operator", kind: "agent", harness: "claude", noPrompts: true, token: true }, ROWS[1]!] });
     const answer = await r.control.launchers();
-    expect(answer).toEqual({ ok: true, body: { ok: true, launchers: [{ label: "Claude", command: "claude" }, { label: "htop", command: "htop", cwd: "/srv/pinned" }] } });
+    expect(answer).toEqual({ ok: true, body: { ok: true, launchers: [{ label: "Claude", command: "claude" }, { label: "Monitor", command: "htop", cwd: "/srv/pinned" }] } });
   });
 });
 
@@ -163,9 +164,14 @@ describe("session.start", () => {
     expect(r.control.ownedBy(BOT.id)).toBe(0);
   });
 
-  test("the rate limit: 6 starts per token per 10 minutes, then 429 with retry_after_seconds", async () => {
+  test("the rate limit: 6 starts per token per 10 minutes, then 429 with retry_after_seconds; a stop does not refill it", async () => {
     const r = rig();
-    for (let i = 0; i < CONTROL_START_LIMIT; i++) expect(codeOf(await r.control.start({ client: BOT, fields: { command: "claude" } }))).toBe("ok");
+    // Each session is stopped again, so the live cap of 5 never bites: only the start budget counts.
+    for (let i = 0; i < CONTROL_START_LIMIT; i++) {
+      const started = await r.control.start({ client: BOT, fields: { command: "claude" } });
+      expect(codeOf(started)).toBe("ok");
+      expect(codeOf(await r.control.stop({ client: BOT, session: sessionOf(started) }))).toBe("ok");
+    }
     r.clock += 60_000;
     const over = await r.control.start({ client: BOT, fields: { command: "claude" } });
     expect({ status: statusOf(over), code: codeOf(over) }).toEqual({ status: 429, code: "control.rate_limit" });
@@ -191,11 +197,11 @@ describe("session.start", () => {
     await r.control.start({ client: BOT, fields: { command: "claude" } });
     r.next = null;
     expect(codeOf(await r.control.start({ client: BOT, fields: { command: "claude" } }))).toBe("ok");
-    // A burst of starts at once cannot pass the cap: the running ones count.
+    // A burst of starts at once cannot pass the caps: the running ones count, here against the live cap of 5.
     const burst = rig({ launch: () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, muxSession: "main", paneId: "w1:p1", replayed: false }), 5)) });
     const answers = await Promise.all(Array.from({ length: 10 }, () => burst.control.start({ client: BOT, fields: { command: "claude" } })));
-    expect(answers.filter((answer) => answer.ok)).toHaveLength(CONTROL_START_LIMIT);
-    expect(answers.filter((answer) => codeOf(answer) === "control.rate_limit")).toHaveLength(10 - CONTROL_START_LIMIT);
+    expect(answers.filter((answer) => answer.ok)).toHaveLength(CONTROL_LIVE_PER_TOKEN);
+    expect(answers.filter((answer) => codeOf(answer) === "control.live_limit")).toHaveLength(10 - CONTROL_LIVE_PER_TOKEN);
   });
 
   test("host is refused, on a start and on a stop, before anything runs", async () => {
@@ -237,6 +243,8 @@ describe("session.stop", () => {
   test("a session whose pane now holds another session is 404, and the record goes", async () => {
     const r = rig();
     const session = sessionOf(await r.control.start({ client: BOT, fields: { command: "claude" } }));
+    // A look saw the pane with the start's instance; now it holds another.
+    r.control.sweep();
     r.panes.set("w1:p1", "newx");
     expect(codeOf(await r.control.stop({ client: BOT, session }))).toBe("control.not_found");
     expect(r.closes).toEqual([]);
@@ -298,10 +306,10 @@ describe("the audit line", () => {
     });
     const folder = "/srv/secret-project-folder";
     await runAsClient({ name: BOT.name, id: BOT.id }, async () => {
-      const session = sessionOf(await r.control.start({ client: BOT, fields: { command: "htop", cwd: folder } }));
+      const session = sessionOf(await r.control.start({ client: BOT, fields: { command: "htop" } }));
       await r.control.stop({ client: BOT, session });
       r.next = { ok: false, status: 400, code: "launch.folder_missing", error: `no folder ${folder}` };
-      await r.control.start({ client: BOT, fields: { command: "htop", cwd: folder } });
+      await r.control.start({ client: BOT, fields: { command: "claude", cwd: folder } });
     });
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(lines).toHaveLength(3);

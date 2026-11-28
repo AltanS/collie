@@ -297,6 +297,37 @@ command = "c"`),
     expect(warnings).toHaveLength(2);
   });
 
+  test("token = true lets a control token reach the row; false or absent does not; any other value drops the row", () => {
+    const warnings: string[] = [];
+    const out = validateOperatorLaunchers(
+      Bun.TOML.parse(`[[launchers]]
+command = "a"
+token = true
+
+[[launchers]]
+command = "b"
+token = false
+
+[[launchers]]
+command = "c"
+token = "yes"
+
+[[launchers]]
+command = "d"
+token = 1
+
+[[launchers]]
+command = "e"`),
+      (m) => warnings.push(m),
+    );
+    expect(out).toEqual([
+      { command: "a", label: "a", token: true },
+      { command: "b", label: "b" },
+      { command: "e", label: "e" },
+    ]);
+    expect(warnings).toEqual(['ignoring "c" — token must be true or false', 'ignoring "d" — token must be true or false']);
+  });
+
   test("a bidi control or a C1 character drops the row like a newline does", () => {
     expect(validateOperatorLaunchers({ launchers: [{ command: "ls \u202Etxt" }, { command: "a\u0085b" }, { command: "ok" }] }, quiet)).toEqual([
       { command: "ok", label: "ok" },

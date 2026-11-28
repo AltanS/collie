@@ -582,6 +582,10 @@ harness = "claude"
 no_prompts = true
 ```
 
+One more optional key, `token = true`, lets a program with a `control` token start the row
+([Start and stop a session](tokens.md#start-and-stop-a-session)). It is false when left out, and the
+phone's own launches ignore it. A marked row with a fixed `cwd` starts only there.
+
 Your rows appear in four places:
 
 - **On the New page** (tap **+ New** on the dashboard). The switch at the top reads **Agent** | **Shell**.

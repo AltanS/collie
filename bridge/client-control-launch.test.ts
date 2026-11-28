@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { idOf } from "./api/ids.ts";
 import { AuditLog } from "./audit.ts";
-import { ClientControl, controlRequestId, type ControlAnswer } from "./client-control.ts";
+import { ClientControl, controlRequestId, tokenMay, type ControlAnswer } from "./client-control.ts";
 import type { JsonObject } from "./json.ts";
 import { memoryLaunchReceipts, type LaunchReceiptSurface } from "./launch-receipts.ts";
 import { declareCapabilities } from "./mux/capabilities.ts";
@@ -18,8 +18,8 @@ import type { AgentView, Launcher } from "./types.ts";
 const MACHINE = "inst-fixture-a1";
 const HOME = "/home/op";
 const ROWS: Launcher[] = [
-  { command: "claude", label: "Claude" },
-  { command: "htop", label: "htop", cwd: "/srv/pinned" },
+  { command: "claude", label: "Claude", token: true },
+  { command: "htop", label: "htop", cwd: "/srv/pinned", token: true },
 ];
 const BOT = { id: "aaaaaaaa", name: "build-bot" };
 
@@ -101,7 +101,7 @@ function asMux(fake: Partial<MuxAdapter>): MuxAdapter {
   return fake as MuxAdapter;
 }
 
-function rig(opts: { readonly folders?: readonly string[]; readonly nonce?: () => string; readonly receipts?: LaunchReceiptSurface } = {}): Rig {
+function rig(opts: { readonly folders?: readonly string[]; readonly nonce?: () => string; readonly receipts?: LaunchReceiptSurface; readonly rows?: readonly Launcher[] } = {}): Rig {
   const mux = new FakeMux();
   const herdr = asMux(mux);
   const engine = engineOf(mux);
@@ -113,14 +113,16 @@ function rig(opts: { readonly folders?: readonly string[]; readonly nonce?: () =
     lines.push(line);
   });
   let minted = 0;
+  const rows = opts.rows ?? ROWS;
   const control = new ClientControl({
-    rows: async () => ROWS,
+    rows: async () => rows,
     launch: (body, actor) =>
       clientLaunch({
         rt,
         body,
         actor,
-        rows: async () => ROWS,
+        // As the bridge wires it: only the marked rows reach the launch.
+        rows: async () => rows.filter(tokenMay),
         deps: { receipts, home: HOME, fs: { isDirectory: (path) => Promise.resolve(opts.folders === undefined || opts.folders.includes(path)) } },
         wait: clock(),
       }),
@@ -166,12 +168,49 @@ describe("a control token's start on the real launch", () => {
     expect(r.mux.spaces).toEqual([{ cwd: `${HOME}/src`, label: "src" }]);
   });
 
-  test("a row's pinned folder wins over the token's", async () => {
+  test("a row's pinned folder: the token starts it only there, and a cwd that differs is refused", async () => {
     const r = rig({ folders: [] });
-    // The named folder is not even checked: the row's pinned one is the operator's.
-    expect(codeOf(await r.control.start({ client: BOT, fields: { command: "htop", cwd: "/srv/elsewhere" } }))).toBe("ok");
-    expect(r.mux.spaces).toEqual([{ cwd: "/srv/pinned", label: "pinned" }]);
-    expect(r.mux.texts).toEqual([["w1:p1", "htop"]]);
+    const refused = await r.control.start({ client: BOT, fields: { command: "htop", cwd: "/srv/elsewhere" } });
+    expect({ status: statusOf(refused), code: codeOf(refused), error: refused.ok ? "" : refused.error }).toEqual({ status: 400, code: "control.fixed_folder", error: "this row has a fixed folder; leave cwd out" });
+    expect(r.mux.spaces).toEqual([]);
+    // Left out, or named exactly as listed, it starts in the pinned folder (the operator's, so not even checked).
+    expect(codeOf(await r.control.start({ client: BOT, fields: { command: "htop" } }))).toBe("ok");
+    expect(codeOf(await r.control.start({ client: BOT, fields: { command: "htop", cwd: "/srv/pinned" } }))).toBe("ok");
+    expect(r.mux.spaces).toEqual([
+      { cwd: "/srv/pinned", label: "pinned" },
+      { cwd: "/srv/pinned", label: "pinned" },
+    ]);
+    expect(r.mux.texts).toEqual([
+      ["w1:p1", "htop"],
+      ["w2:p1", "htop"],
+    ]);
+  });
+
+  test("a marked row with no pinned folder starts in any folder the phone's rule allows", async () => {
+    const r = rig({ folders: ["/srv/one", "/opt/two"] });
+    expect(codeOf(await r.control.start({ client: BOT, fields: { command: "claude", cwd: "/srv/one" } }))).toBe("ok");
+    expect(codeOf(await r.control.start({ client: BOT, fields: { command: "claude", cwd: "/opt/two" } }))).toBe("ok");
+    expect(r.mux.spaces.map((space) => space.cwd)).toEqual(["/srv/one", "/opt/two"]);
+  });
+
+  test("an unmarked row: not listed, and a start answers exactly as no row; the phone still launches it", async () => {
+    const rows: Launcher[] = [...ROWS, { command: "top", label: "Phone only" }];
+    const r = rig({ rows });
+    const listed = await r.control.launchers();
+    expect(listed.ok && listed.body.launchers).toEqual([
+      { label: "Claude", command: "claude" },
+      { label: "htop", command: "htop", cwd: "/srv/pinned" },
+    ]);
+    const unmarked = await r.control.start({ client: BOT, fields: { command: "top" } });
+    const none = await r.control.start({ client: BOT, fields: { command: "no-such-row" } });
+    expect({ status: statusOf(unmarked), code: codeOf(unmarked) }).toEqual({ status: 403, code: "control.not_a_row" });
+    expect(unmarked).toEqual(none);
+    expect(r.mux.spaces).toEqual([]);
+    // The phone's launch of the same row is unchanged by `token`.
+    const req = new Request("http://collie/api/launch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ command: "top", cwd: "/srv/one" }) });
+    const res = await launch(asMux(r.mux), engineOf(r.mux), req, new AuditLog(() => undefined), "phone", "main", async () => rows, clock(), { home: HOME, fs: { isDirectory: () => Promise.resolve(true) } });
+    expect(res.status).toBe(200);
+    expect(r.mux.texts).toEqual([["w1:p1", "top"]]);
   });
 
   test("no field of the launch's other kinds reaches it: harness, shell, run, sign-in, account, pane, row", async () => {

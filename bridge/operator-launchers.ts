@@ -66,6 +66,7 @@ interface LaunchersDocument {
  * cwd = "~/dev/collie"          # optional; absent means "here" (the session's `[folders]` entry in spaces.toml, else home, from the dashboard; the pane's own dir from a pane); leading ~ expanded
  * harness = "claude"            # optional; the agent that reads this row, so the sheet lists it under Agents (ADR 0094)
  * no_prompts = true             # optional; the line skips permission prompts (an alias hides its flags)
+ * token = true                  # optional; a client token at level control may start this row (default false)
  * ```
  *
  * A later row for the same `command` replaces the earlier one IN PLACE, so correcting a row does
@@ -162,12 +163,24 @@ export function validateOperatorLaunchers(
       if (row.no_prompts) noPrompts = true;
     }
 
+    // `token = true` lets a client token at level `control` list and start the row (M109 spec 05). Default false.
+    // Not a boolean: the row is dropped, as every other bad field drops it, so a typo never opens a row to a token.
+    let token: true | undefined;
+    if (row.token !== undefined) {
+      if (typeof row.token !== "boolean") {
+        warn(`ignoring "${command}" — token must be true or false`);
+        continue;
+      }
+      if (row.token) token = true;
+    }
+
     const parsed: Launcher = cwd === undefined ? { command, label } : { command, label, cwd };
     if (harness !== undefined) {
       parsed.kind = "agent";
       parsed.harness = harness;
     }
     if (noPrompts !== undefined) parsed.noPrompts = true;
+    if (token !== undefined) parsed.token = true;
     const prev = at.get(command);
     if (prev !== undefined) {
       warn(`"${command}" redefined — the later row wins`);

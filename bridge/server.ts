@@ -22,6 +22,7 @@ import { askRefusal, CLIENT_ASK_BODY_MAX, type AskAnswer, type ClientAsks } from
 import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay, isControlRow, isOwnerRow, isSendRow, ownerMay } from "./api/http-routes.ts";
 import {
   ClientControl,
+  tokenMay,
   CONTROL_REFUSALS,
   controlRefusal,
   controlRefusalBody,
@@ -2077,7 +2078,8 @@ export function startServer(opts: {
               rt,
               body,
               actor,
-              rows: () => operatorLaunchers(),
+              // Only the rows marked `token = true` reach the launch, so the launch's own match holds the same line.
+              rows: async () => (await operatorLaunchers()).filter(tokenMay),
               deps: { receipts: launchReceipts, launchWindow: opts.launchWindow, sessionFolder: await sessionFolderOf(rt.name) },
             });
           },
@@ -2100,6 +2102,13 @@ export function startServer(opts: {
             return closed;
           },
           live: (tokenId) => clients.liveById(tokenId, "control"),
+          // Each poll of that session's engine: a record goes as soon as its pane is not in the live list.
+          watch: (muxSession, seen) => {
+            registry
+              .all()
+              .find((one) => one.name === muxSession)
+              ?.engine.onUpdate((now) => seen([...now.agents, ...now.shellPanes].map((pane) => pane.paneId)));
+          },
           audit: (entry) => {
             const line: AuditEntry = { action: entry.action, device: entry.actor, detail: entry.detail };
             if (entry.paneId !== undefined) line.paneId = entry.paneId;
