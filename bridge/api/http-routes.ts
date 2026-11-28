@@ -30,6 +30,12 @@
 // either (it writes as the person, not as a program; `ownerMay` holds only `read` and the `owner` rows). The
 // family `/api/client/*` is a client's own: no paired device has a route there.
 //
+// THE `control` ROWS (M109 spec 05, build 1, experimental). A token at level `control` is a `send` token plus the
+// operator's launcher rows (`launchers.list`), a start of one of them (`session.start`) and a stop of a session it
+// started itself (`session.stop`), on this machine only. The start's body is `{command, cwd?}` and the bridge builds
+// the launch from it (bridge/client-control.ts): no command line, harness, sign-in, account, pane or lead row comes
+// from a token. `GET /api/launchers` stays a paired device's. An owner token does not reach these rows either.
+//
 // No row matches `/api/token*`, and none ever may: minting, listing and revoking tokens is a person's act
 // in a shell (`collie token`), never an HTTP or socket operation (http-routes.test.ts holds it).
 
@@ -76,7 +82,7 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/tricks"), level: "see", view: "local-always", op: "sessions", reason: "each trick's switch, state and last error; every client gets the local key's view, never a part" },
   { methods: ["GET"], path: exact("/api/update/check"), level: "see", view: "local-always", op: "machines", reason: "the crew's update verdicts; every client gets the local key's view, never the log tail" },
   { methods: ["GET"], path: exact("/api/events"), level: "see", op: "events", reason: "the events after a cursor, waiting up to 25 seconds for one: ids and states, never text; `?host=` is refused, events are per machine" },
-  { methods: ["POST", "GET", "DELETE"], path: exact("/api/mcp"), level: "see", op: "mcp", reason: "the MCP server for an agent's client: one JSON-RPC message per POST, three read tools, and for a `send` token `send_message`, `inbox` and `ask_operator`, each held to the token's level; GET and DELETE answer 405; client tokens only" },
+  { methods: ["POST", "GET", "DELETE"], path: exact("/api/mcp"), level: "see", op: "mcp", reason: "the MCP server for an agent's client: one JSON-RPC message per POST, three read tools, for a `send` token `send_message`, `inbox` and `ask_operator`, and for a `control` token `list_launchers`, `start_session` and `stop_session`, each held to the token's level; GET and DELETE answer 405; client tokens only" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}$`, "u"), level: "read", op: "read", reason: "a pane's screen, masked" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/(?:chat|history|pins|claude-commands)$`, "u"), level: "read", op: "chat", reason: "the Chat view, the scrollback, the pins and the composer's command list of a pane" },
   { methods: ["GET"], path: new RegExp(`^/api/blobs/${ID}$`, "u"), level: "read", op: "chat", reason: "a picture a Chat view names, by its hash" },
@@ -92,6 +98,11 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["POST"], path: exact("/api/client/ask"), level: "send", op: "ask.post", reason: "a program's question with 2 to 5 options on the person's phone, through Asks; it reaches no session and its answer is never typed" },
   { methods: ["GET"], path: new RegExp(`^/api/client/ask/${ID}$`, "u"), level: "send", op: "ask.status", reason: "where this token's own ask stands, and the person's answer as data, waiting up to 25 seconds for one; another token's ask is not found" },
   { methods: ["DELETE"], path: new RegExp(`^/api/client/ask/${ID}$`, "u"), level: "send", op: "ask.withdraw", reason: "this token takes its own open ask back; another token's ask is not found" },
+
+  // ── What a `control` client reaches besides (spec 05, build 1) ──────────────────────────────────────
+  { methods: ["GET"], path: exact("/api/client/launchers"), level: "control", op: "launchers.list", reason: "the rows of the operator's launchers.toml: label, command and pinned folder only" },
+  { methods: ["POST"], path: exact("/api/client/session"), level: "control", op: "session.start", reason: "start one launchers.toml row by its exact command, in a folder; the bridge builds the launch and types the row's line; this machine only" },
+  { methods: ["POST"], path: new RegExp(`^/api/client/session/${ID}/stop$`, "u"), level: "control", op: "session.stop", reason: "close the pane of a session this token started; any other session is not found; this machine only" },
 
   // ── A paired device, and the owner's client (spec 04a) ──────────────────────────────────────────────
   // The local door's write rows, with the door's methods and patterns (bridge/door/routes.ts).
@@ -164,6 +175,11 @@ export function isOwnerRow(pathname: string, method: string): boolean {
 /** Whether this request is on a row of level `send` (spec 04): the only rows a non-owner client writes on. */
 export function isSendRow(pathname: string, method: string): boolean {
   return httpRouteOf(pathname, method)?.level === "send";
+}
+
+/** Whether this request is on a row of level `control` (spec 05): with the `send` rows, the only rows a non-owner client writes on. */
+export function isControlRow(pathname: string, method: string): boolean {
+  return httpRouteOf(pathname, method)?.level === "control";
 }
 
 /** Whether a client of `level` gets the local key's view of this route's body instead of the full one. */

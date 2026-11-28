@@ -19,10 +19,22 @@ import { DOOR_CALLER_HEADER, doorBindingNamed, doorLabel, doorRouteOf, isDoorRou
 import { clientIdOf, isClientTokenText, type ClientPrincipal, type ClientTokenStore, type ClientVerdict } from "./client-tokens.ts";
 import { refusal as clientRefusal, type ClientAnswer, type ClientSend } from "./walky/client-send.ts";
 import { askRefusal, CLIENT_ASK_BODY_MAX, type AskAnswer, type ClientAsks } from "./hill/client-ask.ts";
-import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay, isOwnerRow, isSendRow, ownerMay } from "./api/http-routes.ts";
+import { API_MARKER, API_MARKER_HEADER, clientGetsLocalView, clientMay, isControlRow, isOwnerRow, isSendRow, ownerMay } from "./api/http-routes.ts";
+import {
+  ClientControl,
+  CONTROL_REFUSALS,
+  controlRefusal,
+  controlRefusalBody,
+  type CloseOutcome,
+  type ControlAnswer,
+  type ControlLaunchBody,
+  type ControllingClient,
+  type LaunchOutcome,
+} from "./client-control.ts";
+import { idOf } from "./api/ids.ts";
 import { answerEvents, HttpWaitLedger } from "./api/http-events.ts";
 import { answerMcp, MCP_BODY_MAX, MCP_PATH, mcpAuthRefusalBody, OAUTH_DISCOVERY_BODY, OAUTH_DISCOVERY_PREFIX } from "./api/mcp.ts";
-import { chatLinesOf, type ChatLine, type ChatRead, type McpClientDoor, type McpWorld, type WaitPage } from "./api/mcp-tools.ts";
+import { chatLinesOf, type ChatLine, type ChatRead, type ClientDoorAnswer, type McpClientDoor, type McpControlDoor, type McpWorld, type WaitPage } from "./api/mcp-tools.ts";
 import type { ApiWorld } from "./api/world.ts";
 import { buildTable, holds } from "./api/operations.ts";
 import type { EventBus } from "./events/bus.ts";
@@ -1823,6 +1835,8 @@ export function startServer(opts: {
           // The two send tools (M109 spec 04) for a token at level `send` only, bound to that token: its id and
           // stored name, never an argument. The owner's client writes as the person, so it gets none.
           client: mcpClientDoor(client, opts.clientSend, () => eventWaits.claim(`token:${client.id}`), opts.clientAsks),
+          // The three control tools (M109 spec 05) for a token at level `control` only, bound to that token likewise.
+          control: mcpControlDoor(client, clientControl),
           chat: (muxSession, paneId, last) => mcpChat(muxSession, paneId, last),
           wait: async (after, wait, signal): Promise<WaitPage> => {
             if (eventsRow === undefined) return { ok: false, status: 503, text: "events unavailable" };
@@ -2047,6 +2061,52 @@ export function startServer(opts: {
   // a folder. Read per launch, and only a folder that is there on disk is used; else home, as before.
   const sessionFolders = createSessionFolders(cfg.spacesFile ?? null);
   const sessionFolderOf = (name: string) => resolveSessionFolder(sessionFolders, name, diskFolderFs);
+  // A control token's start and stop (M109 spec 05, build 1, experimental): bridge/client-control.ts, on this
+  // machine's primary session. The start meets `launch()` with a body built from checked values only, the rows of
+  // launchers.toml alone, and no harness, account, sign-in, run, folder history or Sent; the stop is the close path.
+  // Absent without the token store, the operation table's world or the instance tokens: the routes answer 503.
+  const clientControl =
+    clients === undefined || apiWorld === undefined || walkyInstance === undefined
+      ? undefined
+      : new ClientControl({
+          rows: () => operatorLaunchers(),
+          launch: async (body, actor) => {
+            const rt = registry.get(undefined);
+            if (rt === undefined) return { ok: false, status: 503, code: "session.unknown", error: "this machine has no session to start in" };
+            return clientLaunch({
+              rt,
+              body,
+              actor,
+              rows: () => operatorLaunchers(),
+              deps: { receipts: launchReceipts, launchWindow: opts.launchWindow, sessionFolder: await sessionFolderOf(rt.name) },
+            });
+          },
+          sessionIdOf: (muxSession, paneId) => idOf(apiWorld.machine(), paneId, walkyInstance(muxSession, paneId)),
+          sessions: {
+            machine: () => apiWorld.machine(),
+            panes: () =>
+              registry.all().flatMap((rt) => {
+                const now = rt.engine.current();
+                return [...now.agents, ...now.shellPanes].map((pane) => ({ muxSession: rt.name, paneId: pane.paneId }));
+              }),
+            instanceOf: (muxSession, paneId) => apiWorld.instanceOf(muxSession, paneId),
+          },
+          close: async (muxSession, paneId, actor) => {
+            const rt = registry.all().find((one) => one.name === muxSession);
+            if (rt === undefined) return { ok: false, error: "the session's multiplexer session is gone" };
+            const closed = await clientClose(rt, paneId, actor, audit);
+            const now = rt.engine.current();
+            opts.accounts?.keep(rt.name, [...now.agents, ...now.shellPanes].map((p) => p.paneId));
+            return closed;
+          },
+          live: (tokenId) => clients.liveById(tokenId, "control"),
+          audit: (entry) => {
+            const line: AuditEntry = { action: entry.action, device: entry.actor, detail: entry.detail };
+            if (entry.paneId !== undefined) line.paneId = entry.paneId;
+            if (entry.muxSession !== undefined) line.session = entry.muxSession;
+            audit.record(line);
+          },
+        });
   // ONE registry for the process, built by the caller so the cache tracker probes through the same
   // adapters (and therefore the same memoised path caches) the history route reads.
   const journals = cfg.transcript ? (opts.journals ?? buildJournalRegistry(cfg.journalRoots, cfg.modelCatalogs)) : null;
@@ -3648,6 +3708,33 @@ export function startServer(opts: {
         const id = clientAskId[1] ?? "";
         if (req.method === "DELETE") return clientAnswerResponse(opts.clientAsks.withdraw({ client: who, id }));
         return clientAnswerResponse(await opts.clientAsks.status({ client: who, id, wait: url.searchParams.get("wait"), signal: req.signal, claimWait: () => eventWaits.claim(`token:${client.id}`) }));
+      }
+
+      // ── A program's start and stop (M109 spec 05, build 1, experimental) ─
+      // Only a client token at level `control` (both gates read the rights table's `control` rows); a paired
+      // device, the owner's client and the local key are refused. This machine only: `?host=` is refused, and so
+      // is any other query. The work is bridge/client-control.ts.
+      const clientStop = req.method === "POST" ? CLIENT_STOP_ROUTE.exec(pathname) : null;
+      const clientStart = pathname === "/api/client/session" && req.method === "POST";
+      const clientRows = pathname === "/api/client/launchers" && req.method === "GET";
+      if (clientStop !== null || clientStart || clientRows) {
+        const denied = guard(req, cfg, clientRows ? "read" : "write", pairingGate);
+        if (denied) return denied;
+        const client = clientOf(req, pairingGate);
+        if (client === null || client.owner === true || !holds(client.level, "control")) return text("this route is for a client token at level control", 403);
+        if (clientControl === undefined) return text("starting and stopping a session is unavailable on this bridge", 503);
+        if (url.searchParams.has(HOST_PARAM)) return controlResponse(controlRefusal("control.no_host"));
+        if ([...url.searchParams.keys()].length > 0) return controlResponse(controlRefusal("control.bad_query"));
+        const who: ControllingClient = { id: client.id, name: client.name };
+        if (clientRows) return controlResponse(await clientControl.launchers());
+        if (clientStart) return controlResponse(await clientStartOf(req, who, clientControl));
+        let session: string;
+        try {
+          session = decodeURIComponent(clientStop?.[1] ?? "");
+        } catch {
+          return controlResponse(controlRefusal("control.not_found"));
+        }
+        return controlResponse(await clientControl.stop({ client: who, session }));
       }
 
       // ── Live state (polled by the client) ────────────────────────────────
@@ -10189,6 +10276,91 @@ function clientAnswerResponse(answer: ClientAnswer | AskAnswer): Response {
   return secure(res);
 }
 
+/** `POST /api/client/session/<session id>/stop` (M109 spec 05). */
+const CLIENT_STOP_ROUTE = /^\/api\/client\/session\/([^/]+)\/stop$/u;
+/** The largest body of a control token's start: a command and a folder, as JSON. */
+const CLIENT_START_BODY_MAX = 16 * 1024;
+/** The audit of the launch a control token's start runs: none; the start writes its own line, with no body text. */
+const SILENT_AUDIT = new AuditLog(() => undefined);
+
+/** One `POST /api/client/session`: the body read and capped, then handed on unchecked. */
+async function clientStartOf(req: Request, client: ControllingClient, control: ClientControl): Promise<ControlAnswer> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > CLIENT_START_BODY_MAX) return controlRefusal("control.bad_body");
+  const raw = await req.arrayBuffer();
+  if (raw.byteLength > CLIENT_START_BODY_MAX) return controlRefusal("control.bad_body");
+  const fields = asJsonObject(parseJson(new TextDecoder().decode(raw)));
+  if (fields === undefined) return controlRefusal("control.bad_body");
+  return control.start({ client, fields });
+}
+
+/** The HTTP answer of a control token's list, start or stop. */
+function controlResponse(answer: ControlAnswer): Response {
+  const body = answer.ok ? answer.body : controlRefusalBody(answer);
+  const res = new Response(JSON.stringify(body), { status: answer.ok ? 200 : answer.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  if (!answer.ok && answer.retryAfterSeconds !== undefined) res.headers.set("retry-after", String(answer.retryAfterSeconds));
+  return secure(res);
+}
+
+/**
+ * A control token's start (M109 spec 05): `body`, which holds a command, a folder and a request id and nothing
+ * else, is the whole launch request; `launch()` checks the command against `rows` and the folder by the phone's
+ * rule. No harness list, account, switch, state folder, folder history, run history or Sent is handed in, so no
+ * other kind of start can run, and nothing of the start lands in the person's lists. Exported for a test.
+ */
+export async function clientLaunch(input: {
+  readonly rt: Pick<SessionRuntime, "herdr" | "engine" | "name">;
+  readonly body: ControlLaunchBody;
+  readonly actor: string;
+  readonly rows: () => Promise<Launcher[]>;
+  readonly deps: Pick<LaunchDeps, "receipts" | "launchWindow" | "sessionFolder" | "home" | "fs" | "deadline">;
+  readonly wait?: PaneReadyOptions;
+}): Promise<LaunchOutcome> {
+  const req = new Request("http://collie/api/launch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input.body) });
+  const res = await launch(input.rt.herdr, input.rt.engine, req, SILENT_AUDIT, input.actor, input.rt.name, input.rows, input.wait ?? {}, { ...input.deps, viaCrew: false });
+  const raw = await res.text();
+  const body = asJsonObject(parseJson(raw));
+  if (res.status === 200 && body?.ok === true) {
+    const paneId = asJsonString(asJsonObject(body.pane)?.paneId);
+    if (paneId === undefined) return { ok: false, status: 502, code: "control.start_failed", error: CONTROL_REFUSALS["control.start_failed"].error };
+    return { ok: true, muxSession: input.rt.name, paneId, replayed: body.replayed === true };
+  }
+  const detail = asJsonObject(body?.detail);
+  const failed: LaunchOutcome = {
+    ok: false,
+    status: res.status === 200 ? 502 : res.status,
+    code: asJsonString(body?.code) ?? "control.start_failed",
+    error: asJsonString(body?.error) ?? (body === undefined && raw !== "" ? raw : CONTROL_REFUSALS["control.start_failed"].error),
+  };
+  return detail === undefined ? failed : { ...failed, detail };
+}
+
+/** A control token's stop (M109 spec 05): the close path every close takes, as the token. Exported for a test. */
+export async function clientClose(rt: Pick<SessionRuntime, "herdr" | "engine" | "name">, paneId: string, actor: string, audit: AuditLog): Promise<CloseOutcome> {
+  const res = await closePane(rt.herdr, rt.engine, paneId, new Request("http://collie/"), audit, actor, rt.name);
+  const body = asJsonObject(parseJson(await res.text()));
+  return body?.ok === true ? { ok: true } : { ok: false, error: asJsonString(body?.error) ?? "the pane could not be closed" };
+}
+
+/** A control operation's answer as the MCP door gives it: the body, or the code and sentence, with the wait of a cap. */
+function controlDoorAnswer(answer: ControlAnswer): ClientDoorAnswer {
+  if (answer.ok) return answer;
+  if (answer.retryAfterSeconds === undefined) return { ok: false, code: answer.code, error: answer.error };
+  return { ok: false, code: answer.code, error: answer.error, reason: `retry after ${String(answer.retryAfterSeconds)} seconds` };
+}
+
+/** The MCP door of a control token's list, start and stop (M109 spec 05): a `control` token's, bound to it; none for any other. */
+export function mcpControlDoor(client: ClientPrincipal, control: ClientControl | undefined): McpControlDoor | undefined {
+  if (control === undefined || client.owner === true || !holds(client.level, "control")) return undefined;
+  const who: ControllingClient = { id: client.id, name: client.name };
+  const door = controlDoorAnswer;
+  return {
+    launchers: async () => door(await control.launchers()),
+    start: async (input) => door(await control.start({ client: who, fields: input.cwd === null ? { command: input.command } : { command: input.command, cwd: input.cwd } })),
+    stop: async (input) => door(await control.stop({ client: who, session: input.session })),
+  };
+}
+
 /** A client bearer as its store read it, or `unreadable` while the token file cannot be read. */
 type ClientRead = ClientVerdict | { readonly kind: "unreadable" };
 
@@ -10215,7 +10387,8 @@ function routedPathOf(req: Request, cfg: Pick<Config, "basePath">): string {
  * whatever the header gate says: no client row of the rights table needs more than `read`, and this is
  * the second wall behind `apiFrontGate`'s table. TWO exceptions: the owner's client (spec 04a) passes at
  * `write` and `device-read` on a row marked `owner` (bridge/api/http-routes.ts) and on no other row; a client
- * at level `send` (spec 04) passes at `write` on a row whose level is `send` and on no other row. The table is
+ * at level `send` (spec 04) passes at `write` on a row whose level is `send` and on no other row, and a client at
+ * level `control` (spec 05) on a row whose level is `send` or `control` and on no other row. The table is
  * read here too, at every level, so this wall holds without the front gate. The header-device gate
  * (`deviceAuth`) is never asked for a client: the token is the credential.
  */
@@ -10241,7 +10414,8 @@ function clientGuard(
       if (!may) return text("this token's level does not reach this route", 403);
       if (level === "read") return null;
       if (owner) return isOwnerRow(at.pathname, req.method) ? null : text("this token's level does not reach this route", 403);
-      if (level === "write" && isSendRow(at.pathname, req.method)) return null;
+      // A `send` row for a send token, a `control` row for a control token: `clientMay` above held the level.
+      if (level === "write" && (isSendRow(at.pathname, req.method) || isControlRow(at.pathname, req.method))) return null;
       return text("this token's level does not reach this route", 403);
     }
     default: {

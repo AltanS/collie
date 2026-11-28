@@ -68,6 +68,13 @@ const SEND_ROWS: readonly { readonly method: string; readonly path: string }[] =
   { method: "DELETE", path: "/api/client/ask/ak_aaaaaaaaaaaa" },
 ];
 
+/** The rows of level `control` (spec 05, build 1): the launcher rows, a start, and a stop of the token's own. Nothing else. */
+const CONTROL_ROWS: readonly { readonly method: string; readonly path: string; readonly op: string }[] = [
+  { method: "GET", path: "/api/client/launchers", op: "launchers.list" },
+  { method: "POST", path: "/api/client/session", op: "session.start" },
+  { method: "POST", path: "/api/client/session/ses_x/stop", op: "session.stop" },
+];
+
 describe("the rights table", () => {
   test("a route with no declared level fails the test", () => {
     const paths = everyApiPath();
@@ -102,16 +109,26 @@ describe("the rights table", () => {
         const onKey = LOCAL_KEY_ROUTES.some((k) => k.method === method && row.path.test(k.path));
         const onDoor = DOOR_ROUTES.some((d) => !d.write && d.method === method && row.path.test(doorSample(d.path.source)));
         // The named additions: the events (spec 02), ids and states with no text, and the MCP endpoint (spec 03).
-        const named = [...NAMED_CLIENT_ADDITIONS, ...SEND_ROWS].some((a) => a.method === method && row.path.test(a.path));
+        const named = [...NAMED_CLIENT_ADDITIONS, ...SEND_ROWS, ...CONTROL_ROWS].some((a) => a.method === method && row.path.test(a.path));
         expect({ row: row.path.source, method, listed: onKey || onDoor || named }).toEqual({ row: row.path.source, method, listed: true });
       }
     }
     // The additions are `see` rows and nothing else is added: the named list holds the events and the MCP endpoint.
     expect(NAMED_CLIENT_ADDITIONS.map((a) => httpRouteOf(a.path, a.method)?.level)).toEqual(["see", "see", "see", "see"]);
-    // No client row needs more than read, but the `send` rows of spec 04 (builds 1 and 2); none needs `control`.
+    // No client row needs more than read, but the `send` rows of spec 04 (builds 1 and 2) and the `control` rows of spec 05.
     expect(SEND_ROWS.map((a) => httpRouteOf(a.path, a.method)?.level)).toEqual(["send", "send", "send", "send", "send"]);
     expect(clientRows.filter((r) => r.level === "send").map((r) => r.op)).toEqual(["message.send", "message.inbox", "ask.post", "ask.status", "ask.withdraw"]);
-    expect(clientRows.every((r) => r.level === "see" || r.level === "read" || r.level === "send")).toBe(true);
+    expect(CONTROL_ROWS.map((a) => [httpRouteOf(a.path, a.method)?.level, httpRouteOf(a.path, a.method)?.op])).toEqual(CONTROL_ROWS.map((a) => ["control", a.op]));
+    expect(clientRows.filter((r) => r.level === "control").map((r) => r.op)).toEqual(CONTROL_ROWS.map((a) => a.op));
+    // Deny by default stays: another method or path under the control family is a device row, and a send token holds none of them.
+    for (const [method, path] of [["DELETE", "/api/client/session"], ["GET", "/api/client/session"], ["POST", "/api/client/session/ses_x"], ["POST", "/api/client/session/ses_x/keys"], ["POST", "/api/client/launchers"]] as const) {
+      expect({ method, path, level: httpRouteOf(path, method)?.level }).toEqual({ method, path, level: "device" });
+    }
+    for (const a of CONTROL_ROWS) expect({ ...a, send: clientMay(a.path, a.method, "send"), control: clientMay(a.path, a.method, "control") }).toEqual({ ...a, send: false, control: true });
+    // `GET /api/launchers` stays a paired device's (and the owner's client's).
+    expect(httpRouteOf("/api/launchers", "GET")?.level).toBe("device");
+    expect(clientMay("/api/launchers", "GET", "control")).toBe(false);
+    expect(clientRows.every((r) => r.level === "see" || r.level === "read" || r.level === "send" || r.level === "control")).toBe(true);
     expect(reach.size).toBeGreaterThan(10);
   });
 

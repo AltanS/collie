@@ -46,7 +46,7 @@ export const TOKEN_SUBCOMMANDS = ["mint", "list", "revoke", "off", "on"] as cons
 export type TokenVerb = (typeof TOKEN_SUBCOMMANDS)[number];
 
 export const TOKEN_USAGE = [
-  "usage: collie token mint <name> [--level see|read|send | --owner] [--out <file>] [--expires <duration>|never] [--json]",
+  "usage: collie token mint <name> [--level see|read|send|control | --owner] [--out <file>] [--expires <duration>|never] [--json]",
   "       collie token list [--json]",
   "       collie token revoke <name|id>",
   "       collie token off | on",
@@ -71,12 +71,19 @@ export const OWNER_SENTENCE =
 export const SEND_WARNING =
   "This token can put messages into every agent session, here and on every machine of the crew this machine leads. The agent sees that a program wrote them. Any program that runs as you can read the file that holds it.";
 
+/**
+ * What the mint of a `control` token prints before it mints (M109 spec 05). One place in the code: the wording
+ * waits for the owner's look before an Edge build.
+ */
+export const CONTROL_WARNING =
+  "A control token can start the programs listed in launchers.toml, in any folder, and stop the sessions it started. A level is not a wall between programs of the same user: give this token only to a program you trust. Turn every token off with: collie token off";
+
 /** What each mintable level allows, in one line. */
 export const LEVEL_LINES = {
   see: "Level see: this token lists the sessions and their states. It reads no screen or message text, and it types nothing.",
   read: "Level read: this token lists the sessions and reads their screens and messages. It types nothing and changes nothing.",
   send: "Level send: this token does all that read does, and it puts a program's message into one agent session at a time. It reads the replies from its own mailbox. It answers no permission question and presses no key.",
-  control: "Level control: not in this build.",
+  control: "Level control (experimental): this token does all that send does, and it starts a row of launchers.toml on this machine and stops the sessions it started. It answers no permission question and presses no key.",
 } as const satisfies { readonly [L in Right]: string };
 
 /** What a token verb says inside a pane the bridge does not prove a shell, on stderr. */
@@ -272,13 +279,14 @@ async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
   const level: Right = owner ? "read" : parsed.args.level;
   const out = parsed.args.out === null ? null : resolve(parsed.args.out);
   if (!owner && !MINTABLE_LEVELS.includes(level)) {
-    deps.io.err(`error: level ${level} is not in this build. Mint see, read or send.`);
+    deps.io.err(`error: level ${level} is not in this build. Mint see, read, send or control.`);
     return EXIT.USAGE;
   }
   if (await refusedHere(deps, "mint")) return EXIT.REFUSED;
   // A send token writes into sessions: the warning comes before it exists, on stderr, so the token or the JSON on
   // stdout stays one clean answer.
   if (!owner && level === "send") deps.io.err(SEND_WARNING);
+  if (!owner && level === "control") deps.io.err(CONTROL_WARNING);
   const file = readOrReport(deps);
   if (file === null) return EXIT.FAIL;
   const now = nowOf(deps);
@@ -288,7 +296,7 @@ async function mint(deps: TokenDeps, args: readonly string[]): Promise<number> {
   if (!minted.ok) {
     if (minted.reason === "bad-name") deps.io.err(`error: \`${name}\` is not a name: a letter or digit, then letters, digits, \`.\`, \`_\` or \`-\`, at most ${String(CLIENT_NAME_MAX)} characters.`);
     if (minted.reason === "name-taken") deps.io.err(`error: a token named \`${name}\` exists. Revoke it first (collie token revoke ${name}), or choose another name.`);
-    if (minted.reason === "level-not-in-build") deps.io.err(`error: level ${level} is not in this build. Mint see, read or send.`);
+    if (minted.reason === "level-not-in-build") deps.io.err(`error: level ${level} is not in this build. Mint see, read, send or control.`);
     return EXIT.USAGE;
   }
   // The file first, so a refused `--out` (a file in the way, no private list) mints nothing.
