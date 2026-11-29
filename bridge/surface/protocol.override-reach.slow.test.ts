@@ -39,6 +39,8 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // no rows hash and the override is refused too. Never a key on either tap. Measured 2026-11-25: 266 of the
   // 722 dialogs pass (all on a frame), 456 are guarded (436 cue only, 17 no agent rows, 3 single-key on a frame).
   // Measured again 2026-11-26 over 746 dialogs (pi's side rail, omp 19's Ask forms): 278 pass, 468 are guarded.
+  // 2026-11-29, 748 dialogs: the two derived walk-pair captures of Codex's `/model` and `/permissions` pickers
+  // are guarded, as their captured originals are: 278 pass, 470 are guarded.
   for (const foreground of [undefined, "unknown", "program"] as const) {
     test(`the same dialogs on a pane with no profile (the blind road, foreground ${foreground ?? "not read"}): the first send refused menu_open, the override typed with no key or refused, never a key`, async () => {
       const wrong: string[] = [];
@@ -64,7 +66,7 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
         else passed++;
       }
       expect(wrong).toEqual([]);
-      expect({ passed, guarded }).toEqual({ passed: 278, guarded: 468 });
+      expect({ passed, guarded }).toEqual({ passed: 278, guarded: 470 });
     }, WALK_TIMEOUT_MS);
   }
 });
