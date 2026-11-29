@@ -31,7 +31,8 @@ import { useStripSnap } from "@/hooks/use-strip-snap";
 import { useViewGlide } from "@/hooks/use-view-glide";
 import { queueBeltIntent, type BeltIntent } from "@/lib/belt-intent";
 import { writeRefusal } from "@/lib/host-health";
-import { hostKey, hostName, isMultiHost, paneRowKey } from "@/lib/hosts";
+import { landingAfterTabClose } from "@/lib/close-neighbour";
+import { hostName, isMultiHost, paneRowKey } from "@/lib/hosts";
 import { t } from "@/lib/i18n";
 import { useLaunchers } from "@/lib/launchers";
 import { homePath, trickSessionPath, newPath, panePath } from "@/lib/nav";
@@ -317,14 +318,9 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
     if (agent === undefined || tabId !== agent.tabId) return revalidate();
     // Published before the move, as the pane view does: the tab you were in is gone either way.
     setStatus(t("space.tab.closed"), "info");
-    // The strip's own order and neighbours: the next tab first, the previous only past the end, then
-    // on in both directions, because a neighbour can be an empty tab with no pane to land on.
-    const mine = root.tabs.filter((tab) => tab.workspaceId === agent.workspaceId && hostKey(tab) === hostKey(agent));
-    const at = mine.findIndex((tab) => tab.tabId === tabId);
-    for (const tab of [...mine.slice(at + 1), ...mine.slice(0, Math.max(at, 0)).toReversed()]) {
-      const target = herd.find((p) => p.tabId === tab.tabId && p.workspaceId === agent.workspaceId && p.host === agent.host);
-      if (target !== undefined) return goTo(target);
-    }
+    // The strip's own order and neighbours (lib/close-neighbour.ts, the walk the pane view's tab close shares).
+    const target = landingAfterTabClose(agent, tabId, { tabs: root.tabs, agents: root.agents, shellPanes: root.shellPanes });
+    if (target !== undefined) return goTo(target);
     nav.up(homePath({ host: scope.host, session: scope.session }));
   };
   const toTab = (tabId: string) => {

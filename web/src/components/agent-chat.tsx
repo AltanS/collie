@@ -147,6 +147,7 @@ import { locateReply } from "@/lib/latest-reply";
 import { askOlderRows, canGrowRequestedLines, getRequestedLines, growRequestedLines } from "@/lib/loaders";
 import { paneName, panePlaceParts } from "@/lib/pane-name";
 import { paneHeaderLine, paneProgress, paneSubtitle } from "@/lib/pane-marks";
+import { landingAfterPaneClose, landingAfterTabClose } from "@/lib/close-neighbour";
 import { panesOfTab } from "@/lib/pane-ordinal";
 import { ExperimentalBadge } from "@/components/experimental-badge";
 import { durableChromeDrawn } from "@/lib/durable-chrome";
@@ -2483,13 +2484,21 @@ export function AgentChat({
     // the same thing routes/detail.tsx relies on when a pane closes under you.
     setStatus(t("space.tab.closed"), "info");
     if (!agent) return onBack();
-    const wsTabs = tabs.filter((tab) => tab.workspaceId === agent.workspaceId);
-    const closedIndex = wsTabs.findIndex((tab) => tab.tabId === tabId);
-    const candidates = [...wsTabs.slice(closedIndex + 1), ...wsTabs.slice(0, closedIndex).toReversed()];
-    for (const candidate of candidates) {
-      const target = [...agents, ...shellPanes].find((p) => p.tabId === candidate.tabId);
-      if (target) return switchTo(target.paneId);
-    }
+    const target = landingAfterTabClose(agent, tabId, { tabs, agents, shellPanes });
+    if (target) return switchTo(target.paneId);
+    onBack();
+  }
+
+  // Closing the pane you are IN lands on a neighbouring pane of the SAME tab, in the pane strip's own
+  // order (lib/close-neighbour.ts: the next pane, the previous when it was last, then on in both
+  // directions), and when the tab has no other pane, which closes the tab with it, on the tab rule
+  // above. Home (onBack) only when the space has nothing left to land on. `switchTo` is a sideways
+  // replace (routes/detail.tsx `onSelect`), so the closed pane never stays in history as a back target.
+  // No status line: no pane-closed string exists, and the new pane on screen is the outcome.
+  function closeCurrentPane() {
+    if (!agent) return onBack();
+    const target = landingAfterPaneClose(agent, { tabs, agents, shellPanes });
+    if (target) return switchTo(target.paneId);
     onBack();
   }
 
@@ -3271,8 +3280,8 @@ export function AgentChat({
                     readOnly={readOnly}
                     savedCopy={savedCopyWrites}
                     onRenamed={() => revalidator.revalidate()}
-                    // Mirror closePane's success branch: closing the open pane returns Home, else revalidate.
-                    onClosed={(id) => (id === paneId ? onBack() : revalidator.revalidate())}
+                    // Closing the open pane lands on its neighbour (closeCurrentPane), else revalidate.
+                    onClosed={(id) => (id === paneId ? closeCurrentPane() : revalidator.revalidate())}
                     herd={herd}
                   />
                 )}
@@ -4282,7 +4291,7 @@ export function AgentChat({
           readOnly={readOnly}
           savedCopy={savedCopyWrites}
           onRenamed={() => revalidator.revalidate()}
-          onClosed={(id) => (id === paneId ? onBack() : revalidator.revalidate())}
+          onClosed={(id) => (id === paneId ? closeCurrentPane() : revalidator.revalidate())}
           // Find searches the MIRROR, and highlights its hits there. In chat mode the mirror is
           // not on screen, so the row would open a bar over a surface with nothing to show —
           // withheld, the way the sheet withholds every row it was given nothing for.
