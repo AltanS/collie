@@ -4,7 +4,8 @@
 - **Date:** 2026-11-04
 - **Amended in scope by:** [ADR
   0134](./0134-the-trouble-tally-names-the-dialog-by-a-hash-of-its-key-hint-row.md): the trouble
-  tally may carry `screen`, a hash of the dialog's key-hint row, behind a strict key-hint gate.
+  tally may carry `screen`, a hash of the dialog's key-hint row, behind a strict key-hint gate; [ADR
+  0190](./0190-the-trouble-tally-names-a-dialog-by-its-outline-and-a-send-by-its-step.md): a dialog row may carry `outline` and a send row `stage` (ping v4).
 - **Supersedes:** [ADR 0034](./0034-collie-collects-nothing-and-opt-in-is-the-ceiling.md) (Collie
   collects nothing, and opt-in is the ceiling). Its update-check paragraph stands.
 - **Relates to:** [ADR 0123](./0123-report-a-problem-three-failed-sends-offer-a-prefilled-issue.md)

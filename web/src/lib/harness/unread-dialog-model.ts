@@ -17,7 +17,7 @@
 /** How many non-blank tail rows the signature is taken over. Enough to catch a modal repainting
  *  under the operator's thumb, few enough that a scrolling transcript above it is not part of the
  *  identity of the screen. */
-const SIGNATURE_TAIL_LINES = 12;
+export const SIGNATURE_TAIL_LINES = 12;
 
 /**
  * What one of the adapter's dialog detectors answered on the screen the card was built from: it found

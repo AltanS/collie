@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **The daily ping says a little more about the two trouble cards.** A "Cannot read a dialog" count also carries a short code for the dialog's outline, so the count can tell a permission from a pick list even when the dialog has no key-hint row. The code is made from one word per row for its kind (rule, option, checkbox, key hints, text) and a few fixed key and dialog words such as `esc`, `yes` and `cancel`. Every other word, number and path is dropped first, so it cannot hold anything you or an agent wrote. A "Send not landing" count also names the step that failed, from a fixed list of Collie's own codes, such as the text going in without Enter. The ping's version is now 4. To turn the ping off, switch off Settings, Privacy and data, **Telemetry**, or set `COLLIE_TELEMETRY=0`; `docs/security.md` lists every field.
+
 ### Fixed
 
 - **A new version no longer reloads the app while you use it.** When a newer build is ready and the app is on screen, the "New version, tap to update" line shows and waits for your tap. The app updates by itself once you leave it, so the next time you open it you are already on the new build. A draft or an open sheet still holds the update back, and an update you started from the Updates card still reloads on its own when it finishes.

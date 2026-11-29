@@ -168,6 +168,7 @@ import { isLead, paneScopeKey } from "@/lib/scope";
 import { useAccounts } from "@/lib/accounts";
 import { openReport, signalTrouble, unreadDialogReport } from "@/lib/report/store";
 import { unreadDialogScreen } from "@/lib/report/screen";
+import { unreadDialogOutline } from "@/lib/report/outline";
 import { answerRouteFor, cardsOnOlderMember, holdAnswerRouteFor, textRouteFor } from "@/lib/send-path";
 import { useSessionCard, wearsExperimental } from "@/lib/session-cards";
 import { pinMatcher, usePins } from "@/lib/pins";
@@ -3754,9 +3755,12 @@ export function AgentChat({
               onUnreadDialogReport={isLead(scope) ? (cancel) => openReport(unreadDialogReport(paneId, scope, cancel)) : undefined}
               // The trouble signal (M86 spec 05): the bridge counts the card once per instance. Not from
               // a screen drawn from the on-device cache; the live read that follows signals instead. The
-              // signal carries the hash of the card's key-hint row (1.27.4), never the rows.
+              // signal carries the hash of the card's key-hint row (1.27.4) and the hash of its rows' skeleton
+              // of classes and interface words (ping v4), never the rows.
               onUnreadDialogShown={
-                actsDisabledByCache ? undefined : (cancel) => void signalTrouble({ kind: "dialog", paneId, scope, agent: cancel.agent, screen: unreadDialogScreen(cancel) })
+                actsDisabledByCache
+                  ? undefined
+                  : (cancel) => void signalTrouble({ kind: "dialog", paneId, scope, agent: cancel.agent, screen: unreadDialogScreen(cancel), outline: unreadDialogOutline(cancel) })
               }
               promptDisabled={readOnly || gone}
               // Why the card's buttons are off, as a line on the card (M102 spec 11): the placeholder's words.

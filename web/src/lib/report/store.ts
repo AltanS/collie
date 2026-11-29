@@ -21,7 +21,7 @@ import type { DetectorVerdict, UnreadDialogModel } from "../harness/unread-dialo
 import { isLead, type Scope } from "../scope";
 import { signalOncePerDay } from "./once";
 import { harnessOf, reportedSends, troubleSignal, type TroubleKind } from "./signal";
-import { closeOffer, NO_TROUBLE, noteSettled, offersReport, type SettledSend, type Trouble } from "./trouble";
+import { closeOffer, NO_TROUBLE, noteSettled, offersReport, streakStage, type SettledSend, type Trouble } from "./trouble";
 
 const EPISODES_KEY = "collie:report-episodes:v1";
 /** The most episodes the log keeps, newest last. */
@@ -66,7 +66,7 @@ export function noteSend(key: string, paneId: string, send: SettledSend, now: nu
   else streaks.set(key, after);
   if (after.offered && !before.offered) {
     logEpisode({ at: send.at, paneId, sends: after.sends.map(({ requestId, outcome, reason }) => ({ requestId, outcome, reason })) }, now);
-    void signalTrouble({ kind: "send", paneId, scope, requestIds: after.sends.map((counted) => counted.requestId) });
+    void signalTrouble({ kind: "send", paneId, scope, requestIds: after.sends.map((counted) => counted.requestId), stage: streakStage(after.sends) });
   }
   emit();
   return after;
@@ -209,7 +209,7 @@ export function streakIds(key: string): string[] {
 /**
  * Tell the bridge a trouble card showed. Reads the same facts the report sheet reads, cleans them to
  * {@link troubleSignal} and posts them once. A kind signals at most once per pane and UTC day on this
- * device ({@link signalOncePerDay}), a dialog once per screen hash too, so a card that re-mounts is not
+ * device ({@link signalOncePerDay}), a dialog once per screen and outline hash too, so a card that re-mounts is not
  * counted again and two different dialogs are. Never throws and
  * never retries. A crew member's pane has no report context on the lead (the lead refuses it), so its
  * signal carries the card's agent, and the member's own multiplexer from `GET /api/config` for that
@@ -226,8 +226,12 @@ export async function signalTrouble(a: {
   readonly agent?: string | undefined;
   /** The unread-dialog card's screen hash (lib/report/screen.ts), never its rows. A dialog signal only. */
   readonly screen?: string | null | undefined;
+  /** The unread-dialog card's outline hash (lib/report/outline.ts), never its rows. A dialog signal only. */
+  readonly outline?: string | null | undefined;
+  /** The streak's stage (lib/report/trouble.ts `streakStage`), a closed reason code. A send signal only. */
+  readonly stage?: string | null | undefined;
 }): Promise<void> {
-  await signalOncePerDay({ kind: a.kind, paneKey: `${a.scope?.host ?? "lead"}|${a.paneId}`, screen: a.screen }, () => postSignal(a));
+  await signalOncePerDay({ kind: a.kind, paneKey: `${a.scope?.host ?? "lead"}|${a.paneId}`, screen: a.screen, outline: a.outline }, () => postSignal(a));
 }
 
 async function postSignal(a: Parameters<typeof signalTrouble>[0]): Promise<void> {
@@ -241,7 +245,7 @@ async function postSignal(a: Parameters<typeof signalTrouble>[0]): Promise<void>
     const dialog = a.agent === undefined ? undefined : { agent: a.agent };
     const facts = harnessOf({ sends: reportedSends(rows, a.requestIds), context, dialog });
     const mux = lead ? context?.mux : memberMux;
-    const signal = troubleSignal({ kind: a.kind, harness: facts.harness, version: facts.version, mux, screen: a.screen });
+    const signal = troubleSignal({ kind: a.kind, harness: facts.harness, version: facts.version, mux, screen: a.screen, outline: a.outline, stage: a.stage });
     if (signal === null) return;
     // Only the lead's own panes: a crew member's pane is not one this bridge can say is linked.
     await postTroubleSignal(signal, lead ? { paneId: a.paneId, session: a.scope?.session } : undefined);

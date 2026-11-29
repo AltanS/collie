@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import type { InstallKind } from "../cli/install-kind.ts";
 import { asJsonNumber, asJsonObject, asJsonString, parseJson, type JsonObject, type JsonValue } from "../web/src/lib/json.ts";
+import { TROUBLE_STAGES } from "../web/src/lib/report/trouble.ts";
 import { settingByEnv } from "./config-schema.ts";
 import { sourceOf, type ConfigFileLayer, type Environment } from "./config-source.ts";
 import { AGENT_ALIASES, KNOWN_HARNESS_NAMES } from "./journal/registry.ts";
@@ -28,9 +29,20 @@ import { isRequestId } from "./worktree-receipts.ts";
 // ping carries how often since the last one: per kind, with the agent program's name and version and
 // the multiplexer, and a count. A dialog row may carry a sixth field, `screen` (1.27.4): 8 hex
 // characters the phone hashed from the dialog's key-hint row only, never a row with the person's text,
-// and absent when that row did not look like key hints. Exactly those six fields, never what was said
+// and absent when that row did not look like key hints. Exactly those fields, never what was said
 // or shown. A row without `screen` leaves byte for byte as before. The tally lives in the same file, is
 // cleared with the ID when the ping is off, and is cleared when it went out.
+//
+// OUTLINE AND STAGE (ping v4). A dialog row may also carry `outline`: 8 hex characters the phone hashed
+// from a skeleton of the rows the card was drawn from (web/src/lib/report/outline.ts). The skeleton holds one
+// class word per row from a closed set (rule, option, checkbox, cursor, keys, text, blank) and, on an
+// option, checkbox or key-hint row only, the words of one fixed list of key names and dialog verbs
+// (esc, enter, yes, no, allow, cancel, ...). Every other word, number, path and symbol is dropped before
+// the hash, so an outline can never hold, or be a hash of, anything a person or an agent wrote; it tells
+// a yes/no permission from a pick list or a trust prompt. A send row may carry `stage`: one code from a
+// closed list (`TROUBLE_STAGES`, web/src/lib/report/trouble.ts), the Send Protocol's own reason on the
+// newest failed send of the streak (`submit_failed`, `mismatch`, `no_evidence`, ...); any other word is
+// dropped, never sent as free text. A row without either leaves byte for byte as a v3 row.
 //
 // THE USAGE TALLY (ping v3). The ping also carries `usage`: which agent programs ran on which
 // multiplexers since the last ping, about a day. One row per pair, `{ harness, mux, linked }`, and
@@ -76,8 +88,8 @@ export const TELEMETRY_URL_ENV = "COLLIE_TELEMETRY_URL";
 /** The state file's name inside the state folder. */
 export const TELEMETRY_FILE = "telemetry.json";
 
-/** The ping's schema number, the `v` field. v2 had ten keys, v3 adds `usage`. */
-export const PING_SCHEMA = 3;
+/** The ping's schema number, the `v` field. v2 had ten keys, v3 adds `usage`, v4 adds the trouble rows' optional `outline` and `stage`. */
+export const PING_SCHEMA = 4;
 
 /** The wait before an install's first ping. A person has a day to read the notice and say no. */
 export const FIRST_PING_DELAY_MS = 24 * 60 * 60 * 1000;
@@ -317,13 +329,17 @@ export function buildPing(a: {
     install: a.installKind,
     line: a.line,
     role: a.role,
-    // Each row rebuilt with its fields, so nothing a record file grew can ride along. `screen` only
-    // when the row has one; `linked` always (v3), before `count`.
-    trouble: a.trouble.map(({ kind, harness, version, mux, screen, linked, count }) =>
-      screen === undefined
-        ? { kind, harness, version, mux, linked: linked === true, count }
-        : { kind, harness, version, mux, screen, linked: linked === true, count },
-    ),
+    // Each row rebuilt with its fields, so nothing a record file grew can ride along. `screen`, `outline`
+    // and `stage` only when the row has one (v4); `linked` always (v3), before `count`.
+    trouble: a.trouble.map((row) => ({
+      kind: row.kind,
+      harness: row.harness,
+      version: row.version,
+      mux: row.mux,
+      ...troubleExtrasOf(row),
+      linked: row.linked === true,
+      count: row.count,
+    })),
     usage: usageRowsOf(a.usage),
   };
 }
@@ -452,6 +468,12 @@ export const TROUBLE_VERSION_MAX = 40;
 /** A dialog's screen hash: 8 lower-case hex characters (web/src/lib/report/screen.ts). */
 export const TROUBLE_SCREEN = /^[0-9a-f]{8}$/;
 
+/** A dialog's outline hash (ping v4): 8 lower-case hex characters, as `screen` (web/src/lib/report/outline.ts). */
+export const TROUBLE_OUTLINE = /^[0-9a-f]{8}$/;
+
+/** The stages a send row may name (ping v4): the shared closed list. Anything else is refused. */
+export { TROUBLE_STAGES };
+
 /** One signal from the phone: which card, and the names it showed for. Nothing else. */
 export type TroubleSignal = {
   readonly kind: TroubleKind;
@@ -460,6 +482,10 @@ export type TroubleSignal = {
   readonly mux: string;
   /** A `dialog` signal's screen hash, in {@link TROUBLE_SCREEN}'s shape. Absent on every other signal. */
   readonly screen?: string;
+  /** A `dialog` signal's outline hash, in {@link TROUBLE_OUTLINE}'s shape (ping v4). Absent on every other signal. */
+  readonly outline?: string;
+  /** A `send` signal's stage, one of {@link TROUBLE_STAGES} (ping v4). Absent on every other signal. */
+  readonly stage?: string;
 };
 
 /** One row of the tally: a signal's names, whether its pane had the data link on, and how often it came. */
@@ -470,13 +496,35 @@ export type TroubleRow = TroubleSignal & {
 };
 
 const SIGNAL_KEYS = ["harness", "kind", "mux", "version"] as const;
-const SCREEN_KEYS = ["harness", "kind", "mux", "screen", "version"] as const;
+/** The keys a signal may add, in the order a row carries them: each read only on its own kind and in its own shape. */
+const OPTIONAL_KEYS = ["screen", "outline", "stage"] as const;
+
+/** The optional fields of a signal or a row, each one only when present. */
+type TroubleExtras = { -readonly [Key in (typeof OPTIONAL_KEYS)[number]]?: string };
+
+/** The optional fields a signal or row holds, copied in {@link OPTIONAL_KEYS} order; an absent one stays absent. */
+function troubleExtrasOf(source: TroubleExtras): TroubleExtras {
+  const extras: TroubleExtras = {};
+  for (const key of OPTIONAL_KEYS) {
+    const value = source[key];
+    if (value !== undefined) extras[key] = value;
+  }
+  return extras;
+}
 
 const isTroubleVersion = (value: string): boolean => value.length <= TROUBLE_VERSION_MAX && TROUBLE_VERSION.test(value);
 
+/** Which kind each optional key rides, and the test its value must pass. */
+const OPTIONAL_RULES = {
+  screen: { kind: "dialog", ok: (value: string) => TROUBLE_SCREEN.test(value) },
+  outline: { kind: "dialog", ok: (value: string) => TROUBLE_OUTLINE.test(value) },
+  stage: { kind: "send", ok: (value: string) => TROUBLE_STAGES.some((stage) => stage === value) },
+} as const satisfies Record<(typeof OPTIONAL_KEYS)[number], { readonly kind: TroubleKind; readonly ok: (value: string) => boolean }>;
+
 /**
- * The names off an object, or null when one is missing or not in its shape. A `screen` key is read
- * only on a `dialog` row and only in {@link TROUBLE_SCREEN}'s shape; any other `screen` is null.
+ * The names off an object, or null when one is missing or not in its shape. `screen` and `outline` are
+ * read only on a `dialog` row and only in their 8 hex shape, `stage` only on a `send` row and only from
+ * {@link TROUBLE_STAGES}; any other value of one of them, or one on the wrong kind, is null.
  */
 function readSignalFields(rec: JsonObject): TroubleSignal | null {
   const kind = TROUBLE_KINDS.find((word) => word === rec.kind);
@@ -486,10 +534,15 @@ function readSignalFields(rec: JsonObject): TroubleSignal | null {
   if (kind === undefined || mux === undefined || harness === undefined || version === undefined) return null;
   if (!TROUBLE_HARNESS.test(harness) || !TROUBLE_MUX.test(mux)) return null;
   if (version !== null && !isTroubleVersion(version)) return null;
-  if (!("screen" in rec)) return { kind, harness, version, mux };
-  const screen = asJsonString(rec.screen);
-  if (kind !== "dialog" || screen === undefined || !TROUBLE_SCREEN.test(screen)) return null;
-  return { kind, harness, version, mux, screen };
+  const extras: TroubleExtras = {};
+  for (const key of OPTIONAL_KEYS) {
+    if (!(key in rec)) continue;
+    const value = asJsonString(rec[key]);
+    const rule = OPTIONAL_RULES[key];
+    if (kind !== rule.kind || value === undefined || !rule.ok(value)) return null;
+    extras[key] = value;
+  }
+  return { kind, harness, version, mux, ...extras };
 }
 
 const sameKeys = (keys: readonly string[], want: readonly string[]): boolean =>
@@ -497,14 +550,17 @@ const sameKeys = (keys: readonly string[], want: readonly string[]): boolean =>
 
 /**
  * The body `POST /api/telemetry/trouble` accepts: exactly `kind`, `harness`, `version` and `mux`, each
- * in its shape, and on a `dialog` signal optionally `screen`. Null for anything else, a stray key or a
- * `screen` on a send signal included, and the route answers 400.
+ * in its shape, on a `dialog` signal optionally `screen` and `outline`, and on a `send` signal optionally
+ * `stage`. Null for anything else, a stray key, a bad value or a field on the wrong kind included, and
+ * the route answers 400.
  */
 export function parseTroubleSignal(body: JsonValue | undefined): TroubleSignal | null {
   const rec = body === undefined ? undefined : asJsonObject(body);
   if (rec === undefined) return null;
-  const keys = Object.keys(rec).toSorted();
-  if (!sameKeys(keys, SIGNAL_KEYS) && !sameKeys(keys, SCREEN_KEYS)) return null;
+  const required = Object.keys(rec)
+    .filter((key) => !OPTIONAL_KEYS.some((optional) => optional === key))
+    .toSorted();
+  if (!sameKeys(required, SIGNAL_KEYS)) return null;
   return readSignalFields(rec);
 }
 
@@ -547,9 +603,16 @@ function parseTroubleRows(value: JsonValue | undefined): TroubleRow[] {
     .slice(0, TROUBLE_ROWS_MAX);
 }
 
-/** One row per kind, harness, version, multiplexer, screen and link flag; no screen is its own key. */
+/** One row per kind, harness, version, multiplexer, screen, outline, stage and link flag; an absent one is its own key. */
 const sameRow = (row: TroubleRow, signal: TroubleSignal, linked: boolean): boolean =>
-  row.kind === signal.kind && row.harness === signal.harness && row.version === signal.version && row.mux === signal.mux && row.screen === signal.screen && row.linked === linked;
+  row.kind === signal.kind &&
+  row.harness === signal.harness &&
+  row.version === signal.version &&
+  row.mux === signal.mux &&
+  row.screen === signal.screen &&
+  row.outline === signal.outline &&
+  row.stage === signal.stage &&
+  row.linked === linked;
 
 /**
  * The record after one trouble signal. Pure. Off for any reason: the signal is dropped, and the tally
@@ -558,14 +621,14 @@ const sameRow = (row: TroubleRow, signal: TroubleSignal, linked: boolean): boole
  */
 export function noteTrouble(record: TelemetryRecord, signal: TroubleSignal, state: TelemetryState, linked = false): TelemetryRecord {
   if (!state.on) return { ...record, id: null, lastSentDay: null, trouble: [] };
-  const { kind, harness, version, mux, screen } = signal;
+  const { kind, harness, version, mux } = signal;
   const known = record.trouble.some((row) => sameRow(row, signal, linked));
   if (known) {
     const trouble = record.trouble.map((row) => (sameRow(row, signal, linked) ? { ...row, count: Math.min(row.count + 1, TROUBLE_COUNT_MAX) } : row));
     return { ...record, trouble };
   }
   if (record.trouble.length >= TROUBLE_ROWS_MAX) return record;
-  const row: TroubleRow = screen === undefined ? { kind, harness, version, mux, linked, count: 1 } : { kind, harness, version, mux, screen, linked, count: 1 };
+  const row: TroubleRow = { kind, harness, version, mux, ...troubleExtrasOf(signal), linked, count: 1 };
   return { ...record, trouble: [...record.trouble, row] };
 }
 

@@ -801,6 +801,17 @@ data link was on for that pane, a count and, from 1.27.4, a screen field on a di
 row only, never a row with your text, never the screen or what you typed. It is absent unless that
 row is a short list of key hints, such as `enter select · esc back`.
 
+A dialog card also carries an outline field, and a send card a stage field. The outline field is a short
+hash of the dialog's outline, never of its text. Collie turns each of the card's last twelve rows into
+one fixed word for its kind, such as rule, option, checkbox, cursor, key hints or text. An option,
+checkbox or key-hint row also keeps the words it holds from one short fixed list of key names and
+dialog words, such as `esc`, `enter`, `yes`, `no`, `allow` and `cancel`. Everything else is dropped
+before the hash: every other word, every number, path and sign. So the outline can never hold, or be a
+hash of, anything you or an agent wrote. It tells a yes or no permission from a pick list or a trust
+prompt. The stage field is one code from a fixed list in Collie: the reason the last failed send gave,
+such as `submit_failed` (the text went in and Enter did not follow). It is absent when that send gave
+no reason on the list. It is never text.
+
 The ping also says which agents ran on which multiplexers since the last ping, about a day, one row per
 pair, for example `claude` on `tmux`. Each row has one more fact: whether the optional data link was on
 for at least one session of that pair (`collie harness link`). A row of the trouble count above carries

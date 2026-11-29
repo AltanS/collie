@@ -5,7 +5,8 @@
 //
 // The record is a small set of `<kind>|<pane key>|<YYYY-MM-DD>` entries (the pane key is the crew host and the pane id) in one localStorage key. A
 // dialog signal with a screen hash (lib/report/screen.ts) is `<kind>|<pane key>|<screen>|<YYYY-MM-DD>`,
-// so two different dialogs on one pane in a day count apart, and one dialog re-mounted counts once. It
+// and a dialog signal with an outline hash (lib/report/outline.ts) adds `outline:<hash>` before the day, so
+// two different dialogs on one pane in a day count apart, and one dialog re-mounted counts once. It
 // never leaves the device, and each write keeps only today's entries, so it cannot grow past the
 // panes that signalled today. A device whose storage is blocked has no record and signals as before.
 
@@ -20,21 +21,28 @@ export function utcDay(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
 }
 
+/** A hash a dialog's entry names: in the 8 hex shape, on a dialog only. */
+const dialogHash = (kind: TroubleKind, hash: string | null | undefined): hash is string =>
+  kind === "dialog" && hash !== null && hash !== undefined && SCREEN_HASH.test(hash);
+
 /**
- * The entry that stands for one kind on one pane on one UTC day, and for a dialog with a screen hash,
- * for that dialog. A hash out of shape, or on a send, is no part of the entry, as it is no part of the
- * signal (signal.ts `troubleSignal`).
+ * The entry that stands for one kind on one pane on one UTC day, and for a dialog with a screen or an
+ * outline hash, for that dialog. A hash out of shape, or on a send, is no part of the entry, as it is no
+ * part of the signal (signal.ts `troubleSignal`).
  */
-export function onceEntry(kind: TroubleKind, paneKey: string, now: number, screen?: string | null): string {
-  const dialog = kind === "dialog" && screen !== null && screen !== undefined && SCREEN_HASH.test(screen);
-  return dialog ? `${kind}|${paneKey}|${screen}|${utcDay(now)}` : `${kind}|${paneKey}|${utcDay(now)}`;
+export function onceEntry(kind: TroubleKind, paneKey: string, now: number, screen?: string | null, outline?: string | null): string {
+  const parts = [kind, paneKey];
+  if (dialogHash(kind, screen)) parts.push(screen);
+  if (dialogHash(kind, outline)) parts.push(`outline:${outline}`);
+  return [...parts, utcDay(now)].join("|");
 }
 
-/** What one signal is counted once per day as: its card kind, its pane key and, on a dialog, its screen hash. */
+/** What one signal is counted once per day as: its card kind, its pane key and, on a dialog, its screen and outline hashes. */
 export interface OnceKey {
   readonly kind: TroubleKind;
   readonly paneKey: string;
   readonly screen?: string | null | undefined;
+  readonly outline?: string | null | undefined;
 }
 
 /** Whether the signal for this entry has not gone out yet. Pure. */
@@ -72,7 +80,7 @@ function readSeen(store: Storage): string[] | null {
 const inFlight = new Set<string>();
 
 /**
- * Run `send` unless this kind (and, on a dialog, this screen) already signalled for this pane today.
+ * Run `send` unless this kind (and, on a dialog, this screen and outline) already signalled for this pane today.
  * The entry is written after `send` settled, so a signal that threw before it was attempted does not
  * use up the day. With no usable storage, `send` runs every time.
  */
@@ -80,7 +88,7 @@ export async function signalOncePerDay(key: OnceKey, send: () => Promise<void>, 
   const store = storage();
   const seen = store === null ? null : readSeen(store);
   if (store === null || seen === null) return send();
-  const entry = onceEntry(key.kind, key.paneKey, now, key.screen);
+  const entry = onceEntry(key.kind, key.paneKey, now, key.screen, key.outline);
   if (!isFresh(seen, entry) || inFlight.has(entry)) return;
   inFlight.add(entry);
   try {
