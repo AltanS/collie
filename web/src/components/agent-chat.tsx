@@ -149,7 +149,8 @@ import { paneName, panePlaceParts } from "@/lib/pane-name";
 import { paneHeaderLine, paneProgress, paneSubtitle } from "@/lib/pane-marks";
 import { panesOfTab } from "@/lib/pane-ordinal";
 import { ExperimentalBadge } from "@/components/experimental-badge";
-import { paneSessionLog, useMuxCapability } from "@/lib/mux-capability";
+import { durableChromeDrawn } from "@/lib/durable-chrome";
+import { paneSessionLog, useMuxCapability, useMuxDeclared } from "@/lib/mux-capability";
 import { paneInRepo } from "@/lib/branch-off";
 import { paneSpace, repoNameOf } from "@/lib/spaces";
 import { useOptionalRootData } from "@/lib/route-data";
@@ -910,6 +911,22 @@ export function AgentChat({
   // badge its row wears in the Spaces list. A terminal session's header is untouched.
   const experimental = wearsExperimental(useSessionCard(scope));
   const gridless = !paneGrid.capable;
+  // A program's own caps decide what its bottom block holds (lib/durable-chrome.ts). Each is read as ABSENT
+  // until the bridge says `true`, so a program that takes no text from here has no text box.
+  const programSend = useMuxDeclared("sendTurn", scope);
+  const programStop = useMuxDeclared("abortTurn", scope);
+  const programActionsDeclared = useMuxDeclared("programActions", scope);
+  const programStarters = useMuxDeclared("starters", scope);
+  const durableChrome = durableChromeDrawn({
+    send: programSend,
+    asks: (agent?.asks?.length ?? 0) > 0,
+    actions: programActionsDeclared && (agent?.actions?.length ?? 0) > 0,
+    stop: programStop,
+    starters: programStarters,
+  });
+  // The block under the conversation is drawn for every pane with a screen, and for a program's pane only
+  // while it has a control to hold.
+  const chromeDrawn = !gridless || durableChrome;
   // If the reply box ends up below the screen, the phone sends its heights to the bridge, once, with no content
   // (lib/composer-offscreen.ts). Draws nothing and changes nothing on screen.
   useComposerOffscreenWatch({ zen, keyboardOpen: composing, paneKind: gridless ? "screenless" : isShell ? "shell" : "agent" });
@@ -3904,6 +3921,7 @@ export function AgentChat({
               {/* `relative` is the box the voice takeover is drawn over: it is `absolute inset-0` in this
                   block, a sibling of the composer, so it fills exactly the composer's own box and
                   adds no height (components/voice-takeover.tsx). */}
+              {chromeDrawn && (
               <div data-slot="chrome-block" data-segment={tabletop ? "bottom" : undefined} className="relative border-t border-rule bg-chrome">
                 {gridless ? (
                   // The composer of a pane with no screen: text goes through the send route with the
@@ -4074,6 +4092,7 @@ export function AgentChat({
                 />
                 )}
               </div>
+              )}
             </div>
           </Collapse>
         </div>

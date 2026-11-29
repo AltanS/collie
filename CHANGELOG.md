@@ -25,6 +25,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ### Fixed
 
+- **A durable agent that takes no text from the phone has no text box.** The reply box and its send button are drawn only when the agent declares the `send` cap, like every other control. With no question, button or Stop to hold either, the bar under the conversation is gone and the conversation fills the screen.
 - **A Claude pane on Herdr keeps showing its own conversation.** When the agent started another Claude run from the pane, such as `claude -p`, Herdr could name that run's conversation for the pane, and Chat and History showed it until the agent's next session start, sometimes for hours. Collie now asks the pane's own Claude process which conversation it holds. There is nothing to turn on.
 
 ## [1.31.0] - 2026-11-24

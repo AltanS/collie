@@ -74,9 +74,9 @@ describe("capabilities", () => {
     }
   });
 
-  test("steerTurn, abortTurn and starters follow the program's own caps, and are absent before the first read", async () => {
+  test("sendTurn, steerTurn, abortTurn and starters follow the program's own caps, and are absent before the first read", async () => {
     const { adapter, program, tick } = await rig();
-    const program3 = ["steerTurn", "abortTurn", "starters"] as const;
+    const program3 = ["sendTurn", "steerTurn", "abortTurn", "starters"] as const;
     // Fail closed: no read yet, so no cap is known and the phone draws none of the controls.
     for (const cap of program3) expect(adapter.capabilities.supports[cap]).toBe(false);
 
@@ -95,6 +95,16 @@ describe("capabilities", () => {
     await adapter.snapshot();
     expect(adapter.capabilities.supports.steerTurn).toBe(false);
     expect(adapter.capabilities.supports.starters).toBe(false);
+    expect(adapter.capabilities.supports.abortTurn).toBe(true);
+    expect(adapter.capabilities.supports.sendTurn).toBe(true);
+
+    // A program that takes no text from the phone declares no `sendTurn`, which is what withdraws the text box.
+    program.hello.caps.send = false;
+    program.restart();
+    tick();
+    await adapter.snapshot();
+    expect(adapter.capabilities.supports.sendTurn).toBe(false);
+    expect(muxConfigBody(adapter).capabilities.sendTurn).toBe(false);
     expect(adapter.capabilities.supports.abortTurn).toBe(true);
   });
 

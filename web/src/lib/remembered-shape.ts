@@ -61,6 +61,7 @@ export const ANSWERS = {
   "mux-createWorktree": MUX_SAID,
   "mux-pushTopologyEvents": MUX_SAID,
   "mux-pushPaneEvents": MUX_SAID,
+  "mux-sendTurn": MUX_SAID,
   "mux-steerTurn": MUX_SAID,
   "mux-abortTurn": MUX_SAID,
   "mux-starters": MUX_SAID,

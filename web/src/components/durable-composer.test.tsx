@@ -16,7 +16,7 @@ import type { ChatEntry } from "@/lib/types";
 import { server } from "@/test/setup";
 import { loadDraft } from "@/lib/drafts";
 import { asJsonObject, type JsonObject } from "@/lib/json";
-import { __resetOperatorCommands } from "@/lib/operator-config";
+import { __resetOperatorCommands, loadOperatorCommands } from "@/lib/operator-config";
 import { useStatus } from "@/lib/status";
 import type { Ask, MuxCapability, PaneAction } from "@/lib/types";
 import { DurableComposer, type DurableComposerProps } from "./durable-composer";
@@ -26,17 +26,23 @@ import { DurableComposer, type DurableComposerProps } from "./durable-composer";
 
 type Sent = JsonObject;
 
-/** Serve the program's declared caps on `/api/config`, the way the bridge publishes them. */
-function declares(caps: Partial<Record<MuxCapability, boolean>>): void {
+/**
+ * Serve the program's declared caps on `/api/config`, the way the bridge publishes them, and read them in.
+ * `sendTurn` is on unless a test says otherwise. A cap nobody answered reads ABSENT for a program's controls,
+ * so the composer draws nothing until the read has landed: tests wait for it here, before they draw.
+ */
+async function declares(caps: Partial<Record<MuxCapability, boolean>>): Promise<void> {
+  __resetOperatorCommands();
   server.use(
     http.get("/api/config", () =>
       HttpResponse.json({
         push: false,
         vapidPublicKey: "",
-        mux: { name: "durable", capabilities: caps, unsupportedKeys: [], notes: {} },
+        mux: { name: "durable", capabilities: { sendTurn: true, ...caps }, unsupportedKeys: [], notes: {} },
       }),
     ),
   );
+  await loadOperatorCommands();
 }
 
 beforeAll(() => {
@@ -44,11 +50,10 @@ beforeAll(() => {
   if (!Element.prototype.scrollTo) Element.prototype.scrollTo = () => {};
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   __resetEnterSendsStore();
   __resetPending();
-  __resetOperatorCommands();
-  declares({ steerTurn: true, abortTurn: true });
+  await declares({ steerTurn: true, abortTurn: true });
 });
 
 const steerButton = () => screen.findByRole("button", { name: /Steer the running turn/ });
@@ -308,14 +313,14 @@ describe("the program's section of the belt", () => {
   });
 
   it("draws only the controls the program declared a cap for", async () => {
-    declares({ steerTurn: false, abortTurn: true });
+    await declares({ steerTurn: false, abortTurn: true });
     draw({ status: "working" });
     expect(await stopButton()).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Steer the running turn/ })).toBeNull();
   });
 
   it("draws no section for a program that declares neither, and for a bridge that said nothing", async () => {
-    declares({});
+    await declares({});
     draw({ status: "working" });
     // The Display button is on the belt, so the config has been read once the section would have come.
     await screen.findByRole("button", { name: "Display settings" });
@@ -413,7 +418,7 @@ describe("the program's own actions", () => {
   const pause: PaneAction = { id: "pause", label: "Pause", icon: "pause", disabled: true };
   const button = (name: string) => screen.findByRole("button", { name });
 
-  beforeEach(() => declares({ steerTurn: true, abortTurn: true, programActions: true }));
+  beforeEach(async () => declares({ steerTurn: true, abortTurn: true, programActions: true }));
 
   it("draws the pane's actions after Steer and Stop when the program declared programActions", async () => {
     draw({ actions: [escalate, pause] });
@@ -424,7 +429,7 @@ describe("the program's own actions", () => {
   });
 
   it("draws none when the program did not declare the capability, whatever the snapshot carried", async () => {
-    declares({ steerTurn: true, abortTurn: true });
+    await declares({ steerTurn: true, abortTurn: true });
     draw({ actions: [escalate] });
     await stopButton();
     expect(screen.queryByRole("button", { name: "Escalate" })).toBeNull();

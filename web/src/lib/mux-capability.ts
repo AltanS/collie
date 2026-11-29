@@ -118,7 +118,7 @@ export function paneSessionLog(capability: MuxCapabilityState, hasSession: boole
 
 /**
  * Whether a bridge SAID a capability is present. The opposite default to {@link muxCapability}'s, and
- * only for the program's own controls (`steerTurn`, `abortTurn`, `starters`).
+ * only for the program's own controls (`sendTurn`, `steerTurn`, `abortTurn`, `starters`).
  *
  * The fail-open rule above protects controls that already work from a stale cache. These three are
  * the other way round: they are drawn for a durable program's pane alone, a bridge older than the

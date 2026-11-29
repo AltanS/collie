@@ -336,13 +336,14 @@ const NO_STRUCTURE = "A durable agent lays out its own workspaces, tabs and conv
  * are absent too. `idlePollMs` is the transport's slowest census: a change the program did not
  * announce is seen within it.
  *
- * `steerTurn`, `abortTurn`, `starters`, `renameTab` and `closePane` are the PROGRAM'S OWN `caps.steer`, `caps.abort`,
+ * `sendTurn`, `steerTurn`, `abortTurn`, `starters`, `renameTab` and `closePane` are the PROGRAM'S OWN `caps.send`, `caps.steer`, `caps.abort`,
  * `caps.starters`, `caps.rename` and `caps.close` from `hello` (WIRE.md section 4), so a program that declares a cap gets the control
  * on the phone and one that does not gets none. `caps` is null until the first good read; then all
  * four read absent, which is the fail-closed direction.
  */
 function durableCapabilities(idlePollMs: number, caps: DurableCaps | null): MuxCapabilityDeclaration {
   const supports: MuxCapability[] = ["agentDetection", "agentSessionRef"];
+  if (caps?.send === true) supports.push("sendTurn");
   if (caps?.steer === true) supports.push("steerTurn");
   if (caps?.abort === true) supports.push("abortTurn");
   if (caps?.starters === true) supports.push("starters");

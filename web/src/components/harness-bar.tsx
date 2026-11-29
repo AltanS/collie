@@ -348,8 +348,9 @@ const BELT_PRESSED = "bg-control-on text-control-on-foreground hover:bg-control-
  * the caps. A capability nobody answered reads ABSENT (`useMuxDeclared`), so a program that declared
  * neither Steer nor Stop, and a bridge too old to say, draw no section at all.
  */
-export function useDurableBarItems(scope?: Scope, actions: readonly PaneAction[] = []): readonly DurableBarItem[] {
-  const steer = useMuxDeclared("steerTurn", scope);
+export function useDurableBarItems(scope?: Scope, actions: readonly PaneAction[] = [], canSend = true): readonly DurableBarItem[] {
+  // Steer is text for the running turn: a program that takes no text from here has nothing to steer with.
+  const steer = useMuxDeclared("steerTurn", scope) && canSend;
   const abort = useMuxDeclared("abortTurn", scope);
   const program = useMuxDeclared("programActions", scope);
   return durableBarFor((cap) => (cap === "steerTurn" ? steer : cap === "abortTurn" ? abort : cap === "programActions" ? program : false), actions);

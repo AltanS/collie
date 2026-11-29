@@ -30,6 +30,7 @@ import {
 } from "@/lib/durable-control";
 import { t } from "@/lib/i18n";
 import { isLead, paneScopeKey, type Scope } from "@/lib/scope";
+import { useMuxDeclared } from "@/lib/mux-capability";
 import { textRouteFor } from "@/lib/send-path";
 import { readSend, type SendReply } from "@/lib/send-protocol";
 import type { SendRequestBody } from "@/lib/surface/send";
@@ -196,7 +197,11 @@ export function DurableComposer({
     field.current?.focus();
   }, [sending]);
 
-  const barItems = useDurableBarItems(scope, actions);
+  // A program that declares no `send` takes no text from here: no text box, no send button, and no Steer
+  // (a steer is text). Stop and the program's buttons stay when their own caps are declared. An unanswered
+  // cap reads absent, so the box is drawn only once the bridge says `true`.
+  const canSend = useMuxDeclared("sendTurn", scope);
+  const barItems = useDurableBarItems(scope, actions, canSend);
   const target = controlTarget({ turnId, asks });
   const canSteer = steerOffered(status);
   const canStop = stopOffered(status, target);
@@ -397,8 +402,8 @@ export function DurableComposer({
         hand={hand}
       />
       {/* What became of a Send Protocol request, at the thumb: the terminal composer's own notice. */}
-      <Collapse open={refusal !== null}>
-        {refusal !== null && (
+      <Collapse open={canSend && refusal !== null}>
+        {canSend && refusal !== null && (
           <SendRefusalNotice
             refusal={refusal}
             action={
@@ -411,6 +416,7 @@ export function DurableComposer({
           />
         )}
       </Collapse>
+      {canSend && (
       <div
         data-slot="composer-box"
         className={cn(
@@ -466,6 +472,7 @@ export function DurableComposer({
           {sending ? <Icon name="busy" className="size-4 animate-spin" /> : justSent ? <Icon name="sent-ok" className="size-4" /> : <Icon name="send" className="size-4" />}
         </Button>
       </div>
+      )}
     </div>
   );
 }

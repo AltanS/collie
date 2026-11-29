@@ -284,10 +284,12 @@ holds it to what is written here.
   accepts both lists, so the name passes the floor without becoming a reader.
 - **The grid.** `paneGrid` is not declared, so the grid read answers `unsupported`, which is the
   existing rule for a declined grid. Typed keys and new tabs answer the same way.
-- **The durable agent's own controls.** `steerTurn`, `abortTurn` and `starters` are declared from the
-  durable agent's `caps.steer`, `caps.abort` and `caps.starters` (WIRE.md section 4) of the last good read,
-  and no other adapter declares them. The phone draws Steer and Stop in the belt, and the new-tab and
-  new-space buttons that open the New page, only for a capability that is declared `true`.
+- **The durable agent's own controls.** `sendTurn`, `steerTurn`, `abortTurn` and `starters` are declared from the
+  durable agent's `caps.send`, `caps.steer`, `caps.abort` and `caps.starters` (WIRE.md section 4) of the last good read,
+  and no other adapter declares them. The phone draws the text box, Steer and Stop in the belt, and the new-tab and
+  new-space buttons that open the New page, only for a capability that is declared `true`. A durable pane
+  whose agent declares no `sendTurn` has no text box; with no open question, no action, no Stop and no
+  starters either, it has no bottom block.
 - **Durable agent actions.** `programActions` is declared from the durable agent's `caps.actions` of the last good read,
   and no other adapter declares it. A pane the durable agent lists buttons for carries them as `actions` (at most
   four, each cleaned by the adapter: a label of at most 16 characters, one of twelve icon names or none).

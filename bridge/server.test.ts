@@ -3572,7 +3572,7 @@ describe("muxConfigBody — the capability declaration, as the phone reads it", 
     const adapter = herdrMuxFactory.create({ endpoint: "/tmp/none.sock", timeoutMs: 100, options: {} });
     const wire = muxConfigBody(withWorktreeCapability(adapter, { git: "/usr/bin/git" }));
     // The controls of a durable program (M51 spec 08, M53 spec 05) are the program's to declare, never Herdr's.
-    const program = new Set(["steerTurn", "abortTurn", "starters", "renameSpace", "programActions", "programHistory", "reopenConversation"]);
+    const program = new Set(["sendTurn", "steerTurn", "abortTurn", "starters", "renameSpace", "programActions", "programHistory", "reopenConversation"]);
     // Since M81 the bridge makes a worktree with git and Herdr opens it as a space: `createWorktree` is
     // lifted from `createSpace` by the wrapper above.
     for (const cap of MUX_CAPABILITIES) expect({ cap, on: wire.capabilities[cap] }).toEqual({ cap, on: !program.has(cap) });

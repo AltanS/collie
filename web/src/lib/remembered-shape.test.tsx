@@ -277,6 +277,7 @@ const NO_THEN_YES = {
   "mux-pushTopologyEvents": ["no", "yes"],
   "mux-pushPaneEvents": ["no", "yes"],
   "mux-steerTurn": ["no", "yes"],
+  "mux-sendTurn": ["no", "yes"],
   "mux-abortTurn": ["no", "yes"],
   "mux-starters": ["no", "yes"],
   "mux-renameSpace": ["no", "yes"],

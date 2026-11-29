@@ -2175,6 +2175,7 @@ export const MUX_CAPABILITIES = [
   "pushPaneEvents",
   // A durable program's own controls, declared from its `caps` (bridge/mux/capabilities.ts). Unlike
   // every capability above, an unanswered one reads ABSENT here: see `muxDeclared`.
+  "sendTurn",
   "steerTurn",
   "abortTurn",
   "starters",

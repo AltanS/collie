@@ -505,7 +505,7 @@ describe("A pane with no screen, paneGrid", () => {
   };
 
   it("is Chat only: the durable composer replaces the terminal one, with no keys and no terminal row", async () => {
-    declares({ paneGrid: false });
+    declares({ paneGrid: false, sendTurn: true });
     chat({ turnId: "turn-1", status: "idle" });
     expect(await screen.findByPlaceholderText("Message this conversation")).toBeEnabled();
     expect(screen.queryByPlaceholderText(/type a reply/i)).toBeNull();

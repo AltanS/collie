@@ -309,6 +309,9 @@ declared.
 | `history` | Serves its conversations, open and closed |
 | `reopen` | Shows a closed conversation again |
 
+A durable agent that does not declare `send` has no text box on the phone. If it also has no open question, no
+`actions`, no `abort` and no `starters`, the bar under the conversation is not drawn either.
+
 Left out, `caps` turns on everything the SDK can do, and `history` once `history()` has a provider.
 Given, it is the whole list: a cap it does not name is off, so `{ asks: true }` declares the `asks` cap alone.
 To turn one off and keep the rest, spread `ALL_CAPS`: `{ ...ALL_CAPS, steer: false }`. A route whose
