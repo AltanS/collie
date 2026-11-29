@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Claude pane on Herdr keeps showing its own conversation.** When the agent started another Claude run from the pane, such as `claude -p`, Herdr could name that run's conversation for the pane, and Chat and History showed it until the agent's next session start, sometimes for hours. Collie now asks the pane's own Claude process which conversation it holds. There is nothing to turn on.
+
 ## [1.31.0] - 2026-11-24
 
 ### Added

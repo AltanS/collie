@@ -646,6 +646,13 @@ exact specification.
 Without active beacons, tmux, zellij and Tern present panes as raw shells, and pane history is marked
 unavailable rather than returning empty content.
 
+On Herdr, a Claude pane's Chat and History follow the pane's own Claude process. Herdr names the
+conversation that last started in the pane, and a `claude -p` run started by the agent can start one
+there too. So on Linux, Collie also reads the file Claude Code keeps for the pane's own process,
+`~/.claude/sessions/<pid>.json` (or the same file under `CLAUDE_CONFIG_DIR`). It checks the process id
+and its start time first. When the file names another conversation, Collie shows that one. With no
+such file, Collie uses Herdr's answer.
+
 ### Two things that feel different on the phone
 
 - **"synced Ns ago":** This indicator appears in the dashboard header to show data age. It is

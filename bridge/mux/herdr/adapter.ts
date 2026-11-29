@@ -25,6 +25,7 @@
 import { meaningfulTabLabel, meaningfulTerminalTitle } from "../../activity.ts";
 import { isUnnamedTab } from "../../pane-name.ts";
 import type { DialMode } from "../../dial.ts";
+import { claudePaneSessions, type ClaudePaneSessions } from "../../journal/claude-pid-session.ts";
 import type { ForegroundProcess } from "../../journal/types.ts";
 import { declareCapabilities } from "../capabilities.ts";
 import { herdrMachineCandidates } from "./machine-list.ts";
@@ -216,6 +217,12 @@ export class HerdrMux implements MuxAdapter {
     private readonly client: HerdrRpc,
     private readonly sessions: () => readonly MuxSession[],
     private readonly now: () => number = Date.now,
+    /**
+     * Which conversation a Claude pane's own process names (journal/claude-pid-session.ts), for a pane
+     * whose Herdr id a child `claude -p` overwrote. Absent: Herdr's id stands, as in every test fake.
+     * The factory below wires the real one on Linux.
+     */
+    private readonly claudeSessions?: ClaudePaneSessions,
   ) {}
 
   /** Reachability for the connected/disconnected banner — one cheap list call. */
@@ -236,10 +243,30 @@ export class HerdrMux implements MuxAdapter {
     const spaceById = new Map(wire.workspaces.map((w) => [w.workspace_id, w]));
     const tabById = new Map(wire.tabs.map((t) => [t.tab_id, t]));
     return {
-      panes: wire.panes.map((p) => toMuxPane(p, spaceById, tabById)),
+      panes: await this.withOwnClaudeSessions(wire.panes.map((p) => toMuxPane(p, spaceById, tabById))),
       spaces: wire.workspaces.map((w) => toMuxSpace(w)),
       tabs: wire.tabs.map(toMuxTab),
     };
+  }
+
+  /**
+   * A Claude pane's session as its own process names it, where that differs from Herdr's id. Herdr keeps
+   * the last `SessionStart` reported for a pane, and a child `claude -p` started from the pane's agent
+   * reports into the parent's pane (journal/claude-pid-session.ts has the case and the checks). Every
+   * other pane, and every pane the check cannot prove, keeps Herdr's id untouched.
+   */
+  private async withOwnClaudeSessions(panes: MuxPane[]): Promise<MuxPane[]> {
+    const book = this.claudeSessions;
+    if (book === undefined) return panes;
+    book.retain(new Set(panes.map((pane) => pane.paneId)));
+    return Promise.all(
+      panes.map(async (pane) => {
+        const reported = pane.agentSession;
+        if (pane.agent !== "claude" || reported?.kind !== "id") return pane;
+        const own = await book.sessionOf(pane.paneId, reported.value);
+        return own === null ? pane : { ...pane, agentSession: { kind: "id", value: own } };
+      }),
+    );
   }
 
   /**
@@ -713,13 +740,26 @@ function toMuxTab(raw: WireTab): MuxTab {
  * The factory is where a socket path becomes a client: `endpoint` is the Herdr socket, `timeoutMs`
  * the per-request budget, and the one adapter-private option is which local dialer opens it.
  */
+/**
+ * The pane's foreground pids over Herdr's `pane.process_info`, for the Claude session check: one socket
+ * round trip, made only when that check is due. A refusal or a throw is no read.
+ */
+function herdrForegroundPids(client: HerdrRpc): (paneId: string) => Promise<readonly number[] | undefined> {
+  return async (paneId) => {
+    try {
+      const info = await client.processInfo(paneId);
+      return (info.foreground_processes ?? []).flatMap((p) => (Number.isInteger(p.pid) && p.pid > 0 ? [p.pid] : []));
+    } catch {
+      return undefined;
+    }
+  };
+}
+
 export const herdrMuxFactory: MuxAdapterFactory = {
   mux: HERDR_MUX,
   create(target: MuxTarget) {
-    return new HerdrMux(
-      new HerdrClient(target.endpoint, target.timeoutMs || DEFAULT_TIMEOUT_MS, dialModeOf(target.options)),
-      herdrSessionSource(target.endpoint),
-    );
+    const client = new HerdrClient(target.endpoint, target.timeoutMs || DEFAULT_TIMEOUT_MS, dialModeOf(target.options));
+    return new HerdrMux(client, herdrSessionSource(target.endpoint), Date.now, claudePaneSessions(herdrForegroundPids(client)));
   },
   /**
    * Herdr's half of the beacon join (M56 spec 11). Herdr sees agents on its own, so the decorator
