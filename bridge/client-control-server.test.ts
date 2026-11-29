@@ -99,7 +99,7 @@ describe("the routes of a control token", () => {
   beforeAll(async () => {
     const cfg = { ...loadConfig({ HOME: stateDir, COLLIE_STATE_DIR: stateDir }), host: "127.0.0.1", port: 0 };
     mkdirSync(dirname(cfg.launchersFile), { recursive: true });
-    writeFileSync(cfg.launchersFile, `[[launchers]]\ncommand = "claude"\nlabel = "Claude"\ntoken = true\n\n[[launchers]]\ncommand = "htop"\ncwd = "${stateDir}"\ntoken = true\n\n[[launchers]]\ncommand = "top"\nlabel = "Phone only"\n`);
+    writeFileSync(cfg.launchersFile, `[[launchers]]\ncommand = "claude"\nlabel = "Claude"\ntoken = true\n\n[[launchers]]\ncommand = "htop"\ncwd = ${JSON.stringify(stateDir)}\ntoken = true\n\n[[launchers]]\ncommand = "top"\nlabel = "Phone only"\n`);
     const pairing = new PairingStore(filePairingIo(stateDir));
     tokens.phone = (await pairing.enrolApproved("phone")).token;
     const a = mint(EMPTY_CLIENT_TOKENS, "reader", "read");
