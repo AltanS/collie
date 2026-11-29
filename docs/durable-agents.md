@@ -8,9 +8,8 @@ If you built a durable agent with Pi Durable, with Vercel's durable-harness, or 
 the wire, Collie can show it on your phone. It gets approval prompts, history and a chat view without any UI code.
 
 A durable agent is one place a [session](sessions.md) can come from, and each of its conversations is one
-session. The words are in [Terminology](terminology.md). Collie holds no model key: a durable agent uses
-its own API key or a ChatGPT sign-in, and an Anthropic subscription may not be used through a
-third-party harness.
+session. The words are in [Terminology](terminology.md). Collie holds no model key and has no part in how
+a durable agent pays for its model: the agent signs in on its own, and that choice is yours.
 
 ## Quickstart
 
