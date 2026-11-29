@@ -1,7 +1,14 @@
 import { basePath, mounted } from "./base-path";
 import { BUILD, isStaleBuild } from "./build";
 import { setChunkReloader } from "./chunk-reload";
-import { UPDATE_MODE_HOLD, isReloadHeld, isReloadHeldBy, subscribeReloadHeld } from "./reload-guard";
+import {
+  UPDATE_MODE_HOLD,
+  isReloadHeld,
+  isReloadHeldBy,
+  reloadWaitsForHidden,
+  requestVisibleReload,
+  subscribeReloadHeld,
+} from "./reload-guard";
 import { getServerBuild, subscribeServerBuild } from "./server-build";
 import { isSttCacheName } from "./stt-cache";
 
@@ -295,19 +302,42 @@ function onControllerChange() {
  */
 let swapWaiting = false;
 
+/**
+ * THE SWAP'S RELOAD ALSO WAITS FOR THE PAGE TO BE HIDDEN (2026-11-29).
+ *
+ * A worker found by the 60 s check installs, skips waiting and takes control with nobody asking, and
+ * on a dev lane that is most wakes. Reloading on that `controllerchange` while the person is looking
+ * at the page was the "hard refresh" in the report. So a swap on a VISIBLE page waits, exactly as it
+ * waits for a hold: the page keeps running the bundle it booted under the new worker, the self-updater
+ * shows the "New version" banner, and the reload fires when the page becomes hidden, or on the
+ * person's tap ({@link checkForUpdate}), or after an update run they watched finish
+ * (`requestVisibleReload`).
+ *
+ * The risk of a page on an old bundle under a new worker is the one a hold already accepted, and it is
+ * narrow: the old bundle is in memory, its entry chunk is not fetched again, and a lazy chunk the new
+ * build no longer has is answered by the chunk reload (`lib/chunk-reload.ts`), which stays a forced
+ * reload on purpose. Without that, navigation would break.
+ */
+function swapMayReload(): boolean {
+  return !isReloadHeld() && !reloadWaitsForHidden();
+}
+
 function reloadWhenReleased(): void {
-  if (!isReloadHeld()) {
+  if (swapMayReload()) {
     reloadOnce("auto");
     return;
   }
   if (swapWaiting) return;
   swapWaiting = true;
-  const stop = subscribeReloadHeld(() => {
-    if (isReloadHeld()) return;
+  const recheck = () => {
+    if (!swapMayReload()) return;
     stop();
+    document.removeEventListener("visibilitychange", recheck);
     swapWaiting = false;
     reloadOnce("auto");
-  });
+  };
+  const stop = subscribeReloadHeld(recheck);
+  document.addEventListener("visibilitychange", recheck);
 }
 
 /**
@@ -502,7 +532,22 @@ function onRegistered(r: ServiceWorkerRegistration): void {
 // precache gone. With no SW at all (plain HTTP / insecure context) a plain reload already re-fetches.
 // Since 2026-09-09 there is a SECOND way into forceReload(), at the top rather than the bottom: a tap
 // that follows the stuck guard's own reload on a page that is still stale (see GUARD_RELOAD_KEY).
-export async function checkForUpdate(): Promise<void> {
+export async function checkForUpdate(options: { auto?: boolean } = {}): Promise<void> {
+  // `auto` is the self-updater acting for itself, on a page that was hidden (lib/self-update.ts). Every
+  // other caller is a person: the band's tap, the footer's, update mode's last step. A person asking
+  // lets a visible page reload; the request is what the controller swap reads.
+  const auto = options.auto === true;
+  if (!auto) requestVisibleReload();
+  // AN AUTOMATIC CHECK MUST NOT RELOAD A PAGE THAT CAME BACK TO THE SCREEN while it was waiting on
+  // the worker: the timers and awaits below can outlive the hidden page that started them.
+  const mustWait = (): boolean => auto && reloadWaitsForHidden();
+  // The swap already happened and its reload is waiting (a hold, or a visible page). The new worker is
+  // in control with the new precache, so a plain reload is the whole answer to a tap; an automatic
+  // check has nothing to add, the waiting reload fires by itself.
+  if (swapWaiting) {
+    if (!auto) reloadOnce("manual");
+    return;
+  }
   if (!("serviceWorker" in navigator)) {
     reloadOnce("manual");
     return;
@@ -555,6 +600,7 @@ export async function checkForUpdate(): Promise<void> {
     // about to be deleted. While something is on its way in the page waits for it, however long it
     // takes, and `controllerchange` is what ends the wait.
     if (workerOnItsWayIn(reg)) return;
+    if (mustWait()) return;
     // The note for the tap after this one, left only when this timer is really the thing that
     // reloads the page — the same two conditions `reloadOnce` is about to apply. It has to be
     // written BEFORE `location.reload()`, which does not return.
@@ -566,6 +612,7 @@ export async function checkForUpdate(): Promise<void> {
   } catch {
     // A thrown update() is a NETWORK failure (the browser fetches sw.js directly, bypassing the SW) —
     // not a wedged worker. Keep the precache and reload from it, so an offline PWA still works.
+    if (mustWait()) return;
     reloadOnce("manual");
     return;
   }
@@ -577,5 +624,6 @@ export async function checkForUpdate(): Promise<void> {
   // both safe (we're online) and necessary — bypass the wedged precache rather than re-serve it. It
   // is reachable only from here, with nothing installing, which is rule 3 of the 2026-09-12 fix: a
   // `forceReload` during an install would delete the very cache that install is filling.
+  if (mustWait()) return;
   await forceReload("manual");
 }

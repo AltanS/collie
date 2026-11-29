@@ -65,7 +65,42 @@ export function useHoldReload(key: string, active: boolean): void {
   }, [key, active]);
 }
 
-/** Test helper — clear every hold between cases. */
+// THE VISIBLE PAGE IS NEVER RELOADED BY A NEWER BUILD ON ITS OWN (owner's decision, 2026-11-29).
+//
+// A phone that wakes into a stale bundle used to reload while the person navigated ("at some point
+// there's a hard refresh"). While the page is visible, the self-updater and the controller swap now
+// wait: the "New version, tap to update" banner shows, and the reload runs when the page becomes
+// hidden or when the person asks. A hold is a reason NOT to reload at all; this is a reason not to
+// reload NOW, so it is a separate fact and it never blocks a hidden page.
+//
+// Two things count as the person asking, and both call {@link requestVisibleReload}: a tap on the
+// banner or the footer button (`checkForUpdate()`), and a Collie update run that THIS page watched
+// reach `done` (`noteUpdateRun`). The request is good for {@link VISIBLE_RELOAD_REQUEST_MS}, long
+// enough for a slow precache download behind the tap, short enough that a run which changed nothing
+// does not license a reload for the next deploy.
+
+/** How long a request to reload the visible page stays valid. */
+export const VISIBLE_RELOAD_REQUEST_MS = 10 * 60_000;
+
+let visibleReloadAt: number | null = null;
+
+/** The person asked for the new build (a tap, or an update run they watched): a visible page may reload. */
+export function requestVisibleReload(): void {
+  visibleReloadAt = Date.now();
+}
+
+/** True when a request is still valid. */
+export function isVisibleReloadRequested(): boolean {
+  return visibleReloadAt !== null && Date.now() - visibleReloadAt < VISIBLE_RELOAD_REQUEST_MS;
+}
+
+/** True when an automatic reload must wait: the page is on screen and nobody asked for the new build. */
+export function reloadWaitsForHidden(): boolean {
+  return document.visibilityState === "visible" && !isVisibleReloadRequested();
+}
+
+/** Test helper — clear every hold and the visible-reload request between cases. */
 export function __resetReloadGuard(): void {
   holds.clear();
+  visibleReloadAt = null;
 }

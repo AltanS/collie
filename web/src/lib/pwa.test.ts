@@ -66,8 +66,12 @@ async function load(
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // A visible page never reloads on a controller swap by itself (pwa-visible.test.ts pins that), so the
+  // cases below, which are about the lanes and the latch, run on a page in the background.
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   // The stuck guard's note lives here (`GUARD_RELOAD_KEY`), and it is meant to survive a reload —

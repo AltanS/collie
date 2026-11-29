@@ -2,7 +2,14 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { BUILD, isStaleBuild } from "@/lib/build";
 import { getServerBuild, subscribeServerBuild } from "@/lib/server-build";
-import { holdReload, isReloadHeld, releaseReload, subscribeReloadHeld } from "@/lib/reload-guard";
+import {
+  holdReload,
+  isReloadHeld,
+  releaseReload,
+  reloadWaitsForHidden,
+  requestVisibleReload,
+  subscribeReloadHeld,
+} from "@/lib/reload-guard";
 import { checkForUpdate } from "@/lib/pwa";
 
 // API-observed self-update. The bridge serves index.html + sw.js with no-cache and hashed assets as
@@ -24,6 +31,11 @@ import { checkForUpdate } from "@/lib/pwa";
 //   3. A safety gate — never yank the page while the user has unsent work (composer text, an upload,
 //      an open action sheet); we show a "New version — tap to update" banner and auto-update only
 //      once the hold clears.
+//   4. A visible page is never reloaded on its own (2026-11-29). While `document.visibilityState` is
+//      "visible" a confirmed newer build shows the same banner; the update runs when the page becomes
+//      hidden (so the next open is already on the new build), or at once when the build is first
+//      confirmed while hidden (a background poll), or when the person taps. Holds still block every
+//      one of those. The one exception is a Collie update run this page watched finish (below).
 
 // ── THE COLLIE-UPDATE HOLD (M15/05) ─────────────────────────────────────────
 //
@@ -38,7 +50,13 @@ import { checkForUpdate } from "@/lib/pwa";
 // run's own state registers a hold, through the same reload guard an unsent composer draft uses, and
 // clears it on any terminal state. `done` therefore reloads onto the new bundle the moment the hold
 // lifts, which is exactly what should happen.
+//
+// The visible-page rule (4 above) does not apply to that reload: the person asked for the update and
+// is watching it. A page TELLS that case apart by having held the run itself: it saw the run in a
+// held state, then saw `done`. A page that wakes up on a finished run never held it, so it gets the
+// banner like any other stale page.
 const UPDATE_RUN_HOLD = "collie-update-run";
+let watchedRun = false;
 
 /** The run states in which the page must not be reloaded out from under the operator. */
 const HELD_BY: ReadonlySet<string> = new Set(["preflight", "staging", "restarting", "verifying"]);
@@ -52,9 +70,13 @@ const HELD_BY: ReadonlySet<string> = new Set(["preflight", "staging", "restartin
  */
 export function noteUpdateRun(state: string | undefined): void {
   if (state !== undefined && HELD_BY.has(state)) {
+    watchedRun = true;
     holdReload(UPDATE_RUN_HOLD);
     return;
   }
+  // BEFORE the release: the release re-runs the decision, and it must find the request.
+  if (watchedRun && state === "done") requestVisibleReload();
+  watchedRun = false;
   releaseReload(UPDATE_RUN_HOLD);
 }
 
@@ -64,7 +86,7 @@ const reloadedKey = (id: string): string => `collie:auto-reloaded-for=${id}`;
 // Injectable update trigger — the default is the same path the footer button uses (checkForUpdate,
 // which reloads onto the fresh bundle on both SW and no-SW origins). Tests swap in a spy (jsdom's
 // window.location.reload throws) and assert the auto-update fires.
-let reloadImpl: () => void = () => void checkForUpdate();
+let reloadImpl: () => void = () => void checkForUpdate({ auto: true });
 
 /** Test seam — replace the reload implementation. */
 export function __setReloadImpl(fn: () => void): void {
@@ -77,7 +99,7 @@ let pendingStale: string | undefined;
 let confirmedStale: string | undefined;
 
 // Banner store (busy.ts idiom): true when we're confirmed-stale but can't auto-reload right now
-// (a hold is active, or we already auto-reloaded for this id) — the user taps the banner to update.
+// (a hold is active, the page is visible, or we already auto-reloaded for this id) — the user taps the banner to update.
 let banner = false;
 const bannerListeners = new Set<() => void>();
 
@@ -115,6 +137,12 @@ function act(id: string): void {
   // Unsafe to reload now (unsent composer text, an upload, an open sheet) → defer: show the banner,
   // and update when the last hold clears (onReloadGuard re-runs act()).
   if (isReloadHeld()) {
+    setBanner(true);
+    return;
+  }
+  // A visible page waits for the person (banner) or for the page to be hidden (onVisibility re-runs
+  // this). Case 4, a watched update run, has asked and passes.
+  if (reloadWaitsForHidden()) {
     setBanner(true);
     return;
   }
@@ -164,6 +192,13 @@ function onReloadGuard(): void {
   if (confirmedStale !== undefined) act(confirmedStale);
 }
 
+// The page just went to the background: a confirmed newer build that waited for the page to be
+// hidden updates now, so the next time the person opens the app it is already on the new build.
+function onVisibility(): void {
+  if (document.visibilityState !== "hidden") return;
+  if (confirmedStale !== undefined) act(confirmedStale);
+}
+
 let started = false;
 
 /**
@@ -175,10 +210,12 @@ export function startSelfUpdate(): () => void {
   started = true;
   const unsubBuild = subscribeServerBuild(onServerBuild);
   const unsubHold = subscribeReloadHeld(onReloadGuard);
+  document.addEventListener("visibilitychange", onVisibility);
   onServerBuild(); // evaluate once in case a build was observed before we subscribed
   return () => {
     unsubBuild();
     unsubHold();
+    document.removeEventListener("visibilitychange", onVisibility);
     started = false;
   };
 }
@@ -214,5 +251,6 @@ export function __resetSelfUpdate(): void {
   pendingStale = undefined;
   confirmedStale = undefined;
   setBanner(false);
-  reloadImpl = () => void checkForUpdate();
+  reloadImpl = () => void checkForUpdate({ auto: true });
+  watchedRun = false;
 }

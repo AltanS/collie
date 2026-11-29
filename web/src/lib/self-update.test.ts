@@ -25,13 +25,19 @@ const STALE = "0.13.0+new.1";
 let stop: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
+  // These cases are about hysteresis, the loop guard and the holds, so the page is in the background;
+  // the visible-page rule has its own file (self-update-visible.test.ts).
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
   sessionStorage.clear();
   __resetServerBuild();
   __resetReloadGuard();
   __resetSelfUpdate();
   stop = startSelfUpdate();
 });
-afterEach(() => stop());
+afterEach(() => {
+  stop();
+  vi.restoreAllMocks();
+});
 
 describe("hysteresis — two consecutive stale observations required", () => {
   it("does NOT act on one differing observation, DOES on the second", () => {

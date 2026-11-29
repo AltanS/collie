@@ -475,13 +475,27 @@ describe("while the app is being applied, the band says nothing about updates (2
 });
 
 describe("auto-reload unless held", () => {
-  it("with nothing held the app reloads itself and the band never asks for a tap", async () => {
+  it("with nothing held a page in the background reloads itself and the band never asks for a tap", async () => {
+    // A VISIBLE page waits for the person (2026-11-29, lib/self-update-visible.test.ts); this one is hidden.
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
     const reload = vi.fn();
     __setReloadImpl(reload);
     confirmStaleBundle();
     const { container } = await renderBand(info({ releaseAvailable: false, run: run("done") }));
     expect(reload).toHaveBeenCalledTimes(1);
     expect(band(container)).toBeNull(); // the band did not turn an auto-reload into a tap
+    hidden.mockRestore();
+  });
+
+  it("a visible page does not reload on its own and keeps the New version line for the tap", async () => {
+    const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const reload = vi.fn();
+    __setReloadImpl(reload);
+    confirmStaleBundle();
+    await renderBand(info({ releaseAvailable: false, run: run("done") }));
+    expect(reload).not.toHaveBeenCalled();
+    expect(selfUpdateBannerVisible()).toBe(true);
+    visible.mockRestore();
   });
 
   it("with a hold active the self-updater waits, and the band still asks for nothing (the mark does)", async () => {
