@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-08
+- **Amended in scope by:** [ADR 0190](./0190-the-trouble-tally-names-a-dialog-by-its-outline-and-a-send-by-its-step.md): a dialog row may also carry `outline`, a hash of
+  a skeleton of row classes and listed interface words that holds no text.
 - **Amends:** [ADR 0129](./0129-an-anonymous-install-count-on-by-default.md), its amendment of
   2026-11-06 (the trouble tally). 0129's Consequences ask a field added after 1.27.0 for its own
   ADR and its own notice: this is that ADR, and the notice is below.

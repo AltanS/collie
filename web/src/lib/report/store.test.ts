@@ -87,8 +87,9 @@ describe("the trouble signal from a streak (M86 spec 05)", () => {
     noteSend(key, "w9:p1", fail(4));
     noteSend(key, "w9:p1", fail(5));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    // The lead's own pane rides as `pane`, only so the bridge can say whether it is linked.
-    expect(posted).toEqual([{ kind: "send", harness: "codex", version: null, mux: "herdr-core", pane: "w9:p1" }]);
+    // The lead's own pane rides as `pane`, only so the bridge can say whether it is linked. The stage is
+    // the newest counted send's reason code (ping v4).
+    expect(posted).toEqual([{ kind: "send", harness: "codex", version: null, mux: "herdr-core", stage: "probe_failed", pane: "w9:p1" }]);
   });
 });
 

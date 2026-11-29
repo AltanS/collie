@@ -263,9 +263,9 @@ describe("buildPing", () => {
     expect(pingRole("peer")).toBe("member");
   });
 
-  test("the values are the ones given, and the schema is 3", () => {
+  test("the values are the ones given, and the schema is 4", () => {
     expect(ping).toEqual({
-      v: 3,
+      v: 4,
       id: "a".repeat(32),
       day: "2026-11-04",
       version: "1.26.0",
@@ -434,7 +434,7 @@ describe("createTelemetry", () => {
     expect(call?.init.method).toBe("POST");
     expect(call?.init.headers).toEqual({ "content-type": "application/json", "user-agent": PING_USER_AGENT });
     expect(JSON.parse(String(call?.init.body))).toEqual({
-      v: 3,
+      v: 4,
       id: "1".repeat(32),
       day: utcDay(r.clock.now),
       version: "1.26.0",
@@ -530,7 +530,7 @@ describe("createTelemetry", () => {
     expect(one.next?.id).toBe("1".repeat(32));
     expect(two.next?.id).toBe("1".repeat(32));
     expect(one.next).toEqual({
-      v: 3,
+      v: 4,
       id: "1".repeat(32),
       day: utcDay(r.clock.now),
       version: "1.26.0",
@@ -1200,15 +1200,15 @@ describe("the tally in the shell (ping v3)", () => {
   const sample = (r: ReturnType<typeof rig>, scope: string, mux: string, panes: UsagePane[], linked: (paneId: string) => boolean = NONE): void =>
     r.telemetry.sessions({ scope, mux, panes, linked });
 
-  test("a day with no agent sends usage as an empty list, in exactly the v3 shape", async () => {
+  test("a day with no agent sends usage as an empty list, in exactly the v4 shape (the v3 keys)", async () => {
     const r = rig();
     r.telemetry.observe();
     r.clock.now += FIRST_PING_DELAY_MS;
     await r.telemetry.tick();
     expect(String(r.sent[0]?.init.body)).toBe(
-      `{"v":3,"id":"${"1".repeat(32)}","day":"${utcDay(r.clock.now)}","version":"1.26.0","os":"linux","arch":"x64","install":"binary","line":"stable","role":"solo","trouble":[],"usage":[]}`,
+      `{"v":4,"id":"${"1".repeat(32)}","day":"${utcDay(r.clock.now)}","version":"1.26.0","os":"linux","arch":"x64","install":"binary","line":"stable","role":"solo","trouble":[],"usage":[]}`,
     );
-    expect(PING_SCHEMA).toBe(3);
+    expect(PING_SCHEMA).toBe(4);
   });
 
   test("the pairs of the window ride the ping, exactly, and the send clears them", async () => {

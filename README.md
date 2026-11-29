@@ -352,7 +352,9 @@ on your machine, the day, the version, the OS, the CPU, the install kind, the re
 or Edge) and whether the bridge runs alone, leads a crew or is a member. When a trouble card showed
 ("Cannot read a dialog" or "Send not landing"), it also carries a count: which card, the agent
 program's name and version, the multiplexer, whether its pane had the optional data link on and,
-from 1.27.4, for a dialog a short hash of its key-hint row. It also says which agents ran on which multiplexers (for example `claude` on `tmux`) and
+from 1.27.4, for a dialog a short hash of its key-hint row. A dialog also gets a short hash of its
+outline, made from fixed row and key words only, never its text, and a send the step that failed, as a
+fixed code. It also says which agents ran on which multiplexers (for example `claude` on `tmux`) and
 whether the optional data link was on for them, never how many. No IP
 address is stored. No content, nothing you type or read.
 

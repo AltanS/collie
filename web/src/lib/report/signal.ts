@@ -1,9 +1,11 @@
 // The trouble signal (M86 spec 05): when the phone shows one of its two trouble cards, "Cannot read a
 // dialog" or "Send not landing", it tells the bridge it talks to, once, and the bridge's next daily
 // ping carries the count. The signal holds four names: which card, the agent program, its version and
-// the multiplexer; a dialog signal may add a fifth, `screen`, the short hash of the dialog's key-hint
-// row (lib/report/screen.ts). Never a pane id, a host name, a path, a request id, the screen itself, a
-// row with the person's text, or what was typed.
+// the multiplexer; a dialog signal may add `screen`, the short hash of the dialog's key-hint row
+// (lib/report/screen.ts), and `outline`, the short hash of the dialog's skeleton of row classes and
+// interface words (lib/report/outline.ts); a send signal may add `stage`, one closed reason code
+// (lib/report/trouble.ts `TROUBLE_STAGES`). Never a pane id, a host name, a path, a request id, the
+// screen itself, a row with the person's text, or what was typed.
 //
 // THE NAMES ARE THE REPORT'S OWN. The agent program and its version come from {@link harnessOf}, the
 // same rule the report sheet titles its issue with (lib/report/body.ts), over the same two reads the
@@ -20,6 +22,7 @@
 import type { SendReceiptRow } from "../surface/send";
 import type { ReportContext } from "./context";
 import { SCREEN_HASH } from "./screen";
+import { troubleStage } from "./trouble";
 
 /** Which trouble card showed. */
 export type TroubleKind = "dialog" | "send";
@@ -32,6 +35,10 @@ export interface TroubleSignal {
   readonly mux: string;
   /** A dialog signal's screen hash, 8 lower-case hex characters. Absent on a send signal and when the row did not look like key hints. */
   readonly screen?: string;
+  /** A dialog signal's outline hash (lib/report/outline.ts), 8 lower-case hex characters. Absent on a send signal and when the card had no rows. */
+  readonly outline?: string;
+  /** A send signal's stage, one of `TROUBLE_STAGES` (lib/report/trouble.ts). Absent on a dialog signal and when the streak's newest send named none. */
+  readonly stage?: string;
 }
 
 const HARNESS_WORD = /^[a-z0-9-]{1,24}$/;
@@ -40,6 +47,9 @@ const MUX_WORD = /^[a-z0-9-]{1,24}$/;
 const VERSION_WORD = /^v?\d+(\.\d+){1,3}([-+][0-9A-Za-z.+-]+)?$/;
 const VERSION_MAX = 40;
 
+/** Whether a value is a hash in the 8 hex shape `screen` and `outline` share. */
+const isHash = (value: string | null | undefined): value is string => value !== null && value !== undefined && SCREEN_HASH.test(value);
+
 /** The report's words for "no agent" (no pane) and "a plain shell": both count as `other`. */
 const NOT_AN_AGENT: ReadonlySet<string> = new Set(["no pane", "shell"]);
 
@@ -47,8 +57,9 @@ const NOT_AN_AGENT: ReadonlySet<string> = new Set(["no pane", "shell"]);
  * The signal, cleaned to the shape the bridge accepts. The harness word is lower case, digits and
  * dashes, at most 24 characters, else `other`; the version looks like one and is at most 40
  * characters, else null; the multiplexer word (the bridge's own, passed through) has the same shape, else `other`. The
- * screen hash rides a `dialog` signal only, and only in its shape; otherwise the key is absent. Null for a
- * kind that is neither card. Pure.
+ * screen and outline hashes ride a `dialog` signal only, and only in their shape; the stage rides a `send`
+ * signal only, and only as a word of the closed list; otherwise the key is absent. Null for a kind that is
+ * neither card. Pure.
  */
 export function troubleSignal(a: {
   readonly kind: string;
@@ -56,6 +67,8 @@ export function troubleSignal(a: {
   readonly version: string | null | undefined;
   readonly mux: string | null | undefined;
   readonly screen?: string | null | undefined;
+  readonly outline?: string | null | undefined;
+  readonly stage?: string | null | undefined;
 }): TroubleSignal | null {
   if (a.kind !== "dialog" && a.kind !== "send") return null;
   const word = a.harness?.trim().toLowerCase() ?? "";
@@ -65,8 +78,12 @@ export function troubleSignal(a: {
   const muxWord = a.mux?.trim().toLowerCase() ?? "";
   const mux = MUX_WORD.test(muxWord) ? muxWord : "other";
   const signal: TroubleSignal = { kind: a.kind, harness, version, mux };
-  if (a.kind !== "dialog" || a.screen === null || a.screen === undefined || !SCREEN_HASH.test(a.screen)) return signal;
-  return { ...signal, screen: a.screen };
+  if (a.kind === "send") {
+    const stage = troubleStage(a.stage);
+    return stage === null ? signal : { ...signal, stage };
+  }
+  const withScreen: TroubleSignal = isHash(a.screen) ? { ...signal, screen: a.screen } : signal;
+  return isHash(a.outline) ? { ...withScreen, outline: a.outline } : withScreen;
 }
 
 // ── The report's own facts ───────────────────────────────────────────────────

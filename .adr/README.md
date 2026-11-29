@@ -92,7 +92,7 @@ Find the topic, read "The rule today", then open the records it names. Where rec
 
 ### Front door and security
 
-The rule today: Collie manages one front door, `tailscale serve`, and every other tunnel is the operator's own (0001). When Cloudflare Access is configured the bridge verifies its signed token on every remote request (0081), and one build serves any mount path (0052). The idle lock is a pause, not an access control (0007). Collie sent no data until 1.26.x; since 1.27.0 it sends one anonymous daily ping, on by default and with four switches that turn it off (0129, which replaced 0034; 0134 adds one hashed field to the trouble tally).
+The rule today: Collie manages one front door, `tailscale serve`, and every other tunnel is the operator's own (0001). When Cloudflare Access is configured the bridge verifies its signed token on every remote request (0081), and one build serves any mount path (0052). The idle lock is a pause, not an access control (0007). Collie sent no data until 1.26.x; since 1.27.0 it sends one anonymous daily ping, on by default and with four switches that turn it off (0129, which replaced 0034; 0134 adds one hashed field to the trouble tally, and 0190, proposed, a hash of a dialog's outline and a send's failed step).
 
 | # | Decision | Status |
 | --- | --- | --- |
@@ -102,8 +102,9 @@ The rule today: Collie manages one front door, `tailscale serve`, and every othe
 | [0052](./0052-one-build-serves-any-mount.md) | The mount path is a runtime setting; one build serves any mount. | Accepted |
 | [0081](./0081-a-front-doors-signed-identity-is-verified-cloudflare-access-is-the-first-preset.md) | A front door's signed identity is verified; Cloudflare Access is the first preset. | Accepted |
 | [0087](./0087-the-on-device-store-is-one-thing.md) | The phone keeps session content in one IndexedDB store, with caps and one wipe at unpair. | Accepted |
-| [0129](./0129-an-anonymous-install-count-on-by-default.md) | One anonymous install ping a day, on by default, with four ways to turn it off. | Accepted, amended in scope by 0134 |
-| [0134](./0134-the-trouble-tally-names-the-dialog-by-a-hash-of-its-key-hint-row.md) | The trouble tally may carry a hash of the dialog's key-hint row. | Accepted |
+| [0129](./0129-an-anonymous-install-count-on-by-default.md) | One anonymous install ping a day, on by default, with four ways to turn it off. | Accepted, amended in scope by 0134 and 0190 |
+| [0134](./0134-the-trouble-tally-names-the-dialog-by-a-hash-of-its-key-hint-row.md) | The trouble tally may carry a hash of the dialog's key-hint row. | Accepted, amended in scope by 0190 |
+| [0190](./0190-the-trouble-tally-names-a-dialog-by-its-outline-and-a-send-by-its-step.md) | The trouble tally may carry a hash of a dialog's outline (row classes and listed interface words, no text) and a send's failed step as a closed code. | Proposed |
 | [0160](./0160-a-repository-file-changes-what-collie-shows-and-nothing-else.md) | A repository's own `collie.toml` changes what Collie shows and nothing else; its picture is a still raster that stands in for the agent logo, never for the Collie mark, and a push shows only the page's own copy. | Accepted, superseded in part by 0164 |
 | [0164](./0164-a-push-shows-the-project-picture-as-its-icon.md) | A push with a project picture shows it as the notification's icon, a small square; no push sets `image`. | Accepted |
 | [0034](./0034-collie-collects-nothing-and-opt-in-is-the-ceiling.md) | Collie collects nothing, and opt-in is the ceiling. | Superseded by 0129 |

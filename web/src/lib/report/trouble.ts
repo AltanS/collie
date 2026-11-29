@@ -8,7 +8,7 @@
 //
 // Pure: no DOM, no clock of its own, no storage. `store.ts` keeps one streak per pane.
 
-import type { SendOutcome, SendReason } from "../surface/send";
+import { SEND_REASONS, type SendOutcome, type SendReason } from "../surface/send";
 
 /** How many counted failures in a row offer the card (Altan's pick, 2026-10-25). */
 export const TROUBLE_THRESHOLD = 3;
@@ -85,6 +85,28 @@ const REASONS = {
   // an override typed with no Enter: the person's own Enter is the plan, not a failure (M102 spec 12)
   override: "ignore",
 } as const satisfies Record<SendReason, "count" | "ignore">;
+
+/**
+ * The `stage` a "Send not landing" signal may carry (ping v4): the reasons above that count, and only
+ * those, in the Send Protocol's own order. Each is a closed code the bridge wrote on a receipt (which
+ * step did not confirm: the box could not be read or written, the text went in and Enter did not
+ * follow, or Collie lost track of its send), never text. The one list the phone and the bridge share;
+ * any other word is no stage at all.
+ */
+export const TROUBLE_STAGES: readonly SendReason[] = SEND_REASONS.filter((reason) => REASONS[reason] === "count");
+
+/** A word off the wire if it is one of {@link TROUBLE_STAGES}, else null. */
+export function troubleStage(word: string | null | undefined): SendReason | null {
+  return TROUBLE_STAGES.find((stage) => stage === word) ?? null;
+}
+
+/**
+ * The stage of a streak that offered its card: the reason of its newest counted send, the one that
+ * reached the threshold, when that reason is a stage. Null when that send named no reason. Pure.
+ */
+export function streakStage(sends: readonly Pick<SettledSend, "reason">[]): SendReason | null {
+  return troubleStage(sends.at(-1)?.reason);
+}
 
 /** One settled send as the rule reads it: the request id, the outcome and reason, and when it ended. */
 export interface SettledSend {
