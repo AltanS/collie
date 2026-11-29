@@ -2360,7 +2360,17 @@
    "version": "0.162",
    "state": "dialog"
   },
+  "codex--v0162-picker-model-moved.txt": {
+   "harness": "codex",
+   "version": "0.162",
+   "state": "dialog"
+  },
   "codex--v0162-picker-permissions.txt": {
+   "harness": "codex",
+   "version": "0.162",
+   "state": "dialog"
+  },
+  "codex--v0162-picker-permissions-moved.txt": {
    "harness": "codex",
    "version": "0.162",
    "state": "dialog"

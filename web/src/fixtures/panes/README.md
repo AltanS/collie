@@ -2702,8 +2702,10 @@ account offered.
 | Fixture | State / what's in it |
 |---|---|
 | `codex--v0162-idle.txt` | Codex 0.162.1 start screen and an empty input box (`›`), footer `GPT-6-Luna low · <cwd>` and the `← for agents · ? for shortcuts` hint row |
-| `codex--v0162-picker-model.txt` | `/model` picker, title `Select Model and Effort`, eight numbered rows, `› ` on the current one, footer `enter select · esc back`. The corpus had no 0.16x picker |
-| `codex--v0162-picker-permissions.txt` | `/permissions` picker, title `Update Model Permissions`, four numbered rows (`Ask for approval`, `Approve for me`, `Full Access`, `Read Only`), `› ` on the first |
+| `codex--v0162-picker-model.txt` | `/model` picker, title `Select Model and Effort`, eight numbered rows, `› ` on the current one, footer `enter select · esc back`. The corpus had no 0.16x picker. Lifts as a pointed list (`codex/picker.ts`): one option per row, the walk then Enter, never a digit, and `Back` sends Escape |
+| `codex--v0162-picker-model-moved.txt` | **Derived**, not captured: the capture above with `›` and the reverse video moved one row down, onto `5. GPT-5.6-Sol`; `(current)` stays on row 4. Its walk pair |
+| `codex--v0162-picker-permissions.txt` | `/permissions` picker, title `Update Model Permissions`, four numbered rows (`Ask for approval`, `Approve for me`, `Full Access`, `Read Only`), `› ` on the first. Three descriptions wrap onto rows indented to the description column; they belong to their row and are never options. Lifts as a pointed list (`codex/picker.ts`) |
+| `codex--v0162-picker-permissions-moved.txt` | **Derived**, not captured: the capture above with `›` and the reverse video moved from row 1 (and its two wrapped rows) onto `2. Approve for me`. Its walk pair |
 | `codex--v0162-resume-search.txt` | `/resume` list with the `Type to search` field, the filter row and the two-row key hint |
 | `claude--v2301-idle.txt` | Claude Code 2.1.301 fresh idle box: placeholder `Try "..."`, one footer row with the mode text and `◐ medium · /effort` on its right |
 | `claude--v2301-hold-subagent.txt` | A background subagent has a permission request pending (a PermissionRequest hook is holding it) and the main screen shows NO dialog: a free-looking box with a suggestion, `Waiting for 1 background agent to finish`, and the agents panel |

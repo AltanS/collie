@@ -14,8 +14,9 @@
 // `canonicalAgent`, never here. The 0.156.1 screens (captured 2026-09-26) follow the same bar: the
 // patch approval sends the shortcuts it prints (`y`, Escape), the rewritten trust prompt sends a
 // pointer walk and the Enter its footer names, and each of those was pressed live the same day
-// (APPROVAL_NOTES.md, TRUST_NOTES.md). The update prompt and the `/model` and `/permissions`
-// pickers are deliberately left to the unread-dialog card.
+// (APPROVAL_NOTES.md, TRUST_NOTES.md). The `/model` and `/permissions` pickers (picker.ts) lift as a
+// pointed list on the same recipe: the arrow walk, then the Enter their footer names, never a digit.
+// The update prompt is deliberately left to the unread-dialog card.
 
 import { lineText, trimTrailingBlank, type Block, type StyledLine } from "../../blocks";
 import type { DialogDetector, HarnessAdapter } from "../types";
@@ -30,6 +31,7 @@ import { detectApprovalRegion } from "./approval";
 import { detectAskRegion } from "./ask";
 import { detectTrustRegion } from "./trust";
 import { detectHooksRegion } from "./hooks";
+import { detectPickerRegion } from "./picker";
 import { decorateCodexDisplay } from "./display";
 import { regionSignature, rstrip } from "./markers";
 import { detectSessionPicker } from "../session-picker";
@@ -52,6 +54,7 @@ const CODEX_DIALOG_DETECTORS: readonly DialogDetector[] = [
   { name: "approval", detect: detectApprovalRegion },
   { name: "ask", detect: detectAskRegion },
   { name: "session-picker", detect: sessionPickerRegion },
+  { name: "picker", detect: detectPickerRegion },
 ];
 
 export function codexBuildBlocks(lines: StyledLine[]): Block[] {
@@ -101,6 +104,15 @@ export function codexBuildBlocks(lines: StyledLine[]): Block[] {
     const blocks: Block[] = [];
     if (before.length > 0) blocks.push(raw(before));
     blocks.push({ kind: "menu", menu: picker.model, lines: lines.slice(picker.startLine) });
+    return blocks;
+  }
+
+  const settings = detectPickerRegion(lines);
+  if (settings) {
+    const before = trimTrailingBlank(lines.slice(0, settings.startLine));
+    const blocks: Block[] = [];
+    if (before.length > 0) blocks.push(raw(before));
+    blocks.push({ kind: "prompt-select", prompt: settings.model, lines: lines.slice(settings.startLine) });
     return blocks;
   }
 

@@ -276,10 +276,8 @@ const CARD_FIXTURES = {
     // README: notes composer focused inside the ask card — a real dialog
     modals: [
       "codex--ask-notes-focused.txt",
-      // Codex 0.162.1 pickers: no grammar reads them yet, so the unread card covers them. The
-      // /resume list is read (session-picker.ts) and lifts as a menu, so it is not here.
-      "codex--v0162-picker-model.txt",
-      "codex--v0162-picker-permissions.txt",
+      // The Codex 0.162.1 `/model` and `/permissions` pickers are not here: they lift as a pointed list
+      // (codex/picker.ts), as the /resume list lifts as a menu (session-picker.ts).
       // Codex 0.167.0's agent command center (`codex agents`, `/agents`, `←` on an empty box, and the
       // trust prompt's `esc back`): a full-screen task list nothing lifts, `esc back` its way out.
       "codex--v0167-command-center--w120.txt",
