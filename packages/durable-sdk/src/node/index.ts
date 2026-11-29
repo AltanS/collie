@@ -5,11 +5,13 @@
 // ONE THING IS MISSING ON NODE: the descendant check. It reads the peer's process id off the socket (SO_PEERCRED),
 // and Node has no way to read it. So any process of this user can act through the socket, including a tool the
 // agent runs. The entry writes one line saying so at start. Run the agent's tools in a sandbox that cannot reach the
-// socket, or run the program on Bun (`../bun/index.ts`), where the check runs.
+// socket, or run the program on Bun (`../bun/index.ts`), where the check runs. A program's own caller rule
+// (`callerCheck` as a function) needs the same reading, so with one the start stops.
 
 import { rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { dirname } from "node:path";
+import { ruleOf } from "../caller.ts";
 import { wireListener } from "../http.ts";
 import { collieOf, coreOf, type Collie, type OpenOptions, socketOf } from "../open.ts";
 import { assertPrivateSocket, checkSocketPath, clearStaleSocket, preparePrivateDir, withNarrowUmask } from "../socket.ts";
@@ -17,12 +19,19 @@ import { assertPrivateSocket, checkSocketPath, clearStaleSocket, preparePrivateD
 export * from "../core/index.ts";
 export { SOCKET_ENV, type Collie, type OpenOptions } from "../open.ts";
 export { wireListener, type WireListener } from "../http.ts";
+export { type CallerCheck, type CallerInfo, type CallerRule, type Relation, systemdUnitOf } from "../caller.ts";
 
 /** The line the Node entry writes at start (WIRE.md 1A, "What the socket does not protect against"). */
 export const NO_DESCENDANT_CHECK =
   "collie: Node cannot read the caller of a Unix socket (SO_PEERCRED), so the descendant check is off: any process of this user, a tool the agent runs included, can act through the socket. Sandbox the tools, or run on Bun.";
 
+/** The start error for a caller rule on Node: the rule runs after the descendant check, and Node cannot run that check. */
+export const NO_CALLER_RULE =
+  "collie: callerCheck as a function needs the descendant check, and Node cannot read the caller of a Unix socket (SO_PEERCRED); the start stops. Run on Bun on Linux, or drop the function.";
+
 export async function openCollie(o: OpenOptions): Promise<Collie> {
+  // A rule the program wrote is never dropped in silence: without the peer it cannot run, so the start stops.
+  if (ruleOf(o.callerCheck ?? "descendant") !== undefined) throw new Error(NO_CALLER_RULE);
   const path = checkSocketPath(socketOf(o, process.env));
   const core = coreOf(o);
   (o.warn ?? ((line: string) => console.warn(line)))(NO_DESCENDANT_CHECK);

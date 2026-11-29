@@ -40,9 +40,9 @@ export interface WireListener {
 
 /**
  * Serve `core` through node:http: `createServer(wireListener(core).listener)`. `refuseAct`, when the host can tell who
- * calls, throws 403 `caller-refused` for a caller that may read but not act (WIRE.md 1A); it gets the request.
+ * calls, throws or rejects with 403 `caller-refused` for a caller that may read but not act (WIRE.md 1A); it gets the request.
  */
-export function wireListener(core: CollieCore, refuseAct?: (req: IncomingMessage) => void): WireListener {
+export function wireListener(core: CollieCore, refuseAct?: (req: IncomingMessage) => void | Promise<void>): WireListener {
   let inFlight = 0;
   const idle = new Set<() => void>();
   const done = () => {

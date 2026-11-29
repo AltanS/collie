@@ -68,7 +68,7 @@ describe("the SDK split", () => {
   });
 
   test("the Node entry and what it loads import nothing of Bun", () => {
-    for (const file of ["node/index.ts", "open.ts", "http.ts", "socket.ts", ...filesOf(join(SDK, "core"))]) {
+    for (const file of ["node/index.ts", "open.ts", "http.ts", "socket.ts", "caller.ts", ...filesOf(join(SDK, "core"))]) {
       for (const name of importsOf(file)) expect([file, name]).toEqual([file, expect.not.stringMatching(/^bun(:|$)/)]);
       expect([file, /\bBun\.[a-z]/.test(readFileSync(join(SDK, file), "utf8"))]).toEqual([file, false]);
     }

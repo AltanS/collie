@@ -51,6 +51,18 @@ Put the agent's tools in a sandbox that cannot reach the socket, treat the card 
 than a gate, or run the durable agent on Bun. `callerCheck: "off"` is the durable agent's own choice to run
 without the check.
 
+The descendant check only knows the processes the durable agent started. A durable agent whose tools
+start in another way, such as from a separate service, adds its own rule with a function in
+`callerCheck`. The function runs after the descendant check and only for a caller that passed it. It
+can refuse, never allow more. This rule accepts acts only from the Collie service:
+
+```js
+callerCheck: ({ pid }) => pid !== undefined && systemdUnitOf(pid) === "collie.service",
+```
+
+A unit name tells processes of your user apart, but it is no wall: a program of your user can start
+itself in a unit of that name. The sandbox stays the gate.
+
 ## The socket transport
 
 A private socket keeps out every other user, and its only gate is the path.

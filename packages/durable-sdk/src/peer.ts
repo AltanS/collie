@@ -9,15 +9,15 @@
 // reading, and the SDK refuses to start unless the program turns the defence off by name.
 
 import { readFileSync } from "node:fs";
+import type { Relation } from "./caller.ts";
+
+export type { Relation } from "./caller.ts";
 
 export interface PeerCred {
   pid: number;
   uid: number;
   gid: number;
 }
-
-/** `self`: the program's own pid. `descendant`: a child, grandchild and so on. `other`: neither. `unknown`: the walk broke. */
-export type Relation = "self" | "descendant" | "other" | "unknown";
 
 const SOL_SOCKET = 1;
 const SO_PEERCRED = 17;

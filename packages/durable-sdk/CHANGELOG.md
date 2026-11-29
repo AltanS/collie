@@ -4,6 +4,12 @@
 Each version names the durable wire version it speaks. Until the package leaves the `experimental` dist-tag, a minor
 release may change the API.
 
+## [0.3.0]
+
+- **A program can add its own caller rule.** `callerCheck` takes a function, `(caller) => boolean | Promise<boolean>`, beside `descendant` and `off`. The function adds to the descendant check and never replaces it: an act from the program, a descendant or a caller it cannot place is still refused as before, and the function is not asked. For every other caller of an act, the function gets `{ pid, relation }`. Only `true` lets the act through. `false`, any other value, a throw, a rejection or no answer within 2 seconds is 403 `caller-refused`, with the message "the program's own caller rule refused this caller". Reads never ask it. A function needs Bun on Linux, like `descendant`: elsewhere the start fails with an error that names `callerCheck`, and the Node entry refuses to start with one. `CallerInfo`, `CallerRule`, `CallerCheck` and `Relation` are exported.
+- **`systemdUnitOf(pid)`** reads `/proc/<pid>/cgroup` and returns the process's systemd unit, the last segment that ends in `.service` or `.scope`, or undefined. It never throws. It tells a process of your user by its unit, for a rule such as "acts come only from the Collie service". It is not a wall: a program of the same user can start itself in a unit of that name, so the sandbox stays the gate.
+- **`CallInfo.refuseAct` may return a promise.** The core awaits it before every act. A transport that throws stays as it was. The wire is unchanged: `WIRE_VERSION` stays 1.
+
 ## [0.2.0]
 
 - **A journal for a host with no process.** `core/journal.ts` defines the records of that host (`ask`, `answer`, `expire`, `receipt`) and `foldJournal`, a pure fold: the first terminal record of an ask id wins, an `ask` after its terminal record is ignored, and a `receipt` of phase `done` closes its `pending`. It returns the open asks, the decided outcomes, the winning record of each and the request ids.

@@ -8,6 +8,7 @@ import { type PeerCred, peerOf, type Relation, relationOf } from "./peer.ts";
 type BunSocket = import("bun").Socket<Conn>;
 
 export class Conn extends Duplex {
+  /** The peer's pid, uid and gid, read once when the connection opens. The pid reaches a program's own caller rule. */
   readonly peer?: PeerCred;
   /** The peer against the program's own pid, read once when the connection opens. */
   readonly relation: Relation;

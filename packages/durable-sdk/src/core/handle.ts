@@ -1,9 +1,9 @@
 // The durable wire, version 1, as one function: a web `Request` in, a `Response` out. No socket, no runtime
 // import. The Bun server (../server.ts) and a Cloudflare Worker both call it.
 // Check order: version (409 incompatible), then hello, then ready (503 starting), then the route (404).
-// A server that can tell who calls (the Bun server's descendant check) passes `refuseAct`. It runs before every
-// act (answer, send, abort, action, rename, close, reopen and starter) and throws 403 `caller-refused`. Reads never
-// call it.
+// A server that can tell who calls (the Bun server's descendant check, and a program's own rule) passes `refuseAct`.
+// It runs before every act (answer, send, abort, action, rename, close, reopen and starter) and throws, or rejects
+// with, 403 `caller-refused`. Reads never call it.
 
 import { AnswerDecided, BadAnswer, cleanConversationRow, cleanItem, type Pane, type Store } from "./layout.ts";
 import { CLOSE_GROUP, digestOf, HttpError, RENAME_GROUP, REOPEN_GROUP, STARTER_GROUP } from "./receipts.ts";
@@ -65,8 +65,8 @@ export interface CoreState {
 
 /** Per request, from the server that accepted it. */
 export interface CallInfo {
-  /** Throws an `HttpError` (403 `caller-refused`) when this caller may read but not act. */
-  refuseAct?: () => void;
+  /** Throws, or rejects with, an `HttpError` (403 `caller-refused`) when this caller may read but not act. */
+  refuseAct?: () => void | Promise<void>;
 }
 
 /** Every body the wire answers with (WIRE.md section 4). */
@@ -332,7 +332,7 @@ async function dispatch(request: Request, state: CoreState, call: CallInfo): Pro
       return json(200, reply);
     }
 
-    call.refuseAct?.();
+    await call.refuseAct?.();
     const body = await readBody(request);
     const requestId = idField(body, "requestId");
     // The receipt is bound to the payload: the same id with another pane, ask, revision, option, note, turn or text is 409.
@@ -423,7 +423,7 @@ async function dispatch(request: Request, state: CoreState, call: CallInfo): Pro
   }
 
   if (method === "POST" && route[0] === "rename" && route.length === 1) {
-    call.refuseAct?.();
+    await call.refuseAct?.();
     const body = await readBody(request);
     const requestId = idField(body, "requestId");
     const { kind } = body;
@@ -446,7 +446,7 @@ async function dispatch(request: Request, state: CoreState, call: CallInfo): Pro
   }
 
   if (method === "POST" && route[0] === "close" && route.length === 1) {
-    call.refuseAct?.();
+    await call.refuseAct?.();
     const body = await readBody(request);
     const requestId = idField(body, "requestId");
     const { kind } = body;
@@ -503,7 +503,7 @@ async function dispatch(request: Request, state: CoreState, call: CallInfo): Pro
   }
 
   if (method === "POST" && route[0] === "reopen" && route.length === 1) {
-    call.refuseAct?.();
+    await call.refuseAct?.();
     const body = await readBody(request);
     const requestId = idField(body, "requestId");
     const id = idField(body, "id");
@@ -532,7 +532,7 @@ async function dispatch(request: Request, state: CoreState, call: CallInfo): Pro
     const id = decode(route[1]!);
     const starter = id === undefined ? undefined : store.starters.get(id);
     if (!starter) return json(404, { code: "no-such-starter" });
-    call.refuseAct?.();
+    await call.refuseAct?.();
     const body = await readBody(request);
     const requestId = idField(body, "requestId");
     if (!caps.starters) throw new HttpError(409, "not-supported");
