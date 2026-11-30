@@ -16,6 +16,10 @@
 //     user folder of a Windows path (`X:\Users\<x>`, `X:\_ext\<x>`) must come from NEUTRAL_USERS.
 //     This holds for the names of other people as well: a contributor's user name in a captured path
 //     is personal data and is not ours to keep.
+// (d) A clipped path, `…` then a segment then `/` (omp's status line cuts a long folder from the left,
+//     so `/home/<x>/.cache` can show as `…<end of x>/.cache`), must have that segment equal to, or the end
+//     of, a NEUTRAL_USERS entry, a CLIPPED_FOLDERS entry, or the path segments `home` and `var`. Clipped,
+//     a home folder is still the user's name, or a piece of it.
 //
 // A new fixture with a real address or a real name fails here: replace the value with a neutral one of
 // the same length (the screens are character grids), or add a domain to ALLOWED_DOMAINS with a reason
@@ -76,6 +80,37 @@ export const NEUTRAL_USERS = {
   you: "a placeholder",
 } satisfies Record<string, string>;
 
+// Folders a clipped path may start in, for rule (d): a clipped segment that is this name or its end is no
+// user. Each entry says what it is and where it shows.
+export const CLIPPED_FOLDERS = {
+  ".cache": "a home folder's cache folder, cut to `…che/` before a lab folder",
+  ".config": "a home folder's config folder",
+  "01-regression": "an omp lab step folder, cut to `…1-regression/` before its state folder",
+  "03-running-turn": "an omp tester's step folder (`omp-gang/03-running-turn`), cut to `…-running-turn/`",
+  "11-geometry": "an omp lab step folder, cut to `…geometry/` or `…eometry/` before its state folder",
+  "14-turn-queue": "an omp lab step folder before its state folder",
+  "1-text-shapes": "an omp lab step folder before its state folder",
+  "-slash-pi-omp-state": "the end of an omp lab state folder, before `harness/omp/project`",
+  "abc-0123456789ab": "an invented session folder in a scratchpad path",
+  code: "a common project folder",
+  "collie-labs": "the neutral lab folder of the demo sandbox path (`…/demo/sandbox/collie-labs/…`)",
+  "collie-pi-labs": "the neutral lab folder of the demo sandbox path (`…/demo/sandbox/collie-pi-labs/…`)",
+  data: "a common data folder",
+  example: "the neutral folder of a reporter's path (`…ple/form-demo/…`)",
+  hermes: "the Hermes agent's own folder, cut to `…rmes/cache/`",
+  ng3: "an omp tester lab folder as omp cut it before a step folder (`…ng3/03-launch/`)",
+  "odes-recovery": "the end of an omp lab step folder before its state folder",
+  "omo-lab": "the neutral lab folder of the OmO sandbox path, cut to `…b/work`",
+  "omp-gang": "the omp testers' lab folder (`omp-gang/<step>`), cut to `…ang/`, `…ng/` or `…g/`",
+  "omp-suggestion-rig": "the scratch rig folder of the omp suggestion captures, cut to `…uggestion-rig/`",
+  projects: "a common project folder",
+  sandbox: "the neutral sandbox folder of a demo path, cut to `…box/`",
+  src: "a source folder",
+  tmp: "the temporary folder",
+  work: "a common work folder",
+  xxxxx: "a path masked with x in a capture",
+} satisfies Record<string, string>;
+
 const ESC = "\u001b";
 const HOME_PATH = /\/(?:var\/)?home\/([A-Za-z0-9_][A-Za-z0-9._-]*)/g;
 const FLAT_PATH = /-home-([A-Za-z0-9_.]+)-/g;
@@ -83,6 +118,10 @@ const SHELL_PROMPT = /([A-Za-z0-9._-]+)@[A-Za-z0-9-]+(?::|\s+[~/])/g;
 const STARSHIP_PROMPT = new RegExp(`([A-Za-z0-9_-]+)(?:${ESC}\\[[0-9;]*m)* in (?:${ESC}\\[[0-9;]*m)*🌐`, "g");
 const WINDOWS_PATH = new RegExp(`[A-Za-z]:[\\\\/]{1,2}(?:Users|_ext)[\\\\/]{1,2}([^\\\\/\\s"'${ESC}]+)`, "g");
 const USER_FORMS: readonly RegExp[] = [HOME_PATH, FLAT_PATH, SHELL_PROMPT, STARSHIP_PROMPT, WINDOWS_PATH];
+
+// `…` as text, and as its UTF-8 bytes read in latin1 (how the corpus scan reads files).
+const CLIPPED_PATH = new RegExp(`(?:\u2026|\u00e2\u0080\u00a6)([^\\s/\\\\\u2026${ESC}"'\`]+)/`, "g");
+const PATH_SEGMENTS = ["home", "var"];
 
 const ADDRESS = /[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})/g;
 const BANNER = /Welcome back +([A-Za-z]+)!/g;
@@ -120,6 +159,23 @@ export function foreignBannerLines(text: string): number[] {
 
 export function userNeutral(user: string): boolean {
   return Object.hasOwn(NEUTRAL_USERS, user.toLowerCase());
+}
+
+/** Whether a clipped segment is a neutral user, a listed folder or a home path segment, or the end of one. */
+export function clippedNeutral(segment: string): boolean {
+  const value = segment.toLowerCase();
+  const names = [...Object.keys(NEUTRAL_USERS), ...Object.keys(CLIPPED_FOLDERS), ...PATH_SEGMENTS];
+  return names.some((name) => name.toLowerCase().endsWith(value));
+}
+
+/** Line numbers of every clipped path whose first segment is not neutral (rule d). The segment is never returned. */
+export function foreignClippedLines(text: string): number[] {
+  const lines: number[] = [];
+  for (const match of text.matchAll(CLIPPED_PATH)) {
+    if (clippedNeutral(match[1] ?? "")) continue;
+    lines.push(lineOf(text, match.index));
+  }
+  return lines;
 }
 
 /** Line numbers of every home path or prompt whose user is not neutral. The user is never returned. */
@@ -160,6 +216,7 @@ export function offences(files: readonly string[], read: (file: string) => strin
     for (const line of foreignAddressLines(text)) found.push(`${file}:${line} (address with a domain that is not allowed)`);
     for (const line of foreignBannerLines(text)) found.push(`${file}:${line} (banner name is not neutral)`);
     for (const line of foreignUserLines(text)) found.push(`${file}:${line} (user of a path or prompt is not neutral)`);
+    for (const line of foreignClippedLines(text)) found.push(`${file}:${line} (clipped path starts in a folder that is not neutral)`);
   }
   return found;
 }
@@ -186,6 +243,14 @@ describe("the checks themselves", () => {
 
   test("a neutral user and a dot folder pass, case does not matter", () => {
     expect(foreignUserLines("/home/Robin/x\n/home/.cache/y\n-home-you-p\nUSER@box:~")).toEqual([]);
+  });
+
+  test("a clipped path must start in a neutral user, a listed folder or the end of one (rule d)", () => {
+    const text = ["📁 …user/.cache/lab", "📁 …zed/.cache/lab", "📁 …ome/dev/x", "📁 …ed/x", "📁 …ang/05-step/state", "📁 …che/collie-lab/x", "a … b/c", "📁 …/x"].join("\n");
+    expect(foreignClippedLines(text)).toEqual([2, 4]);
+    // The corpus scan reads files in latin1: `…` is then three characters, and the rule still holds.
+    expect(foreignClippedLines(Buffer.from("📁 …zed/.cache\n📁 …ser/.cache", "utf8").toString("latin1"))).toEqual([1]);
+    expect(offences(["f.txt"], () => "ok\n…zed/x")).toEqual(["f.txt:2 (clipped path starts in a folder that is not neutral)"]);
   });
 
   test("an address with a company domain fails, by line and not by value", () => {

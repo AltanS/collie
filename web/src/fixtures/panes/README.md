@@ -3933,8 +3933,8 @@ pty; after the viewer leaves the core puts the terminal back to 200 x 120. Claud
 `--permission-mode default` and a scratch `CLAUDE_CONFIG_DIR`; pi and omp called a local fake model (no
 spend). pi carries its stock `examples/extensions/question.ts`. Drafts were typed through the bridge's
 reply route (`submit: false`, the core's framed attach), the two paragraphs with `ctrl+j` between.
-Privacy: the user name in the lab paths became `alice` (same length), and omp's `…n/.cache` the
-matching `…e/.cache`; no other private text was on screen. The lab is
+Privacy: the user name in the lab paths became `alice` (same length), and omp's clipped copy of it
+before `/.cache` the matching `…e/.cache`; no other private text was on screen. The lab is
 `experiments/herdr-core-coverage/lab/` in the workspace, the findings `04-live-lab.md` there.
 
 | Fixture | State | Reads as (current reader) |
