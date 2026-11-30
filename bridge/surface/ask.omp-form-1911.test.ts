@@ -60,13 +60,28 @@ const echoAs = (screen: string, from: string, to: string): string => lastRowAs(s
 /** The newest collapsed answer drawn as omp's `(no answer)`, two columns further in. */
 const noAnswer = (screen: string, from: string): string => lastRowAs(screen, from, `  ${LABEL("(no answer)")}`, 2 + "(no answer)".length);
 
+/** The screen with its newest box (the last `╭` row down to its `╰` row) taken out: the frame before omp draws it. */
+function withoutNewestBox(screen: string): string {
+  const rows = screen.split("\n");
+  const top = rows.findLastIndex((row) => row.includes("╭"));
+  const bottom = rows.findIndex((row, i) => i > top && row.includes("╰"));
+  if (top < 0 || bottom < 0) throw new Error("no box");
+  return [...rows.slice(0, top), ...rows.slice(bottom + 1)].join("\n");
+}
+
 class ScriptPane {
   keysSeen: string[] = [];
+  reads = 0;
+  /** Screens the next reads show, one per read; the last one stays. */
+  frames: string[] = [];
   onKeys: (keys: readonly string[], pane: ScriptPane) => void = () => undefined;
   constructor(public screen: string) {}
 
   readGrid = (paneId: string, request: MuxGridRequest): Promise<MuxOutcome<MuxGrid>> => {
     void request;
+    this.reads++;
+    const next = this.frames.shift();
+    if (next !== undefined) this.screen = next;
     return Promise.resolve(muxOk({ paneId, text: this.screen, truncated: false, revision: 0 }));
   };
 
@@ -205,5 +220,95 @@ describe("omp 19.1.1: the review page is still reached past Other, and its Submi
     const reply = await tap(poll()!, "Submit");
     expect(pane.keysSeen).toEqual(["Enter"]);
     expect(reply.receipt?.outcome).toBe("unknown");
+  });
+});
+
+describe("omp 19.1.1: the after read waits for the tap's own collapsed row", () => {
+  /** A pane that walks Down to `moved`, and on Enter shows `frames` one read each, the last one staying. */
+  function framed(start: string, moved: string, frames: string[]) {
+    const r = rig(start);
+    r.pane.onKeys = (keys, p) => {
+      if (keys.join(",") === "Down") p.screen = moved;
+      if (keys.join(",") === "Enter") p.frames = [...frames];
+    };
+    return r;
+  }
+
+  const NO_BOX = withoutNewestBox(ANSWERED);
+
+  test("the form gone with no row yet, then `✔ Green` two reads later: sent", async () => {
+    const { pane, poll, tap } = framed(DEFAULT, DEFAULT_MOVED, [NO_BOX, NO_BOX, ANSWERED]);
+    const reply = await tap(poll()!, "Green");
+    expect(pane.keysSeen).toEqual(["Down", "Enter"]);
+    expect(reply.receipt?.outcome).toBe("sent");
+    expect(pane.frames).toEqual([]);
+  });
+
+  test("the form gone with no row yet, then `✔ Green` the next read: sent", async () => {
+    const { pane, poll, tap } = framed(DEFAULT, DEFAULT_MOVED, [NO_BOX, ANSWERED]);
+    const reply = await tap(poll()!, "Green");
+    expect(reply.receipt?.outcome).toBe("sent");
+    expect(pane.frames).toEqual([]);
+  });
+
+  test("an earlier answer's `✔ Red` at the tail first, then the tap's `✔ Green`: sent", async () => {
+    const stale = withoutNewestBox(NODEFAULT_ANSWERED);
+    const { pane, poll, tap } = framed(NODEFAULT, NODEFAULT_MOVED, [stale, NODEFAULT_ANSWERED]);
+    const reply = await tap(poll()!, "Green");
+    expect(pane.keysSeen).toEqual(["Down", "Enter"]);
+    expect(reply.receipt?.outcome).toBe("sent");
+    expect(pane.frames).toEqual([]);
+  });
+
+  test("an earlier answer's `✔ Red` through the whole bound: unknown, with no key sent again", async () => {
+    const stale = withoutNewestBox(NODEFAULT_ANSWERED);
+    const { pane, poll, tap } = framed(NODEFAULT, NODEFAULT_MOVED, [stale]);
+    const reply = await tap(poll()!, "Green");
+    expect(pane.keysSeen).toEqual(["Down", "Enter"]);
+    expect(reply.receipt?.outcome).toBe("unknown");
+    expect(reply.receipt?.reason).toBe("no_evidence");
+    expect(reply.detail).toBe("The keys went out, but the dialog did not show it was answered.");
+  });
+
+  test("another answer through the whole bound is read to its end before it is unknown", async () => {
+    const { pane, poll, tap } = scripted(DEFAULT, DEFAULT_MOVED, echoAs(ANSWERED, "Green", "Blue"));
+    const before = pane.reads;
+    const reply = await tap(poll()!, "Green");
+    expect(reply.receipt?.outcome).toBe("unknown");
+    // The check, the read back, then more than one after read: the first differing row did not end it.
+    expect(pane.reads - before).toBeGreaterThan(3);
+  });
+
+  test("`(no answer)` through the whole bound: unknown", async () => {
+    const { poll, tap } = framed(DEFAULT, DEFAULT_MOVED, [NO_BOX, noAnswer(ANSWERED, "Green")]);
+    const reply = await tap(poll()!, "Green");
+    expect(reply.receipt?.outcome).toBe("unknown");
+    expect(reply.receipt?.reason).toBe("no_evidence");
+  });
+
+  test("no row the reader can read through the whole bound: the form closed stands, sent", async () => {
+    const { pane, poll, tap } = framed(DEFAULT, DEFAULT_MOVED, [NO_BOX]);
+    const before = pane.reads;
+    const reply = await tap(poll()!, "Green");
+    expect(reply.receipt?.outcome).toBe("sent");
+    expect(reply.detail).toBeUndefined();
+    expect(pane.reads - before).toBeGreaterThan(3);
+  });
+
+  test("a row cut with `…` that starts the tapped label: sent", async () => {
+    const { poll, tap } = scripted(DEFAULT, DEFAULT_MOVED, echoAs(ANSWERED, "Green", "Gree…"));
+    expect((await tap(poll()!, "Green")).receipt?.outcome).toBe("sent");
+  });
+
+  test("a row cut with `…` that does not start the tapped label: unknown", async () => {
+    const { poll, tap } = scripted(DEFAULT, DEFAULT_MOVED, echoAs(ANSWERED, "Green", "Blue…"));
+    const reply = await tap(poll()!, "Green");
+    expect(reply.receipt?.outcome).toBe("unknown");
+    expect(reply.receipt?.reason).toBe("no_evidence");
+  });
+
+  test("a row cut with `…` to fewer than four characters names no answer: unknown", async () => {
+    const { poll, tap } = scripted(DEFAULT, DEFAULT_MOVED, echoAs(ANSWERED, "Green", "Gre…"));
+    expect((await tap(poll()!, "Green")).receipt?.outcome).toBe("unknown");
   });
 });

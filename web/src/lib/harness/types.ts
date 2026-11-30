@@ -137,9 +137,11 @@ export interface HarnessAdapter {
    * `(no answer)`); null when the screen shows no echo this adapter reads.
    *
    * OPTIONAL. Asked by the bridge after an answer's commit, only when the dialog left the screen and the
-   * tapped option carries `PromptOption.echo`: an echo that differs from it means the dialog took another
-   * answer, so the tap is not reported as answered. It can only withhold `sent`, never grant it; null
-   * leaves the generic rule. Detection only, a throw counts as null.
+   * tapped option carries `PromptOption.echo`. The bridge reads on until the echo names the tap
+   * (prompt-model.ts `echoNames`, which matches a label cut with `…`) or its bound ends; an echo of
+   * another answer, or of none, at the bound's last read means the dialog took another answer, so the tap
+   * is not reported as answered. It can only withhold `sent`, never grant it; null at the last read leaves
+   * the generic rule. Detection only, a throw counts as null.
    */
   answerEcho?(lines: StyledLine[]): string | null;
   /**

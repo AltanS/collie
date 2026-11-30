@@ -363,9 +363,13 @@ What a tap sends is unchanged: the question card walks, reads the pointer back, 
 that Enter is the answer. Each card's option carries `echo`, the answer its Enter leaves in the collapsed
 box (the option's label; the review's marked answer for Submit). After the Enter the bridge reads the
 newest collapsed box at the tail (`ask-form.ts` `detectAskFormEcho`): the form gone and `✔ <tapped label>`
-settles `sent`; a box that names another answer, or `(no answer)`, ends `unknown` with the screen shown,
-never `sent`. A box the reader cannot read whole (a label that fills its row, a wrapped answer, any other
-row) is no evidence either way, and the generic rule stands: the dialog left the screen.
+settles `sent` at once. Any other read keeps reading to the end of the after bound, because omp may draw
+the box a frame after the form leaves, and a frame may still show an earlier answer's box at the tail. At
+the bound's end the last read decides: a box that names another answer, or `(no answer)`, ends `unknown`
+with the screen shown, never `sent`. A box the reader cannot read whole (a label that fills its row with no
+`…`, a wrapped answer, any other row) is no evidence either way, and the generic rule stands: the dialog
+left the screen. A label cut with `…` counts as the tapped one when its visible part, at least four
+characters, starts it (`prompt-model.ts` `echoNames`).
 
 | Capture | Screen | Read as |
 |---|---|---|

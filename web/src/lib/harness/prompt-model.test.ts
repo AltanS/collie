@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   commitKeysFor,
+  echoNames,
   identityDiff,
   promptsEqual,
   promptsSameIdentity,
@@ -367,5 +368,43 @@ describe("a ticking row above an unframed dialog", () => {
     // The lookback above a framed dialog's edge is not compared at all.
     const a = framed("─".repeat(10));
     expect(promptsEqual(a, { ...a, signature: `  $ other\n${a.signature}` })).toBe(true);
+  });
+});
+
+describe("echoNames", () => {
+  it("matches the same label, trimmed", () => {
+    expect(echoNames("Green", "Green")).toBe(true);
+    expect(echoNames(" Green ", "Green")).toBe(true);
+    expect(echoNames("Blue", "Green")).toBe(false);
+    expect(echoNames("Gree", "Green")).toBe(false);
+  });
+
+  it("`(no answer)` names only no answer", () => {
+    expect(echoNames("", "")).toBe(true);
+    expect(echoNames("", "Green")).toBe(false);
+    expect(echoNames("Green", "")).toBe(false);
+    expect(echoNames("Gree…", "")).toBe(false);
+  });
+
+  it("a shown label cut with `…` names a tapped label it starts, from four characters", () => {
+    expect(echoNames("Use the staging server and r…", "Use the staging server and roll back")).toBe(true);
+    expect(echoNames("Gree…", "Green")).toBe(true);
+    expect(echoNames("Blue…", "Green")).toBe(false);
+    expect(echoNames("Gre…", "Green")).toBe(false);
+    expect(echoNames("…", "Green")).toBe(false);
+    // `…` only marks a cut at the end.
+    expect(echoNames("G…reen", "Green")).toBe(false);
+  });
+
+  it("a tapped label cut with `…` is named by a shown label it starts, and two cuts by the shorter", () => {
+    expect(echoNames("Use the staging server", "Use the stag…")).toBe(true);
+    expect(echoNames("Use the prod server", "Use the stag…")).toBe(false);
+    expect(echoNames("Use the stag…", "Use the staging s…")).toBe(true);
+    expect(echoNames("Use the staging s…", "Use the stag…")).toBe(true);
+    expect(echoNames("Use the prod…", "Use the stag…")).toBe(false);
+  });
+
+  it("a label that ends in `…` of its own matches itself", () => {
+    expect(echoNames("Wait…", "Wait…")).toBe(true);
   });
 });

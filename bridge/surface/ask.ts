@@ -23,7 +23,7 @@ import type { MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
 import { parseAnsi } from "../../web/src/lib/ansi.ts";
 import { splitLines } from "../../web/src/lib/blocks.ts";
 import { DIALOG_CONTRACT, dialogModelOf } from "../../web/src/lib/harness/dialog-contract.ts";
-import { commitKeysFor, splitWalk } from "../../web/src/lib/harness/prompt-model.ts";
+import { commitKeysFor, echoNames, splitWalk } from "../../web/src/lib/harness/prompt-model.ts";
 import type { AskReason, AskReceipt, AskReply, Answer, AskOutcome } from "../../web/src/lib/surface/ask.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { rowText } from "../../web/src/lib/surface/frame.ts";
@@ -858,14 +858,24 @@ export class AskAnswerer {
     await this.keys(state, plan.commit, bound, "commit");
 
     // The dialog closed or changed is the evidence. A harness that echoes the answer it took (the option
-    // carries `echo`) must not echo another one: the dialog then closed on an answer that is not the tap.
+    // carries `echo`) must echo the tap: the read goes on while the dialog is gone and the echo is not the
+    // tap's yet, because the harness may draw it a frame after the dialog leaves, and a frame may still
+    // show an earlier answer's echo at the tail. The bound's last read decides (below).
     const after = await this.poll(state, "after", ASK_BOUNDS.after, (snap) => {
       if (snap.dialog !== null) return snap.dialog.hash !== bound.dialog!.hash ? "pass" : "wait";
-      return plan.echo !== undefined && snap.echo !== null && snap.echo !== plan.echo ? "fail" : "pass";
+      if (plan.echo === undefined) return "pass";
+      return snap.echo !== null && echoNames(snap.echo, plan.echo) ? "pass" : "wait";
     });
     state.marks.after = after.snap;
     if (after.verdict === "pass") return;
-    if (after.verdict === "fail") throw new AskEnded("unknown", "no_evidence", { detail: ANSWER_NOT_SHOWN_DETAIL });
+    const last = after.snap;
+    if (last !== null && last.dialog === null) {
+      // Only an option with an echo waits on a closed dialog. Its echo never showed: a layout the reader
+      // cannot read is no evidence against the tap, and the dialog closed stands, as with no echo. An echo
+      // of another answer, or of none, means the dialog closed on an answer that is not the tap.
+      if (last.echo === null) return;
+      throw new AskEnded("unknown", "no_evidence", { detail: ANSWER_NOT_SHOWN_DETAIL });
+    }
     if (state.unconfirmed.has("commit")) throw new AskEnded("unknown", "no_evidence", { detail: UNCONFIRMED_COMMIT_DETAIL });
     throw new AskEnded("unknown", "no_evidence", { detail: ANSWER_NOT_SHOWN_DETAIL });
   }
