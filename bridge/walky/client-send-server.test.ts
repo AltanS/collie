@@ -127,9 +127,14 @@ describe("the routes of a send token", () => {
     expect(asJsonObject(parseJsonObject(await bad.text()))?.code).toBe("send.bad_body");
     const big = await post(tokens.send, { text: "x".repeat(70_000), requestId: "req-00000002" });
     expect(big.status).toBe(400);
-    const crew = await fetch(`${base}/api/pane/${session}/message?host=desk`, { method: "POST", headers: { authorization: `Bearer ${tokens.send}`, "content-type": "application/json" }, body: JSON.stringify({ text: "hi", requestId: "req-00000003" }) });
-    // A solo bridge has no host grammar: the parameter is no host, and the session is looked up here.
-    expect([404, 400]).toContain(crew.status);
+    // A solo bridge leads no crew: a `?host=` naming anything but this machine is refused, never served here.
+    for (const host of ["desk", "inst-member-b2", "..%2Fetc", "a%20b"]) {
+      const crew = await fetch(`${base}/api/pane/${session}/message?host=${host}`, { method: "POST", headers: { authorization: `Bearer ${tokens.send}`, "content-type": "application/json" }, body: JSON.stringify({ text: "hi", requestId: "req-00000003" }) });
+      expect({ host, status: crew.status, code: asJsonObject(parseJsonObject(await crew.text()))?.code }).toEqual({ host, status: 404, code: "send.no_crew" });
+    }
+    // A blank `?host=` is this machine, as before: the session is looked up here.
+    const blank = await fetch(`${base}/api/pane/${session}/message?host=`, { method: "POST", headers: { authorization: `Bearer ${tokens.send}`, "content-type": "application/json" }, body: JSON.stringify({ text: "hi", requestId: "req-00000004" }) });
+    expect(asJsonObject(parseJsonObject(await blank.text()))?.code).toBe("api.session_unknown");
   });
 
   test("the MCP door is a send token's alone, bound to its own id and stored name", async () => {

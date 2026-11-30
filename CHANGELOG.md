@@ -41,6 +41,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A Code Mode result no longer shows as your waiting message.** In Claude Code's Code Mode, the waiting card could show a script result as words you typed and keep it there, and could take your own queued words off the card too early. Thanks @OowhitecatoO (#880).
 - **`collie status` on a crew member no longer says its bridge gave no readable snapshot.** A member's listener takes the lead's mutual TLS only, so a plain read of it never worked. The sessions line now says `not read here; this machine is a crew member, and its lead shows its sessions`, and makes no read. `collie sessions` and the History line of `collie doctor` say the same on a member, in place of "no bridge answers here" and "the bridge did not answer". Thanks @ibrmora (#882).
 - **A program's ask names the broken field when its options are refused.** When an ask posted over HTTP or MCP uses a bare `Yes`, `No`, `OK` or `Cancel` as an option label, or has too few or too many options, the answer now names the JSON field, such as `options[1].label`, instead of the command-line flag. The ask itself is unchanged.
+- **A program's message or ask to another machine is refused when this Collie leads no crew.** A `?host=` that names another machine used to be ignored, so the message or the ask acted on this machine. It now answers `send.no_crew` for a message and `ask.no_host` for an ask, and nothing is sent or posted. A call with no `?host=` is unchanged.
 
 ## [1.31.0] - 2026-11-24
 
