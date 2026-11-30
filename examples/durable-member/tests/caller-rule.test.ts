@@ -97,31 +97,101 @@ describe("refuseCaller: the rule adds to the descendant check", () => {
 });
 
 describe("systemdUnitOf", () => {
+  const UID = 1000;
+  const MANAGER = `/user.slice/user-${UID}.slice/user@${UID}.service`;
   const reading = (text: string) => (path: string) => {
     expect(path).toBe("/proc/77/cgroup");
     return text;
   };
+  /** The unit for one file's text, read as the process with uid 1000. */
+  const unit = (text: string, uid: number = UID) => systemdUnitOf(77, reading(text), uid);
 
-  test("cgroup v2: the last segment that ends in .service, past the user manager", () => {
-    expect(systemdUnitOf(77, reading("0::/user.slice/user-1000.slice/user@1000.service/app.slice/collie.service\n"))).toBe("collie.service");
+  test("accepted: a service or a scope right under the user manager, or under slices in between", () => {
+    expect(unit(`0::${MANAGER}/collie.service\n`)).toBe("collie.service");
+    expect(unit(`0::${MANAGER}/app.slice/collie.service\n`)).toBe("collie.service");
+    expect(unit(`0::${MANAGER}/app.slice/app-jobs.slice/collie.service\n`)).toBe("collie.service");
+    expect(unit(`0::${MANAGER}/app.slice/run-r1.scope\n`)).toBe("run-r1.scope");
+    expect(unit(`0::${MANAGER}/app.slice/app-gnome-term@1.service\n`)).toBe("app-gnome-term@1.service");
+    expect(unit(`0::${MANAGER}/app.slice/app-x\\x2dy.scope`)).toBe("app-x\\x2dy.scope"); // no newline at the end
   });
 
-  test("a scope counts, and on cgroup v1 the systemd line names it", () => {
-    expect(systemdUnitOf(77, reading("0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-r1.scope\n"))).toBe("run-r1.scope");
-    expect(systemdUnitOf(77, reading("12:pids:/\n1:name=systemd:/system.slice/jobs.service\n"))).toBe("jobs.service");
+  test("accepted on a hybrid system: the one cgroup v2 line decides, the v1 lines are ignored", () => {
+    expect(unit(`12:pids:/system.slice/evil.service\n1:name=systemd:/system.slice/evil.service\n0::${MANAGER}/app.slice/collie.service\n`)).toBe("collie.service");
   });
 
-  test("garbage, no unit, a failed read and a bad pid are undefined, never a throw", () => {
-    expect(systemdUnitOf(77, reading("not a cgroup file"))).toBeUndefined();
-    expect(systemdUnitOf(77, reading("0::/\n"))).toBeUndefined();
-    expect(systemdUnitOf(77, reading(""))).toBeUndefined();
+  test("refused: a unit nested under another unit, the attack of making a cgroup inside a unit", () => {
+    expect(unit(`0::${MANAGER}/app.slice/evil.service/collie.service\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/app.slice/evil.service/app.slice/collie.service\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/app.slice/run-r1.scope/collie.service\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/init.scope/collie.service\n`)).toBeUndefined();
+  });
+
+  test("refused: another uid's user manager, and a uid mixed between the slice and the manager", () => {
+    expect(unit("0::/user.slice/user-1001.slice/user@1001.service/app.slice/collie.service\n")).toBeUndefined();
+    expect(unit("0::/user.slice/user-1000.slice/user@1001.service/app.slice/collie.service\n")).toBeUndefined();
+    expect(unit("0::/user.slice/user-1001.slice/user@1000.service/app.slice/collie.service\n")).toBeUndefined();
+    expect(unit("0::/user.slice/user-10000.slice/user@10000.service/collie.service\n")).toBeUndefined();
+    // The same file read for the other uid is accepted: the uid is part of the rule, not a constant.
+    expect(unit("0::/user.slice/user-1001.slice/user@1001.service/app.slice/collie.service\n", 1001)).toBe("collie.service");
+  });
+
+  test("refused: a system unit, a session scope, the manager itself and the root", () => {
+    expect(unit("0::/system.slice/collie.service\n")).toBeUndefined();
+    expect(unit(`0::/system.slice${MANAGER}/collie.service\n`)).toBeUndefined();
+    expect(unit("0::/user.slice/user-1000.slice/session-3.scope\n")).toBeUndefined();
+    expect(unit(`0::${MANAGER}\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/app.slice\n`)).toBeUndefined();
+    expect(unit("0::/\n")).toBeUndefined();
+  });
+
+  test("refused: anything after the unit, and a path that is not exactly the shape", () => {
+    expect(unit(`0::${MANAGER}/app.slice/collie.service/\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/app.slice/collie.service/sub\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/app.slice/collie.service (deleted)\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}//collie.service\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/../collie.service\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/app.slice/.service\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/app.slice/collie.socket\n`)).toBeUndefined();
+    expect(unit(`0::/x${MANAGER}/collie.service\n`)).toBeUndefined();
+    expect(unit(`0:: ${MANAGER}/collie.service\n`)).toBeUndefined();
+    expect(unit(`0::${MANAGER}/collie.service\r\n`)).toBeUndefined();
+  });
+
+  test("refused: cgroup v1 lines only, even when they name a user unit", () => {
+    expect(unit("12:pids:/\n1:name=systemd:/system.slice/jobs.service\n")).toBeUndefined();
+    expect(unit(`1:name=systemd:${MANAGER}/app.slice/collie.service\n`)).toBeUndefined();
+  });
+
+  test("refused: two cgroup v2 lines, though the kernel never writes two", () => {
+    expect(unit(`0::${MANAGER}/app.slice/collie.service\n0::${MANAGER}/app.slice/collie.service\n`)).toBeUndefined();
+  });
+
+  test("refused: an empty file, garbage, a failed read, a bad pid and a bad uid, never a throw", () => {
+    expect(unit("")).toBeUndefined();
+    expect(unit("\n")).toBeUndefined();
+    expect(unit("not a cgroup file")).toBeUndefined();
     expect(
-      systemdUnitOf(77, () => {
-        throw new Error("ENOENT");
-      }),
+      systemdUnitOf(
+        77,
+        () => {
+          throw new Error("ENOENT");
+        },
+        UID,
+      ),
     ).toBeUndefined();
     expect(systemdUnitOf(-1)).toBeUndefined();
     expect(systemdUnitOf(Number.NaN)).toBeUndefined();
+    for (const uid of [-1, 1.5, Number.NaN]) expect(unit(`0::/user.slice/user-${uid}.slice/user@${uid}.service/collie.service\n`, uid)).toBeUndefined();
+  });
+
+  test("the uid defaults to the uid that runs the SDK, so the 0.3.0 call with a reader keeps working", () => {
+    const own = process.getuid?.();
+    if (own === undefined) return;
+    const text = `0::/user.slice/user-${own}.slice/user@${own}.service/app.slice/collie.service\n`;
+    expect(systemdUnitOf(77, reading(text))).toBe("collie.service");
+    const other = `0::/user.slice/user-${own + 1}.slice/user@${own + 1}.service/app.slice/collie.service\n`;
+    expect(systemdUnitOf(77, reading(other))).toBeUndefined();
   });
 
   test("this process has a readable answer or undefined, and a gone pid is undefined", () => {

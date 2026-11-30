@@ -4,6 +4,11 @@
 Each version names the durable wire version it speaks. Until the package leaves the `experimental` dist-tag, a minor
 release may change the API.
 
+## [0.3.1]
+
+- **`systemdUnitOf(pid)` accepts only one path shape.** It reads the cgroup v2 line (`0::<path>`) of `/proc/<pid>/cgroup` and names a unit only when the path is exactly `/user.slice/user-<uid>.slice/user@<uid>.service/`, then zero or more `<name>.slice` segments, then one last `<name>.service` or `<name>.scope` with nothing after it. `<uid>` is the uid that runs the SDK. In 0.3.0 it took the last `.service` or `.scope` segment anywhere in any line, so a process in a cgroup it made inside another unit (`.../evil.service/collie.service`), a system unit and another user's unit of the same name all matched. Those, and a file with only cgroup v1 lines, now give undefined, so a `callerCheck` built on it refuses them. It still never throws. It checks where systemd placed the process: a process of your user can move itself into a unit's cgroup (its pid into `cgroup.procs`), so it is a convenience, not a wall, and the sandbox stays the gate.
+- **`systemdUnitOf` takes an optional third argument, `uid`, for tests.** It defaults to `process.getuid()`; the 0.3.0 call is unchanged. The wire is unchanged: `WIRE_VERSION` stays 1.
+
 ## [0.3.0]
 
 - **A program can add its own caller rule.** `callerCheck` takes a function, `(caller) => boolean | Promise<boolean>`, beside `descendant` and `off`. The function adds to the descendant check and never replaces it: an act from the program, a descendant or a caller it cannot place is still refused as before, and the function is not asked. For every other caller of an act, the function gets `{ pid, relation }`. Only `true` lets the act through. `false`, any other value, a throw, a rejection or no answer within 2 seconds is 403 `caller-refused`, with the message "the program's own caller rule refused this caller". Reads never ask it. A function needs Bun on Linux, like `descendant`: elsewhere the start fails with an error that names `callerCheck`, and the Node entry refuses to start with one. `CallerInfo`, `CallerRule`, `CallerCheck` and `Relation` are exported.

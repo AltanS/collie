@@ -60,7 +60,14 @@ can refuse, never allow more. This rule accepts acts only from the Collie servic
 callerCheck: ({ pid }) => pid !== undefined && systemdUnitOf(pid) === "collie.service",
 ```
 
-A unit name tells processes of your user apart, but it is no wall: a program of your user can start
+`systemdUnitOf` names a unit only when the process sits directly in a unit of your own user's
+systemd manager: the cgroup path is `/user.slice/user-<uid>.slice/user@<uid>.service/`, then only
+slices, then one last `.service` or `.scope`. `<uid>` is the uid that runs the durable agent. A unit
+nested inside another unit, a system unit, another user's unit and a system with only cgroup v1 give
+no name, so the rule refuses.
+
+This checks where systemd placed the process. It is a convenience, not a wall: a process of your user
+can move itself into a unit's cgroup by writing its pid to that cgroup's `cgroup.procs`, or start
 itself in a unit of that name. The sandbox stays the gate.
 
 ## The socket transport

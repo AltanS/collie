@@ -343,7 +343,7 @@ The root import also exports the parts `openCollie` is made of, and the rules it
 | `ANSWER_TEXT_MAX`, `ANSWER_TEXT_DEFAULT`, `ANSWER_TEXT_BYTES` | 2000 and 500 characters, and 8000 bytes |
 | `ALL_CAPS`, `PROTOCOL_RANGE`, `SOCKET_ENV` | Every cap on, the wire versions the SDK speaks, and the name `COLLIE_DURABLE_SOCKET` |
 | `MemoryReceiptStore`, `RECEIPTS_PER_GROUP` | The default receipt store, and its 1000 per group |
-| `systemdUnitOf(pid)` | The systemd unit of a process, such as `collie.service`, read from `/proc/<pid>/cgroup`. Undefined when it cannot tell. It never throws. A program of your user can start itself in a unit of that name, so it names a process and does not stop one; the sandbox stays the gate |
+| `systemdUnitOf(pid)` | The systemd user unit of a process, such as `collie.service`, read from the cgroup v2 line of `/proc/<pid>/cgroup`. The path must be `/user.slice/user-<uid>.slice/user@<uid>.service/`, then only slices, then one last `.service` or `.scope`, with `<uid>` the uid that runs the SDK. Anything else is undefined: a unit nested in a unit, a system unit, another user's unit, cgroup v1 only. It never throws. It checks where systemd placed the process; a process of your user can move itself into a unit's cgroup (its pid into `cgroup.procs`), so it is a convenience, not a wall, and the sandbox stays the gate |
 | `CallerInfo`, `CallerRule`, `Relation` | The caller a `callerCheck` function gets (`pid` and `relation`), the function's type, and the relation: `self`, `descendant`, `other` or `unknown` |
 
 Every type on the wire and every hook payload is exported too, from `src/core/types.ts`.
@@ -428,7 +428,7 @@ The package has its own version, apart from Collie's, and names the wire version
 
 | | today | what it means |
 | --- | --- | --- |
-| `SDK_VERSION` | 0.3.0 | The package version. Until the package leaves the dist-tag experimental, a minor release may change the API |
+| `SDK_VERSION` | 0.3.1 | The package version. Until the package leaves the dist-tag experimental, a minor release may change the API |
 | `WIRE_VERSION` | 1 | The durable wire version the package speaks |
 
 Collie speaks one wire version and accepts the one before it for one minor release after a new one

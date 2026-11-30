@@ -78,27 +78,39 @@ async function allows(rule: CallerRule, caller: CallerInfo, ms: number): Promise
   }
 }
 
+// One unit or slice name: the characters systemd allows in a unit name, at least one before the suffix.
+const UNIT_NAME = String.raw`[A-Za-z0-9:_.@\\-]+`;
+
 /**
- * The systemd unit a process runs in, from `/proc/<pid>/cgroup`: the last path segment that ends in `.service` or
- * `.scope`, for example `collie.service`. Undefined when the process is gone, the file cannot be read or no segment
- * fits. It never throws.
+ * The systemd user unit a process runs in, from the cgroup v2 line (`0::<path>`) of `/proc/<pid>/cgroup`, for example
+ * `collie.service`. The path must be exactly `/user.slice/user-<uid>.slice/user@<uid>.service/`, then zero or more
+ * `<name>.slice` segments, then one last `<name>.service` or `<name>.scope` segment with nothing after it. `<uid>` is
+ * the uid that runs the SDK. Anything else is undefined: a unit nested under another unit, a path under another uid's
+ * manager, a system unit, a trailing segment, a file with only cgroup v1 lines, a gone process or a failed read. It
+ * never throws. `read` and `uid` are for tests; a program passes only the pid.
  *
- * This identifies a process of the same user by its unit. It is not a wall: a program of the same user can start
- * itself in a unit of that name (`systemd-run --user --unit=<name>`). The box (a sandbox that keeps the agent's
- * tools away from the socket) stays the real gate.
+ * This checks where systemd placed the process. It is a convenience, not a wall: a process of the same user can move
+ * itself into a unit's cgroup (it writes its pid to that cgroup's `cgroup.procs`), or start itself in a unit of that
+ * name (`systemd-run --user --unit=<name>`). The box (a sandbox that keeps the agent's tools away from the socket)
+ * stays the real gate.
  */
-export function systemdUnitOf(pid: number, read: (path: string) => string = (path) => readFileSync(path, "utf8")): string | undefined {
+export function systemdUnitOf(
+  pid: number,
+  read: (path: string) => string = (path) => readFileSync(path, "utf8"),
+  uid: number | undefined = process.getuid?.(),
+): string | undefined {
   try {
     if (!Number.isSafeInteger(pid) || pid <= 0) return undefined;
-    let unit: string | undefined;
-    // One line per hierarchy, `<id>:<controllers>:<path>`; cgroup v2 has the one line `0::<path>`.
-    for (const line of read(`/proc/${pid}/cgroup`).split("\n")) {
-      const path = line.split(":").slice(2).join(":");
-      for (const segment of path.split("/")) {
-        if (segment.endsWith(".service") || segment.endsWith(".scope")) unit = segment;
-      }
-    }
-    return unit;
+    if (uid === undefined || !Number.isSafeInteger(uid) || uid < 0) return undefined;
+    // One line per hierarchy, `<id>:<controllers>:<path>`. Only the cgroup v2 line `0::<path>` counts, and only one.
+    const unified = read(`/proc/${pid}/cgroup`)
+      .split("\n")
+      .filter((line) => line.startsWith("0::"));
+    const [line] = unified;
+    if (unified.length !== 1 || line === undefined) return undefined;
+    const manager = `/user\\.slice/user-${uid}\\.slice/user@${uid}\\.service`;
+    const userUnitPath = new RegExp(`^${manager}(?:/${UNIT_NAME}\\.slice)*/(${UNIT_NAME}\\.(?:service|scope))$`);
+    return userUnitPath.exec(line.slice("0::".length))?.[1];
   } catch {
     return undefined;
   }
