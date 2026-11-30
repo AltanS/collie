@@ -147,7 +147,7 @@ import type { HillStore, HillTombstone } from "./store.ts";
 import type { HillLeadForward, HillListAnswer } from "./crew.ts";
 import { HILL_CREW_STATE_DEFAULT, type HillCrewStateFile } from "./crew-state.ts";
 import type { HillSwitchReading } from "./switch.ts";
-import { askRuleRefusal, HILL_ASK_LIMITS, HILL_LIMITS, tooManyAsks, type HillPostLimits } from "./ask-rules.ts";
+import { askRuleRefusal, clientAskRuleRefusal, HILL_ASK_LIMITS, HILL_LIMITS, tooManyAsks, type HillPostLimits } from "./ask-rules.ts";
 import type { HillAskFilesAnswer } from "./ask-files.ts";
 import {
   ASK_REMIND_CLEAR_WAIT_MS,
@@ -1674,8 +1674,8 @@ export class HillService {
     if (cleared !== undefined) return refuse(null, `this request id already posted ${cleared.id}, which was cleared from Asks; post with a new request id to ask again`);
     const cleaned = cleanPost(post, HILL_ASK_LIMITS);
     if (!cleaned.ok) return cleaned;
-    const rule = askRuleRefusal(cleaned.fields, false);
-    if (rule !== null) return refuse(rule.code, rule.error.replaceAll("--option", "options"));
+    const rule = clientAskRuleRefusal(cleaned.fields);
+    if (rule !== null) return refuse(rule.code, rule.error);
     const allOpen = this.deps.store.all().filter((decision) => decision.state === "open");
     const own = allOpen.filter((decision) => keyOf(decision) === key);
     if (own.length >= HILL_ASK_OPEN_MAX) return refuse("too_many_open", `this program has ${String(own.length)} open asks, the limit is ${String(HILL_ASK_OPEN_MAX)}; take one back or wait for an answer`);

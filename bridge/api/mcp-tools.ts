@@ -688,7 +688,7 @@ const ASK_OPERATOR: McpTool = {
         type: "array",
         minItems: 2,
         maxItems: 5,
-        items: { type: "object", properties: { label: { type: "string", minLength: 1, maxLength: 60, description: "What your operator taps. Say what happens; not just yes or no." }, does: { type: "string", maxLength: 300 } }, required: ["label"], additionalProperties: false },
+        items: { type: "object", properties: { label: { type: "string", minLength: 1, maxLength: 60, description: "What your operator taps. Say what happens and start with a verb; a bare Yes, No, OK or Cancel is refused." }, does: { type: "string", maxLength: 300 } }, required: ["label"], additionalProperties: false },
       },
       expires_hours: { type: "integer", minimum: 1, maximum: 168, default: 24, description: "The ask closes as expired after this many hours." },
       request_id: { type: "string", pattern: "^[A-Za-z0-9_-]{8,64}$", description: "8 to 64 of A-Z, a-z, 0-9, _ and -. One per question." },
