@@ -268,6 +268,18 @@ describe("collie sessions", () => {
     expect(parsed(j).note).toBe(MEMBER_FOOTER);
   });
 
+  test("on a member that gets no answer it says the lead shows the sessions, as a plain line and exit 0", async () => {
+    const files = { [localSecretPath(STATE)]: `${SECRET}\n`, [trustStorePath(STATE)]: serializeTrustStore(peerStore()) };
+    const h = harness(() => new Error("ECONNREFUSED"), files);
+    expect(await cmdSessions(h.deps, [])).toBe(EXIT.OK);
+    expect(h.io.stdout).toEqual(["not read here; this machine is a crew member, and its lead shows its sessions"]);
+    expect(h.io.stderr).toEqual([]);
+
+    const j = harness(() => new Error("ECONNREFUSED"), files);
+    expect(await cmdSessions(j.deps, ["--json"])).toBe(EXIT.OK);
+    expect(parsed(j)).toEqual({ rows: [], note: "not read here; this machine is a crew member, and its lead shows its sessions" });
+  });
+
   test("a solo install prints no member footer", async () => {
     const solo = { agents: [pane({})], shellPanes: [], sessions: [] };
     const h = harness(() => json(solo));

@@ -278,7 +278,9 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
   // This bridge's own `/api/snapshot`, read ONCE and handed to the two sections that ask for it: the
   // history section reads the panes off it, and `restart-pending` reads the bridge's own verdict on
   // whether it is still running the collie on disk (issue #238). One request, two readers.
-  const ownRead = once(() => ownSnapshot(deps));
+  // A crew member is not read over HTTP (its listener takes the lead's mutual TLS only), so on one the
+  // read is not made and both readers say so in place of "the bridge did not answer".
+  const ownRead = once((): Promise<SnapshotRead> => (mode === "peer" ? Promise.resolve({ kind: "member" }) : ownSnapshot(deps)));
   const harnessRows = deps.harnesses === undefined ? [] : await harnessFindings(deps.harnesses);
   const local: Finding[] = [
     identity(deps),
@@ -1341,6 +1343,8 @@ function ownAnswerSentence(read: SnapshotRead): string {
       return `the bridge refused this check's own read of \`/api/snapshot\` (${String(read.status)})`;
     case "silent":
       return "the bridge did not answer `/api/snapshot`";
+    case "member":
+      return "this check does not read `/api/snapshot` on a crew member";
     case "body":
       return "the bridge's `/api/snapshot` carries no restart verdict";
   }

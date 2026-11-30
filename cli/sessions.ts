@@ -10,7 +10,7 @@ import { EXIT, type Io } from "./io.ts";
 import { crewModeOnDisk } from "./serve.ts";
 import type { Files } from "./sys.ts";
 import type { SnapshotRead } from "./history.ts";
-import { identityHeader, readOwnSnapshot } from "./snapshot-read.ts";
+import { identityHeader, MEMBER_SESSIONS_SENTENCE, readOwnSnapshot } from "./snapshot-read.ts";
 
 // `collie sessions`: every agent session this bridge sees, one row each. A READ of this bridge's own
 // `/api/snapshot` and nothing else; it writes no file and restarts nothing.
@@ -248,6 +248,11 @@ function usage(deps: SessionsDeps, why: string): number {
 
 /** Read one answer into a body, or say why not and give the exit code. */
 function bodyOrFail(deps: SessionsDeps, answer: SnapshotRead): { readonly body: Body } | { readonly code: number } {
+  if (answer.kind === "member") {
+    // `readSnapshot` here never answers `member` (only `collie doctor` does); the branch keeps the cases whole.
+    deps.io.err(`error: ${MEMBER_SESSIONS_SENTENCE}`);
+    return { code: EXIT.FAIL };
+  }
   if (answer.kind === "silent") {
     deps.io.err("error: no bridge answers here; start it with `collie start`, then run this again");
     return { code: EXIT.FAIL };
@@ -267,7 +272,14 @@ export async function cmdSessions(deps: SessionsDeps, args: readonly string[]): 
   const options = parseArgs(args);
   if ("error" in options) return usage(deps, options.error);
 
-  const read = bodyOrFail(deps, await readSnapshot(deps, `${SESSIONS_PARAM}=${SESSIONS_ALL}`));
+  const firstRead = await readSnapshot(deps, `${SESSIONS_PARAM}=${SESSIONS_ALL}`);
+  // A member's listener takes the lead's mutual TLS only, so a plain read of it that gets no answer is
+  // that wall, not a bridge that is down. Say so plainly: it is not an error, and the lead has the rows.
+  if (firstRead.kind === "silent" && crewModeOnDisk({ ctx: deps.ctx, files: deps.files }) === "peer") {
+    deps.io.out(options.json ? JSON.stringify({ rows: [], note: MEMBER_SESSIONS_SENTENCE }) : MEMBER_SESSIONS_SENTENCE);
+    return EXIT.OK;
+  }
+  const read = bodyOrFail(deps, firstRead);
   if ("code" in read) return read.code;
   const first = read.body;
 

@@ -39,6 +39,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Codex's long `/model` list can be answered from the phone too.** Codex draws it in a window of eight rows with an arrow row above or below it, and no number past 9. The rows on screen are buttons, and the list follows when Codex moves the window. There is nothing to turn on.
 - **Codex's reasoning-level list can be answered from the phone too.** It follows a model in the `/model` picker. Each level is a button, and a tap sets it as the default, as Enter does at the desk. Setting it for this session only (`s`) stays on the Keys sheet. There is nothing to turn on.
 - **A Code Mode result no longer shows as your waiting message.** In Claude Code's Code Mode, the waiting card could show a script result as words you typed and keep it there, and could take your own queued words off the card too early. Thanks @OowhitecatoO (#880).
+- **`collie status` on a crew member no longer says its bridge gave no readable snapshot.** A member's listener takes the lead's mutual TLS only, so a plain read of it never worked. The sessions line now says `not read here; this machine is a crew member, and its lead shows its sessions`, and makes no read. `collie sessions` and the History line of `collie doctor` say the same on a member, in place of "no bridge answers here" and "the bridge did not answer". Thanks @ibrmora (#882).
 
 ## [1.31.0] - 2026-11-24
 

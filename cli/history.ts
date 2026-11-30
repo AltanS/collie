@@ -9,6 +9,7 @@ import { HOST, type Host } from "../bridge/host.ts";
 import { compareSemver } from "../bridge/update.ts";
 import type { CliContext } from "./context.ts";
 import { bad, ok, skipped, warn, type Finding } from "./finding.ts";
+import { MEMBER_SESSIONS_SENTENCE } from "./snapshot-read.ts";
 import type { Exec, Files } from "./sys.ts";
 
 // ── Why the History link is not there (issue #137) ───────────────────────────
@@ -253,7 +254,9 @@ const INSTALL_NOTE = "then start a new session of that agent in the pane (hooks 
 export type SnapshotRead =
   | { readonly kind: "body"; readonly text: string }
   | { readonly kind: "refused"; readonly status: number }
-  | { readonly kind: "silent" };
+  | { readonly kind: "silent" }
+  /** Not read: this machine is a crew member, whose listener takes the lead's mutual TLS only. */
+  | { readonly kind: "member" };
 
 /** Every line of the history section, in the order an operator would walk the chain. */
 export async function historyFindings(deps: HistoryDeps): Promise<Finding[]> {
@@ -443,6 +446,13 @@ function sessions(verdicts: readonly PaneVerdict[] | null, read: SnapshotRead, r
         "`collie restart` so the bridge writes its local read credential; if it still refuses, name your" +
           " tailnet login in `COLLIE_TRUSTED_USER` for this instance (`collie config` shows what is set)," +
           " restart again, then re-run `collie doctor`",
+      );
+    }
+    if (read.kind === "member") {
+      return skipped(
+        check,
+        `${MEMBER_SESSIONS_SENTENCE}, so no pane can be checked here`,
+        "nothing to do; run `collie doctor` on the lead",
       );
     }
     return skipped(

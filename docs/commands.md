@@ -64,7 +64,8 @@ build.
 - `devices` has the count of paired phones, and their names when there are five or fewer.
 - `sessions` counts this bridge's agent sessions by state (`working`, `blocked`, `idle`, `done`,
   `unknown`) and says how many report a session id. On a lead the count covers the whole crew. With
-  no bridge running it says `bridge not running`, and the command still exits 0.
+  no bridge running it says `bridge not running`, and the command still exits 0. On a crew member it
+  says `not read here; this machine is a crew member, and its lead shows its sessions`, and makes no read.
 
 The sessions block reads the bridge's own snapshot with the local read credential in the state
 folder, the same way `collie doctor` does. It never sends a Tailscale header. The member lines use
@@ -74,7 +75,7 @@ the same time.
 `collie status --json` keeps every key it had and adds `census`, an object with three parts:
 `members` (a list of `{ name, role, link, version, mux, panes, host }`, empty without a crew), `devices`
 (`{ count, names }`) and `sessions` (`{ read, refusedWith, total, byState, withSessionId }`).
-`read` is `ok`, `bridge-not-running`, `refused` or `unreadable`. When it is not `ok`, `total`,
+`read` is `ok`, `bridge-not-running`, `member`, `refused` or `unreadable`. `member` is a crew member, which does not read its own sessions here (its lead shows them). When it is not `ok`, `total`,
 `byState` and `withSessionId` are `null`, because a count that was not read is not zero.
 
 **Ink or plain text.** The `start`, `status`, `doctor`, `crew add`, and `crew status` commands

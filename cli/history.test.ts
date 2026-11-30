@@ -200,6 +200,7 @@ async function run(
     snapshot?: string | null;
     /** A read that is not a body: the bridge answered, and refused (issue #238). */
     refused?: number;
+    member?: boolean;
     /** What `herdr --version` prints. */
     herdr?: string;
     platform?: string;
@@ -217,6 +218,7 @@ async function run(
     exec: fakeExec({ answers, absent: over.absent }),
     files: fakeFiles(over.files ?? { [`${CLAUDE_ROOT}/-home-pat-repo/9f3c.jsonl`]: "{}" }),
     snapshot: async (): Promise<SnapshotRead> => {
+      if (over.member === true) return { kind: "member" };
       if (over.refused !== undefined) return { kind: "refused", status: over.refused };
       if (over.snapshot === null) return { kind: "silent" };
       return { kind: "body", text: over.snapshot ?? snapshotOf([]) };
@@ -386,6 +388,13 @@ describe("the history section", () => {
     expect(finding?.detail).toContain("403");
     expect(finding?.detail).toContain("up and serving");
     expect(finding?.remedy).toContain("COLLIE_TRUSTED_USER");
+    expect(finding?.remedy).not.toContain("collie start");
+  });
+
+  test("a crew member's read is not made, and the line says the lead shows its sessions", async () => {
+    const finding = (await run({ member: true })).get("agent-sessions");
+    expect(finding?.status).toBe("skipped");
+    expect(finding?.detail).toBe("not read here; this machine is a crew member, and its lead shows its sessions, so no pane can be checked here");
     expect(finding?.remedy).not.toContain("collie start");
   });
 
