@@ -78,29 +78,112 @@ export function useHoldReload(key: string, active: boolean): void {
 // reach `done` (`noteUpdateRun`). The request is good for {@link VISIBLE_RELOAD_REQUEST_MS}, long
 // enough for a slow precache download behind the tap, short enough that a run which changed nothing
 // does not license a reload for the next deploy.
+//
+// THE REQUEST IS FOR ONE BUILD. A tap for build A must not license the reload of build B that lands
+// five minutes later: that is the reload under the person's thumb this rule exists to stop. So the
+// request carries the build id it was made for (`getNewerBuild()` at the time of the ask), and only
+// that build passes. When the ask came before any newer build was known (an update run that finishes
+// before the page's next poll), the request is unpinned and pins to the FIRST newer build the page
+// then asks about. A caller that cannot name a build (no `X-Collie-Build` header on this bridge) on
+// either side cannot tell builds apart, and is treated as the same build.
+//
+// The window is measured with `performance.now()`: it lives in memory only (a reload ends it), and the
+// monotonic clock is immune to the wall clock moving (a phone that woke on a new time zone, a fixed
+// clock in a test) in either direction.
 
 /** How long a request to reload the visible page stays valid. */
 export const VISIBLE_RELOAD_REQUEST_MS = 10 * 60_000;
 
-let visibleReloadAt: number | null = null;
+/** A confirmed newer build that has waited on a visible page this long updates at the next safe moment. */
+export const VISIBLE_STALE_CEILING_MS = 24 * 60 * 60_000;
 
-/** The person asked for the new build (a tap, or an update run they watched): a visible page may reload. */
-export function requestVisibleReload(): void {
-  visibleReloadAt = Date.now();
+/** "Safe" for the ceiling: no pointer, key or touch input in this long. */
+export const VISIBLE_IDLE_MS = 60_000;
+
+interface VisibleRequest {
+  at: number;
+  /** The build the ask was made for; undefined until one is known (see above). */
+  build: string | undefined;
 }
 
-/** True when a request is still valid. */
-export function isVisibleReloadRequested(): boolean {
-  return visibleReloadAt !== null && Date.now() - visibleReloadAt < VISIBLE_RELOAD_REQUEST_MS;
+let visibleRequest: VisibleRequest | null = null;
+
+/** The person asked for `build` (a tap, or an update run they watched): a visible page may reload for it. */
+export function requestVisibleReload(build?: string): void {
+  visibleRequest = { at: performance.now(), build };
 }
 
-/** True when an automatic reload must wait: the page is on screen and nobody asked for the new build. */
-export function reloadWaitsForHidden(): boolean {
-  return document.visibilityState === "visible" && !isVisibleReloadRequested();
+/** True when a request is still valid, and was made for `build`. */
+export function isVisibleReloadRequested(build?: string): boolean {
+  if (visibleRequest === null) return false;
+  if (performance.now() - visibleRequest.at >= VISIBLE_RELOAD_REQUEST_MS) return false;
+  if (visibleRequest.build === undefined) {
+    // The ask came first: it belongs to the first build the page then names, and to no later one.
+    visibleRequest.build = build;
+    return true;
+  }
+  return build === undefined || visibleRequest.build === build;
 }
 
-/** Test helper — clear every hold and the visible-reload request between cases. */
+// THE CEILING. A page can stay visible for days (a tablet on a dock, a pinned desktop tab), and the rule
+// above would keep it on an old bundle for all of them. The clock starts the first time a visible page
+// waited for a build, and past 24 hours the wait ends at the next safe moment: no hold, and no input for
+// a minute, so it never reloads under a thumb or a keystroke. `performance.now()` may stand still while
+// the device sleeps, which only makes the wait longer.
+
+const waitingSince = new Map<string, number>();
+let lastInputAt: number | null = null;
+const INPUT_EVENTS = ["pointerdown", "keydown", "touchstart"] as const;
+
+function noteInput(): void {
+  lastInputAt = performance.now();
+}
+
+function watchInput(): void {
+  if (lastInputAt !== null) return;
+  lastInputAt = performance.now();
+  for (const type of INPUT_EVENTS) document.addEventListener(type, noteInput, { capture: true, passive: true });
+}
+
+/** True once `build` has waited past the ceiling AND it is a safe moment (no hold, no input for a minute). */
+function ceilingReached(build: string | undefined): boolean {
+  const since = waitingSince.get(build ?? "");
+  if (since === undefined || lastInputAt === null) return false;
+  const now = performance.now();
+  return now - since > VISIBLE_STALE_CEILING_MS && now - lastInputAt >= VISIBLE_IDLE_MS && !isReloadHeld();
+}
+
+/**
+ * How long until {@link reloadWaitsForHidden} could say "go" for `build`, for a timer that re-asks:
+ * the rest of the ceiling, or of the quiet minute, and never under a second.
+ */
+export function msUntilVisibleCeiling(build?: string): number {
+  const now = performance.now();
+  const since = waitingSince.get(build ?? "") ?? now;
+  const quiet = lastInputAt === null ? VISIBLE_IDLE_MS : VISIBLE_IDLE_MS - (now - lastInputAt);
+  return Math.max(1_000, VISIBLE_STALE_CEILING_MS + 1 - (now - since), quiet);
+}
+
+/**
+ * True when an automatic reload for `build` must wait: the page is on screen, nobody asked for THIS
+ * build, and it has not waited past the ceiling at a safe moment. The first call that says "wait" for
+ * a build starts that build's ceiling clock.
+ */
+export function reloadWaitsForHidden(build?: string): boolean {
+  if (document.visibilityState !== "visible") return false;
+  if (isVisibleReloadRequested(build)) return false;
+  watchInput();
+  const key = build ?? "";
+  if (!waitingSince.has(key)) waitingSince.set(key, performance.now());
+  return !ceilingReached(build);
+}
+
+/** Test helper — clear every hold, the visible-reload request and the ceiling clocks between cases. */
 export function __resetReloadGuard(): void {
   holds.clear();
-  visibleReloadAt = null;
+  visibleRequest = null;
+  waitingSince.clear();
+  if (lastInputAt === null) return;
+  lastInputAt = null;
+  for (const type of INPUT_EVENTS) document.removeEventListener(type, noteInput, { capture: true });
 }

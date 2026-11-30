@@ -147,7 +147,7 @@ import { locateReply } from "@/lib/latest-reply";
 import { askOlderRows, canGrowRequestedLines, getRequestedLines, growRequestedLines } from "@/lib/loaders";
 import { paneName, panePlaceParts } from "@/lib/pane-name";
 import { paneHeaderLine, paneProgress, paneSubtitle } from "@/lib/pane-marks";
-import { landingAfterPaneClose, landingAfterTabClose } from "@/lib/close-neighbour";
+import { landingAfterPaneClose, landingAfterTabClose, useCloseOrder } from "@/lib/close-neighbour";
 import { panesOfTab } from "@/lib/pane-ordinal";
 import { ExperimentalBadge } from "@/components/experimental-badge";
 import { durableChromeDrawn } from "@/lib/durable-chrome";
@@ -2466,6 +2466,10 @@ export function AgentChat({
   // empty tab with no pane to land on (goToTab silently no-ops for one), and the empty tab must not
   // strand the close. onBack() (Home) is the last resort, only when no tab in the space resolves to
   // an open pane at all.
+  // The strips as the last snapshot that still held this pane showed them: the close may reach us after
+  // the snapshot dropped the pane or its tab, and the neighbour is the one the person saw.
+  const closeOrderFor = useCloseOrder(agent, { tabs, agents, shellPanes });
+
   function closeCurrentTab(tabId: string) {
     // ── IT SAYS SO, AND THE ORBIT TURNS WITH IT ─────────────────────────────────
     // `closeTab` is classified `"echo"` in lib/ack-manifest.ts — the tab leaving the strip IS the
@@ -2485,7 +2489,7 @@ export function AgentChat({
     // the same thing routes/detail.tsx relies on when a pane closes under you.
     setStatus(t("space.tab.closed"), "info");
     if (!agent) return onBack();
-    const target = landingAfterTabClose(agent, tabId, { tabs, agents, shellPanes });
+    const target = landingAfterTabClose(agent, tabId, { tabs, agents, shellPanes }, closeOrderFor(agent));
     if (target) return switchTo(target.paneId);
     onBack();
   }
@@ -2498,7 +2502,7 @@ export function AgentChat({
   // No status line: no pane-closed string exists, and the new pane on screen is the outcome.
   function closeCurrentPane() {
     if (!agent) return onBack();
-    const target = landingAfterPaneClose(agent, { tabs, agents, shellPanes });
+    const target = landingAfterPaneClose(agent, { tabs, agents, shellPanes }, closeOrderFor(agent));
     if (target) return switchTo(target.paneId);
     onBack();
   }

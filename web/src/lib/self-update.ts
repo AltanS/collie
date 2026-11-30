@@ -1,11 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { BUILD, isStaleBuild } from "@/lib/build";
+import { getNewerBuild } from "@/lib/newer-build";
 import { getServerBuild, subscribeServerBuild } from "@/lib/server-build";
 import {
   holdReload,
   isReloadHeld,
   releaseReload,
+  msUntilVisibleCeiling,
   reloadWaitsForHidden,
   requestVisibleReload,
   subscribeReloadHeld,
@@ -75,7 +77,7 @@ export function noteUpdateRun(state: string | undefined): void {
     return;
   }
   // BEFORE the release: the release re-runs the decision, and it must find the request.
-  if (watchedRun && state === "done") requestVisibleReload();
+  if (watchedRun && state === "done") requestVisibleReload(getNewerBuild());
   watchedRun = false;
   releaseReload(UPDATE_RUN_HOLD);
 }
@@ -125,6 +127,24 @@ function markReloadedFor(id: string): void {
   }
 }
 
+// The re-ask for a page that stays visible: nothing else wakes the decision after a day without a hold
+// change or a visibility change. One timer, for the confirmed id; it only asks, `act` decides.
+let ceilingTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearCeilingTimer(): void {
+  if (ceilingTimer === undefined) return;
+  clearTimeout(ceilingTimer);
+  ceilingTimer = undefined;
+}
+
+function armCeilingTimer(id: string): void {
+  if (ceilingTimer !== undefined) return;
+  ceilingTimer = setTimeout(() => {
+    ceilingTimer = undefined;
+    if (confirmedStale === id) act(id);
+  }, msUntilVisibleCeiling(id));
+}
+
 // Decide what to do about a CONFIRMED-stale build id. Re-run whenever the observation confirms OR a
 // hold changes (a cleared hold may now allow the deferred update). Acts regardless of service-worker
 // presence — checkForUpdate() picks the right reload path for the origin.
@@ -141,11 +161,14 @@ function act(id: string): void {
     return;
   }
   // A visible page waits for the person (banner) or for the page to be hidden (onVisibility re-runs
-  // this). Case 4, a watched update run, has asked and passes.
-  if (reloadWaitsForHidden()) {
+  // this). Case 4, a watched update run, has asked for THIS build and passes. A page left visible past
+  // 24 hours passes too, at a quiet moment (no hold, no input for a minute): the timer re-asks.
+  if (reloadWaitsForHidden(id)) {
     setBanner(true);
+    armCeilingTimer(id);
     return;
   }
+  clearCeilingTimer();
   // Safe + not yet updated for this id → update exactly once. reloadImpl defaults to checkForUpdate(),
   // which reloads onto the fresh bundle on both SW (update→activate→reload, with the unregister
   // fallback for a wedged precache) and no-SW (plain reload from the bridge) origins.
@@ -161,6 +184,7 @@ function onServerBuild(): void {
     // Current (or unknown) — clear any pending/confirmed staleness and hide the banner.
     pendingStale = undefined;
     confirmedStale = undefined;
+    clearCeilingTimer();
     setBanner(false);
     return;
   }
@@ -183,6 +207,7 @@ function onServerBuild(): void {
   // one confirms — otherwise onReloadGuard could act on a build the server no longer serves.
   pendingStale = id;
   confirmedStale = undefined;
+  clearCeilingTimer();
   setBanner(false);
 }
 
@@ -216,6 +241,7 @@ export function startSelfUpdate(): () => void {
     unsubBuild();
     unsubHold();
     document.removeEventListener("visibilitychange", onVisibility);
+    clearCeilingTimer();
     started = false;
   };
 }
@@ -250,6 +276,7 @@ export function useSelfUpdate(): boolean {
 export function __resetSelfUpdate(): void {
   pendingStale = undefined;
   confirmedStale = undefined;
+  clearCeilingTimer();
   setBanner(false);
   reloadImpl = () => void checkForUpdate({ auto: true });
   watchedRun = false;
