@@ -2590,6 +2590,31 @@
    "version": "0.167.0",
    "state": "running"
   },
+  "codex--v0172-picker-model-end.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-model-scrolled.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-model-top.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-model-unnumbered.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-permissions.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
   "codex--working.txt": {
    "harness": "codex",
    "version": "unversioned",

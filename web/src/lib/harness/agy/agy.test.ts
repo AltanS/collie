@@ -70,6 +70,10 @@ const KNOWN_FOREIGN_CLAIMS = new Set([
   "codex--v0167-hooks-review--w120.txt",
   "codex--v0167-hooks-review--w80.txt",
   "codex--v0167-hooks-review-moved--w80.txt",
+  // Codex 0.172.0's `/model` (list top) and `/permissions` pickers (2026-11-30): numbered rows with the pointer
+  // under a footer, the banner with the Codex name trimmed from the fixture. The same reasoning as above.
+  "codex--v0172-picker-model-top.txt",
+  "codex--v0172-picker-permissions.txt",
 ]);
 
 const ownFixtures = allAgyFixtures.filter((f) => !NEUTRAL.has(f));

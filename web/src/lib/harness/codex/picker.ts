@@ -1,7 +1,7 @@
 // Codex's settings pickers: `/model` and `/permissions`. Captured on 0.162.1 (2026-10-15, the M56 lab,
-// `codex--v0162-picker-model.txt` and `codex--v0162-picker-permissions.txt`); the "Cannot read a dialog"
-// reports show the same footer on 0.167.0 to 0.172.0 (screen hash 500ed9d6, scripts/trouble-screens.ts).
-// Both draw one list widget:
+// `codex--v0162-picker-model.txt` and `codex--v0162-picker-permissions.txt`) and on 0.172.0 (2026-11-30,
+// `codex--v0172-picker-*.txt`); the "Cannot read a dialog" reports show the same footer on 0.167.0 to
+// 0.172.0 (screen hash 500ed9d6, scripts/trouble-screens.ts). Both draw one list widget:
 //
 //   Select Model and Effort
 //
@@ -19,13 +19,28 @@
 // are never options. `(current)` is part of the label as Codex prints it: it marks the model in use, and
 // does not move with the pointer.
 //
+// THE WINDOW (0.172.0). The `/model` list holds 11 models and Codex draws a window of 8 rows. At the top
+// of the list the title is followed by two blank rows, rows `1.` to `8.`, then a row that holds only `↓`
+// right above the footer, with no blank row between. Scrolled, the title is followed by one blank row, a
+// row that holds only `↑`, the window (`2.` to `9.`, `3.` to `9.` and one more, …), the `↓` row and the
+// footer. At the end of the list the `↑` row stays and the `↓` row is a blank row. Codex prints numbers
+// up to 9 only: rows 10 and 11 have no number, the number column is blank (`›` or a space, then five
+// spaces, then the label, one column right of a numbered row's label; the description column is the
+// same). The reader accepts one optional `↑` row between the title gap and the first option, and one
+// optional `↓` row right above the footer; each is a row that holds only that glyph. A window starts
+// above 1 only under a `↑` row. An unnumbered row is read only after a row numbered `9.` or another
+// unnumbered row, and its label is its identity. The card lists the visible rows only, plus `Back`; a
+// row off screen is not offered, and nothing signals that the list goes on. The list WRAPS: Down on the
+// last row goes to row 1 (captured), yet `clampedEnds` stays unset, because a sticky edge arrow would
+// walk a wrapped list the wrong way.
+//
 // WHAT A TAP SENDS. The rows are numbered, but no digit was ever pressed on this widget in a capture or a
 // probe, and in Claude's `/model` picker a digit confirms and persists the default (.adr/0009). So each
-// row sends what the footer names: the arrow walk the pointer implies, then Enter (`enter select`), the
-// recipe of the hook-trust and folder-trust prompts (hooks.ts, trust.ts, .adr/0055). The action layer
-// splits the plan (.adr/0080): the arrows first, then Enter only after a fresh read shows the pointer on
-// the tapped row. The list's ends are not declared clamped (`clampedEnds`): nothing in the corpus proves
-// whether Codex's list wraps, so no sticky edge arrow is sent. The last option is the footer's way out
+// row sends what the footer names: the arrow walk the pointer implies (relative, so it holds inside a
+// window too), then Enter (`enter select`), the recipe of the hook-trust and folder-trust prompts
+// (hooks.ts, trust.ts, .adr/0055). The action layer splits the plan (.adr/0080): the arrows first, then
+// Enter only after a fresh read shows the pointer on the tapped row. A walk inside the window never
+// scrolls it (the window moves only when the pointer leaves it). The last option is the footer's way out
 // (`esc back`), labelled `Back`, sending Escape.
 //
 // WHAT ENTER DOES. Whatever it does at the desk on the highlighted row: the card adds nothing to it. On
@@ -34,11 +49,11 @@
 // here and it keeps the unread-dialog card.
 //
 // FAIL CLOSED. Any piece missing returns null, which leaves the raw mirror and the unread-dialog card:
-// the last non-blank row is exactly `enter select · esc back`; one or two blank rows above it; a block of
-// option rows and their wrapped rows with no blank row inside it; the numbers run 1, 2, 3 … from the
-// top (a scrolled list declines); exactly one pointer; at most a few rows between the block and a title
-// that is exactly one of the two captured titles; no hidden character; a region the bridge can bind.
-// Pure; no pane access.
+// the last non-blank row is exactly `enter select · esc back`; one or two blank rows above it, or none
+// under a `↓` row; a block of option rows and their wrapped rows with no blank row inside it; the
+// numbers run 1, 2, 3 … from the top, or from a higher number under a `↑` row; exactly one pointer; at
+// most a few rows between the block and a title that is exactly one of the two captured titles (the `↑`
+// row counts); no hidden character; a region the bridge can bind. Pure; no pane access.
 
 import { trimTrailingBlank, type StyledLine } from "../../blocks";
 import { hasHiddenCharacter, MAX_REGION_CHARS } from "../bound-region";
@@ -58,6 +73,12 @@ const WAY_OUT = capitaliseMenuLabel("back");
 const TITLES: ReadonlySet<string> = new Set(["Select Model and Effort", "Update Model Permissions"]);
 // Pointer column, number, label, then the description after a run of two or more spaces.
 const OPTION = /^(› | {2})(\d+)\. (\S(?:.*?\S)?)(?: {2,}(\S.*))?$/;
+// The same row past number 9, where Codex prints no number: the label starts one column right of a
+// numbered row's label, as in the 0.172.0 captures.
+const UNNUMBERED = /^(› | {2}) {4}(\S(?:.*?\S)?)(?: {2,}(\S.*))?$/;
+// The window's scroll markers: a row of nothing but the glyph.
+const UP_MARKER = /^ *↑$/;
+const DOWN_MARKER = /^ *↓$/;
 const POINTER = "› ";
 // Blank rows between the option block and the footer: one in the captures, two allowed.
 const FOOTER_GAP = 2;
@@ -67,7 +88,8 @@ const TITLE_REACH = 6;
 interface Row {
   /** The screen row the option's own line is on. */
   line: number;
-  number: number;
+  /** The printed number, or null on a row past 9 (Codex prints no number there). */
+  number: number | null;
   pointed: boolean;
   label: string;
   /** The column the description starts in, or -1 when the row has none. */
@@ -81,20 +103,27 @@ export function detectPickerRegion(lines: StyledLine[]): PickerRegion | null {
   const fi = lastNonBlankIndex(texts);
   if (fi < 3 || !FOOTER.test(texts[fi]!)) return null;
 
-  let bottom = fi - 1;
+  // A `↓` row stands right above the footer when the list goes on below the window.
+  const down = DOWN_MARKER.test(texts[fi - 1]!);
+  const listEnd = down ? fi - 1 : fi;
+  let bottom = listEnd - 1;
   while (bottom >= 0 && isBlank(texts[bottom]!)) bottom--;
-  const gap = fi - 1 - bottom;
-  if (bottom < 0 || gap < 1 || gap > FOOTER_GAP) return null;
+  const gap = listEnd - 1 - bottom;
+  if (bottom < 0 || gap < (down ? 0 : 1) || gap > FOOTER_GAP) return null;
 
-  // The option block: the non-blank run that ends at `bottom`.
+  // The option block: the non-blank run that ends at `bottom`, led by a `↑` row when the list goes on
+  // above the window.
   let first = bottom;
   while (first > 0 && !isBlank(texts[first - 1]!)) first--;
-  const rows = readBlock(texts, first, bottom);
+  const up = UP_MARKER.test(texts[first]!);
+  const firstOption = up ? first + 1 : first;
+  const rows = readBlock(texts, firstOption, bottom, up);
   if (rows === null) return null;
 
-  // The title sits above the block, across blank rows and at most a subtitle.
+  // The title sits above the block, across blank rows and at most a subtitle. The `↑` row counts
+  // toward the reach.
   let titleRow = -1;
-  for (let i = first - 1; i >= 0 && first - i <= TITLE_REACH; i--) {
+  for (let i = first - 1; i >= 0 && firstOption - i <= TITLE_REACH; i--) {
     const text = texts[i]!.trim();
     if (TITLES.has(text)) {
       titleRow = i;
@@ -141,23 +170,18 @@ export function detectPickerRegion(lines: StyledLine[]): PickerRegion | null {
 /**
  * The option rows of the block, each with its wrapped description rows, or null when the block is not
  * this widget: a first row that is not an option, a row that is neither an option nor a wrapped row
- * under one with a description, numbers that do not run 1, 2, 3 …, or not exactly one pointer.
+ * under one with a description, numbers that do not run consecutively (from 1, or from a higher number
+ * under a `↑` row), an unnumbered row that does not follow a row numbered 9 or another unnumbered row,
+ * or not exactly one pointer.
  */
-function readBlock(texts: readonly string[], first: number, bottom: number): Row[] | null {
+function readBlock(texts: readonly string[], first: number, bottom: number, scrolledDown: boolean): Row[] | null {
   const rows: Row[] = [];
   for (let line = first; line <= bottom; line++) {
     const text = texts[line]!;
-    const option = OPTION.exec(text);
-    if (option !== null) {
-      const description = option[4];
-      rows.push({
-        line,
-        number: Number(option[2]),
-        pointed: option[1] === POINTER,
-        label: option[3]!,
-        descriptionColumn: description === undefined ? -1 : text.length - description.length,
-        description: description === undefined ? [] : [description],
-      });
+    const row = readOption(text, line, rows.at(-1));
+    if (row === null) return null;
+    if (row !== "wrapped") {
+      rows.push(row);
       continue;
     }
     const last = rows.at(-1);
@@ -167,7 +191,38 @@ function readBlock(texts: readonly string[], first: number, bottom: number): Row
     last.description.push(text.slice(indent));
   }
   if (rows.length === 0) return null;
-  if (!rows.every((row, i) => row.number === i + 1)) return null;
+  const lead = rows[0]!.number;
+  if (lead === null) return null;
+  if (scrolledDown ? lead < 2 : lead !== 1) return null;
   if (rows.filter((row) => row.pointed).length !== 1) return null;
   return rows;
+}
+
+/**
+ * One option row, "wrapped" for a row that is none (the caller tests it as a description row), or null
+ * when the row is an option the grammar refuses: a number that does not follow the row before it, or an
+ * unnumbered row anywhere but after a row numbered 9 or another unnumbered row.
+ */
+function readOption(text: string, line: number, before: Row | undefined): Row | "wrapped" | null {
+  const numbered = OPTION.exec(text);
+  if (numbered !== null) {
+    const number = Number(numbered[2]);
+    if (before !== undefined && (before.number === null || number !== before.number + 1)) return null;
+    return makeRow(text, line, number, numbered[1]!, numbered[3]!, numbered[4]);
+  }
+  const unnumbered = UNNUMBERED.exec(text);
+  const followsNine = before !== undefined && (before.number === 9 || before.number === null);
+  if (unnumbered === null || !followsNine) return "wrapped";
+  return makeRow(text, line, null, unnumbered[1]!, unnumbered[2]!, unnumbered[3]);
+}
+
+function makeRow(text: string, line: number, number: number | null, pointer: string, label: string, description: string | undefined): Row {
+  return {
+    line,
+    number,
+    pointed: pointer === POINTER,
+    label,
+    descriptionColumn: description === undefined ? -1 : text.length - description.length,
+    description: description === undefined ? [] : [description],
+  };
 }
