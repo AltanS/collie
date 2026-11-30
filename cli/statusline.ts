@@ -26,7 +26,7 @@ import { mergeStatusLine, readUsage, writeUsage } from "./usage-store.ts";
 // Claude Code runs the statusLine command on every assistant message with a JSON document on stdin:
 // the context window's use, and for a Pro or Max account the rate limit windows it reports. It is the
 // one place the agent tells a local program those subscription windows, so it is one source of the
-// phone's usage dots (.adr/0115; the other is the account windows of ADR 0118). This verb never asks
+// phone's usage dots, and Claude's only source of account windows (.adr/0191). This verb never asks
 // the vendor and never reads a credential. It is also the one place Claude Code states the context window's size
 // (`context_window_size`), so a Claude session's context dot needs this verb: the beacon hooks read the
 // tokens from the session transcript (`cli/context-reading.ts`) but divide only by the size stated here.
@@ -45,8 +45,8 @@ import { mergeStatusLine, readUsage, writeUsage } from "./usage-store.ts";
 // A settings file with NO statusLine gets none. A statusLine is not free: with one configured, Claude
 // Code stops drawing most of its footer hints (`esc to interrupt` among them), which the phone's
 // screen readers use. So the context share and the windows from this road come only to an operator who
-// already chose a statusLine; a pane without one shows the context as a token count (and the 5-hour and
-// 7-day windows from the account road, .adr/0118).
+// already chose a statusLine; a pane without one shows the context as a token count and no 5-hour or
+// 7-day windows (.adr/0191).
 //
 // An install re-points a statusLine that is already wrapped (a moved binary heals), and with
 // `--no-statusline` gives it its own command back. Only a wrapped statusLine whose command names

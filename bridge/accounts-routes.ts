@@ -350,8 +350,8 @@ export class Accounts {
 
   private windowsOf(harness: string, dir: string | undefined): Pick<AccountRow, "windows" | "seenAt"> {
     // The seam reads memory only (the last reading the bridge held, README decision 12), so an account
-    // with no live pane shows its last reading with its age. Nothing here asks a vendor: that ask runs
-    // only for a folder with a live pane (ADR 0118, README decision 5), in bridge/account-windows.ts.
+    // with no live pane shows its last reading with its age. Nothing here reads a file or asks anyone:
+    // the windows are what the agent stated for a live pane (ADR 0191, README decision 5).
     const reading = this.deps.reading?.(harness, dir) ?? null;
     return reading === null ? { windows: [], seenAt: null } : { windows: reading.windows, seenAt: reading.at };
   }

@@ -239,7 +239,8 @@ are not stored, logged or sent anywhere else
 
 One limit that an agent reports, with the share used and the time it resets. For Claude and Codex it
 is usually the 5-hour window, shown as "5 hours", and the 7-day window, shown as "Week". A plan that
-reports one limit shows one ([Usage windows](configure.md#usage-windows)).
+reports one limit shows one. Collie takes it from what the agent states, never from its login
+([Usage windows](configure.md#usage-windows)).
 
 ## Plugin (Claude Code)
 

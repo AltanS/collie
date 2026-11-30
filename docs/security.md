@@ -786,6 +786,25 @@ error, with the fix. A folder that Collie cannot check is a warning: `cannot con
 > It also does not cover other programs that run as your account, hard links inside the folder,
 > agent backups in `~/.claude`, or a state folder inside OneDrive or Documents.
 
+## Collie reads no login
+
+Collie never opens, reads, copies, moves or writes the login file or the token of an agent, and never
+calls a vendor's account endpoint with one. This covers `~/.claude/.credentials.json`, the macOS
+Keychain, `~/.codex/auth.json` and every other agent's login store. Using a Claude login from a
+third-party program is against Anthropic's terms, and Collie holds every vendor to the same rule
+([ADR 0191](../.adr/0191-collie-reads-no-login-token-account-windows-come-from-what-the-agent-states.md)).
+
+The usage limits beside the model come only from what the agent states on your machine: Claude Code's
+wrapped statusLine and Codex's own session files ([Usage windows](configure.md#usage-windows)). Up to
+1.31.0 Collie read the Claude login to ask Anthropic for them; that code is gone. A profile is signed in
+inside the agent's own screen, and Collie only asks the agent who is signed in
+([Profiles](configure.md#profiles)).
+
+One opt-in exception remains: the `codex` speech provider, which you set up yourself in a terminal
+and accept with `yes`. For each recording it asks the `codex` program for a short-lived token and
+sends the audio to ChatGPT with it. It never reads Codex's login file
+([The codex provider](voice-and-push.md#the-codex-provider--what-you-are-accepting)).
+
 ## What leaves your machine
 
 From 1.27.0 each Collie bridge sends one small anonymous ping a day to our own analytics. It carries

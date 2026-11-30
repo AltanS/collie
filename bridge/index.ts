@@ -259,7 +259,7 @@ import { TodoTracker } from "./todos.ts";
 import { WaitingWords } from "./waiting-words.ts";
 import { diskUsageFiles, usageDir, UsageTracker } from "./usage.ts";
 import { UsageSeen, usageSeenIo } from "./usage-seen.ts";
-import { AccountWindows, defaultAccountSources, diskCredentialSeams, isTurnEnd } from "./account-windows.ts";
+import { AccountWindows, defaultAccountSources, diskAccountSeams, isTurnEnd } from "./account-windows.ts";
 import { realLinkDisk } from "./account-links.ts";
 import { Accounts, ownJournalRoots, seenReading } from "./accounts-routes.ts";
 import { AccountStore, accountsFileIo } from "./accounts-store.ts";
@@ -986,16 +986,15 @@ const paneCache =
 const todos = journals === null ? null : new TodoTracker(journals, Date.now);
 // Each pane's running subagents (bridge/subagents.ts), read on the same poll as the todo list.
 const subagents = journals === null ? null : new SubagentTracker(journals, Date.now);
-// The account's 5-hour and 7-day windows (bridge/account-windows.ts, ADR 0118): one ask to the vendor
-// with the operator's own harness login, read on this machine, only while a pane of that harness is
-// here (Codex needs no ask: its own session files carry them). `COLLIE_ACCOUNT_WINDOWS` names the harnesses: unset is
-// claude and codex, `all` adds the unverified opencode and grok, `0` turns it off: no login is read and nothing is asked.
+// The account's 5-hour and 7-day windows (bridge/account-windows.ts, ADR 0191): only what the agent
+// states. Codex writes them into its own session files, read only while a pane of it is here; Claude
+// states them to the wrapped statusLine, whose usage files the tracker below reads. No login is read
+// and no vendor is asked. `COLLIE_ACCOUNT_WINDOWS` governs only the Codex source: `0` reads no session
+// file, and Claude's statusLine windows show whatever it says.
 const accountWindows = new AccountWindows({
   enabled: cfg.accountWindows.length > 0,
-  sources: defaultAccountSources(diskCredentialSeams(process.env), cfg.accountWindows),
-  fetch: (url, init) => fetch(url, init),
+  sources: defaultAccountSources(diskAccountSeams(process.env), cfg.accountWindows),
   now: Date.now,
-  userAgent: `collie/${crewVersion}`,
   log: (line) => console.log(line),
 });
 // Each pane's context use and subscription windows (bridge/usage.ts), from the files the statusLine
@@ -2124,8 +2123,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   }
   engine.onUpdate((s) => void usage.refresh(s.agents, name).catch(() => {}));
   // The account windows ride the same poll (first reading, then every five minutes while a pane of the
-  // harness is here) and a turn's end (an ask starts at most once in five minutes per harness).
-  // Neither waits on the ask.
+  // harness is here) and a turn's end (a read starts at most once in five minutes per harness).
+  // Neither waits on the read.
   engine.onUpdate((s) => accountWindows.observe(s.agents, name));
   engine.onTransition((agent, from, to) => {
     if (isTurnEnd(from, to)) accountWindows.poke(agent.agent);

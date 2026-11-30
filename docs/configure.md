@@ -861,9 +861,9 @@ Three more things need to know the folder, because the bridge reads its own envi
   default folder too.
 - **Claude Code hooks.** Run `CLAUDE_CONFIG_DIR=/home/you/.claude-work collie hooks install claude`
   once per folder ([Terminals](multiplexers.md#collie-writes-hooks-into-claudes-own-settings)).
-- **The 5-hour and 7-day windows** of a Claude Code pane read that pane's own login, once the hooks
-  in its folder report the folder. Collie only reads the file, and it sends the login nowhere but
-  Anthropic ([Usage windows](#usage-windows)).
+- **The 5-hour and 7-day windows** of a Claude Code pane are the ones its wrapped statusLine reports,
+  kept apart per folder once the hooks in that folder report it. Collie reads no login
+  ([Usage windows](#usage-windows)).
 
 ### Reaching a durable agent (experimental)
 
@@ -1338,43 +1338,48 @@ logged. A folder that is not on disk at launch time falls back to home.
 
 ## Usage windows
 
-The figures beside the model show the limits the agent reports for Claude and Codex, usually the 5-hour and 7-day ones, with no setup. A plan that reports one limit shows one. A weekly limit for one model shows as `7d` and the model name (`7d Opus 30%`), and a row with more than three limits shows the first three and a count (`+1`). They read as a percentage of what is used (`7d 83%`) unless you choose dots in Settings, Chat and terminal, Context and limits.
+The figures beside the model show the limits the agent itself reports for Claude and Codex, usually the 5-hour and 7-day ones. A plan that reports one limit shows one. A weekly limit for one model shows as `7d` and the model name (`7d Opus 30%`), and a row with more than three limits shows the first three and a count (`+1`). They read as a percentage of what is used (`7d 83%`) unless you choose dots in Settings, Chat and terminal, Context and limits.
 
 ```bash
-# turn every source off
+# stop reading Codex's session files for its limits
 COLLIE_ACCOUNT_WINDOWS=0
-# turn on opencode and grok too, or name the ones you want
-COLLIE_ACCOUNT_WINDOWS=all
-COLLIE_ACCOUNT_WINDOWS=claude,codex
 ```
 
-Collie reads your Claude login file on this machine and asks Anthropic's usage endpoint, the same
-call Claude Code's /usage makes; nothing of the login is stored or sent elsewhere. Collie asks only
-while a pane of that harness is open, and it skips a login file that others may read (anything
-looser than `0600`) and a login that has expired. Codex sends no token: it reads its own files.
-Collie asks a vendor at most once in five minutes per agent, and after an HTTP 429 it waits as long as the `Retry-After` header says, and at least 15 minutes. The wait doubles on each 429 in a row, up to an hour, and the log says the real wait.
+Collie reads no login and asks no vendor for these numbers. It never opens, reads, copies or sends
+the login file of Claude Code, Codex or any other agent. Each figure is one the agent states on this
+machine.
 
-| form | what it turns on |
+- **Claude, always.** Claude Code hands the limits to its statusLine command on every answer,
+  for a Pro, Max or Ultra account. The statusLine Collie wraps writes them down, and the phone shows
+  them. With no wrapped statusLine Claude shows no limits: run `collie hooks install claude` where
+  you already have a statusLine ([Terminals](multiplexers.md#collie-writes-hooks-into-claudes-own-settings)).
+  An API-key, Bedrock or Vertex session has no limits to show. `COLLIE_ACCOUNT_WINDOWS` does not
+  turn these off: they cost no read of any login and no network call.
+- **Codex, on by default.** On a ChatGPT login Codex writes the limits into its own session files
+  (`$CODEX_HOME/sessions`, or `~/.codex/sessions`). Collie reads the end of the newest files from the
+  last two hours, while a Codex pane is open, at most once in five minutes. A Codex on an API key has
+  no limits to show.
+
+`COLLIE_ACCOUNT_WINDOWS` governs only the Codex source.
+
+| form | what it does |
 | --- | --- |
-| unset, `1`, `on`, `true`, `yes` | the default set: `claude` and `codex` |
-| `0`, `off`, `false`, `no` | nothing: no login or session file is read and nothing is asked |
-| `all` | every source: `claude`, `codex`, `opencode` and `grok` |
-| `claude,codex` | the harnesses you name, in any case and with spaces |
+| unset, `1`, `on`, `true`, `yes`, `all` | Collie reads Codex's limits |
+| `0`, `off`, `false`, `no` | Collie reads no Codex session file |
+| a list such as `codex` or `claude,codex` | Codex is read when the list names it |
 
-An id Collie does not know is dropped with a warning, and only the ids it knows are on, so a typo
-never turns on a source you did not name. In the config file, `[bridge] account_windows` takes
-`true` or `false`, a string with the same forms, or an array such as `["claude", "codex"]`.
+`claude` in a list is accepted and changes nothing, because Claude's limits come from its statusLine.
+An id Collie does not know is dropped with a warning, so a typo never turns on a source you did not
+name. `opencode` and `grok` were removed, because they read another program's login: in a list they
+are ignored, with a warning that says so. In the config file, `[bridge] account_windows` takes `true`
+or `false`, a string with the same forms, or an array such as `["codex"]`.
 
-Each source reads a different thing.
+> **Note.** Up to 1.31.0 Collie read your Claude login file to ask Anthropic for the limits, and it
+> could read the OpenCode Go and Grok logins too. That road is gone. Claude's limits now need the
+> wrapped statusLine, and OpenCode Go and Grok show no limits. pi and OMP show none yet either.
 
-- **Claude, on by default.** Collie reads `~/.claude/.credentials.json`, or `$CLAUDE_CONFIG_DIR/.credentials.json`, and asks `api.anthropic.com`.
-- **Codex, on by default.** Collie reads no login and asks nobody. On a ChatGPT login Codex writes the windows into its own session files (`$CODEX_HOME/sessions`, or `~/.codex/sessions`), and Collie reads the end of the newest files from the last two hours. A Codex on an API key has no windows to show.
-- **OpenCode Go, off by default.** When you turn it on, Collie reads the `opencode-go` entry of OpenCode's login store (`~/.local/share/opencode/auth.json`, or under `$XDG_DATA_HOME`) and asks `opencode.ai`. With no Go entry it asks nothing.
-- **Grok, off by default.** When you turn it on, Collie reads the login `grok login` keeps (`~/.grok/auth.json`, or under `$GROK_HOME`) and asks `cli-chat-proxy.grok.com` for your credits.
-
-> **Note.** OpenCode Go and Grok follow the shape other tools use for these endpoints, and no live account has checked them yet. That is why they are off until you name them. pi and OMP show no windows here yet.
-
-`collie doctor` shows every source in its `account-windows` row: on or off, the file it reads and the host it asks. [Terminals](multiplexers.md#collie-writes-hooks-into-claudes-own-settings) has the statusLine road.
+`collie doctor` shows both in its `account-windows` row: where Claude's limits come from, and whether
+Codex is read.
 
 The context figure needs no setting. For pi, OMP, Codex and OpenCode, Collie reads the tokens of the last turn from the session log. It reads the model's window from Codex's log, or from the harness's own model list on disk (pi's `models-store.json`, OMP's `models.db`, OpenCode's `~/.cache/opencode/models.json`). A model that list does not name shows the token count (`ctx 222k`) and no percentage, and the Dots view draws nothing for it; the model name still shows. The tag also shows the session's cost in dollars after the figures when the harness reports one: Claude Code through the wrapped status line, pi, OMP and OpenCode from their logs. Codex has none, so its tag shows no cost.
 
