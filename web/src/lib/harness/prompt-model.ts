@@ -59,7 +59,8 @@ export interface PromptOption {
    * The answer the harness echoes once the dialog closes on this option, as its adapter's
    * `answerEcho` reads it: omp 19's Ask box collapses to `✔ <label>` (omp/ask-form.ts). Present only
    * where the adapter reads that echo. The bridge then does not call a closed dialog answered when the
-   * echo names another answer (bridge/surface/ask.ts, the after read). Absent keeps the generic rule:
+   * echo still names another answer at the end of its after read (bridge/surface/ask.ts, {@link echoNames}).
+   * Absent keeps the generic rule:
    * the dialog closed or changed is the evidence.
    */
   echo?: string;
@@ -530,4 +531,36 @@ export function commitKeysFor(model: PromptModel, index: number): string[] {
 export function sameOptionalKeys(a: string[] | undefined, b: string[] | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
   return sameKeys(a, b);
+}
+
+/** The mark a harness draws where it cut a label at the row's width. */
+const CUT = "…";
+/** The fewest characters a cut label must still show to name an answer. */
+const MIN_CUT_SHOWN = 4;
+
+/**
+ * Whether the answer a closed dialog echoes (`HarnessAdapter.answerEcho`) names the tapped option's
+ * `PromptOption.echo`. Both are compared trimmed. A side that ends in `…` was cut at the row's width:
+ * it names the other when its visible part (the `…` off) is at least four characters and starts the
+ * other's text; two cut sides match when the shorter visible part starts the longer. `""` (no answer)
+ * names only `""`.
+ */
+export function echoNames(shown: string, tapped: string): boolean {
+  const a = shown.trim();
+  const b = tapped.trim();
+  if (a === b) return true;
+  const visible = (text: string): string | null => {
+    if (!text.endsWith(CUT)) return null;
+    const part = text.slice(0, -CUT.length);
+    return [...part.trim()].length >= MIN_CUT_SHOWN ? part : null;
+  };
+  const cutA = a.endsWith(CUT);
+  const cutB = b.endsWith(CUT);
+  if (!cutA && !cutB) return false;
+  const shownPart = cutA ? visible(a) : a;
+  const tappedPart = cutB ? visible(b) : b;
+  if (shownPart === null || tappedPart === null) return false;
+  if (cutA && !cutB) return tappedPart.startsWith(shownPart);
+  if (cutB && !cutA) return shownPart.startsWith(tappedPart);
+  return shownPart.length <= tappedPart.length ? tappedPart.startsWith(shownPart) : shownPart.startsWith(tappedPart);
 }

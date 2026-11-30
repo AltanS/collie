@@ -114,6 +114,11 @@ describe("omp 19.1.1: Enter on an option submits a one-field form", () => {
     const full = `│  ✔ ${"G".repeat(row.length - 6)} │`.slice(0, row.length - 1) + "│";
     expect(full.length).toBe(row.length);
     expect(detectAskFormEcho(fromRaw(text.replace(row, full)))).toBeNull();
+    // The same row cut with omp's `…` says so itself: read as it shows, `…` kept.
+    const cut = `│  ✔ ${"G".repeat(row.length - 7)}…│`;
+    expect(cut.length).toBe(row.length);
+    expect(detectAskFormEcho(fromRaw(text.replace(row, cut)))).toBe(`${"G".repeat(row.length - 7)}…`);
+    expect(detectAskFormEcho(fromRaw(text.replace("✔ Green ", "✔ Gree… ")))).toBe("Gree…");
     // A wrapped answer: a second row under `✔`.
     const blank = `│${" ".repeat(row.length - 2)}│`;
     const wrapped = `│    more${" ".repeat(row.length - 10)}│`;

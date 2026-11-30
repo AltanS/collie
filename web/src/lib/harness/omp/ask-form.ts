@@ -420,8 +420,10 @@ function reviewCard(lines: StyledLine[]): AskFormPromptRegion | null {
 // The bridge reads it after the commit Enter (`HarnessAdapter.answerEcho`): a box that names another
 // answer than the tapped one is not reported as answered. Only the newest box at the tail counts: the
 // last row of the read that opens a box (`╭`) must be this title, so an earlier answer above a live form
-// or review page is never read. A label that fills its row may be cut, a hidden character, a wrapped
-// answer or any other row declines (null), and null leaves the bridge's generic rule.
+// or review page is never read. A long label is cut at the row's width: one that ends in `…` is read as
+// it shows, `…` kept, and the bridge matches it as a cut label (prompt-model.ts `echoNames`). A label
+// that fills its row with no `…` may be cut unmarked, and declines like a hidden character, a wrapped
+// answer or any other row (null); null leaves the bridge's generic rule.
 
 const ECHO_TITLE = /^╭─+ \? Ask ─+╮$/;
 const ECHO_ROW = /^│([\s\S]*)│$/;
@@ -452,7 +454,8 @@ export function detectAskFormEcho(lines: StyledLine[]): string | null {
   if (!inner.slice(0, -1).every((row) => ECHO_QUESTION.test(row))) return null;
   if (answer === ECHO_NONE) return "";
   const label = ECHO_ANSWER.exec(answer)?.[1];
-  // A label that reaches the box's last column may be cut there.
-  if (label === undefined || displayWidth(answer) >= width - 3) return null;
+  if (label === undefined) return null;
+  // A label cut with `…` says so itself; one that reaches the box's last column without it may be cut there.
+  if (!label.endsWith("…") && displayWidth(answer) >= width - 3) return null;
   return label;
 }
