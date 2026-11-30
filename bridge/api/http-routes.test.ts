@@ -75,6 +75,9 @@ const CONTROL_ROWS: readonly { readonly method: string; readonly path: string; r
   { method: "POST", path: "/api/client/session/ses_x/stop", op: "session.stop" },
 ];
 
+/** Door read rows that no client token reaches: the handler asks the Files right (`device-read`). */
+const DEVICE_ONLY_DOOR_READS: ReadonlySet<string> = new Set(["/api/pane/id1/claude-commands"]);
+
 describe("the rights table", () => {
   test("a route with no declared level fails the test", () => {
     const paths = everyApiPath();
@@ -98,7 +101,10 @@ describe("the rights table", () => {
     for (const r of LOCAL_KEY_ROUTES) expect({ path: r.path, row: httpRouteOf(r.path, r.method)?.level }).toEqual({ path: r.path, row: expect.stringMatching(/^(see|read)$/u) });
     for (const r of DOOR_ROUTES.filter((d) => !d.write && d.op !== "hello")) {
       const sample = doorSample(r.path.source);
-      expect({ sample, level: httpRouteOf(sample, r.method)?.level }).toEqual({ sample, level: expect.stringMatching(/^(see|read)$/u) });
+      // The command list reads this machine's disk: the handler asks the Files right, which a token never holds,
+      // so it is a device row here though the local door serves it.
+      const level = DEVICE_ONLY_DOOR_READS.has(sample) ? "device" : expect.stringMatching(/^(see|read)$/u);
+      expect({ sample, level: httpRouteOf(sample, r.method)?.level }).toEqual({ sample, level });
     }
     // And no client row reaches anything else: every client row's paths are on one of the two lists.
     const clientRows = HTTP_ROUTES.filter((r) => r.level !== "device");
