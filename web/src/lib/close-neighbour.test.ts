@@ -1,4 +1,4 @@
-import { landingAfterPaneClose, landingAfterTabClose, neighbourOrder, type CloseHerd } from "./close-neighbour";
+import { closeOrderOf, landingAfterPaneClose, landingAfterTabClose, neighbourOrder, type CloseHerd } from "./close-neighbour";
 import type { AgentView, TabView } from "@/lib/types";
 
 // A tab's panes carry `tabPosition`, the multiplexer's own place in the tab, which the pane strip sorts by.
@@ -125,5 +125,78 @@ describe("landingAfterTabClose", () => {
     const a = pane("w1:p1", "w1:t1");
     const shell = pane("w1:p2", "w1:t2", { kind: "shell", agent: "shell" });
     expect(landingAfterTabClose(a, "w1:t1", herd({ tabs: [tab("w1:t1"), tab("w1:t2")], agents: [a], shellPanes: [shell] }))?.paneId).toBe("w1:p2");
+  });
+});
+
+describe("the landing in the strip's own order", () => {
+  const tabs = [tab("w1:t1"), tab("w1:t2")];
+
+  it("lands on the first pane of the next tab's strip, by tab position, agents before shells", () => {
+    const closed = pane("w1:p1", "w1:t1");
+    const late = pane("w1:p8", "w1:t2", { tabPosition: 2 });
+    const early = pane("w1:p9", "w1:t2", { tabPosition: 0 });
+    const shell = pane("w1:p5", "w1:t2", { kind: "shell", agent: "shell", tabPosition: 0 });
+    const h = herd({ tabs, agents: [closed, late, early], shellPanes: [shell] });
+    // The list holds `late` first; the strip starts with `early`, and the shell comes after every agent.
+    expect(landingAfterTabClose(closed, "w1:t1", h)?.paneId).toBe("w1:p9");
+    expect(landingAfterPaneClose(closed, h)?.paneId).toBe("w1:p9");
+    const shellOnly = herd({ tabs, agents: [closed], shellPanes: [shell, pane("w1:p6", "w1:t2", { kind: "shell", agent: "shell", tabPosition: 1 })] });
+    expect(landingAfterTabClose(closed, "w1:t1", shellOnly)?.paneId).toBe("w1:p5");
+  });
+});
+
+describe("the landing after the snapshot already dropped the closed item", () => {
+  const tabs = [tab("w1:t1"), tab("w1:t2"), tab("w1:t3")];
+
+  it("still lands on the neighbour pane when the order was read before the close", () => {
+    const p1 = pane("w1:p1", "w1:t1", { tabPosition: 0 });
+    const p2 = pane("w1:p2", "w1:t1", { tabPosition: 1 });
+    const p3 = pane("w1:p3", "w1:t1", { tabPosition: 2 });
+    const p4 = pane("w1:p4", "w1:t1", { tabPosition: 3 });
+    const order = closeOrderOf(p3, herd({ tabs, agents: [p1, p2, p3, p4] }));
+    const after = herd({ tabs, agents: [p1, p2, p4] });
+    // Without the earlier order the walk starts from the first pane; with it, from the neighbour.
+    expect(landingAfterPaneClose(p3, after)?.paneId).toBe("w1:p1");
+    expect(landingAfterPaneClose(p3, after, order)?.paneId).toBe("w1:p4");
+  });
+
+  it("lands on the previous pane when the dropped pane was last", () => {
+    const p1 = pane("w1:p1", "w1:t1", { tabPosition: 0 });
+    const p2 = pane("w1:p2", "w1:t1", { tabPosition: 1 });
+    const p3 = pane("w1:p3", "w1:t1", { tabPosition: 2 });
+    const order = closeOrderOf(p3, herd({ tabs, agents: [p1, p2, p3] }));
+    expect(landingAfterPaneClose(p3, herd({ tabs, agents: [p1, p2] }), order)?.paneId).toBe("w1:p2");
+  });
+
+  it("falls to the tab rule from the earlier tab order when the whole tab dropped", () => {
+    const a = pane("w1:p1", "w1:t1");
+    const b = pane("w1:p2", "w1:t2");
+    const c = pane("w1:p3", "w1:t3");
+    const order = closeOrderOf(b, herd({ tabs, agents: [a, b, c] }));
+    const after = herd({ tabs: [tab("w1:t1"), tab("w1:t3")], agents: [a, c] });
+    expect(landingAfterPaneClose(b, after, order)?.paneId).toBe("w1:p3");
+    expect(landingAfterTabClose(b, "w1:t2", after, order)?.paneId).toBe("w1:p3");
+  });
+
+  it("skips a candidate the latest snapshot no longer holds", () => {
+    const p1 = pane("w1:p1", "w1:t1", { tabPosition: 0 });
+    const p2 = pane("w1:p2", "w1:t1", { tabPosition: 1 });
+    const p3 = pane("w1:p3", "w1:t1", { tabPosition: 2 });
+    const order = closeOrderOf(p1, herd({ tabs, agents: [p1, p2, p3] }));
+    // p2 closed too, in the terminal, by the time we navigate: the walk goes on to p3.
+    expect(landingAfterPaneClose(p1, herd({ tabs, agents: [p3] }), order)?.paneId).toBe("w1:p3");
+    // The next tab emptied as well: the tab walk skips it.
+    const a = pane("w1:p7", "w1:t1");
+    const c = pane("w1:p9", "w1:t3");
+    const tabOrder = closeOrderOf(a, herd({ tabs, agents: [a, pane("w1:p8", "w1:t2"), c] }));
+    expect(landingAfterTabClose(a, "w1:t1", herd({ tabs, agents: [c] }), tabOrder)?.paneId).toBe("w1:p9");
+  });
+
+  it("keeps a pane that appeared since reachable, after the ones it knew", () => {
+    const p1 = pane("w1:p1", "w1:t1", { tabPosition: 0 });
+    const p2 = pane("w1:p2", "w1:t1", { tabPosition: 1 });
+    const order = closeOrderOf(p2, herd({ tabs, agents: [p1, p2] }));
+    const fresh = pane("w1:p5", "w1:t1", { tabPosition: 2 });
+    expect(landingAfterPaneClose(p2, herd({ tabs, agents: [p1, fresh] }), order)?.paneId).toBe("w1:p5");
   });
 });

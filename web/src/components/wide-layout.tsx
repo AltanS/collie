@@ -31,7 +31,7 @@ import { useStripSnap } from "@/hooks/use-strip-snap";
 import { useViewGlide } from "@/hooks/use-view-glide";
 import { queueBeltIntent, type BeltIntent } from "@/lib/belt-intent";
 import { writeRefusal } from "@/lib/host-health";
-import { landingAfterTabClose } from "@/lib/close-neighbour";
+import { landingAfterTabClose, useCloseOrder } from "@/lib/close-neighbour";
 import { hostName, isMultiHost, paneRowKey } from "@/lib/hosts";
 import { t } from "@/lib/i18n";
 import { useLaunchers } from "@/lib/launchers";
@@ -314,12 +314,14 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
   // to land on goes up to Home.
   const revalidator = useRevalidator();
   const revalidate = () => void revalidator.revalidate();
+  // The tab strip as the last snapshot that still held this pane showed it (lib/close-neighbour.ts).
+  const closeOrderFor = useCloseOrder(agent, root);
   const closedTab = (tabId: string) => {
     if (agent === undefined || tabId !== agent.tabId) return revalidate();
     // Published before the move, as the pane view does: the tab you were in is gone either way.
     setStatus(t("space.tab.closed"), "info");
     // The strip's own order and neighbours (lib/close-neighbour.ts, the walk the pane view's tab close shares).
-    const target = landingAfterTabClose(agent, tabId, { tabs: root.tabs, agents: root.agents, shellPanes: root.shellPanes });
+    const target = landingAfterTabClose(agent, tabId, { tabs: root.tabs, agents: root.agents, shellPanes: root.shellPanes }, closeOrderFor(agent));
     if (target !== undefined) return goTo(target);
     nav.up(homePath({ host: scope.host, session: scope.session }));
   };
