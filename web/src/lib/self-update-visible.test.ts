@@ -2,7 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 
 import { checkForUpdate } from "@/lib/pwa";
 import { __resetServerBuild, observeServerBuild } from "./server-build";
-import { __resetReloadGuard, holdReload, releaseReload } from "./reload-guard";
+import {
+  VISIBLE_IDLE_MS,
+  VISIBLE_RELOAD_REQUEST_MS,
+  VISIBLE_STALE_CEILING_MS,
+  __resetReloadGuard,
+  holdReload,
+  releaseReload,
+  requestVisibleReload,
+} from "./reload-guard";
 import {
   __resetSelfUpdate,
   __setReloadImpl,
@@ -141,5 +149,125 @@ describe("an update run this page watched stays automatic", () => {
     visibility = "hidden";
     confirmStale();
     expect(checkForUpdate).toHaveBeenCalledWith({ auto: true });
+  });
+});
+
+// The consent is for ONE build, and a page left visible for a day still updates, at a quiet moment.
+describe("the request is for the build it was made for", () => {
+  const NEWER = "0.13.0+newer.2";
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("a tap for one build does not reload the visible page for a build that lands later", () => {
+    confirmStale();
+    requestVisibleReload(STALE);
+    vi.advanceTimersByTime(5 * 60_000);
+    confirmStale(NEWER);
+    expect(reload).not.toHaveBeenCalled();
+    expect(selfUpdateBannerVisible()).toBe(true);
+    // It waits as usual: the page going to the background updates it.
+    setVisibility("hidden");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("the build the tap was made for still reloads", () => {
+    confirmStale();
+    requestVisibleReload(STALE);
+    confirmStale(); // another poll of the same build
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("the request expires", () => {
+    confirmStale();
+    requestVisibleReload(STALE);
+    vi.advanceTimersByTime(VISIBLE_RELOAD_REQUEST_MS + 1);
+    confirmStale();
+    expect(reload).not.toHaveBeenCalled();
+    expect(selfUpdateBannerVisible()).toBe(true);
+  });
+
+  it("an update run watched to done licenses the build it brought, and no later one", () => {
+    noteUpdateRun("restarting");
+    confirmStale();
+    noteUpdateRun("done");
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(60_000);
+    confirmStale(NEWER);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(selfUpdateBannerVisible()).toBe(true);
+  });
+
+  it("a run that is done before the page knows the new build licenses the first one it meets", () => {
+    noteUpdateRun("restarting");
+    noteUpdateRun("done");
+    confirmStale();
+    expect(reload).toHaveBeenCalledTimes(1);
+    confirmStale(NEWER);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a reload asked for by a watched run still waits for unsent text", () => {
+    noteUpdateRun("restarting");
+    holdReload("composer");
+    confirmStale();
+    noteUpdateRun("done");
+    expect(reload).not.toHaveBeenCalled();
+    expect(selfUpdateBannerVisible()).toBe(true);
+    releaseReload("composer");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a page left visible for a day updates at a quiet moment", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("waits until the ceiling, then reloads when nothing was touched for a minute", () => {
+    confirmStale();
+    vi.advanceTimersByTime(VISIBLE_STALE_CEILING_MS - 1_000);
+    expect(reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(60_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(selfUpdateBannerVisible()).toBe(false);
+  });
+
+  it("waits while there was input in the last minute, and reloads once it has been quiet", () => {
+    confirmStale();
+    vi.advanceTimersByTime(VISIBLE_STALE_CEILING_MS - 10_000);
+    document.dispatchEvent(new Event("pointerdown"));
+    vi.advanceTimersByTime(11_000); // past the ceiling, 11 s after the tap
+    expect(reload).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event("keydown"));
+    vi.advanceTimersByTime(VISIBLE_IDLE_MS - 1_000);
+    expect(reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(VISIBLE_IDLE_MS);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a touch counts as input", () => {
+    confirmStale();
+    vi.advanceTimersByTime(VISIBLE_STALE_CEILING_MS - 1_000);
+    document.dispatchEvent(new Event("touchstart"));
+    vi.advanceTimersByTime(VISIBLE_IDLE_MS - 1_000);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("waits while a hold is active, and reloads when the hold clears", () => {
+    confirmStale();
+    holdReload("composer");
+    vi.advanceTimersByTime(VISIBLE_STALE_CEILING_MS + 2 * VISIBLE_IDLE_MS);
+    expect(reload).not.toHaveBeenCalled();
+    expect(selfUpdateBannerVisible()).toBe(true);
+    releaseReload("composer");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a newer build restarts the day: the old build's wait does not carry over", () => {
+    confirmStale();
+    vi.advanceTimersByTime(VISIBLE_STALE_CEILING_MS - 5 * 60_000);
+    confirmStale("0.13.0+newer.3");
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(reload).not.toHaveBeenCalled();
   });
 });

@@ -9,6 +9,7 @@ import {
   requestVisibleReload,
   subscribeReloadHeld,
 } from "./reload-guard";
+import { getNewerBuild } from "./newer-build";
 import { getServerBuild, subscribeServerBuild } from "./server-build";
 import { isSttCacheName } from "./stt-cache";
 
@@ -319,7 +320,7 @@ let swapWaiting = false;
  * reload on purpose. Without that, navigation would break.
  */
 function swapMayReload(): boolean {
-  return !isReloadHeld() && !reloadWaitsForHidden();
+  return !isReloadHeld() && !reloadWaitsForHidden(getNewerBuild());
 }
 
 function reloadWhenReleased(): void {
@@ -537,15 +538,18 @@ export async function checkForUpdate(options: { auto?: boolean } = {}): Promise<
   // other caller is a person: the band's tap, the footer's, update mode's last step. A person asking
   // lets a visible page reload; the request is what the controller swap reads.
   const auto = options.auto === true;
-  if (!auto) requestVisibleReload();
+  if (!auto) requestVisibleReload(getNewerBuild());
   // AN AUTOMATIC CHECK MUST NOT RELOAD A PAGE THAT CAME BACK TO THE SCREEN while it was waiting on
   // the worker: the timers and awaits below can outlive the hidden page that started them.
-  const mustWait = (): boolean => auto && reloadWaitsForHidden();
+  const mustWait = (): boolean => auto && reloadWaitsForHidden(getNewerBuild());
   // The swap already happened and its reload is waiting (a hold, or a visible page). The new worker is
   // in control with the new precache, so a plain reload is the whole answer to a tap; an automatic
   // check has nothing to add, the waiting reload fires by itself.
   if (swapWaiting) {
     if (!auto) reloadOnce("manual");
+    // An automatic check on a swap that waited past the 24 hour ceiling, at a quiet moment with no hold,
+    // is the one automatic caller that ends the wait (lib/reload-guard.ts, THE CEILING).
+    else if (swapMayReload()) reloadOnce("auto");
     return;
   }
   if (!("serviceWorker" in navigator)) {

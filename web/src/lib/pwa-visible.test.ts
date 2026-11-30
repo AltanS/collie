@@ -40,8 +40,10 @@ async function load() {
   const mod = await import("./pwa");
   const guard = await import("./reload-guard");
   const chunk = await import("./chunk-reload");
+  const build = await import("./server-build");
+  const newer = await import("./newer-build");
   for (let i = 0; i < 4; i += 1) await Promise.resolve();
-  return { mod, guard, chunk, reload, registration, swEvents };
+  return { mod, guard, chunk, build, newer, reload, registration, swEvents };
 }
 
 // Every fresh copy of pwa.ts leaves a listener on the shared document; drop them between cases.
@@ -171,5 +173,73 @@ describe("the lazy chunk reload stays forced", () => {
     const h = await load();
     expect(h.chunk.reloadForMissingChunk()).toBe(true);
     expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The consent is for one build, and the ceiling ends the wait of a page left visible for a day.
+describe("the swap's consent is for the build it was asked for", () => {
+  it("a tap for one build does not license the swap of a build that lands later", async () => {
+    const h = await load();
+    h.build.observeServerBuild("0.13.0+first.1");
+    h.guard.requestVisibleReload(h.newer.getNewerBuild());
+    vi.advanceTimersByTime(5 * 60_000);
+    h.build.observeServerBuild("0.13.0+second.2");
+    h.swEvents.controllerchange?.();
+    expect(h.reload).not.toHaveBeenCalled();
+    setVisibility("hidden");
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("the build the tap was made for swaps at once", async () => {
+    const h = await load();
+    h.build.observeServerBuild("0.13.0+first.1");
+    h.guard.requestVisibleReload(h.newer.getNewerBuild());
+    h.swEvents.controllerchange?.();
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the swap that waited a day on a visible page", () => {
+  const BUILD_ID = "0.13.0+first.1";
+
+  async function waiting() {
+    const h = await load();
+    h.build.observeServerBuild(BUILD_ID);
+    h.swEvents.controllerchange?.();
+    expect(h.reload).not.toHaveBeenCalled();
+    return h;
+  }
+
+  it("reloads on an automatic check at a quiet moment", async () => {
+    const h = await waiting();
+    vi.advanceTimersByTime(h.guard.VISIBLE_STALE_CEILING_MS + 1);
+    await h.mod.checkForUpdate({ auto: true });
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while there was input in the last minute", async () => {
+    const h = await waiting();
+    vi.advanceTimersByTime(h.guard.VISIBLE_STALE_CEILING_MS + 1);
+    document.dispatchEvent(new Event("pointerdown"));
+    await h.mod.checkForUpdate({ auto: true });
+    expect(h.reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(h.guard.VISIBLE_IDLE_MS);
+    await h.mod.checkForUpdate({ auto: true });
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while a hold is active", async () => {
+    const h = await waiting();
+    h.guard.holdReload("composer");
+    vi.advanceTimersByTime(h.guard.VISIBLE_STALE_CEILING_MS + 1);
+    await h.mod.checkForUpdate({ auto: true });
+    expect(h.reload).not.toHaveBeenCalled();
+  });
+
+  it("waits before the ceiling", async () => {
+    const h = await waiting();
+    vi.advanceTimersByTime(h.guard.VISIBLE_STALE_CEILING_MS - 60_000);
+    await h.mod.checkForUpdate({ auto: true });
+    expect(h.reload).not.toHaveBeenCalled();
   });
 });
