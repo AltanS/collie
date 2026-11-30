@@ -115,7 +115,6 @@ const LIST = [
   { id: "voice.model", label: "settings.voice.model.title", kind: "link", scope: "machine", page: "voice", group: "model", store: none },
   { id: "voice.host.uses", label: "settings.voice.hostPage.group", hint: "settings.voice.hostPage.intro", kind: "choice", scope: "machine", page: "voice", below: "host", group: "hostPage", store: route("/api/stt/host") },
   { id: "voice.host.useOnHost", label: "settings.voice.setup.whistle.useAction", kind: "action", scope: "machine", page: "voice", below: "host", group: "hostPage", store: route("/api/stt/host"), find: false },
-  { id: "voice.host.useChatgpt", label: "settings.voice.setup.codex.useAction", kind: "action", scope: "machine", page: "voice", below: "host", group: "hostPage", store: route("/api/stt/host"), find: false },
   { id: "voice.host.useWhistle", label: "settings.voice.wrapper.switch", kind: "action", scope: "machine", page: "voice", below: "host", group: "hostPage", store: route("/api/stt/host"), find: false },
   { id: "voice.host.changeForAll", label: "settings.voice.confirm.action", kind: "action", scope: "machine", page: "voice", below: "host", group: "hostPage", store: route("/api/stt/host"), find: false },
   { id: "voice.model.setUp", label: "settings.voice.copy.setup", hint: "settings.voice.copy.setup.note", kind: "action", scope: "machine", page: "voice", below: "model", group: "model", store: route("/api/stt/whistle"), words: words("settings.words.whistle") },

@@ -82,7 +82,6 @@ const AUDIO_KEYS = {
   host: "settings.voice.audio.host",
   command: "settings.voice.audio.command",
   service: "settings.voice.audio.service",
-  chatgpt: "settings.voice.audio.chatgpt",
   nowhere: "settings.voice.audio.nowhere",
 } as const satisfies Record<Reach, MessageKey>;
 
@@ -237,7 +236,7 @@ export function Facts({ rows, className }: { rows: readonly { label: string; val
 
 // ── THE FIVE FACTS ──────────────────────────────────────────────────────────────────────────────
 
-/** What an info button is about: this phone's two choices, or one of the host's five options. */
+/** What an info button is about: this phone's two choices, or one of the host's four options. */
 export type AboutId = "phone" | "host" | HostOption;
 
 interface FactSet {
@@ -283,13 +282,6 @@ const FACTS = {
     setup: "settings.voice.facts.service.setup",
     speed: "settings.voice.facts.service.speed",
   },
-  chatgpt: {
-    reach: "chatgpt",
-    offline: "settings.voice.facts.no",
-    cost: "settings.voice.facts.chatgpt.cost",
-    setup: "settings.voice.facts.chatgpt.setup",
-    speed: "settings.voice.facts.internet",
-  },
   off: {
     reach: "nowhere",
     offline: "settings.voice.facts.off.offline",
@@ -311,7 +303,6 @@ const OPTION_NAMES = {
   whistle: "settings.voice.option.whistle",
   command: "settings.voice.option.command",
   service: "settings.voice.option.service",
-  chatgpt: "settings.voice.option.chatgpt",
   off: "settings.speech.provider.option.off",
 } as const satisfies Record<HostOption, MessageKey>;
 
@@ -394,9 +385,6 @@ export const SETUP_COMMANDS = {
   /** The docs' whisper-cli example (docs/voice-and-push.md, "Run your own command"). */
   commandExample: `collie stt setup --provider local-cli --command whisper-cli --args '["-m", "/srv/my models/ggml-base.bin", "-nt"]'`,
   service: "collie stt setup --provider openai-compatible --url <base-url> --model <name> --key <api-key>",
-  codexLogin: "codex login",
-  codexLoginStatus: "codex login status",
-  codexSetup: "collie stt setup --provider codex",
 } as const;
 
 /** Where the docs explain your own command: the "Run your own command" section on colliepwa.dev. */

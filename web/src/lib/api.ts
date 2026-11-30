@@ -3466,27 +3466,18 @@ function registryStatusOf(value: JsonValue): ThemeRegistryStatus {
 
 // ── THE HOST'S SPEECH PROVIDER (ADR 0097) ─────────────────────────────────────────────────────
 
-/**
- * A Codex switch runs the honest-first identity probe on the host, which may take as long as one
- * transcription (two minutes at most, bridge/stt/codex.ts) plus the sign-in check. The others are quick.
- */
-const STT_HOST_SWITCH_TIMEOUT_MS = 150_000;
-
-/** Which provider the host runs, who set it, and which of the three choices Settings may make. A read. */
+/** Which provider the host runs, who set it, and which of the two choices Settings may make. A read. */
 export function fetchSttHost(signal?: AbortSignal): Promise<SttHostStatus> {
   return req<SttHostStatus>("/api/stt/host", { signal });
 }
 
 /**
- * Switch the host's speech provider (write-gated): Whistle, Codex or Off, and nothing else. Codex needs
- * `consent`, the id of the consent text this app showed and the person accepted (lib/stt-consent.ts).
- * A refusal carries a `stt.*` code, which {@link describeThrownError} says in the operator's language.
+ * Switch the host's speech provider (write-gated): Whistle or Off, and nothing else. A refusal carries a `stt.*` code, which {@link describeThrownError} says in the operator's language.
  */
-export function setSttHost(provider: SttHostChoice, consent?: string): Promise<SttHostStatus> {
+export function setSttHost(provider: SttHostChoice): Promise<SttHostStatus> {
   return req<SttHostStatus>("/api/stt/host", {
     method: "PUT",
-    body: JSON.stringify(consent === undefined ? { provider } : { provider, consent }),
-    timeoutMs: provider === "codex" ? STT_HOST_SWITCH_TIMEOUT_MS : undefined,
+    body: JSON.stringify({ provider }),
   });
 }
 

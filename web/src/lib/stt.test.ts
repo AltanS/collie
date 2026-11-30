@@ -186,7 +186,7 @@ describe("recordingLimitMs", () => {
 
   it("is five minutes when the provider names none, and never more than five", () => {
     expect(recordingLimitMs("host", null)).toBe(5 * 60 * 1000);
-    expect(recordingLimitMs("host", { provider: "codex", available: true })).toBe(5 * 60 * 1000);
+    expect(recordingLimitMs("host", { provider: "local-cli", available: true })).toBe(5 * 60 * 1000);
     expect(recordingLimitMs("host", { ...whistle, maxDurationMs: 3_600_000 })).toBe(5 * 60 * 1000);
     expect(recordingLimitMs("host", { ...whistle, maxDurationMs: 0 })).toBe(5 * 60 * 1000);
     expect(recordingLimitMs("host", { ...whistle, maxDurationMs: Number.NaN })).toBe(5 * 60 * 1000);

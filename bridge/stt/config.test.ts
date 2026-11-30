@@ -5,9 +5,10 @@ import { hostFor } from "../host.ts";
 import type { OperatorFileIo } from "../operator-file.ts";
 import type { OpenAiSttSettings, SttSettings } from "./config.ts";
 import {
-  DEFAULT_CODEX_BIN,
   DEFAULT_STT_MODEL,
+  REMOVED_STT_PROVIDER_WARNING,
   STT_FILENAME,
+  STT_PROVIDERS,
   coerceSttFile,
   commandLookup,
   createSttSettingsReader,
@@ -26,9 +27,8 @@ const NO_ENV = {};
 /**
  * The openai-compatible arm of the union, asserted rather than assumed.
  *
- * The resolver became a two-provider switch when the codex provider landed, so a test that means to
- * read `baseUrl` now has to say which arm it expected — and fails loudly on the wrong one instead of
- * reading `undefined`.
+ * The resolver is a switch over several providers, so a test that means to read `baseUrl` has to say
+ * which arm it expected — and fails loudly on the wrong one instead of reading `undefined`.
  */
 function openAi(settings: SttSettings | null): OpenAiSttSettings {
   expect(settings?.provider).toBe("openai-compatible");
@@ -181,22 +181,6 @@ describe("stt settings — the spoken language", () => {
       expect(lines.join(" ")).toContain("ISO-639-1");
     }
   });
-
-  test("the codex provider resolves with a language in the file, and never carries one", () => {
-    const { warn, lines } = collectWarnings();
-    const settings = resolveSttSettings(
-      coerceSttFile({ provider: "codex", language: "en" }),
-      sttEnvSettings(NO_ENV),
-      warn,
-    );
-
-    expect(settings).toEqual({
-      provider: "codex",
-      codexBin: DEFAULT_CODEX_BIN,
-      wireIdentity: "honest",
-    });
-    expect(lines).toEqual([]);
-  });
 });
 
 describe("stt settings — invalid shapes refuse loudly and stay off", () => {
@@ -262,100 +246,63 @@ describe("stt settings — invalid shapes refuse loudly and stay off", () => {
   });
 });
 
-describe("stt settings — the codex provider", () => {
-  test("naming the provider is the whole configuration; the rest has defaults", () => {
+describe("stt settings — the removed codex provider (ADR 0192)", () => {
+  test("a file that names codex is off, with the way forward, and nothing else is built in its place", () => {
+    for (const file of [
+      { provider: "codex" },
+      { provider: "codex", codexBin: "/opt/codex/bin/codex", wireIdentity: "codex-cli" },
+      // A leftover endpoint and key are NOT a fallback: the operator never chose that service for this.
+      { provider: "codex", baseUrl: "https://api.openai.com/v1", apiKey: "sk-test-placeholder" },
+    ]) {
+      const { warn, lines } = collectWarnings();
+      expect(resolveSttSettings(coerceSttFile(file), sttEnvSettings(NO_ENV), warn)).toBeNull();
+      expect(lines).toEqual([REMOVED_STT_PROVIDER_WARNING]);
+    }
+    expect(REMOVED_STT_PROVIDER_WARNING).toContain("collie stt setup");
+    expect(REMOVED_STT_PROVIDER_WARNING).toContain("Whistle");
+  });
+
+  test("the environment naming codex is off the same way", () => {
     const { warn, lines } = collectWarnings();
-    const settings = resolveSttSettings(coerceSttFile({ provider: "codex" }), sttEnvSettings(NO_ENV), warn);
-
-    expect(settings).toEqual({ provider: "codex", codexBin: DEFAULT_CODEX_BIN, wireIdentity: "honest" });
-    expect(lines).toEqual([]);
+    expect(resolveSttSettings(coerceSttFile(undefined), sttEnvSettings({ COLLIE_STT_PROVIDER: "codex" }), warn)).toBeNull();
+    expect(lines).toEqual([REMOVED_STT_PROVIDER_WARNING]);
   });
 
-  test("the environment alone switches provider, with no file at all", () => {
+  test("the environment can still switch a codex file to a provider that exists", () => {
     const { warn, lines } = collectWarnings();
-    const settings = resolveSttSettings(
-      coerceSttFile(undefined),
-      sttEnvSettings({ COLLIE_STT_PROVIDER: "codex" }),
-      warn,
-    );
-
-    expect(settings?.provider).toBe("codex");
-    expect(lines).toEqual([]);
-  });
-
-  test("the binary and the recorded identity are read from the file", () => {
-    const { warn } = collectWarnings();
-    const settings = resolveSttSettings(
-      coerceSttFile({ provider: "codex", codexBin: "/opt/codex/bin/codex", wireIdentity: "codex-cli" }),
-      sttEnvSettings(NO_ENV),
-      warn,
-    );
-
-    expect(settings).toEqual({
-      provider: "codex",
-      codexBin: "/opt/codex/bin/codex",
-      wireIdentity: "codex-cli",
-    });
-  });
-
-  test("each codex env key overrides its file field", () => {
-    const { warn } = collectWarnings();
-    const settings = resolveSttSettings(
-      coerceSttFile({ provider: "codex", codexBin: "old-codex", wireIdentity: "honest" }),
-      sttEnvSettings({ COLLIE_CODEX_BIN: "new-codex", COLLIE_STT_WIRE_IDENTITY: "codex-cli" }),
-      warn,
-    );
-
-    expect(settings).toEqual({ provider: "codex", codexBin: "new-codex", wireIdentity: "codex-cli" });
-  });
-
-  test("the environment can switch a codex file BACK to openai-compatible", () => {
-    const { warn } = collectWarnings();
     const settings = resolveSttSettings(
       coerceSttFile({ provider: "codex" }),
       sttEnvSettings({ COLLIE_STT_PROVIDER: "openai-compatible", COLLIE_STT_URL: "http://127.0.0.1:9000/v1" }),
       warn,
     );
-
     expect(settings?.provider).toBe("openai-compatible");
+    expect(lines).toEqual([]);
   });
 
-  test("an unreadable wire identity is refused, never quietly read as honest", () => {
+  test("the old codex fields are no settings at all, from the file or the environment", () => {
+    expect(coerceSttFile({ codexBin: "/opt/codex/bin/codex", wireIdentity: "codex-cli" })).toEqual({
+      provider: undefined,
+      baseUrl: undefined,
+      model: undefined,
+      apiKey: undefined,
+      language: undefined,
+      command: undefined,
+      args: undefined,
+    });
     const { warn, lines } = collectWarnings();
     expect(
       resolveSttSettings(
-        coerceSttFile({ provider: "codex", wireIdentity: "chrome" }),
-        sttEnvSettings(NO_ENV),
+        coerceSttFile(undefined),
+        sttEnvSettings({ COLLIE_CODEX_BIN: "/usr/bin/codex", COLLIE_STT_WIRE_IDENTITY: "codex-cli" }),
         warn,
       ),
     ).toBeNull();
-    expect(lines.join(" ")).toContain("chrome");
-    expect(lines.join(" ")).toContain("collie stt setup");
-  });
-
-  test("naming the binary alone is enough to configure the feature", () => {
-    const { warn, lines } = collectWarnings();
-    const settings = resolveSttSettings(
-      coerceSttFile({ codexBin: "/opt/codex/bin/codex" }),
-      sttEnvSettings(NO_ENV),
-      warn,
-    );
-
-    // No provider was named, so the default one applies — and it needs an endpoint it has not got.
-    expect(settings).toBeNull();
-    expect(lines.join(" ")).toContain("no endpoint configured");
-  });
-
-  test("an endpoint left over from the other provider is ignored, not an error", () => {
-    const { warn, lines } = collectWarnings();
-    const settings = resolveSttSettings(
-      coerceSttFile({ provider: "codex", baseUrl: "https://api.openai.com/v1", apiKey: "sk-old" }),
-      sttEnvSettings(NO_ENV),
-      warn,
-    );
-
-    expect(settings).toEqual({ provider: "codex", codexBin: DEFAULT_CODEX_BIN, wireIdentity: "honest" });
     expect(lines).toEqual([]);
+  });
+
+  test("Whistle is the first provider named, the default `collie stt setup` offers; codex is not one", () => {
+    expect(STT_PROVIDERS[0]).toBe("whistle");
+    expect(STT_PROVIDERS.join(",")).not.toContain("codex");
   });
 });
 

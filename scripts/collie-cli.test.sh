@@ -2059,17 +2059,15 @@ assert_contains "$(cat "${TMP_ROOT}/err")" "usage: collie devices revoke <label>
 assert_eq "$(cat "$PAIR_CALLS")" ""
 
 # ── Speech-to-text (ADR 0029) ────────────────────────────────────────────────
-# `stt setup` is the third verb that writes a CREDENTIAL to disk, and — on the codex provider — the
-# only one that records a consent to put somebody else's name on the wire. What only this file can
-# prove is that under `env -i` it lands owner-only in the state dir the BRIDGE resolves, that the
-# consent gate holds when there is no terminal to ask, and that nothing shells out on the way.
+# `stt setup` is the third verb that writes a CREDENTIAL to disk. What only this file can prove is
+# that under `env -i` it lands owner-only in the state dir the BRIDGE resolves, that the removed codex
+# provider is refused without running anything, and that nothing shells out on the way.
 # Behaviour is covered against fakes in cli/stt.test.ts.
 STT_STATE="${TMP_ROOT}/stt-state"
 mkdir -p "$STT_STATE"
 STT_JSON="${STT_STATE}/stt.json"
 : > "$PAIR_CALLS"
-# A fake `codex`, so the consent test below is deterministic: without one, the refusal could just as
-# well be "no codex binary found", which is a different refusal and not the one being pinned.
+# A fake `codex` on PATH that logs every call, so the refusal below proves Collie never runs it.
 cat > "${BIN_DIR}/codex" <<EOF
 #!/bin/sh
 echo "codex \$*" >> "$PAIR_CALLS"
@@ -2118,17 +2116,16 @@ esac
 stt_env COLLIE_STT_MODEL=gpt-4o-transcribe "$BIN" stt status || fail "\`stt status\` failed with an env override: ${STDERR}"
 assert_contains "$STDOUT" "(COLLIE_STT_MODEL)"
 
-# The codex provider refuses BEFORE it runs anything when the risks cannot be accepted: no terminal
-# and no `--accept-risk` means no probe, no file, and a message naming the flag a script would use.
+# The codex provider is removed (ADR 0192): `--provider codex` is refused by name, points at Whistle,
+# runs nothing and writes nothing, even with the old `--accept-risk` flag.
 set +e
 env -i HOME="$HOME_DIR" HERDR_PLUGIN_CONFIG_DIR="$CONFIG_DIR" COLLIE_STATE_DIR="$STT_STATE" \
-  PATH="$BIN_DIR" "$BIN" stt setup --provider codex >"${TMP_ROOT}/out" 2>"${TMP_ROOT}/err" </dev/null
+  PATH="$BIN_DIR" "$BIN" stt setup --provider codex --accept-risk >"${TMP_ROOT}/out" 2>"${TMP_ROOT}/err" </dev/null
 rc=$?
 set -e
 assert_eq "$rc" "1"
-assert_contains "$(cat "${TMP_ROOT}/out")" "PRIVATE and UNSUPPORTED"
-assert_contains "$(cat "${TMP_ROOT}/out")" "YOUR ChatGPT account"
-assert_contains "$(cat "${TMP_ROOT}/err")" "--accept-risk"
+assert_contains "$(cat "${TMP_ROOT}/err")" "the codex provider was removed"
+assert_contains "$(cat "${TMP_ROOT}/err")" "--provider whistle"
 # The refusal is total: the earlier openai-compatible config is untouched, and `codex` never ran.
 assert_contains "$(cat "$STT_JSON")" '"provider": "openai-compatible"'
 assert_eq "$(cat "$PAIR_CALLS")" ""

@@ -344,13 +344,14 @@ The rule today: 0149 states the usage figures. The context and the cost are the 
 
 ### Speech
 
-The rule today: Speech to text is a provider seam Collie owns, off by default and set up by a CLI act (0029). Two newer records each name one exception: Whistle may be set up from Settings and runs on the phone or the host from one vendored engine (0096), and a write device may switch the host between Whistle, Codex and Off (0097).
+The rule today: Speech to text is a provider seam Collie owns, off by default and set up by a CLI act (0029). Whistle may be set up from Settings and runs on the phone or the host from one vendored engine (0096). Speech uses no other vendor's login: the `codex` provider is removed, a setting that names it is off, a write device may switch the host between Whistle and Off, and Whistle is what `collie stt setup` offers first (0192, which replaced 0097 and the codex half of 0029).
 
 | # | Decision | Status |
 | --- | --- | --- |
-| [0029](./0029-speech-to-text-is-a-provider-seam-collie-owns.md) | Speech to text is a provider seam Collie owns, off by default and set up by a CLI act. | Accepted, amended in scope by 0096, 0097 |
-| [0096](./0096-speech-can-stay-on-the-phone.md) | Speech can run on the phone or the host from one vendored, hash-pinned engine. | Accepted, amended in scope by 0097 |
-| [0097](./0097-codex-speech-can-be-chosen-from-settings.md) | A write device may switch the host's speech between Whistle, Codex and Off from Settings. | Accepted |
+| [0029](./0029-speech-to-text-is-a-provider-seam-collie-owns.md) | Speech to text is a provider seam Collie owns, off by default and set up by a CLI act. | Accepted, amended in scope by 0096, superseded in part by 0192 |
+| [0096](./0096-speech-can-stay-on-the-phone.md) | Speech can run on the phone or the host from one vendored, hash-pinned engine. | Accepted, amended in scope by 0192 |
+| [0192](./0192-speech-uses-no-other-vendors-login.md) | Speech uses no other vendor's login: the Codex provider is removed, a setting that names it is off, and Whistle is the default. | Accepted |
+| [0097](./0097-codex-speech-can-be-chosen-from-settings.md) | A write device may switch the host's speech between Whistle, Codex and Off from Settings. | Superseded by 0192 |
 
 ### Tricks and the Hill
 

@@ -4926,8 +4926,8 @@ const shutdown = async () => {
     // The status reads a dead pid as closed anyway.
   }
   registry.disposeAll();
-  // The codex speech-to-text provider owns a `codex app-server` child (bridge/stt/codex-auth.ts).
-  // A no-op when speech-to-text is off, or configured to a provider that holds nothing open.
+  // Lets go of whatever the speech-to-text provider holds open. A no-op when speech-to-text is off, or
+  // configured to a provider that holds nothing open.
   stt.close();
   // Writes are debounced, so the last few seconds of "you looked at this" live only in memory —
   // persist them before exiting, or every restart quietly resurrects alerts you'd already cleared.

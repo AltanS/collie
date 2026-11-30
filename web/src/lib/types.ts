@@ -2723,11 +2723,7 @@ export type SttHostSwitchReason =
   | "env"
   | "terminal"
   | "unreadable"
-  | "not-ready"
-  | "codex-missing"
-  | "codex-signed-out"
-  | "codex-other-login"
-  | "codex-unknown";
+  | "not-ready";
 
 /** Whether one choice may be made from Settings, and if not, why. */
 export interface SttHostSwitch {
@@ -2736,8 +2732,8 @@ export interface SttHostSwitch {
   reason?: SttHostSwitchReason;
 }
 
-/** The three choices Settings offers for the host's speech provider. */
-export type SttHostChoice = "whistle" | "codex" | "off";
+/** The two choices Settings offers for the host's speech provider. */
+export type SttHostChoice = "whistle" | "off";
 
 /**
  * What the host's speech settings name, by name only. Never a path, an argument other than one model
@@ -2757,18 +2753,14 @@ export interface SttHostSetup {
  * Mirrors `SttHostStatus` in bridge/types.ts.
  */
 export interface SttHostStatus {
-  /** `whistle`, `codex`, `openai-compatible`, `local-cli`, or `none`. A name this app does not know is shown as is. */
+  /** `whistle`, `openai-compatible`, `local-cli`, or `none`. A name this app does not know, such as the `codex` an old host file may still name, is shown as is. */
   provider: string;
   available: boolean;
   /** The host's own words when it cannot serve a request. English: it comes from the host. */
   reason?: string;
-  /** For `codex` only: `honest`, or `codex-cli`, the fallback that wears the Codex CLI's headers. */
-  identity?: "honest" | "codex-cli";
   /** Where the provider is named: the host's `stt.json`, the host's environment, or nowhere. */
   configuredBy: "file" | "env" | "none";
   switchable: Record<SttHostChoice, SttHostSwitch>;
-  /** The `codex` binary whose sign-in would pay, named in the consent. Present when the host found one. */
-  codexBin?: string;
   /** The paired device that last changed the option from Settings, by its pairing label. Absent on an older host, or when it was last set elsewhere. */
   changedBy?: string;
   /** When that device changed it, an ISO 8601 time. Present exactly when `changedBy` is. */

@@ -309,9 +309,8 @@ import { mathGet, mathRemove, mathServeRoot, mathStart } from "./math/http.ts";
 import { createMathPackStore, type MathPackStore } from "./math/store.ts";
 import { themeRegistryGet, themeRegistryRefresh } from "./themes/registry-http.ts";
 import { createThemeRegistryStore, registryUrlFromEnv, THEME_REGISTRY_URL_ENV, type ThemeRegistryStore } from "./themes/registry.ts";
-import type { CodexDetector } from "./stt/codex-detect.ts";
 import { HOST, isInside } from "./host.ts";
-import { createHostCodexDetector, sttHostGet, sttHostPut, type SttHostRouteDeps } from "./stt/host-http.ts";
+import { sttHostGet, sttHostPut, type SttHostRouteDeps } from "./stt/host-http.ts";
 import {
   modelResponse,
   whistleGet,
@@ -1581,12 +1580,6 @@ export function startServer(opts: {
   /** The community theme registry (M59 spec 06). Tests pass one over an injected fetch. */
   themeRegistry?: ThemeRegistryStore;
   /**
-   * Whether the host's `codex` is installed and signed in, for Settings' Host speech provider card
-   * (ADR 0097). Absent means this function builds the real one (`codex login status`, cached); a test
-   * passes a fake so no `codex` runs.
-   */
-  sttCodex?: CodexDetector;
-  /**
    * The journal registry, built once by the caller. Absent means this function builds its own, which
    * is what every test does; `bridge/index.ts` passes one so the cache tracker and the history route
    * share the adapters' memoised path caches.
@@ -1920,13 +1913,12 @@ export function startServer(opts: {
     url: registryUrlFromEnv(process.env[THEME_REGISTRY_URL_ENV], (line) => console.warn(line)),
   });
   // The host's speech provider (ADR 0097): the same `stt.json` and model store, the gate's provider for
-  // what the microphone gets, one Codex sign-in check shared by every device, one switch at a time.
+  // what the microphone gets, one switch at a time.
   const sttHostDeps: SttHostRouteDeps = {
     stateDir: cfg.stateDir,
     env: process.env,
     stt,
     store: whistleDeps.store,
-    codex: opts.sttCodex ?? createHostCodexDetector(cfg.stateDir, process.env),
     gate: { busy: false },
   };
   /** Who the requester is, across both device gates — see {@link requestDevice}. */

@@ -492,11 +492,11 @@ describe("composer taps: the microphone that cannot record (fix 10)", () => {
   it("no tap vanishes: a provider that cannot serve says its reason on tap", async () => {
     const user = userEvent.setup();
     installFakeMediaRecorder();
-    config({ provider: "codex", available: false, reason: "codex is not signed in" });
+    config({ provider: "local-cli", available: false, reason: "the local transcription command was not found" });
     mount();
-    const mic = await screen.findByRole("button", { name: /codex is not signed in/i });
+    const mic = await screen.findByRole("button", { name: /the local transcription command was not found/i });
     await expectTapAnswers(() => user.click(mic));
-    expect(status()).toBe("codex is not signed in");
+    expect(status()).toBe("the local transcription command was not found");
   });
 
   it("no tap vanishes: a locked pane says the lock's words, and an offline one says Reconnect to send", async () => {

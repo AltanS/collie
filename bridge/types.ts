@@ -13,7 +13,6 @@ import type { ChatBody } from "./journal/live.ts";
 import type { AgentSessionRef, TranscriptEntry } from "./journal/types.ts";
 import type { MuxCapability, MuxSpaceCapacity, MuxTopologyLatency } from "./mux/capabilities.ts";
 import type { ProgramStatus } from "./mux/program-status.ts";
-import type { SttWireIdentity } from "./stt/config.ts";
 import type { PaneJob } from "./jobs-journal.ts";
 import type { PaneSubagent } from "./subagents.ts";
 import type { PaneTodo } from "./todos.ts";
@@ -2645,20 +2644,12 @@ export interface SttCapability {
  *  - `terminal`          a provider set up in a terminal with a key, an endpoint or a command
  *  - `unreadable`        `stt.json` is there and cannot be read; it is the operator's to fix
  *  - `not-ready`         Whistle: the model is not on the host yet
- *  - `codex-missing`     Codex: no `codex` binary was found on the host
- *  - `codex-signed-out`  Codex: `codex login status` says it is not signed in
- *  - `codex-other-login` Codex: signed in, but not with ChatGPT (an API key, say)
- *  - `codex-unknown`     Codex: the sign-in could not be checked (a timeout, an answer not understood)
  */
 export type SttHostSwitchReason =
   | "env"
   | "terminal"
   | "unreadable"
-  | "not-ready"
-  | "codex-missing"
-  | "codex-signed-out"
-  | "codex-other-login"
-  | "codex-unknown";
+  | "not-ready";
 
 /** Whether one choice may be made from Settings, and if not, why. */
 export interface SttHostSwitch {
@@ -2691,20 +2682,19 @@ export interface SttHostSetup {
  * Mirrors `SttHostStatus` in web/src/lib/types.ts.
  */
 export interface SttHostStatus {
-  /** `whistle`, `codex`, `openai-compatible`, `local-cli`, or `none`. A name this build does not know is passed through. */
+  /**
+   * `whistle`, `openai-compatible`, `local-cli`, or `none`. A name this build does not know is passed
+   * through, and so is the removed `codex` (ADR 0192), which then reports `available: false` and why.
+   */
   provider: string;
   /** Whether it could serve a request right now. False for `none`. */
   available: boolean;
   /** Operator-facing prose when it could not: the provider's own words, or why the settings do not resolve. */
   reason?: string;
-  /** For `codex` only: the identity recorded at setup. `codex-cli` is the fallback that wears the Codex CLI's headers. */
-  identity?: SttWireIdentity;
   /** Where the provider is named: `stt.json` in the state dir, the bridge's environment, or nowhere. */
   configuredBy: "file" | "env" | "none";
-  /** The three choices Settings offers, each with whether it may be made now. */
-  switchable: { whistle: SttHostSwitch; codex: SttHostSwitch; off: SttHostSwitch };
-  /** The `codex` binary whose sign-in would pay, for the consent's words. Present when one was found. */
-  codexBin?: string;
+  /** The two choices Settings offers, each with whether it may be made now. */
+  switchable: { whistle: SttHostSwitch; off: SttHostSwitch };
   /**
    * The paired device that last changed the option from Settings, by its pairing label. Absent when
    * the option was last set in a terminal, by the environment, or by a device the bridge could not

@@ -118,7 +118,7 @@ interface ConfigBody {
 
 type JsonBody = ConfigBody | WhistleStatus | SttHostStatus | { ok: true; text: string };
 
-/** `GET /api/stt/host` as the bridge would answer it for this world: Codex is not installed here. */
+/** `GET /api/stt/host` as the bridge would answer it for this world. */
 function hostStatus(world: World): SttHostStatus {
   const provider = world.stt?.provider ?? "none";
   return {
@@ -127,7 +127,6 @@ function hostStatus(world: World): SttHostStatus {
     configuredBy: provider === "none" ? "none" : "file",
     switchable: {
       whistle: world.whistle?.state === "ready" ? { ok: true } : { ok: false, reason: "not-ready" },
-      codex: { ok: false, reason: "codex-missing" },
       off: { ok: true },
     },
   };
@@ -471,7 +470,7 @@ test("Download to host walks absent, downloading, ready; Whistle on Host speech 
   await page.getByRole("button", { name: en["settings.voice.details"] }).click();
   await expect(page.getByText(/^sha256 /)).toBeVisible();
 
-  // Host speech, one level up and one down: Off is chosen, ChatGPT is closed and says what to run.
+  // Host speech, one level up and one down: Off is chosen, and the page offers four options.
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page).toHaveURL(/\/settings\/voice$/);
   await page.getByRole("button", { name: new RegExp(`^${en["settings.speech.provider.option.off"]}`) }).first().click();
@@ -480,8 +479,7 @@ test("Download to host walks absent, downloading, ready; Whistle on Host speech 
   const off = options.getByRole("radio", { name: new RegExp(`^${en["settings.speech.provider.option.off"]}`) });
   const whistle = options.getByRole("radio", { name: new RegExp(`^${en["settings.voice.option.whistle"]}`) });
   await expect(off).toHaveAttribute("aria-checked", "true");
-  await expect(options.getByRole("radio", { name: new RegExp(`^${en["settings.voice.option.chatgpt"]}`) })).toBeDisabled();
-  await expect(page.getByText(en["settings.voice.why.codexMissing"])).toBeVisible();
+  await expect(options.getByRole("radio")).toHaveCount(4);
 
   // Whistle sends audio further than Off: the tap asks first, for every device, and sends nothing.
   await expect(whistle).toBeEnabled();

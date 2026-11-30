@@ -1,7 +1,6 @@
 import type { OperatorFileIo } from "../operator-file.ts";
 import type { SttSettings } from "./config.ts";
 import { createSttSettingsReader } from "./config.ts";
-import { createCodexSttProvider } from "./codex.ts";
 import { createLocalCliSttProvider } from "./local-cli.ts";
 import { createOpenAiSttProvider } from "./openai.ts";
 import type { SttProvider } from "./provider.ts";
@@ -18,7 +17,6 @@ export interface SttProviderContext {
 
 /** Build the provider the settings name. Total over {@link SttSettings} by construction. */
 export function createSttProvider(settings: SttSettings, context: SttProviderContext): SttProvider {
-  if (settings.provider === "codex") return createCodexSttProvider(settings);
   if (settings.provider === "local-cli") return createLocalCliSttProvider(settings);
   if (settings.provider === "whistle") return createWhistleSttProvider({ stateDir: context.stateDir });
   return createOpenAiSttProvider(settings);
@@ -26,7 +24,7 @@ export function createSttProvider(settings: SttSettings, context: SttProviderCon
 
 /**
  * The bridge's whole view of speech-to-text: ask, every time, for the provider that is configured
- * right now — plus the one shutdown handle the codex provider needs.
+ * right now — plus a shutdown handle for a provider that holds something open.
  */
 export interface SttGate {
   (): Promise<SttProvider | null>;
@@ -40,10 +38,8 @@ export interface SttGate {
  * `commands.toml` has. The provider object is rebuilt only when the settings actually change; an
  * unchanged file costs one `stat` and hands back the instance that is already there.
  *
- * That caching is load-bearing for the codex provider and not merely an optimisation: its auth
- * broker owns a long-running `codex app-server` child, so a provider rebuilt per request would be a
- * child spawned per request. The rule is one provider per distinct settings value, and the outgoing
- * one is CLOSED as the new one is built — a config edit replaces the child rather than orphaning it.
+ * The rule is one provider per distinct settings value, and the outgoing one is CLOSED as the new one
+ * is built, so a provider that holds something open is replaced rather than orphaned by a config edit.
  */
 export function createSttGate(opts: {
   stateDir: string;

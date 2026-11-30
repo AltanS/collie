@@ -1,6 +1,6 @@
-// ── THE TWO CONTAINERS A PHONE ACTUALLY RECORDS ──────────────────────────────────────────────
+// ── THE THREE CLIPS `collie stt test` SENDS ──────────────────────────────────────────────────
 //
-// `silentWavBytes` (bridge/stt/codex.ts) is built byte by byte, because a PCM WAV header is short
+// `silentWavBytes` (below) is built byte by byte, because a PCM WAV header is short
 // enough to read in review. Opus-in-WebM and AAC-in-MP4 are not: both need a real encoder, so both
 // are shipped here as base64 of a file an encoder produced. They exist for one reason — the browser
 // never sends WAV. `web/src/lib/stt.ts` records `audio/webm;codecs=opus` on Chrome, Android and
@@ -65,4 +65,35 @@ function decodeBase64(base64: string): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(new ArrayBuffer(binary.length));
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
+}
+
+/**
+ * A fifth of a second of digital silence, as a 16-bit mono PCM WAV.
+ *
+ * Built byte by byte on purpose: a probe that ships a binary fixture is a probe whose payload nobody
+ * in review can read, and `audio/wav` is the one container every transcription service demuxes.
+ */
+export function silentWavBytes(milliseconds = 200, sampleRate = 8_000): Uint8Array<ArrayBuffer> {
+  const samples = Math.max(1, Math.round((sampleRate * milliseconds) / 1000));
+  const dataBytes = samples * 2; // mono, 16 bits per sample
+  const buffer = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buffer);
+  const ascii = (at: number, text: string) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(at + i, text.charCodeAt(i));
+  };
+  ascii(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true); // everything after this field
+  ascii(8, "WAVE");
+  ascii(12, "fmt ");
+  view.setUint32(16, 16, true); // a PCM fmt chunk is 16 bytes
+  view.setUint16(20, 1, true); // 1 = uncompressed PCM
+  view.setUint16(22, 1, true); // one channel
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // bytes per second
+  view.setUint16(32, 2, true); // bytes per frame
+  view.setUint16(34, 16, true); // bits per sample
+  ascii(36, "data");
+  view.setUint32(40, dataBytes, true);
+  // The samples themselves are already zero — silence is the absence of a write.
+  return new Uint8Array(buffer);
 }

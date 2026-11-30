@@ -69,7 +69,7 @@ export const ENTRIES: readonly SectionEntry[] = [
     load: () => import("./sections/machines").then((m) => ({ default: m.MachinesSection })),
   },
   {
-    def: { id: "settings", group: "Settings", title: "Settings", keywords: ["LauncherHowSheet", "launcher", "CommandPicker", "FolderBrowse", "NotifyPrefsCard", "notifications", "theme", "ThemePickerControl", "ThemeBrowseSheet", "ThemePasteSheet", "ThemePreviewSheet", "codex", "consent", "speech", "voice", "SpeechCards", "prompts"] },
+    def: { id: "settings", group: "Settings", title: "Settings", keywords: ["LauncherHowSheet", "launcher", "CommandPicker", "FolderBrowse", "NotifyPrefsCard", "notifications", "theme", "ThemePickerControl", "ThemeBrowseSheet", "ThemePasteSheet", "ThemePreviewSheet", "speech", "voice", "SpeechCards", "prompts"] },
     load: () => import("./sections/settings").then((m) => ({ default: m.SettingsSection })),
   },
   {

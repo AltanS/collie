@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { silentMp4AacBytes, silentWebmOpusBytes } from "./probe-clips.ts";
+import { silentMp4AacBytes, silentWavBytes, silentWebmOpusBytes } from "./probe-clips.ts";
 
 // The clips are base64 constants, so the only thing that can rot is the base64 itself: a truncated
 // or re-wrapped literal decodes to bytes no demuxer recognises. Pinning the magic catches that,
@@ -30,5 +30,13 @@ describe("stt probe clips", () => {
     const second = silentWebmOpusBytes();
     expect(first).not.toBe(second);
     expect(first.buffer).not.toBe(second.buffer);
+  });
+
+  test("the WAV clip is a readable WAV of silence, not a binary fixture", () => {
+    const wav = silentWavBytes(200, 8_000);
+    expect(ascii(wav, 0, 4)).toBe("RIFF");
+    expect(ascii(wav, 8, 4)).toBe("WAVE");
+    expect(wav.byteLength).toBe(44 + 8_000 * 0.2 * 2);
+    expect(wav.subarray(44).every((byte) => byte === 0)).toBe(true);
   });
 });

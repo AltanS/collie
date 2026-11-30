@@ -127,7 +127,7 @@ describe("Composer — the microphone with the phone engine", () => {
   });
 
   it("is drawn and enabled when the host's provider is unavailable but the phone engine will run", async () => {
-    server.use(configHandler({ ...HOST_CONFIG, stt: { provider: "codex", available: false, reason: "codex is not signed in" } }));
+    server.use(configHandler({ ...HOST_CONFIG, stt: { provider: "local-cli", available: false, reason: "the local transcription command was not found" } }));
     renderComposer();
     expect(await screen.findByRole("button", { name: micName })).toBeEnabled();
   });
@@ -272,7 +272,7 @@ describe("Composer — when the phone engine fails", () => {
   it("offers no Send to host when the host has no available provider", async () => {
     const user = userEvent.setup();
     phone.transcribeOnPhone.mockResolvedValue({ ok: false, message: SENTENCE });
-    server.use(configHandler({ ...HOST_CONFIG, stt: { provider: "codex", available: false, reason: "not signed in" } }));
+    server.use(configHandler({ ...HOST_CONFIG, stt: { provider: "local-cli", available: false, reason: "the local transcription command was not found" } }));
     renderComposer();
     const recorder = await startRecording(user);
     act(() => recorder.finish());

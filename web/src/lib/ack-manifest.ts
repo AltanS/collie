@@ -406,7 +406,7 @@ export const ACK_MANIFEST = {
   },
   setSttHost: {
     channel: "inline",
-    why: "The Host speech provider card is the acknowledgement: the chosen row turns selected and the status line names the provider the host answered with. A refusal (another provider set up in a terminal, no model, Codex not signed in, the probe refused) is written inside that card, or inside the consent sheet while it is open, because the reason is about that one choice.",
+    why: "The Host speech provider card is the acknowledgement: the chosen row turns selected and the status line names the provider the host answered with. A refusal (another provider set up in a terminal, no model) is written inside that card, because the reason is about that one choice.",
   },
   answerAsk: {
     channel: "inline",

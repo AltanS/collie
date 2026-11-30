@@ -877,12 +877,12 @@ describe("the Whistle calls", () => {
     expect(seen).toEqual(["GET /api/stt/whistle", "POST /api/stt/whistle", "DELETE /api/stt/whistle"]);
   });
 
-  it("reads and switches the host's provider; Codex carries the consent id, the others carry none", async () => {
+  it("reads and switches the host's provider; the body carries the provider and nothing else", async () => {
     const HOST = {
       provider: "none",
       available: false,
       configuredBy: "none",
-      switchable: { whistle: { ok: true }, codex: { ok: true }, off: { ok: true } },
+      switchable: { whistle: { ok: true }, off: { ok: true } },
     };
     const bodies: unknown[] = [];
     server.use(
@@ -895,12 +895,7 @@ describe("the Whistle calls", () => {
     expect((await fetchSttHost()).provider).toBe("none");
     await setSttHost("whistle");
     await setSttHost("off");
-    await setSttHost("codex", "codex-consent-80d08bef89cd");
-    expect(bodies).toEqual([
-      { provider: "whistle" },
-      { provider: "off" },
-      { provider: "codex", consent: "codex-consent-80d08bef89cd" },
-    ]);
+    expect(bodies).toEqual([{ provider: "whistle" }, { provider: "off" }]);
   });
 
   it("carries the host's refusal code, so Settings can say it in the operator's language", async () => {

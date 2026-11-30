@@ -4,7 +4,6 @@ import type { SttHostStatus, WhistleStatus } from "@/lib/types";
 import {
   guidedPlan,
   askFor,
-  codexStateOf,
   hostOptionOf,
   modelChip,
   namedSetup,
@@ -30,9 +29,10 @@ describe("the host's options", () => {
     ["whistle", "whistle"],
     ["local-cli", "command"],
     ["openai-compatible", "service"],
-    ["codex", "chatgpt"],
     ["none", "off"],
     ["something-new", null],
+    // An old `stt.json` on a host may still name it. It is a name this build does not know.
+    ["codex", null],
   ])("%s is %s", (provider, option) => {
     expect(hostOptionOf(provider)).toBe(option);
   });
@@ -40,17 +40,11 @@ describe("the host's options", () => {
   it("lists a command under the machines it stays on, and Off under neither tier", () => {
     expect(tierOf("command")).toBe("stays");
     expect(tierOf("service")).toBe("leaves");
-    expect(tierOf("chatgpt")).toBe("leaves");
     expect(tierOf("off")).toBeNull();
   });
 });
 
 describe("askFor: what a tap asks before anything is sent", () => {
-  it("ChatGPT always asks for consent, even from another option that leaves the host", () => {
-    expect(askFor("off", "codex")).toBe("consent");
-    expect(askFor("service", "codex")).toBe("consent");
-  });
-
   it("asks for the host-wide confirm when audio would travel further", () => {
     expect(askFor("off", "whistle")).toBe("confirm");
     expect(askFor(null, "whistle")).toBe("confirm");
@@ -58,7 +52,7 @@ describe("askFor: what a tap asks before anything is sent", () => {
 
   it("sends a step back toward the host on the tap", () => {
     expect(askFor("whistle", "off")).toBe("none");
-    expect(askFor("chatgpt", "whistle")).toBe("none");
+    expect(askFor("service", "whistle")).toBe("none");
     expect(askFor("service", "off")).toBe("none");
   });
 });
@@ -95,11 +89,21 @@ describe("voiceStatus: what happens when the mic is pressed", () => {
 
   it("the host with no option needs setup; an option that does not answer is broken, with Fix", () => {
     expect(voiceStatus({ ...base, provider: "none", available: false })).toMatchObject({ kind: "setup" });
+    expect(voiceStatus({ ...base, provider: "local-cli", available: false })).toMatchObject({
+      kind: "host",
+      state: "broken",
+      option: "command",
+      reach: "command",
+      action: "fix",
+    });
+  });
+
+  it("a provider this build does not know, such as an old codex, is broken with no option and no reach", () => {
     expect(voiceStatus({ ...base, provider: "codex", available: false })).toMatchObject({
       kind: "host",
       state: "broken",
-      option: "chatgpt",
-      reach: "chatgpt",
+      option: null,
+      reach: null,
       action: "fix",
     });
   });
@@ -121,7 +125,7 @@ describe("modelChip", () => {
 });
 
 describe("statusFacts: the five facts, and what Ready rests on", () => {
-  const OPEN = { whistle: { ok: true }, codex: { ok: true }, off: { ok: true } } as const;
+  const OPEN = { whistle: { ok: true }, off: { ok: true } } as const;
   const host = (over: Partial<SttHostStatus>): SttHostStatus => ({ provider: "whistle", available: true, configuredBy: "file", switchable: OPEN, ...over });
   const of = (provider: string, available: boolean, h: SttHostStatus | null, whistle: WhistleStatus | null = READY) =>
     statusFacts(voiceStatus({ engine: "host", local: null, block: null, provider, available, whistle, recording: true }), { host: h, whistle });
@@ -138,12 +142,9 @@ describe("statusFacts: the five facts, and what Ready rests on", () => {
     expect(of("local-cli", true, host({ provider: "local-cli" })).readiness).toBe("command-found");
     expect(of("local-cli", false, host({ provider: "local-cli", available: false })).readiness).toBe("command-missing");
     expect(of("openai-compatible", true, host({ provider: "openai-compatible" })).readiness).toBe("service-set");
-    expect(of("codex", true, host({ provider: "codex" })).readiness).toBe("codex-ready");
-    expect(of("codex", false, host({ provider: "codex", available: false, switchable: { ...OPEN, codex: { ok: false, reason: "codex-signed-out" } } })).readiness).toBe(
-      "codex-signed-out",
-    );
-    // Codex says it is signed in, yet the provider does not answer: only the host's words are left.
+    // An old `codex` on the host is a provider this build does not know: only the host's words are left.
     expect(of("codex", false, host({ provider: "codex", available: false })).readiness).toBe("host-says");
+    expect(of("codex", false, host({ provider: "codex", available: false })).engine).toBe("other");
     expect(of("future", false, host({ provider: "future", available: false })).readiness).toBe("host-says");
   });
 
@@ -166,7 +167,7 @@ describe("statusFacts: the five facts, and what Ready rests on", () => {
 });
 
 describe("setupSteps: how to set up each host option, and which step is next", () => {
-  const base: SetupInput = { lock: null, interactive: true, inUse: false, working: false, whistleReady: false, codex: "ready" };
+  const base: SetupInput = { lock: null, interactive: true, inUse: false, working: false, whistleReady: false };
   const marks = (option: Parameters<typeof setupSteps>[0], over: Partial<SetupInput>) =>
     setupSteps(option, { ...base, ...over }).map((s) => `${s.id}:${s.mark ?? "-"}`);
 
@@ -177,40 +178,10 @@ describe("setupSteps: how to set up each host option, and which step is next", (
     expect(marks("whistle", { interactive: false })).toEqual(["whistle-command:-"]);
   });
 
-  it("a terminal lock puts collie stt off first for Whistle and ChatGPT, never for the others", () => {
+  it("a terminal lock puts collie stt off first for Whistle, never for the others", () => {
     expect(marks("whistle", { lock: "terminal", interactive: false })).toEqual(["lock-off:next", "whistle-command:-"]);
-    expect(marks("chatgpt", { lock: "terminal", interactive: false, codex: null })[0]).toBe("lock-off:next");
     expect(marks("command", { lock: "terminal", interactive: false, inUse: true, working: true })).toEqual(["command-run:done"]);
     expect(marks("service", { lock: "terminal", interactive: false })).toEqual(["service-run:-"]);
-  });
-
-  it.each([
-    ["missing", ["codex-install:next", "codex-login:-", "codex-use:-"]],
-    ["signed-out", ["codex-install:done", "codex-login:next", "codex-use:-"]],
-    ["other-login", ["codex-install:done", "codex-login:next", "codex-use:-"]],
-    ["unknown", ["codex-install:done", "codex-login:next", "codex-use:-"]],
-    ["ready", ["codex-install:done", "codex-login:done", "codex-use:next"]],
-    [null, ["codex-install:-", "codex-login:-", "codex-use:-"]],
-  ] as const)("ChatGPT with Codex %s", (codex, expected) => {
-    expect(marks("chatgpt", { codex })).toEqual(expected);
-  });
-
-  it("ChatGPT in use and signed out: the sign-in is next, not done", () => {
-    expect(marks("chatgpt", { codex: "signed-out", inUse: true })).toEqual(["codex-install:done", "codex-login:next", "codex-use:-"]);
-    expect(marks("chatgpt", { codex: "ready", inUse: true, working: true })).toEqual(["codex-install:done", "codex-login:done", "codex-use:done"]);
-  });
-
-  it("codexStateOf reads the host's switch check; a lock checked nothing", () => {
-    const sw = (codex: SttHostStatus["switchable"]["codex"]): SttHostStatus => ({
-      provider: "none",
-      available: false,
-      configuredBy: "none",
-      switchable: { whistle: { ok: true }, codex, off: { ok: true } },
-    });
-    expect(codexStateOf(sw({ ok: true }))).toBe("ready");
-    expect(codexStateOf(sw({ ok: false, reason: "codex-missing" }))).toBe("missing");
-    expect(codexStateOf(sw({ ok: false, reason: "terminal" }))).toBeNull();
-    expect(codexStateOf(null)).toBeNull();
   });
 });
 
@@ -243,7 +214,7 @@ describe("guidedPlan: what one tap of Set up speech on this phone does", () => {
 describe("namedSetup: what the in-use card names beyond the kind", () => {
   const LOCK = { ok: false, reason: "terminal" } as const;
   const host = (provider: string, setup?: SttHostStatus["setup"]): SttHostStatus => {
-    const status: SttHostStatus = { provider, available: true, configuredBy: "file", switchable: { whistle: LOCK, codex: LOCK, off: LOCK } };
+    const status: SttHostStatus = { provider, available: true, configuredBy: "file", switchable: { whistle: LOCK, off: LOCK } };
     if (setup !== undefined) status.setup = setup;
     return status;
   };
@@ -274,13 +245,12 @@ describe("namedSetup: what the in-use card names beyond the kind", () => {
     expect(namedSetup("phone", { host: null, whistle: null, local: null })).toEqual(none);
   });
 
-  it("ChatGPT names a model only when the host sends one; an older host, Off and an unknown provider name nothing", () => {
-    expect(namedSetup("chatgpt", { host: host("codex"), whistle: null, local: null })).toEqual(none);
-    expect(namedSetup("chatgpt", { host: host("codex", { model: "gpt-transcribe" }), whistle: null, local: null }).model).toBe("gpt-transcribe");
+  it("an older host, Off and an unknown provider name nothing", () => {
     expect(namedSetup("command", { host: host("local-cli"), whistle: null, local: null })).toEqual(none);
     expect(namedSetup("service", { host: null, whistle: null, local: null })).toEqual(none);
     expect(namedSetup("off", { host: host("none", { command: "x" }), whistle: null, local: null })).toEqual(none);
     expect(namedSetup("other", { host: host("future", { command: "x" }), whistle: null, local: null })).toEqual(none);
+    expect(namedSetup("other", { host: host("codex", { model: "gpt-transcribe" }), whistle: null, local: null })).toEqual(none);
   });
 
   it("the old Whistle wrapper is a local-cli command named whistle-stt, and nothing else", () => {

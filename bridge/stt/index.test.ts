@@ -4,14 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { OperatorFileIo } from "../operator-file.ts";
-import type { SttSettings } from "./config.ts";
+import { REMOVED_STT_PROVIDER_WARNING, type SttSettings } from "./config.ts";
 import { createSttGate, createSttProvider } from "./index.ts";
 import type { SttProvider, SttResult, SttStatus } from "./provider.ts";
 
-// The gate is where a settings file becomes a provider, and for the codex provider that provider
-// owns a long-running child. So the thing under test here is the CACHE: one provider per distinct
-// settings value, the outgoing one closed as the new one is built, and nothing rebuilt because a
-// poll happened.
+// The gate is where a settings file becomes a provider. So the thing under test here is the CACHE: one
+// provider per distinct settings value, the outgoing one closed as the new one is built, and nothing
+// rebuilt because a poll happened.
 
 /** A fake disk holding one `stt.json`, with its mtime under the test's control. */
 function fakeIo() {
@@ -69,7 +68,7 @@ describe("the stt gate — one provider per distinct settings value", () => {
     const { built, create } = tracker();
     const gate = createSttGate({ stateDir: "/s", warn: () => {}, env: {}, io, create });
 
-    put(io, { provider: "codex" });
+    put(io, CLI);
     const first = await gate();
     expect(await gate()).toBe(first!);
     expect(await gate()).toBe(first!);
@@ -82,19 +81,15 @@ describe("the stt gate — one provider per distinct settings value", () => {
     const { built, create } = tracker();
     const gate = createSttGate({ stateDir: "/s", warn: () => {}, env: {}, io, create });
 
-    put(io, { provider: "codex" });
+    put(io, CLI);
     await gate();
-    put(io, { provider: "codex", codexBin: "/opt/codex/bin/codex" });
+    put(io, { provider: "local-cli", command: "/opt/whisper/other-cli" });
     await gate();
 
     expect(built).toHaveLength(2);
     expect(built[0]!.closes).toBe(1);
     expect(built[1]!.closes).toBe(0);
-    expect(built[1]!.settings).toEqual({
-      provider: "codex",
-      codexBin: "/opt/codex/bin/codex",
-      wireIdentity: "honest",
-    });
+    expect(built[1]!.settings).toEqual({ provider: "local-cli", command: "/opt/whisper/other-cli", args: [] });
   });
 
   test("a rewritten file that says the same thing does NOT replace the provider", async () => {
@@ -102,9 +97,9 @@ describe("the stt gate — one provider per distinct settings value", () => {
     const { built, create } = tracker();
     const gate = createSttGate({ stateDir: "/s", warn: () => {}, env: {}, io, create });
 
-    put(io, { provider: "codex" });
+    put(io, CLI);
     const first = await gate();
-    put(io, { provider: "codex" }); // same content, new mtime
+    put(io, CLI); // same content, new mtime
     expect(await gate()).toBe(first!);
     expect(built).toHaveLength(1);
   });
@@ -114,7 +109,7 @@ describe("the stt gate — one provider per distinct settings value", () => {
     const { built, create } = tracker();
     const gate = createSttGate({ stateDir: "/s", warn: () => {}, env: {}, io, create });
 
-    put(io, { provider: "codex" });
+    put(io, CLI);
     await gate();
     io.text = null;
 
@@ -127,7 +122,7 @@ describe("the stt gate — one provider per distinct settings value", () => {
     const { built, create } = tracker();
     const gate = createSttGate({ stateDir: "/s", warn: () => {}, env: {}, io, create });
 
-    put(io, { provider: "codex" });
+    put(io, CLI);
     await gate();
     gate.close();
     gate.close();
@@ -136,14 +131,38 @@ describe("the stt gate — one provider per distinct settings value", () => {
   });
 });
 
-describe("the stt gate — which provider the settings name", () => {
-  test("codex settings build the codex provider", () => {
-    const provider = createSttProvider({ provider: "codex", codexBin: "codex", wireIdentity: "honest" }, CONTEXT);
-    expect(provider.id).toBe("codex");
-    // Built, and nothing spawned: `close` on a cold broker must be a no-op, not a throw.
-    provider.close?.();
+describe("the stt gate — the removed codex provider (ADR 0192)", () => {
+  test("an stt.json that names codex builds nothing, and says why once, not per request", async () => {
+    const io = fakeIo();
+    const { built, create } = tracker();
+    const lines: string[] = [];
+    const gate = createSttGate({ stateDir: "/s", warn: (m) => lines.push(m), env: {}, io, create });
+
+    put(io, { provider: "codex", codexBin: "/usr/bin/codex", wireIdentity: "honest" });
+    expect(await gate()).toBeNull();
+    expect(await gate()).toBeNull();
+    expect(await gate()).toBeNull();
+    expect(built).toHaveLength(0);
+    expect(lines).toEqual([REMOVED_STT_PROVIDER_WARNING]);
   });
 
+  test("the reason is said again after the settings resolved in between", async () => {
+    const io = fakeIo();
+    const { create } = tracker();
+    const lines: string[] = [];
+    const gate = createSttGate({ stateDir: "/s", warn: (m) => lines.push(m), env: {}, io, create });
+
+    put(io, { provider: "codex" });
+    await gate();
+    put(io, CLI);
+    expect(await gate()).not.toBeNull();
+    put(io, { provider: "codex" });
+    expect(await gate()).toBeNull();
+    expect(lines).toEqual([REMOVED_STT_PROVIDER_WARNING, REMOVED_STT_PROVIDER_WARNING]);
+  });
+});
+
+describe("the stt gate — which provider the settings name", () => {
   test("openai-compatible settings build the openai-compatible provider, which holds nothing open", () => {
     const provider = createSttProvider({
       provider: "openai-compatible",
@@ -167,3 +186,6 @@ describe("the stt gate — which provider the settings name", () => {
 });
 
 const CONTEXT = { stateDir: "/nonexistent/collie-state" };
+
+/** A local-cli setting: the cheapest provider the resolve builds with no disk and no network. */
+const CLI = { provider: "local-cli", command: "/opt/whisper/whisper-cli" };

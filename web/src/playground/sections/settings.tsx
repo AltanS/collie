@@ -11,7 +11,7 @@ import { NotifyPrefsCard } from "@/components/notify-prefs-control";
 import { SpaceOverview } from "@/components/space-overview";
 import { ThemeBrowseSheet } from "@/components/theme-browse";
 import { ThemePasteSheet, ThemePickerControl, ThemePreviewSheet } from "@/components/theme-picker-control";
-import { CodexConsentSheet, SpeechCards, type SpeechCardsProps } from "@/components/speech-control";
+import { SpeechCards, type SpeechCardsProps } from "@/components/speech-control";
 import { DEFAULT_THEME_ID, type Theme } from "@/lib/theme/schema";
 import { addImported, removeImported, shippedThemes } from "@/lib/theme/store";
 import { commandChoice, commandKey, commandOptions, offerFor, pickOfKey } from "@/lib/new-page";
@@ -129,24 +129,19 @@ const HOST_WHISTLE: SttCapability = { provider: "whistle", available: true, inpu
 /** A copy on the phone, of the model the host holds. */
 const PHONE_COPY = { sha256: WHISTLE_SHA, bytes: WHISTLE_BYTES, revision: WHISTLE_REVISION };
 
-/** Where the host's `codex` lives in these cards. */
-const CODEX_BIN = "/home/op/.local/bin/codex";
-const OPEN_ALL: SttHostStatus["switchable"] = { whistle: { ok: true }, codex: { ok: true }, off: { ok: true } };
-/** No provider on the host; Whistle not downloaded yet; Codex installed and signed in. */
+const OPEN_ALL: SttHostStatus["switchable"] = { whistle: { ok: true }, off: { ok: true } };
+/** No provider on the host; Whistle not downloaded yet. */
 const PROVIDER_NONE: SttHostStatus = {
   provider: "none",
   available: false,
   configuredBy: "none",
-  codexBin: CODEX_BIN,
   switchable: { ...OPEN_ALL, whistle: { ok: false, reason: "not-ready" } },
 };
-/** No provider, the model is ready: all three choices open. */
+/** No provider, the model is ready: both choices open. */
 const PROVIDER_NONE_READY: SttHostStatus = { ...PROVIDER_NONE, switchable: OPEN_ALL };
 const PROVIDER_WHISTLE: SttHostStatus = { ...PROVIDER_NONE_READY, provider: "whistle", available: true, configuredBy: "file" };
-const PROVIDER_CODEX: SttHostStatus = { ...PROVIDER_WHISTLE, provider: "codex", identity: "honest" };
 const TERMINAL_LOCK: SttHostStatus["switchable"] = {
   whistle: { ok: false, reason: "terminal" },
-  codex: { ok: false, reason: "terminal" },
   off: { ok: false, reason: "terminal" },
 };
 
@@ -163,8 +158,6 @@ function SpeechDemo(over: Partial<SpeechCardsProps>) {
         switching={null}
         providerError={null}
         confirmTo={null}
-        consentOpen={false}
-        consentError={null}
         canWrite
         recording
         engine="host"
@@ -188,8 +181,6 @@ function SpeechDemo(over: Partial<SpeechCardsProps>) {
         onChooseProvider={() => {}}
         onConfirm={() => {}}
         onCancelConfirm={() => {}}
-        onAcceptConsent={() => {}}
-        onCancelConsent={() => {}}
         onPhoneDownload={() => {}}
         onPhoneRemove={() => {}}
         onCheckAgain={() => {}}
@@ -514,8 +505,8 @@ export function SettingsSection() {
         <Card
           state="voice-provider-none"
           label="9: Host speech, nothing set up"
-          reach="open Settings, Voice, Host speech, on a host with no option, the model already downloaded and Codex signed in."
-          note="Five option cards in two tiers, then Off on its own, chosen. Whistle and ChatGPT can be chosen. Every card has How to set up; Your own command is open here: the commands to copy, the whisper-cli example and the docs link, never a form."
+          reach="open Settings, Voice, Host speech, on a host with no option, the model already downloaded."
+          note="Four option cards in two tiers, then Off on its own, chosen. Whistle can be chosen. Every card has How to set up; Your own command is open here: the commands to copy, the whisper-cli example and the docs link, never a form."
         >
           <Stage height={1100}>
             <SpeechDemo page="host" whistle={WHISTLE_READY} host={PROVIDER_NONE_READY} initialSetup="command" />
@@ -538,32 +529,10 @@ export function SettingsSection() {
         </Card>
 
         <Card
-          state="voice-provider-codex-honest"
-          label="11: Host speech, ChatGPT on, honest identity"
-          reach="choose ChatGPT subscription and tap I accept; the endpoint took Collie under its own name."
-          note="The identity line says what the recorded word means."
-        >
-          <Stage height={1000}>
-            <SpeechDemo page="host" whistle={WHISTLE_READY} host={PROVIDER_CODEX} />
-          </Stage>
-        </Card>
-
-        <Card
-          state="voice-provider-codex-fallback"
-          label="12: Host speech, ChatGPT on, fallback identity"
-          reach="as 11, when the endpoint refused Collie's own name and accepted only the Codex CLI's headers."
-          note="The fallback is said in plain words. Off ends it."
-        >
-          <Stage height={1000}>
-            <SpeechDemo page="host" whistle={WHISTLE_READY} host={{ ...PROVIDER_CODEX, identity: "codex-cli" }} />
-          </Stage>
-        </Card>
-
-        <Card
           state="voice-provider-terminal"
           label="13: Host speech, a speech service set up in a terminal"
           reach="a host where the operator ran collie stt setup --provider openai-compatible, with a key."
-          note="In use, never changed here. The other choices are closed, and the commands that change it or turn it off are there to copy and run on the host. Each option still says how to set it up; Whistle and ChatGPT start with collie stt off (card 21)."
+          note="In use, never changed here. The other choices are closed, and the commands that change it or turn it off are there to copy and run on the host. Each option still says how to set it up; Whistle starts with collie stt off (card 21)."
         >
           <Stage height={1100}>
             <SpeechDemo
@@ -575,38 +544,13 @@ export function SettingsSection() {
         </Card>
 
         <Card
-          state="voice-provider-codex-signed-out"
-          label="14: Host speech, Codex not signed in"
-          reach="a host where codex is installed but codex login status says Not logged in."
-          note="ChatGPT is closed and says why in one sentence. Its How to set up marks the sign-in step Next, with codex login to copy. Whistle waits for the model."
-        >
-          <Stage height={1100}>
-            <SpeechDemo
-              page="host"
-              host={{ ...PROVIDER_NONE, switchable: { ...PROVIDER_NONE.switchable, codex: { ok: false, reason: "codex-signed-out" } } }}
-            />
-          </Stage>
-        </Card>
-
-        <Card
           state="voice-provider-read-only"
           label="15: Host speech, a read-only device"
           reach="open Host speech on a device without the write grant."
           note="The banner, then every option with its audio line and its facts. In use marks the one in use; nothing can be chosen."
         >
           <Stage height={1000}>
-            <SpeechDemo page="host" whistle={WHISTLE_READY} host={PROVIDER_CODEX} canWrite={false} />
-          </Stage>
-        </Card>
-
-        <Card
-          state="voice-provider-consent"
-          label="16: Use your ChatGPT subscription?, the consent sheet"
-          reach="tap ChatGPT subscription on Host speech. Nothing is sent to the host before I accept."
-          note="The host-wide line and the audio line, then the words collie stt setup prints, kept equal by a test. I accept sends the consent's id with the switch; the host then checks the sign-in and probes the endpoint, honest name first."
-        >
-          <Stage height={760}>
-            <CodexConsentSheet open codexBin={CODEX_BIN} busy={false} error={null} onAccept={() => {}} onCancel={() => {}} />
+            <SpeechDemo page="host" whistle={WHISTLE_READY} host={PROVIDER_WHISTLE} canWrite={false} />
           </Stage>
         </Card>
 
@@ -624,28 +568,6 @@ export function SettingsSection() {
 
       <Group title="Voice: the fixes of 2026-10-11">
         <Card
-          state="voice-hub-codex-signed-out"
-          label="20: the hub, ChatGPT on the host, Codex signed out"
-          reach="a host on the ChatGPT subscription whose Codex was signed out since. The device that chose it is named."
-          note="The card's title names ChatGPT subscription (OpenAI), on your host by name in a crew, then Not ready with what the host found, Audio, and Set up from Settings by the device. Fix opens Host speech, where ChatGPT's steps are already open. Change how speech works stands open."
-        >
-          <Stage height={1150}>
-            <SpeechDemo
-              whistle={WHISTLE_READY}
-              hostStt={{ provider: "codex", available: false, reason: "Codex is not signed in, run `codex login`" }}
-              host={{
-                ...PROVIDER_CODEX,
-                available: false,
-                changedBy: "Pixel 8",
-                changedAt: "2026-10-11T09:41:00.000Z",
-                switchable: { ...OPEN_ALL, codex: { ok: false, reason: "codex-signed-out" } },
-              }}
-              hostName="lodge"
-            />
-          </Stage>
-        </Card>
-
-        <Card
           state="voice-provider-terminal-steps"
           label="21: Host speech, a terminal lock, Whistle's steps"
           reach="as 13, then tap How to set up under Whistle on your host."
@@ -658,17 +580,6 @@ export function SettingsSection() {
               host={{ provider: "openai-compatible", available: true, configuredBy: "file", switchable: TERMINAL_LOCK }}
               initialSetup="whistle"
             />
-          </Stage>
-        </Card>
-
-        <Card
-          state="voice-provider-chatgpt-steps"
-          label="22: Host speech, ChatGPT ready to choose, its steps"
-          reach="a host with Codex installed and signed in with ChatGPT, then tap How to set up under ChatGPT subscription."
-          note="Install and sign in are done; the last step is Next, and its button opens the consent sheet (card 16)."
-        >
-          <Stage height={1300}>
-            <SpeechDemo page="host" whistle={WHISTLE_READY} host={PROVIDER_WHISTLE} initialSetup="chatgpt" />
           </Stage>
         </Card>
 
@@ -695,7 +606,7 @@ export function SettingsSection() {
           state="voice-hub-ready-opened"
           label="24: the hub, ready, Change how speech works opened"
           reach="as 23, then tap Change how speech works."
-          note="It opens in place, through Collapse: Only this phone with its two choices, Every device on your host with its row and See all five options and how to set them up, then the Whistle model row, unchanged. A tap between the two choices still moves nothing."
+          note="It opens in place, through Collapse: Only this phone with its two choices, Every device on your host with its row and See all four options and how to set them up, then the Whistle model row, unchanged. A tap between the two choices still moves nothing."
         >
           <Stage height={1250}>
             <SpeechDemo

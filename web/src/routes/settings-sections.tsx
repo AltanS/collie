@@ -377,7 +377,7 @@ export function SettingsVoiceHostRoute() {
   const scope = useScope();
   return (
     <SettingsPage title="settings.voice.hostPage.title" parent={settingsSectionPath("voice", scope)}>
-      <SettingSlot ids={["voice.host.uses", "voice.host.useOnHost", "voice.host.useChatgpt", "voice.host.useWhistle", "voice.host.changeForAll"]}>
+      <SettingSlot ids={["voice.host.uses", "voice.host.useOnHost", "voice.host.useWhistle", "voice.host.changeForAll"]}>
         <SpeechControl page="host" />
       </SettingSlot>
     </SettingsPage>

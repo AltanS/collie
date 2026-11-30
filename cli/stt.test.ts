@@ -1,14 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { STT_ENV_KEYS, STT_FILENAME, type CodexSttSettings, type SttSettings } from "../bridge/stt/config.ts";
-import { CODEX_CONSENT_ID } from "../bridge/stt/codex-setup.ts";
-import { sttHostPut } from "../bridge/stt/host-http.ts";
+import { REMOVED_STT_PROVIDER_WARNING, STT_ENV_KEYS, STT_FILENAME, type SttSettings } from "../bridge/stt/config.ts";
 import { wavHeaderProblem } from "../bridge/stt/wav.ts";
-import { createWhistleModelStore } from "../bridge/stt/whistle-model.ts";
-import { CODEX_TRANSCRIBE_URL } from "../bridge/stt/codex.ts";
 import { LocalCliEmptyTranscriptError } from "../bridge/stt/local-cli.ts";
 import { SttError, type SttAudio, type SttProvider, type SttResult } from "../bridge/stt/provider.ts";
 import { capture, context, type FakeFiles, fakeFiles, fakeExec, STATE } from "./fakes.ts";
@@ -16,12 +10,10 @@ import { EXIT } from "./io.ts";
 import { cmdStt, cmdSttOff, cmdSttSetup, cmdSttStatus, cmdSttTest, parseArgList, type SttDeps } from "./stt.ts";
 
 // The four `stt` verbs against fake seams. What is asserted here is what only these verbs own: the
-// file that lands under the state dir, the consent gate in front of the codex probe, and the words
-// the operator reads. Every decision INSIDE the settings — the precedence, the canonical base URL,
+// file that lands under the state dir, and the words the operator reads. Every decision INSIDE the settings — the precedence, the canonical base URL,
 // the refusals — belongs to `bridge/stt/config.ts` and is pinned in its own suite.
 //
-// Nothing here dials anything: the probe and the provider are both injected, which is the whole
-// reason `SttDeps` carries them.
+// Nothing here dials anything: the provider is injected, which is the whole reason `SttDeps` carries it.
 
 // The key the fake disk is seeded with. What the verb PRINTS is `join(STATE, STT_FILENAME)`, which
 // carries `\` on Windows, so the printed-path assertions use that form.
@@ -34,7 +26,6 @@ function deps(
     seed?: Record<string, string>;
     env?: Record<string, string | undefined>;
     answers?: string[];
-    probe?: SttDeps["probe"];
     create?: SttDeps["create"];
     absent?: string[];
     commandProblem?: SttDeps["commandProblem"];
@@ -56,19 +47,16 @@ function deps(
     // (`/fake/<tool>`, `/opt/engine`) do not exist on the real disk the production check reads.
     commandProblem: over.commandProblem ?? (() => null),
   };
-  if (over.probe !== undefined) built.probe = over.probe;
   if (over.create !== undefined) built.create = over.create;
   return built;
 }
 
-/** `stt.json` as the verb under test just wrote it — the same six optional fields the bridge reads. */
+/** `stt.json` as the verb under test just wrote it — the optional fields the bridge reads. */
 interface SttDocument {
   provider?: string;
   baseUrl?: string;
   model?: string;
   apiKey?: string;
-  codexBin?: string;
-  wireIdentity?: string;
   command?: string;
   args?: string[];
 }
@@ -171,7 +159,7 @@ describe("collie stt setup — openai-compatible", () => {
   });
 
   test("interactive: provider, URL, model and key are asked in that order", async () => {
-    const d = deps({ answers: ["", "https://stt.example/v1", "whisper-1", ""] });
+    const d = deps({ answers: ["openai-compatible", "https://stt.example/v1", "whisper-1", ""] });
     expect(await cmdSttSetup(d, [])).toBe(EXIT.OK);
     expect(written(d)).toEqual({
       provider: "openai-compatible",
@@ -201,10 +189,10 @@ describe("collie stt setup — openai-compatible", () => {
     expect(said(d)).toContain(STT_ENV_KEYS.key);
   });
 
-  test("an unknown provider names the two that exist", async () => {
+  test("an unknown provider names the three that exist, Whistle first", async () => {
     const d = deps();
     expect(await cmdSttSetup(d, ["--provider", "whisper"])).toBe(EXIT.FAIL);
-    expect(said(d)).toContain("openai-compatible or codex");
+    expect(said(d)).toContain("expected whistle, openai-compatible, local-cli");
     expect(d.files.entries.has(CONFIG_PATH)).toBe(false);
   });
 
@@ -225,157 +213,30 @@ describe("collie stt setup — openai-compatible", () => {
   });
 });
 
-describe("collie stt setup — codex", () => {
-  const consented = ["yes"];
-
-  test("the consent paragraph is printed BEFORE the probe, and names all three risks", async () => {
-    const order: string[] = [];
-    const d = deps({
-      answers: consented,
-      probe: async () => {
-        order.push("probe");
-        return "honest";
-      },
-    });
-    expect(await cmdSttSetup(d, ["--provider", "codex"])).toBe(EXIT.OK);
-    order.push("done");
-    expect(order).toEqual(["probe", "done"]);
-    const heard = said(d);
-    expect(heard).toContain(CODEX_TRANSCRIBE_URL);
-    expect(heard).toContain("PRIVATE and UNSUPPORTED");
-    expect(heard).toContain("may stop working at any time");
-    expect(heard).toContain("YOUR ChatGPT account");
-    expect(heard).toContain("impersonation");
-    // The paragraph precedes the probe's own line in the transcript.
-    expect(d.io.stdout.findIndex((l) => l.includes("Read this before you accept"))).toBeLessThan(
-      d.io.stdout.findIndex((l) => l.includes("Probing the endpoint")),
-    );
-  });
-
-  test("no consent, no probe, no file — the refusal is what an unattended run gets", async () => {
-    let probed = false;
-    const d = deps({
-      answers: [],
-      probe: async () => {
-        probed = true;
-        return "honest";
-      },
-    });
-    expect(await cmdSttSetup(d, ["--provider", "codex"])).toBe(EXIT.FAIL);
-    expect(probed).toBe(false);
-    expect(d.files.entries.has(CONFIG_PATH)).toBe(false);
-    expect(said(d)).toContain("--accept-risk");
-  });
-
-  test("anything other than `yes` stops the run", async () => {
-    let probed = false;
-    const d = deps({
-      answers: ["y"],
-      probe: async () => {
-        probed = true;
-        return "honest";
-      },
-    });
-    expect(await cmdSttSetup(d, ["--provider", "codex"])).toBe(EXIT.FAIL);
-    expect(probed).toBe(false);
-    expect(said(d)).toContain("not accepted");
-  });
-
-  test("--accept-risk is consent for a script, and the paragraph is still printed", async () => {
-    const d = deps({ answers: [], probe: async () => "honest" });
-    expect(await cmdSttSetup(d, ["--provider", "codex", "--accept-risk"])).toBe(EXIT.OK);
-    expect(said(d)).toContain("PRIVATE and UNSUPPORTED");
-    expect(written(d)).toEqual({
-      provider: "codex",
-      codexBin: "/fake/codex",
-      wireIdentity: "honest",
-    });
-  });
-
-  test("the honest verdict says no impersonation is configured", async () => {
-    const d = deps({ answers: consented, probe: async () => "honest" });
-    expect(await cmdSttSetup(d, ["--provider", "codex"])).toBe(EXIT.OK);
-    expect(said(d)).toContain("accepted Collie under its own name");
-    expect(said(d)).not.toContain("⚠ THE HONEST IDENTITY WAS REFUSED");
-  });
-
-  test("the fallback verdict is said loudly and recorded in the file", async () => {
-    const d = deps({ answers: consented, probe: async () => "codex-cli" });
-    expect(await cmdSttSetup(d, ["--provider", "codex"])).toBe(EXIT.OK);
-    expect(said(d)).toContain("THE HONEST IDENTITY WAS REFUSED");
-    expect(said(d)).toContain("originator: codex_cli_rs");
-    expect(written(d).wireIdentity).toBe("codex-cli");
-  });
-
-  test("a probe failure prints the SttError as itself and writes nothing", async () => {
-    const d = deps({
-      answers: consented,
-      probe: async () => {
-        throw new SttError("unavailable", "Codex is not signed in — run `codex login`");
-      },
-    });
-    expect(await cmdSttSetup(d, ["--provider", "codex"])).toBe(EXIT.FAIL);
-    expect(d.io.stderr.join("\n")).toContain("run `codex login`");
-    expect(d.files.entries.has(CONFIG_PATH)).toBe(false);
-  });
-
-  test("no codex binary anywhere is a refusal that names the two ways out", async () => {
-    const d = deps({ answers: consented, absent: ["codex"], probe: async () => "honest" });
-    expect(await cmdSttSetup(d, ["--provider", "codex"])).toBe(EXIT.FAIL);
-    expect(said(d)).toContain("--codex-bin");
-    expect(said(d)).toContain("--provider openai-compatible");
-    // The paragraph is not printed for a run that could never have got as far as consent.
-    expect(said(d)).not.toContain("Read this before you accept");
-  });
-
-  test("an operator-spelled path is checked for existence, not searched for", async () => {
-    const d = deps({
-      answers: consented,
-      seed: { "/opt/bin/codex": "" },
-      probe: async () => "honest",
-    });
-    expect(await cmdSttSetup(d, ["--provider", "codex", "--codex-bin", "/opt/bin/codex"])).toBe(EXIT.OK);
-    expect(written(d).codexBin).toBe("/opt/bin/codex");
-  });
-
-  test("Settings' Codex switch probes the same way and writes the same file (ADR 0097)", async () => {
-    for (const identity of ["honest", "codex-cli"] as const) {
-      const cliAsked: CodexSttSettings[] = [];
-      const d = deps({
-        answers: consented,
-        probe: async (settings) => {
-          cliAsked.push(settings);
-          return identity;
-        },
-      });
-      expect(await cmdSttSetup(d, ["--provider", "codex"])).toBe(EXIT.OK);
-
-      const stateDir = mkdtempSync(join(tmpdir(), "collie-stt-parity-"));
-      try {
-        const hostAsked: CodexSttSettings[] = [];
-        const result = await sttHostPut(
-          {
-            stateDir,
-            env: {},
-            stt: async () => null,
-            store: createWhistleModelStore({ stateDir, version: "0.0.0" }),
-            // The binary the CLI found (`which codex` in the fakes), found the same way on the host.
-            codex: { check: async () => ({ state: "ready", codexBin: "/fake/codex" }) },
-            gate: { busy: false },
-            probe: async (settings) => {
-              hostAsked.push(settings);
-              return identity;
-            },
-          },
-          { provider: "codex", consent: CODEX_CONSENT_ID },
-        );
-        expect(result.response.status).toBe(200);
-        expect(hostAsked).toEqual(cliAsked);
-        expect(JSON.parse(readFileSync(join(stateDir, STT_FILENAME), "utf8"))).toEqual(written(d));
-      } finally {
-        rmSync(stateDir, { recursive: true, force: true });
-      }
+describe("collie stt setup — the removed codex provider (ADR 0192)", () => {
+  test("--provider codex is refused by name, points at Whistle, and writes nothing", async () => {
+    for (const args of [["--provider", "codex"], ["--provider", "codex", "--codex-bin", "/opt/bin/codex", "--accept-risk"]]) {
+      const d = deps({ answers: ["yes"] });
+      expect(await cmdSttSetup(d, args)).toBe(EXIT.FAIL);
+      expect(said(d)).toContain("the codex provider was removed");
+      expect(said(d)).toContain("--provider whistle");
+      expect(d.files.entries.has(CONFIG_PATH)).toBe(false);
+      expect(d.files.ops).toEqual([]);
     }
+  });
+
+  test("the interactive question offers Whistle first, as the default, and never codex", async () => {
+    const d = deps({ answers: ["openai-compatible", "http://127.0.0.1:8080/v1", "", "", ""] });
+    expect(await cmdSttSetup(d, [])).toBe(EXIT.OK);
+    const menu = d.io.stdout.slice(0, 7).join("\n");
+    expect(menu.indexOf("whistle")).toBeLessThan(menu.indexOf("openai-compatible"));
+    expect(said(d)).not.toContain("codex");
+  });
+
+  test("an unattended run names Whistle in the flag it asks for", async () => {
+    const d = deps({ answers: [] });
+    expect(await cmdSttSetup(d, [])).toBe(EXIT.FAIL);
+    expect(said(d)).toContain("--provider whistle|openai-compatible|local-cli");
   });
 });
 
@@ -390,7 +251,7 @@ describe("collie stt test", () => {
     expect(said(d)).toContain("still proves the pipeline");
     // Three clips, one explanation: the other two answer the same empty string.
     expect(d.io.stdout.filter((line) => line.includes("(empty)"))).toHaveLength(1);
-    // The child a codex provider would own is released even on the happy path.
+    // Whatever a provider holds open is released even on the happy path.
     expect(provider.seen.closed).toBe(1);
   });
 
@@ -583,17 +444,21 @@ describe("collie stt status", () => {
     expect(said(d)).toContain(`${join(STATE, STT_FILENAME)} (absent)`);
   });
 
-  test("`codex-cli` is labelled as impersonation, in those words", async () => {
+  test("a file that names the removed codex is off, says why and how to move on, and exits non-zero", async () => {
     const d = deps({
       seed: { [CONFIG_PATH]: '{"provider":"codex","codexBin":"/opt/bin/codex","wireIdentity":"codex-cli"}' },
     });
-    expect(await cmdSttStatus(d)).toBe(EXIT.OK);
-    expect(said(d)).toContain("impersonating the Codex CLI (accepted at setup)");
-    expect(said(d)).toContain(CODEX_TRANSCRIBE_URL);
+    expect(await cmdSttStatus(d)).toBe(EXIT.FAIL);
+    expect(said(d)).toContain("speech-to-text: off");
+    expect(said(d)).toContain(REMOVED_STT_PROVIDER_WARNING);
+    expect(said(d)).toContain("collie stt setup");
+    // Nothing about the old endpoint, binary or identity is reported as if it were in use.
+    expect(said(d)).not.toContain("chatgpt.com");
+    expect(said(d)).not.toContain("/opt/bin/codex");
   });
 
   test("configured but unusable is a non-zero report, never a silent off", async () => {
-    const d = deps({ seed: { [CONFIG_PATH]: '{"provider":"codex","wireIdentity":"sneaky"}' } });
+    const d = deps({ seed: { [CONFIG_PATH]: '{"provider":"local-cli"}' } });
     expect(await cmdSttStatus(d)).toBe(EXIT.FAIL);
     expect(said(d)).toContain("cannot be used");
   });

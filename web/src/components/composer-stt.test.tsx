@@ -206,11 +206,11 @@ describe("Composer — the record button is drawn only when there is a microphon
       configHandler({
         push: false,
         vapidPublicKey: "",
-        stt: { provider: "codex", available: false, reason: "codex is not signed in" },
+        stt: { provider: "local-cli", available: false, reason: "the local transcription command was not found" },
       }),
     );
     renderComposer();
-    const button = await screen.findByRole("button", { name: /codex is not signed in/i });
+    const button = await screen.findByRole("button", { name: /the local transcription command was not found/i });
     // Dimmed with `aria-disabled`, the tap kept: a tap shows the reason (M102 spec 11; composer.taps.test.tsx).
     expect(button).toHaveAttribute("aria-disabled", "true");
   });

@@ -115,7 +115,7 @@ import {
 } from "./crew.ts";
 import { fingerprintRoot, handMadeDoors, mountName, parseRecord, parseServeStatus, rootAvailability } from "./serve.ts";
 import type { Exec, Files } from "./sys.ts";
-import { whistleModelFindings, type WhistleSeams } from "./stt-whistle.ts";
+import { removedProviderFindings, whistleModelFindings, type WhistleSeams } from "./stt-whistle.ts";
 import { tricksFindings } from "./trick-findings.ts";
 import { BUILD_MARKER, currentVersionDir, listVersions, platformId, readBuildMarker } from "./update.ts";
 import { settingsHold } from "./hold-entry.ts";
@@ -343,6 +343,8 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
     // The Whistle model (ADR 0096): one finding when the model, or the host engine that needs it, is
     // on this host, and none otherwise. A host that never heard of Whistle reads exactly as before.
     ...(await whistleModelFindings(deps)),
+    // Speech settings that still name the removed `codex` provider (ADR 0192): one row, and none otherwise.
+    ...removedProviderFindings(deps),
     // Collie tricks (M94): one `tricks` row with each trick's state, last error and the runner's PATH, and
     // none when there is no tricks folder, so a host that never made a trick reads exactly as before.
     ...(await tricksFindings(deps)),

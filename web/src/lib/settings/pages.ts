@@ -193,11 +193,13 @@ export const OLD_FRAGMENT_ROWS = {
  * settings file still find it. A key here is never declared again; `shipped-ids.test.ts` checks both.
  *
  * Two rows left with the notification for an ask (ADR 0179 addendum): the switch "Asks that need you now" and the button
- * "Send a test ask". Neither has a successor, so each old id lands on the row that sits where it sat.
+ * "Send a test ask". Neither has a successor, so each old id lands on the row that sits where it sat. The same holds for
+ * "Use ChatGPT subscription", which left Voice with its provider: its id lands on the Host speech choice.
  */
 export const ALIASES = {
   "notifications.decisions": "notifications.needsYou",
   "tricks.hill.test": "tricks.hill",
+  "voice.host.useChatgpt": "voice.host.uses",
 } as const satisfies Record<string, string>;
 
 /** The id a fragment or an old id names today: through the old fragments, then through `ALIASES`. */

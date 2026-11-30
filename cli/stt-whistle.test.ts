@@ -4,12 +4,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { STT_ENV_KEYS, STT_FILENAME } from "../bridge/stt/config.ts";
+import { REMOVED_STT_PROVIDER_WARNING, STT_ENV_KEYS, STT_FILENAME } from "../bridge/stt/config.ts";
 import { resetWhistleModelState, whistlePartName, whistlePaths, type WhistleFetch } from "../bridge/stt/whistle-model.ts";
 import { capture, context, fakeExec, fakeFiles, type FakeFiles } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import { cmdStt, cmdSttOff, cmdSttSetup, cmdSttStatus, type SttDeps } from "./stt.ts";
-import { cmdSttWhistle } from "./stt-whistle.ts";
+import { cmdSttWhistle, removedProviderFindings } from "./stt-whistle.ts";
 
 // `collie stt whistle` against a REAL temp state dir (the model store works on real files) and a fake
 // fetch (no network, ever). `stt.json` goes through the fake `Files`, as in cli/stt.test.ts, and is
@@ -298,11 +298,61 @@ describe("collie stt whistle --host", () => {
     expect(d.files.entries.has(sttJson())).toBe(false);
   });
 
-  test("`stt setup --provider whistle` still refuses and points here", async () => {
+  test("`stt setup --provider whistle` is `stt whistle --host`: the model, then the provider", async () => {
     const d = deps();
-    expect(await cmdSttSetup(d, ["--provider", "whistle"])).toBe(EXIT.FAIL);
-    expect(said(d)).toContain("collie stt whistle --host");
-    expect(d.files.entries.has(sttJson())).toBe(false);
+    expect(await cmdSttSetup(d, ["--provider", "whistle"])).toBe(EXIT.OK);
+    expect(calls).toBe(1);
+    expect(writtenDocument(d)).toEqual({ provider: "whistle" });
+    expect(said(d)).toContain("the host speech engine is now Whistle");
+  });
+
+  test("`stt setup` on a terminal takes Whistle when the operator just presses Enter", async () => {
+    const d = deps({ answers: [""] });
+    expect(await cmdSttSetup(d, [])).toBe(EXIT.OK);
+    expect(said(d)).toContain("The default.");
+    expect(writtenDocument(d)).toEqual({ provider: "whistle" });
+  });
+
+  test("`stt setup --provider whistle --yes` replaces another provider without a terminal; without --yes it asks", async () => {
+    const theirs = { [sttJson()]: JSON.stringify({ provider: "local-cli", command: "/opt/engine" }) };
+    const refused = deps({ seed: theirs });
+    expect(await cmdSttSetup(refused, ["--provider", "whistle"])).toBe(EXIT.FAIL);
+    expect(calls).toBe(0);
+    const d = deps({ seed: theirs });
+    expect(await cmdSttSetup(d, ["--provider", "whistle", "--yes"])).toBe(EXIT.OK);
+    expect(writtenDocument(d)).toEqual({ provider: "whistle" });
+  });
+});
+
+describe("the removed codex provider (ADR 0192)", () => {
+  const CODEX_FILE = () => ({ [sttJson()]: JSON.stringify({ provider: "codex", codexBin: "/usr/bin/codex", wireIdentity: "honest" }) });
+
+  test("Whistle replaces a file that names codex without a question: it runs nothing any more", async () => {
+    // "n" is queued so that a question would stop the run; the run must not ask.
+    const d = deps({ seed: CODEX_FILE(), answers: ["n"] });
+    expect(await cmdSttSetup(d, ["--provider", "whistle"])).toBe(EXIT.OK);
+    expect(said(d)).not.toContain("Replace it with Whistle");
+    expect(said(d)).toContain("removed `codex` provider");
+    expect(writtenDocument(d)).toEqual({ provider: "whistle" });
+  });
+
+  test("doctor: one warning with the way forward when the file names codex, and none otherwise", () => {
+    const named = removedProviderFindings(deps({ seed: CODEX_FILE() }));
+    expect(named).toHaveLength(1);
+    expect(named[0]).toMatchObject({ check: "stt.provider-removed", status: "warn" });
+    expect(named[0]!.detail).toContain(REMOVED_STT_PROVIDER_WARNING);
+    expect(named[0]!.remedy).toContain("collie stt setup");
+    for (const seed of [{}, { [sttJson()]: JSON.stringify({ provider: "whistle" }) }, { [sttJson()]: "{ not json" }]) {
+      expect(removedProviderFindings(deps({ seed }))).toEqual([]);
+    }
+  });
+
+  test("doctor: the environment naming codex is named as the place to fix", () => {
+    const [finding] = removedProviderFindings(deps({ env: { [STT_ENV_KEYS.provider]: "codex" } }));
+    expect(finding?.detail).toContain(STT_ENV_KEYS.provider);
+    expect(finding?.remedy).toContain(`unset ${STT_ENV_KEYS.provider}`);
+    // An environment that names a real provider outranks a codex file: speech is not off for that reason.
+    expect(removedProviderFindings(deps({ seed: CODEX_FILE(), env: { [STT_ENV_KEYS.provider]: "whistle" } }))).toEqual([]);
   });
 });
 
@@ -319,7 +369,7 @@ describe("collie stt whistle --remove", () => {
 
   test("never touches another provider", async () => {
     await cmdSttWhistle(deps(), []);
-    const theirs = JSON.stringify({ provider: "codex", codexBin: "/usr/bin/codex", wireIdentity: "honest" });
+    const theirs = JSON.stringify({ provider: "local-cli", command: "/usr/bin/whisper" });
     const d = deps({ seed: { [sttJson()]: theirs } });
     expect(await cmdSttWhistle(d, ["--remove"])).toBe(EXIT.OK);
     expect(existsSync(whistlePaths(stateDir).model)).toBe(false);

@@ -8,20 +8,21 @@ import type { SttCapability, SttHostChoice, SttHostStatus, WhistleStatus } from 
 // words: each answer is a code the page turns into a sentence from the catalogue, so a test can pin
 // the rule without a screen.
 //
-// THE FIVE HOST OPTIONS, in the order audio travels: Whistle on the host, a command on the host, a
-// speech service off the host, the ChatGPT subscription off the host, then Off. The bridge names them
-// by provider (`whistle`, `local-cli`, `openai-compatible`, `codex`, `none`); the page names them by
-// what they do. Settings switches three of them (Whistle, ChatGPT, Off, ADR 0097); the other two are
-// set up in a terminal on the host.
+// THE FOUR HOST OPTIONS, in the order audio travels: Whistle on the host, a command on the host, a
+// speech service off the host, then Off. The bridge names them by provider (`whistle`, `local-cli`,
+// `openai-compatible`, `none`); the page names them by what they do. Settings switches two of them
+// (Whistle and Off, ADR 0192); the other two are set up in a terminal on the host. A provider name
+// this build does not know, such as the `codex` an old `stt.json` may still hold, is shown as the
+// host sent it.
 
 /** The host's option, as Settings → Voice names it. */
-export type HostOption = "whistle" | "command" | "service" | "chatgpt" | "off";
+export type HostOption = "whistle" | "command" | "service" | "off";
 
 /** Every host option, in the order audio travels. Off last, on its own. */
-export const HOST_OPTIONS = ["whistle", "command", "service", "chatgpt", "off"] as const satisfies readonly HostOption[];
+export const HOST_OPTIONS = ["whistle", "command", "service", "off"] as const satisfies readonly HostOption[];
 
 /** Where audio goes, one fixed sentence each. `nowhere`: the host takes none. */
-export type Reach = "phone" | "host" | "command" | "service" | "chatgpt" | "nowhere";
+export type Reach = "phone" | "host" | "command" | "service" | "nowhere";
 
 /** The option a provider id means, or `null` for a name this build does not know. */
 export function hostOptionOf(provider: string): HostOption | null {
@@ -32,8 +33,6 @@ export function hostOptionOf(provider: string): HostOption | null {
       return "command";
     case "openai-compatible":
       return "service";
-    case "codex":
-      return "chatgpt";
     case "none":
       return "off";
     default:
@@ -46,8 +45,6 @@ export function choiceOf(option: HostOption): SttHostChoice | null {
   switch (option) {
     case "whistle":
       return "whistle";
-    case "chatgpt":
-      return "codex";
     case "off":
       return "off";
     case "command":
@@ -58,7 +55,7 @@ export function choiceOf(option: HostOption): SttHostChoice | null {
 
 /** The option a choice selects. */
 export function optionOfChoice(choice: SttHostChoice): HostOption {
-  return choice === "codex" ? "chatgpt" : choice;
+  return choice;
 }
 
 export function reachOf(option: HostOption): Reach {
@@ -74,7 +71,7 @@ export function reachOf(option: HostOption): Reach {
 
 /** Audio that leaves the host's network: it carries the icon-and-word marker, never a colour alone. */
 export function leavesNetwork(reach: Reach): boolean {
-  return reach === "service" || reach === "chatgpt";
+  return reach === "service";
 }
 
 /** The tier an option is listed under. `null`: Off, which stands alone below both. */
@@ -89,16 +86,14 @@ export function currentHostProvider(host: SttHostStatus | null, hostStt: SttCapa
 }
 
 /** How far audio travels, for "does this change need a word first": a step toward less travel does not. */
-const TRAVEL = { off: 0, whistle: 1, command: 2, service: 3, chatgpt: 4 } as const satisfies Record<HostOption, number>;
+const TRAVEL = { off: 0, whistle: 1, command: 2, service: 3 } as const satisfies Record<HostOption, number>;
 
 /**
- * What a tap on a host choice asks for before anything is sent: nothing, the host-wide confirm, or the
- * ChatGPT consent. ChatGPT always asks for consent (ADR 0097). Any other choice asks only when it sends
- * audio further than the option it replaces; a step back toward the host is sent on the tap. A host
- * whose option is not known yet (`null`) counts as Off.
+ * What a tap on a host choice asks for before anything is sent: nothing, or the host-wide confirm. A
+ * choice asks only when it sends audio further than the option it replaces; a step back toward the
+ * host is sent on the tap. A host whose option is not known yet (`null`) counts as Off.
  */
-export function askFor(from: HostOption | null, to: SttHostChoice): "none" | "confirm" | "consent" {
-  if (to === "codex") return "consent";
+export function askFor(from: HostOption | null, to: SttHostChoice): "none" | "confirm" {
   return TRAVEL[optionOfChoice(to)] > TRAVEL[from ?? "off"] ? "confirm" : "none";
 }
 
@@ -236,7 +231,6 @@ export function modelChip(input: {
 //   · Whistle (host)  the model held under a hash this release accepts, and the engine files in place
 //   · your command    the command is a regular, executable file the host can find
 //   · speech service  configured is all the host knows: it has no cheap way to ask the service
-//   · ChatGPT         Codex on the host answered that it is signed in with ChatGPT
 
 /** The engine the card's title names. `other`: a provider id this build does not know, shown as the host sent it. */
 export type EngineFact = HostOption | "phone" | "other";
@@ -264,35 +258,8 @@ export type Readiness =
   | "command-found"
   | "command-missing"
   | "service-set"
-  | "codex-ready"
-  | "codex-missing"
-  | "codex-signed-out"
-  | "codex-other-login"
-  | "codex-unknown"
   | "other-ready"
   | "host-says";
-
-/** The Codex sign-in on the host, as the host's switch check found it. `null`: not checked (a lock, or an older bridge). */
-export type CodexState = "ready" | "missing" | "signed-out" | "other-login" | "unknown";
-
-/** The host's Codex sign-in, from `switchable.codex`. A lock skips the check, so a lock is `null`. */
-export function codexStateOf(host: SttHostStatus | null): CodexState | null {
-  const sw = host?.switchable.codex;
-  if (sw === undefined) return null;
-  if (sw.ok) return "ready";
-  switch (sw.reason) {
-    case "codex-missing":
-      return "missing";
-    case "codex-signed-out":
-      return "signed-out";
-    case "codex-other-login":
-      return "other-login";
-    case "codex-unknown":
-      return "unknown";
-    default:
-      return null;
-  }
-}
 
 export interface StatusFactsInput {
   /** The host's status read, or `null` on an older bridge. */
@@ -321,10 +288,6 @@ function hostSetUp(provider: string, host: SttHostStatus | null): SetUpFact {
 export function hostNotReady(option: HostOption | null, input: StatusFactsInput): Readiness {
   if (option === "whistle" && input.whistle !== null) return input.whistle.state === "ready" ? "whistle-no-engine" : "whistle-no-model";
   if (option === "command") return "command-missing";
-  if (option === "chatgpt") {
-    const codex = codexStateOf(input.host);
-    if (codex !== null && codex !== "ready") return `codex-${codex}`;
-  }
   return "host-says";
 }
 
@@ -332,7 +295,6 @@ const READY_OF = {
   whistle: "whistle-ready",
   command: "command-found",
   service: "service-set",
-  chatgpt: "codex-ready",
 } as const satisfies Record<Exclude<HostOption, "off">, Readiness>;
 
 /** The in-use card's facts for one status. */
@@ -379,7 +341,7 @@ export function shortVersion(revision: string | undefined, sha256: string | unde
 export interface NamedSetup {
   /** The title's own name, shown in mono: a command, or a speech service's model. `null`: the engine's name. */
   name: string | null;
-  /** The model, for the line under the title: a model file, Whistle's version, or Codex's model. */
+  /** The model, for the line under the title: a model file or Whistle's version. */
   model: string | null;
   /** A speech service's host, for the line under the title. */
   endpoint: string | null;
@@ -409,8 +371,6 @@ export function namedSetup(engine: EngineFact, input: NamedSetupInput): NamedSet
       const copy = input.local ? shortVersion(input.local.revision, input.local.sha256) : "";
       return { name: null, model: copy === "" ? null : copy, endpoint: null };
     }
-    case "chatgpt":
-      return { name: null, model: setup?.model ?? null, endpoint: null };
     case "other":
     case "off":
       return NOTHING_NAMED;
@@ -438,9 +398,6 @@ export type SetupStepId =
   | "whistle-command"
   | "command-run"
   | "service-run"
-  | "codex-install"
-  | "codex-login"
-  | "codex-use"
   | "off-choose"
   | "off-command";
 
@@ -466,8 +423,6 @@ export interface SetupInput {
   working: boolean;
   /** The model is ready on the host. */
   whistleReady: boolean;
-  /** The host's Codex sign-in, or `null` when it was not checked. */
-  codex: CodexState | null;
 }
 
 const LOCK_STEP = { terminal: "lock-off", env: "lock-env", unreadable: "lock-unreadable" } as const satisfies Record<HostLock, SetupStepId>;
@@ -485,7 +440,7 @@ function inOrder(ids: readonly SetupStepId[], doneUntil: number | null): SetupSt
 
 /** The steps that set up one host option, with the one to take next marked where the page can tell. */
 export function setupSteps(option: HostOption, input: SetupInput): SetupStep[] {
-  const { lock, interactive, inUse, working, whistleReady, codex } = input;
+  const { lock, interactive, inUse, working, whistleReady } = input;
   // In use and answering: every step is behind it. In use and not answering: the step that fixes it
   // is next, where the page can tell which one that is.
   const done = inUse && working;
@@ -499,15 +454,6 @@ export function setupSteps(option: HostOption, input: SetupInput): SetupStep[] {
       return inOrder(["command-run"], done ? 1 : inUse ? 0 : null);
     case "service":
       return inOrder(["service-run"], done ? 1 : inUse ? 0 : null);
-    case "chatgpt": {
-      const ids: SetupStepId[] = ["codex-install", "codex-login", "codex-use"];
-      if (lock !== null) return inOrder([LOCK_STEP[lock], ...ids], done ? 4 : 0);
-      if (done) return inOrder(ids, 3);
-      if (codex === null) return inOrder(ids, null);
-      if (codex === "missing") return inOrder(ids, 0);
-      if (codex !== "ready") return inOrder(ids, 1);
-      return inOrder(ids, inUse ? null : 2);
-    }
     case "off":
       return inOrder([interactive ? "off-choose" : "off-command"], inUse ? 1 : null);
   }

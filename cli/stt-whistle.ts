@@ -3,6 +3,8 @@ import { join } from "node:path";
 import {
   coerceSttFile,
   namedSttProvider,
+  REMOVED_STT_PROVIDER,
+  REMOVED_STT_PROVIDER_WARNING,
   STT_ENV_KEYS,
   STT_FILENAME,
   sttEnvSettings,
@@ -109,6 +111,21 @@ export async function modelStatus(deps: Pick<SttDeps, "ctx" | "whistle">): Promi
   const description = await storeOf(deps).describe();
   const total = (deps.whistle?.pin ?? WHISTLE_MODEL).bytes;
   return { present: description.kind !== "absent", line: modelLine(description, total) };
+}
+
+/**
+ * The `stt.provider-removed` check (ADR 0192): one finding when the speech settings still name the removed
+ * `codex` provider, so speech is off on this host, and none otherwise.
+ */
+export function removedProviderFindings(deps: { ctx: Pick<SttDeps["ctx"], "stateDir" | "env">; files: Pick<Files, "read"> }): Finding[] {
+  const provider = hostProvider(deps.ctx.env, deps.files, deps.ctx.stateDir);
+  const named = provider.env ?? provider.file;
+  if (named !== REMOVED_STT_PROVIDER) return [];
+  const where = provider.env === REMOVED_STT_PROVIDER ? `the environment (${STT_ENV_KEYS.provider})` : STT_FILENAME;
+  const fix = provider.env === REMOVED_STT_PROVIDER
+    ? `unset ${STT_ENV_KEYS.provider}, then run \`collie stt setup\` and choose Whistle`
+    : "run `collie stt setup` and choose Whistle";
+  return [warn("stt.provider-removed", `${REMOVED_STT_PROVIDER_WARNING} (named in ${where})`, fix)];
 }
 
 /** The `stt.whistle-model` check. One finding, or none when Whistle plays no part on this host. */
@@ -238,6 +255,11 @@ async function mayTakeHost(deps: SttDeps, yes: boolean): Promise<boolean> {
   }
   const named = provider.unreadable ? "an unreadable file" : provider.file;
   if (named === undefined || named === "whistle") return true;
+  // The removed provider runs nothing any more (ADR 0192), so replacing it takes nothing from anyone.
+  if (named === REMOVED_STT_PROVIDER) {
+    deps.io.out("  The removed `codex` provider is named in the speech settings; Whistle replaces it.");
+    return true;
+  }
   const what = provider.unreadable ? `a ${STT_FILENAME} that Collie cannot read` : `the \`${named}\` provider`;
   if (yes) {
     deps.io.out(`  --yes was passed: ${what} will be replaced by Whistle.`);

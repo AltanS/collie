@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __resetOperatorCommands } from "@/lib/operator-config";
 import { __resetHandsFree, __resetSttEngine, setSttEnginePreference, sttEnginePreference } from "@/lib/stt";
 import * as sttModel from "@/lib/stt-model";
-import { CODEX_CONSENT_ID } from "@/lib/stt-consent";
 import type { SttCapability, SttHostStatus, WhistleStatus } from "@/lib/types";
 import { server } from "@/test/setup";
 import { withHeaderHost } from "@/test/header-host";
@@ -38,8 +37,8 @@ const READY: WhistleStatus = {
   revision: "ca5287601bef25af26dcf2e1b2bdc0843a7c19e5",
 };
 const STT: SttCapability = { provider: "whistle", available: true };
-const OPEN_ALL: SttHostStatus["switchable"] = { whistle: { ok: true }, codex: { ok: true }, off: { ok: true } };
-const HOST_OFF: SttHostStatus = { provider: "none", available: false, configuredBy: "none", codexBin: "/usr/bin/codex", switchable: OPEN_ALL };
+const OPEN_ALL: SttHostStatus["switchable"] = { whistle: { ok: true }, off: { ok: true } };
+const HOST_OFF: SttHostStatus = { provider: "none", available: false, configuredBy: "none", switchable: OPEN_ALL };
 const HOST_WHISTLE: SttHostStatus = { ...HOST_OFF, provider: "whistle", available: true, configuredBy: "file" };
 
 function hostStatus(body: SttHostStatus) {
@@ -194,14 +193,14 @@ describe("Settings → Voice → Host speech", () => {
     expect(router.state.location.pathname).toBe("/settings/voice");
   });
 
-  it("is one tap from the hub's row for all five options, where every option says how to set it up", async () => {
+  it("is one tap from the hub's row for all four options, where every option says how to set it up", async () => {
     server.use(config({ whistle: READY, stt: STT }), hostStatus(HOST_WHISTLE));
     const { router } = renderRoute("voice");
     await userEvent.click(await screen.findByRole("button", { name: "Change how speech works" }));
-    await userEvent.click(await screen.findByRole("button", { name: "See all five options and how to set them up" }));
+    await userEvent.click(await screen.findByRole("button", { name: "See all four options and how to set them up" }));
     expect(router.state.location.pathname).toBe("/settings/voice/host");
     expect(await screen.findByRole("heading", { name: "Host speech" })).toBeInTheDocument();
-    expect(await screen.findAllByRole("button", { name: "How to set up" })).toHaveLength(5);
+    expect(await screen.findAllByRole("button", { name: "How to set up" })).toHaveLength(4);
   });
 
   it("Whistle from Off asks for every device first; Cancel sends nothing", async () => {
@@ -220,25 +219,6 @@ describe("Settings → Voice → Host speech", () => {
     const sheet = await screen.findByRole("dialog", { name: "Use Whistle on your host?" });
     await userEvent.click(within(sheet).getByRole("button", { name: "Cancel" }));
     expect(bodies).toEqual([]);
-  });
-
-  it("ChatGPT opens the consent; I accept sends the consent's id", async () => {
-    const bodies: unknown[] = [];
-    server.use(
-      config({ whistle: READY, stt: STT }),
-      hostStatus(HOST_WHISTLE),
-      http.put("/api/stt/host", async ({ request }) => {
-        bodies.push(await request.json());
-        return HttpResponse.json({ ...HOST_WHISTLE, provider: "codex", identity: "honest" });
-      }),
-    );
-    renderRoute("voice/host");
-    const group = await screen.findByRole("radiogroup", { name: "What your host uses" });
-    await userEvent.click(within(group).getByRole("radio", { name: /^ChatGPT subscription/ }));
-    const sheet = await screen.findByRole("dialog", { name: "Use your ChatGPT subscription?" });
-    expect(bodies).toEqual([]);
-    await userEvent.click(within(sheet).getByRole("button", { name: "I accept" }));
-    await waitFor(() => expect(bodies).toEqual([{ provider: "codex", consent: CODEX_CONSENT_ID }]));
   });
 });
 

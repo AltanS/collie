@@ -42,25 +42,22 @@ export const STT_FILENAME = "stt.json";
  */
 export const DEFAULT_STT_MODEL = "gpt-transcribe";
 
-/** The provider names this bridge can build. */
-export const STT_PROVIDERS = ["openai-compatible", "codex", "local-cli", "whistle"] as const;
+/** The provider names this bridge can build. Whistle, Collie's own engine, is the default `collie stt setup` offers. */
+export const STT_PROVIDERS = ["whistle", "openai-compatible", "local-cli"] as const;
 export type SttProviderName = (typeof STT_PROVIDERS)[number];
 
-/** The binary the codex provider borrows its auth from, when the operator names no other. */
-export const DEFAULT_CODEX_BIN = "codex";
-
 /**
- * Which identity the codex provider wears on the wire (ADR 0029).
- *
- *  - `honest`   — `User-Agent: Collie/<version>` and NO `originator` header. Always tried first.
- *  - `codex-cli` — the Codex CLI's own headers, verbatim. Only ever reached because
- *    `collie stt setup` probed the endpoint, found `honest` refused, and WROTE this word into
- *    `stt.json` where the operator can read it back. It is never a default and never inferred at
- *    request time — the whole difference between this provider and the one that was declined is
- *    that the impersonation is a recorded, readable choice.
+ * The provider Collie removed (ADR 0192). It sent recordings to a private ChatGPT endpoint with a token
+ * borrowed from the operator's `codex` sign-in, and Collie uses no other program's login. A file or an
+ * environment that still names it resolves to OFF with {@link REMOVED_STT_PROVIDER_WARNING}: no audio
+ * goes anywhere, and nothing falls back to another service on the operator's behalf.
  */
-export const STT_WIRE_IDENTITIES = ["honest", "codex-cli"] as const;
-export type SttWireIdentity = (typeof STT_WIRE_IDENTITIES)[number];
+export const REMOVED_STT_PROVIDER = "codex";
+
+/** What `collie stt status`, `collie doctor` and the bridge's log say when the settings name {@link REMOVED_STT_PROVIDER}. */
+export const REMOVED_STT_PROVIDER_WARNING =
+  "speech-to-text is off: the codex provider was removed, because Collie no longer uses another program's sign-in " +
+  "— run `collie stt setup` to choose Whistle, Collie's own engine";
 
 /** One configured OpenAI-compatible endpoint. */
 export interface OpenAiSttSettings {
@@ -87,24 +84,6 @@ export interface OpenAiSttSettings {
    * there is too little audio to detect from and the model answers in the wrong language entirely.
    */
   language?: string;
-}
-
-/**
- * The codex provider, configured.
- *
- * It holds NO credential of its own — that is the point of it. Everything here is about which
- * binary to borrow the operator's ChatGPT session from and what to say about ourselves while using
- * it; the token is fetched per use, lives in memory, and is never written anywhere.
- */
-export interface CodexSttSettings {
-  provider: "codex";
-  /**
-   * The `codex` binary to spawn `app-server` from. Always resolved; {@link DEFAULT_CODEX_BIN} when
-   * unstated, which is a bare name and therefore resolved from the service's own `PATH`.
-   */
-  codexBin: string;
-  /** Always resolved; `honest` when unstated. See {@link STT_WIRE_IDENTITIES}. */
-  wireIdentity: SttWireIdentity;
 }
 
 /**
@@ -142,7 +121,7 @@ export interface WhistleSttSettings {
 }
 
 /** Everything a resolved provider can be. */
-export type SttSettings = OpenAiSttSettings | CodexSttSettings | LocalCliSttSettings | WhistleSttSettings;
+export type SttSettings = OpenAiSttSettings | LocalCliSttSettings | WhistleSttSettings;
 
 /** The environment keys this module reads. Named once so the CLI and the docs can cite them. */
 export const STT_ENV_KEYS = {
@@ -151,8 +130,6 @@ export const STT_ENV_KEYS = {
   model: "COLLIE_STT_MODEL",
   key: "COLLIE_STT_KEY",
   language: "COLLIE_STT_LANG",
-  codexBin: "COLLIE_CODEX_BIN",
-  wireIdentity: "COLLIE_STT_WIRE_IDENTITY",
   command: "COLLIE_STT_COMMAND",
 } as const;
 
@@ -174,8 +151,6 @@ interface RawSettings {
   model?: string;
   apiKey?: string;
   language?: string;
-  codexBin?: string;
-  wireIdentity?: string;
   command?: string;
   /**
    * The `local-cli` arguments. `null` means PRESENT BUT UNREADABLE — not an array, or an array
@@ -221,8 +196,6 @@ export function coerceSttFile(raw: JsonValue | undefined): RawSettings {
     model: optionalString(o.model),
     apiKey: optionalString(o.apiKey),
     language: optionalString(o.language),
-    codexBin: optionalString(o.codexBin),
-    wireIdentity: optionalString(o.wireIdentity),
     command: optionalString(o.command),
     args: argList(o.args),
   };
@@ -236,8 +209,6 @@ export function sttEnvSettings(env: Record<string, string | undefined>): RawSett
     model: optionalString(env[STT_ENV_KEYS.model]),
     apiKey: optionalString(env[STT_ENV_KEYS.key]),
     language: optionalString(env[STT_ENV_KEYS.language]),
-    codexBin: optionalString(env[STT_ENV_KEYS.codexBin]),
-    wireIdentity: optionalString(env[STT_ENV_KEYS.wireIdentity]),
     command: optionalString(env[STT_ENV_KEYS.command]),
   };
 }
@@ -293,8 +264,6 @@ export function resolveSttSettings(
   const model = env.model ?? file.model;
   const apiKey = env.apiKey ?? file.apiKey;
   const language = env.language ?? file.language;
-  const codexBin = env.codexBin ?? file.codexBin;
-  const wireIdentity = env.wireIdentity ?? file.wireIdentity;
   const command = env.command ?? file.command;
   // File only: the environment has no spelling of a list (see RawSettings.args).
   const args = file.args;
@@ -306,18 +275,21 @@ export function resolveSttSettings(
     model === undefined &&
     apiKey === undefined &&
     language === undefined &&
-    codexBin === undefined &&
-    wireIdentity === undefined &&
     command === undefined &&
     args === undefined
   ) {
+    return null;
+  }
+  // Named on its own line, before the unknown-name refusal: the operator chose this provider once, and the
+  // way forward is a different sentence from "a typo".
+  if (provider === REMOVED_STT_PROVIDER) {
+    warn(REMOVED_STT_PROVIDER_WARNING);
     return null;
   }
   if (!STT_PROVIDERS.some((known) => known === provider)) {
     warn(`speech-to-text is off: unknown provider "${provider}" (expected ${STT_PROVIDERS.join(", ")})`);
     return null;
   }
-  if (provider === "codex") return resolveCodex(codexBin, wireIdentity, warn);
   if (provider === "local-cli") return resolveLocalCli(command, args, warn);
   if (provider === "whistle") return { provider: "whistle" };
   if (baseUrl === undefined) {
@@ -363,36 +335,6 @@ export function resolveSttSettings(
     settings.language = code;
   }
   return settings;
-}
-
-/**
- * The codex provider's half of the resolve. It needs nothing at all — naming the provider is the
- * whole configuration, because the credential belongs to the operator's `codex` login and the
- * endpoint is not theirs to choose.
- *
- * An unreadable `wireIdentity` is a refusal rather than a fall back to `honest`: this field is the
- * operator's recorded consent to impersonate, and quietly reinterpreting a word nobody recognises
- * would be a decision made on their behalf in exactly the way ADR 0029 refuses.
- */
-function resolveCodex(
-  codexBin: string | undefined,
-  wireIdentity: string | undefined,
-  warn: (message: string) => void,
-): CodexSttSettings | null {
-  if (wireIdentity !== undefined && !STT_WIRE_IDENTITIES.some((known) => known === wireIdentity)) {
-    warn(
-      `speech-to-text is off: unknown wire identity "${wireIdentity}" ` +
-        `(expected ${STT_WIRE_IDENTITIES.join(", ")}) — run \`collie stt setup\` to probe for it`,
-    );
-    return null;
-  }
-  return {
-    provider: "codex",
-    codexBin: codexBin ?? DEFAULT_CODEX_BIN,
-    // SAFETY: the guard above proves this string is one of STT_WIRE_IDENTITIES; `undefined` took the
-    // documented default before the assertion is reached.
-    wireIdentity: (wireIdentity ?? "honest") as SttWireIdentity,
-  };
 }
 
 /**
@@ -561,6 +503,10 @@ export function createSttSettingsReader(opts: {
   // which is what stops a broken file re-warning on every request.
   let seen: number | null | undefined;
   let file: RawSettings = {};
+  // Why the settings do not resolve is said once, not once per request: the phone asks for the capability
+  // on every page load, and a removed or broken provider must not fill the journal. A new reason, or the
+  // same one after the settings resolved in between, is said again.
+  let said: string[] = [];
   return async () => {
     const mtime = await io.mtime(path);
     if (mtime !== seen) {
@@ -577,6 +523,10 @@ export function createSttSettingsReader(opts: {
         }
       }
     }
-    return resolveSttSettings(file, sttEnvSettings(env), opts.warn);
+    const reasons: string[] = [];
+    const settings = resolveSttSettings(file, sttEnvSettings(env), (message) => reasons.push(message));
+    if (reasons.join("\n") !== said.join("\n")) for (const message of reasons) opts.warn(message);
+    said = reasons;
+    return settings;
   };
 }

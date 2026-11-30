@@ -48,7 +48,7 @@ export interface SttResult {
 
 export interface SttProvider {
   /**
-   * The provider's name as the operator and the phone see it (`openai-compatible`, later `codex`).
+   * The provider's name as the operator and the phone see it (`openai-compatible`, `whistle`).
    * It is a label, not a capability: nothing branches on it, and it never carries an endpoint.
    */
   readonly id: string;
@@ -74,10 +74,9 @@ export interface SttProvider {
    * Let go of whatever this provider is holding open — OPTIONAL, and absent on a provider that is
    * nothing but a `fetch`.
    *
-   * It exists for the codex provider, whose auth broker owns a long-running `codex app-server`
-   * child. The gate calls it when the settings change under it and once at shutdown, so a config
-   * edit replaces the child rather than accumulating one per edit. It must be safe to call twice
-   * and safe to call on a provider that never started anything.
+   * The gate calls it when the settings change under it and once at shutdown, so a config edit
+   * replaces what a provider holds open rather than accumulating one per edit. It must be safe to
+   * call twice and safe to call on a provider that never started anything.
    */
   close?(): void;
 }
@@ -149,9 +148,8 @@ export interface SttDeadline {
 /**
  * Bind caller cancellation and an optional deadline into one operation signal.
  *
- * `wait` observes its work even after the lifecycle wins. That matters for shared Codex token
- * acquisition: cancelling one caller must not cancel the broker's shared promise or leave a later
- * rejection unobserved.
+ * `wait` observes its work even after the lifecycle wins. That matters for shared work: cancelling one
+ * caller must not cancel a promise other callers wait on, or leave a later rejection unobserved.
  */
 export function createSttDeadline(caller: AbortSignal | undefined, timeoutMs?: number): SttDeadline {
   const timeoutSignal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);

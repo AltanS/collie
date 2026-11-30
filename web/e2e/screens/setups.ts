@@ -47,7 +47,7 @@ export async function installScreenStubs(page: Page): Promise<void> {
   await page.route("**/api/diag/composer", (route) => route.fulfill({ status: 204 }));
   await page.route("**/api/folders", (route) => json(route, { recent: ["/home/you/webapp", "/home/you/collie"], favourites: ["/home/you/docs"], home: "/home/you" }));
   await page.route("**/api/stt/host", (route) =>
-    json(route, { provider: "whistle", available: true, configuredBy: "file", codexBin: "/usr/bin/codex", switchable: { whistle: { ok: true }, codex: { ok: true }, off: { ok: true } } }),
+    json(route, { provider: "whistle", available: true, configuredBy: "file", switchable: { whistle: { ok: true }, off: { ok: true } } }),
   );
   await page.route("**/api/worktree/folder", (route) => json(route, { ok: true, dir: null, fallback: "/home/you/worktrees" }));
   await page.route("**/api/notifications/cache-watch/list", (route) => json(route, { entries: [] }));

@@ -4,23 +4,19 @@ import type { JsonValue } from "../bridge/json.ts";
 import {
   coerceSttFile,
   commandLookup,
-  DEFAULT_CODEX_BIN,
   DEFAULT_STT_MODEL,
+  REMOVED_STT_PROVIDER,
   resolveSttSettings,
   STT_ENV_KEYS,
   STT_FILENAME,
   STT_PROVIDERS,
   sttEnvSettings,
   writeSttSettingsFile,
-  type CodexSttSettings,
   MAX_LOCAL_CLI_ARGS,
   type SttProviderName,
   type SttSettings,
-  type SttWireIdentity,
 } from "../bridge/stt/config.ts";
-import { CODEX_TRANSCRIBE_URL, silentWavBytes } from "../bridge/stt/codex.ts";
-import { codexConsentLines, probeCodexSetup } from "../bridge/stt/codex-setup.ts";
-import { silentMp4AacBytes, silentWebmOpusBytes } from "../bridge/stt/probe-clips.ts";
+import { silentMp4AacBytes, silentWavBytes, silentWebmOpusBytes } from "../bridge/stt/probe-clips.ts";
 import { createSttProvider } from "../bridge/stt/index.ts";
 import { jsonStringField } from "../bridge/stt/json.ts";
 import { commandFileProblem, LOCAL_CLI_TIMEOUT_MS, LocalCliEmptyTranscriptError } from "../bridge/stt/local-cli.ts";
@@ -34,14 +30,16 @@ import type { Exec, Files } from "./sys.ts";
 // `stt setup | test | status | off` — the operator's half of speech-to-text (ADR 0029).
 //
 // ── WHY THIS IS A CLI ACT AND NOT A SETTINGS PAGE ────────────────────────────
-// For the reason `collie pair` is one: this surface MINTS OR ACCEPTS A CREDENTIAL. `setup` writes a
-// provider key into the state dir, or — on the codex provider — records the operator's consent to put
-// somebody else's name on the wire. Neither decision can be authorised by a page loaded over the
-// front door; the shell on the host IS the proof, exactly as it is for enrolment (see the header of
-// `cli/pairing.ts`). There is no web setup form for a key or a command, and there is not going to be
-// one. Two narrow exceptions take no key and no command: Whistle (ADR 0096), and switching the host
-// to codex after the same consent, shown in full and accepted with a tap (ADR 0097). The consent's
-// words and the probe are shared with that switch (`bridge/stt/codex-setup.ts`), so they cannot drift.
+// For the reason `collie pair` is one: this surface ACCEPTS A CREDENTIAL OR A COMMAND. `setup` writes a
+// provider key into the state dir, or names a command the bridge will run. Neither decision can be
+// authorised by a page loaded over the front door; the shell on the host IS the proof, exactly as it is
+// for enrolment (see the header of `cli/pairing.ts`). There is no web setup form for a key or a
+// command, and there is not going to be one. The one exception takes no key and no command: Whistle
+// (ADR 0096), Collie's own engine, which is also what `setup` offers first.
+//
+// Collie uses no other program's sign-in (ADR 0192): the `codex` provider, which borrowed the operator's
+// ChatGPT login, is gone. `setup --provider codex` says so and writes nothing; a file that still names it
+// is off, and `status` and `collie doctor` say how to move on.
 //
 // ── THE THREE THINGS THIS MODULE OWES THE BRIDGE ─────────────────────────────
 //  1. It writes `<stateDir>/stt.json`, and the bridge re-reads that file behind an mtime check
@@ -59,23 +57,22 @@ import type { Exec, Files } from "./sys.ts";
 export const STT_SUBCOMMANDS = ["setup", "whistle", "test", "status", "off"] as const;
 
 /** Flags `setup` takes with no value. Everything else is `--name value` / `--name=value`. */
-const BARE_FLAGS = ["accept-risk"] as const;
+const BARE_FLAGS = ["yes"] as const;
 
 export interface SttDeps {
   ctx: CliContext;
   io: Io;
   files: Files;
   /**
-   * Only ever asked `which(<codex binary>)` or `which(<local-cli command>)` — no verb here runs an
-   * external tool itself; `stt test` reaches one only through the provider.
+   * Only ever asked `which(<local-cli command>)` — no verb here runs an external tool itself; `stt test`
+   * reaches one only through the provider.
    */
   exec: Exec;
   /**
    * Whether there is a terminal to ask at all.
    *
    * Asked BEFORE a question is printed, not deduced from a `null` answer afterwards: an unattended
-   * run must not have the lead-in copy of a question nobody can answer scrolling past in its log,
-   * and on the codex path it must not see the consent prompt at all.
+   * run must not have the lead-in copy of a question nobody can answer scrolling past in its log.
    */
   interactive: boolean;
   /**
@@ -83,12 +80,6 @@ export interface SttDeps {
    * {@link interactive} predicts, kept as the belt to that pair of braces.
    */
   prompt(question: string): string | null | Promise<string | null>;
-  /**
-   * The identity probe, injected so no test dials `chatgpt.com`. Production leaves it: it is
-   * `bridge/stt/codex.ts`'s `probeCodexIdentity`, which spends one honest request and at most one
-   * impersonating one.
-   */
-  probe?(settings: CodexSttSettings): Promise<SttWireIdentity>;
   /** The provider builder, injected by `stt test`'s tests. Production leaves it. */
   create?(settings: SttSettings): SttProvider;
   /** Injected so a test can pin the reported round trip. */
@@ -134,10 +125,10 @@ function liveEnvKeys(ctx: CliContext): string[] {
 // ── setup ────────────────────────────────────────────────────────────────────
 
 const SETUP_USAGE = [
-  "usage: collie stt setup [--provider openai-compatible|codex|local-cli]",
+  "usage: collie stt setup [--provider whistle|openai-compatible|local-cli]",
+  "                        [--yes]                                             (whistle)",
   "                        [--url <base>] [--model <name>] [--key <api-key>]",
   "                        [--lang <iso-639-1>]                                (openai-compatible)",
-  "                        [--codex-bin <path>] [--accept-risk]                (codex)",
   "                        [--command <path>] [--args <list>]                  (local-cli)",
 ];
 
@@ -153,10 +144,10 @@ export async function cmdSttSetup(deps: SttDeps, args: readonly string[]): Promi
 
   const provider = await chooseProvider(deps, flags.provider);
   if (provider === null) return EXIT.FAIL;
-  let document: RawSettings | null;
-  if (provider === "codex") document = await setupCodex(deps, flags, bare.has("accept-risk"));
-  else if (provider === "local-cli") document = await setupLocalCli(deps, flags);
-  else document = await setupOpenAi(deps, flags);
+  // Whistle has no question of its own: its verb fetches the model (asking first when another provider
+  // would be replaced) and writes the provider. One path, so the two spellings cannot drift.
+  if (provider === "whistle") return await cmdSttWhistle(deps, bare.has("yes") ? ["--host", "--yes"] : ["--host"]);
+  const document = provider === "local-cli" ? await setupLocalCli(deps, flags) : await setupOpenAi(deps, flags);
   if (document === null) return EXIT.FAIL;
 
   // The bridge's own resolve is the acceptance test. Anything it would refuse at request time is
@@ -202,24 +193,19 @@ export async function cmdSttSetup(deps: SttDeps, args: readonly string[]): Promi
   return EXIT.OK;
 }
 
-/** The providers `setup` asks about. Whistle is not one: it has no question, see {@link chooseProvider}. */
-const SETUP_PROVIDERS = STT_PROVIDERS.filter((p): p is Exclude<SttProviderName, "whistle"> => p !== "whistle");
-
 /** Which provider, from the flag or from the operator. `null` when there is no usable answer. */
-async function chooseProvider(
-  deps: SttDeps,
-  flag: string | undefined,
-): Promise<Exclude<SttProviderName, "whistle"> | null> {
+async function chooseProvider(deps: SttDeps, flag: string | undefined): Promise<SttProviderName | null> {
   const named = flag ?? (await askProvider(deps));
   if (named === null) return null;
-  // Whistle has nothing to ask and is set up by its own verb, which also fetches the model.
-  if (named === "whistle") {
-    deps.io.err("error: Whistle is set up with `collie stt whistle --host`, or from Settings → Speech. Nothing was written.");
+  if (named === REMOVED_STT_PROVIDER) {
+    deps.io.err("error: the codex provider was removed. Collie no longer uses another program's sign-in.");
+    deps.io.err("       Use `--provider whistle`, Collie's own engine: the audio stays on this host.");
+    deps.io.err("       Nothing was written.");
     return null;
   }
-  const known = SETUP_PROVIDERS.find((p) => p === named);
+  const known = STT_PROVIDERS.find((p) => p === named);
   if (known === undefined) {
-    deps.io.err(`error: unknown provider \`${named}\` — expected ${SETUP_PROVIDERS.join(" or ")}.`);
+    deps.io.err(`error: unknown provider \`${named}\` — expected ${STT_PROVIDERS.join(", ")}.`);
     for (const line of SETUP_USAGE) deps.io.err(line);
     return null;
   }
@@ -229,24 +215,23 @@ async function chooseProvider(
 async function askProvider(deps: SttDeps): Promise<string | null> {
   if (!deps.interactive) {
     deps.io.err("error: this run is not interactive, and it would have asked which provider to use.");
-    deps.io.err("       Pass it: `collie stt setup --provider openai-compatible|codex|local-cli`.");
+    deps.io.err("       Pass it: `collie stt setup --provider whistle|openai-compatible|local-cli`.");
     return null;
   }
   deps.io.out("Which speech-to-text provider?");
+  deps.io.out("  whistle            Collie's own engine, on this host. It fetches one model file once;");
+  deps.io.out("                     after that no audio leaves this host. The default.");
   deps.io.out("  openai-compatible  any endpoint that speaks POST /audio/transcriptions —");
-  deps.io.out("                     the public OpenAI API, or a local whisper.cpp / parakeet.cpp");
-  deps.io.out("                     server, which is the zero-egress choice and the one to prefer.");
-  deps.io.out("  codex              borrow your own `codex` sign-in. No new key, no new account —");
-  deps.io.out("                     and a private endpoint that may break without notice.");
+  deps.io.out("                     the public OpenAI API, or a local whisper.cpp / parakeet.cpp server.");
   deps.io.out("  local-cli          run a transcription command already on this machine, such as");
   deps.io.out("                     whisper-cli or muesli-cli. Its stdout is the transcript.");
-  const answered = (await deps.prompt("provider [openai-compatible]: "))?.trim();
+  const answered = (await deps.prompt("provider [whistle]: "))?.trim();
   if (answered === undefined) {
     deps.io.err("error: this run is not interactive, and it would have asked which provider to use.");
-    deps.io.err("       Pass it: `collie stt setup --provider openai-compatible|codex|local-cli`.");
+    deps.io.err("       Pass it: `collie stt setup --provider whistle|openai-compatible|local-cli`.");
     return null;
   }
-  return answered === "" ? "openai-compatible" : answered;
+  return answered === "" ? "whistle" : answered;
 }
 
 /** The `openai-compatible` document, or null when the operator gave nothing usable. */
@@ -340,115 +325,6 @@ async function askAt(
   return await deps.prompt(copy.question);
 }
 
-// ── setup: the codex provider ────────────────────────────────────────────────
-
-/**
- * The paragraph that is the whole difference between this provider and the one ADR 0029 records as
- * declined. It is printed BEFORE anything is spawned, dialled or written, and the run stops here
- * unless the operator says the word.
- */
-function consentParagraph(deps: SttDeps, codexPath: string): void {
-  deps.io.out("");
-  deps.io.out("── Read this before you accept ──────────────────────────────────────────────");
-  // The words are bridge/stt/codex-setup.ts's, the same ones Settings shows before its "I accept".
-  codexConsentLines(codexPath).forEach((paragraph, index) => {
-    if (index > 0) deps.io.out("");
-    for (const line of paragraph) deps.io.out(`  ${line}`);
-  });
-  deps.io.out("─────────────────────────────────────────────────────────────────────────────");
-}
-
-/** The `codex` document, or null when the binary is missing, consent is absent, or the probe failed. */
-async function setupCodex(
-  deps: SttDeps,
-  flags: Readonly<Record<string, string>>,
-  acceptedByFlag: boolean,
-): Promise<RawSettings | null> {
-  const codexBin = locateCodex(deps, flags["codex-bin"]);
-  if (codexBin === null) return null;
-
-  consentParagraph(deps, codexBin);
-  if (!(await accepted(deps, acceptedByFlag))) return null;
-
-  deps.io.out("");
-  deps.io.out("Probing the endpoint — honest identity first…");
-  let identity: SttWireIdentity;
-  let document: RawSettings;
-  try {
-    // The same probe, and the same document, as the Settings switch (bridge/stt/host-http.ts).
-    ({ identity, document } = await probeCodexSetup(codexBin, deps.probe));
-  } catch (err) {
-    // Including the sign-in failures `bridge/stt/codex-auth.ts` re-throws by name: "Codex is not
-    // signed in — run `codex login`" is a different sentence from "both identities were refused",
-    // and it must reach the operator as itself.
-    deps.io.err(`error: ${err instanceof Error ? err.message : String(err)}`);
-    deps.io.err("Nothing was written — the identity is only recorded once the endpoint has accepted it.");
-    return null;
-  }
-
-  if (identity === "codex-cli") {
-    deps.io.out("");
-    deps.io.out("  ⚠ THE HONEST IDENTITY WAS REFUSED. The endpoint accepted Collie only while it wore");
-    deps.io.out("    the Codex CLI's own headers (`originator: codex_cli_rs`). Collie will impersonate");
-    deps.io.out("    the Codex CLI on every transcription from now on. That is what you just accepted,");
-    deps.io.out("    it is recorded as `wireIdentity: \"codex-cli\"`, and `collie stt off` ends it.");
-  } else {
-    deps.io.out("  ✓ The endpoint accepted Collie under its own name. No impersonation is configured;");
-    deps.io.out("    the recorded identity is `honest`, and no `originator` header is ever sent.");
-  }
-  return document;
-}
-
-/**
- * The `codex` binary, as an absolute path.
- *
- * Resolved here rather than left as the bare default, and written into the config as what was found:
- * the bridge spawns it from a systemd user unit whose PATH is minimal, so a bare name that resolves
- * in the operator's login shell may resolve nowhere at all in the service (the lesson `cli/tools.ts`
- * exists for). A value the operator spelled with a slash is theirs and is only checked for existence.
- */
-function locateCodex(deps: SttDeps, flag: string | undefined): string | null {
-  const named = flag?.trim();
-  if (named !== undefined && named !== "") {
-    if (named.includes("/")) {
-      if (deps.files.exists(named)) return named;
-      deps.io.err(`error: no such file: ${named} (--codex-bin)`);
-      return null;
-    }
-    const found = deps.exec.which(named);
-    if (found !== null) return found;
-    deps.io.err(`error: \`${named}\` was not found on PATH (--codex-bin).`);
-    return null;
-  }
-  const found = deps.exec.which(DEFAULT_CODEX_BIN);
-  if (found !== null) return found;
-  deps.io.err(`error: no \`${DEFAULT_CODEX_BIN}\` binary was found on PATH.`);
-  deps.io.err("       The codex provider borrows that binary's sign-in; install it, or pass");
-  deps.io.err("       `--codex-bin <path>`, or use `--provider openai-compatible`.");
-  return null;
-}
-
-/** Consent: the flag, or the word `yes` typed at a terminal. Nothing else counts. */
-async function accepted(deps: SttDeps, byFlag: boolean): Promise<boolean> {
-  if (byFlag) {
-    deps.io.out("  --accept-risk was passed: the risks above are accepted for this run.");
-    return true;
-  }
-  const answered = deps.interactive
-    ? await deps.prompt('Type "yes" to accept these risks, anything else to stop: ')
-    : null;
-  if (answered === null) {
-    deps.io.err("error: this run is not interactive, so the risks above cannot be accepted at a prompt.");
-    deps.io.err("       Pass `--accept-risk` to accept them in a script. Nothing was written.");
-    return false;
-  }
-  if (answered.trim().toLowerCase() !== "yes") {
-    deps.io.err("Stopped — the risks were not accepted. Nothing was written, and nothing ran.");
-    return false;
-  }
-  return true;
-}
-
 // ── setup: the local-cli provider ────────────────────────────────────────────
 
 /** The `local-cli` document, or null when the command is missing or the arguments do not parse. */
@@ -501,9 +377,9 @@ async function setupLocalCli(
 }
 
 /**
- * The command, as an absolute path — the same reasoning as {@link locateCodex}: the bridge runs
- * under a systemd user unit whose PATH is minimal, so a bare name is resolved HERE, in the
- * operator's shell, and the path that was found is what gets written.
+ * The command, as an absolute path: the bridge runs under a systemd user unit whose PATH is minimal,
+ * so a bare name is resolved HERE, in the operator's shell, and the path that was found is what gets
+ * written. A value the operator spelled as an absolute path is theirs and is checked as it stands.
  */
 function locateCommand(deps: SttDeps, named: string): string | null {
   const lookup = commandLookup(named);
@@ -705,8 +581,7 @@ export async function cmdSttTest(deps: SttDeps): Promise<number> {
       }
     }
   } finally {
-    // The codex provider owns a `codex app-server` child. A test run that left one behind would be a
-    // process leak the operator never asked for.
+    // A provider that holds something open lets go of it here: a test run must leave nothing behind.
     provider.close?.();
   }
 
@@ -765,9 +640,6 @@ function loadSettings(deps: SttDeps): SttSettings | null {
 
 /** One line naming the provider and the thing it will actually talk to. Never the credential. */
 function describeProvider(settings: SttSettings): string {
-  if (settings.provider === "codex") {
-    return `codex (${settings.codexBin}, identity ${settings.wireIdentity})`;
-  }
   if (settings.provider === "local-cli") {
     return `local-cli (${settings.command}, ${settings.args.length} argument(s) before the recording)`;
   }
@@ -822,17 +694,7 @@ export async function cmdSttStatus(deps: SttDeps): Promise<number> {
 
   deps.io.out("speech-to-text: on");
   row("provider", settings.provider, source("provider"));
-  if (settings.provider === "codex") {
-    row("binary", settings.codexBin, source("codexBin", "default"));
-    row("endpoint", CODEX_TRANSCRIBE_URL, "fixed");
-    row("identity", identityLabel(settings.wireIdentity), source("wireIdentity", "default"));
-    // Named only when it is set, and named as IGNORED. The codex endpoint takes one part, `file`,
-    // and no language; an operator who switched providers with the field still in place would
-    // otherwise be left believing it applies.
-    if (file.language !== undefined || env.language !== undefined) {
-      row("language", "ignored — this endpoint takes no language", source("language"));
-    }
-  } else if (settings.provider === "local-cli") {
+  if (settings.provider === "local-cli") {
     row("command", settings.command, source("command"));
     row(
       "args",
@@ -889,13 +751,6 @@ function envKeyOf(name: keyof RawSettings): keyof typeof STT_ENV_KEYS | null {
   if (name === "apiKey") return "key";
   if (name === "args") return null;
   return name;
-}
-
-/** The identity, in the plainest words available. `codex-cli` is never softened. */
-function identityLabel(identity: SttWireIdentity): string {
-  return identity === "codex-cli"
-    ? "codex-cli — impersonating the Codex CLI (accepted at setup)"
-    : "honest — Collie names itself on the wire";
 }
 
 /** Enough to recognise a key by, and no more. Never the key. */
@@ -983,7 +838,7 @@ export async function cmdStt(deps: SttDeps, args: readonly string[]): Promise<nu
         deps.io.err(`error: unknown stt subcommand \`${sub}\``);
       }
       deps.io.err(sttUsage());
-      deps.io.err("  setup    pick a provider and write it into the state dir (interactive or by flag)");
+      deps.io.err("  setup    pick a provider (Whistle by default) and write it into the state dir");
       deps.io.err("  whistle  fetch Whistle's model, so phones can use it; --host makes it this host's engine");
       deps.io.err("  test     one real round trip through what is configured");
       deps.io.err("  status   the provider, where each setting came from, and whether it is on");

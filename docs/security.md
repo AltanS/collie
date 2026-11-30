@@ -540,15 +540,9 @@ entirely.
 - **Setup from Settings is an exception to "setup is a CLI act".** Providers that store a credential
   or name a command stay in the terminal. Whistle does none of these. A stolen write token can
   already type into terminals and start an update, so the setup tap gives it nothing new.
-- **Switching to Codex from Settings is the other exception.** A write device may switch the host
-  between Whistle, Codex and Off, and nothing else. Codex needs the full consent, the same words
-  `collie stt setup` prints, and a tap on **I accept**; the bridge then runs the CLI's own probe. A
-  stolen write token could point the host's speech at the operator's signed-in ChatGPT account. It
-  cannot add a key or a command, or replace one. The token can already type `codex` into a
-  terminal. [ADR 0097](../.adr/0097-codex-speech-can-be-chosen-from-settings.md) weighs this.
-  A switch from Settings also writes the paired device's name, as given at pairing, and the time into
-  `stt.json`, so **Host speech** can say who changed it last. No token and no address is written.
-  A run of `collie stt setup` drops that line.
+- **Settings switches between Whistle and Off, and nothing else.** A switch from Settings writes the
+  paired device's name, as given at pairing, and the time into `stt.json`, so **Host speech** can say
+  who changed it last. No token and no address is written. A run of `collie stt setup` drops that line.
 - **Paired devices can read what the host's speech settings name, by name only.** That is the
   command's name, a model file's name and a speech service's host name, never a path, an argument,
   a key or a URL path.
@@ -800,10 +794,11 @@ wrapped statusLine and Codex's own session files ([Usage windows](configure.md#u
 inside the agent's own screen, and Collie only asks the agent who is signed in
 ([Profiles](configure.md#profiles)).
 
-One opt-in exception remains: the `codex` speech provider, which you set up yourself in a terminal
-and accept with `yes`. For each recording it asks the `codex` program for a short-lived token and
-sends the audio to ChatGPT with it. It never reads Codex's login file
-([The codex provider](voice-and-push.md#the-codex-provider--what-you-are-accepting)).
+The rule holds with no exception. Speech uses no other vendor's login either: the `codex` speech
+provider, which asked the `codex` program for a token and sent your recordings to ChatGPT with it, is
+removed. A setting that still names it leaves speech off
+([ADR 0192](../.adr/0192-speech-uses-no-other-vendors-login.md),
+[The codex provider is removed](voice-and-push.md#the-codex-provider-is-removed)).
 
 ## What leaves your machine
 
