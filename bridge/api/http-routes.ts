@@ -75,7 +75,7 @@ function exact(path: string): RegExp {
 export const HTTP_ROUTES: readonly HttpRoute[] = [
   // ── What a client may reach: the local key's routes and the local door's read rows ─────────────────
   { methods: ["GET"], path: exact("/api/snapshot"), level: "see", view: "local", op: "sessions", reason: "the list of spaces, tabs and panes; `see` gets the local key's view, with no title, ask or held send" },
-  { methods: ["POST"], path: exact("/api/refresh"), level: "see", op: "sessions", reason: "look now: a fresh listing, which types nothing" },
+  { methods: ["POST"], path: exact("/api/refresh"), level: "see", op: "sessions", reason: "look now: a fresh listing, which types nothing; the answer is `{\"ok\":true}`, not a snapshot" },
   { methods: ["GET"], path: exact("/api/config"), level: "see", view: "local", op: "config", reason: "the bridge's settings; `see` gets the local key's view (none of the operator's rows)" },
   { methods: ["GET"], path: exact("/api/crew"), level: "see", op: "machines", reason: "the crew report on a lead; no screen or message text" },
   { methods: ["GET"], path: exact("/api/telemetry"), level: "see", op: "hello", reason: "whether the install ping is on, and which switch decided" },
@@ -84,7 +84,7 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/events"), level: "see", op: "events", reason: "the events after a cursor, waiting up to 25 seconds for one: ids and states, never text; `?host=` is refused, events are per machine" },
   { methods: ["POST", "GET", "DELETE"], path: exact("/api/mcp"), level: "see", op: "mcp", reason: "the MCP server for an agent's client: one JSON-RPC message per POST, three read tools, for a `send` token `send_message`, `inbox` and `ask_operator`, and for a `control` token `list_launchers`, `start_session` and `stop_session`, each held to the token's level; GET and DELETE answer 405; client tokens only" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}$`, "u"), level: "read", op: "read", reason: "a pane's screen, masked" },
-  { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/(?:chat|history|pins|claude-commands)$`, "u"), level: "read", op: "chat", reason: "the Chat view, the scrollback, the pins and the composer's command list of a pane" },
+  { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/(?:chat|history|pins)$`, "u"), level: "read", op: "chat", reason: "the Chat view, the scrollback and the pins of a pane" },
   { methods: ["GET"], path: new RegExp(`^/api/blobs/${ID}$`, "u"), level: "read", op: "chat", reason: "a picture a Chat view names, by its hash" },
   { methods: ["GET"], path: exact("/api/durable/conversations"), level: "read", op: "chat", reason: "a durable agent's conversations" },
   { methods: ["GET"], path: new RegExp(`^/api/durable/conversation/${ID}/items$`, "u"), level: "read", op: "chat", reason: "one durable conversation's items" },

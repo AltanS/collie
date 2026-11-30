@@ -54,9 +54,15 @@ refuses every other route, before it does anything else.
 | Level | Routes |
 | --- | --- |
 | `see` | `GET /api/snapshot` and `GET /api/config` with no screen or message text, `POST /api/refresh`, `GET /api/crew`, `GET /api/telemetry`, `GET /api/events` (ids and states, never text), and the short forms of `GET /api/tricks` and `GET /api/update/check`. |
-| `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`, `…/claude-commands`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, and the send receipts. |
+| `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, and the send receipts. |
 | `send` | All of `read`, `POST /api/pane/<session id>/message` (a program's message to one session), `GET /api/client/inbox` (the replies and the answers), and `POST /api/client/ask`, `GET` and `DELETE /api/client/ask/<id>` (a program's ask). |
 | `control` | All of `send`, `GET /api/client/launchers` (your `launchers.toml` rows), `POST /api/client/session` (start one) and `POST /api/client/session/<session id>/stop` (stop a session it started). |
+
+The pane's command list for the composer (`…/claude-commands`) reads this machine's disk, so it stays with a paired device: a token gets `403` there.
+
+An unknown, revoked, switched-off or expired token answers `403` over HTTP and `401` on the MCP server.
+The pairing routes are open routes for an unpaired phone and ignore a bearer token, so a token gains
+nothing there.
 
 A token never reaches pairing, the device list, other tokens, updates, settings that change,
 uploads, push, tricks other than their list, the Hill, WalkyTalky, the Changes view or the crew's own
@@ -123,6 +129,7 @@ over HTTP ([The API over HTTP](api.md)), and the MCP tool `ask_operator` ([The M
   you minted. The program cannot pick another.
 - **Plain.** A question of up to 90 characters that ends with `?`, 2 to 5 options, and up to 240 characters
   of plain details. No file, link, picture or view. A body that names one is refused (`ask.not_plain`).
+  Start each option label with a verb: a bare `Yes`, `No`, `OK` or `Cancel` is refused (`ask.bad_body`).
 - **Its own asks only.** A token reads, waits on and takes back only the asks it posted. Another token's ask
   answers "not found", as an id that does not exist.
 - **Limits.** At most 5 open asks and 10 posts in an hour per token. The same request id again answers the
@@ -133,7 +140,10 @@ over HTTP ([The API over HTTP](api.md)), and the MCP tool `ask_operator` ([The M
 - **It closes** when its hours end (`expiresHours`, 1 to 168, default 24), when the program takes it back,
   when you turn Asks off, and when the token stops working (revoked, expired, or `collie token off`). A
   wait that is open ends then too. After you Clear it on the phone, the program still reads how it closed.
-- **On a crew** the ask goes to the lead's Asks. A member answers `409 ask.not_on_lead`.
+- **On a crew** the ask goes to the lead's Asks. A member answers `409 ask.not_on_lead`. An ask takes no
+  `?host=`: any `?host=` answers `400 ask.no_host`, also on a Collie with no crew.
+- **No event.** A program's ask makes no `ask.open` event in `GET /api/events`, which is for the asks of
+  agent sessions. Read the answer with `ask status` or in the mailbox.
 - **Asks off.** With Asks off a post is refused (`503 ask.asks_off`) with a sentence that says how to turn it on.
 
 ## Start and stop a session

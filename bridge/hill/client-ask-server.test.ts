@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -151,5 +151,29 @@ describe("the ask routes of a send token", () => {
     expect((await fetch(`${base}/api/client/ask/${id}`, { method: "DELETE", headers: headers(tokens.send) })).status).toBe(200);
     const again = await fetch(`${base}/api/client/ask/${id}`, { method: "DELETE", headers: headers(tokens.send) });
     expect(again.status).toBe(409);
+  });
+
+  test("on a bridge with no crew a `?host=` of any other machine is refused on every ask route; no host is unchanged", async () => {
+    const id = String(asJsonObject((await json(await post(tokens.send, { ...question, requestId: "req-00000005" })))?.ask)?.id ?? "");
+    const open = r.hill.list().open.length;
+    for (const host of ["desk", "inst-member-b2", "a%20b"]) {
+      const path = (rest: string) => `${base}/api/client/ask${rest}?host=${host}`;
+      const calls = [
+        await fetch(path(""), { method: "POST", headers: headers(tokens.send), body: JSON.stringify({ ...question, requestId: "req-00000006" }) }),
+        await fetch(path(`/${id}`), { headers: headers(tokens.send) }),
+        await fetch(path(`/${id}`), { method: "DELETE", headers: headers(tokens.send) }),
+      ];
+      for (const call of calls) expect({ host, status: call.status, code: (await json(call))?.code }).toEqual({ host, status: 400, code: "ask.no_host" });
+    }
+    // Nothing was posted or taken back, and a blank host is this machine.
+    expect(r.hill.list().open).toHaveLength(open);
+    expect((await fetch(`${base}/api/client/ask/${id}?host=`, { headers: headers(tokens.send) })).status).toBe(200);
+    expect((await fetch(`${base}/api/client/ask/${id}`, { method: "DELETE", headers: headers(tokens.send) })).status).toBe(200);
+  });
+
+  test("a bridge with a crew keeps the crew's host selector for these routes (pinned by source)", () => {
+    const src = readFileSync(join(import.meta.dir, "../server.ts"), "utf8");
+    expect(src).toContain("const clientHost = crewHandler ? host : selectHostFrom(url);");
+    expect(src).toContain('if (clientHost.kind !== "local") return clientAnswerResponse(askRefusal("ask.no_host"));');
   });
 });

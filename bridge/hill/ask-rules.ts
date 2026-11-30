@@ -85,6 +85,22 @@ export function askRuleRefusal(fields: Pick<HillDecision, "title" | "options">, 
   return null;
 }
 
+/**
+ * The same rules for a program's ask over HTTP or MCP, worded for the JSON it sent: the count of `options`
+ * and the field of the label that is bare (`options[0].label`), never the CLI's `--option` flags.
+ */
+export function clientAskRuleRefusal(fields: Pick<HillDecision, "title" | "options">): AskRefusal | null {
+  if (!fields.title.endsWith("?")) return { code: "bad_title", error: 'the question must end with "?"' };
+  const count = fields.options.length;
+  if (count < HILL_ASK_OPTIONS_MIN || count > HILL_ASK_OPTIONS_MAX) {
+    return { code: "bad_option", error: `options must hold ${String(HILL_ASK_OPTIONS_MIN)} to ${String(HILL_ASK_OPTIONS_MAX)} entries. You gave ${String(count)}` };
+  }
+  for (const [at, option] of fields.options.entries()) {
+    if (isBareLabel(option.label)) return { code: "bad_option", error: `options[${String(at)}].label "${option.label}" is a bare word: an option says what happens, so start the label with a verb` };
+  }
+  return null;
+}
+
 /** The refusal of one ask too many: the session's open asks, id and question, and the way out. */
 export function tooManyAsks(open: readonly Pick<HillDecision, "id" | "title">[]): string {
   const list = open.map((ask) => `${ask.id} "${ask.title}"`).join("; ");

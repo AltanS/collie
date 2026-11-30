@@ -104,7 +104,7 @@ A `send` token ([A program's message](tokens.md#a-programs-message)) also gets t
 | --- | --- | --- |
 | `send_message` | `send` | Puts one message into one session (`session`, `text` of 1 to 4,000 characters, an optional `subject`, and a `request_id`). The agent sees that a program wrote it, under the token's name. It answers the `message_id`, the `state` and the `form`. The same `request_id` again types nothing new. The session id alone names the session, also one on a crew member: a session of a machine the crew does not know is refused (`send.unknown_machine`). |
 | `inbox` | `send` | The replies to this token's messages, and the answers to its asks, after a `cursor` (`after`), waiting up to 25 seconds (`wait_seconds`). A reply's text and the words of an answer sit between the quote marks below. |
-| `ask_operator` | `send` | Asks you a question with options on the phone, through [Asks](asks.md#a-programs-ask) (`question`, an optional `details`, 2 to 5 `options` of `label` and an optional `does`, `expires_hours` from 1 to 168, default 24, and a `request_id`). With `ask_id` it reads where an ask of this token stands, waiting up to 25 seconds (`wait_seconds`), and with `withdraw` it takes the ask back. It answers the `ask_id`, the `state` and, once you answered, the `answer` (`choice`: `option` with its number, `own`, `more-context` or `dismissed`). Your own words come only as quoted text. Nothing is typed into a session. |
+| `ask_operator` | `send` | Asks you a question with options on the phone, through [Asks](asks.md#a-programs-ask) (`question`, an optional `details`, 2 to 5 `options` of `label` and an optional `does`, `expires_hours` from 1 to 168, default 24, and a `request_id`). Start each option label with a verb: a bare Yes, No, OK or Cancel is refused. With `ask_id` it reads where an ask of this token stands, waiting up to 25 seconds (`wait_seconds`), and with `withdraw` it takes the ask back. It answers the `ask_id`, the `state` and, once you answered, the `answer` (`choice`: `option` with its number, `own`, `more-context` or `dismissed`). Your own words come only as quoted text. Nothing is typed into a session. |
 
 ## The control tools
 
@@ -195,7 +195,8 @@ quotes: Collie cleans each to one line and cuts it at 60 characters.
   `control` token, and only a session it started.
 - No events stream: each answer is one JSON message, and `wait_for` holds one call open instead.
 - No OAuth: the token in the header is the sign-in. A missing or unknown token answers `401`, and after
-  ten unknown tokens in a minute from one address Collie answers `429`.
+  ten unknown tokens in a minute from one address Collie answers `429`. Over plain HTTP routes
+  ([The API over HTTP](api.md)) a bad or revoked token answers `403` instead.
 - One machine: the read tools and the control tools answer for the Collie the client calls. `?host=` is
   refused. Only `send_message` reaches a crew member's session, by its session id.
 

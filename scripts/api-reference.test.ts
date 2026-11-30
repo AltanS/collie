@@ -88,7 +88,7 @@ describe("the API reference page", () => {
   test("a path is shown with <id> and {a,b} in place of the patterns", () => {
     const shown = clientRows().map((row) => displayPath(row.path));
     expect(shown).toContain("/api/pane/<id>");
-    expect(shown).toContain("/api/pane/<id>/{chat,history,pins,claude-commands}");
+    expect(shown).toContain("/api/pane/<id>/{chat,history,pins}");
     expect(shown.every((path) => !/[\\^$()[\]]/u.test(path))).toBe(true);
   });
 });

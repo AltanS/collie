@@ -142,6 +142,21 @@ describe("ask.post", () => {
     expect(t.asks.post({ client: BOT, fields: body(1, { requestId: "short" }) })).toMatchObject({ ok: false, code: "ask.bad_body" });
     expect(t.asks.post({ client: BOT, fields: body(1, { expiresHours: 1.5 }) })).toMatchObject({ ok: false, code: "ask.bad_body" });
   });
+
+  test("a bare label is refused in the words of the JSON field, never the CLI's flags", () => {
+    const t = rig();
+    const refused = t.asks.post({ client: BOT, fields: body(1, { options: [{ label: "Run it again now" }, { label: "Yes" }] }) });
+    expect(refused).toMatchObject({ ok: false, code: "ask.bad_body" });
+    const reason = refused.ok ? "" : (refused.reason ?? "");
+    expect(reason).toContain('options[1].label "Yes"');
+    expect(reason).toContain("start the label with a verb");
+    expect(reason).not.toContain("--option");
+    expect(reason).not.toContain("option-");
+    const few = t.asks.post({ client: BOT, fields: body(1, { options: [{ label: "Run it again now" }] }) });
+    expect(few).toMatchObject({ ok: false, code: "ask.bad_body" });
+    expect(few.ok ? "" : (few.reason ?? "")).not.toContain("--");
+    expect(t.r.hill.list().open).toHaveLength(0);
+  });
 });
 
 describe("ask.status and ask.withdraw", () => {

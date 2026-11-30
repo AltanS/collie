@@ -3508,6 +3508,9 @@ export function startServer(opts: {
       // mounts on — so a solo instance never applies the grammar to a URL and `?h=` stays a
       // parameter that provably does not exist there (§11).
       const host = crewHandler ? selectHostFrom(url) : LOCAL_HOST;
+      // A program's message and ask routes read `?host=` even with no crew: a host other than this machine
+      // is then refused there (`send.no_crew`, `ask.no_host`), never silently served from this machine.
+      const clientHost = crewHandler ? host : selectHostFrom(url);
 
       /**
        * The watch identity behind `(host, session, paneId)`, or the reason there is none.
@@ -3687,9 +3690,11 @@ export function startServer(opts: {
         const client = clientOf(req, pairingGate);
         if (client === null || client.owner === true || !holds(client.level, "send")) return text("this route is for a client token at level send", 403);
         if (opts.clientSend === undefined) return text("a program's messages are unavailable on this bridge", 503);
+        // No crew here: a host other than this machine is refused before the body is read or an id is kept.
+        if (clientMessage !== null && !crewHandler && clientHost.kind !== "local") return clientAnswerResponse(clientRefusal("send.no_crew"));
         const answer =
           clientMessage !== null
-            ? await clientMessageOf(req, client, clientMessage[1] ?? "", host, opts.clientSend)
+            ? await clientMessageOf(req, client, clientMessage[1] ?? "", clientHost, opts.clientSend)
             : await opts.clientSend.inbox({
                 client,
                 after: url.searchParams.get("after"),
@@ -3711,7 +3716,7 @@ export function startServer(opts: {
         const client = clientOf(req, pairingGate);
         if (client === null || client.owner === true || !holds(client.level, "send")) return text("this route is for a client token at level send", 403);
         if (opts.clientAsks === undefined) return text("a program's asks are unavailable on this bridge", 503);
-        if (host.kind !== "local") return clientAnswerResponse(askRefusal("ask.no_host"));
+        if (clientHost.kind !== "local") return clientAnswerResponse(askRefusal("ask.no_host"));
         const who = { id: client.id, name: client.name };
         if (clientAskId === null) return clientAnswerResponse(await clientAskOf(req, who, opts.clientAsks));
         const id = clientAskId[1] ?? "";
