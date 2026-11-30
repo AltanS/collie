@@ -465,10 +465,11 @@ function opensEnvelope(tag: string, text: string): boolean {
  * Counted over the 400 newest sessions on one host, 2026-10-01: of 5,738 `enqueue` rows,
  * `<task-notification>` is 4,906, `<cross-session-message …>` 513 and `<agent-message …>` about 16.
  * **286 are plain text** — the human's own. So 95 in 100 queued messages are Claude Code talking to
- * itself, and a queue drawn without this list is a screen of plumbing.
+ * itself, and a queue drawn without this list is a screen of plumbing. Code Mode's `<event …>`, a REPL
+ * result for the agent, joined the list on 2026-11-30: 193 of the 216 `enqueue` rows of one session.
  *
  * A DENY list rather than an allow list, deliberately. An allow list of "what a human types" has no
- * end. If Claude Code adds a seventh envelope, one plumbing line appears in the queue row, which is
+ * end. If Claude Code adds another envelope, one plumbing line appears in the queue row, which is
  * visible and fixable; an allow list would instead hide the operator's own message, which is not.
  */
 const QUEUE_ENVELOPES = [
@@ -479,6 +480,7 @@ const QUEUE_ENVELOPES = [
   "local-command-caveat",
   "local-command-stdout",
   "command-name",
+  "event",
 ] as const;
 
 /**
@@ -680,6 +682,12 @@ const MAX_QUEUED_CHARS = 200;
  * operator's own words held places, that dequeue would pop THEIR message off the list while Claude
  * Code still shows it waiting. Plumbing holds its place and is never drawn.
  *
+ * ONE DEQUEUE IS NOT THE FRONT. In Code Mode, Claude Code enqueues each REPL result as an `<event …>`
+ * and the Poll tool takes it the moment it is queued, wherever it stands, with the same contentless
+ * `dequeue` (measured 2026-11-30 on 2.1.332, 1,406 of them over 48 sessions). So a `dequeue` on the
+ * queue row right after an `<event>`'s `enqueue` takes that event, not the front: taking the front left the
+ * event drawn as the operator's words for good and cleared a message still waiting.
+ *
  * A PLACE THAT IS NEVER CLEARED IS THE WORST FAULT HERE, because it sits at the front and every later
  * `dequeue` pops it instead of the message that really left, so a delivered message reads "waiting"
  * for the rest of the session. So a place is cleared by whichever of these finds it first:
@@ -699,9 +707,10 @@ const MAX_QUEUED_CHARS = 200;
  *
  * WHAT THIS GETS WRONG, AND IN WHICH DIRECTION. A window that opened between an enqueue and its
  * dequeue pops the wrong front, and the plumbing fallback can take a different notice than the one
- * named, so the answer can be short. It can never be long: every item on it came off an `enqueue` row
- * this reducer actually read and has not been seen delivered. See `RowReducer.queued` for why short
- * is the side to be wrong on.
+ * named, so the answer can be short. It is long only by one row: if that `dequeue` after an
+ * `<event>` took the operator's words instead (never seen), they stay until their own `user` turn
+ * clears them (step 2). Otherwise every item on it came off an `enqueue` row this reducer actually
+ * read and has not been seen delivered. See `RowReducer.queued` for why short is the side to be wrong on.
  */
 interface QueueTracker {
   /** Fold one `queue-operation` row in. Anything unrecognised leaves the queue alone. */
@@ -784,6 +793,8 @@ function createQueueTracker(): QueueTracker {
   // The moves a take-back ties its proof to (RowReducer.queueMark): numbered, the newest kept.
   let moves = 0;
   let recent: QueueMove[] = [];
+  // The place the queue row just before added, when that row was an `enqueue`; null after any other one.
+  let justQueued: QueueSlot | null = null;
   const moved = (kind: QueueMove["kind"], words: string | null = null): void => {
     moves += 1;
     recent.push({ n: moves, kind, words });
@@ -812,6 +823,8 @@ function createQueueTracker(): QueueTracker {
   return {
     apply(row) {
       clock += 1;
+      const fresh = justQueued;
+      justQueued = null;
       departed = departed.filter((note) => clock - note.at <= DEPARTED_TTL);
       const op = row.operation;
       const content = row.content;
@@ -819,10 +832,13 @@ function createQueueTracker(): QueueTracker {
         const text = typeof content === "string" ? content : "";
         const slot: QueueSlot = { ...readQueueEntry(text), raw: slotKey(text), blind: typeof content !== "string", whole: wholeQueued(content) };
         queue.push(slot);
+        justQueued = slot;
         moved(slotMove(slot));
         if (queue.length > QUEUE_SLOTS_MAX) queue.shift();
       } else if (op === "dequeue") {
-        const slot = queue.shift();
+        // Code Mode's Poll takes the `<event>` the row before queued, wherever it stands (header above).
+        const at = fresh?.kind === "event" ? queue.lastIndexOf(fresh) : -1;
+        const slot = at !== -1 ? queue.splice(at, 1)[0] : queue.shift();
         moved(slotMove(slot));
         depart(slot);
       } else if (op === "remove") {
