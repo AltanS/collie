@@ -802,13 +802,17 @@ row only, never a row with your text, never the screen or what you typed. It is 
 row is a short list of key hints, such as `enter select · esc back`.
 
 A dialog card also carries an outline field, and a send card a stage field. The outline field is a short
-hash of the dialog's outline, never of its text. Collie turns each of the card's last twelve rows into
-one fixed word for its kind, such as rule, option, checkbox, cursor, key hints or text. An option,
-checkbox or key-hint row also keeps the words it holds from one short fixed list of key names and
-dialog words, such as `esc`, `enter`, `yes`, `no`, `allow` and `cancel`. Everything else is dropped
-before the hash: every other word, every number, path and sign. So the outline can never hold, or be a
-hash of, anything you or an agent wrote. It tells a yes or no permission from a pick list or a trust
-prompt. The stage field is one code from a fixed list in Collie: the reason the last failed send gave,
+hash of the dialog's structure, never of its text. Collie turns each of the card's last twelve rows into
+one fixed word for its kind: rule, option, checkbox, cursor, key hints or text. It also keeps interface
+words from one short fixed list of key names and dialog words, such as `esc`, `enter`, `yes`, `no`,
+`allow` and `cancel`, in two places only: a word that stands alone on a key-hint row (a row that is at
+least half keys and such words, such as `Esc to cancel · Tab to amend`), and an option label made of
+such words and nothing else, such as `Yes` or `No, exit`. A label such as `Yes, delete the old backups`
+keeps no word at all, and a word inside a path or a name, such as `exit` in `exit-codes.md`, never
+counts. Everything else is dropped before the hash: every other word, every number, path and sign. So
+the outline can never hold, or be a hash of, anything you or an agent wrote. The outline is not a
+secret: anyone can hash a known structure and get the same value. It is small on purpose, and it tells
+a yes or no permission from a pick list or a trust prompt. The stage field is one code from a fixed list in Collie: the reason the last failed send gave,
 such as `submit_failed` (the text went in and Enter did not follow). It is absent when that send gave
 no reason on the list. It is never text.
 

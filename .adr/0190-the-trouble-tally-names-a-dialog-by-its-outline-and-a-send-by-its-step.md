@@ -27,15 +27,24 @@ has to keep the text out.
 ## Decision
 
 **`outline`, on a `dialog` row.** 8 lower-case hex characters, FNV-1a 32 over a skeleton of the rows
-the card was drawn from (the last 12 non-blank rows, the signature's rows). Each row becomes one class
-word from a closed set: `blank`, `rule`, `option`, `check`, `cursor`, `keys`, `text`. Only an
-`option`, `check` or `keys` row keeps words, and only those of one fixed list of 22 key names and
-dialog verbs (`esc`, `enter`, `tab`, `space`, `ctrl`, `shift`, `yes`, `no`, `allow`, `deny`, `always`,
-`cancel`, `select`, `submit`, `continue`, `back`, `skip`, `approve`, `reject`, `trust`, `exit`,
-`confirm`), whole words, lower case, in order. A cursor row, a text row and a prompt echo keep no word.
-Every other word, number, path and sign is dropped before the hash. A text row after a text, option,
-checkbox or cursor row folds into it, and adjacent key-hint rows join, so wrapping and a moved cursor
-keep the outline. The first hashed line is `outline/1`, so a change to the rules moves every hash.
+the card was drawn from (the last 12 non-blank rows, the signature's rows): a hash of the dialog's
+structure. Each row becomes one class word from a closed set: `blank`, `rule`, `option`, `check`,
+`cursor`, `keys`, `text`. Words survive only from one fixed list of 22 interface words (`esc`, `enter`,
+`tab`, `space`, `ctrl`, `shift`, `yes`, `no`, `allow`, `deny`, `always`, `cancel`, `select`, `submit`,
+`continue`, `back`, `skip`, `approve`, `reject`, `trust`, `exit`, `confirm`), and in two places only:
+standing alone on a key-hint row, or as a whole option or checkbox label. A row is cut at white space,
+and a token counts only when, its non-letters trimmed from both ends and lower case, it is exactly a
+listed word, so `exit-codes.md` or `no_tab_space` never counts. A `keys` row is one whose tokens are at
+least half keys and listed words (`to` and `or` aside), so a sentence with two key words is `text`; it
+keeps its listed words in order. An option or checkbox keeps words only when its whole label is listed
+words (`Yes`, `No, exit`); an agent's own `1. Skip the tests` keeps none. A cursor row, a text row and a
+prompt echo keep no word. Every other word, number, path and sign is dropped before the hash. A text
+row after a text, option, checkbox or cursor row folds into it, and a key-hint footer wrapped onto
+several rows is judged and kept as one row, so wrapping and a moved cursor keep the outline. The first
+hashed line, `outline/2 tail=12 row=160`, names the rules' version and the two numbers they borrow;
+golden tests pin the skeleton and hash of fixtures of three agents, so any change to the rules or to
+what they borrow needs a new version. The outline is not a secret: anyone can hash a known structure.
+It is small on purpose.
 
 **`stage`, on a `send` row.** The reason code of the newest failed send of the streak that offered
 the card, when it is one of the reasons that count toward the card (`TROUBLE_STAGES`, derived from the
@@ -62,6 +71,9 @@ Proposed.
   row classes and the same listed words share an outline; the screen hash, when present, still tells them apart.
 - **The window's top is part of the outline.** The 12 rows can start inside the transcript above a
   dialog, so one dialog can give a few outlines. That costs rows of the tally, never privacy.
-- **The listed words are the leak, and they are bounded.** An outline can say that an option row held
-  `yes` or `always`. A word added to the list changes what can leave; it needs this record amended.
+- **The listed words are the leak, and they are bounded.** An outline can say that an option label
+  was `Yes` or that a key-hint row held `esc cancel`. A word added to the list changes what can leave;
+  it needs this record amended.
+- **The ping stays one switch.** Settings, Privacy and data, **Telemetry** turns the whole ping off, and
+  so do `COLLIE_TELEMETRY=0`, `telemetry = false` in `config.toml` and `DO_NOT_TRACK=1`.
 - **A stage names Collie's step, never the agent's.** It is a code the bridge wrote on a receipt.
