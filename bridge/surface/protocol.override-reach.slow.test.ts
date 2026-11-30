@@ -44,32 +44,65 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // 2026-11-30, 761 dialogs: Codex 0.172.0's `/model` window and reasoning list (seven) are guarded, and omp
   // 19.1.1's six Ask form reads (the form with and without a default, its review page, the pointer on
   // `Other`) pass on its frame with no key, as omp 19.0.0's do: 284 pass, 477 are guarded.
+  // The walk is split by harness: one test per harness and foreground, each over its own share of the corpus
+  // (the biggest, Claude's, is 245 screens). On GitHub's Windows runner the whole walk took 12 s, and once
+  // 130 s (2026-11-30, nightly run 46436828006), past bun's limit; a share of a few seconds names the harness
+  // that was slow and keeps one stall from costing a whole walk. Every fixture keeps the same checks, and the
+  // tally below pins each share: a new capture changes its harness's numbers, and a new harness fails the
+  // coverage test until it gets a row. Measured 2026-11-30 with 761 dialogs, the same for every foreground.
+  // [passed, guarded] per harness; the sum is 284 and 477.
+  const TALLY = {
+    agy: [1, 13],
+    claude: [6, 239],
+    codex: [5, 27],
+    cursor: [0, 4],
+    grok: [7, 21],
+    hermes: [14, 2],
+    kiro: [64, 10],
+    muse: [28, 4],
+    opencode: [9, 48],
+    omp: [50, 87],
+    pi: [100, 22],
+  } as const satisfies Record<string, readonly [passed: number, guarded: number]>;
+
+  test("the blind road's shares cover every dialog of the corpus, each harness once", () => {
+    const counted = new Map<string, number>();
+    for (const [, label] of dialogs) counted.set(label.harness, (counted.get(label.harness) ?? 0) + 1);
+    const expected = new Map(Object.entries(TALLY).map(([harness, [passed, guarded]]) => [harness, passed + guarded]));
+    expect(counted).toEqual(expected);
+    expect(dialogs.length).toBe(761);
+    expect(Object.values(TALLY).reduce((sum, [passed]) => sum + passed, 0)).toBe(284);
+    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(477);
+  });
+
   for (const foreground of [undefined, "unknown", "program"] as const) {
-    test(`the same dialogs on a pane with no profile (the blind road, foreground ${foreground ?? "not read"}): the first send refused menu_open, the override typed with no key or refused, never a key`, async () => {
-      const wrong: string[] = [];
-      let passed = 0;
-      let guarded = 0;
-      for (const [name] of dialogs) {
-        const screen = new ScreenPane(pane(name));
-        const r = rig(screen, { harness: NO_PROFILE, foreground });
-        const first = await r.send("y", { fromPhone: true });
-        if (first.receipt?.reason !== "menu_open" || first.receipt.menuSign === undefined || screen.writes.length > 0 || screen.keys.length > 0) {
-          wrong.push(`${name}: first ${first.receipt?.outcome ?? "-"}(${first.receipt?.reason ?? "-"})`);
-          continue;
+    for (const [harness, tally] of Object.entries(TALLY)) {
+      test(`the same dialogs on a pane with no profile (the blind road, foreground ${foreground ?? "not read"}), ${harness}'s share: the first send refused menu_open, the override typed with no key or refused, never a key`, async () => {
+        const wrong: string[] = [];
+        let passed = 0;
+        let guarded = 0;
+        for (const [name] of dialogs.filter(([, label]) => label.harness === harness)) {
+          const screen = new ScreenPane(pane(name));
+          const r = rig(screen, { harness: NO_PROFILE, foreground });
+          const first = await r.send("y", { fromPhone: true });
+          if (first.receipt?.reason !== "menu_open" || first.receipt.menuSign === undefined || screen.writes.length > 0 || screen.keys.length > 0) {
+            wrong.push(`${name}: first ${first.receipt?.outcome ?? "-"}(${first.receipt?.reason ?? "-"})`);
+            continue;
+          }
+          if (first.rowsHash === undefined) {
+            guarded++;
+            const again = await r.override("y");
+            if (again.receipt?.reason !== "menu_open" || screen.writes.length > 0 || screen.keys.length > 0) wrong.push(`${name}: guarded, then ${again.receipt?.outcome ?? "-"}(${again.receipt?.reason ?? "-"})`);
+            continue;
+          }
+          const answer = await r.send("y", { rowsHash: first.rowsHash, override: true, fromPhone: true });
+          const typed = answer.receipt?.outcome === "typed_not_submitted" && answer.receipt.reason === "override" && answer.receipt.menuSign !== undefined && answer.receipt.menuSign.kind !== "single-key";
+          if (!typed || answer.receipt?.keys.length !== 0 || screen.keys.length > 0 || screen.writes.length !== 1) wrong.push(`${name}: ${answer.receipt?.outcome ?? "-"}(${answer.receipt?.reason ?? "-"}) keys=${screen.keys.join(",")}`);
+          else passed++;
         }
-        if (first.rowsHash === undefined) {
-          guarded++;
-          const again = await r.override("y");
-          if (again.receipt?.reason !== "menu_open" || screen.writes.length > 0 || screen.keys.length > 0) wrong.push(`${name}: guarded, then ${again.receipt?.outcome ?? "-"}(${again.receipt?.reason ?? "-"})`);
-          continue;
-        }
-        const answer = await r.send("y", { rowsHash: first.rowsHash, override: true, fromPhone: true });
-        const typed = answer.receipt?.outcome === "typed_not_submitted" && answer.receipt.reason === "override" && answer.receipt.menuSign !== undefined && answer.receipt.menuSign.kind !== "single-key";
-        if (!typed || answer.receipt?.keys.length !== 0 || screen.keys.length > 0 || screen.writes.length !== 1) wrong.push(`${name}: ${answer.receipt?.outcome ?? "-"}(${answer.receipt?.reason ?? "-"}) keys=${screen.keys.join(",")}`);
-        else passed++;
-      }
-      expect(wrong).toEqual([]);
-      expect({ passed, guarded }).toEqual({ passed: 284, guarded: 477 });
-    }, WALK_TIMEOUT_MS);
+        expect(wrong).toEqual([]);
+        expect({ passed, guarded }).toEqual({ passed: tally[0], guarded: tally[1] });
+      }, WALK_TIMEOUT_MS);
+    }
   }
 });
