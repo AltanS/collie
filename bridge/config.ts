@@ -157,9 +157,9 @@ export function envBool(
 }
 
 /**
- * The harnesses `COLLIE_ACCOUNT_WINDOWS` turns on (ADR 0118). An id this build does not know is
- * dropped with a warning, and only the known ids are on: a typo never turns on a source the operator
- * did not name.
+ * The harnesses `COLLIE_ACCOUNT_WINDOWS` turns on (ADR 0191). An id this build does not know, or one
+ * of a removed source (`opencode`, `grok`), is dropped with a warning, and only the known ids are on:
+ * a typo never turns on a source the operator did not name.
  */
 function envAccountWindows(env: Environment): readonly string[] {
   const setting = parseAccountWindowsSetting(env["COLLIE_ACCOUNT_WINDOWS"]);
@@ -296,10 +296,10 @@ export interface Config {
    */
   transcript: boolean;
   /**
-   * The harnesses whose account windows Collie may read (`COLLIE_ACCOUNT_WINDOWS`, `[bridge]
-   * account_windows`, ADR 0118): ids from `ACCOUNT_WINDOW_HARNESSES`. Unset is `claude` and `codex`;
-   * `all` adds `opencode` and `grok`, which no live login has proven yet. Empty reads no login and
-   * asks nothing; a wrapped statusLine still reports the windows.
+   * The ids `COLLIE_ACCOUNT_WINDOWS` (`[bridge] account_windows`, ADR 0191) turns on, from
+   * `ACCOUNT_WINDOW_HARNESSES`. Only `codex` names a source (its own session files); `claude` is
+   * accepted and governs nothing, because Claude's windows come from the wrapped statusLine whatever
+   * this says. Empty reads no session file. No id reads a login.
    */
   accountWindows: readonly string[];
   /**

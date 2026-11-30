@@ -12,9 +12,10 @@
 // (`cli/context-reading.ts`), and since 2026-11-13 always against the window size the wrapped
 // statusLine stated. With no wrap (none on Windows, none where no statusLine is configured, or the
 // operator said `--no-statusline`) nothing states the window, and the session shows its token count.
-// The account windows are a separate road. Since 2026-10-24 they come first from the vendor's usage
-// endpoint, asked with the login the harness keeps on this machine, read for one request and never
-// stored (bridge/account-windows.ts, .adr/0118); a wrapped statusLine is the second road.
+// The account windows come from the same document: Claude Code's `rate_limits` (`five_hour` and
+// `seven_day`, each `used_percentage` and `resets_at`) reach the usage file through the wrapper, and
+// with no wrap Claude shows no windows. Collie reads no login and asks no vendor (.adr/0191); Codex's
+// windows come from its own session files (bridge/account-windows.ts).
 //
 // OTHER HARNESSES WRITE NO FILE, so since 2026-10-25 their context comes from the journal: the cache
 // probe that already reads the session log for the prompt-cache chip also names the tokens the last
@@ -31,8 +32,8 @@
 //
 // ── WHAT THE BRIDGE TRUSTS ────────────────────────────────────────────────────────────────────────
 //
-// Numbers only, plus an optional absolute `configDir` that scopes which local Claude credential
-// directory `AccountWindows` polls for that session (`configDir` is never sent in `usageAt`). The
+// Numbers only, plus an optional absolute `configDir` that scopes which account folder the session's
+// windows belong to (`configDir` is never sent in `usageAt`). The
 // record carries no free text the phone draws: a window's key and label are cleaned and capped, and
 // since 2026-11-15 they are the harness's own words (`7d:opus`, `Opus`), not a fixed pair; a percentage is clamped to 0 to 100, and anything else in the file is ignored. A file
 // that does not parse, is too large or is from a newer schema is ABSENT, and an absent reading draws
@@ -533,12 +534,13 @@ export class UsageTracker {
    * The pane's reading now, or undefined. The context is the pane's own session's. The 5-hour and
    * 7-day windows belong to the ACCOUNT, not the session.
    *
-   * When the account windows of the pane's harness are known (bridge/account-windows.ts, ADR 0118),
-   * they are the pane's windows, with or without a session record: they are fresher, and they are the
-   * account's own. Otherwise each window is the newest one any held session of the same harness
-   * reported through a wrapped statusLine: a session that last spoke an hour ago shows what a busier
-   * one learned since. On that road only a session that reported windows of its own gets them, so an
-   * API-key session beside a subscription one stays without.
+   * When the account windows of the pane's harness are known (Codex's session files,
+   * bridge/account-windows.ts), they are the pane's windows, with or without a session record.
+   * Otherwise each window is the newest one any held session of the same harness and folder reported
+   * through a wrapped statusLine (Claude, ADR 0191): a session that last spoke an hour ago shows what a
+   * busier one learned since. On that road only a session that reported windows of its own gets them,
+   * so an API-key session beside a subscription one stays without. `COLLIE_ACCOUNT_WINDOWS` does not
+   * govern this road: it names only the sources of bridge/account-windows.ts.
    *
    * The context comes from the session's usage file when that holds one (Claude's beacon or wrapped
    * statusLine), else from the journal's reading of the same session when it knows both the tokens

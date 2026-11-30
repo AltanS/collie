@@ -298,7 +298,7 @@ export const CONFIG_SETTINGS: readonly ConfigSetting[] = [
     kind: "flags",
     default: "on",
     values: ACCOUNT_WINDOW_HARNESSES,
-    doc: "Show the 5-hour and 7-day windows. on = claude and codex, off = none, all = every source, or name harnesses (claude, codex, opencode, grok). Claude reads your login on this machine and asks api.anthropic.com; opencode and grok are unverified and off unless named.",
+    doc: "Read Codex's 5-hour and 7-day windows from its own session files: on or all = on, off = off, or a list (codex). No login is read. Claude's windows come from its wrapped statusLine and are not governed by this setting; claude in a list is accepted and changes nothing. opencode and grok were removed and are ignored.",
     configField: "accountWindows",
   },
   {

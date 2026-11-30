@@ -311,7 +311,7 @@ describe("UsageTracker", () => {
   });
 });
 
-describe("UsageTracker with the account windows (ADR 0118)", () => {
+describe("UsageTracker with the account windows", () => {
   const dir = "/state/usage";
   const file = (session: string): string => join(dir, usageFileName(session));
   const ACCOUNT = [

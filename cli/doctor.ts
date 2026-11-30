@@ -73,7 +73,7 @@ import { shortcutsFinding } from "./shortcuts-finding.ts";
 import { aboutCrew, bad, ok, skipped, warn, type DoctorStatus, type Finding } from "./finding.ts";
 import { statusLineState } from "./statusline.ts";
 import { parseAccountWindowsSetting } from "../bridge/account-windows-setting.ts";
-import { accountWindowsDoctorLine, grokAuthPath, hasOpencodeGoEntry, opencodeAuthPath } from "../bridge/account-windows.ts";
+import { accountWindowsDoctorLine } from "../bridge/account-windows.ts";
 import { muxFinding, muxSettings, pathLinkFinding, tailscaleFindings, type MuxSettings } from "./setup-findings.ts";
 import { cacheFindings } from "./cache-findings.ts";
 import { surfaceFindings } from "./surface-findings.ts";
@@ -2144,23 +2144,14 @@ function bridgeTelemetryAnswer(text: string): { on: boolean; decidedBy: Telemetr
 }
 
 /**
- * `account-windows` — whether the bridge reads the operator's own harness logins to ask the vendors for
- * the 5-hour and 7-day windows (ADR 0118), what each harness reads and where it asks. Never a warning:
- * off is a choice, and on reads nothing until a pane of the harness exists. OpenCode and Grok are off
- * unless named (or `all`), unverified until one real login has proven their shape. The line names files and
- * hosts, never anything in a file. It looks at OpenCode's auth store for an `opencode-go` entry and at
- * Grok's login file for existence, so the line can say which of them has a login.
+ * `account-windows` — which harnesses show their account windows, and what each reads (ADR 0191):
+ * Claude what Claude Code states to the wrapped statusLine, Codex its own session files. Neither reads
+ * a login. Never a warning: off is a choice. A removed or unknown id in the setting is named.
  */
-export function accountWindowsFinding(deps: Pick<DoctorDeps, "ctx" | "host" | "files">): Finding {
+export function accountWindowsFinding(deps: Pick<DoctorDeps, "ctx">): Finding {
   const { env, home } = deps.ctx;
   const setting = parseAccountWindowsSetting(env["COLLIE_ACCOUNT_WINDOWS"]);
-  // A file of an off harness is not looked at, not even to say whether it has a login.
-  const store = setting.harnesses.includes("opencode") ? deps.files.read(opencodeAuthPath(env, home)) : null;
-  const facts = {
-    opencodeGoKey: store !== null && hasOpencodeGoEntry(store),
-    grokLogin: setting.harnesses.includes("grok") && deps.files.exists(grokAuthPath(env, home)),
-  };
-  return ok("account-windows", accountWindowsDoctorLine(setting, env, home, deps.host.platform, facts));
+  return ok("account-windows", accountWindowsDoctorLine(setting, env, home));
 }
 
 /**

@@ -1,6 +1,6 @@
 # 0149: Usage figures are what the agent states, and the account is asked with its own login
 
-- **Status:** Accepted (2026-11-16)
+- **Status:** Accepted (2026-11-16); Superseded in part by [ADR 0191](./0191-collie-reads-no-login-token-account-windows-come-from-what-the-agent-states.md) (rules 6 and 7 and the login half of rules 8, 10 and 12: Collie reads no login, Claude's windows come only from the wrapped statusLine, OpenCode Go and Grok are removed)
 - **Date:** 2026-11-16
 - **Supersedes:** ADR 0115, ADR 0118
 - **Trail:** the owner's brief of 2026-10-23 (the credential road named and declined), the owner's
