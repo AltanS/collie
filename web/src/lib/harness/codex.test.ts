@@ -61,6 +61,9 @@ const DIALOG = [
   "codex--v0172-picker-model-unnumbered.txt",
   "codex--v0172-picker-model-end.txt",
   "codex--v0172-picker-permissions.txt",
+  // 0.172.0: the reasoning-effort list and its pointer one row down.
+  "codex--v0172-picker-effort.txt",
+  "codex--v0172-picker-effort-moved.txt",
   "codex--v0156-approval-exec-2opt.txt",
   "codex--v0156-approval-exec-wrapped-50.txt",
   "codex--v0156-approval-exec-wrapped.txt",

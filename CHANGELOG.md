@@ -35,6 +35,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Closing the pane you are in lands on the next pane of its tab.** It used to send you to the dashboard. Now you land on the pane beside it, the next one first and the previous one when it was the last, the way closing a tab already works. When the pane was the only one in its tab, you land on a neighbouring tab of the same space, and only a space with nothing left sends you to the dashboard. Closing a pane on a large screen follows the same rule.
 - **Codex's `/model` and `/permissions` pickers can be answered from the phone.** They used to show the "Cannot read a dialog" card. Each row is now a button with its description, the row Codex highlights is marked, and Back leaves the picker. A tap moves Codex's pointer to the row and presses Enter, as the picker's own footer says. There is nothing to turn on.
 - **Codex's long `/model` list can be answered from the phone too.** Codex draws it in a window of eight rows with an arrow row above or below it, and no number past 9. The rows on screen are buttons, and the list follows when Codex moves the window. There is nothing to turn on.
+- **Codex's reasoning-level list can be answered from the phone too.** It follows a model in the `/model` picker. Each level is a button, and a tap sets it as the default, as Enter does at the desk. Setting it for this session only (`s`) stays on the Keys sheet. There is nothing to turn on.
 
 ## [1.31.0] - 2026-11-24
 

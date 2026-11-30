@@ -2590,6 +2590,16 @@
    "version": "0.167.0",
    "state": "running"
   },
+  "codex--v0172-picker-effort.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
+  "codex--v0172-picker-effort-moved.txt": {
+   "harness": "codex",
+   "version": "0.172.0",
+   "state": "dialog"
+  },
   "codex--v0172-picker-model-end.txt": {
    "harness": "codex",
    "version": "0.172.0",

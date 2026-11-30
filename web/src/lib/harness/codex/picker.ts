@@ -44,15 +44,24 @@
 // (`esc back`), labelled `Back`, sending Escape.
 //
 // WHAT ENTER DOES. Whatever it does at the desk on the highlighted row: the card adds nothing to it. On
-// `/model` Codex may then show a second list for the reasoning effort (docs/configure.md: Codex's
-// `/model` picker also sets the effort). That second list is not captured, so its title is not read
-// here and it keeps the unread-dialog card.
+// `/model` Codex then shows a second list for the reasoning effort (captured on 0.172.0, 2026-11-30,
+// `codex--v0172-picker-effort.txt`): the same list widget under the title `Select Reasoning Level for
+// <model label>` and its own footer, `enter default · s session · esc back`: five rows (`1. Low` to
+// `5. More reasoning…`, the current effort pointed and marked `(current)`), the description column
+// shared. Enter on a row sets that effort as the default. `s` sets it for this session only; the card
+// never sends it and adds no second button (the Keys sheet reaches it). Esc goes back to the model list.
+// A tap sends the same plan as everywhere here: the walk, then Enter, the first key the footer names. The
+// effort title is read only over the effort footer, and the two older titles only over the old footer.
+// `5. More reasoning…` is a row like any other: what Codex shows after Enter on it is not captured and
+// keeps the unread-dialog card.
 //
 // FAIL CLOSED. Any piece missing returns null, which leaves the raw mirror and the unread-dialog card:
-// the last non-blank row is exactly `enter select · esc back`; one or two blank rows above it, or none
+// the last non-blank row is exactly one of the two footers (`enter select · esc back`, or the effort
+// list's `enter default · s session · esc back`); one or two blank rows above it, or none
 // under a `↓` row; a block of option rows and their wrapped rows with no blank row inside it; the
 // numbers run 1, 2, 3 … from the top, or from a higher number under a `↑` row; exactly one pointer; at
-// most a few rows between the block and a title that is exactly one of the two captured titles (the `↑`
+// most a few rows between the block and a title that fits that footer (the two captured titles over the
+// old footer, `Select Reasoning Level for <label>` of 1 to 40 characters over the effort footer; the `↑`
 // row counts); no hidden character; a region the bridge can bind. Pure; no pane access.
 
 import { trimTrailingBlank, type StyledLine } from "../../blocks";
@@ -67,6 +76,10 @@ export interface PickerRegion {
 }
 
 const FOOTER = /^\s*enter select · esc back$/;
+/** The effort list's footer: Enter sets the default, `s` this session only. */
+const EFFORT_FOOTER = /^\s*enter default · s session · esc back$/;
+/** The effort list's title, over its own footer only: a model label of 1 to 40 characters. */
+const EFFORT_TITLE = /^Select Reasoning Level for (\S.{0,39})$/;
 /** The footer's way out, in its own word (`esc back`). */
 const WAY_OUT = capitaliseMenuLabel("back");
 /** The titles captured over that footer. Another title (the effort list, a new picker) declines. */
@@ -97,11 +110,13 @@ interface Row {
   description: string[];
 }
 
-/** One of the two settings pickers at the tail, or null. */
+/** One of the settings pickers at the tail (the two lists, or the effort list), or null. */
 export function detectPickerRegion(lines: StyledLine[]): PickerRegion | null {
   const texts = lines.map((l) => rstrip(lineText(l)));
   const fi = lastNonBlankIndex(texts);
-  if (fi < 3 || !FOOTER.test(texts[fi]!)) return null;
+  if (fi < 3) return null;
+  const effort = EFFORT_FOOTER.test(texts[fi]!);
+  if (!effort && !FOOTER.test(texts[fi]!)) return null;
 
   // A `↓` row stands right above the footer when the list goes on below the window.
   const down = DOWN_MARKER.test(texts[fi - 1]!);
@@ -125,7 +140,7 @@ export function detectPickerRegion(lines: StyledLine[]): PickerRegion | null {
   let titleRow = -1;
   for (let i = first - 1; i >= 0 && firstOption - i <= TITLE_REACH; i--) {
     const text = texts[i]!.trim();
-    if (TITLES.has(text)) {
+    if (effort ? EFFORT_TITLE.test(text) : TITLES.has(text)) {
       titleRow = i;
       break;
     }

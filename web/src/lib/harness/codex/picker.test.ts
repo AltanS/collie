@@ -246,6 +246,71 @@ describe("Codex 0.172.0 /model: a window of 8 over 11 models", () => {
   });
 });
 
+describe("Codex 0.172.0 reasoning-effort list (codex/picker.ts)", () => {
+  const LABELS = ["Low", "Medium (default) (current)", "High", "Extra high", "More reasoning…"];
+
+  it("reads five rows and Back, the pointer on the current effort, the walk then Enter", () => {
+    const prompt = promptOf("codex--v0172-picker-effort.txt");
+    expect(prompt.caption).toBe("Select Reasoning Level for GPT-6-Luna");
+    expect(prompt.options.map((o) => o.label)).toEqual([...LABELS, "Back"]);
+    expect(prompt.options.map((o) => o.keys)).toEqual([["Up", "Enter"], ["Enter"], ["Down", "Enter"], ["Down", "Down", "Enter"], ["Down", "Down", "Down", "Enter"], ["Escape"]]);
+    expect(prompt.options.map((o) => o.keyLabel)).toEqual(["", "›", "", "", "", "Esc"]);
+    expect(prompt.options[0]!.description).toBe("Fast responses with lighter reasoning");
+    // `s` (this session only) is never sent by the card.
+    expect(prompt.options.flatMap((o) => o.keys).includes("s")).toBe(false);
+    expect(prompt.clampedEnds).toBeUndefined();
+    expect(buildBlocks(fixtureLines("codex--v0172-picker-effort.txt"), { agent: "codex" }).some((b) => b.kind === "unread-dialog")).toBe(false);
+  });
+
+  it("the moved capture is the same dialog with the pointer on High", () => {
+    const a = promptOf("codex--v0172-picker-effort.txt");
+    const b = promptOf("codex--v0172-picker-effort-moved.txt");
+    expect(b.options.map((o) => o.label)).toEqual([...LABELS, "Back"]);
+    expect(promptsSameIdentity(a, b)).toBe(true);
+    expect(promptsEqual(a, b)).toBe(false);
+    expect(b.options[2]!.keys).toEqual(["Enter"]);
+    expect(b.options[2]!.keyLabel).toBe("›");
+    expect(commitKeysFor(b, 2)).toEqual(["Enter"]);
+    expect(splitWalk(a.options[4]!.keys)).not.toBeNull();
+  });
+
+  const EFFORT = [
+    "  Select Reasoning Level for GPT-6-Luna",
+    "",
+    "",
+    "  1. Low     Fast responses",
+    "› 2. Medium  Balances speed",
+    "  3. High    Greater depth",
+    "",
+    "  enter default · s session · esc back",
+  ];
+  const read = (rows: readonly string[]) => detectPickerRegion(rowsLines(rows));
+
+  it("reads the plain rows", () => {
+    expect(read(EFFORT)?.model.options.map((o) => o.label)).toEqual(["Low", "Medium", "High", "Back"]);
+  });
+
+  it.each([
+    ["the effort title over the old footer", EFFORT.with(7, "  enter select · esc back")],
+    ["an old title over the effort footer", EFFORT.with(0, "  Select Model and Effort")],
+    ["the permissions title over the effort footer", EFFORT.with(0, "  Update Model Permissions")],
+    ["a hidden character in the title", EFFORT.with(0, "  Select Reasoning Level for GPT-6\u200b-Luna")],
+    ["a control character in the title", EFFORT.with(0, "  Select Reasoning Level for GPT\u0007Luna")],
+    ["no model name", EFFORT.with(0, "  Select Reasoning Level for")],
+    ["a blank model name", EFFORT.with(0, "  Select Reasoning Level for    ")],
+    ["a model name of 41 characters", EFFORT.with(0, `  Select Reasoning Level for ${"x".repeat(41)}`)],
+    ["a footer with one word changed", EFFORT.with(7, "  enter default · s session · esc cancel")],
+    ["a footer with the old and new words mixed", EFFORT.with(7, "  enter select · s session · esc back")],
+    ["no pointer", EFFORT.with(4, "  2. Medium  Balances speed")],
+  ])("refuses %s", (_why, rows) => {
+    expect(read(rows)).toBeNull();
+  });
+
+  it("accepts a model name of 40 characters", () => {
+    expect(read(EFFORT.with(0, `  Select Reasoning Level for ${"x".repeat(40)}`))).not.toBeNull();
+  });
+});
+
 describe("the window grammar fails closed", () => {
   const read = (rows: readonly string[]) => detectPickerRegion(rowsLines(rows));
   const row = (n: number | null, label: string, pointed = false) => `${pointed ? "›" : " "} ${n === null ? "    " : `${n}. `}${label.padEnd(14)}  Some model.`;

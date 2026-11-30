@@ -185,6 +185,8 @@ export const WALK_PAIRS: readonly WalkPair[] = [
   // The moved files are derived from the captures (README), no second capture exists yet.
   ["codex", "codex--v0162-picker-model.txt", "codex--v0162-picker-model-moved.txt"],
   ["codex", "codex--v0162-picker-permissions.txt", "codex--v0162-picker-permissions-moved.txt"],
+  // Codex 0.172.0 reasoning-effort list (2026-11-30): captured, the pointer one Down from row 2.
+  ["codex", "codex--v0172-picker-effort.txt", "codex--v0172-picker-effort-moved.txt"],
   // pi 1.3.0 `/login` (2026-11-15): the method list and the Anthropic method list, each with the pointer moved one row.
   ["pi", "pi--v130-login-methods--w61.txt", "pi--v130-login-methods-moved--w61.txt"],
   ["pi", "pi--v130-login-anthropic-methods--w61.txt", "pi--v130-login-anthropic-methods-moved--w61.txt"],

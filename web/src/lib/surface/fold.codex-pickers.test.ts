@@ -15,6 +15,8 @@ describe("the Codex settings pickers lift as an ask (codex/picker.ts)", () => {
   it.each([
     ["codex--v0162-picker-model.txt", ["GPT-6.1-Sol", "GPT-6-Astra", "GPT-6-Sol", "GPT-6-Luna (current)", "GPT-5.6-Sol", "GPT-5.6-Terra", "GPT-5.6-Luna", "GPT-5.5", "Back"]],
     ["codex--v0162-picker-model-moved.txt", ["GPT-6.1-Sol", "GPT-6-Astra", "GPT-6-Sol", "GPT-6-Luna (current)", "GPT-5.6-Sol", "GPT-5.6-Terra", "GPT-5.6-Luna", "GPT-5.5", "Back"]],
+    ["codex--v0172-picker-effort.txt", ["Low", "Medium (default) (current)", "High", "Extra high", "More reasoning…", "Back"]],
+    ["codex--v0172-picker-effort-moved.txt", ["Low", "Medium (default) (current)", "High", "Extra high", "More reasoning…", "Back"]],
     ["codex--v0162-picker-permissions.txt", ["Ask for approval", "Approve for me", "Full Access", "Read Only", "Back"]],
     ["codex--v0162-picker-permissions-moved.txt", ["Ask for approval", "Approve for me", "Full Access", "Read Only", "Back"]],
   ] as const)("%s: one option per row plus Back, with an edge, never free", (name, labels) => {
