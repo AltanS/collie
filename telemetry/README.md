@@ -145,19 +145,32 @@ Apart from `linked`, a row without `screen` is what 1.27.3 sends. The tally keep
 harness, version, mux, screen, outline, stage and link flag. `bun scripts/trouble-screens.ts` prints the
 screen and outline hash of every pane fixture, to look one up (`--outline` sorts by outline).
 
-The `outline` field is a short hash of the dialog's outline, never of its text. The phone takes the same
-rows the card was drawn from, the screen's last 12 non-blank rows, and turns each into one class word:
-`blank`, `rule` (a rule or box border), `option` (a numbered option, its number dropped), `check` (a
-checkbox option), `cursor` (a row marked with a cursor that is no option), `keys` (a row that names
-keys) or `text`. A plain text row right after a `text`, `option`, `check` or `cursor` row adds no word,
-and key-hint rows in a row make one `keys` line, so a wrapped paragraph or footer reads the same at any
-width. Only an `option`, `check` or `keys` line keeps words: those of this fixed list it holds, in
-order, lower case, and nothing else: `esc`, `enter`, `tab`, `space`, `ctrl`, `shift`, `yes`, `no`,
-`allow`, `deny`, `always`, `cancel`, `select`, `submit`, `continue`, `back`, `skip`, `approve`, `reject`,
-`trust`, `exit`, `confirm`. Every other word, number, path and sign is dropped before the hash, so the
-skeleton holds only those class words and listed words, and the outline can never hold, or be a hash of,
-anything a person or an agent wrote. The hash is FNV-1a 32 over the UTF-8 bytes of the line `outline/1`
-and then the skeleton's lines, joined by newlines. An outline is absent only when the card had no rows.
+The `outline` field is a short hash of the dialog's structure, never of its text. The phone takes the
+same rows the card was drawn from, the screen's last 12 non-blank rows, and turns each into one class
+word: `blank`, `rule` (a rule or box border), `option` (a numbered option, its number dropped), `check`
+(a checkbox option), `cursor` (a row marked with a cursor that is no option), `keys` (a row that names
+keys, and at least half of whose words, `to` and `or` aside, are keys or listed words) or `text`. A
+plain text row right after a `text`, `option`, `check` or `cursor` row adds no word, and key-hint rows
+in a row make one `keys` line, together with the text rows after them that still read as key hints when
+joined to them, so a wrapped paragraph or footer reads the same at any width.
+
+Words survive in two places only, and only those of this fixed list of interface words: `esc`, `enter`,
+`tab`, `space`, `ctrl`, `shift`, `yes`, `no`, `allow`, `deny`, `always`, `cancel`, `select`, `submit`,
+`continue`, `back`, `skip`, `approve`, `reject`, `trust`, `exit`, `confirm`. A row is cut at white
+space, and a token counts only when, with the non-letters at its ends trimmed and in lower case, it is
+exactly a listed word: `Esc:` is `esc`, while `exit-codes.md`, `no_tab_space` and `ctrl+e` are one token
+each and never count. A `keys` line keeps the listed words of its rows, in order. An `option` or `check`
+line keeps words only when its whole label (after the number, the cursor and the checkbox) is listed
+words and separators, such as `Yes`, `No, exit` or `Yes, allow always`; any other label keeps none. Every
+other word, number, path and sign is dropped before the hash, so the skeleton holds only those class
+words and listed words, and the outline can never hold, or be a hash of, anything a person or an agent
+wrote. It is not a secret: anyone can hash a known structure and get the same value, and it is kept
+small on purpose. The hash is FNV-1a 32 over the UTF-8 bytes of the line
+`outline/2 tail=12 row=160` (the rules' version, the 12-row tail and the longest key-hint row, 160
+characters) and then the skeleton's lines, joined by newlines. A change to the rules bumps
+the version, so outlines of two rule sets never match. An outline is absent only when the card had no
+rows. A person who wants none of this turns the whole ping off in the app, Settings, Privacy and data,
+**Telemetry**, or with `COLLIE_TELEMETRY=0`, `telemetry = false` in `config.toml` or `DO_NOT_TRACK=1`.
 
 The `stage` field is the reason code the Send Protocol wrote on the newest failed send of the streak
 that showed the card, when it is one of the codes that count toward the card: `not_free`,

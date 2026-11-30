@@ -60,17 +60,21 @@ describe("the skeleton keeps no free text", () => {
   it("keeps listed words only on option, checkbox and key-hint rows, never on a prompt or a sentence", () => {
     expect(outlineRow("❯ yes cancel that and exit")).toEqual({ cls: "cursor", words: [] });
     expect(outlineRow("Do you want to allow this? yes or no, always")).toEqual({ cls: "text", words: [] });
-    expect(outlineRow(" ❯ 1. Yes, and always allow access to /tmp/x")).toEqual({ cls: "option", words: ["yes", "always", "allow"] });
-    expect(outlineRow("Esc to cancel · Tab to amend · ctrl+e to explain")).toEqual({ cls: "keys", words: ["esc", "cancel", "tab", "ctrl"] });
+    expect(outlineRow(" ❯ 1. Yes, and always allow access to /tmp/x")).toEqual({ cls: "option", words: [] });
+    expect(outlineRow(" ❯ 1. Yes, allow always")).toEqual({ cls: "option", words: ["yes", "allow", "always"] });
+    expect(outlineRow("Esc to cancel · Tab to amend · ctrl+e to explain")).toEqual({ cls: "keys", words: ["esc", "cancel", "tab"] });
   });
 
   it("keeps whole listed words only, in order, lower case, repeats included", () => {
-    expect(outlineWords("YES, notes, nobody, no, Escape esc; ctrl+c ctrl+o")).toEqual(["yes", "no", "esc", "ctrl", "ctrl"]);
+    expect(outlineWords("YES, notes, nobody, no, Escape esc; ctrl+c ctrl+o no")).toEqual(["yes", "no", "esc", "no"]);
+    // A token is cut at white space only: a path or an identifier is one token and never a listed word.
+    expect(outlineWords("exit-codes.md no_tab_space /home/x/back/ skip.ts yes/no ctrl+enter")).toEqual([]);
     expect(outlineWords("2. Yes, and don’t ask again for: mkfifo fixture-fifo *")).toEqual(["yes"]);
   });
 
   it("never keeps the digits of a numbered option, only its class", () => {
     expect(outlineRow("  12. Confirm")).toEqual({ cls: "option", words: ["confirm"] });
+    expect(outlineRow("  1. Skip the tests")).toEqual({ cls: "option", words: [] });
     expect(dialogSkeleton(["  1. Yes", "  2. No"])).toEqual(["option yes", "option no"]);
   });
 
@@ -126,8 +130,8 @@ describe("different dialogs, different outlines", () => {
   });
 
   it("pins the skeletons the hashes stand for", () => {
-    expect(dialogSkeleton(rowsOf("claude--permission-bash.txt"))).toEqual(["text", "rule", "text", "option yes", "option yes", "option no", "keys esc cancel tab ctrl"]);
-    expect(dialogSkeleton(rowsOf("codex--resume-picker.txt"))).toEqual(["text", "cursor", "rule", "keys enter ctrl esc exit ctrl exit tab ctrl ctrl ctrl"]);
+    expect(dialogSkeleton(rowsOf("claude--permission-bash.txt"))).toEqual(["text", "rule", "text", "option yes", "option", "option no", "keys esc cancel tab"]);
+    expect(dialogSkeleton(rowsOf("codex--resume-picker.txt"))).toEqual(["text", "cursor", "rule", "keys enter esc exit exit tab"]);
   });
 
   it("gives no outline for no rows", () => {
