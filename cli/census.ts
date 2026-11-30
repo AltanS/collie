@@ -7,7 +7,7 @@ import type { CliContext } from "./context.ts";
 import { memberStatusOf, probeMemberReach } from "./crew.ts";
 import { groupMembersByHost } from "./host-groups.ts";
 import { pairedRegistryOf } from "./pairing.ts";
-import { identityHeader, readOwnSnapshot } from "./snapshot-read.ts";
+import { identityHeader, MEMBER_SESSIONS_SENTENCE, readOwnSnapshot } from "./snapshot-read.ts";
 import type { Files } from "./sys.ts";
 
 // The census `collie status` prints under its head (M76 spec 01): which machines are in the crew, which
@@ -48,8 +48,11 @@ export interface CensusDevices {
   readonly names: readonly string[];
 }
 
-/** Why the sessions block has no counts. `ok` means it has. */
-export type SessionsRead = "ok" | "bridge-not-running" | "refused" | "unreadable";
+/**
+ * Why the sessions block has no counts. `ok` means it has. `member` is a crew member, which is not
+ * read over HTTP here: its listener takes the lead's mutual TLS only, so its sessions are the lead's to show.
+ */
+export type SessionsRead = "ok" | "bridge-not-running" | "member" | "refused" | "unreadable";
 
 export type SessionCounts = Readonly<Record<AgentStatus, number>>;
 
@@ -90,7 +93,7 @@ const STATES: readonly AgentStatus[] = ["working", "blocked", "idle", "done", "u
 
 /** Read all three parts. The member dials and the snapshot read run side by side, not one after another. */
 export async function gatherCensus(deps: CensusDeps, input: CensusInput): Promise<Census> {
-  const [members, sessions] = await Promise.all([gatherMembers(deps), gatherSessions(deps, input.running)]);
+  const [members, sessions] = await Promise.all([gatherMembers(deps), gatherSessions(deps, input)]);
   return { members, devices: gatherDevices(deps, input.crew), sessions };
 }
 
@@ -129,12 +132,15 @@ interface SnapshotAgentsWire {
 
 const NOT_READ: Omit<CensusSessions, "read" | "refusedWith"> = { total: null, byState: null, withSessionId: null };
 
-async function gatherSessions(deps: CensusDeps, running: boolean): Promise<CensusSessions> {
+async function gatherSessions(deps: CensusDeps, input: CensusInput): Promise<CensusSessions> {
   // No bridge, no read: the answer is known, and a dial at a closed port is a wasted budget.
-  if (!running) return { read: "bridge-not-running", refusedWith: null, ...NOT_READ };
+  if (!input.running) return { read: "bridge-not-running", refusedWith: null, ...NOT_READ };
+  // A member's listener takes the lead's mutual TLS and nothing else, so a plain read of it cannot succeed.
+  if (input.crew === "peer") return { read: "member", refusedWith: null, ...NOT_READ };
   const read = await readOwnSnapshot(deps, { budgetMs: SESSIONS_BUDGET_MS, extraHeaders: identityHeader(deps) });
   if (read.kind === "silent") return { read: "unreadable", refusedWith: null, ...NOT_READ };
   if (read.kind === "refused") return { read: "refused", refusedWith: read.status, ...NOT_READ };
+  if (read.kind === "member") return { read: "member", refusedWith: null, ...NOT_READ };
   const counts = countSessions(read.text);
   if (counts === null) return { read: "unreadable", refusedWith: null, ...NOT_READ };
   return { read: "ok", refusedWith: null, ...counts };
@@ -215,6 +221,8 @@ function sessionLines(sessions: CensusSessions): string[] {
   switch (sessions.read) {
     case "bridge-not-running":
       return ["  sessions  bridge not running"];
+    case "member":
+      return [`  sessions  ${MEMBER_SESSIONS_SENTENCE}`];
     case "refused":
       return [`  sessions  the bridge refused the local read (${dash(sessions.refusedWith)}), run \`collie doctor\``];
     case "unreadable":

@@ -1544,6 +1544,9 @@ describe("collie doctor — the crew checks", () => {
     });
     const { byCheck } = await findings(h);
     expect(h.requests).not.toContain("https://desk.example:8787/crew/v1/snapshot");
+    // A member's listener is mutual TLS only: its own snapshot is not dialled, and the history row says why.
+    expect(h.requests.filter((r) => r.endsWith("/api/snapshot"))).toEqual([]);
+    expect(byCheck.get("agent-sessions")?.detail).toContain("this machine is a crew member");
     const f = byCheck.get("lead-reach");
     expect(f?.status).toBe("ok");
     expect(f?.detail).toContain("answered `hello`");

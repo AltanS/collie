@@ -19,6 +19,12 @@ export interface SnapshotReadDeps {
   readonly fetch: CrewFetch;
 }
 
+/**
+ * What a verb says in place of a read it does not make on a crew member. A member's listener is mutual
+ * TLS only and pins its lead, so no plain HTTP read of it succeeds; its sessions are the lead's to show.
+ */
+export const MEMBER_SESSIONS_SENTENCE = "not read here; this machine is a crew member, and its lead shows its sessions";
+
 /** Long enough for a busy loopback bridge, short enough that a wedged one does not hold a verb. */
 export const SNAPSHOT_BUDGET_MS = 3000;
 

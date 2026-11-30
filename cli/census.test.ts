@@ -253,6 +253,25 @@ describe("sessions", () => {
     expect(r.seen).toEqual([]);
   });
 
+  test("on a crew member nothing is dialled, and the line says whose sessions these are", async () => {
+    const r = rig({ [SECRET_FILE]: `${SECRET}\n` }, { "/api/snapshot": snapshot() });
+    const { sessions } = await gatherCensus(r.deps, { running: true, crew: "peer" });
+    expect(sessions).toEqual({ read: "member", refusedWith: null, total: null, byState: null, withSessionId: null });
+    expect(r.seen.filter((s) => s.url.includes("/api/snapshot"))).toEqual([]);
+    const lines = censusLines({ members: [], devices: { count: 0, names: [] }, sessions }, "peer");
+    expect(lines.at(-1)).toBe("  sessions  not read here; this machine is a crew member, and its lead shows its sessions");
+  });
+
+  test("a member whose bridge is not running still says so, and a lead or solo install still reads", async () => {
+    const down = rig({}, { "/api/snapshot": snapshot() });
+    expect((await gatherCensus(down.deps, { running: false, crew: "peer" })).sessions.read).toBe("bridge-not-running");
+    for (const crew of ["lead", "solo"] as const) {
+      const r = rig({}, { "/api/snapshot": snapshot() });
+      expect((await gatherCensus(r.deps, { running: true, crew })).sessions.read).toBe("ok");
+      expect(r.seen).toHaveLength(1);
+    }
+  });
+
   test("a refusal, a silence and a body that is not a snapshot are three different answers", async () => {
     const refused = rig({}, { "/api/snapshot": new Response("no", { status: 403 }) });
     expect((await gatherCensus(refused.deps, { running: true, crew: "solo" })).sessions).toMatchObject({
