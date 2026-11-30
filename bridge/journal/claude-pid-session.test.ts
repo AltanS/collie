@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 
 import {
   CLAUDE_PANE_DISAGREE_RECHECK_MS,
@@ -224,9 +225,12 @@ describe("the parts", () => {
   });
 
   test("the config folders: CLAUDE_CONFIG_DIR, else ~/.claude, then each projects root's parent", () => {
-    expect(claudeConfigDirs({}, "/home/u")).toEqual(["/home/u/.claude"]);
-    expect(claudeConfigDirs({ CLAUDE_CONFIG_DIR: "/srv/c" }, "/home/u")).toEqual(["/srv/c"]);
-    expect(claudeConfigDirs({ COLLIE_TRANSCRIPT_ROOT: "/home/u/.claude/projects, /srv/w/projects,/srv/odd" }, "/home/u")).toEqual(["/home/u/.claude", "/srv/w"]);
+    // Built with the host's own path rules: on Windows `join` writes back slashes.
+    const home = join("/home/u", ".claude");
+    expect(claudeConfigDirs({}, "/home/u")).toEqual([home]);
+    expect(claudeConfigDirs({ CLAUDE_CONFIG_DIR: "/srv/c" }, "/home/u")).toEqual([join("/srv/c", ".")]);
+    const roots = `${join(home, "projects")}, ${join("/srv/w", "projects")},${join("/srv/odd")}`;
+    expect(claudeConfigDirs({ COLLIE_TRANSCRIPT_ROOT: roots }, "/home/u")).toEqual([home, join("/srv/w")]);
   });
 
   test("a host with no /proc gets no checker", () => {
