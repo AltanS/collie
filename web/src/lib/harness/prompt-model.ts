@@ -55,6 +55,14 @@ export interface PromptOption {
    * Absent when `keys[0]` already is the badge.
    */
   keyLabel?: string;
+  /**
+   * The answer the harness echoes once the dialog closes on this option, as its adapter's
+   * `answerEcho` reads it: omp 19's Ask box collapses to `✔ <label>` (omp/ask-form.ts). Present only
+   * where the adapter reads that echo. The bridge then does not call a closed dialog answered when the
+   * echo names another answer (bridge/surface/ask.ts, the after read). Absent keeps the generic rule:
+   * the dialog closed or changed is the evidence.
+   */
+  echo?: string;
 }
 
 /**

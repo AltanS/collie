@@ -4344,3 +4344,21 @@ the form's labels are the lab's own neutral text; the folder in the statusline i
 | `omp--v19-0-0-ask-review-empty--w120.txt` | `dialog` | The review page with no answer: `○ Pick a colour`, `Red   Green   Blue`, `❯ Submit`. Enter there sends no answer: the card with Escape |
 | `omp--v19-0-0-ask-multi--w120.txt` | `dialog` | `Ask · 0 of 3 answered`: a radio question open, a checkbox question and another radio question folded. The card with Escape |
 | `omp--v19-0-0-ask-answered--w80.txt` | `idle` | After Submit: the box collapsed to `✔ Pear`, the agent's reply, the idle composer. No card |
+
+## omp 19.1.1 Ask form, answered (issue 866, a live lab on 2026-11-30, 120 columns)
+
+`tmux capture-pane -e` of a scratch omp 19.1.1 in a scratch tmux, one read after each key, cut to the rows
+from the prompt down. The prompt and the labels are the lab's own; the folder in the statusline is neutral.
+On a one-field form Enter on an option submits it (`omp/ASK_NOTES.md`, "omp 19.1.1"). Some captures hold
+earlier answers of the same question above the form, from the lab's retries.
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `omp--v19-1-1-ask-default--w120.txt` | `dialog` | `Which colour?`: Red, Green, Blue, `Other: type your own`, the pointer and `◉` (the model's `checked` default) on Red. The question card |
+| `omp--v19-1-1-ask-default-moved--w120.txt` | `dialog` | The same after one Down: the pointer on Green, `◉` still on Red. The walk pair |
+| `omp--v19-1-1-ask-answered--w120.txt` | `running` | Enter on Green: the box collapsed to `✔ Green` at once, no review page; the turn retries under it. No card; the echo `Green` |
+| `omp--v19-1-1-ask-nodefault--w120.txt` | `dialog` | The same question with no default: the pointer on Red, no `◉`, two collapsed answers above. The question card |
+| `omp--v19-1-1-ask-nodefault-moved--w120.txt` | `dialog` | The same after one Down: the pointer on Green. The walk pair |
+| `omp--v19-1-1-ask-nodefault-answered--w120.txt` | `running` | Enter on Green: the newest box collapsed to `✔ Green`, under `✔ Green` and `✔ Red`. No card; the echo `Green` |
+| `omp--v19-1-1-ask-review--w120.txt` | `dialog` | Down past `Other`: the review page, `✓ Which colour?`, `✓ Red   Green   Blue`, `❯ Submit`. The review card |
+| `omp--v19-1-1-ask-review-up--w120.txt` | `dialog` | Up from the review page: the question again, the pointer on `Other` (`Other:  type your own`). No card; the Surface reads it `unreadable` |

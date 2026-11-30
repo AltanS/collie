@@ -1,5 +1,6 @@
 // The omp 19 `ask` FORM (issue #866), read off six pane reads of omp 19.1.1 and 19.2.0 that a reporter
-// attached on 2026-11-25 (`omp--v19-*-ask-*--w89.txt`, neutral text in the same shape). omp 19 replaced
+// attached on 2026-11-25 (`omp--v19-*-ask-*--w89.txt`, neutral text in the same shape), then live labs on
+// omp 19.0.0 and 19.1.1 (`omp--v19-0-0-ask-*`, `omp--v19-1-1-ask-*--w120.txt`). omp 19 replaced
 // the 18.x Ask dialog (ask.ts) with a form: a box with no divider and no key-hint footer, its questions
 // one after another, and a `Submit` row of its own.
 //
@@ -27,9 +28,10 @@
 // skip them` (`omp--v19-*-ask-multi-composer--w89.txt`). So a form with no pointer is `focused: false`,
 // and the composer readers stay in charge of that screen.
 //
-// WHAT A TAP SENDS. The form prints no key. A live lab on omp 19.0.0 recorded what each key does, so a
-// one-question, single-choice form is answered in two taps, the question card and the review card (see
-// "The review page and the two cards" below, ADR 0151 rule 3h). Every other form, a focused one with
+// WHAT A TAP SENDS. The form prints no key. Live labs on omp 19.0.0 and 19.1.1 recorded what each key
+// does, so a one-question, single-choice form is answered from the question card: on 19.1.1 its one tap
+// submits (Enter on an option of a one-field form submits it), on 19.0.0 the review card's Submit follows
+// (see "The review page and the two cards" below, ADR 0151 rule 3h). Every other form, a focused one with
 // several questions or a checkbox question, takes the unread-dialog card instead (ADR 0053), with omp's
 // declared Escape, the key omp's working row under the form prints as its keycap (`⎋`, or U+F12B7 in the
 // Nerd Font preset).
@@ -256,18 +258,30 @@ function readOption(inner: string, preset: OmpGlyphPreset): AskFormOption | null
 //   * Enter there submits the marked answer, and the box collapses to `✔ <answer>`. With the `○` mark it
 //     submits no answer at all, so that page is never a card: it keeps the Escape card.
 //
-// So an answer is TWO taps, one card each, the house's walk, verify, commit (ADR 0080) for each:
+// omp 19.1.1 (live lab, 2026-11-30, captures `omp--v19-1-1-ask-*--w120.txt`) keeps every key above but
+// one. On a form of ONE field, Enter on an option SUBMITS it: the box collapses to `✔ <label>` at once and
+// no review page opens (omp's `pi-tui/src/html-form/dialog.ts`: with exactly one field, `#sole`, Enter
+// calls `#submit()`). The review page still follows on a form of more fields, and when the pointer walks
+// Down past `Other`; Up from the review page returns to the question with the pointer on `Other`. A
+// model-set default (`checked`) shows as `◉` and changes none of this.
 //
-//   1. the question card: a tap on an option is the walk to it, the read back, then Enter;
+// So an answer is one or two taps, one card each, the house's walk, verify, commit (ADR 0080) for each:
+//
+//   1. the question card: a tap on an option is the walk to it, the read back, then Enter. On 19.1.1 that
+//      Enter is the answer; on 19.0.0 it opens the review page;
 //   2. the review card, only with `✓`, exactly one marked answer and the pointer on Submit: its one row
 //      is Enter. The card shows the page's own two rows, so the person sees the answer before Submit.
+//
+// Each card's option carries `echo`, the answer its Enter leaves in the collapsed box: the option's
+// label, or the review's marked answer. The bridge reads the collapsed box after the commit
+// (`detectAskFormEcho` below): one that names another answer is not reported as answered.
 //
 // The Enter of both is printed nowhere on the screen: ADR 0151 rule 3h names it, and conformance.ts
 // matches it by the card's caption `Ask`, the box's own title. Both cards bind the box alone, title to
 // bottom border; the working row and the statusline under it (its seconds tick) are outside the binding.
 // A form of several questions, a checkbox question, a form with no pointer, and every row this grammar
-// does not know keep today's reading: the Escape card, or the composer's. Captured on 19.0.0 only; where
-// a later version draws its review page differently the review reader declines and no Enter goes.
+// does not know keep today's reading: the Escape card, or the composer's. Where a later version draws
+// its review page differently the review reader declines and no Enter goes.
 
 /** The card's caption: the box's own title word, and the name ADR 0151 rule 3h matches the cards by. */
 export const ASK_FORM_CAPTION = "Ask";
@@ -365,10 +379,12 @@ function questionCard(lines: StyledLine[]): AskFormPromptRegion | null {
   const coreSignature = texts.map((row, i) => (i === pointedRow ? row.replace(preset.pointer, " ") : row)).join("\n");
   // Every option but `Other`, the last: a walk and Enter, the pointed row Enter alone. `Other` is left
   // out: typing there fills it (the lab), and no card types into it. The screen's rows still show it.
+  // On 19.1.1 the Enter submits the option and the box collapses to `✔ <label>`: `echo` is that label.
   const promptOptions: PromptOption[] = options.slice(0, -1).map((option, i) => ({
     label: option.label,
     keys: pointerWalk(pointedAt, i),
     keyLabel: i === pointedAt ? POINTER_BADGE : "",
+    echo: option.label,
   }));
   return {
     startLine: read.startLine,
@@ -384,10 +400,59 @@ function reviewCard(lines: StyledLine[]): AskFormPromptRegion | null {
     model: {
       question: review.rows.join("\n"),
       caption: ASK_FORM_CAPTION,
-      options: [{ label: "Submit", keys: ["Enter"], keyLabel: POINTER_BADGE }],
+      options: [{ label: "Submit", keys: ["Enter"], keyLabel: POINTER_BADGE, echo: review.chosen }],
       family: "select",
       signature: review.region,
       coreSignature: review.region,
     },
   };
+}
+
+// ── The collapsed box: the answer omp took (omp 19.1.1 lab, 2026-11-30) ─────────────────────────────
+//
+// Once the form is submitted, omp redraws the box in place as its answer:
+//
+//     ╭─── ? Ask ──────────────────────────╮
+//     │  Which colour?                     │     the question, two columns in
+//     │  ✔ Green                           │     the answer omp took, or `    (no answer)`
+//     ╰────────────────────────────────────╯
+//
+// The bridge reads it after the commit Enter (`HarnessAdapter.answerEcho`): a box that names another
+// answer than the tapped one is not reported as answered. Only the newest box at the tail counts: the
+// last row of the read that opens a box (`╭`) must be this title, so an earlier answer above a live form
+// or review page is never read. A label that fills its row may be cut, a hidden character, a wrapped
+// answer or any other row declines (null), and null leaves the bridge's generic rule.
+
+const ECHO_TITLE = /^╭─+ \? Ask ─+╮$/;
+const ECHO_ROW = /^│([\s\S]*)│$/;
+const ECHO_QUESTION = /^ {2}\S/;
+const ECHO_ANSWER = /^ {2}✔ (\S[\s\S]*)$/;
+const ECHO_NONE = "    (no answer)";
+const MAX_ECHO_ROWS = MAX_QUESTION_ROWS + 1;
+
+/**
+ * The answer the newest collapsed Ask box at the tail names: its label, `""` for `(no answer)`, or null
+ * when the newest box in the read is not a collapsed Ask box of this shape.
+ */
+export function detectAskFormEcho(lines: StyledLine[]): string | null {
+  const texts = lines.map((l) => rstrip(lineText(l)));
+  let top = texts.length - 1;
+  while (top >= 0 && !texts[top]!.startsWith("╭")) top--;
+  if (top < 0 || !ECHO_TITLE.test(texts[top]!)) return null;
+  const width = displayWidth(texts[top]!);
+  const inner: string[] = [];
+  let at = top + 1;
+  for (; at < texts.length && !BOTTOM.test(texts[at]!); at++) {
+    const row = ECHO_ROW.exec(texts[at]!)?.[1];
+    if (row === undefined || displayWidth(texts[at]!) !== width || hasHiddenCharacter(row) || inner.length === MAX_ECHO_ROWS) return null;
+    inner.push(rstrip(row));
+  }
+  if (at === texts.length || displayWidth(texts[at]!) !== width || inner.length < 2) return null;
+  const answer = inner.at(-1)!;
+  if (!inner.slice(0, -1).every((row) => ECHO_QUESTION.test(row))) return null;
+  if (answer === ECHO_NONE) return "";
+  const label = ECHO_ANSWER.exec(answer)?.[1];
+  // A label that reaches the box's last column may be cut there.
+  if (label === undefined || displayWidth(answer) >= width - 3) return null;
+  return label;
 }

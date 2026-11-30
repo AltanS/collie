@@ -132,6 +132,17 @@ export interface HarnessAdapter {
    */
   questionPending?(lines: StyledLine[]): boolean;
   /**
+   * The answer the newest closed dialog echoes at the tail of the screen: omp 19's Ask box collapsed to
+   * `✔ <label>` (omp/ask-form.ts `detectAskFormEcho`). `""` when the echo says no answer went (omp's
+   * `(no answer)`); null when the screen shows no echo this adapter reads.
+   *
+   * OPTIONAL. Asked by the bridge after an answer's commit, only when the dialog left the screen and the
+   * tapped option carries `PromptOption.echo`: an echo that differs from it means the dialog took another
+   * answer, so the tap is not reported as answered. It can only withhold `sent`, never grant it; null
+   * leaves the generic rule. Detection only, a throw counts as null.
+   */
+  answerEcho?(lines: StyledLine[]): string | null;
+  /**
    * Positive evidence that a full overlay box holds the keyboard — the /models-style overlay
    * paints its own bordered box over the middle of the screen while the composer tail stays
    * intact, so `composerReady` still answers true although typing would land in the overlay's

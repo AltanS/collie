@@ -63,6 +63,9 @@ export const WALK_PAIRS: readonly WalkPair[] = [
   ["omp", "omp--v18-18-2-ask-batch--w120.txt", "omp--v18-18-2-ask-batch-moved--w120.txt"],
   // omp 19.0.0's Ask form (#866): one Down from the first option, in the live lab of 2026-11-26.
   ["omp", "omp--v19-0-0-ask-single--w120.txt", "omp--v19-0-0-ask-single-moved--w120.txt"],
+  // omp 19.1.1's Ask form (#866), in the live lab of 2026-11-30: one Down from the first option, with the model's `◉` default and with none.
+  ["omp", "omp--v19-1-1-ask-default--w120.txt", "omp--v19-1-1-ask-default-moved--w120.txt"],
+  ["omp", "omp--v19-1-1-ask-nodefault--w120.txt", "omp--v19-1-1-ask-nodefault-moved--w120.txt"],
   // omp 18.16.0's plan review (omp/plan-review.ts): one `Down`, and a two-`Down` walk under the slider.
   ["omp", "omp--v18-16-0-plan-review--w80.txt", "omp--v18-16-0-plan-review-moved--w80.txt"],
   ["omp", "omp--v18-16-0-plan-review-slider--w140.txt", "omp--v18-16-0-plan-review-slider-moved--w140.txt"],

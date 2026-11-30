@@ -31,6 +31,11 @@ const LAB_SINGLE = [
   "omp--v19-0-0-ask-single--w80.txt",
   "omp--v19-0-0-ask-single-moved--w120.txt",
   "omp--v19-0-0-ask-single-third--w120.txt",
+  // omp 19.1.1 (the live lab of 2026-11-30): with the model's `checked` default, and with none.
+  "omp--v19-1-1-ask-default--w120.txt",
+  "omp--v19-1-1-ask-default-moved--w120.txt",
+  "omp--v19-1-1-ask-nodefault--w120.txt",
+  "omp--v19-1-1-ask-nodefault-moved--w120.txt",
 ];
 const LAB_MULTI = ["omp--v19-0-0-ask-multi--w120.txt"];
 const COMPOSER = ["omp--v19-2-0-ask-multi-composer--w89.txt", "omp--v19-1-1-ask-multi-composer--w89.txt"];

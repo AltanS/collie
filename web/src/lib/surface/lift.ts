@@ -22,6 +22,21 @@ export function readerBlocks(rows: StyledLine[], agent: string | undefined): Blo
   return buildBlocks(rows, { agent });
 }
 
+/**
+ * The answer the newest closed dialog echoes at the tail of the screen, by the agent's adapter
+ * (`HarnessAdapter.answerEcho`): `""` for an echo of no answer, null when the adapter reads none, has
+ * no reader, or throws.
+ */
+export function answerEchoOf(rows: StyledLine[], agent: string | undefined): string | null {
+  const read = adapterFor(agent)?.answerEcho;
+  if (read === undefined) return null;
+  try {
+    return read(rows);
+  } catch {
+    return null;
+  }
+}
+
 function options(labels: readonly string[]): AskOption[] {
   return labels.map((label, i) => ({ id: String(i + 1), label }));
 }

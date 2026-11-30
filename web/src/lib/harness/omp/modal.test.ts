@@ -153,6 +153,13 @@ const MODALS_WITH_A_WAY_OUT = [
   "omp--v19-0-0-ask-single-third--w120.txt",
   "omp--v19-1-1-ask-multi--w89.txt",
   "omp--v19-1-1-ask-single--w89.txt",
+  // omp 19.1.1 (the live lab of 2026-11-30): the form with and without a default, and its review page.
+  // The pointer on `Other` (`-review-up`) is read as no form, so it is not here (omp.test.ts, the known gap).
+  "omp--v19-1-1-ask-default--w120.txt",
+  "omp--v19-1-1-ask-default-moved--w120.txt",
+  "omp--v19-1-1-ask-nodefault--w120.txt",
+  "omp--v19-1-1-ask-nodefault-moved--w120.txt",
+  "omp--v19-1-1-ask-review--w120.txt",
   "omp--v19-2-0-ask-multi--w89.txt",
   "omp--v19-2-0-ask-single--w89.txt",
 ];

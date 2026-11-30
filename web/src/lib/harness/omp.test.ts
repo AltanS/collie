@@ -186,6 +186,13 @@ const LIFTED = new Set([
   "omp--v19-0-0-ask-single-third--w120.txt",
   "omp--v19-1-1-ask-single--w89.txt",
   "omp--v19-2-0-ask-single--w89.txt",
+  // omp 19.1.1 (the live lab of 2026-11-30): the question card with and without the model's default,
+  // and the review page reached with Down past `Other`, its card with the default marked.
+  "omp--v19-1-1-ask-default--w120.txt",
+  "omp--v19-1-1-ask-default-moved--w120.txt",
+  "omp--v19-1-1-ask-nodefault--w120.txt",
+  "omp--v19-1-1-ask-nodefault-moved--w120.txt",
+  "omp--v19-1-1-ask-review--w120.txt",
 ]);
 
 // Every omp screen this adapter DECLINES, which is every screen IN THIS CORPUS bar the lifted resume
@@ -515,6 +522,11 @@ const DECLINED = new Set([
   "omp--v19-1-1-ask-multi-composer--w89.txt",
   "omp--v19-2-0-ask-multi--w89.txt",
   "omp--v19-2-0-ask-multi-composer--w89.txt",
+  // omp 19.1.1: the box collapsed after Enter on an option (`✔ Green`, a one-field form submits there),
+  // and Up from the review page, the pointer back on `Other`, which no card answers.
+  "omp--v19-1-1-ask-answered--w120.txt",
+  "omp--v19-1-1-ask-nodefault-answered--w120.txt",
+  "omp--v19-1-1-ask-review-up--w120.txt",
 ]);
 
 // The own cohort is the lifted captures, so every conformance leg that needs one runs on them
@@ -841,8 +853,16 @@ describe("the omp corpus", () => {
     "omp--v19-0-0-ask-single--w80.txt",
     "omp--v19-0-0-ask-single-moved--w120.txt",
     "omp--v19-0-0-ask-single-third--w120.txt",
+    "omp--v19-1-1-ask-answered--w120.txt",
+    "omp--v19-1-1-ask-default--w120.txt",
+    "omp--v19-1-1-ask-default-moved--w120.txt",
     "omp--v19-1-1-ask-multi--w89.txt",
     "omp--v19-1-1-ask-multi-composer--w89.txt",
+    "omp--v19-1-1-ask-nodefault--w120.txt",
+    "omp--v19-1-1-ask-nodefault-answered--w120.txt",
+    "omp--v19-1-1-ask-nodefault-moved--w120.txt",
+    "omp--v19-1-1-ask-review--w120.txt",
+    "omp--v19-1-1-ask-review-up--w120.txt",
     "omp--v19-1-1-ask-single--w89.txt",
     "omp--v19-2-0-ask-multi--w89.txt",
     "omp--v19-2-0-ask-multi-composer--w89.txt",
@@ -901,6 +921,7 @@ describe("ompBuildBlocks emits nothing but raw, bar the four lifted screens", ()
     expect(Object.keys(ompAdapter).toSorted()).toEqual(
       [
         "agent", // the registry key
+        "answerEcho", // the answer a collapsed Ask box names, read by the bridge after a commit; it can only withhold `sent`
         "buildBlocks", // raw-only except the four lifted screens, asserted above
         "cancelKey", // the unread-dialog card's one key, a declaration (.adr/0053, .adr/0076)
         "composerPrompt", // the row a destructive write BINDS to; it sends nothing itself
@@ -1083,6 +1104,15 @@ const COMPOSER_FIXTURES = [
   // omp 19's Ask form after Ctrl+C (issue 866): no pointer, the composer has the keys and its skip hint.
   "omp--v19-1-1-ask-multi-composer--w89.txt",
   "omp--v19-2-0-ask-multi-composer--w89.txt",
+  // omp 19.1.1 after Enter on an option (the lab of 2026-11-30): the box collapsed to `✔ Green`, the turn
+  // running, the composer under it.
+  "omp--v19-1-1-ask-answered--w120.txt",
+  "omp--v19-1-1-ask-nodefault-answered--w120.txt",
+  // KNOWN GAP, pinned so it cannot change unseen: the pointer on `Other` (Up from the review page). The
+  // form reader reads no form there (the pointed row reads `Other:  type your own`), so this legacy probe
+  // says yes. The bridge does not type there: the profile's `╭─ Ask ─╮` overlay row makes the Surface
+  // read the screen `unreadable` (surface-labels.json, `dialog`), and a send is refused.
+  "omp--v19-1-1-ask-review-up--w120.txt",
 ];
 
 describe("composerReady — the gate the reply path pre-flights on", () => {

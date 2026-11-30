@@ -41,6 +41,9 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // Measured again 2026-11-26 over 746 dialogs (pi's side rail, omp 19's Ask forms): 278 pass, 468 are guarded.
   // 2026-11-29, 748 dialogs: the two derived walk-pair captures of Codex's `/model` and `/permissions` pickers
   // are guarded, as their captured originals are: 278 pass, 470 are guarded.
+  // 2026-11-30, 761 dialogs: Codex 0.172.0's `/model` window and reasoning list (seven) are guarded, and omp
+  // 19.1.1's six Ask form reads (the form with and without a default, its review page, the pointer on
+  // `Other`) pass on its frame with no key, as omp 19.0.0's do: 284 pass, 477 are guarded.
   for (const foreground of [undefined, "unknown", "program"] as const) {
     test(`the same dialogs on a pane with no profile (the blind road, foreground ${foreground ?? "not read"}): the first send refused menu_open, the override typed with no key or refused, never a key`, async () => {
       const wrong: string[] = [];
@@ -66,7 +69,7 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
         else passed++;
       }
       expect(wrong).toEqual([]);
-      expect({ passed, guarded }).toEqual({ passed: 278, guarded: 470 });
+      expect({ passed, guarded }).toEqual({ passed: 284, guarded: 477 });
     }, WALK_TIMEOUT_MS);
   }
 });

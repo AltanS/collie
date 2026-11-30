@@ -751,7 +751,10 @@ export const UNPRINTED_KEY_EXCEPTIONS: readonly UnprintedKeyException[] = [
     title: /^Ask$/u,
     keys: ["Enter"],
     files: ["web/src/lib/harness/omp/ask-form.ts"],
-    probes: [{ harness: "omp", screen: "the Ask form of omp 19.0.0, one question", record: "web/src/lib/harness/omp/ASK_NOTES.md" }],
+    probes: [
+      { harness: "omp", screen: "the Ask form of omp 19.0.0, one question", record: "web/src/lib/harness/omp/ASK_NOTES.md" },
+      { harness: "omp", screen: "the Ask form of omp 19.1.1, one question", record: "web/src/lib/harness/omp/ASK_NOTES.md" },
+    ],
   },
 ];
 

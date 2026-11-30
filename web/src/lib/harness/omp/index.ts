@@ -6,8 +6,10 @@
 // grammar is switch.ts, the plan-mode review grammar is plan-review.ts, and the modal gate that lets
 // the unread-dialog card stand over every other omp modal is modal.ts.
 // omp 19's Ask form, which prints no key, is read by ask-form.ts. A one-question, single-choice form is
-// two cards, the question and then its review page, each a walk, a read back and Enter (issue 866, ADR
-// 0151 rule 3h, keys from a live lab). Every other form only tells `composerReady` and the modal gate
+// the question card, a walk, a read back and Enter, which on omp 19.1.1 submits it; on 19.0.0, and past
+// `Other`, the review page's card follows with its Submit (issue 866, ADR 0151 rule 3h, keys from live
+// labs). `answerEcho` reads the box collapsed to its answer, so the bridge does not report a tap
+// answered when the box names another answer. Every other form only tells `composerReady` and the modal gate
 // that the form, not the composer, holds the keys, and keeps the Escape card.
 //
 // This adapter is TIER 1 EVERYWHERE EXCEPT FIVE SCREENS. The fifth is omp's plan review (plan-review.ts,
@@ -134,7 +136,7 @@ import { decorateOmpDisplay, prepareOmpDisplay } from "./display";
 import { ompModalOnScreen } from "./modal";
 import { detectApprovalRegion } from "./approval";
 import { detectAskSelectRegion } from "./ask";
-import { askFormHasKeys, detectAskFormPromptRegion, detectAskFormRegion, detectAskReviewRegion } from "./ask-form";
+import { askFormHasKeys, detectAskFormEcho, detectAskFormPromptRegion, detectAskFormRegion, detectAskReviewRegion } from "./ask-form";
 import { detectResumePickerRegion } from "./resume";
 import { detectSwitchPickerRegion } from "./switch";
 import { detectPlanReviewRegion } from "./plan-review";
@@ -289,6 +291,9 @@ export const ompAdapter: HarnessAdapter = {
   cancelKey: "Escape",
   modalOnScreen: ompModalOnScreen,
   dialogDetectors: OMP_DIALOG_DETECTORS,
+  // omp 19's Ask box collapsed to its answer, `✔ <label>` (ask-form.ts): the bridge reads it after the
+  // commit Enter, so a box that took another answer than the tapped one is not reported as answered.
+  answerEcho: detectAskFormEcho,
   // …and the exact on-screen draft region the destructive pre-clear is bound to on the wire: the
   // box's bottom prompt row or all of the rule composer's prompt rows. The box scanner declines when
   // a long palette pushes that row out of range; the rule region ends one status row from the tail.

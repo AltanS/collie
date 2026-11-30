@@ -283,7 +283,8 @@ here to skip them`.
 | `ask-multi` | radio, checkboxes, text; `2 of 3 answered` | on the first option | the same |
 | `ask-multi-composer` | the same | none | not focused: the composer readers own the screen, no card |
 
-**Answered in two taps, for one question with radios (ADR 0151 rule 3h).** See "omp 19: the answer" below.
+**Answered from the question card, for one question with radios (ADR 0151 rule 3h).** On 19.0.0 a second tap,
+the review card's Submit, follows; on 19.1.1 the first tap submits. See "omp 19: the answer" and "omp 19.1.1" below.
 A form of several questions, a checkbox question, a form with no pointer, the pointer on `Other`, a wrapped
 label and an option description still decline, to the card with Esc or to the composer's reading.
 
@@ -336,6 +337,45 @@ What a tap sends, two cards, each one walk, one read back and one commit (ADR 00
 with no pointer, or with a row the reader does not know is no card: Enter there would send no answer. It keeps
 the card with Esc. Each card binds the box alone. No digit, no Space, no Tab and no text is ever sent.
 
-Not proven: 19.1.1 and later. Their question tab is the same shape (the corpus above), but no review page of
-theirs was captured. A review page drawn differently there declines, so the second Enter is not sent and the
+A review page drawn differently on a later version declines, so the second Enter is not sent and the
 person finishes on the screen. A long label that wraps, or a review row that fills the box, declines too.
+
+## omp 19.1.1: a one-field form submits on Enter (live lab, 2026-11-30)
+
+A scratch omp 19.1.1 in a scratch tmux at 120 by 40, one pane read after every key. Corpus:
+`omp--v19-1-1-ask-*--w120.txt`, the rows from the prompt down, with a neutral folder in the statusline.
+19.1.1's `ask` tool takes an html `<form>`; a radio the model marks `checked` shows as `◉`.
+
+| Key | On | 19.0.0 | 19.1.1 |
+|---|---|---|---|
+| Down, Up | an option | one row; both stop at the ends | the same |
+| Down | `Other` | the review page | the same |
+| Enter | an option, one-field form | marks it, opens the review page | **submits it**: the box collapses to `✔ <label>`, no review page |
+| Up | `❯ Submit` on the review page | (not recorded) | back to the question, the pointer on `Other` |
+| Enter | `❯ Submit`, `✓` | submits the marked answer | the same |
+| Enter | `❯ Submit`, `○` | `(no answer)` | the same |
+
+The cause is in omp's shipped source, `pi-tui/src/html-form/dialog.ts`: with exactly one field (`#sole`),
+Enter calls `#submit()`. With more fields, or when the pointer walks Down past `Other`, the review page
+follows as on 19.0.0, and its card still answers it. A model-set default (`◉`) changes none of this.
+
+What a tap sends is unchanged: the question card walks, reads the pointer back, then sends Enter. On 19.1.1
+that Enter is the answer. Each card's option carries `echo`, the answer its Enter leaves in the collapsed
+box (the option's label; the review's marked answer for Submit). After the Enter the bridge reads the
+newest collapsed box at the tail (`ask-form.ts` `detectAskFormEcho`): the form gone and `✔ <tapped label>`
+settles `sent`; a box that names another answer, or `(no answer)`, ends `unknown` with the screen shown,
+never `sent`. A box the reader cannot read whole (a label that fills its row, a wrapped answer, any other
+row) is no evidence either way, and the generic rule stands: the dialog left the screen.
+
+| Capture | Screen | Read as |
+|---|---|---|
+| `ask-default`, `-moved` | the form, `◉` on Red, the pointer on Red, then on Green | the question card |
+| `ask-nodefault`, `-moved` | the form, no `◉`, two earlier answers above it | the question card |
+| `ask-answered`, `ask-nodefault-answered` | Enter on Green: the box collapsed to `✔ Green` | no card; the echo `Green` |
+| `ask-review` | Down past `Other`: `✓ Which colour?`, `✓ Red   Green   Blue`, `❯ Submit` | the review card, echo `Red` |
+| `ask-review-up` | Up from the review page: the pointer on `Other` | no card, as before |
+
+Known gap, not changed here: with the pointer on `Other` the form reader reads no form (the pointed row
+reads `Other:  type your own`), so `composerReady` says yes and no Escape card shows. The bridge does not
+type there: the profile's `╭─ Ask ─╮` overlay row makes the Surface read the screen `unreadable`, and a
+send is refused.

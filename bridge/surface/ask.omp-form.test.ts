@@ -120,8 +120,11 @@ describe("omp 19's one-question Ask form, two taps", () => {
 
   test("the review card's Submit sends one Enter, and the collapsed row confirms the answer", async () => {
     const { pane, poll, tap } = rig(REVIEW_THIRD);
+    // The lab's collapsed box names its own answer (Pear); here it names the marked one, Three, same width.
+    const answeredThree = splitLines(parseAnsi(ANSWERED)).map(lineText).join("\n").replace("✔ Pear ", "✔ Three");
+    expect(answeredThree).toContain("✔ Three");
     pane.onKeys = (_keys, p) => {
-      p.screen = ANSWERED;
+      p.screen = answeredThree;
     };
     const reply = await tap(poll()!, "Submit");
     expect(pane.keysSeen).toEqual(["Enter"]);
