@@ -36,6 +36,17 @@ describe("crew add --instance collie and the member's own line", () => {
     expect(plain.calls.map((c) => c.leg)).not.toContain("instance-line");
   });
 
+  test("the short word typed on this build (`--instance hc`) is refused before the first SSH byte, naming collie-hc", async () => {
+    const h = harness();
+    expect(await run(h, ["nas.example", "--instance", "hc"])).toBe(EXIT.USAGE);
+    expect(h.calls).toEqual([]);
+    expect(text(h.io)).toContain("error: --instance hc is not an instance name. An instance is named collie, or collie- and a word, for example collie-hc.");
+    const old = harness();
+    expect(await run(old, ["nas.example", "--instance", "default"])).toBe(EXIT.USAGE);
+    expect(old.calls).toEqual([]);
+    expect(text(old.io)).toContain("error: --instance default is not an instance name. The first instance is named collie.");
+  });
+
   test("a named member's script is byte for byte the 1.31.0 one (the short word, no read)", async () => {
     const h = harness();
     expect(await run(h, ["nas.example", "--instance", "collie-hc"])).toBe(EXIT.OK);

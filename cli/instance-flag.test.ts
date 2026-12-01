@@ -120,6 +120,20 @@ describe("the early flag reads only its own words", () => {
     });
   });
 
+  // Audit 9 of round 8: every command line 1.31.0 persisted, in its literal form, and what this build does.
+  test("the command lines 1.31.0 wrote into harness settings and configs still read as they did", () => {
+    // Hook commands (`hooks install`, every harness), the statusline and Codex's notify line: no instance in them.
+    for (const argv of [["beacon", "emit"], ["beacon", "hold"], ["beacon", "asks"], ["beacon", "statusline"], ["beacon", "emit", "codex", '{"type":"agent-turn-complete"}']]) {
+      untouched(argv);
+    }
+    // The unit's and the Windows task's short marker (cli/unit.ts, cli/task-scheduler.ts): the verbs' own words.
+    untouched(["_exec-bridge", "--instance", "next"]);
+    untouched(["_supervise", "--instance", "next", "COLLIE_PORT=8788"]);
+    // The MCP config 1.31.0 printed (`collie mcp --print-config`): mcp reads it itself, and the short word is
+    // refused with the full name (the one accepted break; the config is printed again with --instance collie-next).
+    expect(scan(["mcp", "--instance", "next"])).toEqual({ ok: true, rest: ["mcp", "--instance", "next"], value: "next", passOn: true });
+  });
+
   test("a words row is read only before the verb word", () => {
     const free = rows().filter((row) => row.sub.instanceFlag === "words" && row.verb !== "beacon").map((row) => `${row.verb} ${row.sub.name}`);
     expect(free).toEqual(["trick view", "walky send", "walky reply", "walky cancel", "walky ask"]);

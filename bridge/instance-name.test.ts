@@ -8,6 +8,7 @@ import {
   fullNameOf,
   fullNameSlip,
   INSTANCE_NAME_PATTERN,
+  INSTANCE_SHORT_PATTERN,
   instanceSuffixOf,
   isInstanceName,
   readTypedInstance,
@@ -118,5 +119,25 @@ describe("the bridge's reader", () => {
     expect(slip.warning).toContain("COLLIE_INSTANCE takes the short word");
     // A member made by `crew add --instance`: folder herdr.collie, value `next` → 1.31.0's collie-next.
     expect(bridgeInstanceName({ raw: "next", configDir: join(ROOT, "herdr.collie"), home: "/h", fileExists: has("herdr.collie") }).name).toBe("collie-next");
+  });
+});
+
+// Round 8, point 12: which shapes are names, on purpose. A full name exists for every short word 1.31.0
+// accepted (`[a-z0-9-]{1,16}`), so every instance 1.31.0 could run has a name here, the odd ones included.
+describe("INSTANCE_NAME_PATTERN follows 1.31.0's short-word rule", () => {
+  test("collie--x, a trailing hyphen and collie-collie-x are names, and round-trip to their short word", () => {
+    for (const [name, short] of [
+      ["collie--x", "-x"],
+      ["collie-x-", "x-"],
+      ["collie-collie-x", "collie-x"],
+      ["collie-0123456789abcdef", "0123456789abcdef"],
+    ] as const) {
+      expect([name, isInstanceName(name), INSTANCE_SHORT_PATTERN.test(short), storedInstanceValue(name), fullNameOf(short)]).toEqual([name, true, true, short, name]);
+    }
+  });
+  test("what 1.31.0 refused is no name either", () => {
+    for (const name of ["collie-", "collie-0123456789abcdefg", "collie-X", "collie-a.b", "collie-a b", "Collie", "next", "default"]) {
+      expect([name, isInstanceName(name)]).toEqual([name, false]);
+    }
   });
 });
