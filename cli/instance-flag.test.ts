@@ -63,8 +63,64 @@ describe("the early flag reads only its own words", () => {
     }
   });
 
-  test("a free-text row is read only before the verb word", () => {
-    const free = rows().filter((row) => row.sub.freeText === true).map((row) => `${row.verb} ${row.sub.name}`);
+  test("every row of the table carries one of the three marks, and the own and words rows are these", () => {
+    const marks = new Set(["lane", "own", "words"]);
+    const all = COMMANDS.flatMap((command: Command) =>
+      [{ spelling: command.name, mark: String(command.instanceFlag) }].concat(
+        (command.subcommands ?? []).map((sub) => ({ spelling: `${command.name} ${sub.name}`, mark: String(sub.instanceFlag) })),
+      ),
+    );
+    expect(all.filter((row) => !marks.has(row.mark)).map((row) => row.spelling)).toEqual([]);
+    expect(all.filter((row) => row.mark === "own").map((row) => row.spelling)).toEqual([
+      "_exec-bridge",
+      "_supervise",
+      "doctor",
+      "config init",
+      "door",
+      "api",
+      "mcp",
+      "crew add",
+      "pack add",
+    ]);
+    expect(all.filter((row) => row.mark === "words").map((row) => row.spelling)).toEqual([
+      "_apply-update",
+      "_mux-probe",
+      "_whistle-transcribe",
+      "beacon",
+      "beacon emit",
+      "beacon hold",
+      "beacon asks",
+      "beacon statusline",
+      "trick view",
+      "walky send",
+      "walky reply",
+      "walky cancel",
+      "walky ask",
+      "hill",
+      "_door-probe",
+    ]);
+  });
+
+  test("the row is found past the flags in front of its words", () => {
+    // The flag between the verb and the sub-verb is the lane flag; the message keeps its words.
+    expect(scan(["walky", "--instance", "collie-x", "send", "pane", "use --instance collie-y"])).toEqual({
+      ok: true,
+      rest: ["walky", "send", "pane", "use --instance collie-y"],
+      value: "collie-x",
+      passOn: false,
+    });
+    untouched(["walky", "send", "pane", "--instance", "collie-y"]);
+    // The member's flag after `add` stays the member's, also with a lane flag in the gap.
+    expect(scan(["crew", "--instance", "collie-a", "add", "host", "--instance", "collie-b"])).toEqual({
+      ok: true,
+      rest: ["crew", "add", "host", "--instance", "collie-b"],
+      value: "collie-a",
+      passOn: false,
+    });
+  });
+
+  test("a words row is read only before the verb word", () => {
+    const free = rows().filter((row) => row.sub.instanceFlag === "words" && row.verb !== "beacon").map((row) => `${row.verb} ${row.sub.name}`);
     expect(free).toEqual(["trick view", "walky send", "walky reply", "walky cancel", "walky ask"]);
     for (const spelling of free) {
       const [verb = "", sub = ""] = spelling.split(" ");

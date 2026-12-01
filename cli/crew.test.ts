@@ -1348,6 +1348,7 @@ describe("the `collie pack` deprecation notice", () => {
     const status: Subcommand = {
       name: "status",
       summary: "stand-in",
+      instanceFlag: "lane",
       run: (_args, s) => {
         s.io.out("dispatched");
         return EXIT.OK;
@@ -1358,9 +1359,10 @@ describe("the `collie pack` deprecation notice", () => {
       return EXIT.OK;
     };
     return [
-      { name: "crew", summary: "stand-in crew", subcommands: [status], run: bare },
+      { name: "crew", summary: "stand-in crew", instanceFlag: "lane", subcommands: [status], run: bare },
       {
         name: "pack",
+        instanceFlag: "lane",
         summary: "same as `crew`",
         internal: true,
         subcommands: [crewAliasRow(status)],
