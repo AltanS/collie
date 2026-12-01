@@ -87,6 +87,11 @@
           { "name": "agents-panel-manage-hint", "pattern": "^\\s*↓ to manage$", "chrome": true },
           { "name": "tasks-view-hint", "pattern": "^\\s*(?:⏵⏵|⏸|\\?)\\s.*\\s·\\s↓ to view(?:\\s·\\s|$)" }
         ],
+        "edgeGap": {
+          "rows": 1,
+          "statusRow": "^\\s*(?:(?:⏵⏵|⏸) \\S.*|\\? for shortcuts(?: · .*)?|↑/↓ to select(?: · .*)?|enter to view · .*)$"
+        },
+        "edgeGapNote": "Issue 885 and the lab of 2026-12-01, Claude Code 2.1.333 over tmux at 40, 82 and 120 columns with two background agents: a statusLine command that prints an empty line leaves one blank row straight under the bottom rule, and the mode row stands under it, over the blank row and the agents panel. A statusLine that has not printed yet (a slow command, the first seconds of a session) leaves the same blank row. With no statusLine the mode row stands on the rule, and a statusLine that prints text fills the row. Without the gap the walk failed, the panel rows read as a checkbox list (idle/unknown), and their ticking timers stayed in the screen hash, so the confirm tap was refused stale_surface. The gap counts only over the accepted agents panel and only when every row under it is the mode row (its mode glyph, `? for shortcuts`, `↑/↓ to select` with the panel focused, or `enter to view · …` with an agent picked), so a popup, a dialog or statusline text there still fails the walk. Fixtures claude--v2-1-333-agents-panel-statusline-gap-*.",
         "otherScreens": [
           { "name": "agents screen", "pattern": "^\\s*enter to return(?:\\s·\\s|$)" }
         ],

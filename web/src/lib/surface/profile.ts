@@ -173,6 +173,21 @@ export interface FooterRow {
 }
 
 /**
+ * Blank rows the harness may leave between its box's bottom edge and its own status rows, over a named
+ * footer run (`idle.volatile.below.edgeGap`). Claude Code keeps a row for a statusline that prints an
+ * empty line, or that has not printed yet, and draws its mode row under that row.
+ */
+export interface EdgeGap {
+  /** At most this many blank rows straight under the bottom edge. */
+  readonly rows: number;
+  /**
+   * A regular expression source, matched on each row between the gap and the named footer run with its
+   * trailing space cut (Claude Code's mode row). A row it does not match fails the walk.
+   */
+  readonly statusRow: string;
+}
+
+/**
  * A row under a box that says the box belongs to another screen of the harness, not to the
  * conversation (`idle.volatile.below.otherScreens`).
  */
@@ -716,6 +731,13 @@ export interface Profile {
          * its own. No modal cue reads a row one of them matches. Optional.
          */
         readonly footerRows?: readonly FooterRow[];
+        /**
+         * Blank rows that may stand between the bottom edge and the status rows over a named footer
+         * run ({@link EdgeGap}): the frame walk accepts the gap only when a named run stands at the
+         * bottom and every row between the gap and that run matches `statusRow`. A popup, a dialog or
+         * a person's statusline text there still fails the walk. Needs `footerRows`. Optional.
+         */
+        readonly edgeGap?: EdgeGap;
         /**
          * Rows that another screen of the harness draws under a box of its own, each with the
          * screen's name in plain words and a regular expression source (Claude Code's agents screen
@@ -1341,6 +1363,16 @@ function footerRows(value: JsonValue | undefined): FooterRow[] {
   });
 }
 
+/** `idle.volatile.below.edgeGap`: at least one row, and a status row pattern that cannot match a blank row. */
+function edgeGap(value: JsonValue): EdgeGap {
+  const path = "idle.volatile.below.edgeGap";
+  const node = object(value, path);
+  const rows = whole(field(node, "rows", path), `${path}.rows`, 1);
+  const compiled = pattern(field(node, "statusRow", path), `${path}.statusRow`);
+  if (compiled.test("")) fail(`${path}.statusRow`, "must not match a blank row");
+  return { rows, statusRow: compiled.source };
+}
+
 /** `idle.volatile.below.otherScreens`: each row a unique name and a pattern that cannot match a blank row. */
 function otherScreens(value: JsonValue | undefined): OtherScreenRow[] {
   const path = "idle.volatile.below.otherScreens";
@@ -1433,7 +1465,7 @@ function commandListFooter(value: JsonValue, path: string): CommandListFooter {
   return { pattern: compiled.source, maxRows: whole(field(node, "maxRows", path), `${path}.maxRows`, 1) };
 }
 
-/** `idle.volatile.below`: its row counts, `losesText` (only true, only beside hints) and `losesRows` (only true), the hint rows, named footer rows, other screens' rows and command list only when the profile names them. */
+/** `idle.volatile.below`: its row counts, `losesText` (only true, only beside hints) and `losesRows` (only true), the hint rows, named footer rows, the edge gap (only beside named footer rows), other screens' rows and command list only when the profile names them. */
 function volatileBelow(node: JsonObject): Profile["idle"]["volatile"]["below"] {
   const maxRows = whole(field(node, "maxRows", "idle.volatile.below"), "idle.volatile.below.maxRows", 0);
   const footerMaxRows = whole(field(node, "footerMaxRows", "idle.volatile.below"), "idle.volatile.below.footerMaxRows", 0);
@@ -1450,7 +1482,9 @@ function volatileBelow(node: JsonObject): Profile["idle"]["volatile"]["below"] {
       ? base
       : { ...base, hints: list(node.hints, "idle.volatile.below.hints").map((item, i) => pattern(item, `idle.volatile.below.hints[${String(i)}]`).source) };
   const withFooter = node.footerRows === undefined ? withHints : { ...withHints, footerRows: footerRows(node.footerRows) };
-  const withScreens = node.otherScreens === undefined ? withFooter : { ...withFooter, otherScreens: otherScreens(node.otherScreens) };
+  if (node.edgeGap !== undefined && node.footerRows === undefined) fail("idle.volatile.below.edgeGap", "needs idle.volatile.below.footerRows: the gap stands only over a named footer run");
+  const withGap = node.edgeGap === undefined ? withFooter : { ...withFooter, edgeGap: edgeGap(node.edgeGap) };
+  const withScreens = node.otherScreens === undefined ? withGap : { ...withGap, otherScreens: otherScreens(node.otherScreens) };
   const withList = node.commandList === undefined ? withScreens : { ...withScreens, commandList: commandList(node.commandList) };
   return node.popups === undefined ? withList : { ...withList, popups: popupRows(node.popups) };
 }

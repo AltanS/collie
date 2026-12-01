@@ -4362,3 +4362,52 @@ earlier answers of the same question above the form, from the lab's retries.
 | `omp--v19-1-1-ask-nodefault-answered--w120.txt` | `running` | Enter on Green: the newest box collapsed to `✔ Green`, under `✔ Green` and `✔ Red`. No card; the echo `Green` |
 | `omp--v19-1-1-ask-review--w120.txt` | `dialog` | Down past `Other`: the review page, `✓ Which colour?`, `✓ Red   Green   Blue`, `❯ Submit`. The review card |
 | `omp--v19-1-1-ask-review-up--w120.txt` | `dialog` | Up from the review page: the question again, the pointer on `Other` (`Other:  type your own`). No card; the Surface reads it `unreadable` |
+
+## Claude Code 2.1.333 agents panel under a blank row (issues 885, 875 and 879, a live lab on 2026-12-01, 40, 82 and 120 columns)
+
+A scratch tmux server (`tmux -L <name> -f /dev/null`, 40 rows), a scratch `HOME` and an isolated `CLAUDE_CONFIG_DIR` (a copy of
+the login without its refresh token, deleted after the run), `--permission-mode default --strict-mcp-config --setting-sources user`,
+Haiku, in a throwaway git project with five small source files and one script that sleeps, then counts the lines of one file. The main
+session started two background agents that ran the script five times each, then sat idle while they worked. Each file is
+`tmux capture-pane -p -e`, the whole 40-row screen, LF line ends. The agent's own view prints the project folder in the agent's task;
+it was replaced by `/home/dev/agents-lab-…/sample-project` of the same length, and the weekly-limit row's time zone became
+`Europe/Lisbon`. No user, host or account name is on any screen.
+
+**Where the blank row comes from (885).** It is the statusline's row. With no `statusLine` setting the mode row stands straight
+under the bottom rule. A `statusLine` command that prints an empty line (`echo`) leaves that row blank, and the mode row moves one
+row down, so a blank row stands between the rule and the mode row, and a second blank row over the panel. A slow command shows the
+same blank row until its first output (a fresh session, `sleep 4; echo …`), and then keeps its last output on the row while it runs
+again. The profile's `idle.volatile.below.edgeGap` takes the blank row when only the mode row stands under it. The panel draws its
+timer and token count right-aligned at 82 and 120 columns, and drops the task words at 40.
+
+**What ticks (875).** Under the box, each agent row's timer ticks each second, its token count moves within 300 ms, and its task
+words change as the agent moves on (the two tick files are 300 ms apart and differ in a token count). The rows are the panel's chrome
+once the walk accepts it. Above the box nothing ticked while the box sat idle (reads every 300 ms for 18 s and every 700 ms for 84 s);
+the transcript changed in words only: the last turn's summary row lost a shell from its `N shells still running` tail when a
+background shell ended, and an agent that ended added an `Agent "…" finished` row and started a turn of the main session. Typing the
+probe character into the box drops the mode row's `· ↓ to manage`.
+
+**The views the panel opens (879).** Down focuses the panel (`↑/↓ to select`, the pointer on `● main`), Down again picks an agent
+(`enter to view · x to stop · …`), and Enter there opens that agent's own view: the whole screen shows the agent's transcript, a box
+with `Message @general-purpose…` and the agent's task in its top rule, and the panel with `◯ main` and the agent's row filled. There is
+no close key on screen. Escape moves the focus from the panel to the box; a second Escape would stop the agent (`esc to stop` on the
+mode row). The way back is Down (the pointer lands on `◯ main`) and Enter. `/tasks` opens a sheet with `Esc to close`. Left on an
+empty box opens `Background this session?` (`Enter to confirm · Esc to cancel`); that capture names Claude nowhere and is not on disk
+(the `isAlienBuffer` trap above: agy's prompt-select lifts its numbered options).
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `claude--v2-1-333-agents-panel-statusline-gap--w120.txt` | `idle` | The 885 shape: an empty box, a blank row, `⏸ manual mode on · ↓ to manage`, a blank row, `● main` and two `◯ general-purpose` rows with timers. Read `idle/unknown/empty` before the edge gap, now `idle/none/empty` |
+| `claude--v2-1-333-agents-panel-statusline-gap-tick--w120.txt` | `idle` | The same screen 300 ms later: one agent's token count moved |
+| `claude--v2-1-333-agents-panel-statusline-gap--w82.txt` | `idle` | The 885 shape at 82 columns |
+| `claude--v2-1-333-agents-panel-statusline-gap--w40.txt` | `idle` | The 885 shape at 40 columns: the agent rows hold the type, the timer and the token count, no task words |
+| `claude--v2-1-333-agents-panel-no-statusline--w120.txt` | `idle` | No `statusLine`: the mode row (`⏸ manual mode on · ? for shortcuts · ↓ to manage`) straight under the rule, then a blank row and the panel |
+| `claude--v2-1-333-agents-panel-no-statusline--w82.txt` | `idle` | The same at 82 columns |
+| `claude--v2-1-333-agents-panel-slow-statusline--w120.txt` | `idle` | A slow `statusLine` after its first output: its text row, the mode row, a blank row and the panel |
+| `claude--v2-1-333-agents-panel-slow-statusline--w82.txt` | `idle` | The same at 82 columns |
+| `claude--v2-1-333-statusline-not-drawn--w120.txt` | `idle` | A fresh session with a slow `statusLine`, before its first output: the placeholder box, a blank row and the mode row; no agents |
+| `claude--v2-1-333-agent-view--w120.txt` | `screen` | An agent's own view, opened with Enter on its panel row: the agent's transcript and spinner, its box `Message @general-purpose…` with the task in the top rule, the panel focused on the agent. Reads `running/none/empty` |
+| `claude--v2-1-333-agent-view--w82.txt` | `screen` | The same view at 82 columns, the weekly-limit row over the box |
+| `claude--v2-1-333-agent-view-escape--w82.txt` | `screen` | The view after one Escape: the focus in the agent's box, the mode row `⏸ manual mode on · esc to stop · ↓ to manage` |
+| `claude--v2-1-333-agent-view-main-focused--w82.txt` | `screen` | The view after Down: `↑/↓ to select · enter to view` and the pointer on `◯ main`; Enter here goes back to the main session |
+| `claude--v2-1-333-tasks-sheet--w82.txt` | `dialog` | `/tasks` over the transcript: `Background`, two running agents with the pointer on the first, `Earlier in this session (6)`, and the key row ending `Esc to close`. Reads `unreadable` |

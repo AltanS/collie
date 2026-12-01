@@ -429,3 +429,18 @@ through, and the box must still hold the typed text.
 
 Trail: `bridge/surface/protocol.ts` (`belowCount`, `rowsGivenToBox`) · `bridge/surface/protocol.claude-short-pane.test.ts` ·
 `web/src/lib/surface/profile.below-loses-rows.test.ts`.
+
+## Addendum 2026-12-01: one blank row under the box over the agents panel (#885)
+
+Claude Code keeps one row under its bottom rule for a statusline that prints an empty line, or that has not printed yet (lab,
+2.1.333, 2026-12-01). The mode row stands under that blank row, and the agents panel under a second blank row. The walk over a named
+footer run asked the status rows to reach the bottom edge, so it failed there. The panel rows then read as a checkbox list, the send was
+refused `unconfirmed`, and the panel's ticking timers stayed in the rows hash, so the confirm tap was refused `stale_surface`.
+
+**A profile may name a gap under the edge (`idle.volatile.below.edgeGap`: `rows` and `statusRow`).** Over an accepted named run, up to
+`rows` blank rows may stand straight under the bottom edge when every row between them and the run matches `statusRow`. Claude names
+one row and its mode row. Then the panel is chrome again, out of the cue read and out of both hashes. A popup, a dialog or a person's
+statusline text after the gap fails the walk as before, and so does a second blank row.
+
+Trail: `web/src/lib/surface/frame.ts` (`walkBelowNamed`, `gapStatus`) · `web/src/lib/surface/profile.below-edge-gap.test.ts` ·
+`bridge/surface/protocol.claude-agents-gap.test.ts`.

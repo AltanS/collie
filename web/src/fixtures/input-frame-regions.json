@@ -630,6 +630,254 @@
   }
  },
  {
+  "fixture": "claude--v2-1-333-agent-view--w120.txt",
+  "frame": {
+   "top": 32,
+   "prompt": 33,
+   "bottom": 34,
+   "label": "Run slow-count on math1 to math5",
+   "text": "Message @general-purpose…",
+   "placeholder": true,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agent-view--w82.txt",
+  "frame": {
+   "top": 32,
+   "prompt": 33,
+   "bottom": 34,
+   "label": "Run slow-count on math1 to math5",
+   "text": "Message @general-purpose…",
+   "placeholder": true,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agent-view-escape--w82.txt",
+  "frame": {
+   "top": 32,
+   "prompt": 33,
+   "bottom": 34,
+   "label": "Run slow-count on math1 to math5",
+   "text": "Message @general-purpose…",
+   "placeholder": true,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agent-view-main-focused--w82.txt",
+  "frame": {
+   "top": 32,
+   "prompt": 33,
+   "bottom": 34,
+   "label": "Run slow-count on math1 to math5",
+   "text": "Message @general-purpose…",
+   "placeholder": true,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-no-statusline--w120.txt",
+  "frame": {
+   "top": 32,
+   "prompt": 33,
+   "bottom": 34,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-no-statusline--w82.txt",
+  "frame": {
+   "top": 32,
+   "prompt": 33,
+   "bottom": 34,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-slow-statusline--w120.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 34,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-slow-statusline--w82.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 34,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-statusline-gap--w120.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-statusline-gap--w40.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-statusline-gap--w82.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-statusline-gap-tick--w120.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-statusline-not-drawn--w120.txt",
+  "frame": {
+   "top": 35,
+   "prompt": 36,
+   "bottom": 37,
+   "label": null,
+   "text": "Try \"fix typecheck errors\"",
+   "placeholder": true,
+   "status": null,
+   "footer": {
+    "first": 39,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-tasks-sheet--w82.txt",
+  "frame": null
+ },
+ {
   "fixture": "claude--v21314-core-ask--w120.txt",
   "frame": null
  },

@@ -161,11 +161,18 @@ interface CompiledFooterRow {
   readonly pattern: RegExp;
 }
 
+interface CompiledEdgeGap {
+  readonly rows: number;
+  readonly statusRow: RegExp;
+}
+
 interface Compiled {
   readonly top: CompiledAnchor;
   readonly prompt: CompiledAnchor;
   readonly bottom: CompiledAnchor;
   readonly footerRows: readonly CompiledFooterRow[];
+  /** The edge gap (`idle.volatile.below.edgeGap`) with its status row compiled; null for a profile that names none. */
+  readonly edgeGap: CompiledEdgeGap | null;
   readonly interior: CompiledInterior;
   /** The ghost text's colours (`idle.inlineHint`); null for a profile that names none. */
   readonly hint: ReadonlySet<string> | null;
@@ -200,6 +207,7 @@ function compile(idle: IdleProfile): Compiled {
     prompt: compileAnchor(prompt, "du"),
     bottom: compileAnchor(bottom, "u"),
     footerRows: (idle.volatile.below.footerRows ?? []).map((row) => ({ name: row.name, pattern: new RegExp(row.pattern, "u") })),
+    edgeGap: idle.volatile.below.edgeGap === undefined ? null : { rows: idle.volatile.below.edgeGap.rows, statusRow: new RegExp(idle.volatile.below.edgeGap.statusRow, "u") },
     interior: {
       rows: rows === undefined ? null : new RegExp(rows, "u"),
       trailerRow: trailer === undefined ? null : new RegExp(trailer.row, "u"),
@@ -669,10 +677,20 @@ interface NamedBelowRun extends BelowRun {
  *
  * Over an accepted run the rows walk as a statusline with NO footer of their own, so a popup or a
  * dialog between the statusline and the run fails the walk instead of passing as a second footer.
- * A failed walk names nothing: every row stays in the cues' sight. On a good walk `named` holds the
- * run's rows, and the last statusline row when an entry matches it (a hint on the mode row).
+ * With the profile's edge gap (`idle.volatile.below.edgeGap`) that statusline may stand under a few
+ * blank rows instead of on the bottom edge, when each of its rows is the profile's status row
+ * ({@link gapStatus}). A failed walk names nothing: every row stays in the cues' sight. On a good
+ * walk `named` holds the run's rows, and the last statusline row when an entry matches it (a hint on
+ * the mode row).
  */
-function walkBelowNamed(texts: readonly string[], bottom: number, end: number, idle: IdleProfile, rows: readonly CompiledFooterRow[]): NamedBelowRun {
+function walkBelowNamed(
+  texts: readonly string[],
+  bottom: number,
+  end: number,
+  idle: IdleProfile,
+  rows: readonly CompiledFooterRow[],
+  gap: CompiledEdgeGap | null,
+): NamedBelowRun {
   const below = idle.volatile.below;
   const plain = (): NamedBelowRun => ({ ...walkBelow(texts, bottom, end, below), named: [] });
   if (rows.length === 0) return plain();
@@ -696,13 +714,35 @@ function walkBelowNamed(texts: readonly string[], bottom: number, end: number, i
 
   let rest = first;
   while (rest > bottom + 1 && isBlank(texts[rest - 1]!)) rest--;
-  const run = walkBelow(texts, bottom, rest, { ...below, footerMaxRows: 0 });
-  if (run.status === null && rest > bottom + 1) return { status: null, footer: null, named: [] };
-  if (run.status !== null) {
-    const k = footerRowIndex(texts[run.status.last]!, rows, 1);
-    if (k >= 0) named.unshift({ row: run.status.last, name: rows[k]!.name });
+  const walked = walkBelow(texts, bottom, rest, { ...below, footerMaxRows: 0 }).status;
+  const status = walked === null && rest > bottom + 1 ? gapStatus(texts, bottom, rest, below.maxRows, gap) : walked;
+  if (status === null && rest > bottom + 1) return { status: null, footer: null, named: [] };
+  if (status !== null) {
+    const k = footerRowIndex(texts[status.last]!, rows, 1);
+    if (k >= 0) named.unshift({ row: status.last, name: rows[k]!.name });
   }
-  return { status: run.status, footer: { first, last: end - 1 }, named };
+  return { status, footer: { first, last: end - 1 }, named };
+}
+
+/**
+ * The statusline run over a named footer run that does not reach the bottom edge: at most `gap.rows`
+ * blank rows straight under the edge, then one run of rows up to `rest` (exclusive), each matching
+ * `gap.statusRow`, at most `maxRows` of them. Null with no gap in the profile, no blank row under
+ * the edge, too many, a blank row inside the run, or a row the pattern does not match (a popup, a
+ * dialog, a person's statusline text).
+ *
+ * Claude Code 2.1.333 (lab, 2026-12-01): a statusline command that prints an empty line, and one that
+ * has not printed yet, both leave one blank row under the bottom edge, and the mode row stands under
+ * it, over the agents panel. Issue 885.
+ */
+function gapStatus(texts: readonly string[], bottom: number, rest: number, maxRows: number, gap: CompiledEdgeGap | null): RowSpan | null {
+  if (gap === null) return null;
+  let first = bottom + 1;
+  while (first < rest && isBlank(texts[first]!)) first++;
+  const blank = first - bottom - 1;
+  if (blank < 1 || blank > gap.rows || first >= rest || rest - first > maxRows) return null;
+  for (let i = first; i < rest; i++) if (isBlank(texts[i]!) || !gap.statusRow.test(texts[i]!.trimEnd())) return null;
+  return { first, last: rest - 1 };
 }
 
 /**
@@ -838,7 +878,7 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
 
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
-  const { status, footer, named } = walkBelowNamed(texts, bottom, end, idle, c.footerRows);
+  const { status, footer, named } = walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   const above = bandAbove(texts, top, idle);
 
   return {
@@ -873,7 +913,7 @@ function scrolledFrameAt(rows: readonly FrameRow[], texts: readonly string[], to
   }
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
-  const { status, footer, named } = walkBelowNamed(texts, bottom, end, idle, c.footerRows);
+  const { status, footer, named } = walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   return {
     top,
     bottom,
@@ -1042,7 +1082,7 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
   // An open box has no edge to walk a statusline from: rows under it (a widget) stay in the cues' sight.
-  const { status, footer, named } = open ? { status: null, footer: null, named: [] } : walkBelowNamed(texts, bottom, end, idle, c.footerRows);
+  const { status, footer, named } = open ? { status: null, footer: null, named: [] } : walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   const above = bandAbove(texts, top, idle);
 
   const frame: Frame = {

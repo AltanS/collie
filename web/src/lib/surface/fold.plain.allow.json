@@ -929,5 +929,33 @@
     "rule": "web/src/lib/surface/frame.ts:479 hintStart; web/src/lib/surface/profiles/grok.json idle.inlineHint.fg",
     "propose": "Upstream: the cursor column in terminal.read (ghost text sits after it). Text only: none.",
     "effect": "HOTFIX: the draft shows more text than was typed, so a send that verifies the box can end typed_not_submitted"
+  },
+  "claude--v2-1-333-agent-view--w120.txt": {
+    "why": "Claude Code 2.1.333's agent view (opened with Enter on an agents panel row, issue 879) draws the placeholder `Message @general-purpose…` faint in the agent's own box. A plain read shows it as a typed draft; the turn reads running either way.",
+    "class": "text-rule-possible",
+    "rule": "web/src/lib/surface/frame.ts holeIsFaint (profile claude.json idle.placeholders.sgr 2); text fallback isPlaceholderText covers only idle.placeholders.patterns",
+    "propose": "A placeholder pattern for the agent box, `^Message @\\S+…$`, in claude.json idle.placeholders.patterns, once the agent view gets a reader of its own (issue 879).",
+    "effect": "On a plain read the agent's empty box reads as a draft that is not there; the styled read is right"
+  },
+  "claude--v2-1-333-agent-view--w82.txt": {
+    "why": "Claude Code 2.1.333's agent view (opened with Enter on an agents panel row, issue 879) draws the placeholder `Message @general-purpose…` faint in the agent's own box. A plain read shows it as a typed draft; the turn reads running either way.",
+    "class": "text-rule-possible",
+    "rule": "web/src/lib/surface/frame.ts holeIsFaint (profile claude.json idle.placeholders.sgr 2); text fallback isPlaceholderText covers only idle.placeholders.patterns",
+    "propose": "A placeholder pattern for the agent box, `^Message @\\S+…$`, in claude.json idle.placeholders.patterns, once the agent view gets a reader of its own (issue 879).",
+    "effect": "On a plain read the agent's empty box reads as a draft that is not there; the styled read is right"
+  },
+  "claude--v2-1-333-agent-view-escape--w82.txt": {
+    "why": "Claude Code 2.1.333's agent view (opened with Enter on an agents panel row, issue 879) draws the placeholder `Message @general-purpose…` faint in the agent's own box. A plain read shows it as a typed draft; the turn reads running either way.",
+    "class": "text-rule-possible",
+    "rule": "web/src/lib/surface/frame.ts holeIsFaint (profile claude.json idle.placeholders.sgr 2); text fallback isPlaceholderText covers only idle.placeholders.patterns",
+    "propose": "A placeholder pattern for the agent box, `^Message @\\S+…$`, in claude.json idle.placeholders.patterns, once the agent view gets a reader of its own (issue 879).",
+    "effect": "On a plain read the agent's empty box reads as a draft that is not there; the styled read is right"
+  },
+  "claude--v2-1-333-agent-view-main-focused--w82.txt": {
+    "why": "Claude Code 2.1.333's agent view (opened with Enter on an agents panel row, issue 879) draws the placeholder `Message @general-purpose…` faint in the agent's own box. A plain read shows it as a typed draft; the turn reads running either way.",
+    "class": "text-rule-possible",
+    "rule": "web/src/lib/surface/frame.ts holeIsFaint (profile claude.json idle.placeholders.sgr 2); text fallback isPlaceholderText covers only idle.placeholders.patterns",
+    "propose": "A placeholder pattern for the agent box, `^Message @\\S+…$`, in claude.json idle.placeholders.patterns, once the agent view gets a reader of its own (issue 879).",
+    "effect": "On a plain read the agent's empty box reads as a draft that is not there; the styled read is right"
   }
 }

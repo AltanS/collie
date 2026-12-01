@@ -339,6 +339,40 @@ describe("the agents panel under the box (incident 2026-10-16)", () => {
     }
   });
 
+  // Issue 885, the lab of 2026-12-01 (Claude Code 2.1.333): a statusLine that prints an empty line
+  // leaves one blank row under the box, over the mode row and the panel. It read idle/unknown/empty.
+  it("2.1.333 with one blank row under the box reads free at 120, 82 and 40 columns, and with no or a slow statusline", () => {
+    for (const name of [
+      "claude--v2-1-333-agents-panel-statusline-gap--w120.txt",
+      "claude--v2-1-333-agents-panel-statusline-gap-tick--w120.txt",
+      "claude--v2-1-333-agents-panel-statusline-gap--w82.txt",
+      "claude--v2-1-333-agents-panel-statusline-gap--w40.txt",
+      "claude--v2-1-333-agents-panel-no-statusline--w120.txt",
+      "claude--v2-1-333-agents-panel-no-statusline--w82.txt",
+      "claude--v2-1-333-agents-panel-slow-statusline--w120.txt",
+      "claude--v2-1-333-agents-panel-slow-statusline--w82.txt",
+    ]) {
+      expect(LABELS.fixtures[name]?.state, name).toBe("idle");
+      const read = readScreen(fixtureRows(name), "claude", CLAUDE);
+      expect(read.surface, name).toEqual({ revision: 1, turn: "idle", modal: "none", composer: "empty" });
+      expect(read.frame?.volatile.named.map((hit) => hit.name), name).toEqual(["agents-panel-main", "agents-panel-agent", "agents-panel-agent"]);
+      expect(read.cues?.cues, name).toEqual([]);
+    }
+  });
+
+  it("a blank row under the box, then a dialog or a popup over the panel, never reads free (issue 885)", () => {
+    for (const under of [
+      [" ❯ 1. Yes", "   2. No"],
+      ["  Do you want to proceed?", " ❯ 1. Yes", "   2. No", "  ⏸ manual mode on · ↓ to manage"],
+      [" ❯ Option A", "   Option B", "  Enter to select · Esc to cancel"],
+    ]) {
+      const rows = rowsOf(["● done", "", RULE40, "❯ ", RULE40, "", ...under, ...PANEL_ROWS].join("\n"));
+      const read = readScreen(rows, "claude", CLAUDE);
+      expect(read.frame?.volatile.named, under.join(" / ")).toEqual([]);
+      expect(isFree(read.surface), under.join(" / ")).toBe(false);
+    }
+  });
+
   // Stock Claude Code 2.1.322 on macOS draws `⏺ main` (U+23FA) instead of Linux's `● main` (U+25CF).
   it("macOS 2.1.322 ⏺ main captures read free on idle and focused, and running during a turn", () => {
     for (const [name, turn, state] of [
