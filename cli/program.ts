@@ -18,7 +18,7 @@ import {
   CONFIG_SUBCOMMANDS,
   type ConfigDeps,
 } from "./config.ts";
-import { collieVersion, instanceAmbient, laneOnDisk, listInstancesOnDisk, loadContext, type CliContext } from "./context.ts";
+import { collieVersion, instanceAmbient, laneOnDisk, listInstancesOnDisk, loadContext, markFlagLane, type CliContext } from "./context.ts";
 import {
   cmdHooks,
   cmdHooksInstall,
@@ -1869,6 +1869,7 @@ function takeInstanceFlag(argv: readonly string[], io: Io): string[] | null {
     return null;
   }
   const ambient = instanceAmbient(process.env, lane);
+  markFlagLane(true);
   for (const key of ["COLLIE_INSTANCE", "HERDR_PLUGIN_CONFIG_DIR", "COLLIE_STATE_DIR", "COLLIE_PORT"]) delete process.env[key];
   Object.assign(process.env, ambient);
   return scan.rest;
@@ -1892,6 +1893,7 @@ export async function run(
     },
   };
   let code: number = EXIT.OK;
+  markFlagLane(false);
   const lane = takeInstanceFlag(normalizeArgv(rest), io);
   if (lane === null) return EXIT.USAGE;
   const argvIn = lane;
@@ -1918,5 +1920,8 @@ export async function run(
     }
     io.err(`error: ${err instanceof Error ? err.message : String(err)}`);
     return EXIT.FAIL;
+  } finally {
+    // The flag's lane belongs to this run only.
+    markFlagLane(false);
   }
 }

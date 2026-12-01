@@ -615,6 +615,17 @@ export function laneOnDisk(name: string, env: Environment): string | null {
   return laneOf(name, instanceFolders(home, diskFolderDeps()));
 }
 
+/**
+ * Whether the early `--instance` (cli/program.ts) chose this run's lane: then the `COLLIE_INSTANCE`
+ * in the process environment is the flag's, not the person's. Set once per `run()`.
+ */
+let flagLaneSet = false;
+
+/** Records whether the early flag set this run's lane ({@link flagLaneSet}). */
+export function markFlagLane(set: boolean): void {
+  flagLaneSet = set;
+}
+
 // ── Assembly ─────────────────────────────────────────────────────────────────
 
 /** The home dir, with no environment to read it from: `$HOME`, else the passwd entry. */
@@ -696,6 +707,7 @@ export function loadContext(
   const repairAcl = opts.repairAcl === true;
   const base = opts.ambient ?? process.env;
   const chosen = opts.instance === undefined ? base : instanceAmbient(base, laneOnDisk(opts.instance, base));
+  const viaFlag = opts.instance !== undefined || flagLaneSet;
   const root = pluginRoot();
   const home = resolveHome(chosen);
   const configRoot = join(home, ".config", "herdr", "plugins", "config");
@@ -729,13 +741,16 @@ export function loadContext(
     const tightened = tightenEnvFile(envPath, diskEnvPerms, repairAcl);
     if (tightened !== null) warn(tightened);
     fromFile = parseEnvFile(dotenv);
-    for (const line of shadowNotes(ambient, fromFile)) warn(line);
+    // A `COLLIE_INSTANCE` the early `--instance` set is not the person's environment (ADR 0194).
+    const theirs: Environment = { ...ambient };
+    if (viaFlag) delete theirs.COLLIE_INSTANCE;
+    for (const line of shadowNotes(theirs, fromFile)) warn(line);
     Object.assign(env, fromFile);
   }
   // The one guard (ADR 0194), on the merged value: a full name where 1.31.0's reading has no config.
   const slip = fullNameSlip(env.COLLIE_INSTANCE, { configRoot, injectedDir: configDir, home, fileExists: existsSync });
   if (slip !== null) {
-    const sentence = slipSentence(slip, fromFile.COLLIE_INSTANCE === undefined ? null : envPath);
+    const sentence = slipSentence(slip, fromFile.COLLIE_INSTANCE === undefined ? null : envPath, viaFlag);
     if (opts.followSlip !== true) throw new Error(sentence);
     warn(`note: ${sentence}`);
     const short = storedInstanceValue(slip);

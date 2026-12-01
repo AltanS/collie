@@ -90,6 +90,14 @@ describe("the one guard", () => {
     // A trace of the full name itself (collie-x) is not 1.31.0's doubled reading.
     expect(fullNameSlip("collie-x", ev(ran("/h/.config/systemd/user/collie-x.service"), dir))).toBe("collie-x");
   });
+  test("the sentence reached through --instance names only the line to change", () => {
+    expect(slipSentence("collie-next", "/c/.env", true)).toBe(
+      "COLLIE_INSTANCE=collie-next (in /c/.env) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next in /c/.env.",
+    );
+    expect(slipSentence("collie", "/c/.env", true)).toBe(
+      "COLLIE_INSTANCE=collie (in /c/.env) names no instance here. COLLIE_INSTANCE takes the short word: remove that line from /c/.env.",
+    );
+  });
   test("the sentence", () => {
     expect(slipSentence("collie-next", null)).toBe(
       "COLLIE_INSTANCE=collie-next names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next, or use --instance collie-next.",

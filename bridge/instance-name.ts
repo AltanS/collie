@@ -167,13 +167,15 @@ export function doubledNameNote(raw: string | undefined, evidence: SlipEvidence)
   );
 }
 
-/** The sentence for {@link fullNameSlip}: the fix, and where the value came from. */
-export function slipSentence(value: string, from: string | null): string {
+/**
+ * The sentence for {@link fullNameSlip}: the fix, and where the value came from. Reached through
+ * `--instance` (`viaFlag`), it names only the line to change: the flag is what just ran.
+ */
+export function slipSentence(value: string, from: string | null, viaFlag = false): string {
   const where = from === null ? "" : ` (in ${from})`;
-  const fix =
-    value === DEFAULT_INSTANCE
-      ? "unset it, or use --instance collie"
-      : `write COLLIE_INSTANCE=${storedInstanceValue(value)}, or use --instance ${value}`;
+  const short = storedInstanceValue(value);
+  const line = short === null ? `remove that line${from === null ? "" : ` from ${from}`}` : `write COLLIE_INSTANCE=${short}${from === null ? "" : ` in ${from}`}`;
+  const fix = viaFlag ? line : short === null ? "unset it, or use --instance collie" : `write COLLIE_INSTANCE=${short}, or use --instance ${value}`;
   return `COLLIE_INSTANCE=${value}${where} names no instance here. COLLIE_INSTANCE takes the short word: ${fix}.`;
 }
 

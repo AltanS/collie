@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -169,5 +169,40 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
     expect(await run(["config", "show", "--instance", "collie-collie-x"], io)).toBe(EXIT.OK);
     expect(io.stdout.join("\n")).toContain("18966");
     expect(process.env.COLLIE_INSTANCE).toBe("x");
+  });
+
+  const tree = (dir: string): string[] => readdirSync(dir, { recursive: true, encoding: "utf8" }).toSorted();
+
+  test("the value the flag set is never reported as the person's environment; an exported one still is", async () => {
+    folder("herdr.collie-lab2", "COLLIE_PORT=18967\nCOLLIE_INSTANCE=collie-lab2\n");
+    mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });
+    writeFileSync(join(home, ".config", "systemd", "user", "collie-collie-lab2.service"), "[Unit]\n");
+    const flagged = capture();
+    expect(await run(["config", "show", "--instance", "collie-collie-lab2"], flagged)).toBe(EXIT.OK);
+    expect(flagged.stderr.filter((line) => line.includes("shadowed"))).toEqual([]);
+    process.env.COLLIE_INSTANCE = "lab2";
+    const exported = capture();
+    expect(await run(["config", "show"], exported)).toBe(EXIT.OK);
+    expect(exported.stderr).toContain("note: COLLIE_INSTANCE=lab2 from your environment is shadowed by .env (collie-lab2).");
+  });
+
+  test("the guard's stop reached through --instance names only the line to write, and leaves nothing behind", async () => {
+    folder("herdr.collie-lab", "COLLIE_PORT=18968\nCOLLIE_INSTANCE=collie-lab\n");
+    const envPath = join(home, ".config", "herdr", "plugins", "config", "herdr.collie-lab", ".env");
+    const before = tree(home);
+    const flagged = capture();
+    expect(await run(["config", "show", "--instance", "collie-lab"], flagged)).not.toBe(EXIT.OK);
+    expect(flagged.stderr.join("\n")).toContain(
+      `COLLIE_INSTANCE=collie-lab (in ${envPath}) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=lab in ${envPath}.`,
+    );
+    expect(flagged.stderr.join("\n")).not.toContain("--instance collie-lab");
+    expect(tree(home)).toEqual(before);
+    // Reached through an exported value with no flag, the sentence offers the flag as well.
+    process.env.COLLIE_INSTANCE = "lab";
+    const exported = capture();
+    expect(await run(["config", "show"], exported)).not.toBe(EXIT.OK);
+    expect(exported.stderr.join("\n")).toContain(
+      `COLLIE_INSTANCE=collie-lab (in ${envPath}) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=lab, or use --instance collie-lab.`,
+    );
   });
 });
