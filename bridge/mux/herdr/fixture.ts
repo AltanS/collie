@@ -30,6 +30,7 @@ import type {
   CreatedShell,
   EventStream,
   HerdrRpc,
+  PaneLayout,
   PaneRead,
   SubscribeOptions,
   WireForegroundProcess,
@@ -108,6 +109,12 @@ export class FakeHerdr implements HerdrRpc {
   private minted = 0;
   /** False while the adapter's connection is down: every RPC rejects, as a closed socket does. */
   private connected = true;
+  /** Tabs that show one pane zoomed (`pane.zoom`). Read by `pane.layout`; a split unzooms, as herdr 0.9.5 does. */
+  private readonly zoomedTabs = new Set<string>();
+  /** Pane sizes in cells, for `pane.layout`. A pane not named here is 120 by 40. */
+  private readonly sizes = new Map<string, { width: number; height: number }>();
+  /** Verbs this server answers "unknown variant" for, as a Herdr that predates them does. */
+  readonly unknownVerbs = new Set<string>();
 
   constructor() {
     this.seed();
@@ -345,11 +352,55 @@ export class FakeHerdr implements HerdrRpc {
    * `pane.split`, as the real server answered it on a scratch session (client.ts § splitPane): a new pane in the
    * anchor's tab, the anchor's folder when none is asked, and NO focus change anywhere.
    */
-  async splitPane(paneId: string, _direction: "right" | "down", opts: { cwd?: string } = {}): Promise<CreatedShell> {
+  async splitPane(paneId: string, direction: "right" | "down", opts: { cwd?: string } = {}): Promise<CreatedShell> {
+    this.refuseUnknown("pane.split");
     const anchor = this.pane("pane.split", paneId);
     const tab = this.tab("pane.split", anchor.tab_id);
     const pane = this.newPane(tab, opts.cwd ?? anchor.cwd);
+    // As probed on herdr 0.9.5: the split unzooms its tab, and halves the anchor with no border cell, a 1 wide
+    // anchor giving a 0 wide pane. It refuses neither.
+    this.zoomedTabs.delete(tab.tab_id);
+    const size = this.sizeOf(paneId);
+    const half = direction === "right" ? { width: Math.ceil(size.width / 2), height: size.height } : { width: size.width, height: Math.ceil(size.height / 2) };
+    this.sizes.set(paneId, half);
+    this.sizes.set(pane.pane_id, direction === "right" ? { width: size.width - half.width, height: size.height } : { width: size.width, height: size.height - half.height });
     return { paneId: pane.pane_id, workspaceId: pane.workspace_id, tabId: pane.tab_id, cwd: pane.cwd };
+  }
+
+  /** `pane.layout`: whether the pane's tab is zoomed, and the size of each pane in it. */
+  async paneLayout(paneId: string): Promise<PaneLayout> {
+    this.refuseUnknown("pane.layout");
+    const anchor = this.pane("pane.layout", paneId);
+    const panes = this.panes.filter((pane) => pane.tab_id === anchor.tab_id).map((pane) => {
+      const size = this.sizeOf(pane.pane_id);
+      return { paneId: pane.pane_id, width: size.width, height: size.height };
+    });
+    return { zoomed: this.zoomedTabs.has(anchor.tab_id), panes };
+  }
+
+  /** Zoom the tab a pane is in, as `pane.zoom { mode: "on" }` would, but moving no focus (a test's set-up). */
+  zoomTab(paneId: string): void {
+    this.zoomedTabs.add(this.pane("pane.zoom", paneId).tab_id);
+  }
+
+  /** Whether the tab with this id is zoomed. Read by the unit tests. */
+  tabZoomed(tabId: string): boolean {
+    return this.zoomedTabs.has(tabId);
+  }
+
+  /** Set one pane's size in cells, as a person's terminal and earlier splits would have made it. */
+  setPaneSize(paneId: string, width: number, height: number): void {
+    this.sizes.set(paneId, { width, height });
+  }
+
+  private sizeOf(paneId: string): { width: number; height: number } {
+    return this.sizes.get(paneId) ?? { width: 120, height: 40 };
+  }
+
+  /** The error a Herdr that predates a verb answers, as the client folds it (`herdr <verb>: invalid_request: …`). */
+  private refuseUnknown(verb: string): void {
+    if (!this.unknownVerbs.has(verb)) return;
+    throw new Error(`herdr ${verb}: invalid_request: invalid request: unknown variant \`${verb}\`, expected one of \`ping\`, \`pane.list\``);
   }
 
   async renameTab(tabId: string, label: string): Promise<void> {

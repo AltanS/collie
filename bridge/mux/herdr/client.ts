@@ -196,6 +196,21 @@ type WorkspaceCreateParams = { cwd: string; focus: false; label?: string };
 /** Wire params of `pane.split` (protocol 22). `focus` is always false and `ratio` is never sent (M110). */
 type PaneSplitParams = { target_pane_id: string; direction: "right" | "down"; focus: false; cwd?: string };
 
+/**
+ * What `pane.layout` says about the tab a pane is in, the two facts a split reads before it runs (M110 round 2):
+ * whether the tab shows one pane zoomed, and each pane's size in cells. Probed on herdr 0.9.5, protocol 22.
+ */
+export type PaneLayout = {
+  zoomed: boolean;
+  panes: ReadonlyArray<{ paneId: string; width: number; height: number }>;
+};
+
+/** The part of `pane.layout`'s answer {@link PaneLayout} reads. */
+type WireLayout = {
+  zoomed?: boolean;
+  panes?: Array<{ pane_id: string; rect?: { width?: number; height?: number } }>;
+};
+
 /** What {@link HerdrClient.subscribeEvents} is asked for. */
 export type SubscribeOptions = {
   subscriptions: Array<{ type: string; pane_id?: string }>;
@@ -233,6 +248,7 @@ export type HerdrRpc = Pick<
   | "focusPane"
   | "createTab"
   | "splitPane"
+  | "paneLayout"
   | "renameTab"
   | "closeTab"
   | "createWorkspace"
@@ -561,8 +577,23 @@ export class HerdrClient {
    * (`pane.split`, protocol 22, M110). `focus:false` ALWAYS, so the operator's screen never moves, and no
    * `ratio`: Collie's `splitPane` means half. Probed on a scratch server, herdr 0.9.5: the answer is
    * `{ type: "pane_info", pane: <the new pane record> }`, the anchor keeps the focus, a gone anchor answers
-   * `pane_not_found`. A headless server with no client attached never refuses a small pane: it has no size.
+   * `pane_not_found`. It never refuses a small pane: from a pane 1 column wide it made one 0 columns wide, so the
+   * adapter refuses that itself (adapter.ts § splitPane). In a ZOOMED tab it unzooms the tab, for a split of the
+   * zoomed pane and of another pane alike, so the adapter refuses that too.
    */
+  /**
+   * The layout of the tab a pane is in (`pane.layout`, protocol 22), read only, moves nothing. Probed on a
+   * scratch server, herdr 0.9.5: `{ type: "pane_layout", layout: { zoomed, panes: [{ pane_id, rect }] } }`, and a
+   * gone pane answers `pane_not_found`. A field the answer lacks reads as not zoomed and as size 0.
+   */
+  async paneLayout(paneId: string): Promise<PaneLayout> {
+    const r = await this.request<{ layout: WireLayout }>("pane.layout", { pane_id: paneId });
+    return {
+      zoomed: r.layout.zoomed === true,
+      panes: (r.layout.panes ?? []).map((p) => ({ paneId: p.pane_id, width: p.rect?.width ?? 0, height: p.rect?.height ?? 0 })),
+    };
+  }
+
   async splitPane(paneId: string, direction: "right" | "down", opts: { cwd?: string } = {}): Promise<CreatedShell> {
     const params: PaneSplitParams = { target_pane_id: paneId, direction, focus: false };
     if (opts.cwd) params.cwd = opts.cwd;
