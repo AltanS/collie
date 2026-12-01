@@ -960,7 +960,7 @@ case "$STDOUT" in
 esac
 
 # ── Two instances on one host ────────────────────────────────────────────────
-# A stable Collie and a next-major one, side by side out of the SAME checkout: `COLLIE_INSTANCE=v1`
+# A stable Collie and a next-major one, side by side out of the SAME checkout: `COLLIE_INSTANCE=collie-v1`
 # names the unit, the launchd label, the pidfile, the log and the ownership record; the port, the
 # config dir and the state dir stay explicitly configured, because a knob that invented those would
 # be deciding where a second service writes.
@@ -970,16 +970,16 @@ esac
 
 # The refusals come first: both of them exist so a second instance cannot be created by accident.
 run_stripped HOME="$L_HOME" HERDR_PLUGIN_CONFIG_DIR="$L_CONFIG" PATH="$L_BIN" \
-  COLLIE_INSTANCE=v1 "$BIN" status && fail "COLLIE_INSTANCE without COLLIE_PORT was accepted"
+  COLLIE_INSTANCE=collie-v1 "$BIN" status && fail "COLLIE_INSTANCE without COLLIE_PORT was accepted"
 assert_contains "$STDERR" "explicit COLLIE_PORT"
 run_stripped HOME="$L_HOME" HERDR_PLUGIN_CONFIG_DIR="$L_CONFIG" PATH="$L_BIN" \
   COLLIE_INSTANCE="V 1" COLLIE_PORT=9999 "$BIN" status && fail "an unusable instance name was accepted"
-assert_contains "$STDERR" "not a usable instance name"
+assert_contains "$STDERR" "is not an instance name"
 # …and the third: a named instance with no config dir of its own. It refuses legibly rather than
 # resolving the DEFAULT instance's config (and therefore its state dir and its crew trust store) —
 # the 2026-08-12 incident. `HERDR_PLUGIN_CONFIG_DIR` is deliberately absent here.
 run_stripped HOME="$L_HOME" PATH="$L_BIN" \
-  COLLIE_INSTANCE=v1 COLLIE_PORT=9999 "$BIN" status && fail "an instance with no config dir was accepted"
+  COLLIE_INSTANCE=collie-v1 COLLIE_PORT=9999 "$BIN" status && fail "an instance with no config dir was accepted"
 assert_contains "$STDERR" "Refusing to fall back to another instance's config"
 assert_contains "$STDERR" "herdr.collie-v1/.env"
 
@@ -997,7 +997,7 @@ V1_PORT="$(cat "$V1_PORT_FILE")"
 cli_v1() {
   : > "$L_CALLS"
   run_stripped HOME="$L_HOME" HERDR_PLUGIN_CONFIG_DIR="$L_CONFIG" PATH="$L_BIN" \
-    COLLIE_MUX=herdr COLLIE_INSTANCE=v1 COLLIE_PORT="$V1_PORT" "$@"
+    COLLIE_MUX=herdr COLLIE_INSTANCE=collie-v1 COLLIE_PORT="$V1_PORT" "$@"
 }
 
 V1_UNIT_FILE="${L_HOME}/.config/systemd/user/collie-v1.service"
@@ -1013,24 +1013,47 @@ case "$(cat "$L_CALLS")" in
 esac
 V1_UNIT="$(cat "$V1_UNIT_FILE")"
 # The argv marker is what the pidfile guard tells the two bridges apart by — they share a binary path.
+# It and the environment value are the 1.31.0 form (the short word, ADR 0194), so an older build can
+# stop and read this unit after a roll back; only the Description carries the full name.
 assert_contains "$V1_UNIT" "ExecStart=${ROOT}/bin/collie _exec-bridge --instance v1"
 assert_contains "$V1_UNIT" "Environment=COLLIE_INSTANCE=v1"
 assert_contains "$V1_UNIT" "Environment=COLLIE_PORT=${V1_PORT}"
-assert_contains "$V1_UNIT" "Description=Collie (instance v1)"
+assert_contains "$V1_UNIT" "Description=Collie (instance collie-v1)"
 # …and the stable unit is untouched by any of it.
 assert_contains "$(cat "$UNIT_FILE")" "ExecStart=${ROOT}/bin/collie _exec-bridge"
 case "$(cat "$UNIT_FILE")" in *--instance*) fail "the stable unit grew an instance marker" ;; esac
 
 # Each instance's status describes ITSELF: its own unit, its own port, and never the other's.
 cli_v1 "$BIN" status || fail "\`collie status\` failed for v1"
-assert_contains "$STDOUT" "instance  v1"
+assert_contains "$STDOUT" "instance  collie-v1"
 assert_contains "$STDOUT" "service   systemd --user (collie-v1) · active"
 assert_contains "$STDOUT" "local     http://127.0.0.1:${V1_PORT}"
 assert_contains "$(cat "$L_CALLS")" "systemctl --user is-active collie-v1"
 cli "$BIN" status || fail "\`collie status\` failed for the stable instance"
 assert_contains "$STDOUT" "service   systemd --user (collie) · active"
 assert_contains "$STDOUT" "local     http://127.0.0.1:${PORT}"
-case "$STDOUT" in *"instance "*) fail "the stable instance's banner named an instance" ;; esac
+# Every instance names itself since ADR 0194, `collie` too: the stable banner says `collie`, never the other's name.
+assert_contains "$STDOUT" "instance  collie"
+case "$STDOUT" in *"instance  collie-v1"*) fail "the stable instance's banner named the other instance" ;; esac
+
+# A short value an older build stored (ADR 0194): `COLLIE_INSTANCE=v1` still names collie-v1, and
+# `restart` keeps the unit in the 1.31.0 form (`--instance v1`, `COLLIE_INSTANCE=v1`). Nothing is
+# rewritten and no file moves.
+cli_v1_legacy() {
+  : > "$L_CALLS"
+  run_stripped HOME="$L_HOME" HERDR_PLUGIN_CONFIG_DIR="$L_CONFIG" PATH="$L_BIN" \
+    COLLIE_MUX=herdr COLLIE_INSTANCE=v1 COLLIE_PORT="$V1_PORT" "$@"
+}
+assert_contains "$(cat "$V1_UNIT_FILE")" "_exec-bridge --instance v1"
+cli_v1_legacy "$BIN" status || fail "\`collie status\` failed for a legacy short COLLIE_INSTANCE: ${STDERR}"
+assert_contains "$STDOUT" "instance  collie-v1"
+assert_contains "$STDOUT" "service   systemd --user (collie-v1) · active"
+cli_v1_legacy "$BIN" restart || fail "\`collie restart\` failed for a legacy short COLLIE_INSTANCE: ${STDERR}"
+assert_contains "$(cat "$V1_UNIT_FILE")" "ExecStart=${ROOT}/bin/collie _exec-bridge --instance v1"
+assert_contains "$(cat "$V1_UNIT_FILE")" "Environment=COLLIE_INSTANCE=v1"
+assert_contains "$(cat "$V1_UNIT_FILE")" "Description=Collie (instance collie-v1)"
+[ -f "${L_HOME}/.config/systemd/user/collie-collie-v1.service" ] && fail "a legacy short name made a second unit"
+[ -f "${L_HOME}/.config/systemd/user/collie-v1.service" ] || fail "restart under the short value lost the v1 unit"
 
 # `logs` reads the instance's own journal unit, and its own log file off systemd.
 cli_v1 "$BIN" logs 3 || fail "\`collie logs\` failed for v1"
@@ -1066,7 +1089,7 @@ status_is '{}'
 fd_v1() {
   : > "$FD_CALLS"
   run_stripped HOME="$FD_HOME" HERDR_PLUGIN_CONFIG_DIR="$FD_CONFIG" PATH="$FD_BIN" \
-    COLLIE_INSTANCE=v1 COLLIE_PORT=8788 "$@"
+    COLLIE_INSTANCE=collie-v1 COLLIE_PORT=8788 "$@"
 }
 
 fd COLLIE_SERVE_MODE=http "$BIN" serve || fail "the stable instance could not publish: ${STDERR}"

@@ -72,6 +72,7 @@ import { herdTagFor } from "../bridge/sessions.ts";
 import { compareSemver } from "../bridge/update.ts";
 import { sameBuild } from "../bridge/version.ts";
 import { collieVersionBare, DEFAULT_SERVE_PORT, type CliContext } from "./context.ts";
+import { storedInstanceValue } from "../bridge/instance-name.ts";
 import { crewDelta, deltaLines } from "./crew-delta.ts";
 import { groupMembersByHost } from "./host-groups.ts";
 import { EXIT, type Io } from "./io.ts";
@@ -826,16 +827,18 @@ async function resolveToken(deps: CrewDeps, address: string, given: string | und
  * have typed, so it is the default; `--label` still wins, and a machine with no hostname to read
  * falls back to the random id rather than to an empty string.
  *
- * A second instance on the same box (`COLLIE_INSTANCE=hc`, `ctx.instance`) would join under the very
- * name its lead already shows for the box, and the lead now refuses that. So a named instance adds
- * its name: `lodge-hc`. The unnamed instance keeps the bare hostname.
+ * A second instance on the same box (`collie-hc`, `ctx.instance`) would join under the very name its
+ * lead already shows for the box, and the lead now refuses that. So a named instance adds the part
+ * of its name after `collie-`: `lodge-hc`. The first instance keeps the bare hostname. This label is
+ * a member id, not an instance name, so it keeps the shape it had before ADR 0194 and no trust store
+ * changes.
  */
 export function joinLabel(deps: CrewDeps, flag: string | undefined): string | undefined {
   if (flag !== undefined && flag !== "") return flag;
   const host = deps.hostname?.().trim();
   if (host === undefined || host === "") return undefined;
-  const instance = deps.ctx.instance;
-  return instance === null || instance === "" ? host : `${host}-${instance}`;
+  const short = storedInstanceValue(deps.ctx.instance);
+  return short === null ? host : `${host}-${short}`;
 }
 
 /** One enrollment POST. `res` absent means nothing answered; see {@link looksLikePlaintextListener}. */

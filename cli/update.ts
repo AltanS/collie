@@ -76,6 +76,7 @@ import {
   resolveRunnableBun,
 } from "./sys.ts";
 import { tagRemote } from "./update-remote.ts";
+import { storedInstanceValue } from "../bridge/instance-name.ts";
 import { unitName } from "./unit.ts";
 import { insideOwnUnit } from "../bridge/systemd-user.ts";
 import {
@@ -201,7 +202,7 @@ function requireRunnableBun(deps: UpdateDeps, need: string): RunnableBun | null 
  * A function of the instance, not a constant: on a named instance the bare `herdr.collie` names the
  * host's FIRST Collie, so an operator following it would cross a major on the wrong service.
  */
-export const majorAction = (instance: string | null): string => herdrActionCommand("update-major", instance);
+export const majorAction = (instance: string): string => herdrActionCommand("update-major", instance);
 
 // ── Target selection (pure — ADR 0020) ───────────────────────────────────────
 // A routine `update` no longer means "the tip of the default branch": it means "the newest RELEASE
@@ -3097,12 +3098,29 @@ export function applyArgv(a: ApplyArgs): string[] {
   ];
 }
 
-export function runnerEnv(env: Environment): EnvVars {
+/**
+ * `env` with `COLLIE_INSTANCE` in the 1.31.0 form for `instance` (ADR 0194): the short word, or no
+ * entry for `collie`. What the transient runner unit gets by `--setenv`, so an older build there reads
+ * it, also when the person's shell carried the full name.
+ */
+export function withStoredInstance(env: Environment, instance: string): Environment {
+  const { COLLIE_INSTANCE: _given, ...rest } = env;
+  const stored = storedInstanceValue(instance);
+  return stored === null ? rest : { ...rest, COLLIE_INSTANCE: stored };
+}
+
+export function runnerEnv(env: Environment, instance?: string): EnvVars {
   const out: EnvVars = {};
   for (const key of RUNNER_ENV_KEYS) {
     const value = env[key];
     if (value !== undefined && value !== "") out[key] = value;
   }
+  if (instance === undefined) return out;
+  // The runner, and the build it restarts (an older one on a roll back), get the instance in the
+  // form 1.31.0 passed: the short word for a named instance, nothing for the first one (ADR 0194).
+  delete out.COLLIE_INSTANCE;
+  const stored = storedInstanceValue(instance);
+  if (stored !== null) out.COLLIE_INSTANCE = stored;
   return out;
 }
 
@@ -3307,9 +3325,9 @@ function handOff(
     stamp: now.toString(36),
     hasSystemdRun: deps.exec.which("systemd-run") !== null && session.reachable,
     hasSetsid: deps.exec.which("setsid") !== null,
-    env: deps.ctx.env,
+    env: withStoredInstance(deps.ctx.env, deps.ctx.instance),
   });
-  const runnerEnvironment = { ...runnerEnv(deps.ctx.env), ...session.envAdd };
+  const runnerEnvironment = { ...runnerEnv(deps.ctx.env, deps.ctx.instance), ...session.envAdd };
   const logPath = logFilePath(deps.ctx.configDir, deps.ctx.instance);
   // A handoff that did not happen is a FAILURE, printed and recorded. Without this branch the record
   // sits at `staging` until the staleness rule reads it as `interrupted` ten minutes later, the phone

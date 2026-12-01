@@ -4,6 +4,7 @@ import { defaultPartsRoot, partsRoot } from "../bridge/inside/links.ts";
 import { collieBinary, HOST, type Host } from "../bridge/host.ts";
 import { HERDR_CORE_MUX } from "../bridge/mux/herdr-core/adapter.ts";
 import type { CliContext, EnvVars } from "./context.ts";
+import { DEFAULT_INSTANCE, storedInstanceValue } from "../bridge/instance-name.ts";
 import { instanceSuffix, PLUGIN_ID } from "./context.ts";
 
 // The service definition, as a pure function of where things are. The shell wrote these with a
@@ -22,28 +23,36 @@ import { instanceSuffix, PLUGIN_ID } from "./context.ts";
 export const UNIT_NAME = "collie";
 export const AGENT_LABEL = PLUGIN_ID;
 
-// Every name below is a function of the instance suffix, and every one of them returns the constant
-// above when there is none — a host that never sets `COLLIE_INSTANCE` sees the same unit, the same
-// label and the same filenames it saw before the knob existed.
+// Every name below is a function of the instance's full name through its suffix (ADR 0194), and every
+// one of them returns the constant above for `collie` — a host that never names an instance sees the
+// same unit, the same label and the same filenames it saw before the knob existed, and a named one
+// keeps the names it had (`collie-next.service`, `herdr.collie-next`).
 
-/** The systemd `--user` unit name for this instance: `collie`, or `collie-v1`. */
-export const unitName = (instance: string | null): string => `${UNIT_NAME}${instanceSuffix(instance)}`;
+/** The systemd `--user` unit name for this instance: `collie`, or `collie-v1` for `collie-v1`. */
+export const unitName = (instance: string): string => `${UNIT_NAME}${instanceSuffix(instance)}`;
 
-/** The launchd label for this instance: `herdr.collie`, or `herdr.collie-v1`. */
-export const agentLabel = (instance: string | null): string =>
+/** The launchd label for this instance: `herdr.collie`, or `herdr.collie-v1` for `collie-v1`. */
+export const agentLabel = (instance: string): string =>
   `${AGENT_LABEL}${instanceSuffix(instance)}`;
 
 /** The pidfile's basename — the unsupervised tier's record of its own bridge. */
-export const pidFileName = (instance: string | null): string => `collie${instanceSuffix(instance)}.pid`;
+export const pidFileName = (instance: string): string => `collie${instanceSuffix(instance)}.pid`;
 
 /** The log basename, written by the unsupervised tier and read back by `collie logs`. */
-export const logFileName = (instance: string | null): string => `collie${instanceSuffix(instance)}.log`;
+export const logFileName = (instance: string): string => `collie${instanceSuffix(instance)}.log`;
+
+/**
+ * The name a service definition carries, in the form 1.31.0 wrote (ADR 0194): the short word
+ * (`next` for `collie-next`), or null for `collie`, whose definition names no instance. An older
+ * build reads and matches exactly this after a roll back, so the marker and the value stay its form.
+ */
+const definitionName = (instance: string): string | null => storedInstanceValue(instance);
 
 export interface ServiceSpec {
   /** The Collie checkout. */
   root: string;
-  /** The instance suffix, or `null`. Names the unit, the label, the log and the argv marker. */
-  instance: string | null;
+  /** The instance's full name (`collie`, `collie-v1`). Names the unit, the label, the log and the argv marker. */
+  instance: string;
   /** The supervised program: `<root>/bin/collie`. */
   binary: string;
   configDir: string;
@@ -107,11 +116,11 @@ function coreOf(ctx: CliContext): ServiceSpec["core"] {
   return { session: (ctx.env.HC_SESSION ?? "").trim(), socket: (ctx.env.HC_SOCKET ?? "").trim() };
 }
 
-export function unitFilePath(home: string, instance: string | null = null): string {
+export function unitFilePath(home: string, instance: string = DEFAULT_INSTANCE): string {
   return join(home, ".config", "systemd", "user", `${unitName(instance)}.service`);
 }
 
-export function agentFilePath(home: string, instance: string | null = null): string {
+export function agentFilePath(home: string, instance: string = DEFAULT_INSTANCE): string {
   return join(home, "Library", "LaunchAgents", `${agentLabel(instance)}.plist`);
 }
 
@@ -122,11 +131,13 @@ export function agentFilePath(home: string, instance: string | null = null): str
  */
 export function bridgeCommand(spec: ServiceSpec): string[] {
   const argv = [spec.binary, "_exec-bridge"];
-  // A suffixed instance carries `--instance <name>`, and that is the ONLY reason the flag exists:
+  // A named instance carries `--instance <short word>`, and that is the ONLY reason the flag exists:
   // two instances out of one checkout share a binary path, so without it the pidfile predicate
   // ({@link isOurBridge}) could not tell one bridge from the other and `start` on the second could
   // kill the first. `_exec-bridge` ignores the argument — the instance travels in the environment.
-  if (spec.instance !== null) argv.push("--instance", spec.instance);
+  // `collie` carries none. Both are byte for byte what 1.31.0 wrote, so its matcher still finds them.
+  const marker = definitionName(spec.instance);
+  if (marker !== null) argv.push("--instance", marker);
   return argv;
 }
 
@@ -148,10 +159,12 @@ export function bridgeEnvironment(spec: ServiceSpec): EnvVars {
     HERDR_PLUGIN_CONFIG_DIR: spec.configDir,
     COLLIE_PLUGIN_ROOT: spec.root,
   };
-  // Only when there is one: an unsuffixed instance's unit and plist are unchanged by this knob's
+  // Only for a named instance: the first instance's unit and plist are unchanged by this knob's
   // existence. It is passed so the supervised process resolves the same context the CLI did —
-  // notably `collie logs` and the pidfile, which are named after the instance.
-  if (spec.instance !== null) env.COLLIE_INSTANCE = spec.instance;
+  // notably `collie logs` and the pidfile, which are named after the instance. The short word, as
+  // 1.31.0 wrote it: an older build started from this unit after a roll back must read it.
+  const stored = definitionName(spec.instance);
+  if (stored !== null) env.COLLIE_INSTANCE = stored;
   // Assigned, never unconditionally: see {@link ServiceSpec.tailscaleHosts} — an empty value written
   // here is a lockout, not a default, so nothing is written at all.
   if (spec.tailscaleHosts !== "") env.COLLIE_TAILSCALE_HOSTS = spec.tailscaleHosts;
@@ -189,7 +202,7 @@ export function bakedTailscaleHosts(text: string | null): string {
 export function systemdUnit(spec: ServiceSpec): string {
   const env = bridgeEnvironment(spec);
   return `[Unit]
-Description=Collie${spec.instance === null ? "" : ` (instance ${spec.instance})`}
+Description=Collie${definitionName(spec.instance) === null ? "" : ` (instance ${spec.instance})`}
 After=default.target
 # Never give up restarting — a phone-only operator can't run 'systemctl reset-failed'.
 StartLimitIntervalSec=0
@@ -333,7 +346,7 @@ export interface TaskOptions {
 }
 
 /** The task file Collie registers from, kept beside `.env` like the unit beside the user units. */
-export function taskFilePath(configDir: string, instance: string | null, host: Host = HOST): string {
+export function taskFilePath(configDir: string, instance: string, host: Host = HOST): string {
   return host.path.join(configDir, `${agentLabel(instance)}.task.xml`);
 }
 
@@ -345,7 +358,8 @@ export function taskFilePath(configDir: string, instance: string | null, host: H
  */
 export function superviseArgs(spec: ServiceSpec): string[] {
   const argv = ["_supervise"];
-  if (spec.instance !== null) argv.push("--instance", spec.instance);
+  const marker = definitionName(spec.instance);
+  if (marker !== null) argv.push("--instance", marker);
   for (const [k, v] of Object.entries(bridgeEnvironment(spec))) argv.push(`${k}=${v}`);
   return argv;
 }
@@ -420,7 +434,7 @@ export function taskXml(spec: ServiceSpec, opts: TaskOptions): string {
   const action = taskAction(spec, opts.conhost);
   return `<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Collie${spec.instance === null ? "" : ` (instance ${xmlAscii(spec.instance)})`}</Description>
+    <Description>Collie${definitionName(spec.instance) === null ? "" : ` (instance ${xmlAscii(spec.instance)})`}</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

@@ -44,7 +44,7 @@ const V1_LOG_FILE = join("/home/pat/.config/collie", "collie-v1.log");
 
 const SPEC: ServiceSpec = {
   root: "/opt/collie",
-  instance: null,
+  instance: "collie",
   binary: "/opt/collie/bin/collie",
   configDir: "/home/pat/.config/collie",
   socket: "/home/pat/.config/herdr/herdr.sock",
@@ -259,14 +259,14 @@ describe("paths and escaping", () => {
 // an operator never watches us write it, and a collision here is two services fighting over one name.
 
 describe("a suffixed instance", () => {
-  const V1: ServiceSpec = { ...SPEC, instance: "v1", port: 8788 };
+  const V1: ServiceSpec = { ...SPEC, instance: "collie-v1", port: 8788 };
 
   test("names its own unit file and launchd plist, and leaves the solo names free", () => {
-    expect(unitFilePath("/home/pat", "v1")).toBe(
+    expect(unitFilePath("/home/pat", "collie-v1")).toBe(
       join("/home/pat", ".config", "systemd", "user", "collie-v1.service"),
     );
     expect(unitFilePath("/home/pat")).toBe(join("/home/pat", ".config", "systemd", "user", "collie.service"));
-    expect(agentFilePath("/home/pat", "v1")).toBe(
+    expect(agentFilePath("/home/pat", "collie-v1")).toBe(
       join("/home/pat", "Library", "LaunchAgents", "herdr.collie-v1.plist"),
     );
     expect(agentFilePath("/home/pat")).toBe(join("/home/pat", "Library", "LaunchAgents", "herdr.collie.plist"));
@@ -284,7 +284,7 @@ describe("a suffixed instance", () => {
     const v1 = systemdUnit(V1).split("\n");
     const changed = v1.filter((line) => !solo.includes(line)).filter((l) => l !== "");
     expect(changed).toEqual([
-      "Description=Collie (instance v1)",
+      "Description=Collie (instance collie-v1)",
       "ExecStart=/opt/collie/bin/collie _exec-bridge --instance v1",
       "Environment=COLLIE_PORT=8788",
       "Environment=COLLIE_INSTANCE=v1",
@@ -309,7 +309,7 @@ describe("a suffixed instance", () => {
 describe("the Task Scheduler task (Windows)", () => {
   const WIN_SPEC: ServiceSpec = {
     root: "C:\\Users\\pat\\collie",
-    instance: null,
+    instance: "collie",
     binary: "C:\\Users\\pat\\collie\\bin\\collie.exe",
     configDir: "C:\\Users\\pat\\AppData\\Roaming\\herdr\\plugins\\config\\herdr.collie",
     socket: "\\\\.\\pipe\\herdr",
@@ -455,7 +455,7 @@ describe("the Task Scheduler task (Windows)", () => {
   // a readable task file. Secrets reach the bridge from the instance `.env`, which `_exec-bridge`
   // reads itself at launch: only paths, the port, the instance and the Host allowlist travel here.
   test("the launcher's command line carries no secret, only the non-secret KEY=value words", () => {
-    const spec = { ...WIN_SPEC, instance: "v1", tailscaleHosts: "desk.ts.net" };
+    const spec = { ...WIN_SPEC, instance: "collie-v1", tailscaleHosts: "desk.ts.net" };
     const keys = superviseArgs(spec).slice(3).map((w) => w.slice(0, w.indexOf("=")));
     expect(keys.toSorted()).toEqual(
       ["COLLIE_INSTANCE", "COLLIE_PLUGIN_ROOT", "COLLIE_PORT", "COLLIE_TAILSCALE_HOSTS", "HERDR_PLUGIN_CONFIG_DIR", "HERDR_SOCKET_PATH"],
@@ -472,8 +472,8 @@ describe("the Task Scheduler task (Windows)", () => {
     const base = taskXml(WIN_SPEC, { user: "desk\\pat", runLevel: "LeastPrivilege", conhost: CONHOST });
     const high = taskXml(WIN_SPEC, { user: "desk\\pat", runLevel: "HighestAvailable", conhost: CONHOST });
     expect(high).toBe(base.replace("LeastPrivilege", "HighestAvailable"));
-    const v1 = taskXml({ ...WIN_SPEC, instance: "v1" }, { user: "desk\\pat", runLevel: "LeastPrivilege", conhost: CONHOST });
-    expect(v1).toContain("<Description>Collie (instance v1)</Description>");
+    const v1 = taskXml({ ...WIN_SPEC, instance: "collie-v1" }, { user: "desk\\pat", runLevel: "LeastPrivilege", conhost: CONHOST });
+    expect(v1).toContain("<Description>Collie (instance collie-v1)</Description>");
     expect(v1).toContain("_supervise --instance v1 HERDR_SOCKET_PATH=");
     expect(v1).toContain("COLLIE_INSTANCE=v1");
   });
@@ -496,8 +496,9 @@ describe("the Task Scheduler task (Windows)", () => {
   });
 
   test("the launcher reads back exactly the words the task writes", () => {
-    const spec = { ...WIN_SPEC, instance: "v1", tailscaleHosts: "desk.ts.net,100.64.10.1" };
+    const spec = { ...WIN_SPEC, instance: "collie-v1", tailscaleHosts: "desk.ts.net,100.64.10.1" };
     const argv = superviseArgs(spec);
+    // The 1.31.0 form: the short word, whatever the full name.
     expect(argv.slice(0, 3)).toEqual(["_supervise", "--instance", "v1"]);
     expect(parseSuperviseArgs(argv.slice(1))).toEqual({ instance: "v1", env: bridgeEnvironment(spec) });
   });
@@ -516,8 +517,8 @@ describe("the Task Scheduler task (Windows)", () => {
 
   test("the task file sits beside .env, named after the task", () => {
     const win = hostFor("win32");
-    expect(taskFilePath("C:\\cfg", null, win)).toBe("C:\\cfg\\herdr.collie.task.xml");
-    expect(taskFilePath("C:\\cfg", "v1", win)).toBe("C:\\cfg\\herdr.collie-v1.task.xml");
+    expect(taskFilePath("C:\\cfg", "collie", win)).toBe("C:\\cfg\\herdr.collie.task.xml");
+    expect(taskFilePath("C:\\cfg", "collie-v1", win)).toBe("C:\\cfg\\herdr.collie-v1.task.xml");
   });
 });
 

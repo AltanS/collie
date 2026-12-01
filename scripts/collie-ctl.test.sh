@@ -109,11 +109,11 @@ test_delegation_passes_argv_and_env() {
   setup_case delegation
   install_stub_binary
 
-  COLLIE_INSTANCE=v1 SKIP_VERSION_CHECK=1 HERDR_SOCKET_PATH=/tmp/herdr.sock \
+  COLLIE_INSTANCE=collie-v1 SKIP_VERSION_CHECK=1 HERDR_SOCKET_PATH=/tmp/herdr.sock \
     run_shim logs 200 || fail "the shim failed to delegate: ${ERR}"
   assert_contains "$(cat "$CALLS")" "collie logs 200"
   assert_contains "$(cat "$CALLS")" \
-    "env COLLIE_INSTANCE=v1 SKIP_VERSION_CHECK=1 HERDR_SOCKET_PATH=/tmp/herdr.sock"
+    "env COLLIE_INSTANCE=collie-v1 SKIP_VERSION_CHECK=1 HERDR_SOCKET_PATH=/tmp/herdr.sock"
 
   : > "$CALLS"
   run_shim push-test "hello there" || fail "an argument with a space was not passed through"
@@ -179,6 +179,18 @@ test_bootstrap_failure_names_the_fix() {
   assert_contains "$ERR" "could not build"
   assert_contains "$ERR" "herdr plugin action invoke update --plugin herdr.collie"
   [ ! -e "$COLLIE_BIN" ] || fail "a failed build still produced a binary"
+}
+
+# The fix names THIS instance's plugin: the full name, and a short value an older install still has
+# in its environment (`next`, ADR 0194) names the same one.
+test_bootstrap_failure_names_the_instance_plugin() {
+  setup_case bootstrap-failure-instance
+  install_fake_bun "${BIN_DIR}/bun" fail-the-build
+  COLLIE_INSTANCE=collie-next run_shim start && fail "a failed bootstrap reported success"
+  assert_contains "$ERR" "herdr plugin action invoke update --plugin herdr.collie-next"
+  COLLIE_INSTANCE=next run_shim start && fail "a failed bootstrap reported success"
+  assert_contains "$ERR" "herdr plugin action invoke update --plugin herdr.collie-next"
+  case "$ERR" in *"herdr.collie-collie"*) fail "the full name was prefixed twice" ;; esac
 }
 
 # No binary AND no Bun is the one state the shim cannot resolve — the message is all an operator on
@@ -285,6 +297,7 @@ test_delegation_passes_argv_and_env
 test_delegation_propagates_the_exit_code
 test_bootstrap_builds_a_missing_binary
 test_bootstrap_failure_names_the_fix
+test_bootstrap_failure_names_the_instance_plugin
 test_bootstrap_without_bun_reports_it
 test_bun_resolution
 test_non_absolute_bun_never_reaches_path

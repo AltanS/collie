@@ -151,17 +151,21 @@ describe("the hook target registry on disk", () => {
     target.remove();
   });
 
-  test("a bridge that says what it drives writes mux, instance and port; the first Collie is `default`", () => {
+  test("a bridge that says what it drives writes mux, instance and port; the first Collie is `collie`", () => {
     const env = { XDG_STATE_HOME: join(dir, "xdg") };
     const path = (state: string): string => join(hookTargetsDir(env, "/nowhere"), hookTargetFileName(state));
-    const named = registerHookTarget("/srv/named", env, "/nowhere", { mux: "herdr-core", instance: "hc", port: 8794 });
-    expect(parseHookTarget(readFileSync(path("/srv/named"), "utf8"))).toMatchObject({ mux: "herdr-core", instance: "hc", port: 8794, pid: process.pid });
-    const first = registerHookTarget("/srv/first", env, "/nowhere", { mux: "herdr", instance: null, port: 8787 });
-    expect(parseHookTarget(readFileSync(path("/srv/first"), "utf8"))).toMatchObject({ mux: "herdr", instance: "default", port: 8787 });
+    const named = registerHookTarget("/srv/named", env, "/nowhere", { mux: "herdr-core", instance: "collie-hc", port: 8794 });
+    expect(parseHookTarget(readFileSync(path("/srv/named"), "utf8"))).toMatchObject({ mux: "herdr-core", instance: "collie-hc", port: 8794, pid: process.pid });
+    const first = registerHookTarget("/srv/first", env, "/nowhere", { mux: "herdr", instance: "collie", port: 8787 });
+    expect(parseHookTarget(readFileSync(path("/srv/first"), "utf8"))).toMatchObject({ mux: "herdr", instance: "collie", port: 8787 });
+    // On disk the record is in the 1.31.0 form (ADR 0194): an older build reads it on a roll back.
+    expect(asJsonObject(parseJson(readFileSync(path("/srv/named"), "utf8")))?.instance).toBe("hc");
+    expect(asJsonObject(parseJson(readFileSync(path("/srv/first"), "utf8")))?.instance).toBe("default");
     // `keep` rewrites the same identity after an emitter deleted the file.
     rmSync(path("/srv/named"));
     named.keep();
-    expect(parseHookTarget(readFileSync(path("/srv/named"), "utf8"))).toMatchObject({ mux: "herdr-core", instance: "hc", port: 8794 });
+    expect(asJsonObject(parseJson(readFileSync(path("/srv/named"), "utf8")))?.instance).toBe("hc");
+    expect(parseHookTarget(readFileSync(path("/srv/named"), "utf8"))).toMatchObject({ mux: "herdr-core", instance: "collie-hc", port: 8794 });
     named.remove();
     first.remove();
   });

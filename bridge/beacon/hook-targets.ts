@@ -28,6 +28,7 @@
 
 import { createHash } from "node:crypto";
 import { isAbsolute, join } from "node:path";
+import { DEFAULT_INSTANCE, isInstanceName, storedInstanceValue } from "../instance-name.ts";
 
 import { asJsonNumber, asJsonObject, asJsonString, parseJson, type JsonValue } from "../../web/src/lib/json.ts";
 
@@ -49,7 +50,11 @@ export interface HookTargetRecord {
   readonly bootedAt: number;
   /** The multiplexer the bridge drives, or null for a record written before M76 spec 02. */
   readonly mux: string | null;
-  /** The instance name (`default` for the host's first Collie), or null for an older record. */
+  /**
+   * The instance's full name (`collie`, `collie-next`), or null for an older record. The file keeps
+   * the form 1.31.0 wrote, `default` or the short word (`next`), so an older reader still reads it
+   * (ADR 0194); {@link recordInstanceName} reads it as the full name.
+   */
   readonly instance: string | null;
   /** The port the bridge listens on, or null for an older record. */
   readonly port: number | null;
@@ -70,15 +75,26 @@ export interface HookTargetInside {
 /** What a bridge says of itself in its target file, beyond the state dir and the pid. */
 export interface HookTargetIdentity {
   readonly mux?: string | undefined;
-  /** `null` is the host's first Collie, written as {@link HOOK_TARGET_DEFAULT_INSTANCE}. */
-  readonly instance?: string | null | undefined;
+  /** The full name (`collie`, `collie-next`); written in the 1.31.0 form ({@link HOOK_TARGET_DEFAULT_INSTANCE}, the short word). */
+  readonly instance?: string | undefined;
   readonly port?: number | undefined;
   readonly inside?: HookTargetInside | undefined;
   readonly parts?: string | undefined;
 }
 
-/** How the host's first, unnamed Collie is written into the `instance` field. */
+/** How the host's first Collie is written into the `instance` field, as 1.31.0 wrote it. */
 export const HOOK_TARGET_DEFAULT_INSTANCE = "default";
+
+/**
+ * An `instance` field as a full name: `default` is `collie`, a short word is `collie-<word>`, and a
+ * full name (a record written by hand, or by a later build) is kept. A value that is none of these
+ * is kept as it is: the record is a report, and a reader shows what it says.
+ */
+export function recordInstanceName(value: string | null): string | null {
+  if (value === null || isInstanceName(value)) return value;
+  if (value === HOOK_TARGET_DEFAULT_INSTANCE) return DEFAULT_INSTANCE;
+  return isInstanceName(`${DEFAULT_INSTANCE}-${value}`) ? `${DEFAULT_INSTANCE}-${value}` : value;
+}
 
 /** The longest `mux` or `instance` value a record keeps. Longer is not a name. */
 const IDENTITY_NAME_MAX = 64;
@@ -116,7 +132,7 @@ export function parseHookTarget(text: string): HookTargetRecord | null {
     pidStartTime: start,
     bootedAt,
     mux: identityName(row.mux),
-    instance: identityName(row.instance),
+    instance: recordInstanceName(identityName(row.instance)),
     port: identityPort(row.port),
     inside: insideField(row.inside),
     parts: partsField(row.parts),
@@ -168,7 +184,7 @@ export interface HookTargetIdentityFields {
 export function identityFields(identity: HookTargetIdentity): HookTargetIdentityFields {
   const out: HookTargetIdentityFields = {};
   if (identity.mux !== undefined && identity.mux !== "") out.mux = identity.mux;
-  if (identity.instance !== undefined) out.instance = identity.instance ?? HOOK_TARGET_DEFAULT_INSTANCE;
+  if (identity.instance !== undefined) out.instance = storedInstanceValue(identity.instance) ?? HOOK_TARGET_DEFAULT_INSTANCE;
   if (identity.port !== undefined) out.port = identity.port;
   if (identity.inside !== undefined) out.inside = { wire: identity.inside.wire, socket: identity.inside.socket };
   if (identity.parts !== undefined) out.parts = identity.parts;

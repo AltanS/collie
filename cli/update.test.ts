@@ -496,10 +496,10 @@ describe("updateCheckout", () => {
   });
 
   test("the consent command names THIS instance's plugin id, not the host's first Collie", () => {
-    // `COLLIE_INSTANCE=next` is registered with Herdr as `herdr.collie-next`. Printing the bare id
+    // `collie-next` is registered with Herdr as `herdr.collie-next`. Printing the bare id
     // here would send the operator to cross a major on a different service on the same host.
     const h = linked("main", "1.0.0");
-    expect(updateCheckout({ ...h.deps, ctx: { ...h.deps.ctx, instance: "next" } }).code).toBe(EXIT.OK);
+    expect(updateCheckout({ ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-next" } }).code).toBe(EXIT.OK);
     expect(h.io.stdout.join("\n")).toContain("update-major --plugin herdr.collie-next");
   });
 
@@ -1276,7 +1276,7 @@ describe("update", () => {
 
   test("a suffixed instance refuses inside its own unit and nowhere else", async () => {
     const h = harness({ installed: "0.31.1", answers: MANAGED_UPDATE });
-    const core = { ...h.deps, ctx: { ...h.deps.ctx, instance: "core" } };
+    const core = { ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-core" } };
     h.files.write("/proc/self/cgroup", `${USER_UNITS}/collie-core.service\n`);
     expect(await cmdUpdate(core)).toBe(EXIT.FAIL);
     expect(parseUpdateRun(h.files.read(`${STATE}/update.json`))?.reason).toContain("collie-core.service");
@@ -1811,12 +1811,13 @@ describe("collie update on a binary install", () => {
         ],
       ],
     });
-    expect(await cmdUpdate({ ...h.deps, ctx: { ...h.deps.ctx, instance: "core" } })).toBe(EXIT.OK);
+    expect(await cmdUpdate({ ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-core" } })).toBe(EXIT.OK);
     const client = h.exec.ran[0];
     expect(client?.command[0]).toBe("systemd-run");
     expect(client?.command).toContain("--setenv=COLLIE_INSTANCE=core");
     expect(client?.command.join(" ")).not.toContain("XDG_RUNTIME_DIR");
     expect(client?.env.XDG_RUNTIME_DIR).toBe(`/run/user/${uid}`);
+    // The runner gets the 1.31.0 form of the name (ADR 0194), the same word the unit carries.
     expect(client?.env.COLLIE_INSTANCE).toBe("core");
   });
 
@@ -3423,7 +3424,7 @@ describe("the detached updater's launch seam", () => {
 
   test("a handoff on a suffixed instance names that instance to its runner", async () => {
     const h = binaryHarness({ env: { COLLIE_INSTANCE: "core", OPENROUTER_API_KEY: "x" } });
-    await cmdUpdate({ ...h.deps, ctx: { ...h.deps.ctx, instance: "core" } });
+    await cmdUpdate({ ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-core" } });
     const command = h.exec.ran.at(-1)?.command ?? [];
     expect(command[0]).toBe("systemd-run");
     expect(command[4]?.startsWith("collie-core-update-")).toBe(true);

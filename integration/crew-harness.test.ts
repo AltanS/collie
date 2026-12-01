@@ -454,7 +454,7 @@ interface Captured {
 function depsFor(instance: Instance, captured: Captured): CrewDeps {
   const ctx: CliContext = {
     root: join(import.meta.dir, ".."),
-    instance: null,
+    instance: "collie",
     configDir: join(instance.home, "config"),
     home: instance.home,
     env: { COLLIE_POLL_MS: "300" },

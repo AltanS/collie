@@ -34,8 +34,8 @@ export type HarnessOptions = Partial<
     host: Host;
     ready: boolean;
     env: Record<string, string | undefined>;
-    /** The `COLLIE_INSTANCE` suffix this Collie was resolved with. Absent = the solo instance. */
-    instance: string | null;
+    /** The full name this Collie was resolved with (`collie-v1`). Absent = the first instance, `collie`. */
+    instance: string;
     files: Record<string, string>;
     serve: (io?: Io) => Promise<number>;
   }

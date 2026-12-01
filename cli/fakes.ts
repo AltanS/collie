@@ -3,7 +3,7 @@ import type { Host } from "../bridge/host.ts";
 import { type OpsRecord, CrewOpsStore } from "../bridge/crew/ops-store.ts";
 import { emptyConfigLayer } from "../bridge/config-source.ts";
 import type { CliContext, Environment } from "./context.ts";
-import { effectiveServePort, instanceSuffix } from "./context.ts";
+import { DEFAULT_INSTANCE, effectiveServePort, instanceSuffix } from "./context.ts";
 import type { Io } from "./io.ts";
 import type { LinkProbe, LinkWriter } from "./link.ts";
 import type { EnvOverride, Exec, ExecResult, Files } from "./sys.ts";
@@ -523,10 +523,11 @@ export function context(
   env: Environment = {},
   over: Partial<CliContext> = {},
 ): CliContext {
-  // The default fixture is the solo instance, so every existing verb suite keeps asserting the
-  // unsuffixed names. `{ instance: "v1" }` through `over` also moves the ownership record, exactly as
-  // `loadContext` does — a fixture where it did not would be asserting a collision that cannot happen.
-  const instance = over.instance ?? null;
+  // The default fixture is the first instance (`collie`), so every existing verb suite keeps asserting
+  // the unsuffixed names. `{ instance: "collie-v1" }` through `over` also moves the ownership record,
+  // exactly as `loadContext` does — a fixture where it did not would be asserting a collision that
+  // cannot happen.
+  const instance = over.instance ?? DEFAULT_INSTANCE;
   return {
     root: ROOT,
     instance,

@@ -817,8 +817,8 @@ describe("the setup check in start", () => {
 describe("the Task Scheduler tier (Windows)", () => {
   const WIN = hostFor("win32");
   const WIN_BINARY = binaryOn("win32");
-  const RECORD = taskRecordPath(CONFIG, null, WIN);
-  const TASK_FILE = taskFilePath(CONFIG, null, WIN);
+  const RECORD = taskRecordPath(CONFIG, "collie", WIN);
+  const TASK_FILE = taskFilePath(CONFIG, "collie", WIN);
   const OUR_LAUNCHER = `"C:${WIN_BINARY}" _supervise "COLLIE_PLUGIN_ROOT=C:${ROOT}"`;
   const OUR_BRIDGE = `"C:${WIN_BINARY}" _exec-bridge`;
   const OLD_LAUNCHER = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:${ROOT}\\contrib\\windows\\collie-ctl.ps1" -TaskConfigDir "C:\\cfg" _exec-bridge`;
@@ -939,7 +939,7 @@ describe("the Task Scheduler tier (Windows)", () => {
       h.deps.ctx = { ...h.deps.ctx, configDir: "C:\\cfg%TEMP%x" };
       expect(await cmdStart(h.deps)).toBe(EXIT.FAIL);
       expect(schtasks(h)).toEqual([]);
-      expect(h.files.exists(taskFilePath("C:\\cfg%TEMP%x", null, WIN))).toBe(false);
+      expect(h.files.exists(taskFilePath("C:\\cfg%TEMP%x", "collie", WIN))).toBe(false);
       expect(h.io.stderr.slice(-2)).toEqual([
         "error: Collie cannot start from C:\\cfg%TEMP%x, because that path has a % sign. Windows replaces %NAME% in a scheduled task's settings with the value of a variable, so the task would use the wrong path.",
         "       Move Collie, and its config folder, to a folder whose path has no % sign, for example C:\\collie. Then run: collie start",
@@ -1142,10 +1142,10 @@ describe("the Task Scheduler tier (Windows)", () => {
     });
 
     test("a second instance gets its own task, record and launcher marker, and a warning", async () => {
-      const h = windows({ instance: "v1" });
+      const h = windows({ instance: "collie-v1" });
       expect(await cmdStart(h.deps)).toBe(EXIT.OK);
-      expect(h.io.stderr.join("\n")).toContain("one Collie per Windows machine is supported; instance v1 gets its own task herdr.collie-v1");
-      const file = taskFilePath(CONFIG, "v1", WIN);
+      expect(h.io.stderr.join("\n")).toContain("one Collie per Windows machine is supported; instance collie-v1 gets its own task herdr.collie-v1");
+      const file = taskFilePath(CONFIG, "collie-v1", WIN);
       expect(schtasks(h)).toEqual([
         `schtasks /Create /TN herdr.collie-v1 /XML ${file} /F`,
         "schtasks /Run /TN herdr.collie-v1",
@@ -1237,7 +1237,7 @@ describe("the Task Scheduler tier (Windows)", () => {
           // Not ours: another checkout's bridge, this checkout's CLI, another instance's bridge.
           7800: '"D:\\other\\bin\\collie.exe" _exec-bridge',
           7900: `"C:${WIN_BINARY}" status`,
-          8000: `"C:${WIN_BINARY}" _exec-bridge --instance v2`,
+          8000: `"C:${WIN_BINARY}" _exec-bridge --instance collie-v2`,
         },
       });
       expect(await cmdStop(h.deps)).toBe(EXIT.OK);
@@ -1430,7 +1430,7 @@ describe("the Task Scheduler tier (Windows)", () => {
       expect(h.io.stdout.join("\n")).not.toContain("bridge stopped");
       // The old bridge would have answered the health wait as if it were the new one.
       expect(probes).toBe(0);
-      expect(h.files.exists(taskRestartPath(CONFIG, null, WIN))).toBe(false);
+      expect(h.files.exists(taskRestartPath(CONFIG, "collie", WIN))).toBe(false);
     });
 
     test("a table that does not answer after the kill is no news: the wait for the new bridge goes on", async () => {
@@ -1444,7 +1444,7 @@ describe("the Task Scheduler tier (Windows)", () => {
 
     test("tells the launcher first, so the killed bridge is not taken for a crash", async () => {
       const h = running();
-      const marker = taskRestartPath(CONFIG, null, WIN);
+      const marker = taskRestartPath(CONFIG, "collie", WIN);
       const before = Date.now();
       // Written BEFORE the kill: the launcher reads it the moment its bridge exits.
       const seenAtKill: boolean[] = [];
@@ -1549,7 +1549,7 @@ describe("the Task Scheduler tier (Windows)", () => {
       const strangers: Record<number, string>[] = [
         { 7200: "C:\\Windows\\notepad.exe" },
         { 7200: 'bun.exe run "D:\\other\\bridge\\index.ts"' },
-        { 7200: `"C:${WIN_BINARY}" _exec-bridge --instance v2` },
+        { 7200: `"C:${WIN_BINARY}" _exec-bridge --instance collie-v2` },
       ];
       for (const ps of strangers) {
         const h = running({ ps });
@@ -1566,14 +1566,14 @@ describe("the Task Scheduler tier (Windows)", () => {
       expect(h.exec.killed).toEqual([]);
       expect(schtasks(h)).toEqual([]);
       // The marker still goes down, so a launcher in a long pause relaunches now.
-      expect(h.files.exists(taskRestartPath(CONFIG, null, WIN))).toBe(true);
+      expect(h.files.exists(taskRestartPath(CONFIG, "collie", WIN))).toBe(true);
     });
 
     test("a recorded bridge that has exited already is not a stranger: no kill, the marker, the wait", async () => {
       const h = windows({ files: { [RECORD]: V2(7100, 7200) }, ps: { 7100: OUR_LAUNCHER } });
       expect(await cmdRestart(h.deps)).toBe(EXIT.OK);
       expect(h.exec.killed).toEqual([]);
-      expect(h.files.exists(taskRestartPath(CONFIG, null, WIN))).toBe(true);
+      expect(h.files.exists(taskRestartPath(CONFIG, "collie", WIN))).toBe(true);
       expect(h.io.stdout.join("\n")).toContain("the recorded bridge (pid 7200) has exited already");
       expect(h.io.stderr.join("\n")).not.toContain("not this checkout's bridge");
     });
@@ -1585,7 +1585,7 @@ describe("the Task Scheduler tier (Windows)", () => {
         expect(await cmdRestart(h.deps)).toBe(EXIT.FAIL);
         expect(h.exec.killed).toEqual([]);
         expect(schtasks(h)).toEqual([]);
-        expect(h.files.exists(taskRestartPath(CONFIG, null, WIN))).toBe(false);
+        expect(h.files.exists(taskRestartPath(CONFIG, "collie", WIN))).toBe(false);
         const said = h.io.stderr.join("\n");
         expect(said).toContain("could not read the Windows process table (PowerShell did not answer within 60s); nothing was stopped");
         // Not the stranger's sentence, and not the wait's.
@@ -2041,7 +2041,7 @@ describe("the status banner", () => {
   test("status of a Home Manager agent is read-only and targets only the selected instance", async () => {
     const plist = `${HOME}/Library/LaunchAgents/herdr.collie-next.plist`;
     const h = harness({
-      instance: "next",
+      instance: "collie-next",
       host: hostFor("darwin"),
       env: { COLLIE_SKIP_SERVE: "1" },
       answers: [
@@ -2184,7 +2184,7 @@ describe("status --json", () => {
     const out = await json(h);
     expect(out).toMatchObject({
       running: true,
-      instance: null,
+      instance: "collie",
       port: 8787,
       localUrl: "http://127.0.0.1:8787",
       phoneUrl: "https://host.example",
@@ -2275,7 +2275,7 @@ describe("status --json", () => {
   });
 
   test("a named instance names itself", async () => {
-    expect((await json(harness({ ready: true, instance: "next" }))).instance).toBe("next");
+    expect((await json(harness({ ready: true, instance: "collie-next" }))).instance).toBe("collie-next");
   });
 });
 
@@ -2385,20 +2385,20 @@ describe("uninstall", () => {
       expect(h.files.exists(PI_RECORD)).toBe(true);
       expect(h.files.exists(PI_PART)).toBe(true);
       expect(h.io.stdout.filter((line) => line.includes("kept the linked harness plugins"))).toEqual([
-        "  kept the linked harness plugins: another Collie instance uses them (next). `collie harness unlink <harness>` removes them.",
+        "  kept the linked harness plugins: another Collie instance uses them (collie-next). `collie harness unlink <harness>` removes them.",
       ]);
       expect(h.io.stdout.join("\n")).not.toContain("unlinked pi");
     });
 
     test("an uninstall of a named lane counts the default instance as another", async () => {
       const h = harness({
-        instance: "next",
+        instance: "collie-next",
         answers: [["tailscale serve status --json", { stdout: OWNED }]],
         files: { ...linked, [NEXT_ENV]: "COLLIE_PORT=8788\n", [NEXT_UNIT]: "[Unit]\n", [`${HOME}/.config/herdr/plugins/config/herdr.collie/.env`]: "COLLIE_PORT=8787\n" },
       });
       expect(await cmdUninstall(h.deps)).toBe(EXIT.OK);
       expect(h.files.exists(PI_PART)).toBe(true);
-      expect(h.io.stdout.join("\n")).toContain("another Collie instance uses them (default)");
+      expect(h.io.stdout.join("\n")).toContain("another Collie instance uses them (collie)");
     });
 
     test("nothing linked: no line about parts at all", async () => {
@@ -2474,7 +2474,7 @@ describe("uninstall", () => {
 
 describe("the COLLIE_INSTANCE knob", () => {
   test("suffixes the unit, its file, and every systemctl call that names it", async () => {
-    const h = harness({ instance: "v1" });
+    const h = harness({ instance: "collie-v1" });
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
     expect(h.files.exists(`${HOME}/.config/systemd/user/collie-v1.service`)).toBe(true);
     expect(h.files.exists(`${HOME}/.config/systemd/user/collie.service`)).toBe(false);
@@ -2484,29 +2484,30 @@ describe("the COLLIE_INSTANCE knob", () => {
   });
 
   test("the unit runs the binary with its instance marker, and carries COLLIE_INSTANCE", () => {
-    const h = harness({ instance: "v1" });
+    const h = harness({ instance: "collie-v1" });
     expect(writeUnit(h.deps)).toBe(true);
     const unit = h.files.read(`${HOME}/.config/systemd/user/collie-v1.service`)!;
+    // The 1.31.0 marker and value (ADR 0194), so an older build still finds and reads it; only the Description has the full name.
     expect(unit).toContain(`ExecStart=${BINARY} _exec-bridge --instance v1`);
     expect(unit).toContain("Environment=COLLIE_INSTANCE=v1");
-    expect(unit).toContain("Description=Collie (instance v1)");
+    expect(unit).toContain("Description=Collie (instance collie-v1)");
   });
 
   test("the launchd label, plist and target are the instance's own", async () => {
-    const h = harness({ instance: "v1", answers: NO_SYSTEMD, host: hostFor("darwin") });
+    const h = harness({ instance: "collie-v1", answers: NO_SYSTEMD, host: hostFor("darwin") });
     expect(await cmdStop(h.deps)).toBe(EXIT.OK);
     expect(h.exec.calls).toContain("launchctl bootout gui/501/herdr.collie-v1");
     expect(h.exec.calls).not.toContain("launchctl bootout gui/501/herdr.collie");
   });
 
   test("`logs` reads the instance's own journal unit and its own log file", () => {
-    const h = harness({ instance: "v1" });
+    const h = harness({ instance: "collie-v1" });
     expect(cmdLogs(h.deps, ["9"])).toBe(EXIT.OK);
     expect(h.exec.calls).toContain("journalctl --user -u collie-v1 -n 9 --no-pager");
 
     const solo = harness({ files: { [`${CONFIG}/collie.log`]: "solo\n" }, answers: NO_SYSTEMD });
     const v1 = harness({
-      instance: "v1",
+      instance: "collie-v1",
       answers: NO_SYSTEMD,
       files: { [`${CONFIG}/collie.log`]: "solo\n", [`${CONFIG}/collie-v1.log`]: "v1\n" },
     });
@@ -2520,19 +2521,21 @@ describe("the COLLIE_INSTANCE knob", () => {
     // Same checkout, so the binary path proves nothing — only the argv marker does.
     const solo = `${BINARY} _exec-bridge`;
     const v1 = `${BINARY} _exec-bridge --instance v1`;
-    expect(isOurBridge(solo, BINARY, null)).toBe(true);
-    expect(isOurBridge(v1, BINARY, "v1")).toBe(true);
-    expect(isOurBridge(v1, BINARY, null)).toBe(false);
-    expect(isOurBridge(solo, BINARY, "v1")).toBe(false);
-    expect(isOurBridge(`${BINARY} _exec-bridge --instance v2`, BINARY, "v1")).toBe(false);
-    // A prefix is not a match: `v1` must not adopt `v10`'s bridge.
-    expect(isOurBridge(`${BINARY} _exec-bridge --instance v10`, BINARY, "v1")).toBe(false);
+    expect(isOurBridge(solo, BINARY, "collie")).toBe(true);
+    expect(isOurBridge(v1, BINARY, "collie-v1")).toBe(true);
+    expect(isOurBridge(v1, BINARY, "collie")).toBe(false);
+    expect(isOurBridge(solo, BINARY, "collie-v1")).toBe(false);
+    expect(isOurBridge(`${BINARY} _exec-bridge --instance v2`, BINARY, "collie-v1")).toBe(false);
+    // The full name is not the marker (ADR 0194): Collie writes and matches the 1.31.0 form only.
+    expect(isOurBridge(`${BINARY} _exec-bridge --instance collie-v1`, BINARY, "collie-v1")).toBe(false);
+    // A prefix is not a match: `collie-v1` must not adopt `collie-v10`'s bridge.
+    expect(isOurBridge(`${BINARY} _exec-bridge --instance v10`, BINARY, "collie-v1")).toBe(false);
   });
 
   test("stopping one instance never kills the other's pid", () => {
     const OTHER = 7777;
     const h = harness({
-      instance: "v1",
+      instance: "collie-v1",
       files: { [`${CONFIG}/collie.pid`]: `${OTHER}\n`, [`${CONFIG}/collie-v1.pid`]: "8888\n" },
       ps: { [OTHER]: `${BINARY} _exec-bridge`, 8888: `${BINARY} _exec-bridge --instance v1` },
     });
@@ -2543,11 +2546,11 @@ describe("the COLLIE_INSTANCE knob", () => {
     expect(h.files.exists(`${CONFIG}/collie-v1.pid`)).toBe(false);
   });
 
-  test("the banner names the instance, and a solo banner still does not", async () => {
-    const v1 = harness({ instance: "v1" });
-    expect((await statusBanner(v1.deps)).join("\n")).toContain("instance  v1");
+  test("the banner names the instance, `collie` too", async () => {
+    const v1 = harness({ instance: "collie-v1" });
+    expect((await statusBanner(v1.deps)).join("\n")).toContain("instance  collie-v1");
     const solo = harness();
-    expect((await statusBanner(solo.deps)).join("\n")).not.toContain("instance ");
+    expect((await statusBanner(solo.deps)).join("\n")).toContain("instance  collie");
     expect(serviceDescription(v1.deps)).toContain("(collie-v1)");
     expect(serviceDescription(solo.deps)).toContain("(collie)");
   });
@@ -2556,7 +2559,7 @@ describe("the COLLIE_INSTANCE knob", () => {
     const SOLO_UNIT = `${HOME}/.config/systemd/user/collie.service`;
     const V1_UNIT = `${HOME}/.config/systemd/user/collie-v1.service`;
     const h = harness({
-      instance: "v1",
+      instance: "collie-v1",
       files: { [SOLO_UNIT]: "[Unit]\n", [V1_UNIT]: "[Unit]\n", [`${CONFIG}/tailscale-managed-handler`]: "https:443|host.example:443|http://127.0.0.1:8787\n" },
     });
     expect(await cmdUninstall(h.deps)).toBe(EXIT.OK);
@@ -2588,6 +2591,7 @@ describe("restart off Windows, golden", () => {
   const banner = (service: string): string[] => [
     "",
     "  ✓ Collie is running  ·  vunknown",
+    "    instance  collie",
     `    service   ${service}`,
     "    mux       herdr",
     "    local     http://127.0.0.1:8787",

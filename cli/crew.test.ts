@@ -1222,13 +1222,13 @@ describe("collie join", () => {
     expect(JSON.parse(plain.requests[0]!.body).label).toBe("laptop-box");
 
     const named = harness(null, [jsonReply(ENROLLED, 200, "desk")], {
-      ctx: context({ COLLIE_INSTANCE: "hc", COLLIE_PORT: "8794" }, { instance: "hc", port: 8794 }),
+      ctx: context({ COLLIE_INSTANCE: "collie-hc", COLLIE_PORT: "8794" }, { instance: "collie-hc", port: 8794 }),
     });
     expect(await cmdJoin(named.deps, joinArgs)).toBe(EXIT.OK);
     expect(JSON.parse(named.requests[0]!.body).label).toBe("laptop-box-hc");
 
     const flagged = harness(null, [jsonReply(ENROLLED, 200, "desk")], {
-      ctx: context({}, { instance: "hc", port: 8794 }),
+      ctx: context({}, { instance: "collie-hc", port: 8794 }),
     });
     expect(await cmdJoin(flagged.deps, [...joinArgs, "--label", "nas"])).toBe(EXIT.OK);
     expect(JSON.parse(flagged.requests[0]!.body).label).toBe("nas");

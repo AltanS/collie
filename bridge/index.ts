@@ -64,6 +64,7 @@ import {
   releaseManagedFrontDoor,
   shouldReleaseFrontDoor,
 } from "./front-door.ts";
+import { bridgeInstanceName } from "./instance-name.ts";
 import { createDurableMux, describeDurableTarget, DURABLE_LOG_DIR_OPTION, DURABLE_MUX } from "./mux/durable/adapter.ts";
 import { HERDR_DIAL_MODE_OPTION } from "./mux/herdr/adapter.ts";
 import { DEFAULT_TIMEOUT_MS } from "./mux/herdr/client.ts";
@@ -579,17 +580,30 @@ let deposed: DeposedState | null = null;
  * operator can still fix from a keyboard; a peer that refused to start is not.
  */
 /**
- * `COLLIE_INSTANCE`, or `null` for the host's first Collie. Read here, once, and passed down.
+ * This instance's full name (`collie`, `collie-next`, ADR 0194): its config folder's name, else
+ * `COLLIE_INSTANCE`. Read here, once, and passed down.
  *
  * It names two things this process must not get wrong: the front door record it owns, and the Herdr
  * plugin id it prints in a restart command. A named instance that printed the bare id would be
  * telling the operator to restart its neighbour.
  */
-const collieInstance = process.env.COLLIE_INSTANCE?.trim() || null;
+const collieInstanceRead = bridgeInstanceName({
+  raw: process.env.COLLIE_INSTANCE,
+  configDir: resolveConfigDir(),
+  injected: (process.env.HERDR_PLUGIN_CONFIG_DIR ?? "").trim() !== "",
+  fileExists: existsSync,
+});
+if (collieInstanceRead.warning !== null) console.warn(`[instance] ${collieInstanceRead.warning}`);
+const collieInstance = collieInstanceRead.name;
 
 let frontDoorReleased = false;
 function releaseFrontDoor(mode: CrewMode, isDeposed: boolean, why: string): void {
   if (frontDoorReleased) return;
+  // A guessed name may be another instance's: its record and its mapping are not ours to take down.
+  if (!collieInstanceRead.trusted) {
+    console.warn(`[crew] ${why}, but this bridge does not know its instance name: the tailscale serve mapping is left alone.`);
+    return;
+  }
   const handlerFile = managedHandlerPath(
     resolveConfigDir(),
     instanceSuffixOf(collieInstance),

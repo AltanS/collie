@@ -1,0 +1,76 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { runBeaconEmit } from "./beacon.ts";
+import { loadContext, type Environment } from "./context.ts";
+import { fakeFiles } from "./fakes.ts";
+import { EXIT } from "./io.ts";
+
+// ADR 0194 and the hook: a pane started under an older build keeps `COLLIE_INSTANCE=next` in its
+// environment for as long as it lives. `beacon emit` builds its context inside the swallow
+// (`runBeaconEmit`), so a context that refused the short value would mean silence: no beacon, no
+// error, and a pane that reads as having no session. The short value must still resolve, and emit.
+
+const AGENT_PID = 4242;
+const STAT = `${AGENT_PID} (claude) S 4200 ${Array.from({ length: 17 }, (_v, i) => i).join(" ")} 987654 0 0`;
+const TMUX: Environment = { TMUX_PANE: "%7", TMUX: "/tmp/tmux-1000/default,3311,0" };
+const PAYLOAD = JSON.stringify({
+  session_id: "ff2dd3c2-e3d5-40db-9474-eea02e606c6c",
+  transcript_path: "/home/tester/.claude/projects/-x/y.jsonl",
+  cwd: "/home/tester/work",
+  hook_event_name: "UserPromptSubmit",
+});
+
+let home: string;
+let stateDir: string;
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "collie-beacon-instance-"));
+  stateDir = join(home, "state-next");
+});
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+function instance(dotenvName: string): void {
+  const dir = join(home, ".config", "herdr", "plugins", "config", "herdr.collie-next");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, ".env"), `COLLIE_PORT=8788\nCOLLIE_INSTANCE=${dotenvName}\nCOLLIE_STATE_DIR=${stateDir}\n`, { mode: 0o600 });
+}
+
+async function emitFromPane(env: Environment) {
+  const files = fakeFiles({ [`/proc/${AGENT_PID}/stat`]: STAT });
+  const code = await runBeaconEmit(() => ({
+    ctx: loadContext(() => {}, { ambient: { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), ...TMUX, ...env } }),
+    files,
+    readStdin: () => Promise.resolve(PAYLOAD),
+    agentPid: AGENT_PID,
+    now: () => 1_700_000_000_000,
+    uid: 1000,
+    pidProbe: { platform: "linux" },
+  }));
+  const written = [...files.entries.keys()].filter((p) => p.startsWith(join(stateDir, "beacons")) && p.endsWith(".json"));
+  return { code, written };
+}
+
+describe("beacon emit in a pane that still holds the short name", () => {
+  test("a person wrote the full name into the .env: the beacon is written", async () => {
+    instance("collie-next");
+    const { code, written } = await emitFromPane({ COLLIE_INSTANCE: "next" });
+    expect(code).toBe(EXIT.OK);
+    expect(written).toHaveLength(1);
+  });
+
+  test("the .env still short too: the beacon is written", async () => {
+    instance("next");
+    const { code, written } = await emitFromPane({ COLLIE_INSTANCE: "next" });
+    expect(code).toBe(EXIT.OK);
+    expect(written).toHaveLength(1);
+  });
+
+  test("a pane started under this build (full name) writes the same beacon", async () => {
+    instance("collie-next");
+    const { written } = await emitFromPane({ COLLIE_INSTANCE: "collie-next" });
+    expect(written).toHaveLength(1);
+  });
+});

@@ -26,7 +26,8 @@ import {
   SSH_CONFIG_SOURCE,
   type SourcedCandidates,
 } from "./candidates.ts";
-import { collieVersion, collieVersionBare, INSTANCE_PATTERN, PLUGIN_ID } from "./context.ts";
+import { storedInstanceValue } from "../bridge/instance-name.ts";
+import { collieVersion, collieVersionBare, isInstanceName, PLUGIN_ID } from "./context.ts";
 import { DEFAULT_UPDATE_REPO, detectInstall, updateRepoOf, type InstallKind } from "./install-kind.ts";
 import { INSTALLER_SH } from "./installer-embed.ts";
 import { EXIT, type Io } from "./io.ts";
@@ -1413,11 +1414,17 @@ async function crewAddHost(
     deps.io.err(`error: --port ${flags.port} is not a port number.`);
     return EXIT.USAGE;
   }
-  const instance = flags.instance ?? null;
-  if (instance !== null && !INSTANCE_PATTERN.test(instance)) {
-    deps.io.err(`error: --instance ${instance} is not a usable instance name — 1-16 characters of [a-z0-9-].`);
+  // A person types the member's full instance name (ADR 0194). What travels on is the form 1.31.0
+  // passed, because the member may run an older build: the short word for its `.env` line and its
+  // config folder, and no line at all for `collie`, the member's first instance.
+  const typed = flags.instance ?? null;
+  if (typed !== null && !isInstanceName(typed)) {
+    const example = /^[a-z0-9-]{1,16}$/.test(typed) && typed !== "default" ? `collie-${typed}` : "collie-work";
+    const first = typed === "default" ? " The first instance is named collie." : "";
+    deps.io.err(`error: --instance ${typed === "" ? '""' : typed} is not an instance name.${first} An instance is named collie, or collie- and a word, for example ${example}.`);
     return EXIT.USAGE;
   }
+  const instance = typed === null ? null : storedInstanceValue(typed);
   // ── EVERY CHEAP REFUSAL SITS ABOVE THE FIRST SSH BYTE ───────────────────────
   // The flags below are refused HERE, beside `--port` and `--instance`, and not where they are first
   // used. Both were found the same way (F8, F9): a value this build can prove wrong on its own was
