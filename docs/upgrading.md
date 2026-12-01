@@ -600,7 +600,10 @@ that still reads `preflight`, `staging`, `restarting` or `verifying`, has not mo
 and whose pid is no longer in the process table, is over: it reads as `interrupted`, and a new run
 may take the lock.
 
-To put the previous version back by hand, point `current` at it and restart:
+To put the previous version back by hand, point `current` at it and restart. Before you go back to
+an older version by hand, make sure `COLLIE_INSTANCE` in the instance's `.env` holds the short word
+(`COLLIE_INSTANCE=next`, not `collie-next`): an older version reads `collie-next` as another instance,
+`collie-collie-next`.
 
 ```bash
 cd ~/.local/share/collie        # or $COLLIE_DIR, or the checkout root

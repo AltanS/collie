@@ -123,6 +123,7 @@ import { realExec, realFiles } from "./sys.ts";
 import { HOST } from "../bridge/host.ts";
 import { cmdSupervise, realSuperviseDeps } from "./task-scheduler.ts";
 import { cmdApplyUpdate, cmdUpdate, recordUnloadedRun, type UpdateDeps, wantsRunId } from "./update.ts";
+import { unloadedConfigReport } from "../bridge/update-action.ts";
 import { cmdToken, TOKEN_SUBCOMMANDS, TOKEN_USAGE, type TokenDeps } from "./token.ts";
 import {
   askPaneKind,
@@ -831,7 +832,18 @@ export const COMMANDS: readonly Command[] = [
     // routed HERE, before `cmdUpdate` is ever constructed, so no part of the real update path can
     // run behind it.
     run: (args, s) => {
-      if (wantsCheck(args)) return cmdUpdateCheck(updateCheckDeps(s.io), args);
+      if (wantsCheck(args)) {
+        let checkDeps: ReturnType<typeof updateCheckDeps>;
+        try {
+          checkDeps = updateCheckDeps(s.io);
+        } catch (error) {
+          // The bridge's preflight reads this document: a config that does not load is one red check
+          // whose reason is the stop's own sentence, so the phone shows the fix (ADR 0194).
+          if (args.includes("--json")) s.io.out(JSON.stringify(unloadedConfigReport(error instanceof Error ? error.message : String(error))));
+          throw error;
+        }
+        return cmdUpdateCheck(checkDeps, args);
+      }
       let deps: UpdateDeps;
       try {
         deps = updateDeps(s.io);

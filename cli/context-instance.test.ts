@@ -99,6 +99,26 @@ describe("the one guard: a full name written into COLLIE_INSTANCE", () => {
   });
 });
 
+describe("lab finding 7: the bridge start says the slip once", () => {
+  test("the line in the file, also in the unit's environment (EnvironmentFile): one sentence, the file's, and no shadow note", () => {
+    const dir = instanceDir("collie-next", "COLLIE_PORT=8788\nCOLLIE_INSTANCE=collie-next\n");
+    const { ctx, notes } = load({ HERDR_PLUGIN_CONFIG_DIR: dir, COLLIE_INSTANCE: "collie-next" }, true);
+    expect(ctx.instance).toBe("collie-next");
+    expect(notes.filter((line) => line.includes("takes the short word"))).toEqual([
+      `note: COLLIE_INSTANCE takes the short word, the part after \`collie-\`. In ${join(dir, ".env")}, write \`COLLIE_INSTANCE=next\`, not \`collie-next\`.`,
+    ]);
+    expect(notes.filter((line) => line.includes("shadowed"))).toEqual([]);
+  });
+  test("the slip only in the environment: one sentence, the environment's", () => {
+    const dir = instanceDir("collie-next", "COLLIE_PORT=8788\n");
+    const { ctx, notes } = load({ HERDR_PLUGIN_CONFIG_DIR: dir, COLLIE_INSTANCE: "collie-next" }, true);
+    expect(ctx.instance).toBe("collie-next");
+    expect(notes.filter((line) => line.includes("takes the short word"))).toEqual([
+      "note: COLLIE_INSTANCE takes the short word, the part after `collie-`. Set `COLLIE_INSTANCE=next`, not `collie-next`, or use `--instance collie-next`.",
+    ]);
+  });
+});
+
 describe("--instance <full name> on any verb that acts on an instance (through the real command table)", () => {
   const KEYS = ["HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "COLLIE_INSTANCE", "HERDR_PLUGIN_CONFIG_DIR", "COLLIE_PORT", "COLLIE_STATE_DIR"] as const;
   let saved: Record<string, string | undefined> = {};

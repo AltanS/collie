@@ -92,6 +92,9 @@ disk.
 
 ## Why `COLLIE_INSTANCE` stays the short word
 
+Decided 2026-12-01: `COLLIE_INSTANCE` keeps the short word in this release; only `--instance` takes the
+full name.
+
 It is what the unit files, the update runner and the line `crew add` writes on a member carry, and
 what every roll back target reads. Rounds before this one gave this build its own reading (the config
 folder decides, the variable reads both forms, a full name in a file is refused). A review found two

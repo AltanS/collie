@@ -32,6 +32,7 @@ import {
   type FollowFacts,
   type TurnMember,
 } from "./follow.ts";
+import { CONFIG_CHECK_ID } from "../update-action.ts";
 import { member as fixtureMember, neverProxy } from "./fixtures.ts";
 import { CrewLead } from "./lead.ts";
 import { CrewRegistry } from "./registry.ts";
@@ -217,6 +218,14 @@ describe("the peer's guards", () => {
     const d = await followDecision(facts(), { preflight: () => Promise.resolve(null) });
     expect(d.kind === "refuse" && d.reason).toBe("preflight-red");
     expect(d.kind === "refuse" && d.detail).toContain("could not be run");
+  });
+
+  test("a member whose config does not load keeps a plain line, never the sentence with its file path", async () => {
+    const d = await followDecision(facts(), {
+      preflight: () => Promise.resolve(red(CONFIG_CHECK_ID, "COLLIE_INSTANCE takes the short word, the part after `collie-`. In /h/x/.env, write `COLLIE_INSTANCE=next`, not `collie-next`.")),
+    });
+    expect(d.kind === "refuse" && d.reason).toBe("preflight-red");
+    expect(d.kind === "refuse" && d.detail).toBe("this machine's config does not load; run `collie doctor` on it");
   });
 
   test("guard 8: the tag must resolve upstream, over anonymous https", async () => {

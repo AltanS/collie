@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { hostFor } from "../bridge/host.ts";
 import { capture, context } from "./fakes.ts";
+import { parsePreflightReport } from "../bridge/update-action.ts";
 import { loadContext, markFlagLane } from "./context.ts";
 import { EXIT } from "./io.ts";
 import { COMMANDS, run, scanInstanceFlag, type Command, type Subcommand } from "./program.ts";
@@ -246,6 +247,32 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
     expect(io.stderr.join("\n")).toContain(sentence);
     const record: unknown = JSON.parse(readFileSync(join(stateDir, "update.json"), "utf8"));
     expect(record).toMatchObject({ state: "idle", runId: "run-7", reason: sentence });
+  });
+
+  test("lab findings 8 and 9: with the slip in the file, the preflight is one red check with the sentence, and no verb moves anything", async () => {
+    folder("herdr.collie-next", "COLLIE_PORT=18980\nCOLLIE_INSTANCE=collie-next\n");
+    const envPath = join(home, ".config", "herdr", "plugins", "config", "herdr.collie-next", ".env");
+    const sentence = `COLLIE_INSTANCE takes the short word, the part after \`collie-\`. In ${envPath}, write \`COLLIE_INSTANCE=next\`, not \`collie-next\`.`;
+    process.env.COLLIE_INSTANCE = "next";
+    // The precondition, so none of the verbs below can run: the context does not load.
+    expect(() => loadContext(() => {})).toThrow(sentence);
+    const check = capture();
+    expect(await run(["update", "--check", "--local", "--json"], check)).toBe(EXIT.FAIL);
+    expect(parsePreflightReport(check.stdout.join("\n"))).toEqual({ schema: 1, verdict: "red", checks: [{ id: "config", verdict: "red", reason: sentence }] });
+    const before = tree(home);
+    for (const argv of [
+      ["update", "--rollback"],
+      ["update", "--to-tag", "v1.31.0"],
+      ["restart"],
+      ["update", "--rollback", "--instance", "collie-next"],
+      ["update", "--to-tag", "v1.31.0", "--instance", "collie-next"],
+      ["restart", "--instance", "collie-next"],
+    ]) {
+      const io = capture();
+      expect([argv.join(" "), await run(argv, io)]).toEqual([argv.join(" "), EXIT.FAIL]);
+      expect(io.stderr.join("\n")).toContain(`error: ${sentence}`);
+    }
+    expect(tree(home)).toEqual(before);
   });
 
   test("the post-condition: a context that resolves to another name than the flag asked for is refused, with both", () => {

@@ -101,6 +101,19 @@ export function worstVerdict(verdicts: readonly ("green" | "amber" | "red")[]): 
  * below, never walked from here — the CLI's member walk runs over the operator's SSH, which a
  * bridge running as a service does not have.
  */
+/**
+ * The id of the one check a preflight reports when the CLI could not load this instance's config at
+ * all: the one guard's stop on a full name in `COLLIE_INSTANCE` (ADR 0194), or any other refusal of
+ * the config. Its reason is the CLI's own sentence, so the phone's existing `update.preflight_red`
+ * line shows the fix, with the file's path, to the paired device only.
+ */
+export const CONFIG_CHECK_ID = "config";
+
+/** The report `collie update --check --json` prints when the config does not load: one red {@link CONFIG_CHECK_ID} check. */
+export function unloadedConfigReport(reason: string): PreflightReport {
+  return { schema: PREFLIGHT_SCHEMA, verdict: "red", checks: [{ id: CONFIG_CHECK_ID, verdict: "red", reason }] };
+}
+
 export function preflightCommand(binary: string): string[] {
   return [binary, "update", "--check", "--local", "--json"];
 }
@@ -1024,6 +1037,10 @@ export function rollbackVerdict(req: RollbackRequest, state: RollbackState): Rol
   if (state.crewRunOpen === true) return refused(409, "update.in_progress", { state: "levelling the crew" });
   if (state.installKind === "packaged") return refused(409, "update.packaged");
   if (state.preflight === null) return refused(503, "update.preflight_unavailable");
+  // A rollback is the way out of a broken update, so a red report does not stop it; a config that does
+  // not load does, because the runner would stop on the same sentence (ADR 0194).
+  const unloaded = state.preflight.checks.find((check) => check.id === CONFIG_CHECK_ID && check.verdict === "red");
+  if (unloaded !== undefined) return refused(409, "update.preflight_red", { check: unloaded.id, reason: unloaded.reason });
   const back = state.preflight.rollback;
   if (back === undefined) return refused(409, "update.rollback_unavailable");
   if (req.target !== null && req.target !== back.to) {

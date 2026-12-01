@@ -18,6 +18,8 @@ import {
   parseCrewRows,
   parsePeerPreflight,
   parsePreflightReport,
+  CONFIG_CHECK_ID,
+  unloadedConfigReport,
   backVerdict,
   type BackState,
   parseLineRequest,
@@ -1199,6 +1201,14 @@ describe("POST api/update/rollback — the rollback verdict (M60 spec 01)", () =
     expect(rollbackVerdict(rollback(), back({ crewRunOpen: true }))).toMatchObject({ status: 409, body: { detail: { state: "levelling the crew" } } });
     // A finished run of ANOTHER id does not stand in the way.
     expect(rollbackVerdict(rollback(), back({ run: runAt("done") }))).toMatchObject({ kind: "start" });
+  });
+
+  test("lab finding 8: a config that does not load reaches the phone as the fix sentence, on start and on rollback", () => {
+    const sentence = "COLLIE_INSTANCE takes the short word, the part after `collie-`. In /h/.config/herdr/plugins/config/herdr.collie-next/.env, write `COLLIE_INSTANCE=next`, not `collie-next`.";
+    const report = parsePreflightReport(JSON.stringify(unloadedConfigReport(sentence)));
+    expect(report).not.toBeNull();
+    expect(updateStartVerdict(ask(), state({ preflight: report }))).toMatchObject({ kind: "refuse", status: 412, body: { code: "update.preflight_red", error: `preflight is red on config: ${sentence}`, detail: { check: CONFIG_CHECK_ID, reason: sentence } } });
+    expect(rollbackVerdict(rollback(), back({ preflight: report }))).toMatchObject({ kind: "refuse", status: 409, body: { code: "update.preflight_red", error: `preflight is red on config: ${sentence}`, detail: { check: CONFIG_CHECK_ID, reason: sentence } } });
   });
 
   test("no previous build, a packaged install, or no preflight at all refuses it", () => {

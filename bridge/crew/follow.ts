@@ -2,7 +2,7 @@ import type { InstallKind } from "../../cli/install-kind.ts";
 import { compareSemver, majorOf, parsePrereleaseTag } from "../update.ts";
 import { isEdgeBuild, type ReleaseLine } from "../update-line.ts";
 import type { PeerRunReport, PreflightReport } from "../update-action.ts";
-import { firstRed } from "../update-action.ts";
+import { CONFIG_CHECK_ID, firstRed } from "../update-action.ts";
 import type { UpdateRun } from "../update-run.ts";
 import { inFlight } from "../update-run.ts";
 
@@ -412,6 +412,9 @@ export async function followDecision(f: FollowFacts, e: FollowEffects): Promise<
     // asked for one exact release, so a tag the lead named and the peer's repo does not publish
     // lands here with the remote's own sentence rather than a guess of ours.
     const reason = red.id === UPSTREAM_CHECK_ID ? "tag-does-not-resolve" : "preflight-red";
+    // A config that does not load carries this machine's file path in its sentence: the follow record
+    // keeps a plain line, and the person reads the sentence on the machine itself (ADR 0194).
+    if (red.id === CONFIG_CHECK_ID) return refuse(reason, "this machine's config does not load; run `collie doctor` on it");
     return refuse(reason, red.reason);
   }
   return guarded;

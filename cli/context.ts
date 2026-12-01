@@ -27,7 +27,6 @@ import {
   pluginConfigRoot,
   slipSentence,
   storedInstanceValue,
-  type SlipEvidence,
 } from "../bridge/instance-name.ts";
 import {
   herdrActionCommand,
@@ -733,7 +732,10 @@ export function loadContext(
   const root = pluginRoot();
   const home = resolveHome(chosen);
   const configRoot = pluginConfigRoot(home);
-  const ambient = opts.followSlip === true ? unslipped(chosen, { configRoot, injectedDir: chosen.HERDR_PLUGIN_CONFIG_DIR ?? null, home, fileExists: existsSync }, warn) : chosen;
+  // A slip in the ambient value (a unit's EnvironmentFile puts the `.env` line there too) is corrected
+  // here and said ONCE, below, where it is known whether the file holds it (finding 7 of the lab).
+  const ambientSlip = opts.followSlip === true ? fullNameSlip(chosen.COLLIE_INSTANCE, { configRoot, injectedDir: chosen.HERDR_PLUGIN_CONFIG_DIR ?? null, home, fileExists: existsSync }) : null;
+  const ambient = ambientSlip === null ? chosen : withShortWord(chosen, ambientSlip);
   const { dir: configDir, note } = resolveConfigDir({
     env: ambient,
     home,
@@ -764,7 +766,8 @@ export function loadContext(
     if (tightened !== null) warn(tightened);
     fromFile = parseEnvFile(dotenv);
     // A `COLLIE_INSTANCE` the early `--instance` set is not the person's environment (ADR 0194).
-    const theirs: Environment = { ...ambient };
+    // Compared with the environment as it came in: a value the slip correction set is not the person's.
+    const theirs: Environment = { ...chosen };
     if (viaFlag) delete theirs.COLLIE_INSTANCE;
     for (const line of shadowNotes(theirs, fromFile)) warn(line);
     Object.assign(env, fromFile);
@@ -779,6 +782,8 @@ export function loadContext(
     if (short === null) delete env.COLLIE_INSTANCE;
     else env.COLLIE_INSTANCE = short;
   }
+  // A slip only in the environment, corrected above: its one line, the environment's sentence.
+  if (slip === null && ambientSlip !== null) warn(`note: ${slipSentence(ambientSlip, null)}`);
 
   // Resolved from the MERGED env, so a `.env` may name the instance — the second instance's config
   // dir is its own, and putting `COLLIE_INSTANCE`/`COLLIE_PORT` there is how it stays set for every
@@ -803,11 +808,8 @@ export function loadContext(
   };
 }
 
-/** `env` with a full name in `COLLIE_INSTANCE` (the one guard's case) turned into the short word, and one line. */
-function unslipped(env: Environment, evidence: SlipEvidence, warn: (line: string) => void): Environment {
-  const slip = fullNameSlip(env.COLLIE_INSTANCE, evidence);
-  if (slip === null) return env;
-  warn(`note: ${slipSentence(slip, null)}`);
+/** `env` with the slipped full name in `COLLIE_INSTANCE` (the one guard's case) turned into the short word. */
+function withShortWord(env: Environment, slip: string): Environment {
   const out: Environment = { ...env };
   const short = storedInstanceValue(slip);
   if (short === null) delete out.COLLIE_INSTANCE;
