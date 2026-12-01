@@ -97,7 +97,19 @@ waits, else Appearance. Machines stays a page of its own, and its row leaves Set
 
 ## Addendum — 2026-11-23: the parts under the grid are centred
 
+*Replaced for the parts under the grid by the addendum of 2026-12-01 below; the foot lines keep it.*
+
 By the operator's word of 2026-11-23 ("this needs to be centered on desktop"), the parts under the grid on the Dashboard (Launch, the Spaces navigator, Programs, the Tricks Space, and the footer lines: the crew line, the update line, the build stamp) stand in one Space's width centred in the window, on one centre line, and no longer on the grid's left edge; the grid keeps its place, and the Files view keeps its own column. Files: `web/src/routes/home.tsx`, `web/e2e/wide-under-grid.spec.ts`.
+
+## Addendum — 2026-12-01: one grid for the whole page, and the parts under it are a dock
+
+The operator's word of 2026-12-01, on a window six columns wide: the alignment is off, some parts take the whole width and some do not, and the page is hard to read. Three things stood on three lines there: the grid on its left edge, each machine's Spaces on a row of their own that mostly ended in empty columns, and the parts under the grid as one narrow column in the middle of the window. This addendum replaces the centring of 2026-11-23 for those parts and amends rule 2.
+
+1. **One left edge, one set of column lines.** The band, the Pinned group, the machines' Spaces and the parts under them all stand on the grid's columns. Nothing in the page's body is centred. The foot lines (the crew line, the update line, the build stamp) stay centred in the window, under the header's views control, as the page's foot.
+2. **A machine takes one column a Space.** In a crew the grid holds one machine after another, each on as many columns as it has Spaces, at most the whole grid (`runSpan`). Machines that fit share a row; one that does not fit in what the row has left starts the next row. The order stays the list's own. A rule after the machine's name runs to that machine's last column, so the eye reads where one machine ends and the next begins. Solo there is one run with no name on the whole grid, as before. A Space still never changes column for a status or a count; a Space on a later machine can now change column when an earlier machine in its row gains or loses a Space, as a Space of one machine always could.
+3. **The dock.** Launch, the Spaces navigator, Programs and the Tricks Space stand side by side under one rule as wide as the grid, one column each, in the phone's order, wrapping like the Spaces. Each is the phone's own section; in the dock the column is its gutter and every heading is 36px tall, so the bodies of one row start on one line. A part with nothing to show leaves no cell, and a dock with no part draws nothing. The empty dashboard has no grid, so there the parts keep one centred column.
+
+Files: `web/src/components/wide-dashboard.tsx` (`SpaceGrid`, `MachineRun`, `Dock`, `DockCell`), `web/src/lib/wide-dashboard.ts` (`runSpan`), `web/src/routes/home.tsx`, `web/e2e/wide-under-grid.spec.ts`.
 
 ## Addenda moved to ADR 0173
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ShownGroup } from "@/lib/dash-view";
 import { EXPANDED_MIN_PX, MEDIUM_MIN_PX } from "@/lib/wide-layout";
 import type { AgentStatus, AgentView } from "@/lib/types";
-import { contentWidth, gridWidth, machineRuns, MAX_SPACE_COLUMNS, runsIntoColumns, SPACE_WIDTH, spaceColumns, waitingPanes } from "./wide-dashboard";
+import { contentWidth, gridWidth, machineRuns, MAX_SPACE_COLUMNS, runSpan, runsIntoColumns, SPACE_WIDTH, spaceColumns, waitingPanes } from "./wide-dashboard";
 
 describe("the Space grid's columns", () => {
   it("reads the count from the width alone, two at 1024, three at 1280 and 1440, four at 1920, six at most", () => {
@@ -109,5 +109,20 @@ describe("machine runs", () => {
 
   it("is one run with no host when solo", () => {
     expect(machineRuns([shown(undefined, "w1"), shown(undefined, "w2")]).map((r) => r.host)).toEqual([""]);
+  });
+});
+
+describe("runSpan", () => {
+  it("gives a machine one column a Space, and never more than the grid has", () => {
+    expect(runSpan("lodge", 1, 6)).toBe(1);
+    expect(runSpan("lodge", 3, 6)).toBe(3);
+    expect(runSpan("lodge", 6, 6)).toBe(6);
+    expect(runSpan("lodge", 9, 6)).toBe(6);
+    expect(runSpan("lodge", 3, 2)).toBe(2);
+  });
+
+  it("gives a solo list the whole grid, whatever it holds", () => {
+    expect(runSpan("", 1, 6)).toBe(6);
+    expect(runSpan("", 9, 3)).toBe(3);
   });
 });
