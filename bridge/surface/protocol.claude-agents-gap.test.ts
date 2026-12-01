@@ -302,7 +302,7 @@ describe("issue 885: an agent ends or starts between the look and the tap", () =
   });
 });
 
-describe("issue 879: an agent's own view, opened from the agents panel, is never typed into", () => {
+describe("issue 879: an agent's own view, and the agents panel with an agent picked, are never typed into", () => {
   /** A pane that shows one capture as it is and keeps what reaches it. */
   class StaticPane {
     writes: string[] = [];
@@ -328,7 +328,10 @@ describe("issue 879: an agent's own view, opened from the agents panel, is never
   }
 
   const VIEWS = ["claude--v2-1-333-agent-view--w120.txt", "claude--v2-1-333-agent-view--w82.txt", "claude--v2-1-333-agent-view-escape--w82.txt", "claude--v2-1-333-agent-view-main-focused--w82.txt"];
-  test.each(VIEWS)("%s: a send and a command are refused, nothing typed, no key", async (name) => {
+  // The conversation's own panel with an agent picked (`enter to view · x to stop · …` on the mode row): Enter
+  // would open that agent's view and `x` would stop it. On the rule (no statusline) and under issue 885's blank row.
+  const PICKED = ["claude--v2-1-333-agents-panel-agent-picked--w120.txt", "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt"];
+  test.each([...VIEWS, ...PICKED])("%s: a send and a command are refused, nothing typed, no key", async (name) => {
     for (const mode of ["send", "command"] as const) {
       const pane = new StaticPane(readFileSync(join(PANES, name), "utf8"));
       const clock = { now: 1_000_000 };

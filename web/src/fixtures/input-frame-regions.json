@@ -725,6 +725,25 @@
   }
  },
  {
+  "fixture": "claude--v2-1-333-agents-panel-agent-picked--w120.txt",
+  "frame": {
+   "top": 32,
+   "prompt": 33,
+   "bottom": 34,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
   "fixture": "claude--v2-1-333-agents-panel-focused--w120.txt",
   "frame": {
    "top": 32,

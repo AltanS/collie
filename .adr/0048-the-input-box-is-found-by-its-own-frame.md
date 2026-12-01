@@ -447,7 +447,9 @@ picked in it (`enter to view · …`) the keys act on the panel, so the gap does
 after the mode is named, no open tail. `rows` is at most 2. The lab evidence (where the blank row comes from, what ticks, the views the
 panel opens) is in `web/src/fixtures/panes/README.md`, section "Claude Code 2.1.333 agents panel under a blank row". An agent's own view
 (issue 879) draws `◯ main` in its panel; the profile names that row in `otherScreens`, and the protocol now refuses a send at S0
-(`not_free`) when S0 sees another screen, before any key.
+(`not_free`) when S0 sees another screen, before any key. Later the same day: the conversation's panel with an agent picked
+(`enter to view · x to stop · …` on the mode row, where Enter opens the agent's view and `x` stops it) is named there too, and the fold
+reads a box with an `otherScreens` row under it as `unreadable`, so neither screen is ever free (`otherScreenUnder` in `frame.ts`).
 
 Trail: `web/src/lib/surface/frame.ts` (`walkBelowNamed`, `gapStatus`) · `web/src/lib/surface/profile.below-edge-gap.test.ts` ·
 `bridge/surface/protocol.claude-agents-gap.test.ts` · `web/src/lib/surface/fold.rules.test.ts`.

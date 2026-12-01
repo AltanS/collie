@@ -386,8 +386,12 @@ describe("the agents panel under the box (incident 2026-10-16)", () => {
   // The panel focused (`↑/↓ to select`, `❯ ● main`) or an agent picked in it (`enter to view · x to stop · …`).
   // On the mode row's own place under the rule the walk reads the focused panel free, as it did before (the
   // 2.1.301 lab: a typed key goes back to the box from `❯ ● main`). Under the blank row the gap holds for neither.
-  it("the panel focused or an agent picked: never free under the blank row", () => {
+  // An agent picked is never free: the profile names its mode row in `otherScreens` (`agents panel`).
+  it("the panel focused or an agent picked: never free under the blank row; an agent picked never free on the rule", () => {
     expect(isFree(readScreen(fixtureRows("claude--v2-1-333-agents-panel-focused--w120.txt"), "claude", CLAUDE).surface)).toBe(true);
+    const picked = readScreen(fixtureRows("claude--v2-1-333-agents-panel-agent-picked--w120.txt"), "claude", CLAUDE);
+    expect(picked.frame).not.toBeNull();
+    expect(picked.surface).toEqual({ revision: 1, turn: "idle", modal: "unreadable", composer: "empty" });
     for (const name of ["claude--v2-1-333-agents-panel-statusline-gap-focused--w120.txt", "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt"]) {
       const read = readScreen(fixtureRows(name), "claude", CLAUDE);
       expect(read.frame?.volatile.named, name).toEqual([]);

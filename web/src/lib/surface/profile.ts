@@ -743,7 +743,9 @@ export interface Profile {
          * screen's name in plain words and a regular expression source (Claude Code's agents screen
          * and its key-hint row, "enter to return · ..."). A box with such a row under it is not the
          * conversation's box: once text is typed, a message never gets Enter there, whatever the
-         * row count under the box. Optional.
+         * row count under the box. The Surface reads such a box as `unreadable`, and a send is refused
+         * at S0. Claude also names its agents panel's mode row with an agent picked, where the keys act
+         * on the panel. Optional.
          */
         readonly otherScreens?: readonly OtherScreenRow[];
         /**

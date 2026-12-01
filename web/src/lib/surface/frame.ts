@@ -1119,6 +1119,28 @@ export function dialogRowShown(rows: readonly FrameRow[], idle: IdleProfile): bo
   });
 }
 
+const compiledOtherScreens = new WeakMap<IdleProfile, readonly RegExp[]>();
+
+/**
+ * Whether a row under the box matches one of the profile's `idle.volatile.below.otherScreens`: the box
+ * belongs to another screen of the harness, or the keys act on something else (Claude Code's agent view
+ * and its agents panel with an agent picked, issue 879). False for a profile with none.
+ */
+export function otherScreenUnder(rows: readonly FrameRow[], frame: Frame, idle: IdleProfile): boolean {
+  const screens = idle.volatile.below.otherScreens;
+  if (screens === undefined || screens.length === 0) return false;
+  let patterns = compiledOtherScreens.get(idle);
+  if (patterns === undefined) {
+    patterns = screens.map((screen) => new RegExp(screen.pattern, "u"));
+    compiledOtherScreens.set(idle, patterns);
+  }
+  for (let i = frame.bottom + 1; i < rows.length; i++) {
+    const text = rowText(rows[i]!).trimEnd();
+    if (text.length > 0 && patterns.some((pattern) => pattern.test(text))) return true;
+  }
+  return false;
+}
+
 const compiledOverlays = new WeakMap<IdleProfile, readonly RegExp[]>();
 
 function overlayPatterns(idle: IdleProfile): readonly RegExp[] {
