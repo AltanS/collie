@@ -661,7 +661,7 @@ describe("findInputFrame", () => {
       [39, "agents-panel-agent"],
     ]);
     const panel = ["", "  ● main", "  ◯ general-purpose  Running a script     32s · ↓ 28.3k tokens"];
-    for (const mode of ["  ⏸ manual mode on · ↓ to manage", "  ↑/↓ to select", "  enter to view · x to stop · ctrl+x ctrl+k to stop all agents"]) {
+    for (const mode of ["  ⏸ manual mode on · ↓ to manage", "  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent", "  ? for shortcuts"]) {
       const built = findInputFrame(lines(RULE, "❯ ", RULE, "", mode, ...panel), IDLE)!;
       expect(built.volatile.status, mode).toEqual({ first: 4, last: 4 });
       expect(built.volatile.named.map((hit) => hit.name), mode).toEqual(["agents-panel-main", "agents-panel-agent"]);
@@ -687,6 +687,12 @@ describe("findInputFrame", () => {
     fails(IDLE, "", "  ❯ /help                Show help and available commands", "    /debug               Turn on debug logging");
     // A person's statusline text after the blank row is not named either: only the mode row is.
     fails(IDLE, "", "  CTX:8% [model] ~/project", "  ⏸ manual mode on · ↓ to manage");
+    // The panel focused, or an agent picked in it: the keys go to the panel, so the gap does not hold.
+    fails(IDLE, "", "  ↑/↓ to select");
+    fails(IDLE, "", "  enter to view · x to stop · ctrl+x ctrl+k to stop all agents");
+    // A mode row with a hint the pattern does not list, or a dialog's own key row.
+    fails(IDLE, "", "  ⏸ manual mode on · press x to stop everything");
+    fails(IDLE, "", "  Enter to confirm · Esc to cancel");
   });
 
   it("names a run only when it opens with the list's first entry and keeps the list's order", () => {

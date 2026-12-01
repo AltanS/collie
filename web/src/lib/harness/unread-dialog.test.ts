@@ -273,6 +273,9 @@ const CARD_FIXTURES = {
       // agent (`esc to stop`). Down, then Enter on `◯ main`, returns to the main session.
       "claude--v2-1-333-agent-view-escape--w82.txt",
       "claude--v2-1-333-agent-view-main-focused--w82.txt",
+      // README: 2.1.333's agents panel with an agent picked (`enter to view · x to stop · …`) under the blank row
+      // of issue 885. The gap does not take that key row, so the screen reads as a modal with no grammar.
+      "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt",
     ],
     notModals: [
       // corpus, DELIBERATE: a statusline printing numbered rows is refused by ADR 0048 step 4

@@ -237,6 +237,12 @@ const NEUTRAL = new Set([
   "claude--v2-1-333-agent-view-escape--w82.txt",
   "claude--v2-1-333-agent-view-main-focused--w82.txt",
   "claude--v2-1-333-tasks-sheet--w82.txt",
+  // The same panel focused (`❯ ● main`) or an agent picked in it, on the rule and under the blank row, and
+  // issue 885's 2.1.325 layout (the report's shape with neutral words): no dialog for a reader to lift.
+  "claude--v2-1-333-agents-panel-focused--w120.txt",
+  "claude--v2-1-333-agents-panel-statusline-gap-focused--w120.txt",
+  "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt",
+  "claude--v2-1-325-agents-panel-statusline-gap--w165.txt",
 ]);
 
 const allClaudeFixtures = readdirSync(PANES_DIR)

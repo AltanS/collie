@@ -178,7 +178,7 @@ export interface FooterRow {
  * empty line, or that has not printed yet, and draws its mode row under that row.
  */
 export interface EdgeGap {
-  /** At most this many blank rows straight under the bottom edge. */
+  /** At most this many blank rows straight under the bottom edge: 1 or 2. */
   readonly rows: number;
   /**
    * A regular expression source, matched on each row between the gap and the named footer run with its
@@ -1363,11 +1363,15 @@ function footerRows(value: JsonValue | undefined): FooterRow[] {
   });
 }
 
-/** `idle.volatile.below.edgeGap`: at least one row, and a status row pattern that cannot match a blank row. */
+/** The most blank rows an edge gap may name: one is what Claude draws, two leaves room and no more. */
+const EDGE_GAP_MAX_ROWS = 2;
+
+/** `idle.volatile.below.edgeGap`: one or two rows, and a status row pattern that cannot match a blank row. */
 function edgeGap(value: JsonValue): EdgeGap {
   const path = "idle.volatile.below.edgeGap";
   const node = object(value, path);
   const rows = whole(field(node, "rows", path), `${path}.rows`, 1);
+  if (rows > EDGE_GAP_MAX_ROWS) fail(`${path}.rows`, `must be at most ${String(EDGE_GAP_MAX_ROWS)}`);
   const compiled = pattern(field(node, "statusRow", path), `${path}.statusRow`);
   if (compiled.test("")) fail(`${path}.statusRow`, "must not match a blank row");
   return { rows, statusRow: compiled.source };

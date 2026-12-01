@@ -4411,3 +4411,15 @@ empty box opens `Background this session?` (`Enter to confirm · Esc to cancel`)
 | `claude--v2-1-333-agent-view-escape--w82.txt` | `screen` | The view after one Escape: the focus in the agent's box, the mode row `⏸ manual mode on · esc to stop · ↓ to manage` |
 | `claude--v2-1-333-agent-view-main-focused--w82.txt` | `screen` | The view after Down: `↑/↓ to select · enter to view` and the pointer on `◯ main`; Enter here goes back to the main session |
 | `claude--v2-1-333-tasks-sheet--w82.txt` | `dialog` | `/tasks` over the transcript: `Background`, two running agents with the pointer on the first, `Earlier in this session (6)`, and the key row ending `Esc to close`. Reads `unreadable` |
+| `claude--v2-1-333-agents-panel-focused--w120.txt` | `idle` | No `statusLine`, one Down from the box: the mode row reads `↑/↓ to select` and `❯ ● main` points at main. Reads `idle/none/empty`, as the 2.1.301 capture does (a typed key goes back to the box) |
+| `claude--v2-1-333-agents-panel-statusline-gap-focused--w120.txt` | `idle` | Derived from the file above: its mode row moved one row down under a blank row, the 885 position. Read `idle/none/empty` with the first edge gap, now `idle/unreadable/empty` |
+| `claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt` | `dialog` | Derived the same way from a lab capture with an agent picked (`enter to view · x to stop · ctrl+x ctrl+k to stop all agents`, `❯ ◯ general-purpose`). Read `idle/none/empty` with the first edge gap, now `idle/unreadable/empty` |
+| `claude--v2-1-325-agents-panel-statusline-gap--w165.txt` | `idle` | Issue 885 as reported, Claude Code 2.1.325 at 165 columns: only the report's shape, through `scripts/report-shape.ts`, with neutral words of our own. Claude's chrome is restored: the waiting row, the 885 blank row, `⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent`, `● main` and four `◯ general-purpose` rows, every digit a zero. Reads `idle/none/empty` |
+
+**Where the gap holds.** The edge gap takes the blank row only when the mode row under it is the plain one: its mode glyph and
+name, or `? for shortcuts`, then only the hints the lab saw there (`? for shortcuts`, `↓ to manage` or `↓ to view`, `← N agents`,
+`← for agents`, `N shells`, `N background tasks`, `/tasks to see subagents`, `esc to interrupt`). With the panel focused (`↑/↓ to
+select`) or an agent picked (`enter to view · …`) the keys act on the panel, so under the blank row the screen is not read free. On
+the rule, with no `statusLine`, the walk reads both free as before; the agent-picked screen there is not on disk for that reason, and
+whether a typed key reaches the box with an agent picked was not checked. A dialog's last rows, or a key row alone, after the blank row
+never read free (`fold.rules.test.ts`). `edgeGap.rows` is 1 or 2; the profile schema refuses more.

@@ -40,8 +40,12 @@ describe("idle.volatile.below.edgeGap", () => {
     expect(matches("  ⏸ manual mode on · ↓ to manage")).toBe(true);
     expect(matches("  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 4 agents")).toBe(true);
     expect(matches("  ? for shortcuts")).toBe(true);
-    expect(matches("  ↑/↓ to select")).toBe(true);
-    expect(matches("  enter to view · x to stop · ctrl+x ctrl+k to stop all agents")).toBe(true);
+    expect(matches("  ⏸ manual mode on · ? for shortcuts · ↓ to manage")).toBe(true);
+    expect(matches("  ⏵⏵ auto mode on (shift+tab to cycle) · 2 shells · /tasks to see subagents")).toBe(true);
+    // The panel focused or an agent picked: the keys go to the panel, so these are no mode row.
+    expect(matches("  ↑/↓ to select")).toBe(false);
+    expect(matches("  enter to view · x to stop · ctrl+x ctrl+k to stop all agents")).toBe(false);
+    expect(matches("  ⏸ manual mode on · enter to view")).toBe(false);
     expect(matches("  CTX:8% [model] ~/project")).toBe(false);
     expect(matches(" ❯ 1. Yes")).toBe(false);
     expect(matches("  ❯ /help                Show help and available commands")).toBe(false);
@@ -50,6 +54,11 @@ describe("idle.volatile.below.edgeGap", () => {
 
   it("is absent from the parsed profile when the file leaves it out", () => {
     expect(parseProfile(rawClaudeBelow((below) => delete below.edgeGap)).idle.volatile.below.edgeGap).toBeUndefined();
+  });
+
+  it("takes one or two rows and refuses more", () => {
+    expect(parseProfile(rawClaudeBelow((below) => (below.edgeGap = { rows: 2, statusRow: "^x$" }))).idle.volatile.below.edgeGap?.rows).toBe(2);
+    expect(failurePath(rawClaudeBelow((below) => (below.edgeGap = { rows: 3, statusRow: "^x$" })))).toBe("idle.volatile.below.edgeGap.rows");
   });
 
   it("refuses no rows, a pattern that matches a blank row, and a gap with no named footer rows", () => {

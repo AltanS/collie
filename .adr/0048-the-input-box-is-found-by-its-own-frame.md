@@ -442,5 +442,10 @@ refused `unconfirmed`, and the panel's ticking timers stayed in the rows hash, s
 one row and its mode row. Then the panel is chrome again, out of the cue read and out of both hashes. A popup, a dialog or a person's
 statusline text after the gap fails the walk as before, and so does a second blank row.
 
+The same day, after review: Claude's `statusRow` takes the plain mode row only. With the panel focused (`↑/↓ to select`) or an agent
+picked in it (`enter to view · …`) the keys act on the panel, so the gap does not hold there and the screen is not free; each hint
+after the mode is named, no open tail. `rows` is at most 2. The lab evidence (where the blank row comes from, what ticks, the views the
+panel opens) is in `web/src/fixtures/panes/README.md`, section "Claude Code 2.1.333 agents panel under a blank row".
+
 Trail: `web/src/lib/surface/frame.ts` (`walkBelowNamed`, `gapStatus`) · `web/src/lib/surface/profile.below-edge-gap.test.ts` ·
-`bridge/surface/protocol.claude-agents-gap.test.ts`.
+`bridge/surface/protocol.claude-agents-gap.test.ts` · `web/src/lib/surface/fold.rules.test.ts`.

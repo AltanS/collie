@@ -213,3 +213,91 @@ describe("issue 875: a command into the same screen is probed with the whole scr
     expect(pane.submitted).toEqual([]);
   });
 });
+
+describe("the gap path on a version above the profile's range still probes", () => {
+  test("the probe runs on every send, and a dialog row that comes under the box with it refuses the send: nothing submitted, the box emptied", async () => {
+    const pane = new AgentsGapPane(GAP);
+    pane.footerFor = (box, tick) => {
+      const ticked = pane.tickedFooter(box, tick);
+      return box.includes("⌁") ? ["  Enter to confirm · Esc to cancel", ...ticked.slice(1)] : ticked;
+    };
+    const { send } = rig(pane);
+    const answer = await send(TEXT, { fromPhone: true });
+    expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "probe_failed", profileStatus: "provisional" });
+    expect(answer.receipt?.keys[0]).toBe("probe");
+    expect(pane.keysSeen).not.toContain("Enter");
+    expect(pane.submitted).toEqual([]);
+    expect(pane.box).toBe("");
+  });
+});
+
+describe("issue 885: the last rows of real Claude dialogs after the blank row are never typed into", () => {
+  const DIALOGS = [
+    "claude-lab--permission-bash--w82.txt",
+    "claude-lab--trust-prompt--w82.txt",
+    "claude-lab--ask-single-v2296--w82.txt",
+    "claude-lab--menu-resume-picker-v2296--w82.txt",
+    "claude-lab--menu-rewind--w82.txt",
+    "claude-lab--popup-slash-all--w82.txt",
+  ];
+  const tailOf = (name: string, rows: number): string[] => {
+    const lines = readFileSync(join(PANES, name), "utf8").replace(/\r/gu, "").split("\n");
+    while (lines.length > 0 && lines.at(-1)!.trim() === "") lines.pop();
+    return lines.slice(-rows);
+  };
+  const KEY_ROWS = [["  Enter to confirm · Esc to cancel"], ["  Esc to cancel · Enter to select"]];
+  const cases: [string, string[]][] = [
+    ...DIALOGS.flatMap((name) => [1, 2, 4, 8].map((rows): [string, string[]] => [`${name} (${String(rows)} rows)`, tailOf(name, rows)])),
+    ...KEY_ROWS.map((rows): [string, string[]] => [rows[0]!.trim(), rows]),
+  ];
+  test.each(cases)("%s: refused, nothing typed, no key", async (_what, under) => {
+    const pane = new AgentsGapPane(GAP);
+    pane.footerFor = (box, tick) => {
+      const ticked = pane.tickedFooter(box, tick);
+      const panelAt = ticked.findIndex((row) => /●\s+main/u.test(plainOf(row)));
+      return ["", ...under, "", ...ticked.slice(panelAt)];
+    };
+    const { send } = rig(pane);
+    const answer = await send(TEXT, { fromPhone: true });
+    expect(answer.receipt?.outcome).toBe("refused");
+    expect(pane.keysSeen).toEqual([]);
+    expect(pane.box).toBe("");
+    expect(pane.submitted).toEqual([]);
+  });
+});
+
+describe("issue 885: an agent ends or starts between the look and the tap", () => {
+  /** The footer with the last agent row gone (an agent ended) or a third one added (an agent started). */
+  const panelAfterAgentChange = (pane: AgentsGapPane, change: "ends" | "starts") => (box: string, tick: number): string[] => {
+    const ticked = pane.tickedFooter(box, tick);
+    return change === "ends" ? ticked.slice(0, -1) : [...ticked, ticked.at(-1)!.replace("general-purpose", "Explore        ")];
+  };
+
+  test.each(["ends", "starts"] as const)("an agent %s: the rows hash moves with the screen's shape, the screen still reads free, and the send goes in after its probe", async (change) => {
+    const pane = new AgentsGapPane(GAP);
+    const { send } = rig(pane);
+    const look = await send("", { mode: "prepare" });
+    pane.footerFor = panelAfterAgentChange(pane, change);
+    const later = await send("", { mode: "prepare" });
+    expect(later.rowsHash).not.toBe(look.rowsHash);
+    expect(later.surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
+    const answer = await send(TEXT, { fromPhone: true, rowsHash: look.rowsHash });
+    expect(answer.receipt).toMatchObject({ outcome: "sent", keys: ["probe", "Backspace", "Enter"] });
+    expect(pane.submitted).toEqual([TEXT]);
+  });
+
+  test("the person's override, tapped on a look whose panel then changed shape, is refused as a moved screen", async () => {
+    // The override road answers a screen that is not free; under the blank row the focused panel is one.
+    const FOCUSED = readFileSync(join(PANES, "claude--v2-1-333-agents-panel-statusline-gap-focused--w120.txt"), "utf8");
+    const pane = new AgentsGapPane(FOCUSED);
+    pane.ticking = false;
+    const { send } = rig(pane);
+    const look = await send("", { mode: "prepare" });
+    expect(look.surface?.modal).not.toBe("none");
+    pane.footerFor = panelAfterAgentChange(pane, "ends");
+    const answer = await send(TEXT, { fromPhone: true, override: true, rowsHash: look.rowsHash });
+    expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "stale_surface" });
+    expect(pane.keysSeen).toEqual([]);
+    expect(pane.box).toBe("");
+  });
+});

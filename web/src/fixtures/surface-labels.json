@@ -575,6 +575,26 @@
    "version": "2.1.310",
    "state": "running"
   },
+  "claude--v2-1-325-agents-panel-statusline-gap--w165.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2-1-333-agents-panel-focused--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "idle"
+  },
+  "claude--v2-1-333-agents-panel-statusline-gap-focused--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "idle"
+  },
+  "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "dialog"
+  },
   "claude--v2-1-333-agents-panel-statusline-gap--w120.txt": {
    "harness": "claude",
    "version": "2.1.333",

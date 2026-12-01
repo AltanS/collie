@@ -253,6 +253,9 @@ describe("parity with the old walk on the real corpus", () => {
     "claude--v2-1-333-statusline-not-drawn--w120.txt",
     "claude--v2-1-333-agent-view--w120.txt",
     "claude--v2-1-333-agent-view--w82.txt",
+    // The panel focused (`❯ ● main`) on the rule, and issue 885's 2.1.325 layout (the report's shape, neutral words).
+    "claude--v2-1-333-agents-panel-focused--w120.txt",
+    "claude--v2-1-325-agents-panel-statusline-gap--w165.txt",
     "claude--working-esc-to-interrupt.txt",
     "claude--working.txt",
     // Claude Code 2.1.325 `/login` (2026-11-15): the sign-in field is a box of its own layout
@@ -510,6 +513,8 @@ describe("invariant: rows appended below a box never change the box or its draft
     // 2.1.333's agent view (issue 879): the panel under the agent's box holds `❯ ● general-purpose`.
     "claude--v2-1-333-agent-view--w120.txt": true,
     "claude--v2-1-333-agent-view--w82.txt": true,
+    // 2.1.333's focused panel: `❯ ● main` under the box, the 2.1.301 class.
+    "claude--v2-1-333-agents-panel-focused--w120.txt": true,
   } satisfies Record<string, true>;
 
   it.each(BOX_FIXTURES.filter((name) => !Object.hasOwn(POINTER_TAILS, name) && !SIGN_IN.includes(name)))("%s", (name) => {

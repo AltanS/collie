@@ -630,6 +630,25 @@
   }
  },
  {
+  "fixture": "claude--v2-1-325-agents-panel-statusline-gap--w165.txt",
+  "frame": {
+   "top": 29,
+   "prompt": 30,
+   "bottom": 31,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 33,
+    "last": 33
+   },
+   "footer": {
+    "first": 35,
+    "last": 39
+   }
+  }
+ },
+ {
   "fixture": "claude--v2-1-333-agent-view--w120.txt",
   "frame": {
    "top": 32,
@@ -695,6 +714,25 @@
    "label": "Run slow-count on math1 to math5",
    "text": "Message @general-purpose…",
    "placeholder": true,
+   "status": {
+    "first": 35,
+    "last": 35
+   },
+   "footer": {
+    "first": 37,
+    "last": 39
+   }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-focused--w120.txt",
+  "frame": {
+   "top": 32,
+   "prompt": 33,
+   "bottom": 34,
+   "label": null,
+   "text": "",
+   "placeholder": false,
    "status": {
     "first": 35,
     "last": 35
@@ -836,6 +874,32 @@
     "first": 37,
     "last": 39
    }
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2-1-333-agents-panel-statusline-gap-focused--w120.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": null,
+   "footer": null
   }
  },
  {

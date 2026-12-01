@@ -25,7 +25,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ### Fixed
 
-- **A message to Claude Code is sent while background agents run under a statusline that prints an empty line.** Such a statusline, or one that has not printed yet, leaves a blank row under the input box, over the mode row and the agents panel. Collie did not read past that row, took the panel for a list it could not read and refused the send, and the panel's ticking timers then refused the confirm tap too. Collie now takes that one blank row when only the mode row and the agents panel stand under it, and a dialog or a list there still stops the send. Checked on Claude Code 2.1.333. Thanks @LeonardoDaviti (#885).
+- **A message to Claude Code is no longer refused while background agents run under a statusline that prints an empty line.** Such a statusline, or one that has not printed yet, leaves a blank row under the input box, and Collie stopped reading there. A dialog or a list under that row still stops the send, and so does a statusline that prints an empty line and then text. Checked on Claude Code 2.1.325 and 2.1.333. Thanks @LeonardoDaviti (#885).
 
 ## [1.31.0] - 2026-12-01
 
