@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { instanceTraces } from "../bridge/instance-files.ts";
+import { AGENT_LABEL, instanceTraces } from "../bridge/instance-files.ts";
 import { bridgeInstanceName } from "../bridge/instance-name.ts";
 import { loadContext, type Environment } from "./context.ts";
-import { managedHandlerPath } from "../bridge/front-door.ts";
+import { managedHandlerPath, PLUGIN_ID } from "../bridge/front-door.ts";
 import { HOST } from "../bridge/host.ts";
 import { agentFilePath, logFileName, pidFileName, taskFilePath, unitFilePath } from "./unit.ts";
 import { taskRecordPath } from "./task-scheduler.ts";
@@ -14,6 +14,15 @@ import { taskRecordPath } from "./task-scheduler.ts";
 // The guard's "1.31.0 ran here" signs (ADR 0194) must be the files the CLI really names for an
 // instance; a rename on one side would make the guard stop an install 1.31.0 ran.
 describe("instanceTraces names the files the CLI writes for an instance", () => {
+  test("the launchd label is the plugin id, and the module loads on its own in a fresh process", () => {
+    expect(AGENT_LABEL).toBe(PLUGIN_ID);
+    for (const entry of ["cli/sys.ts", "bridge/front-door.ts", "bridge/instance-files.ts", "bridge/instance-name.ts", "cli/unit.ts"]) {
+      const r = Bun.spawnSync([process.execPath, "-e", `await import(${JSON.stringify(join(import.meta.dir, "..", entry))});`], { stdout: "pipe", stderr: "pipe" });
+      expect([entry, r.exitCode, r.stderr.toString()]).toEqual([entry, 0, ""]);
+    }
+  });
+
+
   test("unit, agent, pidfile, log, Windows record, serve record and Windows task file", () => {
     for (const name of ["collie", "collie-collie-x"]) {
       expect(instanceTraces("/h", "/c", name)).toEqual([

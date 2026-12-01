@@ -12,13 +12,15 @@
 
 import { join } from "node:path";
 
-import { managedHandlerPath, PLUGIN_ID } from "./front-door.ts";
+import { managedHandlerPath } from "./front-door.ts";
 import { HOST, type Host } from "./host.ts";
 import { DEFAULT_INSTANCE, instanceSuffixOf } from "./instance-name.ts";
 
 /** The systemd `--user` unit name, and the launchd label (the plugin id, so `launchctl print` names the job as `herdr plugin list` names the plugin). */
 export const UNIT_NAME = "collie";
-export const AGENT_LABEL = PLUGIN_ID;
+// A literal, not front-door's PLUGIN_ID: front-door imports the instance name, which imports this
+// file, and a top-level read across that cycle fails on load. `cli/instance-traces.test.ts` pins them equal.
+export const AGENT_LABEL = "herdr.collie";
 
 // Every name below is a function of the instance's full name through its suffix, and every one of
 // them returns the constant above for `collie`: a host that never names an instance sees the same
