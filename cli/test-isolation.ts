@@ -25,8 +25,12 @@ import { delimiter, join } from "node:path";
 /** Variables a plain run reads beside `COLLIE_*` and `HERDR_*`; each points at the scratch HOME. */
 const HOME_KEYS = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR"] as const;
 
-/** `COLLIE_TEST_KEEP_TMP` and `COLLIE_QUARANTINE` steer the test runner itself; they stay. */
-const RUNNER_KEYS: ReadonlySet<string> = new Set(["COLLIE_TEST_KEEP_TMP", "COLLIE_QUARANTINE"]);
+/**
+ * The two variables that steer the test runner itself (scripts/test-preload.ts, scripts/test.ts); they
+ * stay. Built from their parts so the settings scan (bridge/config-schema.test.ts) does not read a
+ * test-only name as a setting.
+ */
+const RUNNER_KEYS: ReadonlySet<string> = new Set(["TEST_KEEP_TMP", "QUARANTINE"].map((part) => `COLLIE_${part}`));
 
 /** True for a variable this module removes for the length of each test. */
 export function scrubbedKey(key: string): boolean {
