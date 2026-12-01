@@ -40,6 +40,15 @@ const LEVEL_MB = process.platform === "win32" ? 96 : 40;
  */
 const BUN_INFLATES_AHEAD = process.platform === "win32";
 
+/**
+ * How much of an endless answer the member may get to send while the phone reads none of it. A lead that
+ * streams takes only what the sockets on the two hops buffer, mostly the kernel's send buffers (4 MB each
+ * by default on Linux): 8 to 11 MB on Linux (2026-11-30), in 30 runs idle and 64 with eight copies of the
+ * test beside stress-ng. A lead that read the answer to the 32 MB cap before passing any of it on let the
+ * member send 37 to 44 MB.
+ */
+const UNREAD_MB = 24;
+
 beforeAll(async () => {
   const script = join(dir, "member.ts");
   writeFileSync(
@@ -141,10 +150,8 @@ const link = { memberId: "laptop", address: "laptop.example:8787" };
 /** The stream limit the next {@link throughThePhone} dials with (absent: the real 10 minutes). */
 let phoneStreamDeadlineMs: number | undefined;
 
-/** The lead's own front door for one forwarded body: what the phone's fetch sees when the lead streams it on. */
-async function throughThePhone(route: string, streamDeadlineMs?: number): Promise<{ bytes: number; error: string | null; ms: number }> {
-  const started = performance.now();
-  phoneStreamDeadlineMs = streamDeadlineMs;
+/** The lead's own front door the phone dials, started on first use. */
+function frontDoor() {
   phone ??= Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -157,9 +164,24 @@ async function throughThePhone(route: string, streamDeadlineMs?: number): Promis
     },
     error: () => new Response("broken", { status: 500 }),
   });
+  return phone;
+}
+
+/** The bytes of `/endless` the member's socket has taken, over every request so far. */
+async function endlessSent(): Promise<number> {
+  const body: unknown = await (await fetch(`${base}/stats`)).json();
+  if (typeof body !== "object" || body === null || !("plainSent" in body) || typeof body.plainSent !== "number") throw new Error("no stats");
+  return body.plainSent;
+}
+
+/** The lead's own front door for one forwarded body: what the phone's fetch sees when the lead streams it on. */
+async function throughThePhone(route: string, streamDeadlineMs?: number): Promise<{ bytes: number; error: string | null; ms: number }> {
+  const started = performance.now();
+  phoneStreamDeadlineMs = streamDeadlineMs;
+  const door = frontDoor();
   let bytes = 0;
   try {
-    const res = await fetch(`http://127.0.0.1:${String(phone.port)}/${route}`);
+    const res = await fetch(`http://127.0.0.1:${String(door.port)}/${route}`);
     if (res.status !== 200) return { bytes, error: `status ${String(res.status)}`, ms: performance.now() - started };
     const reader = res.body!.getReader();
     let next = await reader.read();
@@ -371,13 +393,42 @@ describe("the size limit: a far too large answer never bloats the lead", () => {
   }, 30_000);
 
   test("a body with no end breaks off at the cap: the phone's read ends in an error, never a short file", async () => {
-    Bun.gc(true);
-    const before = process.memoryUsage().rss / MB;
     const run = await throughThePhone("blobs/endless");
     expect(run.error).not.toBeNull();
     expect(run.bytes).toBeLessThanOrEqual(CREW_BODY_MAX);
-    // Streamed through: the lead holds no copy of the 32 MB it passed on.
-    expect(process.memoryUsage().rss / MB - before).toBeLessThan(64);
+  }, 30_000);
+
+  test("a phone that stops reading stops the lead: an endless answer waits in the sockets, never in the lead", async () => {
+    const before = await endlessSent();
+    // The phone is a plain socket here, not a fetch: a fetch whose reader waits can still take bytes in,
+    // and let the member send up to 38 MB under load (2026-11-30). A socket that stops reading after its
+    // first bytes takes nothing more in.
+    const answered = Promise.withResolvers<string>();
+    const held = await Bun.connect({
+      hostname: "127.0.0.1",
+      port: frontDoor().port!,
+      socket: {
+        data(socket, chunk) {
+          socket.pause();
+          answered.resolve(new TextDecoder().decode(chunk.subarray(0, 12)));
+        },
+      },
+    });
+    held.write("GET /blobs/endless HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n");
+    const status = await answered.promise;
+    // The member sends until the buffers between it and the phone are full, then its count holds still.
+    let sent = (await endlessSent()) - before;
+    for (let last = -1; sent !== last && sent < UNREAD_MB * MB; ) {
+      last = sent;
+      await Bun.sleep(100);
+      sent = (await endlessSent()) - before;
+    }
+    held.terminate();
+    // Streamed through: the lead takes the answer only as fast as the phone reads it, so it holds no copy
+    // of what it passes on. A lead that read the answer first would have taken more than the 32 MB cap.
+    expect(sent).toBeLessThan(UNREAD_MB * MB);
+    // And the lead was streaming, not refusing: the phone's first bytes were a 200.
+    expect(status).toBe("HTTP/1.1 200");
   }, 30_000);
 
   test("a gzip answer that inflates far past the limit is cut at the limit, and the lead's memory stays level", async () => {
