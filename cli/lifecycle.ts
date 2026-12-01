@@ -1222,7 +1222,8 @@ export function otherInstalledInstances(deps: Pick<LifecycleDeps, "ctx" | "files
     if (tier === "launchd") return agentFilePath(deps.ctx.home, name);
     return null;
   };
-  return listInstances(deps.ctx.home, (path) => deps.files.exists(path), (path) => deps.files.list(path))
+  const folders = { fileExists: (path: string) => deps.files.exists(path), listDir: (path: string) => deps.files.list(path), readFile: (path: string) => deps.files.read(path) };
+  return listInstances(deps.ctx.home, folders)
     .filter((name) => name !== own)
     .filter((name) => {
       const path = definition(name);

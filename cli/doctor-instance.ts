@@ -1,5 +1,5 @@
 import { readTypedInstance } from "../bridge/instance-name.ts";
-import { DEFAULT_INSTANCE, listInstancesOnDisk, resolveHome } from "./context.ts";
+import { DEFAULT_INSTANCE, listInstancesOnDisk } from "./context.ts";
 import type { Environment } from "./context.ts";
 
 // `collie doctor --instance <name>` (M71 spec 04). Doctor alone takes the flag: every other verb
@@ -43,7 +43,7 @@ export function chooseDoctorInstance(args: readonly string[], known: () => reado
     }
     const value = args[i + 1];
     if (value === undefined || value.startsWith("-")) {
-      return { ok: false, message: `error: --instance needs a name. Instances here: ${listText(known())}.` };
+      return { ok: false, message: `error: --instance needs a name. An instance is named collie, or collie- and a word, for example collie-work. Instances here: ${listText(known())}.` };
     }
     name = value;
     i++;
@@ -65,7 +65,7 @@ export function chooseDoctorInstance(args: readonly string[], known: () => reado
 
 /** {@link chooseDoctorInstance} over this machine's real config root. */
 export function chooseDoctorInstanceHere(args: readonly string[], env: Environment): DoctorInstanceChoice {
-  return chooseDoctorInstance(args, () => listInstancesOnDisk(resolveHome(env)));
+  return chooseDoctorInstance(args, () => listInstancesOnDisk(env));
 }
 
 const listText = (names: readonly string[]): string => (names.length === 0 ? "none" : names.join(", "));

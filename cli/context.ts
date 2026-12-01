@@ -489,57 +489,130 @@ export function resolveInstance(env: Environment): string {
 }
 
 /**
- * The ambient environment `collie doctor --instance <name>` resolves from: `env` with the lane chosen
- * by the flag. The full name is set as `COLLIE_INSTANCE` in its short form (`collie` removes it), and the three
- * values that would pull the run toward another lane are removed, so the lane's own `.env` decides
- * them: an injected `HERDR_PLUGIN_CONFIG_DIR` out-ranks the instance in {@link resolveConfigDir},
- * and `COLLIE_STATE_DIR` and `COLLIE_PORT` exported for lane A would otherwise be read as lane B's
- * until its `.env` happened to override them (the default lane's `.env` sets neither). Pure.
+ * The ambient environment a run chosen by `--instance` resolves from: `env` with the folder's LANE, the
+ * short word the folder's own lookup needs (`next` for `herdr.collie-next`, `null` for the folder a
+ * plain `collie <verb>` finds). The three values that would pull the run toward another lane are
+ * removed, so the lane's own `.env` decides them: an injected `HERDR_PLUGIN_CONFIG_DIR` out-ranks the
+ * instance in {@link resolveConfigDir}, and `COLLIE_STATE_DIR` and `COLLIE_PORT` exported for lane A
+ * would otherwise be read as lane B's. The process then runs exactly as `COLLIE_INSTANCE=<lane> collie
+ * <verb>` (or a plain `collie <verb>`) runs in 1.31.0, and the folder's `.env` decides the rest. Pure.
  */
-export function instanceAmbient(env: Environment, name: string): Environment {
+export function instanceAmbient(env: Environment, lane: string | null): Environment {
   const out: Environment = { ...env };
   delete out.HERDR_PLUGIN_CONFIG_DIR;
   delete out.COLLIE_STATE_DIR;
   delete out.COLLIE_PORT;
-  const short = storedInstanceValue(name);
-  if (short === null) delete out.COLLIE_INSTANCE;
-  else out.COLLIE_INSTANCE = short;
+  if (lane === null) delete out.COLLIE_INSTANCE;
+  else out.COLLIE_INSTANCE = lane;
   return out;
 }
 
+/** One config folder of this machine: the instance it is, where it is, and the lane that reaches it. */
+export interface InstanceFolder {
+  /** The full name a run in this folder shows, by the 1.31.0 rule and the guard ({@link folderName}). */
+  readonly name: string;
+  readonly dir: string;
+  /** The short word the folder's own lookup needs, or `null` for the folder a plain run finds. */
+  readonly lane: string | null;
+}
+
+/** What {@link instanceFolders} reads: files and one folder listing. */
+export interface InstanceFolderDeps {
+  readonly fileExists: (path: string) => boolean;
+  readonly listDir: (path: string) => readonly string[];
+  readonly readFile: (path: string) => string | null;
+}
+
 /**
- * The instances this machine has, by their full names, read from the CONFIG root and not the state
- * root (which also holds folders that are not instances): each `herdr.collie-<x>/` with a `.env` is
- * `collie-<x>`, and the unsuffixed `herdr.collie/.env` or the legacy `~/.config/collie/.env` is
- * `collie`, listed first. Names that do not fit {@link INSTANCE_NAME_PATTERN} are skipped. `listDir` returns `[]` for a dir that
- * is not there.
+ * The full name of the run in `dir` reached by `lane`, as 1.31.0 resolves it: `COLLIE_INSTANCE=<lane>`
+ * (none for the plain run) under the folder's `.env`, which wins; then the guard ({@link fullNameSlip}),
+ * as `loadContext` applies it. `null` when that run stops on an unusable value.
  */
-export function listInstances(
-  home: string,
-  fileExists: (path: string) => boolean,
-  listDir: (path: string) => readonly string[],
-): string[] {
+function folderName(home: string, dir: string, lane: string | null, deps: InstanceFolderDeps): string | null {
+  const text = deps.readFile(join(dir, ".env"));
+  const file = text === null ? {} : parseEnvFile(text);
+  const raw = (file.COLLIE_INSTANCE ?? lane ?? "").trim();
+  if (raw === "") return DEFAULT_INSTANCE;
+  if (!INSTANCE_PATTERN.test(raw)) return null;
+  const configRoot = join(home, ".config", "herdr", "plugins", "config");
+  return fullNameSlip(raw, { configRoot, injectedDir: dir, home, fileExists: deps.fileExists }) ?? fullNameOf(raw);
+}
+
+/**
+ * This machine's config folders, each named by the instance a run in it IS (ADR 0194): the folder a
+ * plain `collie <verb>` finds (`herdr.collie`, else the legacy `~/.config/collie`, the first that holds
+ * a `.env`) first, then each `herdr.collie-<x>/` with a `.env`. A folder whose `.env`
+ * names another instance is listed under that name: a member made by `crew add --instance collie-hc`
+ * (`herdr.collie` with `COLLIE_INSTANCE=hc`) is `collie-hc`.
+ */
+export function instanceFolders(home: string, deps: InstanceFolderDeps): InstanceFolder[] {
   const root = join(home, ".config", "herdr", "plugins", "config");
+  // Herdr is not asked here (a listing must not start a program): the run the flag starts for the
+  // plain folder unsets the lane and resolves as 1.31.0 does, Herdr's answer included.
+  const plain = [join(root, PLUGIN_ID), join(home, ".config", "collie")].find((dir) => deps.fileExists(join(dir, ".env")));
   const prefix = `${PLUGIN_ID}-`;
-  const named = listDir(root)
-    .filter((entry) => entry.startsWith(prefix))
-    .map((entry) => `${DEFAULT_INSTANCE}-${entry.slice(prefix.length)}`)
-    .filter((name) => isInstanceName(name) && fileExists(join(root, pluginIdFor(name), ".env")))
-    .toSorted();
-  const hasDefault =
-    fileExists(join(root, PLUGIN_ID, ".env")) || fileExists(join(home, ".config", "collie", ".env"));
-  return [...(hasDefault ? [DEFAULT_INSTANCE] : []), ...named];
+  const named = deps
+    .listDir(root)
+    .filter((entry) => entry.startsWith(prefix) && INSTANCE_PATTERN.test(entry.slice(prefix.length)))
+    .map((entry) => ({ dir: join(root, entry), lane: entry.slice(prefix.length) }))
+    .filter((one) => one.dir !== plain && deps.fileExists(join(one.dir, ".env")))
+    .toSorted((a, b) => a.dir.localeCompare(b.dir));
+  const all = [...(plain === undefined ? [] : [{ dir: plain, lane: null }]), ...named];
+  return all.flatMap((one) => {
+    const name = folderName(home, one.dir, one.lane, deps);
+    return name === null ? [] : [{ name, dir: one.dir, lane: one.lane }];
+  });
+}
+
+/** The instances this machine has, by their full names ({@link instanceFolders}), each once. */
+export function listInstances(home: string, deps: InstanceFolderDeps): string[] {
+  return [...new Set(instanceFolders(home, deps).map((folder) => folder.name))];
+}
+
+/** {@link InstanceFolderDeps} over the real file system. */
+export function diskFolderDeps(): InstanceFolderDeps {
+  return {
+    fileExists: existsSync,
+    listDir: (path) => {
+      try {
+        return readdirSync(path);
+      } catch {
+        return [];
+      }
+    },
+    readFile: readIfPresent,
+  };
 }
 
 /** {@link listInstances} over the real file system; a missing config root is no instances. */
-export function listInstancesOnDisk(home: string): string[] {
-  return listInstances(home, existsSync, (path) => {
-    try {
-      return readdirSync(path);
-    } catch {
-      return [];
-    }
-  });
+export function listInstancesOnDisk(env: Environment): string[] {
+  const home = resolveHome(env);
+  return listInstances(home, diskFolderDeps());
+}
+
+/**
+ * The lane of the folder named `name` ({@link instanceFolders}). Throws the refusal when two folders
+ * are that instance, or when none is (`collie` with no folder in use for the plain run is the plain
+ * run, as 1.31.0 runs it).
+ */
+export function laneOf(name: string, folders: readonly InstanceFolder[]): string | null {
+  const matches = folders.filter((folder) => folder.name === name);
+  const [only, second] = matches;
+  if (only !== undefined && second === undefined) return only.lane;
+  if (only !== undefined && second !== undefined) {
+    throw new Error(
+      `two config folders here are the instance ${name}: ${matches.map((folder) => folder.dir).join(" and ")}. Remove the COLLIE_INSTANCE line from the one that should not be.`,
+    );
+  }
+  if (name === DEFAULT_INSTANCE && !folders.some((folder) => folder.lane === null)) return null;
+  const names = [...new Set(folders.map((folder) => folder.name))];
+  throw new Error(`no instance "${name}" here. Instances here: ${names.length === 0 ? "none" : names.join(", ")}.`);
+}
+
+/** {@link laneOf} over this machine's real folders. */
+export function laneOnDisk(name: string, env: Environment): string | null {
+  const home = resolveHome(env);
+  return laneOf(name, instanceFolders(home, diskFolderDeps()));
 }
 
 // ── Assembly ─────────────────────────────────────────────────────────────────
@@ -622,7 +695,7 @@ export function loadContext(
 ): CliContext {
   const repairAcl = opts.repairAcl === true;
   const base = opts.ambient ?? process.env;
-  const chosen = opts.instance === undefined ? base : instanceAmbient(base, opts.instance);
+  const chosen = opts.instance === undefined ? base : instanceAmbient(base, laneOnDisk(opts.instance, base));
   const root = pluginRoot();
   const home = resolveHome(chosen);
   const configRoot = join(home, ".config", "herdr", "plugins", "config");

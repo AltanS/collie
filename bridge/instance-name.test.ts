@@ -82,7 +82,7 @@ describe("the one guard", () => {
     for (const trace of instanceTraces("/h", dir, "collie-collie-x")) {
       expect(fullNameSlip("collie-x", ev(ran(trace), dir))).toBeNull();
       expect(doubledNameNote("collie-x", ev(ran(trace), dir))).toBe(
-        "note: this instance is named collie-collie-x, because COLLIE_INSTANCE=collie-x takes the short word and Collie adds collie- in front. It has run under that name before, so it keeps that name and keeps working.",
+        "note: this instance is named collie-collie-x, because COLLIE_INSTANCE=collie-x takes the short word and Collie adds collie- in front. It has run under that name before, so it keeps that name and keeps working. A command reaches it with --instance collie-collie-x.",
       );
     }
     expect(fullNameSlip("collie-x", ev(ran(), dir))).toBe("collie-x");

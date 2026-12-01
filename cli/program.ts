@@ -18,7 +18,7 @@ import {
   CONFIG_SUBCOMMANDS,
   type ConfigDeps,
 } from "./config.ts";
-import { collieVersion, instanceAmbient, listInstancesOnDisk, loadContext, resolveHome, type CliContext } from "./context.ts";
+import { collieVersion, instanceAmbient, laneOnDisk, listInstancesOnDisk, loadContext, type CliContext } from "./context.ts";
 import {
   cmdHooks,
   cmdHooksInstall,
@@ -218,6 +218,11 @@ export interface Subcommand {
    * usage carries rules a caller must read first (`hill post`, M96). Absent: the summary, as before.
    */
   readonly usage?: () => readonly string[];
+  /**
+   * The row's words are a person's or an agent's free text (a message, a question, a note). An early
+   * `--instance` is then read only before the verb word, never from these words (ADR 0194).
+   */
+  readonly freeText?: true;
   run(args: readonly string[], session: Session): number | Promise<number>;
 }
 
@@ -439,11 +444,13 @@ const WALKY_TREE: readonly Subcommand[] = [
   },
   {
     name: "send",
+    freeText: true,
     summary: "message one pane, a machine or everyone: `walky send <address> <text>` (no text: stdin)",
     run: (args, s) => cmdWalkySend(walkyDeps(s.io), args),
   },
   {
     name: "reply",
+    freeText: true,
     summary: "answer a message by its id: `walky reply <id> <text>` (no text: stdin)",
     run: (args, s) => cmdWalkyReply(walkyDeps(s.io), args),
   },
@@ -460,6 +467,7 @@ const WALKY_TREE: readonly Subcommand[] = [
   },
   {
     name: "cancel",
+    freeText: true,
     summary: "take back a held message you sent (`wt_`), or an ask (`ak_`, with --answered or --because <reason>)",
     run: (args, s) => (namesAnAsk(args) ? cmdAskCancel(hillDeps(s.io), args) : cmdWalkyCancel(walkyDeps(s.io), args)),
   },
@@ -475,6 +483,7 @@ const WALKY_TREE: readonly Subcommand[] = [
   },
   {
     name: "ask",
+    freeText: true,
     summary: 'send one open question to your operator: `walky ask "<question>" --fact ... --option <id>=<label> --does <id>=<text>`; prints its id and card',
     usage: () => ASK_HELP,
     run: (args, s) => cmdWalkyAsk(hillDeps(s.io), args),
@@ -1226,6 +1235,7 @@ export const COMMANDS: readonly Command[] = [
       },
       {
         name: "view",
+        freeText: true,
         summary: "an agent view, from the agent's pane: `trick view <trick> <start|show|set|pending|remove|choice|keep|clear|status|help> ...`",
         usage: () => viewTopLines(),
         run: async (args, s) => await cmdTrickView(viewDeps(s.io), args),
@@ -1382,7 +1392,7 @@ export const COMMANDS: readonly Command[] = [
         {
           io: s.io,
           load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
-          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          known: () => listInstancesOnDisk(process.env),
           ambient: process.env,
           panePlace: (ctx) => askPanePlace(walkyDeps(s.io, ctx)),
         },
@@ -1411,7 +1421,7 @@ export const COMMANDS: readonly Command[] = [
         {
           io: s.io,
           load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
-          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          known: () => listInstancesOnDisk(process.env),
           ambient: process.env,
         },
         args,
@@ -1430,7 +1440,7 @@ export const COMMANDS: readonly Command[] = [
         {
           io: s.io,
           load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
-          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          known: () => listInstancesOnDisk(process.env),
           ambient: process.env,
           lines: () => createInterface({ input: process.stdin, crlfDelay: Infinity }),
         },
@@ -1739,37 +1749,129 @@ function buildProgram(
   return program;
 }
 
-/**
- * The verbs whose `--instance` is their own: doctor, door, api and mcp read the full name themselves
- * (mcp adds the fix for a pasted config), `crew add --instance` names the MEMBER's instance,
- * `config init --instance` is a bare switch, and the internal verbs carry the short marker of a unit.
- */
-function ownsInstanceFlag(argv: readonly string[]): boolean {
-  const [verb, sub] = argv;
-  if (verb === undefined) return true;
-  if (["doctor", "door", "api", "mcp", "_exec-bridge", "_supervise", "help"].includes(verb)) return true;
-  return (verb === "crew" && sub === "add") || (verb === "config" && sub === "init");
+/** The verbs that read `--instance` themselves, with the same full-name rules (ADR 0194). */
+const READS_OWN_INSTANCE: ReadonlySet<string> = new Set(["doctor", "door", "api", "mcp"]);
+
+/** Where `--instance` sits in an argv: the value, or the refusal for a missing one. */
+type FlagAt = { readonly kind: "none" } | { readonly kind: "flag"; readonly value: string; readonly width: number } | { readonly kind: "empty" };
+
+function flagAt(argv: readonly string[], i: number): FlagAt {
+  const arg = argv[i] ?? "";
+  if (arg.startsWith("--instance=")) {
+    const value = arg.slice("--instance=".length);
+    return value === "" || value.startsWith("-") ? { kind: "empty" } : { kind: "flag", value, width: 1 };
+  }
+  if (arg !== "--instance") return { kind: "none" };
+  const value = argv[i + 1];
+  return value === undefined || value === "" || value.startsWith("-") ? { kind: "empty" } : { kind: "flag", value, width: 2 };
 }
 
+/** What the early scan found: the args without the flag and its value, or the refusal. */
+export type InstanceScan =
+  | { readonly ok: true; readonly rest: string[]; readonly value: string | undefined; readonly passOn: boolean }
+  | { readonly ok: false; readonly message: string };
+
 /**
- * `--instance <full name>` for every other verb (ADR 0194), read once before the verb runs: the name is
- * checked against this machine's instances and then set in its internal form, so the verb runs exactly
- * as under `COLLIE_INSTANCE=<short>` (for `collie`: with it unset). Returns the args without the flag,
- * or null after printing the refusal.
+ * The early `--instance <full name>` (ADR 0194), read from `argv` by the command table, before any verb
+ * runs. Read before the verb word always; after it, up to the first `--`, except where the words are
+ * not the flag's: an internal verb (its `--instance` is a unit's short marker), a verb that reads the
+ * flag itself (`passOn`: the value goes back after the verb words), the `crew add` row under each of
+ * its spellings (its `--instance` is the member's) and `config init`, and a free-text row
+ * (`freeText`). A missing value or one that starts with `-` is refused as the empty one; the flag given
+ * twice is refused with both values. `--instance=<value>` is taken, as doctor, door, api and mcp take it.
+ */
+export function scanInstanceFlag(argv: readonly string[], commands: readonly Command[] = COMMANDS): InstanceScan {
+  const values: string[] = [];
+  const rest: string[] = [];
+  let i = 0;
+  for (; i < argv.length; ) {
+    const at = flagAt(argv, i);
+    if (at.kind === "none") break;
+    if (at.kind === "empty") return { ok: false, message: NEEDS_A_NAME };
+    values.push(at.value);
+    i += at.width;
+  }
+  const verb = argv[i];
+  const command = commands.find((one) => one.name === verb);
+  const sub = command?.subcommands?.find((one) => one.name === argv[i + 1]);
+  const ownRow = sub !== undefined && "aliasOf" in sub ? sub.aliasOf : sub;
+  const crewAdd = CREW_TREE.find((row) => row.name === "add");
+  const passOn = verb !== undefined && READS_OWN_INSTANCE.has(verb);
+  const keepsWords =
+    command === undefined ||
+    command.internal === true ||
+    passOn ||
+    (crewAdd !== undefined && ownRow === crewAdd) ||
+    (verb === "config" && sub?.name === "init") ||
+    sub?.freeText === true;
+  const dd = argv.indexOf("--", i);
+  const end = keepsWords ? i : dd < 0 ? argv.length : dd;
+  for (; i < end; ) {
+    const at = flagAt(argv, i);
+    if (at.kind === "empty") return { ok: false, message: NEEDS_A_NAME };
+    if (at.kind === "flag") {
+      values.push(at.value);
+      i += at.width;
+      continue;
+    }
+    rest.push(argv[i] ?? "");
+    i += 1;
+  }
+  rest.push(...argv.slice(i));
+  if (passOn) {
+    // The verb reads its own flag; a leading one and an own one together are the flag twice.
+    const stop = rest.indexOf("--");
+    for (let k = 1; k < (stop < 0 ? rest.length : stop); k += 1) {
+      const at = flagAt(rest, k);
+      if (at.kind === "flag") values.push(at.value);
+    }
+  }
+  const [first, second] = values;
+  if (first !== undefined && second !== undefined) {
+    return { ok: false, message: `error: --instance is given twice, ${first} and ${second}: give it once.` };
+  }
+  return { ok: true, rest, value: first, passOn };
+}
+
+const NEEDS_A_NAME = "error: --instance needs a name. An instance is named collie, or collie- and a word, for example collie-work.";
+
+/**
+ * Applies the early flag: checks the name against this machine's instances, then sets the lane of THE
+ * FOLDER of that name in the process environment (`instanceAmbient`), so the verb runs exactly as a
+ * plain run in that instance runs in 1.31.0. A verb that reads the flag itself gets it back after its
+ * words. Returns the args, or null after printing the refusal.
  */
 function takeInstanceFlag(argv: readonly string[], io: Io): string[] | null {
-  if (ownsInstanceFlag(argv) || !argv.some((a) => a === "--instance" || a.startsWith("--instance="))) return [...argv];
-  const chosen = chooseDoctorInstanceHere(argv, process.env);
+  const scan = scanInstanceFlag(argv);
+  if (!scan.ok) {
+    io.err(scan.message);
+    return null;
+  }
+  if (scan.value === undefined) return scan.rest;
+  if (scan.passOn) {
+    // The verb's own `--instance` is already in `rest`; a leading one goes after the verb words.
+    if (scan.rest.some((arg) => arg === "--instance" || arg.startsWith("--instance="))) return scan.rest;
+    const dd = scan.rest.indexOf("--");
+    const at = dd < 0 ? scan.rest.length : dd;
+    return [...scan.rest.slice(0, at), "--instance", scan.value, ...scan.rest.slice(at)];
+  }
+  const chosen = chooseDoctorInstanceHere(["--instance", scan.value], process.env);
   if (!chosen.ok) {
     io.err(chosen.message);
     return null;
   }
-  if (chosen.instance !== undefined) {
-    const lane = instanceAmbient(process.env, chosen.instance);
-    for (const key of ["COLLIE_INSTANCE", "HERDR_PLUGIN_CONFIG_DIR", "COLLIE_STATE_DIR", "COLLIE_PORT"]) delete process.env[key];
-    Object.assign(process.env, lane);
+  const name = chosen.instance ?? scan.value;
+  let lane: string | null;
+  try {
+    lane = laneOnDisk(name, process.env);
+  } catch (error) {
+    io.err(`error: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
   }
-  return [...chosen.rest];
+  const ambient = instanceAmbient(process.env, lane);
+  for (const key of ["COLLIE_INSTANCE", "HERDR_PLUGIN_CONFIG_DIR", "COLLIE_STATE_DIR", "COLLIE_PORT"]) delete process.env[key];
+  Object.assign(process.env, ambient);
+  return scan.rest;
 }
 
 export async function run(

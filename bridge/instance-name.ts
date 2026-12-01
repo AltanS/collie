@@ -101,7 +101,7 @@ export interface SlipEvidence {
 /**
  * The files 1.31.0 left behind when it ran as the instance `name` with the config folder
  * `configDir`: the systemd unit, the launchd agent, the pidfile and log of a bridge with no
- * supervisor, the Windows launcher's record and the `tailscale serve` record. Each is named by the
+ * supervisor, the Windows launcher's record, the `tailscale serve` record and the Windows task file. Each is named by the
  * instance (as `cli/unit.ts`, `cli/lifecycle.ts`, `cli/task-scheduler.ts` and `managedHandlerPath`
  * name them; `cli/instance-traces.test.ts` pins the two lists equal). The state folder is not one of
  * them: it is `COLLIE_STATE_DIR` or `~/.local/state/collie`, whatever the instance is called.
@@ -115,6 +115,7 @@ export function instanceTraces(home: string, configDir: string, name: string): s
     join(configDir, `collie${suffix}.log`),
     join(configDir, `collie${suffix}-processes`),
     join(configDir, `tailscale-managed-handler${suffix}`),
+    join(configDir, `herdr.collie${suffix}.task.xml`),
   ];
 }
 
@@ -162,7 +163,7 @@ export function doubledNameNote(raw: string | undefined, evidence: SlipEvidence)
   const value = (raw ?? "").trim();
   return (
     `note: this instance is named ${reading.name}, because COLLIE_INSTANCE=${value} takes the short word and Collie adds collie- in front. ` +
-    `It has run under that name before, so it keeps that name and keeps working.`
+    `It has run under that name before, so it keeps that name and keeps working. A command reaches it with --instance ${reading.name}.`
   );
 }
 

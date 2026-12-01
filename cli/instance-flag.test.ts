@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { hostFor } from "../bridge/host.ts";
+import { capture, context } from "./fakes.ts";
+import { EXIT } from "./io.ts";
+import { COMMANDS, run, scanInstanceFlag, type Command, type Subcommand } from "./program.ts";
+import { bridgeCommand, serviceSpec, superviseArgs } from "./unit.ts";
+import { applyArgv } from "./update.ts";
+import { launchPlan } from "./update-run.ts";
+
+// ADR 0194: the early `--instance <full name>`, read by the real command table before any verb runs.
+
+const scan = (argv: string[]) => scanInstanceFlag(argv, COMMANDS);
+const untouched = (argv: string[]) => expect(scan(argv)).toEqual({ ok: true, rest: argv, value: undefined, passOn: false });
+const NEEDS = "error: --instance needs a name. An instance is named collie, or collie- and a word, for example collie-work.";
+
+/** The row an alias row stands for (`AliasRow.aliasOf`), or undefined for a row of its own. */
+function aliasTarget(sub: Subcommand): Subcommand | undefined {
+  if (!("aliasOf" in sub)) return undefined;
+  const target = sub.aliasOf;
+  return COMMANDS.flatMap((c) => c.subcommands ?? []).find((row) => row === target);
+}
+
+/** Every `<verb> <sub>` row of the table, with its own row behind an alias. */
+const rows = (): { verb: string; sub: Subcommand; own: Subcommand }[] =>
+  COMMANDS.flatMap((command: Command) =>
+    (command.subcommands ?? []).map((sub) => ({ verb: command.name, sub, own: aliasTarget(sub) ?? sub })),
+  );
+
+describe("the early flag reads only its own words", () => {
+  test("before the verb and after it; the rest stays in order", () => {
+    expect(scan(["--instance", "collie-a", "status", "--json"])).toEqual({ ok: true, rest: ["status", "--json"], value: "collie-a", passOn: false });
+    expect(scan(["status", "--instance", "collie-a", "--json"])).toEqual({ ok: true, rest: ["status", "--json"], value: "collie-a", passOn: false });
+  });
+
+  test("nothing after the first -- is read or removed", () => {
+    untouched(["config", "show", "--", "--instance", "collie-a"]);
+    expect(scan(["status", "--instance", "collie-a", "--", "--instance", "collie-b"])).toEqual({
+      ok: true,
+      rest: ["status", "--", "--instance", "collie-b"],
+      value: "collie-a",
+      passOn: false,
+    });
+  });
+
+  test("the crew add row is exempt under every spelling the table gives it (crew add, pack add)", () => {
+    const crewAdd = COMMANDS.find((c) => c.name === "crew")?.subcommands?.find((s) => s.name === "add");
+    const spellings = rows().filter((row) => row.own === crewAdd).map((row) => `${row.verb} ${row.sub.name}`);
+    expect(spellings).toEqual(["crew add", "pack add"]);
+    for (const spelling of spellings) {
+      const [verb = "", sub = ""] = spelling.split(" ");
+      untouched([verb, sub, "nas", "--instance", "collie-hc"]);
+      // Before the verb word the flag names THIS machine's instance, and the member's flag stays.
+      expect(scan(["--instance", "collie-a", verb, sub, "nas", "--instance", "collie-hc"])).toEqual({
+        ok: true,
+        rest: [verb, sub, "nas", "--instance", "collie-hc"],
+        value: "collie-a",
+        passOn: false,
+      });
+    }
+  });
+
+  test("a free-text row is read only before the verb word", () => {
+    const free = rows().filter((row) => row.sub.freeText === true).map((row) => `${row.verb} ${row.sub.name}`);
+    expect(free).toEqual(["trick view", "walky send", "walky reply", "walky cancel", "walky ask"]);
+    for (const spelling of free) {
+      const [verb = "", sub = ""] = spelling.split(" ");
+      untouched([verb, sub, "to", "use", "--instance", "collie-x", "here"]);
+      expect(scan(["--instance", "collie-a", verb, sub, "--instance", "collie-x"])).toEqual({
+        ok: true,
+        rest: [verb, sub, "--instance", "collie-x"],
+        value: "collie-a",
+        passOn: false,
+      });
+    }
+  });
+
+  test("the flag twice is refused with both values, also against a verb that reads its own", () => {
+    const twice = { ok: false as const, message: "error: --instance is given twice, collie-a and collie-b: give it once." };
+    expect(scan(["--instance", "collie-a", "status", "--instance", "collie-b"])).toEqual(twice);
+    expect(scan(["status", "--instance", "collie-a", "--instance=collie-b"])).toEqual(twice);
+    expect(scan(["--instance", "collie-a", "--instance", "collie-b", "status"])).toEqual(twice);
+    expect(scan(["--instance", "collie-a", "doctor", "--instance", "collie-b"])).toEqual(twice);
+  });
+
+  test("--instance=<value> is taken, as doctor, door, api and mcp take it", () => {
+    expect(scan(["status", "--instance=collie-a"])).toEqual({ ok: true, rest: ["status"], value: "collie-a", passOn: false });
+  });
+
+  test("a missing value, an empty one and one that starts with - are refused as the empty one", () => {
+    for (const argv of [["status", "--instance"], ["status", "--instance", "--json"], ["status", "--instance="], ["--instance", "-x", "status"], ["status", "--instance", ""]]) {
+      expect(scan(argv)).toEqual({ ok: false, message: NEEDS });
+    }
+  });
+
+  test("a verb that reads its own flag gets a leading one back after its words", () => {
+    expect(scan(["--instance", "collie-a", "doctor", "--json"])).toEqual({ ok: true, rest: ["doctor", "--json"], value: "collie-a", passOn: true });
+    expect(scan(["door", "status", "--instance", "collie-a"])).toEqual({ ok: true, rest: ["door", "status", "--instance", "collie-a"], value: "collie-a", passOn: true });
+  });
+
+  test("the internal verbs keep their short marker untouched: _exec-bridge, _supervise, _apply-update, the runner's re-exec", () => {
+    const ctx = context({ COLLIE_PORT: "8788" }, { instance: "collie-v1" });
+    const spec = serviceSpec(ctx);
+    const bridge = bridgeCommand(spec).slice(1);
+    expect(bridge).toEqual(["_exec-bridge", "--instance", "v1"]);
+    const supervise = superviseArgs(spec);
+    expect(supervise.slice(0, 3)).toEqual(["_supervise", "--instance", "v1"]);
+    const apply = applyArgv({ to: "abc", from: null, version: "1.32.0", commit: "abc", kind: "checkout", handoff: 1 });
+    const plan = launchPlan({ host: hostFor("linux"), binary: "/c/bin/collie", args: apply, unit: "collie-v1", stamp: "s", hasSystemdRun: true, hasSetsid: true, env: { COLLIE_INSTANCE: "v1" } });
+    const reexec = plan.command.slice(plan.command.indexOf("/c/bin/collie") + 1);
+    expect(reexec[0]).toBe("_apply-update");
+    for (const argv of [bridge, supervise, apply, reexec]) untouched(argv);
+    // The runner carries the instance in its environment, the short word.
+    expect(plan.command).toContain("--setenv=COLLIE_INSTANCE=v1");
+  });
+});
+
+describe("the early flag through run(): it selects THE FOLDER of the name every output shows", () => {
+  const KEYS = ["HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "COLLIE_INSTANCE", "HERDR_PLUGIN_CONFIG_DIR", "COLLIE_PORT", "COLLIE_STATE_DIR", "PATH"] as const;
+  let saved: Record<string, string | undefined> = {};
+  let home = "";
+  const folder = (name: string, dotenv: string) => {
+    const dir = join(home, ".config", "herdr", "plugins", "config", name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, ".env"), dotenv, { mode: 0o600 });
+  };
+  beforeEach(() => {
+    saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+    home = mkdtempSync(join(tmpdir(), "collie-instance-flag-"));
+    for (const k of KEYS) delete process.env[k];
+    Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_STATE_HOME: join(home, ".local", "state"), PATH: "" });
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+    for (const k of KEYS) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  });
+
+  test("a crew member made by `crew add --instance collie-hc` is reached by collie-hc, and collie is not here", async () => {
+    folder("herdr.collie", "COLLIE_PORT=18963\nCOLLIE_INSTANCE=hc\n");
+    const ok = capture();
+    expect(await run(["config", "show", "--instance", "collie-hc"], ok)).toBe(EXIT.OK);
+    expect(ok.stdout.join("\n")).toContain("18963");
+    expect(process.env.COLLIE_INSTANCE).toBeUndefined();
+    const first = capture();
+    expect(await run(["--instance", "collie", "config", "show"], first)).toBe(EXIT.USAGE);
+    expect(first.stderr).toEqual(['error: no instance "collie" here. Instances here: collie-hc.']);
+  });
+
+  test("two folders that are one instance are refused, naming both", async () => {
+    folder("herdr.collie", "COLLIE_PORT=18964\nCOLLIE_INSTANCE=hc\n");
+    folder("herdr.collie-hc", "COLLIE_PORT=18965\n");
+    const io = capture();
+    expect(await run(["config", "show", "--instance", "collie-hc"], io)).toBe(EXIT.USAGE);
+    expect(io.stderr.join("\n")).toContain("two config folders here are the instance collie-hc: ");
+    expect(io.stderr.join("\n")).toContain("herdr.collie and ");
+  });
+
+  test("a doubled-name install 1.31.0 ran is reached by its doubled name", async () => {
+    folder("herdr.collie-x", "COLLIE_PORT=18966\nCOLLIE_INSTANCE=collie-x\n");
+    mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });
+    writeFileSync(join(home, ".config", "systemd", "user", "collie-collie-x.service"), "[Unit]\n");
+    const io = capture();
+    expect(await run(["config", "show", "--instance", "collie-collie-x"], io)).toBe(EXIT.OK);
+    expect(io.stdout.join("\n")).toContain("18966");
+    expect(process.env.COLLIE_INSTANCE).toBe("x");
+  });
+});

@@ -105,7 +105,7 @@ function doorDeps(home: string, env: Record<string, string> = {}, over: Partial<
   const d: DoorDeps = {
     io,
     ambient,
-    known: () => listInstancesOnDisk(home),
+    known: () => listInstancesOnDisk({ HOME: home, PATH: "" }),
     load: (instance) => loadContext(quiet, instance === undefined ? { ambient } : { ambient, instance }),
     platform: "linux",
     now: () => 1_000_000,

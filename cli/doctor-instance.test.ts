@@ -15,13 +15,14 @@ import { COMMANDS, run } from "./program.ts";
 const HOME = "/home/pat";
 const ROOT = `${HOME}/.config/herdr/plugins/config`;
 
-/** A fake config root: the dirs `readdir` lists, and the `.env` files that exist. */
-function fakeFs(dirs: readonly string[], envs: readonly string[]) {
+/** A fake config root: the dirs `readdir` lists, and the `.env` files that exist (with their text). */
+function fakeFs(dirs: readonly string[], envs: readonly string[], texts: Readonly<Record<string, string>> = {}) {
   const files = new Set(envs);
   // `listInstances` joins with the machine's separator, so a lookup folds to the POSIX spelling first.
   return {
     fileExists: (p: string) => files.has(posixKey(p)),
     listDir: (p: string): string[] => (posixKey(p) === ROOT ? [...dirs] : []),
+    readFile: (p: string): string | null => (files.has(posixKey(p)) ? (texts[posixKey(p)] ?? "") : null),
   };
 }
 
@@ -36,7 +37,7 @@ describe("listInstances", () => {
         `${ROOT}/herdr.collie-zellij/.env`,
       ],
     );
-    expect(listInstances(HOME, fs.fileExists, fs.listDir)).toEqual(["collie", "collie-next", "collie-tmux", "collie-zellij"]);
+    expect(listInstances(HOME, fs)).toEqual(["collie", "collie-next", "collie-tmux", "collie-zellij"]);
   });
 
   test("skips a dir with no .env and a name that is not an instance shape", () => {
@@ -44,17 +45,30 @@ describe("listInstances", () => {
       ["herdr.collie-empty", "herdr.collie-Bad", "herdr.collie-next"],
       [`${ROOT}/herdr.collie-Bad/.env`, `${ROOT}/herdr.collie-next/.env`],
     );
-    expect(listInstances(HOME, fs.fileExists, fs.listDir)).toEqual(["collie-next"]);
+    expect(listInstances(HOME, fs)).toEqual(["collie-next"]);
   });
 
   test("the legacy ~/.config/collie/.env counts as `collie`", () => {
     const fs = fakeFs([], [`${HOME}/.config/collie/.env`]);
-    expect(listInstances(HOME, fs.fileExists, fs.listDir)).toEqual(["collie"]);
+    expect(listInstances(HOME, fs)).toEqual(["collie"]);
+  });
+
+  test("a folder is named by the instance its .env makes it, by the 1.31.0 rule (ADR 0194)", () => {
+    // A member made by `crew add --instance collie-hc`: the plain folder with COLLIE_INSTANCE=hc.
+    const member = fakeFs(["herdr.collie"], [`${ROOT}/herdr.collie/.env`], { [`${ROOT}/herdr.collie/.env`]: "COLLIE_PORT=9000\nCOLLIE_INSTANCE=hc\n" });
+    expect(listInstances(HOME, member)).toEqual(["collie-hc"]);
+    // A named folder whose line 1.31.0 read under a doubled name, and ran (its unit exists).
+    const env = `${ROOT}/herdr.collie-x/.env`;
+    const ran = fakeFs(["herdr.collie-x"], [env, `${HOME}/.config/systemd/user/collie-collie-x.service`], { [env]: "COLLIE_INSTANCE=collie-x\n" });
+    expect(listInstances(HOME, ran)).toEqual(["collie-collie-x"]);
+    // The same, never run: the guard's case, listed by the name the person meant.
+    const fresh = fakeFs(["herdr.collie-x"], [env], { [env]: "COLLIE_INSTANCE=collie-x\n" });
+    expect(listInstances(HOME, fresh)).toEqual(["collie-x"]);
   });
 
   test("no config at all is no instances", () => {
     const fs = fakeFs([], []);
-    expect(listInstances(HOME, fs.fileExists, fs.listDir)).toEqual([]);
+    expect(listInstances(HOME, fs)).toEqual([]);
   });
 });
 
@@ -67,16 +81,16 @@ describe("instanceAmbient", () => {
     HOME,
   };
 
-  test("a name replaces COLLIE_INSTANCE and drops the three values that would leak", () => {
-    expect(instanceAmbient(leaky, "collie-next")).toEqual({ COLLIE_INSTANCE: "next", HOME });
+  test("a lane replaces COLLIE_INSTANCE and drops the three values that would leak", () => {
+    expect(instanceAmbient(leaky, "next")).toEqual({ COLLIE_INSTANCE: "next", HOME });
   });
 
-  test("`collie` removes COLLIE_INSTANCE instead of setting it", () => {
-    expect(instanceAmbient(leaky, "collie")).toEqual({ HOME });
+  test("the plain lane removes COLLIE_INSTANCE instead of setting it", () => {
+    expect(instanceAmbient(leaky, null)).toEqual({ HOME });
   });
 
   test("the input env is left alone", () => {
-    instanceAmbient(leaky, "collie-next");
+    instanceAmbient(leaky, "next");
     expect(leaky.COLLIE_INSTANCE).toBe("other");
   });
 });
@@ -150,7 +164,7 @@ describe("chooseDoctorInstance", () => {
   test("a missing value is refused, not read as the next flag", () => {
     for (const args of [["--instance"], ["--instance", "--json"]]) {
       const r = chooseDoctorInstance(args, known);
-      expect(r).toEqual({ ok: false, message: `error: --instance needs a name. Instances here: ${L}.` });
+      expect(r).toEqual({ ok: false, message: `error: --instance needs a name. An instance is named collie, or collie- and a word, for example collie-work. Instances here: ${L}.` });
     }
     // An empty value is refused, with the naming rule.
     const empty = chooseDoctorInstance(["--instance="], known);
