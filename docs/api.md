@@ -131,7 +131,7 @@ A token of kind `owner` (`collie token mint <name> --owner`) is your own client,
 | GET | `/api/launchers` | `control` | none: it changes nothing | the launcher rows and the agents this machine starts |
 | GET | `/api/folders` | `control` | none: it changes nothing | the folder list of the new-space sheet |
 | GET | `/api/folders/complete` | `control` | none: it changes nothing | the completion of a typed folder |
-| POST | `/api/launch` | `control` | `requestId`, required; a repeat acts once | a launch of a row or an agent; an owner token names a `requestId` |
+| POST | `/api/launch` | `control` | `requestId`, required; a repeat acts once | a launch of a row, an agent or a shell; `place` says where it lands ([Where a start lands](#where-a-start-lands)); an owner token names a `requestId` |
 | POST | `/api/pane/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a pane; an owner token names a `requestId` |
 | POST | `/api/pane/<id>/abort` | `control` | `requestId`, required; a repeat acts once | stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId` |
 | POST | `/api/tab/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a tab and its panes; an owner token names a `requestId` |
@@ -141,8 +141,55 @@ A token of kind `owner` (`collie token mint <name> --owner`) is your own client,
 
 - **Request id**: a reply and keys name an `id`, and a start, a close and a stop name a `requestId`, in the JSON body. The same id with the same request answers the first answer and acts once. The same id with another request answers `409` with the code `owner.id_reused`. Collie keeps these for ten minutes, in memory: after a restart a repeat acts again, but a start keeps its own receipt and never opens a second pane.
 - **A crew member's panes**: on a crew lead, a write with `?host=` reaches that member, as from the phone. The lead checks the token, and the member takes the write on its lead's word. A member that runs an older Collie answers `409` with the code `owner.member_too_old`, and nothing happens there: update Collie on that member. Reads with `?host=` work as for every token.
-- **A start** takes the phone's inputs and the phone's limits: a row of `launchers.toml`, an agent by id, or a shell. A one-off line (`run`) and a sign-in start (`signIn`) answer `403` with the code `owner.not_from_token`.
+- **A start** takes the phone's inputs and the phone's limits: a row of `launchers.toml`, an agent by id, or a shell. It may also name where it lands, with `place` ([Where a start lands](#where-a-start-lands)). A one-off line (`run`) and a sign-in start (`signIn`) answer `403` with the code `owner.not_from_token`.
 - A send, a reply and keys are your own turn, exactly as from the phone. The send receipts show `via: "token"` and the token's name and id.
+
+## Where a start lands
+
+A start with the owner's token can open beside a pane, on its right or below it:
+
+```sh
+curl -H "Authorization: Bearer $COLLIE_API_TOKEN" -H "content-type: application/json" \
+  -d '{"shell":true,"requestId":"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c",
+       "place":{"kind":"pane","anchorPaneId":"w3:p1","direction":"right"}}' \
+  http://127.0.0.1:8787/api/launch
+# {"ok":true,"pane":{"paneId":"w3:p4","workspaceId":"w3","tabId":"w3:t1",...}}
+```
+
+> **Experimental.** `place` may change in a minor release. It works on Herdr and tmux; the other multiplexers refuse a split.
+
+`place` is an optional JSON object on `POST /api/launch`. What runs (`command`, `harness` or `shell`) and where it lands are independent: every kind of start works in every place. Without `place` a start opens as before, a new space, or with the phone's `paneId` a new tab.
+
+| `place` | Where the start lands |
+| --- | --- |
+| `{"kind":"space"}` | a new space |
+| `{"kind":"tab","anchorPaneId":"w3:p1"}` | a new tab in that pane's space, in that pane's folder |
+| `{"kind":"tab","spaceId":"w3"}` | a new tab in that space |
+| `{"kind":"pane","anchorPaneId":"w3:p1","direction":"right"}` | a new pane on the right half of that pane |
+| `{"kind":"pane","anchorPaneId":"w3:p1","direction":"down"}` | a new pane on the lower half of that pane |
+
+- **The focus stays.** A split never moves the focus on your desk, also when the pane is in a tab you do not look at.
+- **The folder.** The row's pinned folder wins, then the `cwd` you send, then the anchor pane's folder.
+- **The name.** A split names no tab and no space.
+- **Strict.** Every key, `kind` and `direction` not in the table answers `400 launch.bad_place`, and so does `place` together with `paneId`. Only `right` and `down` exist.
+- **A lost answer.** When the multiplexer's answer to a split is lost, the start answers `504 write_outcome_unknown` and types nothing. Collie never splits again for that `requestId` and never guesses which new pane is yours: read the snapshot and decide yourself.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `launch.bad_place` | `place` cannot be read; `detail.problem` names why |
+| `404` | `launch.pane_unknown` | the anchor pane is not there, or it closed during the split |
+| `404` | `launch.bad_place` | `spaceId` names no space; `detail.problem` is `space_unknown` |
+| `409` | `launch.place_unsupported` | the multiplexer cannot split (`detail.capability`), or a durable agent was asked for a tab or a pane (`detail.reason` is `no_terminal`) |
+| `409` | `launch.member_too_old` | the crew member runs an older Collie; `detail.needs` and `detail.has` name the numbers |
+| `200` | `pane.create_failed` | the multiplexer refused the split, for example no room; `ok` is `false` |
+| `504` | `write_outcome_unknown` | the split's answer was lost; nothing was typed |
+
+Ask `GET /api/config` (add `?host=<member>` for a crew member) before you send `place`:
+
+- `launchPlace`: the version of `place` that machine reads. `1` reads every row of the table. No key means a Collie that takes no `place`: send the phone's fields instead.
+- `mux.capabilities.splitPane`: `true` when that machine's multiplexer can split.
+
+On a crew lead the lead checks both before it reaches the member, and nothing happens there when one says no. A `control` token's start never names a place.
 
 ## What this page does not say
 

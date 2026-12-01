@@ -25,7 +25,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ### Added
 
-- **Experimental: a program can open a start in a new pane beside a pane.** With the owner's token, `POST /api/launch` takes a `place` object, and `{ "kind": "pane", "anchorPaneId": "<pane>", "direction": "right" }` (or `"down"`) opens a shell, a launcher row or an agent in half of that pane, in the same tab. The focus on your desk does not move. It works on Herdr and tmux, and other multiplexers refuse it. `docs/api.md`, *Where a start lands*, has the details. The phone app shows no new control.
+- **Experimental: a program can open a start in a new pane beside a pane.** A program on your desk that holds your owner's token, such as a terminal client, can now open a shell, a launcher row or an agent in half of the pane you look at, on its right or below it, in the same tab, as a multiplexer's own split keys do. The focus on your desk does not move. It asks with `place` on `POST /api/launch`, and [Where a start lands](docs/api.md#where-a-start-lands) has the details. It works on Herdr and tmux, the other multiplexers refuse it, and a crew lead refuses it for a member that runs an older Collie before anything happens there. The phone app shows no new control.
 
 ## [1.31.0] - 2026-12-01
 
