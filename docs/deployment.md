@@ -607,7 +607,9 @@ state folder, the log (`collie-<name>.log`) and the `tailscale serve` handler re
 
 If `COLLIE_INSTANCE` holds a full name by mistake (`COLLIE_INSTANCE=collie-next`), only
 `herdr.collie-next` exists, and no Collie ever ran under the doubled name `collie-collie-next`, the
-command stops and says to write `COLLIE_INSTANCE=next` or to use `--instance collie-next`. An install
+command stops with the fix. When the value is in the `.env` file, it says to write
+`COLLIE_INSTANCE=next` in that file. When it is only in your environment, it says to set
+`COLLIE_INSTANCE=next` or to use `--instance collie-next`. An install
 an older Collie already ran under the doubled name keeps that name and keeps working; `collie doctor`
 says so in one note.
 

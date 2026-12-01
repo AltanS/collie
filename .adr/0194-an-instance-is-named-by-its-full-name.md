@@ -63,8 +63,10 @@ disk.
    the doubled name (`collie-collie-x`); this build runs it under the same name, nothing stops, and
    `doctor` prints one plain note that the name looks doubled and keeps working. The state folder is
    no sign: it is `COLLIE_STATE_DIR` or `~/.local/state/collie`, whatever the instance is called. Then an ordinary verb stops with the fix,
-   `COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next, or use --instance collie-next`
-   (for `collie`: `unset it`), and names the file when the value came from one. On a fresh slip the
+   and the fix depends on where the value sits. In a `.env` file only the file helps (`--instance`
+   reads the same line again): `write COLLIE_INSTANCE=next in <path>` (for `collie`: `remove that
+   line from <path>`). In the process environment only, both ways work: `set COLLIE_INSTANCE=next,
+   or use --instance collie-next` (for `collie`: `unset it, or use --instance collie`). On a fresh slip the
    CLI sees the value first: `start`, `install` and every Herdr action load the context without
    following the slip and stop before a unit is written. The bridge start, the
    hooks, the statusline and the Windows launcher's probe never stop for it: they run as the instance

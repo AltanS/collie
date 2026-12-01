@@ -90,20 +90,20 @@ describe("the one guard", () => {
     // A trace of the full name itself (collie-x) is not 1.31.0's doubled reading.
     expect(fullNameSlip("collie-x", ev(ran("/h/.config/systemd/user/collie-x.service"), dir))).toBe("collie-x");
   });
-  test("the sentence reached through --instance names only the line to change", () => {
-    expect(slipSentence("collie-next", "/c/.env", true)).toBe(
+  test("a value in a .env file: the sentence names only the file fix", () => {
+    expect(slipSentence("collie-next", "/c/.env")).toBe(
       "COLLIE_INSTANCE=collie-next (in /c/.env) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next in /c/.env.",
     );
-    expect(slipSentence("collie", "/c/.env", true)).toBe(
+    expect(slipSentence("collie", "/c/.env")).toBe(
       "COLLIE_INSTANCE=collie (in /c/.env) names no instance here. COLLIE_INSTANCE takes the short word: remove that line from /c/.env.",
     );
   });
-  test("the sentence", () => {
+  test("a value in the environment only: the sentence offers both ways", () => {
     expect(slipSentence("collie-next", null)).toBe(
-      "COLLIE_INSTANCE=collie-next names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next, or use --instance collie-next.",
+      "COLLIE_INSTANCE=collie-next names no instance here. COLLIE_INSTANCE takes the short word: set COLLIE_INSTANCE=next, or use --instance collie-next.",
     );
-    expect(slipSentence("collie", "/c/.env")).toBe(
-      "COLLIE_INSTANCE=collie (in /c/.env) names no instance here. COLLIE_INSTANCE takes the short word: unset it, or use --instance collie.",
+    expect(slipSentence("collie", null)).toBe(
+      "COLLIE_INSTANCE=collie names no instance here. COLLIE_INSTANCE takes the short word: unset it, or use --instance collie.",
     );
   });
 });

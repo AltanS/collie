@@ -750,7 +750,7 @@ export function loadContext(
   // The one guard (ADR 0194), on the merged value: a full name where 1.31.0's reading has no config.
   const slip = fullNameSlip(env.COLLIE_INSTANCE, { configRoot, injectedDir: configDir, home, fileExists: existsSync });
   if (slip !== null) {
-    const sentence = slipSentence(slip, fromFile.COLLIE_INSTANCE === undefined ? null : envPath, viaFlag);
+    const sentence = slipSentence(slip, fromFile.COLLIE_INSTANCE === undefined ? null : envPath);
     if (opts.followSlip !== true) throw new Error(sentence);
     warn(`note: ${sentence}`);
     const short = storedInstanceValue(slip);

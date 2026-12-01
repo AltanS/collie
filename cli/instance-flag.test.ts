@@ -186,7 +186,7 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
     expect(exported.stderr).toContain("note: COLLIE_INSTANCE=lab2 from your environment is shadowed by .env (collie-lab2).");
   });
 
-  test("the guard's stop reached through --instance names only the line to write, and leaves nothing behind", async () => {
+  test("a value in the .env file: with the flag or without, the stop names only the line to write, and leaves nothing behind", async () => {
     folder("herdr.collie-lab", "COLLIE_PORT=18968\nCOLLIE_INSTANCE=collie-lab\n");
     const envPath = join(home, ".config", "herdr", "plugins", "config", "herdr.collie-lab", ".env");
     const before = tree(home);
@@ -197,12 +197,33 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
     );
     expect(flagged.stderr.join("\n")).not.toContain("--instance collie-lab");
     expect(tree(home)).toEqual(before);
-    // Reached through an exported value with no flag, the sentence offers the flag as well.
+    // Without the flag the line is still the cause, so the sentence is the same.
     process.env.COLLIE_INSTANCE = "lab";
     const exported = capture();
     expect(await run(["config", "show"], exported)).not.toBe(EXIT.OK);
     expect(exported.stderr.join("\n")).toContain(
-      `COLLIE_INSTANCE=collie-lab (in ${envPath}) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=lab, or use --instance collie-lab.`,
+      `COLLIE_INSTANCE=collie-lab (in ${envPath}) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=lab in ${envPath}.`,
     );
+    expect(exported.stderr.join("\n")).not.toContain("--instance collie-lab");
+  });
+
+  test("a value in the environment only: both ways the stop offers really resolve", async () => {
+    for (const dotenv of ["COLLIE_PORT=18969\nCOLLIE_INSTANCE=lab\n", "COLLIE_PORT=18969\n"]) {
+      rmSync(join(home, ".config", "herdr", "plugins", "config", "herdr.collie-lab"), { recursive: true, force: true });
+      folder("herdr.collie-lab", dotenv);
+      process.env.COLLIE_INSTANCE = "collie-lab";
+      const stopped = capture();
+      expect(await run(["config", "show"], stopped)).not.toBe(EXIT.OK);
+      expect(stopped.stderr.join("\n")).toContain(
+        "COLLIE_INSTANCE=collie-lab names no instance here. COLLIE_INSTANCE takes the short word: set COLLIE_INSTANCE=lab, or use --instance collie-lab.",
+      );
+      const flagged = capture();
+      expect(await run(["config", "show", "--instance", "collie-lab"], flagged)).toBe(EXIT.OK);
+      expect(flagged.stdout.join("\n")).toContain("18969");
+      process.env.COLLIE_INSTANCE = "lab";
+      const set = capture();
+      expect(await run(["config", "show"], set)).toBe(EXIT.OK);
+      expect(set.stdout.join("\n")).toContain("18969");
+    }
   });
 });

@@ -168,15 +168,18 @@ export function doubledNameNote(raw: string | undefined, evidence: SlipEvidence)
 }
 
 /**
- * The sentence for {@link fullNameSlip}: the fix, and where the value came from. Reached through
- * `--instance` (`viaFlag`), it names only the line to change: the flag is what just ran.
+ * The sentence for {@link fullNameSlip}, by where the wrong value sits. In a `.env` file (`from`), only
+ * the file fix helps: `--instance` would read the same line again. In the process environment only,
+ * both ways work: set the short word, or use `--instance` with the full name.
  */
-export function slipSentence(value: string, from: string | null, viaFlag = false): string {
-  const where = from === null ? "" : ` (in ${from})`;
+export function slipSentence(value: string, from: string | null): string {
   const short = storedInstanceValue(value);
-  const line = short === null ? `remove that line${from === null ? "" : ` from ${from}`}` : `write COLLIE_INSTANCE=${short}${from === null ? "" : ` in ${from}`}`;
-  const fix = viaFlag ? line : short === null ? "unset it, or use --instance collie" : `write COLLIE_INSTANCE=${short}, or use --instance ${value}`;
-  return `COLLIE_INSTANCE=${value}${where} names no instance here. COLLIE_INSTANCE takes the short word: ${fix}.`;
+  if (from !== null) {
+    const fix = short === null ? `remove that line from ${from}` : `write COLLIE_INSTANCE=${short} in ${from}`;
+    return `COLLIE_INSTANCE=${value} (in ${from}) names no instance here. COLLIE_INSTANCE takes the short word: ${fix}.`;
+  }
+  const fix = short === null ? "unset it, or use --instance collie" : `set COLLIE_INSTANCE=${short}, or use --instance ${value}`;
+  return `COLLIE_INSTANCE=${value} names no instance here. COLLIE_INSTANCE takes the short word: ${fix}.`;
 }
 
 /** The bridge's name for itself, and the one line to log about it. */
