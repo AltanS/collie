@@ -82,7 +82,7 @@ describe("the one guard", () => {
     for (const trace of instanceTraces("/h", dir, "collie-collie-x")) {
       expect(fullNameSlip("collie-x", ev(ran(trace), dir))).toBeNull();
       expect(doubledNameNote("collie-x", ev(ran(trace), dir))).toBe(
-        "note: this instance is named collie-collie-x, because COLLIE_INSTANCE=collie-x takes the short word and Collie adds collie- in front. It has run under that name before, so it keeps that name and keeps working. A command reaches it with --instance collie-collie-x.",
+        "note: this instance is named collie-collie-x, because COLLIE_INSTANCE=collie-x takes the short word and Collie adds collie- in front. It has run under that name before, so it keeps that name and keeps working. A command reaches it with --instance collie-collie-x. Nothing is wrong. Do not edit that line: the instance would get another name and a second service.",
       );
     }
     expect(fullNameSlip("collie-x", ev(ran(), dir))).toBe("collie-x");
@@ -92,18 +92,18 @@ describe("the one guard", () => {
   });
   test("a value in a .env file: the sentence names only the file fix", () => {
     expect(slipSentence("collie-next", "/c/.env")).toBe(
-      "COLLIE_INSTANCE=collie-next (in /c/.env) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next in /c/.env.",
+      "COLLIE_INSTANCE takes the short word, the part after `collie-`. In /c/.env, write `COLLIE_INSTANCE=next`, not `collie-next`.",
     );
     expect(slipSentence("collie", "/c/.env")).toBe(
-      "COLLIE_INSTANCE=collie (in /c/.env) names no instance here. COLLIE_INSTANCE takes the short word: remove that line from /c/.env.",
+      "COLLIE_INSTANCE takes the short word, the part after `collie-`, and the first instance has none. In /c/.env, remove the line `COLLIE_INSTANCE=collie`.",
     );
   });
   test("a value in the environment only: the sentence offers both ways", () => {
     expect(slipSentence("collie-next", null)).toBe(
-      "COLLIE_INSTANCE=collie-next names no instance here. COLLIE_INSTANCE takes the short word: set COLLIE_INSTANCE=next, or use --instance collie-next.",
+      "COLLIE_INSTANCE takes the short word, the part after `collie-`. Set `COLLIE_INSTANCE=next`, not `collie-next`, or use `--instance collie-next`.",
     );
     expect(slipSentence("collie", null)).toBe(
-      "COLLIE_INSTANCE=collie names no instance here. COLLIE_INSTANCE takes the short word: unset it, or use --instance collie.",
+      "COLLIE_INSTANCE takes the short word, the part after `collie-`, and the first instance has none. Unset COLLIE_INSTANCE, or use `--instance collie`.",
     );
   });
 });

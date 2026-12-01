@@ -59,18 +59,18 @@ describe("the one guard: a full name written into COLLIE_INSTANCE", () => {
   test("in the file, under the injected folder: an ordinary verb stops with the fix and the file", () => {
     const dir = instanceDir("collie-next", "COLLIE_PORT=8788\nCOLLIE_INSTANCE=collie-next\n");
     expect(() => load({ HERDR_PLUGIN_CONFIG_DIR: dir })).toThrow(
-      `COLLIE_INSTANCE=collie-next (in ${join(dir, ".env")}) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next in ${join(dir, ".env")}.`,
+      `COLLIE_INSTANCE takes the short word, the part after \`collie-\`. In ${join(dir, ".env")}, write \`COLLIE_INSTANCE=next\`, not \`collie-next\`.`,
     );
   });
   test("in the shell: the existing no-config stop gains the fix", () => {
     instanceDir("collie-next", "COLLIE_PORT=8788\n");
     expect(() => load({ COLLIE_INSTANCE: "collie-next" })).toThrow(
-      "COLLIE_INSTANCE=collie-next names no instance here. COLLIE_INSTANCE takes the short word: set COLLIE_INSTANCE=next, or use --instance collie-next.",
+      "COLLIE_INSTANCE takes the short word, the part after `collie-`. Set `COLLIE_INSTANCE=next`, not `collie-next`, or use `--instance collie-next`.",
     );
   });
   test("the first instance, in the file: remove that line", () => {
     const dir = instanceDir("collie", "COLLIE_PORT=8787\nCOLLIE_INSTANCE=collie\n");
-    expect(() => load({})).toThrow(`COLLIE_INSTANCE takes the short word: remove that line from ${join(dir, ".env")}.`);
+    expect(() => load({})).toThrow(`COLLIE_INSTANCE takes the short word, the part after \`collie-\`, and the first instance has none. In ${join(dir, ".env")}, remove the line \`COLLIE_INSTANCE=collie\`.`);
   });
   test("the bridge start, the hooks and the statusline (followSlip) run as the folder's instance, with one line", () => {
     const dir = instanceDir("collie-next", "COLLIE_PORT=8788\nCOLLIE_INSTANCE=collie-next\n");

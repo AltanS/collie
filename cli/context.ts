@@ -295,9 +295,12 @@ export function resolveConfigDir(deps: ConfigDirDeps): ConfigDirResult {
       // The one guard (ADR 0194): a full name written into the variable gets the fix.
       const slip = fullNameSlip(raw, { configRoot: pluginConfigRoot(deps.home), injectedDir: null, home: deps.home, fileExists: deps.fileExists });
       if (slip !== null) throw new Error(slipSentence(slip, null));
+      // Text only, no rule (ADR 0194): a value that starts with `collie-` may be a full name.
+      const after = (raw ?? "").startsWith(`${DEFAULT_INSTANCE}-`) ? (raw ?? "").slice(DEFAULT_INSTANCE.length + 1) : "";
+      const meant = after === "" ? "" : ` Did you mean \`COLLIE_INSTANCE=${after}\`? The variable takes the part after \`collie-\`.`;
       throw new Error(
         `COLLIE_INSTANCE="${raw}" but no config at ${join(own, ".env")} — create it, or pass ` +
-          "HERDR_PLUGIN_CONFIG_DIR explicitly. Refusing to fall back to another instance's config.",
+          `HERDR_PLUGIN_CONFIG_DIR explicitly. Refusing to fall back to another instance's config.${meant}`,
       );
     }
     // Herdr's answer wins only when it is IN USE. A `herdr` binary anywhere on PATH answers this

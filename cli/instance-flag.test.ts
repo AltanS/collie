@@ -225,10 +225,10 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
     process.env.COLLIE_INSTANCE = "lab";
     process.env.COLLIE_STATE_DIR = stateDir;
     // The precondition, so the update below can never run: the context does not load.
-    expect(() => loadContext(() => {})).toThrow("names no instance here");
+    expect(() => loadContext(() => {})).toThrow("COLLIE_INSTANCE takes the short word");
     const io = capture();
     expect(await run(["update", "--run-id", "run-7"], io)).toBe(EXIT.FAIL);
-    const sentence = `COLLIE_INSTANCE=collie-lab (in ${envPath}) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=lab in ${envPath}.`;
+    const sentence = `COLLIE_INSTANCE takes the short word, the part after \`collie-\`. In ${envPath}, write \`COLLIE_INSTANCE=lab\`, not \`collie-lab\`.`;
     expect(io.stderr.join("\n")).toContain(sentence);
     const record: unknown = JSON.parse(readFileSync(join(stateDir, "update.json"), "utf8"));
     expect(record).toMatchObject({ state: "idle", runId: "run-7", reason: sentence });
@@ -330,7 +330,7 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
     const flagged = capture();
     expect(await run(["config", "show", "--instance", "collie-lab"], flagged)).not.toBe(EXIT.OK);
     expect(flagged.stderr.join("\n")).toContain(
-      `COLLIE_INSTANCE=collie-lab (in ${envPath}) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=lab in ${envPath}.`,
+      `COLLIE_INSTANCE takes the short word, the part after \`collie-\`. In ${envPath}, write \`COLLIE_INSTANCE=lab\`, not \`collie-lab\`.`,
     );
     expect(flagged.stderr.join("\n")).not.toContain("--instance collie-lab");
     expect(tree(home)).toEqual(before);
@@ -339,9 +339,31 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
     const exported = capture();
     expect(await run(["config", "show"], exported)).not.toBe(EXIT.OK);
     expect(exported.stderr.join("\n")).toContain(
-      `COLLIE_INSTANCE=collie-lab (in ${envPath}) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=lab in ${envPath}.`,
+      `COLLIE_INSTANCE takes the short word, the part after \`collie-\`. In ${envPath}, write \`COLLIE_INSTANCE=lab\`, not \`collie-lab\`.`,
     );
     expect(exported.stderr.join("\n")).not.toContain("--instance collie-lab");
+  });
+
+  test("every stop of this change starts with error:, and the plain no-config stop hints at the short word", async () => {
+    folder("herdr.collie-lab", "COLLIE_PORT=18978\nCOLLIE_INSTANCE=collie-lab\n");
+    process.env.COLLIE_INSTANCE = "lab";
+    const slip = capture();
+    expect(await run(["config", "show"], slip)).toBe(EXIT.FAIL);
+    expect(slip.stderr.at(-1)?.startsWith("error: COLLIE_INSTANCE takes the short word, the part after `collie-`.")).toBe(true);
+    process.env.COLLIE_INSTANCE = "collie-zzz";
+    const none = capture();
+    expect(await run(["config", "show"], none)).toBe(EXIT.FAIL);
+    const last = none.stderr.at(-1) ?? "";
+    expect(last.startsWith('error: COLLIE_INSTANCE="collie-zzz" but no config at ')).toBe(true);
+    expect(last.endsWith("Did you mean `COLLIE_INSTANCE=zzz`? The variable takes the part after `collie-`.")).toBe(true);
+    process.env.COLLIE_INSTANCE = "zzz";
+    const plain = capture();
+    expect(await run(["config", "show"], plain)).toBe(EXIT.FAIL);
+    expect(plain.stderr.join("\n")).not.toContain("Did you mean");
+    delete process.env.COLLIE_INSTANCE;
+    const flagged = capture();
+    expect(await run(["config", "show", "--instance", "collie-nope"], flagged)).toBe(EXIT.USAGE);
+    expect(flagged.stderr.every((line) => line.startsWith("error: "))).toBe(true);
   });
 
   test("a value in the environment only: both ways the stop offers really resolve", async () => {
@@ -352,7 +374,7 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
       const stopped = capture();
       expect(await run(["config", "show"], stopped)).not.toBe(EXIT.OK);
       expect(stopped.stderr.join("\n")).toContain(
-        "COLLIE_INSTANCE=collie-lab names no instance here. COLLIE_INSTANCE takes the short word: set COLLIE_INSTANCE=lab, or use --instance collie-lab.",
+        "COLLIE_INSTANCE takes the short word, the part after `collie-`. Set `COLLIE_INSTANCE=lab`, not `collie-lab`, or use `--instance collie-lab`.",
       );
       const flagged = capture();
       expect(await run(["config", "show", "--instance", "collie-lab"], flagged)).toBe(EXIT.OK);

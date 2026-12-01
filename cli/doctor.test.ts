@@ -3399,7 +3399,7 @@ describe("doctor: the first line names the state it reads (1.24.1)", () => {
     const ctx = { ...h.deps.ctx, instance: "collie-collie-x", configDir, env: { ...h.deps.ctx.env, COLLIE_INSTANCE: "collie-x" } };
     await cmdDoctor({ ...h.deps, ctx }, []);
     expect(h.io.stdout[1]).toBe(
-      "note: this instance is named collie-collie-x, because COLLIE_INSTANCE=collie-x takes the short word and Collie adds collie- in front. It has run under that name before, so it keeps that name and keeps working. A command reaches it with --instance collie-collie-x.",
+      "note: this instance is named collie-collie-x, because COLLIE_INSTANCE=collie-x takes the short word and Collie adds collie- in front. It has run under that name before, so it keeps that name and keeps working. A command reaches it with --instance collie-collie-x. Nothing is wrong. Do not edit that line: the instance would get another name and a second service.",
     );
     expect(h.io.stdout[2]).toStartWith("collie doctor — ");
   });

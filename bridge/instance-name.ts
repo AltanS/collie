@@ -155,7 +155,8 @@ export function doubledNameNote(raw: string | undefined, evidence: SlipEvidence)
   const value = (raw ?? "").trim();
   return (
     `note: this instance is named ${reading.name}, because COLLIE_INSTANCE=${value} takes the short word and Collie adds collie- in front. ` +
-    `It has run under that name before, so it keeps that name and keeps working. A command reaches it with --instance ${reading.name}.`
+    `It has run under that name before, so it keeps that name and keeps working. A command reaches it with --instance ${reading.name}. ` +
+    "Nothing is wrong. Do not edit that line: the instance would get another name and a second service."
   );
 }
 
@@ -166,12 +167,13 @@ export function doubledNameNote(raw: string | undefined, evidence: SlipEvidence)
  */
 export function slipSentence(value: string, from: string | null): string {
   const short = storedInstanceValue(value);
+  const lead = short === null ? "COLLIE_INSTANCE takes the short word, the part after `collie-`, and the first instance has none." : "COLLIE_INSTANCE takes the short word, the part after `collie-`.";
   if (from !== null) {
-    const fix = short === null ? `remove that line from ${from}` : `write COLLIE_INSTANCE=${short} in ${from}`;
-    return `COLLIE_INSTANCE=${value} (in ${from}) names no instance here. COLLIE_INSTANCE takes the short word: ${fix}.`;
+    const fix = short === null ? `In ${from}, remove the line \`COLLIE_INSTANCE=${value}\`.` : `In ${from}, write \`COLLIE_INSTANCE=${short}\`, not \`${value}\`.`;
+    return `${lead} ${fix}`;
   }
-  const fix = short === null ? "unset it, or use --instance collie" : `set COLLIE_INSTANCE=${short}, or use --instance ${value}`;
-  return `COLLIE_INSTANCE=${value} names no instance here. COLLIE_INSTANCE takes the short word: ${fix}.`;
+  const fix = short === null ? "Unset COLLIE_INSTANCE, or use `--instance collie`." : `Set \`COLLIE_INSTANCE=${short}\`, not \`${value}\`, or use \`--instance ${value}\`.`;
+  return `${lead} ${fix}`;
 }
 
 /** The bridge's name for itself, and the one line to log about it. */
