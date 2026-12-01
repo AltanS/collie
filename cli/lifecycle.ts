@@ -1343,15 +1343,27 @@ export function execBridgeEnvironment(ctx: CliContext, tailscaleHosts: string, h
   return { ...stringEnv(ctx.env), ...bridgeEnvironment(serviceSpec(ctx, tailscaleHosts, host)) };
 }
 
+/**
+ * The process environment the bridge and every child it starts inherit (the update runner's
+ * `--setenv`, a spawned verb): `current` with `handed` ({@link execBridgeEnvironment}) over it, and
+ * `COLLIE_INSTANCE` the context's or none. After the one guard's case (ADR 0194) the context holds
+ * the corrected short word, or none for `collie`, so a slipped or stray value in `current` must not
+ * stay behind. Pure.
+ */
+export function bridgeProcessEnvironment(current: Environment, handed: EnvVars): Environment {
+  const out: Environment = { ...current, ...handed };
+  if (handed.COLLIE_INSTANCE === undefined) delete out.COLLIE_INSTANCE;
+  return out;
+}
+
 export async function cmdExecBridge(deps: LifecycleDeps): Promise<number> {
   // Discovered here as well as at write time: an unsupervised or hand-written unit carries no baked
   // allowlist, and a MagicDNS name can change under a unit that was written months ago.
   const env = execBridgeEnvironment(deps.ctx, resolveTailscaleHosts(deps), deps.host);
-  for (const [k, v] of Object.entries(env)) process.env[k] = v;
-  // The bridge and every child it starts (the update runner's `--setenv`, a spawned verb) carry ONE
-  // name: the context's. After the one guard's case (ADR 0194) that is the corrected short word, or
-  // none for `collie`, so a slipped value from the process environment must not stay behind.
-  if (env.COLLIE_INSTANCE === undefined) delete process.env.COLLIE_INSTANCE;
+  // The bridge runs in this process, so the process environment becomes {@link bridgeProcessEnvironment}.
+  const next = bridgeProcessEnvironment(process.env, env);
+  for (const key of Object.keys(process.env)) if (!(key in next)) delete process.env[key];
+  for (const [k, v] of Object.entries(next)) if (v !== undefined) process.env[k] = v;
   try {
     await import("../bridge/index.ts");
   } catch (err) {
