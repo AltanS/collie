@@ -543,6 +543,29 @@ function requirePort(name: string, env: Environment): string {
   return name;
 }
 
+/**
+ * Why the `COLLIE_INSTANCE` line of an instance `.env` must change, or null (ADR 0194). In this
+ * release the file holds only the 1.31.0 form: the short word, or no line. A full name there is read
+ * by an older Collie as the short word of ANOTHER instance (`collie-next` → `collie-collie-next`),
+ * so a roll back would bring the bridge up under the wrong name. The test is exactly that: a value of
+ * the full-name shape whose 1.31.0 reading (`collie-` + the value) is not this instance. An old short
+ * word that itself starts with `collie` (`collie-x` for `collie-collie-x`) reads the same in both
+ * builds and passes.
+ */
+export function fileInstanceProblem(value: string, instance: string, envPath: string, folderNames: boolean): string | null {
+  const v = value.trim();
+  if (v === "" || !isInstanceName(v) || `${DEFAULT_INSTANCE}-${v}` === instance) return null;
+  const short = instanceSuffixOf(instance).slice(1);
+  const fix =
+    short === ""
+      ? "Inside this file remove the line"
+      : folderNames
+        ? `Inside this file write COLLIE_INSTANCE=${short}, or remove the line`
+        : `Inside this file write COLLIE_INSTANCE=${short}`;
+  const why = folderNames ? `: the folder already names the instance ${instance}.` : ".";
+  return `${envPath} holds COLLIE_INSTANCE=${v}. ${fix}${why} An older Collie reads the full name as another instance.`;
+}
+
 /** The config folder the process was told to use (`HERDR_PLUGIN_CONFIG_DIR`), or null. */
 function injectedConfigDir(env: Environment): string | null {
   const dir = env.HERDR_PLUGIN_CONFIG_DIR?.trim();
@@ -672,6 +695,14 @@ export function loadContext(
      * host's first instance.
      */
     readonly instance?: string;
+    /**
+     * What a full name in the instance `.env` does (ADR 0194, {@link fileInstanceProblem}): `refuse`
+     * (the default) stops the verb with the fix; `warn` prints the same sentence and goes on. Only
+     * the verbs that must run on a broken config pass `warn`: the bridge and the Windows launcher
+     * (a unit restart must not stop for a hand edit), the hooks (they stay silent), `doctor`,
+     * `version` and the update preflight.
+     */
+    readonly fileInstance?: "refuse" | "warn";
   } = {},
 ): CliContext {
   const repairAcl = opts.repairAcl === true;
@@ -721,11 +752,21 @@ export function loadContext(
   // The config folder in use decides first (ADR 0194): `herdr.collie-next` IS the instance
   // `collie-next`. A value that names another instance loses to it, with one line.
   const fromFolder = folderInstanceName(configDir);
-  const raw = env.COLLIE_INSTANCE ?? "";
-  if (fromFolder !== null && !valueAgrees(raw, fromFolder)) {
-    warn(`note: COLLIE_INSTANCE=${raw.trim()} does not match the config folder ${configDir}; this is the instance ${fromFolder}, as its folder says.`);
+  const raw = (env.COLLIE_INSTANCE ?? "").trim();
+  // `COLLIE_INSTANCE=default` with the first instance's folder: 1.31.0 ran that as a named instance
+  // called `default` (unit `collie-default.service`, record `…-default`), so it stays that instance.
+  const oldDefault = fromFolder === DEFAULT_INSTANCE && raw === "default";
+  if (fromFolder !== null && !oldDefault && !valueAgrees(raw, fromFolder)) {
+    warn(`note: COLLIE_INSTANCE=${raw} does not match the config folder ${configDir}; this is the instance ${fromFolder}, as its folder says.`);
   }
-  const instance = fromFolder === null ? resolveInstance(env, evidence).name : requirePort(fromFolder, env);
+  const instance =
+    fromFolder === null
+      ? resolveInstance(env, evidence).name
+      : requirePort(oldDefault ? `${DEFAULT_INSTANCE}-default` : fromFolder, env);
+  // Only the value read from the FILE is checked: the process environment (a shell) takes both forms.
+  const problem = fileInstanceProblem(fromFile.COLLIE_INSTANCE ?? "", instance, envPath, fromFolder !== null);
+  if (problem !== null && opts.fileInstance === "warn") warn(`warning: ${problem}`);
+  if (problem !== null && opts.fileInstance !== "warn") throw new Error(problem);
 
   const ctx: CliContext = {
     root,

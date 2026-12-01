@@ -766,9 +766,9 @@ with `collie serve`, or use the [external-proxy setup](deployment.md#variant-c--
 
 For a named instance, use the label `herdr.collie-<name>` and the same `COLLIE_INSTANCE`,
 `COLLIE_PORT`, and configuration directory in the agent and your CLI environment
-([multiple instances](deployment.md#multiple-collie-instances-on-one-host)). Set `COLLIE_INSTANCE` to
-the full instance name in the Home Manager module, for example `COLLIE_INSTANCE=collie-<name>`.
-A short value such as `next` keeps working. A build older than this one reads only the short value.
+([multiple instances](deployment.md#multiple-collie-instances-on-one-host)). In the Home Manager
+module, set `COLLIE_INSTANCE` to the short part (`<name>` for the instance `collie-<name>`), the form
+Collie writes into its own unit and the form older builds read.
 
 > **Note.** Home Manager owns the service lifecycle. Update or remove its declaration and
 > activate Home Manager rather than running `collie start`, `stop`, `restart`, or `uninstall`.

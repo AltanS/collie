@@ -431,11 +431,11 @@ becomes the lead. A second instance, `collie-hc`, drives the core. An instance i
    mkdir -p ~/.config/herdr/plugins/config/herdr.collie-hc
    ```
 
-2. Write its `.env` with its own name, port, state folder and multiplexer.
+2. Write its `.env` with its own port, state folder and multiplexer. The folder names the instance,
+   so a `COLLIE_INSTANCE` line in the file is not needed.
 
    ```bash
    # ~/.config/herdr/plugins/config/herdr.collie-hc/.env
-   COLLIE_INSTANCE=collie-hc
    COLLIE_PORT=8794
    COLLIE_STATE_DIR=/home/you/.local/state/collie-hc
    COLLIE_MUX=herdr-core

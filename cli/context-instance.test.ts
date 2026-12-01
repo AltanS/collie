@@ -41,11 +41,9 @@ describe("the config folder in use decides", () => {
     expect(ctx.handlerFile).toBe(join(dir, "tailscale-managed-handler-next"));
   });
 
-  test("a full name a person wrote into the .env, beside the unit's short value: one instance, no line", () => {
+  test("a full name in the .env file is refused (cli/instance-file-line.test.ts has the texts)", () => {
     const dir = instanceDir("collie-next", "COLLIE_PORT=8788\nCOLLIE_INSTANCE=collie-next\n");
-    const { ctx, notes } = load({ COLLIE_INSTANCE: "next", HERDR_PLUGIN_CONFIG_DIR: dir });
-    expect(ctx.instance).toBe("collie-next");
-    expect(notes).toEqual([]);
+    expect(() => load({ COLLIE_INSTANCE: "next", HERDR_PLUGIN_CONFIG_DIR: dir })).toThrow("holds COLLIE_INSTANCE=collie-next");
   });
 
   test("the value alone finds its folder, in either form", () => {

@@ -543,9 +543,12 @@ function sessionsDeps(io: Io): SessionsDeps {
   return { ctx: deps.ctx, io, files: deps.files, fetch: (url, init) => fetch(url, init) };
 }
 
+/** The hooks run on a broken config too, and silently (ADR 0194): a refusal there is only silence. */
+export const HOOK_CONTEXT = { fileInstance: "warn" } as const;
+
 function beaconDeps(): BeaconEmitDeps {
   return {
-    ctx: loadContext(() => {}),
+    ctx: loadContext(() => {}, HOOK_CONTEXT),
     files: realFiles,
     readStdin: () => Bun.stdin.text(),
     agentPid: agentPidOf(process.ppid, readProcessInfo),
@@ -556,7 +559,7 @@ function beaconDeps(): BeaconEmitDeps {
 /** The statusLine wrapper's world. The run and its stopping rules live in cli/statusline.ts. */
 function statusLineDeps(): StatusLineDeps {
   return {
-    ctx: loadContext(() => {}),
+    ctx: loadContext(() => {}, HOOK_CONTEXT),
     files: realFiles,
     readStdin: () => Bun.stdin.text(),
     uid: process.getuid?.(),
@@ -566,7 +569,7 @@ function statusLineDeps(): StatusLineDeps {
 
 function holdDeps(): HoldDeps {
   return {
-    ctx: loadContext(() => {}),
+    ctx: loadContext(() => {}, HOOK_CONTEXT),
     files: realFiles,
     readStdin: () => Bun.stdin.text(),
     agentPid: agentPidOf(process.ppid, readProcessInfo),
@@ -580,7 +583,7 @@ function holdDeps(): HoldDeps {
 
 /** `beacon asks` (.adr/0178): like the hold, no `Io`; it prints only the one line a bridge's list makes. */
 function asksDeps(): BeaconAsksDeps {
-  const ctx = loadContext(() => {});
+  const ctx = loadContext(() => {}, HOOK_CONTEXT);
   return {
     ctx,
     files: realFiles,
@@ -612,7 +615,7 @@ function lifecycleCommand(
   name: string,
   summary: string,
   body: (deps: LifecycleDeps, args: readonly string[]) => number | Promise<number>,
-  opts: { internal?: boolean; rich?: boolean; repairAcl?: boolean } = {},
+  opts: { internal?: boolean; rich?: boolean; repairAcl?: boolean; fileInstance?: "refuse" | "warn" } = {},
 ): Command {
   return {
     name,
@@ -621,7 +624,13 @@ function lifecycleCommand(
     // `rich` is what marks a verb as having a terminal surface. Without it the renderer is never
     // even loaded — see `Session.ui`. `repairAcl` is the bridge process's alone (M43 spec 04).
     run: async (args, s) =>
-      body(lifecycleDeps(s.io, opts.rich === true ? await s.ui() : null, { repairAcl: opts.repairAcl === true }), args),
+      body(
+        lifecycleDeps(s.io, opts.rich === true ? await s.ui() : null, {
+          repairAcl: opts.repairAcl === true,
+          fileInstance: opts.fileInstance ?? "refuse",
+        }),
+        args,
+      ),
   };
 }
 
@@ -818,8 +827,9 @@ export const COMMANDS: readonly Command[] = [
     "_exec-bridge",
     "internal: the process the supervisor watches",
     cmdExecBridge,
-    // The bridge itself: the one process that may repair a secret file's access list on Windows.
-    { internal: true, repairAcl: true },
+    // The bridge itself: the one process that may repair a secret file's access list on Windows. A
+    // unit restarted by the service manager never stops for a hand edit of the `.env` (ADR 0194).
+    { internal: true, repairAcl: true, fileInstance: "warn" },
   ),
   // The Windows launcher (cli/task-scheduler.ts): Task Scheduler runs it, and it runs and relaunches
   // `_exec-bridge`. Not a lifecycle command: everything it needs is on its own command line, so it
@@ -859,7 +869,7 @@ export const COMMANDS: readonly Command[] = [
     name: "version",
     summary: "print the version actually being served",
     run(_args, s) {
-      const ctx = loadContext(s.io.err);
+      const ctx = loadContext(s.io.err, { fileInstance: "warn" });
       s.io.out(collieVersion(ctx.root));
       return EXIT.OK;
     },
@@ -893,7 +903,7 @@ export const COMMANDS: readonly Command[] = [
         s.io.err(chosen.message);
         return EXIT.USAGE;
       }
-      const deps = lifecycleDeps(s.io, null, { instance: chosen.instance });
+      const deps = lifecycleDeps(s.io, null, { instance: chosen.instance, fileInstance: "warn" });
       return cmdDoctor(
         doctorDeps({
           ctx: deps.ctx,

@@ -870,7 +870,7 @@ export function realLiveness(
   files: Pick<Files, "read">,
   timeoutMs = LIVENESS_TIMEOUT_MS,
 ): LivenessProbe | null {
-  const ctx = loadContext(() => {}, { ambient: { ...env } });
+  const ctx = loadContext(() => {}, { ambient: { ...env }, fileInstance: "warn" });
   const url = livenessUrl(probeConfigOf(ctx.env, files, ctx.stateDir, ctx.port));
   if (url === null) return null;
   return () => answersAtAll(url, timeoutMs);

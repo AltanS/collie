@@ -1148,7 +1148,8 @@ export async function cmdUpdateCheck(deps: UpdateCheckDeps, args: readonly strin
 
 /** The real seams, resolved once per invocation — the mirror of `cli/deps.ts` for this one verb. */
 export function updateCheckDeps(io: Io): UpdateCheckDeps {
-  const ctx = loadContext(io.err);
+  // A read-only preflight runs on a broken config too; the `.env` line is named, not refused (ADR 0194).
+  const ctx = loadContext(io.err, { fileInstance: "warn" });
   const exec = realExec(ctx.env, ctx.home);
   return {
     ctx,

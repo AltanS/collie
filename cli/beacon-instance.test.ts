@@ -7,6 +7,7 @@ import { runBeaconEmit } from "./beacon.ts";
 import { loadContext, type Environment } from "./context.ts";
 import { fakeFiles } from "./fakes.ts";
 import { EXIT } from "./io.ts";
+import { HOOK_CONTEXT } from "./program.ts";
 
 // ADR 0194 and the hook: a pane started under an older build keeps `COLLIE_INSTANCE=next` in its
 // environment for as long as it lives. `beacon emit` builds its context inside the swallow
@@ -41,7 +42,8 @@ function instance(dotenvName: string): void {
 async function emitFromPane(env: Environment) {
   const files = fakeFiles({ [`/proc/${AGENT_PID}/stat`]: STAT });
   const code = await runBeaconEmit(() => ({
-    ctx: loadContext(() => {}, { ambient: { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), ...TMUX, ...env } }),
+    // The hooks' own context policy (cli/program.ts): a full name in the file is named, never a stop.
+    ctx: loadContext(() => {}, { ...HOOK_CONTEXT, ambient: { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), ...TMUX, ...env } }),
     files,
     readStdin: () => Promise.resolve(PAYLOAD),
     agentPid: AGENT_PID,
@@ -54,7 +56,7 @@ async function emitFromPane(env: Environment) {
 }
 
 describe("beacon emit in a pane that still holds the short name", () => {
-  test("a person wrote the full name into the .env: the beacon is written", async () => {
+  test("a full name in the .env (refused by an ordinary verb): the hook still writes the beacon", async () => {
     instance("collie-next");
     const { code, written } = await emitFromPane({ COLLIE_INSTANCE: "next" });
     expect(code).toBe(EXIT.OK);

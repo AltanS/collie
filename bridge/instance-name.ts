@@ -207,6 +207,9 @@ export function bridgeInstanceName(input: {
   const raw = input.raw ?? "";
   const fromFolder = folderInstanceName(input.configDir);
   if (fromFolder !== null) {
+    // `default` beside the first instance's folder is the instance 1.31.0 ran as `default` (the CLI's
+    // `loadContext` reads it the same way), so the bridge keeps that name.
+    if (fromFolder === DEFAULT_INSTANCE && raw.trim() === "default") return { name: `${DEFAULT_INSTANCE}-default`, warning: null, trusted: true };
     if (valueAgrees(raw, fromFolder)) return { name: fromFolder, warning: null, trusted: true };
     return {
       name: fromFolder,

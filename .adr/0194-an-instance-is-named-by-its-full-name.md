@@ -42,7 +42,13 @@ disk.
    `COLLIE_INSTANCE` that disagrees loses to it, with one line. Without such a folder a stored value
    is read as a full name, or as a short word when its folder holds a `.env` or a folder was really
    injected; anything else is refused with the folder it looked for.
-5. **The bridge never comes up as another instance.** With no folder evidence and a value it cannot
+5. **The stored form is short-only in this release, also in a person's file.** A full name as
+   `COLLIE_INSTANCE` inside an instance `.env` is refused by every verb that loads the context, with
+   the line to write (`fileInstanceProblem` in `cli/context.ts`). The verbs that must run on a broken
+   config only warn: `_exec-bridge` and the Windows launcher, the hooks, `doctor`, `version` and the
+   update preflight. The process environment (a shell) keeps reading both forms. `COLLIE_INSTANCE=default`
+   beside the first instance's folder stays the instance 1.31.0 ran as `default` (`collie-default`).
+6. **The bridge never comes up as another instance.** With no folder evidence and a value it cannot
    read, it starts as `collie` but creates, adopts and removes no front-door record and leaves
    `tailscale serve` alone, and logs why.
 
@@ -59,11 +65,17 @@ to the one path that must always work, and a roll back that was not recorded as 
 The full marker in the service definition made an older build's `stop` miss the bridge this build
 started. It also made `collie-collie-x` and `collie-x` match the same process.
 
-Writing the old form removes all three. An older build always finds, stops and reads an install, and
+Writing the old form removes all three.
+
+The `.env` file is short-only too, because the 1.31.0 loader lets the file's value win over the
+environment and reads a full name there as the short word of another instance: under its unit it
+came up as `collie-collie-next`, with other unit, pidfile and record names, and its `collie version`
+smoke passed. Only a shell with no folder for that other name made it stop, so a roll back could
+finish with the bridge under the wrong name. An older build always finds, stops and reads an install, and
 no file of the person's is changed.
 
-A later release may move the stored form to the full name, once every roll back target reads full
-names.
+A later release may move the stored form to the full name, and read the full form in the `.env`
+file, once every roll back target reads it.
 
 ## Consequences
 
@@ -73,7 +85,6 @@ names.
   `version` and `deposed`.
 - A pasted MCP config and a Herdr panel setting with a short name are refused and must be changed by
   hand; the refusals say how.
-- A full name a person writes into an instance `.env` is read by this build and not by an older one.
-  An older build reads `COLLIE_INSTANCE=collie-next` from the `.env` as the short word of another
-  instance (`collie-collie-next`). Before a roll back or a step down, that line goes back to the short
-  form; the docs say so.
+- The roll back verbs (`update --rollback`, `update --to-tag`) cannot run while the `.env` holds a
+  full name, so no older build meets it through Collie's own commands. A person who edits the file
+  and then starts an old build by hand, with no `collie` command between, still meets it.

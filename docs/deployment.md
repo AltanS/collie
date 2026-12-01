@@ -580,23 +580,24 @@ allocates one instance per Unix user. Here, one user runs multiple instances.
 
 ### Create the second instance
 
-Set `COLLIE_INSTANCE=collie-<name>` to name the instance. An instance is named by its full name.
-The first instance on a host is `collie`. Another one is `collie-` and 1 to 16 characters of
-`[a-z0-9-]`, for example `collie-next`. The full pattern is `^collie(-[a-z0-9-]{1,16})?$`. A named
-instance also requires an explicit `COLLIE_PORT`. The CLI exits with an error if this port is
+An instance is named by its full name. The first instance on a host is `collie`. Another one is
+`collie-` and 1 to 16 characters of `[a-z0-9-]`, for example `collie-next`. The full pattern is
+`^collie(-[a-z0-9-]{1,16})?$`. The config folder names the instance: `herdr.collie-<name>` is the
+instance `collie-<name>`. A named instance also requires an explicit `COLLIE_PORT`. The CLI exits with an error if this port is
 missing; it infers no default value.
 
 Create `~/.config/herdr/plugins/config/herdr.collie-<name>/.env`:
 
 ```bash
-COLLIE_INSTANCE=collie-<name>  # required, the full name: collie- plus 1 to 16 of [a-z0-9-]
 COLLIE_PORT=8788              # required for a named instance — no default is inferred
 # Unset, this defaults to ~/.local/state/collie, with no instance suffix
 COLLIE_STATE_DIR=/home/you/.local/state/collie-<name>
 ```
 
-`COLLIE_INSTANCE`, `COLLIE_PORT`, and `COLLIE_STATE_DIR` can all reside in that `.env` file. The
-merged environment resolves the instance. `HERDR_PLUGIN_CONFIG_DIR` overrides the directory where
+The folder names the instance, so a `COLLIE_INSTANCE` line in the file is not needed. If the file
+has one, it holds the short part only (`COLLIE_INSTANCE=<name>`), the form older builds read. A full
+name in the file stops every command except `doctor`, `version` and `update --check`, with the line
+to write. `HERDR_PLUGIN_CONFIG_DIR` overrides the directory where
 the CLI searches for configuration.
 
 Nothing on disk is renamed by the full name. The config folder, the unit (`collie-<name>.service`),
@@ -609,8 +610,20 @@ A crew member id stays `<host>-<name>`, for example `lodge-next` for the instanc
 Older builds set and showed a named instance by its short form, `COLLIE_INSTANCE=next`. Collie still
 writes that form into its own files: the service definition (`--instance next` and
 `COLLIE_INSTANCE=next`), the environment it gives the bridge, and the line `crew add` writes on a
-member. A person reads and types the full name. Collie reads both forms, and no file of yours is
-changed.
+member. A person reads and types the full name. No file of yours is changed.
+
+In a shell's environment Collie reads both forms, `COLLIE_INSTANCE=collie-next` and
+`COLLIE_INSTANCE=next`. Inside an instance `.env` file it reads only the short form in this release,
+because an older build reads a full name there as another instance. A full name in the file stops
+the command with the line to write, for example:
+
+```text
+error: /home/you/.config/herdr/plugins/config/herdr.collie-next/.env holds COLLIE_INSTANCE=collie-next. Inside this file write COLLIE_INSTANCE=next, or remove the line: the folder already names the instance collie-next. An older Collie reads the full name as another instance.
+```
+
+For the first instance, `COLLIE_INSTANCE=collie` in `herdr.collie/.env` stops the same way: remove
+the line. `doctor`, `version` and `update --check` still run and print the line as a warning, and the
+bridge keeps running and follows its folder.
 
 The config folder in use decides the name. A folder named `herdr.collie-next` is the instance
 `collie-next`, whatever `COLLIE_INSTANCE` says. When the two disagree, Collie prints one line and
@@ -619,10 +632,6 @@ follows the folder.
 A short name typed on the command line is refused, for example `--instance next`. The message names
 the full name: `error: no instance "next" here. Its name is collie-next: use --instance collie-next.
 Instances here: collie, collie-next.`
-
-> **Note.** A build older than this one reads only the short form. If you wrote the full name into
-> an instance `.env` (`COLLIE_INSTANCE=collie-next`), change it back to `COLLIE_INSTANCE=next` before
-> you roll back or step down to an older build.
 
 Change these by hand.
 
