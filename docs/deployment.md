@@ -595,8 +595,16 @@ COLLIE_PORT=8788              # required for a named instance — no default is 
 COLLIE_STATE_DIR=/home/you/.local/state/collie-<name>
 ```
 
-This line keeps the short word; on a command line you name the instance in full,
-`--instance collie-next`. `COLLIE_INSTANCE`, `COLLIE_PORT`, and `COLLIE_STATE_DIR` can all reside
+Files and process lists keep the short word (`COLLIE_INSTANCE=next`, `--instance next` in a unit).
+Collie's output and your commands use the full name.
+
+| You type or read | The file holds |
+| --- | --- |
+| `collie status --instance collie-next` | `COLLIE_INSTANCE=next` in `herdr.collie-next/.env` |
+| `collie status --instance collie` | no `COLLIE_INSTANCE` line in `herdr.collie/.env` |
+| `instance  collie-next` in `collie status` | `ExecStart=... _exec-bridge --instance next` in `collie-next.service` |
+
+`COLLIE_INSTANCE`, `COLLIE_PORT`, and `COLLIE_STATE_DIR` can all reside
 in that `.env` file. The merged environment resolves the instance. `HERDR_PLUGIN_CONFIG_DIR`
 overrides the directory where the CLI searches for configuration.
 
@@ -608,8 +616,8 @@ state folder, the log (`collie-<name>.log`) and the `tailscale serve` handler re
 If `COLLIE_INSTANCE` holds a full name by mistake (`COLLIE_INSTANCE=collie-next`), only
 `herdr.collie-next` exists, and no Collie ever ran under the doubled name `collie-collie-next`, the
 command stops with the fix. When the value is in the `.env` file, it says to write
-`COLLIE_INSTANCE=next` in that file. When it is only in your environment, it says to set
-`COLLIE_INSTANCE=next` or to use `--instance collie-next`. An install
+`COLLIE_INSTANCE=next`, not `collie-next`, in that file. When it is only in your environment, it says
+to set `COLLIE_INSTANCE=next`, or to use `--instance collie-next`. An install
 an older Collie already ran under the doubled name keeps that name and keeps working; `collie doctor`
 says so in one note.
 

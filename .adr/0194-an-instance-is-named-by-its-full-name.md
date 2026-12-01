@@ -28,22 +28,36 @@ disk.
    1.31.0 folder lookup and the 1.31.0 meaning of an injected `HERDR_PLUGIN_CONFIG_DIR`, of `default`
    and of an empty value. The variable holds the short word (`next`) and is absent for the first
    instance, in the process environment, in a unit, in a `.env` file and in the update runner's
-   values. It has one reading. A table test runs this build's loader and 1.31.0's over 980 config
+   values. It has one reading. A table test runs this build's loader and 1.31.0's over 2058 config
    layouts and checks that every layout 1.31.0 resolved gives the same unit, config folder, state
-   folder and record names, except the cells of the guard below, which it names.
+   folder and record names, except the cells of the guard below, which it names (102 cells; with any
+   trace of 1.31.0's reading present, none). The table proves names: which instance a layout is and
+   which files it names. It does not prove file contents or the wire; those are audited by hand
+   (round 8, audit 10: `status --json`, the door's health answer, the hook-target record, the unit's
+   argv, the update runner's values, the crew wire).
 2. **The full name at two edges.** `collie` is the host's first instance; any other one is
    `collie-<x>`, pattern `^collie(-[a-z0-9-]{1,16})?$`. Going in, `--instance` takes only the full
    name; a short word, `default` and an empty value are refused, and the refusal names the full name
-   when that instance is here. It is read once before the verb runs (`scanInstanceFlag`): before the
-   verb word always, after it up to the first `--`, never from a free-text row (`walky send`, `reply`,
-   `cancel`, `ask`, `trick view`, marked `freeText` in the command table), never from the `crew add`
-   row under either spelling (its `--instance` is the member's), never from an internal verb. Given
-   twice, or with no value, it is refused. Each config folder is named by the instance its `.env` makes
+   when that instance is here. It is read once before the verb runs (`scanInstanceFlag`), by the command
+   table: `locateRow` finds the verb word and the sub-verb word past the flags in front of each, and
+   every row carries one of three marks (`instanceFlag`, required, so a row with none fails the type
+   check): `lane` (the row takes the flag after its words, up to the first `--`), `own` (the row reads
+   `--instance` itself: `doctor`, `door`, `api`, `mcp` as the lane; `crew add` and `pack add` as the
+   member's; `config init`'s bare switch; the short marker of `_exec-bridge` and `_supervise`), or
+   `words` (a person's or an agent's text, a command line or arguments passed on: `walky send`,
+   `reply`, `cancel`, `ask`, `trick view`, `beacon` and its rows, the other internal verbs). In front
+   of the row's words the flag is always the lane flag. Given twice, or with no value, it is refused. Each config folder is named by the instance its `.env` makes
    it, by the 1.31.0 rule and the guard (`instanceFolders`), and the flag selects THE FOLDER of that name:
    it sets that folder's lane (`COLLIE_INSTANCE=<w>` for `herdr.collie-<w>`, nothing for the plain
-   folder), so the process lands exactly where a plain run in that instance lands in 1.31.0. Two folders
-   that are one instance are refused, naming both. `doctor`, `door`, `api` and `mcp` read the flag
-   themselves, with the same rules. Going out, every text and JSON shows
+   folder) and changes nothing else, so the process lands exactly where a plain run in that instance
+   lands in 1.31.0. An exported `COLLIE_STATE_DIR` or `COLLIE_PORT` stays and counts as it would there;
+   an exported `HERDR_PLUGIN_CONFIG_DIR` that names another folder is refused, naming both; `run()`
+   puts `COLLIE_INSTANCE` back afterwards. The context the run loads must resolve to the name the flag
+   asked for, or the run stops with both names. Two folders that are one instance are refused, naming
+   both; `--instance collie` on a machine with no first instance is refused with the list. `doctor`, `door`, `api` and `mcp` read the flag
+   themselves, with the same rules, and keep 1.31.0's handling of the other values: the lane's own
+   `.env` decides `COLLIE_STATE_DIR` and `COLLIE_PORT` (`instanceAmbient`), so a report about lane B
+   never reads lane A's exported values. Going out, every text and JSON shows
    the full name (`fullNameOf`), also `collie`. Every on-disk name is built as before
    (`instanceSuffixOf`), so nothing on disk is renamed.
 3. **The Herdr panel's `instance` prop reads both spellings.** It is a person's stored config, so a
@@ -59,14 +73,18 @@ disk.
    the 1.31.0 reading (`herdr.collie-<value>`), the config folder in use is `herdr.<value>` (or,
    with none in use yet, `herdr.<value>` exists), and 1.31.0 left no file of its own reading: no
    unit, launchd agent, pidfile, log, Windows launcher record or `tailscale serve` record named
-   `collie-<value>` (`instanceTraces`). Where such a file exists, 1.31.0 really ran the install under
+   `collie-<value>` (`instanceTraces`, built by the writers' own functions in
+   `bridge/instance-files.ts`; the bridge reads the same evidence as the CLI, the config root under the
+   home included). Where such a file exists, 1.31.0 really ran the install under
    the doubled name (`collie-collie-x`); this build runs it under the same name, nothing stops, and
    `doctor` prints one plain note that the name looks doubled and keeps working. The state folder is
    no sign: it is `COLLIE_STATE_DIR` or `~/.local/state/collie`, whatever the instance is called. Then an ordinary verb stops with the fix,
-   and the fix depends on where the value sits. In a `.env` file only the file helps (`--instance`
-   reads the same line again): `write COLLIE_INSTANCE=next in <path>` (for `collie`: `remove that
-   line from <path>`). In the process environment only, both ways work: `set COLLIE_INSTANCE=next,
-   or use --instance collie-next` (for `collie`: `unset it, or use --instance collie`). On a fresh slip the
+   and the fix depends on where the value sits. Each sentence leads with the rule, "COLLIE_INSTANCE takes
+   the short word, the part after `collie-`." In a `.env` file only the file helps (`--instance` reads
+   the same line again): "In <path>, write `COLLIE_INSTANCE=next`, not `collie-next`." (for
+   `collie`: remove the line). In the process environment only, both ways work: "Set
+   `COLLIE_INSTANCE=next`, not `collie-next`, or use `--instance collie-next`." A phone update whose
+   runner stops on it writes the sentence into the run's record. On a fresh slip the
    CLI sees the value first: `start`, `install` and every Herdr action load the context without
    following the slip and stop before a unit is written. The bridge start, the
    hooks, the statusline and the Windows launcher's probe never stop for it: they run as the instance
@@ -82,7 +100,11 @@ breaks of a running install in the gap between the two rules: a member made by `
 a named instance set up by the new docs without the line, then rolled back, let a Herdr action rewrite
 the first instance's unit. With one rule there is no gap.
 
-A later release may give the variable the full name, once every roll back target reads it.
+The forward path, honestly: two things block a later switch of the internal form. The short marker
+sits in every unit's argv (`_exec-bridge --instance next`), and `collie-x` is ambiguous (1.31.0 reads it
+as `collie-collie-x`). An old CLI on PATH can meet a new instance for as long as both exist. So a later
+step will more likely add a new variable beside `COLLIE_INSTANCE` than change its meaning. Nothing of
+that is built.
 
 ## Consequences
 
