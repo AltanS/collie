@@ -124,6 +124,7 @@ import { HOST } from "../bridge/host.ts";
 import { cmdSupervise, realSuperviseDeps } from "./task-scheduler.ts";
 import { cmdApplyUpdate, cmdUpdate, recordUnloadedRun, type UpdateDeps, wantsRunId } from "./update.ts";
 import { unloadedConfigReport } from "../bridge/update-action.ts";
+import { pidIsAlive } from "../bridge/update-run.ts";
 import { cmdToken, TOKEN_SUBCOMMANDS, TOKEN_USAGE, type TokenDeps } from "./token.ts";
 import {
   askPaneKind,
@@ -854,7 +855,7 @@ export const COMMANDS: readonly Command[] = [
         if (runId !== null) {
           const reason = error instanceof Error ? error.message : String(error);
           try {
-            recordUnloadedRun({ runId, reason, env: process.env, files: realFiles, now: Date.now(), pid: process.pid });
+            recordUnloadedRun({ runId, reason, env: process.env, files: realFiles, now: Date.now(), pid: process.pid, alive: pidIsAlive });
           } catch {
             /* a record nobody could write reads as absent; the refusal below still stands */
           }

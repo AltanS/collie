@@ -431,11 +431,27 @@ export function wantsRunId(args: readonly string[]): string | null {
  * the shape {@link refuseInsideOwnUnit} writes, so the phone reads why instead of the previous run's
  * `done`. The state folder is the one the bridge reads: `COLLIE_STATE_DIR` travels to the runner
  * (`RUNNER_ENV_KEYS`), else the default under the home.
+ *
+ * That folder may be another instance's too: two instances that share the default state folder is a
+ * layout 1.31.0 allows. So a record of ANOTHER run id that is still in flight (`readRun`'s staleness
+ * rule, `alive` for its pid) is left as it is, and nothing is written: that run's updater owns it.
+ * Returns whether the record was written.
  */
-export function recordUnloadedRun(a: { readonly runId: string; readonly reason: string; readonly env: Environment; readonly files: Files; readonly now: number; readonly pid: number }): void {
+export function recordUnloadedRun(a: {
+  readonly runId: string;
+  readonly reason: string;
+  readonly env: Environment;
+  readonly files: Files;
+  readonly now: number;
+  readonly pid: number;
+  readonly alive: (pid: number) => boolean;
+}): boolean {
   const stateDir = resolveStateDir(a.env, resolveHome(a.env));
+  const onDisk = readRun(a.files, stateDir, a.now, a.alive);
+  if (onDisk !== null && inFlight(onDisk.state) && onDisk.runId !== a.runId) return false;
   const begun = reduce(idleRun(a.now), { kind: "begin", from: null, to: null, pid: a.pid, runId: a.runId }, a.now);
   writeRun(a.files, stateDir, reduce(begun, { kind: "abort", reason: a.reason }, a.now));
+  return true;
 }
 
 /** `--name value` or `--name=value`, trimmed. `null` for absent and for a blank value alike. */
