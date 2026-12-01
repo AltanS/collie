@@ -779,10 +779,13 @@ function holdsNoEchoPrompt(text: string): boolean {
  * Start the read `paneLoader` will need for this pane, from a row's `pointerdown`, so the answer is
  * usually in by the tap's `click` (lib/pane-prefetch.ts). Returns a promise that settles when it is,
  * and never rejects. Nothing starts during a known outage, where the loader answers from its cache
- * without a read.
+ * without a read. Nothing starts either for a pane with no screen (`paneGrid` false, a durable
+ * agent's conversation): the loader makes no mirror read there (`paneLoader`), so a prefetch would be
+ * a read that always fails and nobody takes. The pane's Chat is warmed by the loader itself.
  */
 export function prefetchPaneData(paneId: string, scope: Scope | undefined): Promise<void> {
   if (isLostLatched()) return Promise.resolve();
+  if (!paneGridOf(scope)) return Promise.resolve();
   return prefetchPane(paneId, scope, getRequestedLines(paneId, scope));
 }
 

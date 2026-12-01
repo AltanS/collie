@@ -347,6 +347,26 @@ describe("paneLoader for a pane with no screen (paneGrid false)", () => {
     expect(data).toMatchObject({ paneId: "c1", text: "", error: false, authError: false, stale: false });
   });
 
+  it("starts no prefetch read on a press, and a pane with a screen still does", async () => {
+    let reads = 0;
+    server.use(
+      http.get(/\/api\/pane\/[^/]+$/, () => {
+        reads += 1;
+        return HttpResponse.json({ paneId: "w1:p1", text: "screen", truncated: false, revision: 1 });
+      }),
+    );
+    await declare(false);
+    const { prefetchPaneData } = await import("./loaders");
+    await prefetchPaneData("c1", undefined);
+    expect(reads).toBe(0);
+
+    vi.resetModules();
+    await declare(true);
+    const { prefetchPaneData: prefetchWithScreen } = await import("./loaders");
+    await prefetchWithScreen("w1:p1", undefined);
+    expect(reads).toBe(1);
+  });
+
   it("still reads the mirror of a pane with a screen", async () => {
     let reads = 0;
     server.use(

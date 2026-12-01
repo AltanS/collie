@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A durable agent's pane answers a screen read with a clear code, not a failure.** A program that asked for the screen of a durable agent's conversation got a server error (502), as if the machine were down. It now gets "this pane has no terminal screen" (409, code `pane.no_screen`), and tapping a durable agent's row in the app no longer starts a screen read that always failed. [Durable agents](docs/durable-agents.md#for-a-client-program) says how a client program tells a durable agent from a terminal pane.
+
 ## [1.31.0] - 2026-12-01
 
 ### Added

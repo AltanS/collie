@@ -146,7 +146,7 @@ A token of kind `owner` (`collie token mint <name> --owner`) is your own client,
 
 ## What this page does not say
 
-It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves.
+It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves. A client that talks to a durable agent finds the order of its calls in [For a client program](durable-agents.md#for-a-client-program).
 
 ## The limit
 
