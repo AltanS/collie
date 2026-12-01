@@ -3391,6 +3391,19 @@ describe("doctor: the first line names the state it reads (1.24.1)", () => {
     expect(h.io.stdout[0]).toBe("instance: collie-next · state /home/pat/.local/state/collie-next");
   });
 
+  test("an install 1.31.0 ran under a doubled name gets one plain note, and no line to edit (ADR 0194)", async () => {
+    const h = harness(null);
+    const configDir = `${h.deps.ctx.home}/.config/herdr/plugins/config/herdr.collie-x`;
+    h.files.write(`${configDir}/.env`, "COLLIE_INSTANCE=collie-x\n", 0o600);
+    h.files.write(`${h.deps.ctx.home}/.config/systemd/user/collie-collie-x.service`, "[Unit]\n", 0o644);
+    const ctx = { ...h.deps.ctx, instance: "collie-collie-x", configDir, env: { ...h.deps.ctx.env, COLLIE_INSTANCE: "collie-x" } };
+    await cmdDoctor({ ...h.deps, ctx }, []);
+    expect(h.io.stdout[1]).toBe(
+      "note: this instance is named collie-collie-x, because COLLIE_INSTANCE=collie-x takes the short word and Collie adds collie- in front. It has run under that name before, so it keeps that name and keeps working.",
+    );
+    expect(h.io.stdout[2]).toStartWith("collie doctor — ");
+  });
+
   test("--json carries instance and stateDir on the collie finding, and still starts with an array", async () => {
     const h = harness(null);
     const deps: DoctorDeps = { ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-next", stateDir: "/home/pat/.local/state/collie-next" } };

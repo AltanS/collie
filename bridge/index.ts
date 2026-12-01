@@ -590,6 +590,7 @@ let deposed: DeposedState | null = null;
 const collieInstanceRead = bridgeInstanceName({
   raw: process.env.COLLIE_INSTANCE,
   configDir: resolveConfigDir(),
+  home: homedir(),
   fileExists: existsSync,
 });
 if (collieInstanceRead.warning !== null) console.warn(`[instance] ${collieInstanceRead.warning}`);

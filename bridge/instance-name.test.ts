@@ -4,10 +4,12 @@ import { join } from "node:path";
 import {
   bridgeInstanceName,
   DEFAULT_INSTANCE,
+  doubledNameNote,
   fullNameOf,
   fullNameSlip,
   INSTANCE_NAME_PATTERN,
   instanceSuffixOf,
+  instanceTraces,
   isInstanceName,
   readTypedInstance,
   slipSentence,
@@ -60,7 +62,7 @@ describe("--instance takes the full name only", () => {
 });
 
 describe("the one guard", () => {
-  const ev = (exists: (p: string) => boolean, injectedDir: string | null = null) => ({ configRoot: ROOT, injectedDir, fileExists: exists });
+  const ev = (exists: (p: string) => boolean, injectedDir: string | null = null) => ({ configRoot: ROOT, injectedDir, home: "/h", fileExists: exists });
   test("a full name, no config for 1.31.0's reading, a config for its own: the slip", () => {
     expect(fullNameSlip("collie-next", ev(has("herdr.collie-next")))).toBe("collie-next");
     expect(fullNameSlip("collie", ev(has("herdr.collie")))).toBe("collie");
@@ -73,6 +75,20 @@ describe("the one guard", () => {
     // The folder in use names another instance: no slip, whatever else exists.
     expect(fullNameSlip("collie", ev(has("herdr.collie"), join(ROOT, "herdr.collie-x")))).toBeNull();
     expect(fullNameSlip(undefined, ev(has("herdr.collie")))).toBeNull();
+  });
+  test("an install 1.31.0 really ran under the doubled name is no slip: it keeps that name, and doctor gets a note", () => {
+    const dir = join(ROOT, "herdr.collie-x");
+    const ran = (...more: string[]) => (p: string) => has("herdr.collie-x")(p) || more.includes(p);
+    for (const trace of instanceTraces("/h", dir, "collie-collie-x")) {
+      expect(fullNameSlip("collie-x", ev(ran(trace), dir))).toBeNull();
+      expect(doubledNameNote("collie-x", ev(ran(trace), dir))).toBe(
+        "note: this instance is named collie-collie-x, because COLLIE_INSTANCE=collie-x takes the short word and Collie adds collie- in front. It has run under that name before, so it keeps that name and keeps working.",
+      );
+    }
+    expect(fullNameSlip("collie-x", ev(ran(), dir))).toBe("collie-x");
+    expect(doubledNameNote("collie-x", ev(ran(), dir))).toBeNull();
+    // A trace of the full name itself (collie-x) is not 1.31.0's doubled reading.
+    expect(fullNameSlip("collie-x", ev(ran("/h/.config/systemd/user/collie-x.service"), dir))).toBe("collie-x");
   });
   test("the sentence", () => {
     expect(slipSentence("collie-next", null)).toBe(
@@ -87,12 +103,12 @@ describe("the one guard", () => {
 describe("the bridge's reader", () => {
   test("1.31.0's reading, and the folder's name only in the guard's case", () => {
     const dir = join(ROOT, "herdr.collie-next");
-    expect(bridgeInstanceName({ raw: "next", configDir: dir, fileExists: has("herdr.collie-next") })).toEqual({ name: "collie-next", warning: null });
-    expect(bridgeInstanceName({ raw: undefined, configDir: join(ROOT, "herdr.collie"), fileExists: has("herdr.collie") })).toEqual({ name: "collie", warning: null });
-    const slip = bridgeInstanceName({ raw: "collie-next", configDir: dir, fileExists: has("herdr.collie-next") });
+    expect(bridgeInstanceName({ raw: "next", configDir: dir, home: "/h", fileExists: has("herdr.collie-next") })).toEqual({ name: "collie-next", warning: null });
+    expect(bridgeInstanceName({ raw: undefined, configDir: join(ROOT, "herdr.collie"), home: "/h", fileExists: has("herdr.collie") })).toEqual({ name: "collie", warning: null });
+    const slip = bridgeInstanceName({ raw: "collie-next", configDir: dir, home: "/h", fileExists: has("herdr.collie-next") });
     expect(slip.name).toBe("collie-next");
     expect(slip.warning).toContain("COLLIE_INSTANCE takes the short word");
     // A member made by `crew add --instance`: folder herdr.collie, value `next` → 1.31.0's collie-next.
-    expect(bridgeInstanceName({ raw: "next", configDir: join(ROOT, "herdr.collie"), fileExists: has("herdr.collie") }).name).toBe("collie-next");
+    expect(bridgeInstanceName({ raw: "next", configDir: join(ROOT, "herdr.collie"), home: "/h", fileExists: has("herdr.collie") }).name).toBe("collie-next");
   });
 });

@@ -1,4 +1,4 @@
-{"_how":"Generated once by a scratch script from the 1.31.0 tree (d2f4938f6): each row is that tree's own loadContext over a scratch HOME, as `unit config state record` (paths relative to the config root or HOME), or `stops`. `guard` lists the cells where 1.31.0 resolved and this build stops with the one guard's fix (ADR 0194). The cells are the cross product in cli/instance-table.test.ts.",
+{"_how":"Generated once by a scratch script from the 1.31.0 tree (d2f4938f6): each row is that tree's own loadContext over a scratch HOME, as `unit config state record` (paths relative to the config root or HOME), or `stops`. `guard` lists the cells where 1.31.0 resolved and this build stops with the one guard's fix (ADR 0194), when 1.31.0 left no trace of its own reading; the rows are the same with its unit files present (checked), and then no cell may differ. The cells are the cross product in cli/instance-table.test.ts.",
 "rows":{"0|none|absent|absent":"collie herdr.collie .local/state/collie herdr.collie/tailscale-managed-handler",
 "0|none|absent|x":"stops",
 "0|none|absent|default":"stops",

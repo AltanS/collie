@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -46,7 +46,7 @@ describe("review finding 1: a member made by `crew add --instance`", () => {
     const { ctx } = load({ HERDR_PLUGIN_CONFIG_DIR: dir });
     expect(ctx.instance).toBe("collie-hc");
     expect(load({}).ctx.instance).toBe("collie-hc");
-    expect(bridgeInstanceName({ raw: "hc", configDir: dir, fileExists: () => true }).name).toBe("collie-hc");
+    expect(bridgeInstanceName({ raw: "hc", configDir: dir, home, fileExists: () => true }).name).toBe("collie-hc");
     expect(unitName(ctx.instance)).toBe("collie-hc");
     const spec = serviceSpec(ctx);
     expect(isOurBridge(bridgeCommand(spec).join(" "), spec.binary, ctx.instance)).toBe(true);
@@ -80,6 +80,18 @@ describe("the one guard: a full name written into COLLIE_INSTANCE", () => {
     expect(notes.filter((n) => n.includes("takes the short word"))).toHaveLength(1);
     instanceDir("collie-other", "COLLIE_PORT=8790\n");
     expect(load({ COLLIE_INSTANCE: "collie-other" }, true).ctx.instance).toBe("collie-other");
+  });
+  test("an install 1.31.0 really ran under the doubled name: nothing stops, every name is 1.31.0's", () => {
+    const dir = instanceDir("collie-x", "COLLIE_PORT=8788\nCOLLIE_INSTANCE=collie-x\n");
+    mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });
+    writeFileSync(join(home, ".config", "systemd", "user", "collie-collie-x.service"), "[Unit]\n");
+    for (const followSlip of [false, true]) {
+      const { ctx } = load({ HERDR_PLUGIN_CONFIG_DIR: dir }, followSlip);
+      expect(ctx.instance).toBe("collie-collie-x");
+      expect(ctx.env.COLLIE_INSTANCE).toBe("collie-x");
+      expect(ctx.handlerFile).toBe(join(dir, "tailscale-managed-handler-collie-x"));
+    }
+    expect(bridgeInstanceName({ raw: "collie-x", configDir: dir, home, fileExists: existsSync })).toEqual({ name: "collie-collie-x", warning: null });
   });
   test("not the guard's case: 1.31.0's reading stands (an old short word that starts with collie)", () => {
     const dir = instanceDir("collie-collie-x", "COLLIE_PORT=8802\nCOLLIE_INSTANCE=collie-x\n");

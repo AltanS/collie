@@ -50,10 +50,17 @@ disk.
 4. **One guard, a hint and not a second rule.** A person who reads full names will one day write
    `COLLIE_INSTANCE=collie-next`. 1.31.0 reads that as `collie-collie-next`, and so does this build,
    except where the mistake is unambiguous: the value has the full-name shape, no config exists for
-   the 1.31.0 reading (`herdr.collie-<value>`), and the config folder in use is `herdr.<value>` (or,
-   with none in use yet, `herdr.<value>` exists). Then an ordinary verb stops with the fix,
+   the 1.31.0 reading (`herdr.collie-<value>`), the config folder in use is `herdr.<value>` (or,
+   with none in use yet, `herdr.<value>` exists), and 1.31.0 left no file of its own reading: no
+   unit, launchd agent, pidfile, log, Windows launcher record or `tailscale serve` record named
+   `collie-<value>` (`instanceTraces`). Where such a file exists, 1.31.0 really ran the install under
+   the doubled name (`collie-collie-x`); this build runs it under the same name, nothing stops, and
+   `doctor` prints one plain note that the name looks doubled and keeps working. The state folder is
+   no sign: it is `COLLIE_STATE_DIR` or `~/.local/state/collie`, whatever the instance is called. Then an ordinary verb stops with the fix,
    `COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next, or use --instance collie-next`
-   (for `collie`: `unset it`), and names the file when the value came from one. The bridge start, the
+   (for `collie`: `unset it`), and names the file when the value came from one. On a fresh slip the
+   CLI sees the value first: `start`, `install` and every Herdr action load the context without
+   following the slip and stop before a unit is written. The bridge start, the
    hooks, the statusline and the Windows launcher's probe never stop for it: they run as the instance
    the folder names and log the sentence once.
 

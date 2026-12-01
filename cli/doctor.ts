@@ -20,6 +20,7 @@ import {
 import { BY_HAND, skillReport } from "./skill-install.ts";
 import { oldMorphSkillCopies, oldMorphSteps } from "./old-morph-skill.ts";
 import { HOST, type Host } from "../bridge/host.ts";
+import { doubledNameNote } from "../bridge/instance-name.ts";
 import { beaconReader } from "../bridge/beacon-io.ts";
 import { readBeacons, type BeaconSweepDeps } from "../bridge/beacon/reader.ts";
 import { hasStartTimeProbe } from "../bridge/beacon/liveness.ts";
@@ -516,7 +517,7 @@ async function render(
 ): Promise<void> {
   const heading = `collie doctor — ${collieVersionBare(deps.ctx.root, (p) => deps.files.read(p))} · mode ${mode}`;
   // The first line, before the heading, so a person with two lanes sees which one this run read.
-  const instance = instanceLine(deps.ctx);
+  const instance = [instanceLine(deps.ctx), doubledNote(deps)].filter((line) => line !== null).join("\n");
   const crewNote = ["crew: none — this collie is not in a crew.", soloCrewHint(deps.host, deps.ctx.env)];
   // One findings list, two renderings. The terminal gets the columns laid out and the statuses
   // coloured; everything else gets exactly the lines below, which are what `--json`'s human twin has
@@ -533,7 +534,7 @@ async function render(
     return;
   }
   const columns = deps.columns ?? DEFAULT_COLUMNS;
-  deps.io.out(instance);
+  for (const line of instance.split("\n")) deps.io.out(line);
   deps.io.out(heading);
   deps.io.out("");
   deps.io.out("local:");
@@ -573,6 +574,16 @@ function identity(deps: DoctorDeps): IdentityFinding {
 /** The first line of the human report: the instance's full name and the state directory read. */
 function instanceLine(ctx: CliContext): string {
   return `instance: ${ctx.instance} · state ${ctx.stateDir}`;
+}
+
+/**
+ * The plain note for an install 1.31.0 ran under a doubled name (ADR 0194, `doubledNameNote`): it
+ * keeps that name, so the note gives no line to edit.
+ */
+function doubledNote(deps: DoctorDeps): string | null {
+  const { ctx } = deps;
+  const configRoot = join(ctx.home, ".config", "herdr", "plugins", "config");
+  return doubledNameNote(ctx.env.COLLIE_INSTANCE, { configRoot, injectedDir: ctx.configDir, home: ctx.home, fileExists: (p) => deps.files.exists(p) });
 }
 
 /**

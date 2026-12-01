@@ -9,8 +9,8 @@
 // ({@link fullNameOf}). It is also the name every on-disk name is built from ({@link instanceSuffixOf}),
 // which gives exactly the names 1.31.0 gave.
 //
-// One guard catches the one unambiguous slip, a full name written into the variable
-// ({@link fullNameSlip}); it adds a fix to a stop, and is not a second rule.
+// One guard catches the one unambiguous slip, a full name written into the variable where 1.31.0
+// never ran under its reading ({@link fullNameSlip}); it adds a fix to a stop, and is not a second rule.
 //
 // Here in `bridge/` rather than `cli/` because the bridge reads the name too and must name the same
 // files the CLI does; `cli/context.ts` re-exports it. The Herdr panel (`herdr-app-mod/collie/model.js`)
@@ -90,26 +90,80 @@ export function readTypedInstance(raw: string, hasConfig: (name: string) => bool
   return { ok: false, message: `no instance "${value}" here. ${rule(INSTANCE_SHORT_PATTERN.test(value) ? full : "collie-work")}` };
 }
 
+/** What the guard looks at: where configs live, the folder in use, the home, and a file probe. */
+export interface SlipEvidence {
+  readonly configRoot: string;
+  readonly injectedDir: string | null;
+  readonly home: string;
+  readonly fileExists: (path: string) => boolean;
+}
+
+/**
+ * The files 1.31.0 left behind when it ran as the instance `name` with the config folder
+ * `configDir`: the systemd unit, the launchd agent, the pidfile and log of a bridge with no
+ * supervisor, the Windows launcher's record and the `tailscale serve` record. Each is named by the
+ * instance (as `cli/unit.ts`, `cli/lifecycle.ts`, `cli/task-scheduler.ts` and `managedHandlerPath`
+ * name them; `cli/instance-traces.test.ts` pins the two lists equal). The state folder is not one of
+ * them: it is `COLLIE_STATE_DIR` or `~/.local/state/collie`, whatever the instance is called.
+ */
+export function instanceTraces(home: string, configDir: string, name: string): string[] {
+  const suffix = instanceSuffixOf(name);
+  return [
+    join(home, ".config", "systemd", "user", `collie${suffix}.service`),
+    join(home, "Library", "LaunchAgents", `herdr.collie${suffix}.plist`),
+    join(configDir, `collie${suffix}.pid`),
+    join(configDir, `collie${suffix}.log`),
+    join(configDir, `collie${suffix}-processes`),
+    join(configDir, `tailscale-managed-handler${suffix}`),
+  ];
+}
+
+/** The two ways the guard can read a full-name-shaped value. */
+type SlipReading = { readonly kind: "none" } | { readonly kind: "slip"; readonly name: string } | { readonly kind: "ran"; readonly name: string };
+
 /**
  * THE ONE GUARD: a full name written into `COLLIE_INSTANCE` where the 1.31.0 reading cannot be meant.
- * Returns the full name the person meant, or null. All three must hold: the value has the full-name
- * shape; no config exists for the 1.31.0 reading (`herdr.collie-<value>`); a config exists for the
- * value's own reading: the config folder in use is `herdr.<value>`, or, with no folder in use yet,
- * `herdr.<value>` exists.
+ * All four must hold for a slip: the value has the full-name shape; no config exists for the 1.31.0
+ * reading (`herdr.collie-<value>`); a config exists for the value's own reading (the config folder in
+ * use is `herdr.<value>`, or, with no folder in use yet, `herdr.<value>` exists); and 1.31.0 shows no
+ * sign of ever having run under its reading ({@link instanceTraces}). With such a sign the install is
+ * one 1.31.0 really ran: `ran`, and this build runs it as 1.31.0 did.
  */
-export function fullNameSlip(
-  raw: string | undefined,
-  evidence: { readonly configRoot: string; readonly injectedDir: string | null; readonly fileExists: (path: string) => boolean },
-): string | null {
+function readSlip(raw: string | undefined, evidence: SlipEvidence): SlipReading {
   const value = (raw ?? "").trim();
-  if (!isInstanceName(value)) return null;
+  if (!isInstanceName(value)) return { kind: "none" };
   const folder = (name: string): string => join(evidence.configRoot, `herdr.${name}`);
-  if (evidence.fileExists(join(folder(fullNameOf(value)), ".env"))) return null;
+  const doubled = fullNameOf(value);
+  if (evidence.fileExists(join(folder(doubled), ".env"))) return { kind: "none" };
   // A config folder in use (injected, or resolved) must itself be `herdr.<value>`: then the folder and
   // the value name the same instance. With none, `herdr.<value>` must exist.
-  if (evidence.injectedDir === null) return evidence.fileExists(join(folder(value), ".env")) ? value : null;
-  const inUse = evidence.injectedDir.trim().replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
-  return inUse === `herdr.${value}` ? value : null;
+  const inUse = evidence.injectedDir === null ? null : (evidence.injectedDir.trim().replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "");
+  const own = inUse === null ? evidence.fileExists(join(folder(value), ".env")) : inUse === `herdr.${value}`;
+  if (!own) return { kind: "none" };
+  const configDir = evidence.injectedDir ?? folder(value);
+  if (instanceTraces(evidence.home, configDir, doubled).some((path) => evidence.fileExists(path))) return { kind: "ran", name: doubled };
+  return { kind: "slip", name: value };
+}
+
+/** The full name the person meant in the guard's case, or null (1.31.0's reading stands). */
+export function fullNameSlip(raw: string | undefined, evidence: SlipEvidence): string | null {
+  const reading = readSlip(raw, evidence);
+  return reading.kind === "slip" ? reading.name : null;
+}
+
+/**
+ * `doctor`'s note for an install 1.31.0 ran under a doubled name (`COLLIE_INSTANCE=collie-x` read as
+ * `collie-collie-x`), or null. A note, not a fix: editing the line would leave that instance's unit
+ * and records behind.
+ */
+export function doubledNameNote(raw: string | undefined, evidence: SlipEvidence): string | null {
+  const reading = readSlip(raw, evidence);
+  if (reading.kind !== "ran") return null;
+  const value = (raw ?? "").trim();
+  return (
+    `note: this instance is named ${reading.name}, because COLLIE_INSTANCE=${value} takes the short word and Collie adds collie- in front. ` +
+    `It has run under that name before, so it keeps that name and keeps working.`
+  );
 }
 
 /** The sentence for {@link fullNameSlip}: the fix, and where the value came from. */
@@ -136,9 +190,10 @@ export interface BridgeInstance {
 export function bridgeInstanceName(input: {
   readonly raw: string | undefined;
   readonly configDir: string;
+  readonly home: string;
   readonly fileExists: (path: string) => boolean;
 }): BridgeInstance {
-  const slip = fullNameSlip(input.raw, { configRoot: join(input.configDir, ".."), injectedDir: input.configDir, fileExists: input.fileExists });
+  const slip = fullNameSlip(input.raw, { configRoot: join(input.configDir, ".."), injectedDir: input.configDir, home: input.home, fileExists: input.fileExists });
   if (slip !== null) return { name: slip, warning: slipSentence(slip, null) };
   return { name: fullNameOf(input.raw), warning: null };
 }

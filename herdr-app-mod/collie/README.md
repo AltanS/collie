@@ -47,8 +47,9 @@ To remove the panel, delete `~/.config/herdr-app/mods/collie`.
 ## Settings
 
 - **Another Collie instance.** On a computer with more than one Collie, give the panel's block the
-  prop `{ "instance": "collie-next" }` in your layout, the full instance name. The short name from
-  older layouts, such as `"next"`, still works. Without the prop, or with `"collie"` or `"default"`, the
+  prop `{ "instance": "collie-next" }` in your layout, the full instance name. A layout that must
+  also work with the panel of Collie 1.31.0 (after a roll back) keeps the short name, such as
+  `"next"`, which this panel reads too. Without the prop, or with `"collie"` or `"default"`, the
   panel watches `collie`, the first instance. Named instances work on Linux and macOS.
 - **Keys.** The panel takes `collie.start`, `collie.stop`, `collie.restart`, `collie.pair` and
   `collie.open` from `keys.json`, for example `"global": { "ctrl-alt-shift-p": "collie.pair" }`.

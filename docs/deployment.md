@@ -605,9 +605,11 @@ state folder, the log (`collie-<name>.log`) and the `tailscale serve` handler re
 `collie-<name>`, the instance's full name. A crew member id is `<host>-<name>`, for example
 `lodge-next` for the instance `collie-next`.
 
-If `COLLIE_INSTANCE` holds a full name by mistake (`COLLIE_INSTANCE=collie-next`) and only
-`herdr.collie-next` exists, the command stops and says to write `COLLIE_INSTANCE=next` or to use
-`--instance collie-next`.
+If `COLLIE_INSTANCE` holds a full name by mistake (`COLLIE_INSTANCE=collie-next`), only
+`herdr.collie-next` exists, and no Collie ever ran under the doubled name `collie-collie-next`, the
+command stops and says to write `COLLIE_INSTANCE=next` or to use `--instance collie-next`. An install
+an older Collie already ran under the doubled name keeps that name and keeps working; `collie doctor`
+says so in one note.
 
 ### Run a service unit per instance
 

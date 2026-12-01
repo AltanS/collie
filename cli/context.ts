@@ -26,6 +26,7 @@ import {
   isInstanceName,
   slipSentence,
   storedInstanceValue,
+  type SlipEvidence,
 } from "../bridge/instance-name.ts";
 import {
   herdrActionCommand,
@@ -291,7 +292,7 @@ export function resolveConfigDir(deps: ConfigDirDeps): ConfigDirResult {
       const own = conventionalFor(instanceSuffix(instance));
       if (deps.fileExists(join(own, ".env"))) return own;
       // The one guard (ADR 0194): a full name written into the variable gets the fix.
-      const slip = fullNameSlip(raw, { configRoot: join(deps.home, ".config", "herdr", "plugins", "config"), injectedDir: null, fileExists: deps.fileExists });
+      const slip = fullNameSlip(raw, { configRoot: join(deps.home, ".config", "herdr", "plugins", "config"), injectedDir: null, home: deps.home, fileExists: deps.fileExists });
       if (slip !== null) throw new Error(slipSentence(slip, null));
       throw new Error(
         `COLLIE_INSTANCE="${raw}" but no config at ${join(own, ".env")} — create it, or pass ` +
@@ -625,7 +626,7 @@ export function loadContext(
   const root = pluginRoot();
   const home = resolveHome(chosen);
   const configRoot = join(home, ".config", "herdr", "plugins", "config");
-  const ambient = opts.followSlip === true ? unslipped(chosen, configRoot, chosen.HERDR_PLUGIN_CONFIG_DIR ?? null, warn) : chosen;
+  const ambient = opts.followSlip === true ? unslipped(chosen, { configRoot, injectedDir: chosen.HERDR_PLUGIN_CONFIG_DIR ?? null, home, fileExists: existsSync }, warn) : chosen;
   const { dir: configDir, note } = resolveConfigDir({
     env: ambient,
     home,
@@ -659,7 +660,7 @@ export function loadContext(
     Object.assign(env, fromFile);
   }
   // The one guard (ADR 0194), on the merged value: a full name where 1.31.0's reading has no config.
-  const slip = fullNameSlip(env.COLLIE_INSTANCE, { configRoot, injectedDir: configDir, fileExists: existsSync });
+  const slip = fullNameSlip(env.COLLIE_INSTANCE, { configRoot, injectedDir: configDir, home, fileExists: existsSync });
   if (slip !== null) {
     const sentence = slipSentence(slip, fromFile.COLLIE_INSTANCE === undefined ? null : envPath);
     if (opts.followSlip !== true) throw new Error(sentence);
@@ -690,8 +691,8 @@ export function loadContext(
 }
 
 /** `env` with a full name in `COLLIE_INSTANCE` (the one guard's case) turned into the short word, and one line. */
-function unslipped(env: Environment, configRoot: string, injectedDir: string | null, warn: (line: string) => void): Environment {
-  const slip = fullNameSlip(env.COLLIE_INSTANCE, { configRoot, injectedDir, fileExists: existsSync });
+function unslipped(env: Environment, evidence: SlipEvidence, warn: (line: string) => void): Environment {
+  const slip = fullNameSlip(env.COLLIE_INSTANCE, evidence);
   if (slip === null) return env;
   warn(`note: ${slipSentence(slip, null)}`);
   const out: Environment = { ...env };
