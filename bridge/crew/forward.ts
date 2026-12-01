@@ -455,9 +455,9 @@ export function forwardAuditAction(route: string, method?: string): string | nul
   // The member writes the same line for the setting's write; its read is a read.
   if (route === "worktree/folder") return null;
   if (route === "worktree/folder/set") return "worktree.folder";
-  // `launch` writes either `workspace.launch` or `tab.launch`, decided by the body a route string
-  // alone can't see — this generic name is the LEAD's own line about the forward (§12's "plus the
-  // target host"), and the peer's own audit line is the accurate record of which one ran.
+  // `launch` writes `workspace.*`, `tab.*` or `pane.*` (`.create`, `.launch`, `.run`), decided by the body a
+  // route string alone can't see — this generic name is the LEAD's own line about the forward (§12's "plus
+  // the target host"), and the peer's own audit line is the accurate record of which one ran.
   if (route === "launch") return "launch";
   // The member writes the same two names for the history writes (ADR 0095).
   if (route === "launch/recent/remove") return "launch.recent.remove";
