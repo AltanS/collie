@@ -199,7 +199,7 @@ the expired entry and revokes its old token, and the audit log records the revok
 device still uses, with a token that has not expired, is refused. A crew deputy's standby door
 refuses an expired token too.
 
-On a host running multiple instances, prefix commands with `COLLIE_INSTANCE=<name>` and open that
+On a host running multiple instances, prefix commands with `COLLIE_INSTANCE=collie-<name>` and open that
 specific instance URL on the phone
 ([Multiple Collie instances on one host](deployment.md#multiple-collie-instances-on-one-host)).
 

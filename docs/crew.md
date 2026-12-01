@@ -206,7 +206,7 @@ collie crew join https://lead.tail1234.ts.net - --address 127.0.0.1:8788
 ```
 
 **Every machine has its own name.** `--label <name>` is the name a member shows in the crew. Without it, a
-member takes the host name. A named instance (`COLLIE_INSTANCE=hc`) takes `<hostname>-<instance>`, so a
+member takes the host name. A named instance (`COLLIE_INSTANCE=collie-hc`) takes `<hostname>-<name>`, with the part after `collie-`, so a
 second instance on the lead's host joins as `lodge-hc`, not as a second `lodge`. The lead refuses a
 name that is its own, or one that another member already has, with a reason like `the name "lodge" is
 already taken by the lead. Pass --label <another name>.` The match ignores capital letters. The lead has
@@ -390,7 +390,7 @@ collie crew join <lead-address> --label desk-agents
 One instance carries one terminal multiplexer and every durable agent attached to it, so a Herdr instance
 and its durable agents are one peer, and it needs no label of its own. A durable-only instance
 (`COLLIE_MUX=durable`) is a peer of its own. It joins under the host name unless you pass `--label` (a named
-instance joins as `<hostname>-<instance>`), and the lead refuses a name that is taken, so give it a name when
+instance `collie-<name>` joins as `<hostname>-<name>`), and the lead refuses a name that is taken, so give it a name when
 another peer already uses that host.
 
 | What | Where it happens |
@@ -609,7 +609,7 @@ Known limits:
 
 A crew member is one Collie instance: one bridge and one multiplexer. One machine can run more than
 one, for example the Herdr TUI and the Herdr core side by side, and each is its own member. A member
-that is not the default instance joins as `<hostname>-<instance>` unless you pass `--label`.
+that is not the first instance (`collie`) joins as `<hostname>-<name>` for the instance `collie-<name>`, so the member id keeps the short part, unless you pass `--label`.
 [Two instances on one machine](multiplexers.md#two-instances-on-one-machine) has the steps.
 
 Each member sends its host name with its status. The app groups members that report the same host

@@ -18,20 +18,20 @@ collie door off      # closes it
 collie door status   # on, off, or "on, but closed: <reason>"
 ```
 
-Each answer starts with the instance it acted on, for example `The local door of instance "next" is on: <path>`;
-the default instance reads `instance "default"`, and `--json` carries an `instance` field. A machine can run
+Each answer starts with the instance it acted on, for example `The local door of instance "collie-next" is on: <path>`;
+the first instance reads `instance "collie"`, and `--json` carries an `instance` field with the same full name. A machine can run
 several instances (`collie doctor` lists them), and the door of each is its own switch. Name the one you mean:
 
 ```bash
-collie door on --instance next       # the instance "next"; `default` names the unsuffixed one
+collie door on --instance collie-next   # the instance "collie-next"; `collie` names the first one
 collie door status                   # no name: one line for each instance
 ```
 
 With more than one instance and no name, `collie door on` and `collie door off` refuse and list the names, and
 write nothing. `COLLIE_INSTANCE` in the environment names an instance too, as it does for other verbs. An
-unknown name is refused with the list. The flag takes the instance's own `.env`, as `collie doctor --instance`
-does; an instance whose `.env` sets no `COLLIE_STATE_DIR` shares the default instance's state folder, and `collie door`
-refuses it rather than switch the default instance's door under another name. With one instance, no name is needed.
+unknown name is refused with the list, and so is a short name such as `next`: the message gives the full name. The flag takes the instance's own `.env`, as `collie doctor --instance`
+does; an instance whose `.env` sets no `COLLIE_STATE_DIR` shares the first instance's state folder, and `collie door`
+refuses it rather than switch the first instance's door under another name. With one instance, no name is needed.
 
 The running Collie reads the switch within two seconds, so neither needs a restart. `collie door on` is
 refused in a pane where an agent works, with a line in the audit log, as `collie pair` is. `collie doctor`
@@ -51,7 +51,7 @@ library to read the caller from, a path too long for a socket, a live socket in 
 ```
 
 The state folder is `~/.local/state/collie` for the first instance, `~/.local/state/collie-<name>`
-for an instance named `<name>`, or the folder in `COLLIE_STATE_DIR`. The socket has mode `0600` in a
+for the instance `collie-<name>`, or the folder in `COLLIE_STATE_DIR`. The socket has mode `0600` in a
 folder of mode `0700`, so no other user can connect.
 
 The door speaks HTTP/1.1 over the socket. With curl:
@@ -119,7 +119,7 @@ as the systemd service, where it cannot read your environment itself.
   "version": "x.y.z",
   "deposed": false,
   "mode": "solo",
-  "instance": null,
+  "instance": "collie",
   "port": 8787,
   "bind": "127.0.0.1",
   "pid": 12345,
@@ -127,7 +127,7 @@ as the systemd service, where it cannot read your environment itself.
 }
 ```
 
-`instance` is the instance's name, or `null` for the first instance. `pid` is the process id of the
+`instance` is the instance's full name, `collie` for the first instance and `collie-<name>` for another, never `null`. Older builds gave `null` for the first instance and the short name for another. `pid` is the process id of the
 Collie bridge. Collie refuses to start the door when another process already listens on the socket, but
 a process that took the socket before Collie started cannot be told apart. A client that cares compares
 `pid` with the main process of Collie's service (`systemctl --user show -p MainPID collie`).

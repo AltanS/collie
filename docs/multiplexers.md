@@ -413,17 +413,19 @@ herdr-app check ~/.config/herdr-app/mods/collie
 The panel shows whether the bridge runs, its version, mode, port and service, the phone URL and how
 many devices are paired. Its buttons run `collie start`, `stop`, `restart` and `push-test`. **Pair a
 phone** shows a single-use code and its QR code, and writes the code nowhere. On a machine with two
-instances, give the panel's block the prop `{ "instance": "hc" }` in your layout to watch the named
-instance. To remove the panel, delete `~/.config/herdr-app/mods/collie`. The
+instances, give the panel's block the prop `{ "instance": "collie-hc" }` in your layout to watch the named
+instance. The prop takes the full instance name. Without it the panel watches `collie`, the first
+instance. `"default"` and a short name such as `"hc"` are refused, and the reason names the full form. To remove the panel, delete `~/.config/herdr-app/mods/collie`. The
 [mod's README](https://github.com/AltanS/collie/blob/main/herdr-app-mod/collie/README.md) lists every program it runs.
 
 ### Two instances on one machine
 
 One instance drives one multiplexer. To mirror the Herdr TUI and the Herdr core on one machine, run
-two Collie instances and join them in one crew. Here the default instance drives the Herdr TUI and
-becomes the lead. A second instance, `hc`, drives the core.
+two Collie instances and join them in one crew. Here the first instance, `collie`, drives the Herdr TUI and
+becomes the lead. A second instance, `collie-hc`, drives the core. An instance is named by its full name:
+`collie` for the first, `collie-<name>` for another.
 
-1. Make the config folder for the instance `hc`.
+1. Make the config folder for the instance `collie-hc`.
 
    ```bash
    mkdir -p ~/.config/herdr/plugins/config/herdr.collie-hc
@@ -433,7 +435,7 @@ becomes the lead. A second instance, `hc`, drives the core.
 
    ```bash
    # ~/.config/herdr/plugins/config/herdr.collie-hc/.env
-   COLLIE_INSTANCE=hc
+   COLLIE_INSTANCE=collie-hc
    COLLIE_PORT=8794
    COLLIE_STATE_DIR=/home/you/.local/state/collie-hc
    COLLIE_MUX=herdr-core
@@ -444,19 +446,19 @@ becomes the lead. A second instance, `hc`, drives the core.
 3. Start the instance.
 
    ```bash
-   COLLIE_INSTANCE=hc collie start
+   COLLIE_INSTANCE=collie-hc collie start
    ```
 
-4. On the default instance, make an invite.
+4. On the first instance, make an invite.
 
    ```bash
    collie crew invite
    ```
 
-5. Join the crew from the instance `hc`, with its own port as the address, and paste the token.
+5. Join the crew from the instance `collie-hc`, with its own port as the address, and paste the token.
 
    ```bash
-   COLLIE_INSTANCE=hc collie crew join https://lead.tail1234.ts.net \
+   COLLIE_INSTANCE=collie-hc collie crew join https://lead.tail1234.ts.net \
      --address 127.0.0.1:8794
    ```
 
@@ -472,9 +474,9 @@ becomes the lead. A second instance, `hc`, drives the core.
    collie hooks install claude
    ```
 
-In step 5, use the lead address that `invite` prints. The instance `hc` joins as `<hostname>-hc`,
-for example `lodge-hc`. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
-Every verb for the second instance needs `COLLIE_INSTANCE=hc` in front of it. A hook reaches every
+In step 5, use the lead address that `invite` prints. The instance `collie-hc` joins as `<hostname>-hc`,
+for example `lodge-hc`. The member id keeps the short part. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
+Every verb for the second instance needs `COLLIE_INSTANCE=collie-hc` in front of it. A hook reaches every
 running bridge on the machine, so one hook install serves both. `collie mux list` shows which
 instance drives which multiplexer.
 
@@ -498,13 +500,13 @@ drives. The command only reads: it starts and writes nothing.
 
 ```text
 MUX         PRESENT                    DRIVEN BY    HINT
-herdr       yes                        next (8788)
-herdr-core  yes                        hc (8794)
+herdr       yes                        collie-next (8788)
+herdr-core  yes                        collie-hc (8794)
 rex         no                         -
 tern        no                         -
-tmux        yes                        tmux (8789)
+tmux        yes                        collie-tmux (8789)
 tuios       no                         -
-zellij      yes                        -            COLLIE_INSTANCE=<name> COLLIE_PORT=<port> COLLIE_MUX=zellij collie start
+zellij      yes                        -            COLLIE_INSTANCE=collie-<name> COLLIE_PORT=<port> COLLIE_MUX=zellij collie start
 durable     a program, not a terminal  -
 ```
 

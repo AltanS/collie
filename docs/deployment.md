@@ -580,14 +580,16 @@ allocates one instance per Unix user. Here, one user runs multiple instances.
 
 ### Create the second instance
 
-Set `COLLIE_INSTANCE=<name>` to name the instance. The name must match `[a-z0-9-]{1,16}`. A named
+Set `COLLIE_INSTANCE=collie-<name>` to name the instance. An instance is named by its full name.
+The first instance on a host is `collie`. Another one is `collie-` and 1 to 16 characters of
+`[a-z0-9-]`, for example `collie-next`. The full pattern is `^collie(-[a-z0-9-]{1,16})?$`. A named
 instance also requires an explicit `COLLIE_PORT`. The CLI exits with an error if this port is
 missing; it infers no default value.
 
 Create `~/.config/herdr/plugins/config/herdr.collie-<name>/.env`:
 
 ```bash
-COLLIE_INSTANCE=<name>        # required — [a-z0-9-], max 16 chars
+COLLIE_INSTANCE=collie-<name>  # required, the full name: collie- plus 1 to 16 of [a-z0-9-]
 COLLIE_PORT=8788              # required for a named instance — no default is inferred
 # Unset, this defaults to ~/.local/state/collie, with no instance suffix
 COLLIE_STATE_DIR=/home/you/.local/state/collie-<name>
@@ -597,12 +599,48 @@ COLLIE_STATE_DIR=/home/you/.local/state/collie-<name>
 merged environment resolves the instance. `HERDR_PLUGIN_CONFIG_DIR` overrides the directory where
 the CLI searches for configuration.
 
+Nothing on disk is renamed by the full name. The config folder, the unit (`collie-<name>.service`),
+the launchd label (`herdr.collie-<name>`), the state folder, the log (`collie-<name>.log`) and the
+`tailscale serve` handler record were always `collie-<name>`, so they now equal the instance name.
+A crew member id stays `<host>-<name>`, for example `lodge-next` for the instance `collie-next`.
+
+### The short name an older build wrote
+
+Older builds set and showed a named instance by its short form, `COLLIE_INSTANCE=next`. Collie still
+writes that form into its own files: the service definition (`--instance next` and
+`COLLIE_INSTANCE=next`), the environment it gives the bridge, and the line `crew add` writes on a
+member. A person reads and types the full name. Collie reads both forms, and no file of yours is
+changed.
+
+The config folder in use decides the name. A folder named `herdr.collie-next` is the instance
+`collie-next`, whatever `COLLIE_INSTANCE` says. When the two disagree, Collie prints one line and
+follows the folder.
+
+A short name typed on the command line is refused, for example `--instance next`. The message names
+the full name: `error: no instance "next" here. Its name is collie-next: use --instance collie-next.
+Instances here: collie, collie-next.`
+
+> **Note.** A build older than this one reads only the short form. If you wrote the full name into
+> an instance `.env` (`COLLIE_INSTANCE=collie-next`), change it back to `COLLIE_INSTANCE=next` before
+> you roll back or step down to an older build.
+
+Change these by hand.
+
+- A pasted MCP client config with `--instance next`. Run
+  `collie mcp --print-config <client> --instance collie-next` again, or edit the file.
+- A Herdr panel setting with a short name or `"default"`. Use the full name
+  ([Herdr panel](multiplexers.md#the-collie-panel-for-herdr-app)).
+- A program that reads `instance` from `collie status --json` or from the local door's health
+  answer. It now reads `collie` where it read `null` or `default`, and `collie-next` where it read
+  `next`.
+
 ### Run a service unit per instance
 
 `collie start` writes the unit when the environment sets the instance. The operator does not write
 it by hand. On macOS it writes a launchd plist under `~/Library/LaunchAgents/` instead. The unit
 sets `COLLIE_PORT`, `COLLIE_INSTANCE`, `COLLIE_PLUGIN_ROOT`, `HERDR_PLUGIN_CONFIG_DIR`, and
-`EnvironmentFile=-<config dir>/.env`. `--instance <name>` on `ExecStart` exists solely so two
+`EnvironmentFile=-<config dir>/.env`. Here `<name>` is the short part, `next` for the instance
+`collie-next`, the form older builds wrote too. `--instance <name>` on `ExecStart` exists solely so two
 instances that share one binary can distinguish their bridges (`cli/unit.ts` `systemdUnit()`):
 
 ```ini
@@ -623,8 +661,8 @@ Every CLI verb (`pair`, `devices`, `url`, `qr`, `crew …`, `logs`, `push-test`,
 target instance from the process environment. Set `COLLIE_INSTANCE` before invoking the verb:
 
 ```bash
-COLLIE_INSTANCE=next bin/collie pair
-COLLIE_INSTANCE=next bin/collie devices list
+COLLIE_INSTANCE=collie-next bin/collie pair
+COLLIE_INSTANCE=collie-next bin/collie devices list
 ```
 
 Without `COLLIE_INSTANCE`, the CLI queries Herdr. Herdr tracks only the unsuffixed plugin, so the
@@ -633,7 +671,7 @@ multiple instances on one host to avoid modifying the wrong instance.
 
 ### The refusal rule
 
-If `COLLIE_INSTANCE` is set but `herdr.collie-<name>/.env` is missing, the CLI exits with an error.
+If `COLLIE_INSTANCE=collie-<name>` is set but `herdr.collie-<name>/.env` is missing, the CLI exits with an error.
 It does not fall back to another instance's configuration.
 
 ### Pairing is per instance

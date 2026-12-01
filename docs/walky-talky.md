@@ -210,7 +210,7 @@ without the token, for example `collie-7k2m9p/w54:p1G`.
 
 With several Collie instances on one machine, `collie walky` reaches the instance of its own `collie`
 binary. The installed skill pins the binary of the instance that installed it. Set
-`COLLIE_INSTANCE=<name>` as you do for any verb ([Commands](commands.md)), or `who` shows another
+`COLLIE_INSTANCE=collie-<name>` as you do for any verb ([Commands](commands.md)), or `who` shows another
 instance's panes.
 
 A shell pane never receives a message. Only panes the bridge sees as an agent do. An agent may
