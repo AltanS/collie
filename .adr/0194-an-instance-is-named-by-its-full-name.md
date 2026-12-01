@@ -34,10 +34,16 @@ disk.
 2. **The full name at two edges.** `collie` is the host's first instance; any other one is
    `collie-<x>`, pattern `^collie(-[a-z0-9-]{1,16})?$`. Going in, `--instance` takes only the full
    name; a short word, `default` and an empty value are refused, and the refusal names the full name
-   when that instance is here. It is read once before the verb runs and set in the internal form, so
-   the verb runs exactly as under `COLLIE_INSTANCE=<short>`, or with it unset for `collie`. Every verb
-   that acts on an instance takes it; `doctor`, `door`, `api` and `mcp` read it themselves, and `crew
-   add --instance` keeps its own meaning (the member's instance). Going out, every text and JSON shows
+   when that instance is here. It is read once before the verb runs (`scanInstanceFlag`): before the
+   verb word always, after it up to the first `--`, never from a free-text row (`walky send`, `reply`,
+   `cancel`, `ask`, `trick view`, marked `freeText` in the command table), never from the `crew add`
+   row under either spelling (its `--instance` is the member's), never from an internal verb. Given
+   twice, or with no value, it is refused. Each config folder is named by the instance its `.env` makes
+   it, by the 1.31.0 rule and the guard (`instanceFolders`), and the flag selects THE FOLDER of that name:
+   it sets that folder's lane (`COLLIE_INSTANCE=<w>` for `herdr.collie-<w>`, nothing for the plain
+   folder), so the process lands exactly where a plain run in that instance lands in 1.31.0. Two folders
+   that are one instance are refused, naming both. `doctor`, `door`, `api` and `mcp` read the flag
+   themselves, with the same rules. Going out, every text and JSON shows
    the full name (`fullNameOf`), also `collie`. Every on-disk name is built as before
    (`instanceSuffixOf`), so nothing on disk is renamed.
 3. **The Herdr panel's `instance` prop reads both spellings.** It is a person's stored config, so a
@@ -85,5 +91,8 @@ A later release may give the variable the full name, once every roll back target
 - A pasted MCP client config from 1.31.0 with `--instance next` is refused, because `--instance` is
   typed input; the refusal prints `collie mcp --print-config <client> --instance collie-next`.
 - A named instance's `.env` still needs `COLLIE_INSTANCE=<short>`, as in 1.31.0.
+- `crew add <host> --instance collie` writes no line, so it refuses a member whose `.env` already
+  names an instance, before the first write, with the two ways on. Every case that worked before
+  writes the same script bytes.
 - Where 1.31.0 came up under a surprising name (for example `COLLIE_INSTANCE=default` in the first
   instance's `.env`, which it ran as `collie-default`), this build comes up under the same name.
