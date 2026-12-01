@@ -55,10 +55,8 @@ export interface TaskRecord {
   readonly bridge: number;
 }
 
-/** `<configDir>\collie-processes`, suffixed per instance like the pidfile. */
-export function taskRecordPath(configDir: string, instance: string = DEFAULT_INSTANCE, host: Host = HOST): string {
-  return host.path.join(configDir, `collie${instanceSuffix(instance)}-processes`);
-}
+export { taskRecordPath } from "../bridge/instance-files.ts";
+import { taskRecordPath } from "../bridge/instance-files.ts";
 
 /**
  * `<configDir>\collie-restart`, suffixed per instance like the record. `collie restart` writes it

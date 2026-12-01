@@ -4,8 +4,7 @@ import { defaultPartsRoot, partsRoot } from "../bridge/inside/links.ts";
 import { collieBinary, HOST, type Host } from "../bridge/host.ts";
 import { HERDR_CORE_MUX } from "../bridge/mux/herdr-core/adapter.ts";
 import type { CliContext, EnvVars } from "./context.ts";
-import { DEFAULT_INSTANCE, storedInstanceValue } from "../bridge/instance-name.ts";
-import { instanceSuffix, PLUGIN_ID } from "./context.ts";
+import { storedInstanceValue } from "../bridge/instance-name.ts";
 
 // The service definition, as a pure function of where things are. The shell wrote these with a
 // heredoc straight into `~/.config/systemd/user` and `~/Library/LaunchAgents`, so the only way to
@@ -19,27 +18,10 @@ import { instanceSuffix, PLUGIN_ID } from "./context.ts";
 // PrivateTmp — the agent is simply less confined. No ProcessType either: Background throttles CPU
 // and I/O, and the bridge answers a phone. The Windows task is the third, further down.
 
-/** The systemd `--user` unit name, and the launchd label (the plugin id, so `launchctl print` names the job as `herdr plugin list` names the plugin). */
-export const UNIT_NAME = "collie";
-export const AGENT_LABEL = PLUGIN_ID;
-
-// Every name below is a function of the instance's full name through its suffix (ADR 0194), and every
-// one of them returns the constant above for `collie` — a host that never names an instance sees the
-// same unit, the same label and the same filenames it saw before the knob existed, and a named one
-// keeps the names it had (`collie-next.service`, `herdr.collie-next`).
-
-/** The systemd `--user` unit name for this instance: `collie`, or `collie-v1` for `collie-v1`. */
-export const unitName = (instance: string): string => `${UNIT_NAME}${instanceSuffix(instance)}`;
-
-/** The launchd label for this instance: `herdr.collie`, or `herdr.collie-v1` for `collie-v1`. */
-export const agentLabel = (instance: string): string =>
-  `${AGENT_LABEL}${instanceSuffix(instance)}`;
-
-/** The pidfile's basename — the unsupervised tier's record of its own bridge. */
-export const pidFileName = (instance: string): string => `collie${instanceSuffix(instance)}.pid`;
-
-/** The log basename, written by the unsupervised tier and read back by `collie logs`. */
-export const logFileName = (instance: string): string => `collie${instanceSuffix(instance)}.log`;
+// The names of the instance's own files live in `bridge/instance-files.ts`, beside the guard that
+// reads them (ADR 0194); re-exported here for the writers.
+export { AGENT_LABEL, agentFilePath, agentLabel, logFileName, pidFileName, taskFilePath, UNIT_NAME, unitFilePath, unitName } from "../bridge/instance-files.ts";
+import { agentLabel, logFileName } from "../bridge/instance-files.ts";
 
 /**
  * The name a service definition carries, in the form 1.31.0 wrote (ADR 0194): the short word
@@ -114,14 +96,6 @@ function partsDirOf(ctx: CliContext): string | null {
 function coreOf(ctx: CliContext): ServiceSpec["core"] {
   if ((ctx.env.COLLIE_MUX ?? "").trim() !== HERDR_CORE_MUX) return null;
   return { session: (ctx.env.HC_SESSION ?? "").trim(), socket: (ctx.env.HC_SOCKET ?? "").trim() };
-}
-
-export function unitFilePath(home: string, instance: string = DEFAULT_INSTANCE): string {
-  return join(home, ".config", "systemd", "user", `${unitName(instance)}.service`);
-}
-
-export function agentFilePath(home: string, instance: string = DEFAULT_INSTANCE): string {
-  return join(home, "Library", "LaunchAgents", `${agentLabel(instance)}.plist`);
 }
 
 /**
@@ -343,11 +317,6 @@ export interface TaskOptions {
    * the bridge.
    */
   conhost: string | null;
-}
-
-/** The task file Collie registers from, kept beside `.env` like the unit beside the user units. */
-export function taskFilePath(configDir: string, instance: string, host: Host = HOST): string {
-  return host.path.join(configDir, `${agentLabel(instance)}.task.xml`);
 }
 
 /**

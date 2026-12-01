@@ -18,6 +18,8 @@
 
 import { join } from "node:path";
 
+import { instanceTraces } from "./instance-files.ts";
+
 /** The full name of the host's first instance. An unset or empty `COLLIE_INSTANCE` means this one. */
 export const DEFAULT_INSTANCE = "collie";
 
@@ -102,24 +104,11 @@ export interface SlipEvidence {
 }
 
 /**
- * The files 1.31.0 left behind when it ran as the instance `name` with the config folder
- * `configDir`: the systemd unit, the launchd agent, the pidfile and log of a bridge with no
- * supervisor, the Windows launcher's record, the `tailscale serve` record and the Windows task file. Each is named by the
- * instance (as `cli/unit.ts`, `cli/lifecycle.ts`, `cli/task-scheduler.ts` and `managedHandlerPath`
- * name them; `cli/instance-traces.test.ts` pins the two lists equal). The state folder is not one of
- * them: it is `COLLIE_STATE_DIR` or `~/.local/state/collie`, whatever the instance is called.
+ * Where the plugin config folders live for a home: `<home>/.config/herdr/plugins/config`, where every
+ * Collie looks for `herdr.collie-<value>` (the CLI and the bridge alike).
  */
-export function instanceTraces(home: string, configDir: string, name: string): string[] {
-  const suffix = instanceSuffixOf(name);
-  return [
-    join(home, ".config", "systemd", "user", `collie${suffix}.service`),
-    join(home, "Library", "LaunchAgents", `herdr.collie${suffix}.plist`),
-    join(configDir, `collie${suffix}.pid`),
-    join(configDir, `collie${suffix}.log`),
-    join(configDir, `collie${suffix}-processes`),
-    join(configDir, `tailscale-managed-handler${suffix}`),
-    join(configDir, `herdr.collie${suffix}.task.xml`),
-  ];
+export function pluginConfigRoot(home: string): string {
+  return join(home, ".config", "herdr", "plugins", "config");
 }
 
 /** The two ways the guard can read a full-name-shaped value. */
@@ -130,7 +119,7 @@ type SlipReading = { readonly kind: "none" } | { readonly kind: "slip"; readonly
  * All four must hold for a slip: the value has the full-name shape; no config exists for the 1.31.0
  * reading (`herdr.collie-<value>`); a config exists for the value's own reading (the config folder in
  * use is `herdr.<value>`, or, with no folder in use yet, `herdr.<value>` exists); and 1.31.0 shows no
- * sign of ever having run under its reading ({@link instanceTraces}). With such a sign the install is
+ * sign of ever having run under its reading (`instanceTraces`, built by the writers' own functions). With such a sign the install is
  * one 1.31.0 really ran: `ran`, and this build runs it as 1.31.0 did.
  */
 function readSlip(raw: string | undefined, evidence: SlipEvidence): SlipReading {
@@ -202,7 +191,9 @@ export function bridgeInstanceName(input: {
   readonly home: string;
   readonly fileExists: (path: string) => boolean;
 }): BridgeInstance {
-  const slip = fullNameSlip(input.raw, { configRoot: join(input.configDir, ".."), injectedDir: input.configDir, home: input.home, fileExists: input.fileExists });
+  // The same evidence the CLI reads: the config root under the home, not the folder's parent (an
+  // injected folder may sit anywhere), and the traces under the same home and config folder.
+  const slip = fullNameSlip(input.raw, { configRoot: pluginConfigRoot(input.home), injectedDir: input.configDir, home: input.home, fileExists: input.fileExists });
   if (slip !== null) return { name: slip, warning: slipSentence(slip, null) };
   return { name: fullNameOf(input.raw), warning: null };
 }

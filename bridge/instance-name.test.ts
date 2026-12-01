@@ -9,12 +9,12 @@ import {
   fullNameSlip,
   INSTANCE_NAME_PATTERN,
   instanceSuffixOf,
-  instanceTraces,
   isInstanceName,
   readTypedInstance,
   slipSentence,
   storedInstanceValue,
 } from "./instance-name.ts";
+import { instanceTraces } from "./instance-files.ts";
 
 // ADR 0194: one resolution rule (1.31.0's, over the short word), and the full name at two edges.
 

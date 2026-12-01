@@ -1348,6 +1348,10 @@ export async function cmdExecBridge(deps: LifecycleDeps): Promise<number> {
   // allowlist, and a MagicDNS name can change under a unit that was written months ago.
   const env = execBridgeEnvironment(deps.ctx, resolveTailscaleHosts(deps), deps.host);
   for (const [k, v] of Object.entries(env)) process.env[k] = v;
+  // The bridge and every child it starts (the update runner's `--setenv`, a spawned verb) carry ONE
+  // name: the context's. After the one guard's case (ADR 0194) that is the corrected short word, or
+  // none for `collie`, so a slipped value from the process environment must not stay behind.
+  if (env.COLLIE_INSTANCE === undefined) delete process.env.COLLIE_INSTANCE;
   try {
     await import("../bridge/index.ts");
   } catch (err) {

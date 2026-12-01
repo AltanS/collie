@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -215,6 +215,23 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
     expect(await run(["config", "show"], plain)).toBe(EXIT.OK);
     expect(plain.stdout.join("\n")).toContain("18970");
     expect(plain.stdout.join("\n")).not.toContain("18971");
+  });
+
+  test("a phone update whose runner stops on the guard writes the fix sentence into the run's record", async () => {
+    folder("herdr.collie-lab", "COLLIE_PORT=18977\nCOLLIE_INSTANCE=collie-lab\n");
+    const envPath = join(home, ".config", "herdr", "plugins", "config", "herdr.collie-lab", ".env");
+    const stateDir = join(home, "lab-state");
+    // The bridge hands the runner the corrected short word and its state folder (RUNNER_ENV_KEYS).
+    process.env.COLLIE_INSTANCE = "lab";
+    process.env.COLLIE_STATE_DIR = stateDir;
+    // The precondition, so the update below can never run: the context does not load.
+    expect(() => loadContext(() => {})).toThrow("names no instance here");
+    const io = capture();
+    expect(await run(["update", "--run-id", "run-7"], io)).toBe(EXIT.FAIL);
+    const sentence = `COLLIE_INSTANCE=collie-lab (in ${envPath}) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=lab in ${envPath}.`;
+    expect(io.stderr.join("\n")).toContain(sentence);
+    const record: unknown = JSON.parse(readFileSync(join(stateDir, "update.json"), "utf8"));
+    expect(record).toMatchObject({ state: "idle", runId: "run-7", reason: sentence });
   });
 
   test("the post-condition: a context that resolves to another name than the flag asked for is refused, with both", () => {

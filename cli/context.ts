@@ -24,6 +24,7 @@ import {
   INSTANCE_SHORT_PATTERN,
   instanceSuffixOf,
   isInstanceName,
+  pluginConfigRoot,
   slipSentence,
   storedInstanceValue,
   type SlipEvidence,
@@ -292,7 +293,7 @@ export function resolveConfigDir(deps: ConfigDirDeps): ConfigDirResult {
       const own = conventionalFor(instanceSuffix(instance));
       if (deps.fileExists(join(own, ".env"))) return own;
       // The one guard (ADR 0194): a full name written into the variable gets the fix.
-      const slip = fullNameSlip(raw, { configRoot: join(deps.home, ".config", "herdr", "plugins", "config"), injectedDir: null, home: deps.home, fileExists: deps.fileExists });
+      const slip = fullNameSlip(raw, { configRoot: pluginConfigRoot(deps.home), injectedDir: null, home: deps.home, fileExists: deps.fileExists });
       if (slip !== null) throw new Error(slipSentence(slip, null));
       throw new Error(
         `COLLIE_INSTANCE="${raw}" but no config at ${join(own, ".env")} — create it, or pass ` +
@@ -534,7 +535,7 @@ function folderName(home: string, dir: string, lane: string | null, deps: Instan
   const raw = (file.COLLIE_INSTANCE ?? lane ?? "").trim();
   if (raw === "") return DEFAULT_INSTANCE;
   if (!INSTANCE_PATTERN.test(raw)) return null;
-  const configRoot = join(home, ".config", "herdr", "plugins", "config");
+  const configRoot = pluginConfigRoot(home);
   return fullNameSlip(raw, { configRoot, injectedDir: dir, home, fileExists: deps.fileExists }) ?? fullNameOf(raw);
 }
 
@@ -546,7 +547,7 @@ function folderName(home: string, dir: string, lane: string | null, deps: Instan
  * (`herdr.collie` with `COLLIE_INSTANCE=hc`) is `collie-hc`.
  */
 export function instanceFolders(home: string, deps: InstanceFolderDeps): InstanceFolder[] {
-  const root = join(home, ".config", "herdr", "plugins", "config");
+  const root = pluginConfigRoot(home);
   // Herdr is not asked here (a listing must not start a program): the run the flag starts for the
   // plain folder unsets the lane and resolves as 1.31.0 does, Herdr's answer included.
   const plain = [join(root, PLUGIN_ID), join(home, ".config", "collie")].find((dir) => deps.fileExists(join(dir, ".env")));
@@ -728,7 +729,7 @@ export function loadContext(
   const asked = opts.instance ?? (opts.ambient === undefined ? flagLaneName : null);
   const root = pluginRoot();
   const home = resolveHome(chosen);
-  const configRoot = join(home, ".config", "herdr", "plugins", "config");
+  const configRoot = pluginConfigRoot(home);
   const ambient = opts.followSlip === true ? unslipped(chosen, { configRoot, injectedDir: chosen.HERDR_PLUGIN_CONFIG_DIR ?? null, home, fileExists: existsSync }, warn) : chosen;
   const { dir: configDir, note } = resolveConfigDir({
     env: ambient,

@@ -122,7 +122,7 @@ import { cmdDurable, cmdDurableAttach, cmdDurableDetach, cmdDurableList, DURABLE
 import { realExec, realFiles } from "./sys.ts";
 import { HOST } from "../bridge/host.ts";
 import { cmdSupervise, realSuperviseDeps } from "./task-scheduler.ts";
-import { cmdApplyUpdate, cmdUpdate } from "./update.ts";
+import { cmdApplyUpdate, cmdUpdate, recordUnloadedRun, type UpdateDeps, wantsRunId } from "./update.ts";
 import { cmdToken, TOKEN_SUBCOMMANDS, TOKEN_USAGE, type TokenDeps } from "./token.ts";
 import {
   askPaneKind,
@@ -830,8 +830,27 @@ export const COMMANDS: readonly Command[] = [
     // "could this update succeed right now?" and touches nothing (`cli/update-check.ts`). It is
     // routed HERE, before `cmdUpdate` is ever constructed, so no part of the real update path can
     // run behind it.
-    run: (args, s) =>
-      wantsCheck(args) ? cmdUpdateCheck(updateCheckDeps(s.io), args) : cmdUpdate(updateDeps(s.io), args),
+    run: (args, s) => {
+      if (wantsCheck(args)) return cmdUpdateCheck(updateCheckDeps(s.io), args);
+      let deps: UpdateDeps;
+      try {
+        deps = updateDeps(s.io);
+      } catch (error) {
+        // A runner the phone started stops here when its context does not load (ADR 0194's guard):
+        // the refusal goes into the run's record too, so the phone reads it.
+        const runId = wantsRunId(args);
+        if (runId !== null) {
+          const reason = error instanceof Error ? error.message : String(error);
+          try {
+            recordUnloadedRun({ runId, reason, env: process.env, files: realFiles, now: Date.now(), pid: process.pid });
+          } catch {
+            /* a record nobody could write reads as absent; the refusal below still stands */
+          }
+        }
+        throw error;
+      }
+      return cmdUpdate(deps, args);
+    },
   },
   {
     name: "_apply-update",
