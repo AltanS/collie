@@ -534,10 +534,22 @@ export class TmuxMux implements MuxAdapter {
    * tmux 3.7c with a scratch server: a gone target answers `can't find pane: %99` (`gone`), and a pane too
    * small answers `size or position no space for a new pane` (`refused`, tmux's own sentence). The same
    * #4849 guard as the other two creates runs first ({@link created}).
+   *
+   * A ZOOMED WINDOW (M110 round 2). Probed on tmux 3.7c with a scratch server and no client: a plain
+   * `split-window -d` in a zoomed window UNZOOMS it, which moves what the person sees. `-Z` keeps it zoomed
+   * on the pane it showed (the active pane; `-d` leaves that one active, and `window_visible_layout` still
+   * held only it, also for a split of another pane of that window). But `-Z` on a window that is NOT zoomed
+   * zooms it, which moves the view too. So the window's `window_zoomed_flag` is read first, on the anchor,
+   * and `-Z` goes on the split only when it is set. The read and the split are two runs: a zoom the person
+   * toggles between them is not seen, a window of milliseconds.
    */
   async splitPane(request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    const zoom = await this.attemptRun(["display-message", "-p", "-t", request.paneId, "-F", "#{window_zoomed_flag}"]);
+    // A gone anchor answers `can't find pane` here already, as the split itself would (`gone`).
+    if (!zoom.ok) return zoom;
     const side = request.direction === "right" ? "-h" : "-v";
-    const args = ["split-window", "-d", side, "-t", request.paneId, "-P", "-F", CREATED_FORMAT];
+    const keepZoom = zoom.value.stdout.trim() === "1" ? ["-Z"] : [];
+    const args = ["split-window", "-d", ...keepZoom, side, "-t", request.paneId, "-P", "-F", CREATED_FORMAT];
     const asked = requestedCwd(request.cwd);
     if (asked !== undefined) args.push("-c", asked);
     return this.created(args);
