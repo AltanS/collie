@@ -2166,6 +2166,7 @@ export const en = {
   "apiError.keys.unconfirmed": "Those keys weren't confirmed in time and may still arrive. Check the pane before you send them again.",
   "apiError.prompt_changed": "The screen changed before that could be sent. Check the pane.",
   "apiError.prompt.read_failed": "The pane couldn't be read before sending. {mux} said: {detail}",
+  "apiError.pane.no_screen": "This pane has no terminal screen.",
   "apiError.pane.close_failed": "The pane couldn't be closed: {reason}",
   "apiError.pane.rename_failed": "The pane couldn't be renamed: {reason}",
   "apiError.pane.focus_failed": "The pane couldn't be shown in the terminal: {reason}",
@@ -4554,7 +4555,7 @@ export type Messages = typeof en;
  * already carries, so the list cannot outlive its translations. Never a way to skip translating a
  * key for good: a key stays here only between a feature and its translation pass.
  */
-export const PENDING_TRANSLATION = ["apiError.stt.codex_removed", "settings.voice.host.allOptions"] as const satisfies readonly MessageKey[];
+export const PENDING_TRANSLATION = ["apiError.stt.codex_removed", "apiError.pane.no_screen", "settings.voice.host.allOptions"] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */
 export type PendingKey = (typeof PENDING_TRANSLATION)[number];

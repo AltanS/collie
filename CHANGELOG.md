@@ -27,6 +27,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 - **A message to Claude Code is no longer refused while background agents run under a statusline that prints an empty line.** Such a statusline, or one that has not printed yet, leaves a blank row under the input box, and Collie stopped reading there. A dialog or a list under that row still stops the send, and so does a statusline that prints an empty line and then text. Checked on Claude Code 2.1.325 and 2.1.333. Thanks @LeonardoDaviti (#885).
 - **A message is no longer typed into a background agent's own full-screen view in Claude Code.** That view opens from the agents panel and has its own box; Collie now refuses to send there, and while an agent is picked in that panel. To go back to the main conversation, press Down, then Enter, on the computer (Escape stops that agent).
+- **A durable agent's pane answers a screen read with a clear code, not a failure.** A program that asked for the screen of a durable agent's conversation got a server error (502), as if the machine were down. It now gets "this pane has no terminal screen" (409, code `pane.no_screen`), and tapping a durable agent's row in the app no longer starts a screen read that always failed. [Durable agents](docs/durable-agents.md#for-a-client-program) says how a client program tells a durable agent from a terminal pane.
 
 ## [1.31.0] - 2026-12-01
 

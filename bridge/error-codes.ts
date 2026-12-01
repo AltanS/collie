@@ -71,6 +71,15 @@ export const ERROR_CODES = {
   /** The pre-write re-read of the pane did not happen at all (502), so nothing could be verified. */
   "prompt.read_failed": "{mux} read failed: {detail}",
 
+  // ── Reading a pane's screen: GET /api/pane/:id ─────────────────────────────────────
+  /**
+   * The pane has no terminal screen to read (409): a durable agent's conversation, whose adapter has
+   * no `paneGrid`. Nothing failed. The request asks for a thing this pane does not have, so a client
+   * reads the conversation with `GET /api/pane/:id/chat` instead. `detail.capability` names what is
+   * missing.
+   */
+  "pane.no_screen": "this pane has no terminal screen",
+
   // ── Pane structure: POST /api/pane/:id/{close,rename,focus} → ActionResponse ───────
   "pane.close_failed": "{reason}",
   "pane.rename_failed": "{reason}",

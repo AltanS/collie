@@ -5874,7 +5874,19 @@ export async function readPane(
     const purpose: MuxReadPurpose = url.searchParams.get(PANE_READ_PURPOSE_PARAM) === "older" ? "older" : "poll";
     const wantLogical = url.searchParams.get(PANE_READ_LOGICAL_PARAM) === "1";
     const read = await herdr.readGrid(paneId, recentRead(lines, hint, purpose));
-    if (!read.ok) return text(`${herdr.mux} read failed: ${read.detail}`, 502);
+    if (!read.ok) {
+      // A pane with no screen (a durable agent's conversation) is not a failed read: the request asks
+      // for a thing this pane does not have. A client reads the 409 and its code, and the 502 stays
+      // for a read that failed.
+      if (read.reason === "unsupported") {
+        return json(
+          { ok: false, ...apiError("pane.no_screen", { capability: "paneGrid" }) } satisfies ActionResponse,
+          req.headers.get("accept-encoding"),
+          409,
+        );
+      }
+      return text(`${herdr.mux} read failed: ${read.detail}`, 502);
+    }
     // A URL the pane's column edge cut in two is the one thing the mirror cannot repair on its own,
     // and the repair needs the same rows with soft wraps undone. Ask for them when the grid shows
     // such a URL, or when a narrow client explicitly opted in (`?logical=1`) — this is a second

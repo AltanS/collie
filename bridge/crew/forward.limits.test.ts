@@ -8,6 +8,7 @@ import {
   forwardToPeer,
   LARGE_MASKED_BYTES,
   mergeAskRequest,
+  type AnswerMask,
   type ForwardDeps,
   type ForwardErrorCode,
   type ForwardTransport,
@@ -351,5 +352,33 @@ describe("a large masked answer waits for the one before it", () => {
     // The slot is free again: the next large read runs through.
     const next = body(6);
     expect((await viaLead(next.stream)).status).toBe(200);
+  });
+});
+
+// ── A member's answer that a pane has no screen (409 pane.no_screen) ────────────────────────────
+// The lead passes a member's non-2xx answer on as it is, masked or not: same status, same JSON body.
+describe("a member's pane.no_screen answer reaches the caller unchanged", () => {
+  const refusal = { ok: false, code: "pane.no_screen", error: "this pane has no terminal screen", detail: { capability: "paneGrid" } };
+  const answer = () =>
+    ok(new Response(JSON.stringify(refusal), { status: 409, headers: { "content-type": "application/json; charset=utf-8" } }));
+
+  async function readThroughLead(extra: Partial<ForwardDeps>): Promise<Response> {
+    const [req, url] = get("/api/pane/conversation-1?host=laptop&session=agents");
+    return forward(req, url, { transport: transportOf(answer).transport, ...extra });
+  }
+
+  async function expectUnchanged(res: Response): Promise<void> {
+    expect(res.status).toBe(409);
+    expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(await res.json()).toEqual(refusal);
+  }
+
+  test("with no mask on the lead", async () => {
+    await expectUnchanged(await readThroughLead({}));
+  });
+
+  test("with the mask on the lead", async () => {
+    const mask: AnswerMask = (_answer, raw) => raw;
+    await expectUnchanged(await readThroughLead({ mask }));
   });
 });

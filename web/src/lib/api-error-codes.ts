@@ -43,6 +43,9 @@ export const API_ERROR_CODES = [
   "prompt_changed",
   "prompt.read_failed",
 
+  // Reading a pane's screen — GET /api/pane/:id
+  "pane.no_screen",
+
   // Pane structure — POST /api/pane/:id/{close,rename,focus}
   "pane.close_failed",
   "pane.rename_failed",
