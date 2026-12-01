@@ -1,10 +1,12 @@
-import { apiError } from "../error-codes.ts";
+import { apiError, type ApiErrorBody } from "../error-codes.ts";
 import type { JsonObject, JsonValue } from "../json.ts";
 import { MASK_VERSION } from "../redact.ts";
 import { REASON_HEADER, REFUSED_BY_HEADER, isRefusalReason, withRefusal, type RefusalReason } from "../refusal.ts";
 import { MAX_UPLOAD_OVERHEAD, uploadTooLarge } from "../uploads.ts";
 import type { ClientRecord } from "../client-mark.ts";
 import { ownerRefusal } from "../owner-client.ts";
+import { parsePlacement, placeVersionNeeded } from "../launch-place.ts";
+import type { MuxConfig } from "../types.ts";
 import { DEVICE_HEADER, encodeDeviceHeader } from "./admission.ts";
 import { LEAD_ROW_HEADER, LEAD_ROW_MARK } from "./launcher-rows.ts";
 import {
@@ -970,6 +972,18 @@ export interface ForwardDeps {
   readonly clientForward?: boolean | undefined;
   /** Whether this member announced client path version 2, a program's message (M109 spec 04). Absent or false refuses one. */
   readonly clientMessage?: boolean | undefined;
+  /**
+   * The `place` grammar this member announced in its last hello (M110), `null` when it announced none (an
+   * older build). Absent means the caller does not know, which reads as `null`: a launch with `place` is
+   * refused before the dial ({@link placeRefusal}). A launch with no `place` is never asked about it.
+   */
+  readonly launchPlace?: number | null | undefined;
+  /**
+   * What this member said its multiplexer can do, for the session the request names (M110), `null` when it
+   * said nothing. Read FAIL CLOSED for a split: only a `splitPane` that is exactly `true` lets one through,
+   * so a block from a build that predates the capability refuses it.
+   */
+  readonly memberMux?: MuxConfig | null | undefined;
   /** Where a pane read that fails is logged ({@link MemberPaneReads}). Absent, nothing is logged. */
   readonly paneReads?: MemberPaneReads | undefined;
   /**
@@ -1251,6 +1265,56 @@ async function isTextSubmit(req: Request, route: string): Promise<boolean> {
   }
 }
 
+/** One launch the lead refuses for its `place` before the dial: the answer, and the audit line's words. */
+interface PlaceRefusal {
+  readonly response: Response;
+  readonly outcome: "refused" | "old_member";
+  readonly reason: RefusalReason;
+}
+
+/** A refusal body; `launch.member_too_old` carries a nested `detail`, which {@link ApiErrorBody} cannot spell. */
+type PlaceBody = ApiErrorBody | (Omit<ApiErrorBody, "detail"> & { readonly detail: JsonObject });
+
+function placeAnswer(body: PlaceBody, status: number): Response {
+  return new Response(JSON.stringify({ ok: false, ...body }), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+/**
+ * The lead's verdict on a forwarded launch's `place` (M110), or `null` to forward it. In this order, because
+ * each step needs the one before: the body is read with the member's own parser (400 `launch.bad_place`);
+ * the member announced a grammar at least as new as the body needs (409 `launch.member_too_old`, with the two
+ * numbers and no machine name); a `pane` placement needs `splitPane` in the member's announced block, read
+ * fail closed (409 `launch.place_unsupported`). A body with no `place` is never refused here, so the phone's
+ * `paneId` reaches every member exactly as before. A body that is not JSON is the member's to refuse.
+ */
+async function placeRefusal(req: Request, deps: ForwardDeps): Promise<PlaceRefusal | null> {
+  let body: JsonValue;
+  try {
+    body = await req.clone().json();
+  } catch {
+    return null;
+  }
+  if (typeof body !== "object" || body === null || Array.isArray(body) || body.place === undefined) return null;
+  const parsed = parsePlacement(body);
+  if (!parsed.ok) {
+    return { response: placeAnswer(apiError("launch.bad_place", { problem: parsed.problem }), 400), outcome: "refused", reason: "bad_body" };
+  }
+  const needs = placeVersionNeeded(body);
+  const has = deps.launchPlace ?? 0;
+  if (has < needs) {
+    const refusal = apiError("launch.member_too_old");
+    const response = placeAnswer({ ...refusal, detail: { needs: { launchPlace: needs }, has: { launchPlace: has } } }, 409);
+    return { response: withVersion(response, deps.state.version), outcome: "old_member", reason: "member_old" };
+  }
+  if (parsed.placement.kind === "pane" && deps.memberMux?.capabilities.splitPane !== true) {
+    return { response: placeAnswer(apiError("launch.place_unsupported", { capability: "splitPane" }), 409), outcome: "refused", reason: "no_capability" };
+  }
+  return null;
+}
+
 /**
  * Forward one session-scoped request to the peer that owns it, and answer the phone.
  *
@@ -1291,6 +1355,18 @@ export async function forwardToPeer(req: Request, url: URL, deps: ForwardDeps): 
         deps.audit(entry);
       }
       return refusal;
+    }
+  }
+
+  // A launch with `place` (M110) is judged here, before any dial and before the client path's own gate, so
+  // the phone's path and the owner's path give the same answer: a body this lead cannot read is 400, a
+  // member that cannot read it is 409, a member whose multiplexer cannot split is 409. The member checks
+  // again on arrival, and its own refusals pass back as they are.
+  if (route === "launch" && req.method === "POST") {
+    const refused = await placeRefusal(req, deps);
+    if (refused !== null) {
+      deps.audit?.({ action: "launch", host: deps.link.memberId, outcome: refused.outcome, reason: refused.reason, by: "lead" });
+      return withRefusal(refused.response, "lead", refused.reason);
     }
   }
 

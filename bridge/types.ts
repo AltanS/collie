@@ -2529,6 +2529,12 @@ export interface BridgeConfig {
    * hand-built body that does not pass it.
    */
   apiVersion?: number;
+  /**
+   * The `place` grammar this host's `POST /api/launch` reads (M110, bridge/launch-place.ts). On a
+   * `?host=<member>` answer, what that member announced; absent from an older bridge or member, which takes
+   * no `place` at all.
+   */
+  launchPlace?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

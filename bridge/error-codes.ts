@@ -129,6 +129,12 @@ export const ERROR_CODES = {
    * (`detail.reason: "no_terminal"`). Nothing was created.
    */
   "launch.place_unsupported": "this start cannot open in that place on this machine",
+  /**
+   * A launch with `place` toward a crew member that does not announce the placement version the body
+   * needs (409, `detail.needs` and `detail.has`). The lead refuses it before it dials, so an older member
+   * never turns a wanted split into a new tab or a new space. Nothing was created.
+   */
+  "launch.member_too_old": "that machine runs an older Collie that cannot place a start; update it and try again",
 
   // ── One-off runs and their history: POST /api/launch `{ run }`, /api/launch/recent/* (ADR 0095) ──
   /** A one-off run came with no paired device to attribute it to. Nothing ran. */

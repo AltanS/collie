@@ -95,7 +95,7 @@ import {
   type LookClock,
 } from "./create-confirm.ts";
 import type { LaunchWindow } from "./launch-window.ts";
-import { anchorPaneOf, parsePlacement, type Placement, type SplitDirection } from "./launch-place.ts";
+import { anchorPaneOf, LAUNCH_PLACE_VERSION, parsePlacement, type Placement, type SplitDirection } from "./launch-place.ts";
 import { signInFolder } from "./account-folder.ts";
 import { isStarterBody, launchStarter, memoryStarterReceipts, starterItems, type StarterReceiptSurface } from "./starter-launch.ts";
 import { answerPane, memoryAnswerReceipts, type AnswerReceiptSurface } from "./durable/answer.ts";
@@ -1277,6 +1277,12 @@ export function bridgeConfigBody(opts: {
   redact?: boolean;
   /** The API number (M102 spec 14). Optional for the reason `upload` is; the real handler passes it. */
   apiVersion?: number;
+  /**
+   * The `place` grammar this host's `POST /api/launch` reads (M110, `LAUNCH_PLACE_VERSION`). On a
+   * `?host=<member>` answer, what that member announced in its last hello, and omitted when it announced
+   * none. Optional for the reason `upload` is; the real handler passes it.
+   */
+  launchPlace?: number;
 }): BridgeConfig {
   const mode = modeForWire(opts.mode);
   const mine = opts.operatorCommands ?? [];
@@ -1315,6 +1321,9 @@ export function bridgeConfigBody(opts: {
   if (opts.redact !== undefined) wire.redact = opts.redact;
   // Appended last and omit-when-absent: no key is an older bridge, which the phone reads as no word at all.
   if (opts.apiVersion !== undefined) wire.apiVersion = opts.apiVersion;
+  // Appended last and omit-when-absent: no key is an older bridge, or a member that announced no grammar,
+  // and both read as "a launch here takes no `place`".
+  if (opts.launchPlace !== undefined) wire.launchPlace = opts.launchPlace;
   return wire;
 }
 
@@ -4518,6 +4527,9 @@ export function startServer(opts: {
             // switch is on, so the lead's value is what decides what reaches this phone, and the
             // member's own is not something the lead has been told.
             redact: scoped === undefined || scoped.kind === "local" ? cfg.redact : undefined,
+            // M110: the `place` grammar the launch route of THIS host reads. A member's is what its last hello
+            // announced, and omitted when it announced none, so a client never sends `place` where it is refused.
+            launchPlace: scoped?.kind === "peer" ? (crewLead?.launchPlaceFor(scoped.link.memberId) ?? undefined) : LAUNCH_PLACE_VERSION,
           }),
           req.headers.get("accept-encoding"),
         );

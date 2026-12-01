@@ -66,6 +66,7 @@ export const API_ERROR_CODES = [
   "launch.folder_missing",
   "launch.bad_place",
   "launch.place_unsupported",
+  "launch.member_too_old",
   "launch.no_device",
   "launch.run_off",
   "launch.bad_line",

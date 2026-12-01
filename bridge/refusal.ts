@@ -24,6 +24,8 @@ export const REFUSAL_REASONS = [
   "member_incompatible",
   /** The member runs an older Collie that cannot take this action (a checked text, an ask by id). */
   "member_old",
+  /** The member's multiplexer cannot do what the body asks (a split, M110): refused before the dial. */
+  "no_capability",
   /** The dial provably never left the lead (no crew secret, an address it refuses). */
   "link_refused",
   /** The dial ran out of its budget: the member may still be doing it. */

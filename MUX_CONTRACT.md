@@ -375,7 +375,7 @@ multiplexer. The two runs do not grade the same thing, and this section says whi
 so a suite cannot be pointed at another machine's multiplexer. It is pointed at the LEAD instead.
 That works because the host axis is the crew's, but it means the transport under the suite is the
 **phone's route table** (CREW_PROTOCOL.md §5, [`bridge/crew/forward.ts`](./bridge/crew/forward.ts)),
-which is narrower than the mux port in five measured ways.
+which is narrower than the mux port in six measured ways.
 
 | What the crew surface cannot carry | Which check goes ungraded | Grade it here instead |
 | --- | --- | --- |
@@ -383,6 +383,7 @@ which is narrower than the mux port in five measured ways.
 | the pane-read route fixes `MuxGridRequest` at `{scope:"recent", styling:"preserve"}` (`readPane`, `bridge/server.ts`) | *a declared grid read answers the contract's shape* — a `viewport` or `strip` read is not askable across a link | adapter-locally, on the peer |
 | `refresh` has no forwardable route | *`refresh()` resolves and changes nothing* — vacuous across a link | adapter-locally, on the peer |
 | a capability a peer declares absent that is a WRITE (`createSpace`, `setFocus`) | *an undeclared capability answers `unsupported`* — the probe never sends a write across a live link, so those refusals cannot be observed either | adapter-locally, on the peer |
+| `splitPane` has no route of its own: it is reached only as `POST /api/launch` with a `place` of kind `pane` (M110), which the lead refuses before any dial unless the member's last `hello` carried `launchPlace` and its `mux` block holds `splitPane` as `true` (CREW_PROTOCOL.md, the `launch` row) | *a split never moves focus* and *an undeclared capability answers `unsupported`* for `splitPane` — the probe sends no write across a live link, and a member that cannot split is refused on the lead, never asked | adapter-locally, on the peer (the world check runs in `bun test bridge/mux`) |
 | the wire carries no `alive` (only live panes are published) and no `agentSession` (`toPaneWire` strips the ref, leaving `hasSession`) | *an undeclared pane fact is absent rather than guessed* grades `agentDetection` across a link and never `agentSessionRef` | adapter-locally, on the peer |
 
 **The world set is fixture-only, on either side.** It is not "not yet run live": a world check needs

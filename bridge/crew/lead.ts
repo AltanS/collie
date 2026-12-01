@@ -300,7 +300,7 @@ export interface CrewLeadDeps {
   readonly hello?: (
     link: CrewLink,
   ) => Promise<
-    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number }>
+    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number; readonly launchPlace?: number }>
   >;
   /** This collie's member id and label — the `servers[0]` entry (§9.2). */
   readonly self: { readonly id: string; readonly name: string };
@@ -548,6 +548,8 @@ export class CrewLead {
   private readonly surfaceVersions = new Map<string, number>();
   /** The client path's version each member sent on its last hello (M109 spec 04b), assigned like {@link surfaceVersions}. */
   private readonly clientForwards = new Map<string, number>();
+  /** The `place` grammar each member sent on its last hello (M110), assigned like {@link surfaceVersions}. */
+  private readonly launchPlaces = new Map<string, number>();
   /**
    * Members whose CURRENT link has already answered a hello, so their block is as fresh as the link.
    *
@@ -688,6 +690,7 @@ export class CrewLead {
         this.sessionCards.delete(id);
         this.surfaceVersions.delete(id);
         this.clientForwards.delete(id);
+        this.launchPlaces.delete(id);
         this.sweptVersions.delete(id);
         this.muxAsked.delete(id);
         this.loggedState.delete(id);
@@ -1245,6 +1248,8 @@ export class CrewLead {
         if (outcome.ok) this.setSurfaceVersion(link.memberId, outcome.value.surfaceVersion ?? null);
         // M109 spec 04b: ASSIGNED too. A member that stops sending it takes no client token's write any more.
         if (outcome.ok) this.setClientForward(link.memberId, outcome.value.clientForward ?? null);
+        // M110: ASSIGNED too. A member that stops sending it takes no launch with `place` any more.
+        if (outcome.ok) this.setLaunchPlace(link.memberId, outcome.value.launchPlace ?? null);
       }
     } catch (err) {
       // Defensive, exactly as `sweep` is: failure is a value everywhere in the crew client, so a
@@ -1288,6 +1293,20 @@ export class CrewLead {
     else this.clientForwards.set(memberId, version);
   }
 
+  /** Record the placement grammar one hello carried, or drop the entry when it carried none. */
+  private setLaunchPlace(memberId: string, version: number | null): void {
+    if (version === null) this.launchPlaces.delete(memberId);
+    else this.launchPlaces.set(memberId, version);
+  }
+
+  /**
+   * The `place` grammar a member's last hello announced (M110), or `null` for an older build or a member this
+   * lead has not managed a hello with yet. It dials nobody: `/api/config?host=` reads it on every page load.
+   */
+  launchPlaceFor(memberId: string): number | null {
+    return this.launchPlaces.get(memberId) ?? null;
+  }
+
   /** Whether a member's last hello announced the client path this build sends (M109 spec 04b). It dials nobody. */
   takesClientForward(memberId: string): boolean {
     return (this.clientForwards.get(memberId) ?? 0) >= CLIENT_FORWARD_WRITES;
@@ -1328,6 +1347,11 @@ export class CrewLead {
     // a newer member's extra key.
     const capabilities = { ...card.caps } as MuxConfig["capabilities"];
     return { name: card.mux, capabilities, unsupportedKeys: same ? [...block.unsupportedKeys] : [], notes: same ? { ...block.notes } : {} };
+  }
+
+  /** The block that answers for one member session: its card when it sent one by that name, else its block. */
+  private memberMuxOf(memberId: string, session: string | null): MuxConfig | null {
+    return (session === null ? null : this.sessionMuxFor(memberId, session)) ?? this.muxFor(memberId);
   }
 
   /**
@@ -1381,6 +1405,10 @@ export class CrewLead {
       clientForward: this.takesClientForward(resolved.link.memberId),
       // Whether it announced version 2: without it a program's message is refused before any dial (M109 spec 04).
       clientMessage: this.takesClientMessage(resolved.link.memberId),
+      // M110: the `place` grammar it reads (`null` for an older build) and what it said its multiplexer can do,
+      // for the session the request names, so a launch with `place` it cannot read is refused before any dial.
+      launchPlace: this.launchPlaceFor(resolved.link.memberId),
+      memberMux: this.memberMuxOf(resolved.link.memberId, url.searchParams.get("session")),
       // This lead's own cap, for §13's refuse-before-forward. The peer enforces its own on arrival.
       maxUploadBytes: this.deps.maxUploadBytes,
       // Every landed forward refreshes this member's receipt, so a watched peer's freshness tracks

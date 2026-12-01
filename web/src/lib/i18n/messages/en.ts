@@ -2184,6 +2184,7 @@ export const en = {
   // A start placed by a program (M110). `{problem}` is a code such as `unknown_key`, shown as it is.
   "apiError.launch.bad_place": "That place for a new pane cannot be used: {problem}.",
   "apiError.launch.place_unsupported": "This start cannot open in that place on this machine.",
+  "apiError.launch.member_too_old": "That machine runs an older Collie that cannot place a start. Update it and try again.",
   "apiError.launch.pane_unknown": "That pane is gone, nothing was launched",
   // Rows added from a phone (ADR 0094). `{field}` is `command` or `label`; `{problem}` is `empty`,
   // `too_long` or `forbidden_character`. Both stay in English: they are codes, shown as they are.
@@ -4564,6 +4565,7 @@ export const PENDING_TRANSLATION = [
   "apiError.pane.create_failed",
   "apiError.launch.bad_place",
   "apiError.launch.place_unsupported",
+  "apiError.launch.member_too_old",
 ] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */
