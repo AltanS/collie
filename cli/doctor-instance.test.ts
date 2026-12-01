@@ -13,6 +13,9 @@ import { isolateTestProcess } from "./test-isolation.ts";
 // A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
 isolateTestProcess();
 
+// This machine has no plain folder: a lookup of another name says the first instance was not looked up.
+const NOT_LOOKED_UP = "The first instance, collie, is not in this list: no folder at a fixed place holds its .env, and only --instance collie asks Herdr for its folder.";
+
 // M71 spec 04: `collie doctor --instance <name>`. The lane comes from the flag, wins over a
 // different COLLIE_INSTANCE, and nothing exported for another lane leaks in. Doctor alone takes it.
 
@@ -289,7 +292,7 @@ describe("the doctor verb", () => {
     const io = capture();
     expect(await run(["doctor", "--instance", "nxt"], io, COMMANDS)).toBe(EXIT.USAGE);
     expect(io.stdout).toEqual([]);
-    expect(io.stderr).toEqual(['error: no instance "nxt" here. An instance is named collie, or collie- and a word, for example collie-nxt. Instances here: collie-next.']);
+    expect(io.stderr).toEqual(['error: no instance "nxt" here. An instance is named collie, or collie- and a word, for example collie-nxt. Instances here: collie-next. ' + NOT_LOOKED_UP]);
   });
 
   test("a short word exits 2 and names the full name", async () => {
@@ -297,7 +300,7 @@ describe("the doctor verb", () => {
     const io = capture();
     expect(await run(["doctor", "--instance", "next"], io, COMMANDS)).toBe(EXIT.USAGE);
     expect(io.stdout).toEqual([]);
-    expect(io.stderr).toEqual(['error: no instance "next" here. Its name is collie-next: use --instance collie-next. Instances here: collie-next.']);
+    expect(io.stderr).toEqual(['error: no instance "next" here. Its name is collie-next: use --instance collie-next. Instances here: collie-next. ' + NOT_LOOKED_UP]);
   });
 
   test("a bad shape exits 2", async () => {

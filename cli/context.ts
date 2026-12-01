@@ -550,8 +550,8 @@ function folderName(home: string, dir: string, lane: string | null, deps: Instan
  */
 export function instanceFolders(home: string, deps: InstanceFolderDeps): InstanceFolder[] {
   const root = pluginConfigRoot(home);
-  // Herdr is not asked here (a listing must not start a program): the run the flag starts for the
-  // plain folder unsets the lane and resolves as 1.31.0 does, Herdr's answer included.
+  // Herdr is not asked here: a listing starts no program. Only a lookup of `collie` asks it, through
+  // the plain run's own question ({@link instanceListing}).
   const plain = [join(root, PLUGIN_ID), join(home, ".config", "collie")].find((dir) => deps.fileExists(join(dir, ".env")));
   const prefix = `${PLUGIN_ID}-`;
   const named = deps
@@ -588,10 +588,83 @@ export function diskFolderDeps(): InstanceFolderDeps {
   };
 }
 
-/** {@link listInstances} over the real file system; a missing config root is no instances. */
-export function listInstancesOnDisk(env: Environment): string[] {
+/**
+ * Instance names by full name. `firstNote` says why the first instance, `collie`, is not among them
+ * when it is not ({@link instanceListing}); a refusal that prints the list prints it after the list.
+ */
+export interface InstanceNames extends ReadonlyArray<string> {
+  readonly firstNote?: string;
+}
+
+/** The plain run's answer to "where is the first instance's config" ({@link plainRunAnswer}). */
+export interface PlainRunAnswer {
+  /** The folder a plain run resolves: no lane, no injected folder ({@link resolveConfigDir}). */
+  readonly dir: string;
+  /** Whether that folder holds a `.env`, the one test of "in use". */
+  readonly inUse: boolean;
+  /** What Herdr answered, or null: no `herdr`, no answer, or a host whose instance drives the core. */
+  readonly herdr: string | null;
+}
+
+/**
+ * The plain run's own question, as `collie <verb>` with no lane asks it: {@link resolveConfigDir} over
+ * `env` with no `COLLIE_INSTANCE` and no `HERDR_PLUGIN_CONFIG_DIR`, Herdr asked through `askHerdr`
+ * ({@link herdrQuestion} in production). Herdr's folder counts only when it holds a `.env`, as there.
+ */
+export function plainRunAnswer(env: Environment, home: string, deps: Pick<ConfigDirDeps, "fileExists" | "askHerdr">): PlainRunAnswer {
+  let herdr: string | null = null;
+  const ask = (): string | null => {
+    herdr = deps.askHerdr()?.trim() || null;
+    return herdr;
+  };
+  const { dir } = resolveConfigDir({ env: instanceAmbient(env, null), home, fileExists: deps.fileExists, askHerdr: ask });
+  return { dir, inUse: deps.fileExists(join(dir, ".env")), herdr };
+}
+
+/** The folders a lookup of one name sees, and the sentence on the first instance when it is not among them. */
+export interface InstanceListing {
+  readonly folders: readonly InstanceFolder[];
+  readonly firstNote: string | null;
+}
+
+/**
+ * The folders a lookup of `asked` sees: {@link instanceFolders}, which starts no program. Only for the
+ * name `collie`, and only when no folder at a fixed place is the plain run's, the plain run's own
+ * question is asked ({@link plainRunAnswer}): on Windows Herdr keeps its config under `%APPDATA%`, and
+ * on any machine Herdr may answer another folder. In use, that folder joins as the plain run's lane,
+ * named `collie`; which instance the run then IS, its `.env` decides, and `loadContext`'s
+ * post-condition refuses a run that is another one. Not in use: the list stays as it was, and
+ * `firstNote` says what Herdr answered. For every other name, `firstNote` says the first instance was
+ * not looked up.
+ */
+export function instanceListing(asked: string | undefined, home: string, deps: InstanceFolderDeps, askPlain: () => PlainRunAnswer): InstanceListing {
+  const folders = instanceFolders(home, deps);
+  if (folders.some((folder) => folder.lane === null)) return { folders, firstNote: null };
+  const lead = `The first instance, ${DEFAULT_INSTANCE}, is not in this list:`;
+  if (asked !== DEFAULT_INSTANCE) {
+    return { folders, firstNote: `${lead} no folder at a fixed place holds its .env, and only --instance ${DEFAULT_INSTANCE} asks Herdr for its folder.` };
+  }
+  const answer = askPlain();
+  if (answer.inUse) return { folders: folders.concat([{ name: DEFAULT_INSTANCE, dir: answer.dir, lane: null }]), firstNote: null };
+  const why = answer.herdr === null ? "Herdr names no folder for it" : `the folder Herdr names, ${answer.herdr}, holds none`;
+  return { folders, firstNote: `${lead} no folder at a fixed place holds its .env, and ${why}.` };
+}
+
+/** {@link instanceListing} over this machine's real folders, with the real Herdr ({@link herdrQuestion}). */
+function listingOnDisk(asked: string | undefined, env: Environment): InstanceListing {
   const home = resolveHome(env);
-  return listInstances(home, diskFolderDeps());
+  const plain = instanceAmbient(env, null);
+  return instanceListing(asked, home, diskFolderDeps(), () => plainRunAnswer(env, home, { fileExists: existsSync, askHerdr: () => herdrQuestion(plain, home) }));
+}
+
+/**
+ * {@link listInstances} over the real file system; a missing config root is no instances. `asked` is
+ * the name a lookup is for: only `collie` may ask Herdr ({@link instanceListing}).
+ */
+export function listInstancesOnDisk(env: Environment, asked?: string): InstanceNames {
+  const listing = listingOnDisk(asked, env);
+  const names = [...new Set(listing.folders.map((folder) => folder.name))];
+  return listing.firstNote === null ? names : Object.assign(names, { firstNote: listing.firstNote });
 }
 
 /**
@@ -603,9 +676,10 @@ export function laneOf(name: string, folders: readonly InstanceFolder[]): string
 
 /**
  * The folder named `name` ({@link instanceFolders}). Throws the refusal when two folders are that
- * instance, or when none is: `collie` too, on a machine with no folder for the plain run.
+ * instance, or when none is: `collie` too, when no folder is the plain run's. `firstNote` follows the
+ * list ({@link instanceListing}).
  */
-export function folderOf(name: string, folders: readonly InstanceFolder[]): InstanceFolder {
+export function folderOf(name: string, folders: readonly InstanceFolder[], firstNote: string | null = null): InstanceFolder {
   const matches = folders.filter((folder) => folder.name === name);
   const [only, second] = matches;
   if (only !== undefined && second === undefined) return only;
@@ -615,19 +689,23 @@ export function folderOf(name: string, folders: readonly InstanceFolder[]): Inst
     );
   }
   const names = [...new Set(folders.map((folder) => folder.name))];
-  throw new Error(`no instance "${name}" here. Instances here: ${names.length === 0 ? "none" : names.join(", ")}.`);
+  const note = firstNote === null ? "" : ` ${firstNote}`;
+  throw new Error(`no instance "${name}" here. Instances here: ${names.length === 0 ? "none" : names.join(", ")}.${note}`);
 }
 
-/** {@link laneOf} over this machine's real folders. */
+/** {@link laneOf} over this machine's real folders ({@link folderOnDisk}). */
 export function laneOnDisk(name: string, env: Environment): string | null {
-  const home = resolveHome(env);
-  return laneOf(name, instanceFolders(home, diskFolderDeps()));
+  return folderOnDisk(name, env).lane;
 }
 
-/** {@link folderOf} over this machine's real folders. */
+/**
+ * {@link folderOf} over this machine's real folders. The early `--instance` and the four lane readers
+ * (`doctor`, `door`, `api`, `mcp`, through `loadContext`) all come here, so `collie` is found the one
+ * way ({@link instanceListing}).
+ */
 export function folderOnDisk(name: string, env: Environment): InstanceFolder {
-  const home = resolveHome(env);
-  return folderOf(name, instanceFolders(home, diskFolderDeps()));
+  const listing = listingOnDisk(name, env);
+  return folderOf(name, listing.folders, listing.firstNote);
 }
 
 /**
@@ -742,7 +820,7 @@ export function loadContext(
     fileExists: existsSync,
     // Never on a herdr-core host (M74 spec 04): it has no Herdr plugin registry to ask, and the
     // config dir is Collie's own, `~/.config/collie`, unless the operator injected another.
-    askHerdr: () => (drivesCore(ambient, home) ? null : askHerdrConfigDir(ambient, home)),
+    askHerdr: () => herdrQuestion(ambient, home),
   });
   if (note !== null) warn(note);
 
@@ -845,6 +923,15 @@ function listDirQuietly(dir: string): readonly string[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * Herdr's answer to the plain run's question, `herdr plugin config-dir herdr.collie`, or null. Never
+ * asked on a host whose instance drives the core (M74 spec 04): it has no Herdr plugin registry, and
+ * the config dir is Collie's own. The one function a plain run and `--instance collie` both use.
+ */
+export function herdrQuestion(env: Environment, home: string): string | null {
+  return drivesCore(env, home) ? null : askHerdrConfigDir(env, home);
 }
 
 function askHerdrConfigDir(env: Environment, home: string): string | null {

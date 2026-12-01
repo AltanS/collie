@@ -5,7 +5,7 @@ import type { JsonObject, JsonValue } from "../bridge/json.ts";
 import { MCP_PATH, META_CLIENT_INFO, META_VERSION, RPC } from "../bridge/api/mcp.ts";
 import { asJsonNumber, asJsonObject, asJsonString } from "../web/src/lib/json.ts";
 import { baseUrlOf, TOKEN_FLAG_REFUSAL } from "./api.ts";
-import type { CliContext, Environment } from "./context.ts";
+import type { CliContext, Environment, InstanceNames } from "./context.ts";
 import { chooseDoctorInstance } from "./doctor-instance.ts";
 import { EXIT, type Io } from "./io.ts";
 
@@ -63,7 +63,7 @@ export interface McpDeps {
   /** The context of one lane: `undefined` is the lane the environment names, a name is `--instance <name>`. */
   readonly load: (instance: string | undefined) => CliContext;
   /** The instances this machine has. */
-  readonly known: () => readonly string[];
+  readonly known: (asked?: string) => InstanceNames;
   /** The process environment: `COLLIE_API_TOKEN` and `COLLIE_INSTANCE` are read from it. */
   readonly ambient: Environment;
   /** The lines of stdin, each without its newline. */
@@ -79,7 +79,7 @@ interface ProxyArgs {
   readonly http: boolean;
 }
 
-function parseArgs(argv: readonly string[], known: () => readonly string[]): ProxyArgs | { readonly error: string } {
+function parseArgs(argv: readonly string[], known: (asked?: string) => InstanceNames): ProxyArgs | { readonly error: string } {
   const chosen = chooseDoctorInstance(argv, known);
   if (!chosen.ok) return { error: chosen.fullName === undefined ? chosen.message : `${chosen.message}\n${staleConfigHint(argv, chosen.fullName)}` };
   let tokenFile: string | undefined;

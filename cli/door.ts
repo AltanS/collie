@@ -20,7 +20,7 @@ import { type AuditEntry, formatAuditLine } from "../bridge/audit.ts";
 import { resolveStateDir } from "../bridge/config.ts";
 import { HOST } from "../bridge/host.ts";
 import { doorDir, doorStatusLine, readDoorState, readDoorSwitch, writeDoorSwitch, type DoorState } from "../bridge/door/switch.ts";
-import { DEFAULT_INSTANCE, type CliContext, type Environment } from "./context.ts";
+import { DEFAULT_INSTANCE, type CliContext, type Environment, type InstanceNames } from "./context.ts";
 import { chooseDoctorInstance } from "./doctor-instance.ts";
 import { EXIT, type Io } from "./io.ts";
 import type { PanePlace } from "./walky.ts";
@@ -30,7 +30,7 @@ export interface DoorDeps {
   /** The context of one lane: `undefined` is the lane the process environment names, a name is `--instance <name>`. */
   readonly load: (instance: string | undefined) => CliContext;
   /** The instances this machine has (`listInstancesOnDisk`). */
-  readonly known: () => readonly string[];
+  readonly known: (asked?: string) => InstanceNames;
   /** The process environment, read only for `COLLIE_INSTANCE`. */
   readonly ambient: Environment;
   readonly platform?: NodeJS.Platform;

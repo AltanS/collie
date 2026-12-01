@@ -51,8 +51,10 @@ disk.
    folder) and nothing else, so the process lands where a plain run in that instance lands in 1.31.0.
    An exported `COLLIE_STATE_DIR` or `COLLIE_PORT` stays; an exported `HERDR_PLUGIN_CONFIG_DIR` for
    another folder is refused; `run()` puts `COLLIE_INSTANCE` back. The loaded context must resolve to
-   the name asked for, or the run stops with both. Two folders that are one instance, and `collie` with
-   no first instance, are refused with the list. `doctor`, `door`, `api` and `mcp` keep 1.31.0's
+   the name asked for, or the run stops with both. The listing starts no program; only `collie`, when no
+   fixed folder is the plain run's, asks the plain run's own question (Herdr's folder, in use with a
+   `.env`; on Windows under `%APPDATA%`), in one place (`instanceListing`). Two folders that are one
+   instance, and `collie` with no first instance, are refused with the list. `doctor`, `door`, `api` and `mcp` keep 1.31.0's
    handling: the lane's own `.env` decides `COLLIE_STATE_DIR` and `COLLIE_PORT` (`instanceAmbient`).
    Going out, every text and JSON shows the full name (`fullNameOf`), also `collie`. Every on-disk name
    is built as before (`instanceSuffixOf`), so nothing on disk is renamed.

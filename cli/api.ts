@@ -7,7 +7,7 @@ import { resolveBridgeHost } from "../bridge/config.ts";
 import { bindIsWildcard } from "../bridge/crew/config.ts";
 import type { JsonObject, JsonValue } from "../bridge/json.ts";
 import { asJsonNumber, asJsonObject, asJsonString, parseJsonObject } from "../web/src/lib/json.ts";
-import type { CliContext, Environment } from "./context.ts";
+import type { CliContext, Environment, InstanceNames } from "./context.ts";
 import { chooseDoctorInstance } from "./doctor-instance.ts";
 import { EXIT, type Io } from "./io.ts";
 
@@ -179,7 +179,7 @@ export interface ApiDeps {
   /** The context of one lane: `undefined` is the lane the process environment names, a name is `--instance <name>`. */
   readonly load: (instance: string | undefined) => CliContext;
   /** The instances this machine has (`listInstancesOnDisk`). */
-  readonly known: () => readonly string[];
+  readonly known: (asked?: string) => InstanceNames;
   /** The process environment: `COLLIE_API_TOKEN` and `COLLIE_INSTANCE` are read from it. */
   readonly ambient: Environment;
   /** `fetch`, as a seam for the tests. */

@@ -1531,7 +1531,7 @@ export const COMMANDS: readonly Command[] = [
         {
           io: s.io,
           load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
-          known: () => listInstancesOnDisk(process.env),
+          known: (asked) => listInstancesOnDisk(process.env, asked),
           ambient: process.env,
           panePlace: (ctx) => askPanePlace(walkyDeps(s.io, ctx)),
         },
@@ -1562,7 +1562,7 @@ export const COMMANDS: readonly Command[] = [
         {
           io: s.io,
           load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
-          known: () => listInstancesOnDisk(process.env),
+          known: (asked) => listInstancesOnDisk(process.env, asked),
           ambient: process.env,
         },
         args,
@@ -1582,7 +1582,7 @@ export const COMMANDS: readonly Command[] = [
         {
           io: s.io,
           load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
-          known: () => listInstancesOnDisk(process.env),
+          known: (asked) => listInstancesOnDisk(process.env, asked),
           ambient: process.env,
           lines: () => createInterface({ input: process.stdin, crlfDelay: Infinity }),
         },
