@@ -76,6 +76,11 @@ export const ERROR_CODES = {
   "pane.rename_failed": "{reason}",
   /** The multiplexer would not put this pane on the operator's screen (gone, or it cannot). */
   "pane.focus_failed": "{reason}",
+  /**
+   * A start in a new pane beside a pane (M110): the multiplexer refused the split or did not answer. Nothing
+   * was made. `{reason}` is the multiplexer's own sentence ("no space for a new pane").
+   */
+  "pane.create_failed": "{reason}",
 
   // ── Tab & space structure: POST /api/tab[/:id/…] , /api/workspace → CreateResponse ─
   "tab.create_failed": "{reason}",
@@ -111,6 +116,19 @@ export const ERROR_CODES = {
   "launch.bad_folder": "the folder cannot be used: no .. and no control characters",
   /** A launch's folder is not a directory on the machine that runs it. Nothing was created. */
   "launch.folder_missing": "there is no folder {folder} on this machine",
+  /**
+   * The `place` object of a launch (M110, bridge/launch-place.ts) is not one this build reads: an unknown
+   * key, kind or direction, a missing or a doubled anchor, a value that is not a string, or `place` beside
+   * the legacy `paneId`. `{problem}` is a token (`unknown_key`, `no_anchor`, ...). Also a `tab` placement
+   * in a space this machine does not have (`space_unknown`, 404). Nothing was created.
+   */
+  "launch.bad_place": "the place for this start cannot be used: {problem}",
+  /**
+   * The placement needs something this machine cannot do (409): a split with no `splitPane` on its
+   * multiplexer (`detail.capability`), or a `tab` or `pane` placement for a start with no terminal
+   * (`detail.reason: "no_terminal"`). Nothing was created.
+   */
+  "launch.place_unsupported": "this start cannot open in that place on this machine",
 
   // ── One-off runs and their history: POST /api/launch `{ run }`, /api/launch/recent/* (ADR 0095) ──
   /** A one-off run came with no paired device to attribute it to. Nothing ran. */

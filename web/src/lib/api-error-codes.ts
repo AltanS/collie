@@ -47,6 +47,7 @@ export const API_ERROR_CODES = [
   "pane.close_failed",
   "pane.rename_failed",
   "pane.focus_failed",
+  "pane.create_failed",
 
   // Tab & space structure — POST /api/tab[/:id/…], /api/workspace
   "tab.create_failed",
@@ -63,6 +64,8 @@ export const API_ERROR_CODES = [
   "launch.row_not_from_lead",
   "launch.bad_folder",
   "launch.folder_missing",
+  "launch.bad_place",
+  "launch.place_unsupported",
   "launch.no_device",
   "launch.run_off",
   "launch.bad_line",
