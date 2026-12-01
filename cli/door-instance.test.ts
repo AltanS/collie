@@ -38,23 +38,23 @@ const defaultState = (home: string) => join(home, ".local", "state", "collie");
 describe("the state folder that COLLIE_INSTANCE names, with no --instance", () => {
   test("COLLIE_INSTANCE and COLLIE_PORT in the environment: the instance's own .env decides, so its COLLIE_STATE_DIR", () => {
     const home = machine("COLLIE_PORT=8788\nCOLLIE_STATE_DIR=/scratch/state-next\n");
-    const ctx = loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "collie-next", COLLIE_PORT: "8788" } });
+    const ctx = loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "next", COLLIE_PORT: "8788" } });
     expect(ctx.instance).toBe("collie-next");
     expect(ctx.stateDir).toBe("/scratch/state-next");
   });
 
   test("the same, but the instance's .env sets no COLLIE_STATE_DIR: the state folder is the DEFAULT instance's", () => {
     const home = machine("COLLIE_PORT=8788\n");
-    const ctx = loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "collie-next", COLLIE_PORT: "8788" } });
+    const ctx = loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "next", COLLIE_PORT: "8788" } });
     expect(ctx.instance).toBe("collie-next");
     expect(ctx.stateDir).toBe(defaultState(home));
   });
 
   test("a COLLIE_STATE_DIR in the process environment is used when the .env sets none, and the .env wins when it sets one", () => {
     const bare = machine("COLLIE_PORT=8788\n");
-    expect(loadContext(quiet, { ambient: { HOME: bare, PATH: "", COLLIE_INSTANCE: "collie-next", COLLIE_PORT: "8788", COLLIE_STATE_DIR: "/scratch/exported" } }).stateDir).toBe("/scratch/exported");
+    expect(loadContext(quiet, { ambient: { HOME: bare, PATH: "", COLLIE_INSTANCE: "next", COLLIE_PORT: "8788", COLLIE_STATE_DIR: "/scratch/exported" } }).stateDir).toBe("/scratch/exported");
     const own = machine("COLLIE_PORT=8788\nCOLLIE_STATE_DIR=/scratch/state-next\n");
-    expect(loadContext(quiet, { ambient: { HOME: own, PATH: "", COLLIE_INSTANCE: "collie-next", COLLIE_PORT: "8788", COLLIE_STATE_DIR: "/scratch/exported" } }).stateDir).toBe("/scratch/state-next");
+    expect(loadContext(quiet, { ambient: { HOME: own, PATH: "", COLLIE_INSTANCE: "next", COLLIE_PORT: "8788", COLLIE_STATE_DIR: "/scratch/exported" } }).stateDir).toBe("/scratch/state-next");
   });
 
   test("a stored short COLLIE_INSTANCE (before ADR 0194) is read as the full name when its folder exists", () => {
@@ -66,19 +66,19 @@ describe("the state folder that COLLIE_INSTANCE names, with no --instance", () =
 
   test("only COLLIE_INSTANCE, no port anywhere: the context refuses and names COLLIE_PORT", () => {
     const home = machine("COLLIE_MUX=herdr\n");
-    expect(() => loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "collie-next" } })).toThrow(/needs an explicit COLLIE_PORT/);
+    expect(() => loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "next" } })).toThrow(/needs an explicit COLLIE_PORT/);
   });
 
   test("only COLLIE_INSTANCE, and the .env holds COLLIE_PORT: it resolves, since the port is read from the merged environment", () => {
     const home = machine("COLLIE_PORT=8788\nCOLLIE_STATE_DIR=/scratch/state-next\n");
-    const ctx = loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "collie-next" } });
+    const ctx = loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "next" } });
     expect(ctx.instance).toBe("collie-next");
     expect(ctx.stateDir).toBe("/scratch/state-next");
   });
 
   test("COLLIE_INSTANCE for an instance with no config folder: the context refuses and never falls back to the default", () => {
     const home = machine("COLLIE_PORT=8788\n");
-    expect(() => loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "collie-other", COLLIE_PORT: "8790" } })).toThrow(/Refusing to fall back/);
+    expect(() => loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "other", COLLIE_PORT: "8790" } })).toThrow(/Refusing to fall back/);
   });
 });
 
@@ -150,7 +150,7 @@ describe("collie door --instance", () => {
 
   test("the flag beats a COLLIE_INSTANCE and a COLLIE_STATE_DIR exported for another lane", async () => {
     const { home, state } = lanes(["collie", "collie-next", "collie-tmux"]);
-    const { d } = doorDeps(home, { COLLIE_INSTANCE: "collie-tmux", COLLIE_PORT: "8790", COLLIE_STATE_DIR: state("collie-tmux") });
+    const { d } = doorDeps(home, { COLLIE_INSTANCE: "tmux", COLLIE_PORT: "8790", COLLIE_STATE_DIR: state("collie-tmux") });
     expect(await cmdDoor(d, ["on", "--instance", "collie-next"])).toBe(EXIT.OK);
     expect(readDoorSwitch(state("collie-next")).on).toBe(true);
     expect(readDoorSwitch(state("collie-tmux")).on).toBe(false);
@@ -158,7 +158,7 @@ describe("collie door --instance", () => {
 
   test("--instance collie names the unsuffixed instance", async () => {
     const { home, state } = lanes(["collie", "collie-next"]);
-    const { io, d } = doorDeps(home, { COLLIE_INSTANCE: "collie-next", COLLIE_PORT: "8789" });
+    const { io, d } = doorDeps(home, { COLLIE_INSTANCE: "next", COLLIE_PORT: "8789" });
     expect(await cmdDoor(d, ["on", "--instance", "collie"])).toBe(EXIT.OK);
     expect(io.stdout[0]).toStartWith('The local door of instance "collie" is on:');
     expect(readDoorSwitch(state("collie")).on).toBe(true);
@@ -200,7 +200,7 @@ describe("collie door --instance", () => {
 
   test("COLLIE_INSTANCE in the environment names the instance, so two instances need no flag", async () => {
     const { home, state } = lanes(["collie", "collie-next"]);
-    const { io, d } = doorDeps(home, { COLLIE_INSTANCE: "collie-next", COLLIE_PORT: "8789" });
+    const { io, d } = doorDeps(home, { COLLIE_INSTANCE: "next", COLLIE_PORT: "8789" });
     expect(await cmdDoor(d, ["on"])).toBe(EXIT.OK);
     expect(io.stdout[0]).toStartWith('The local door of instance "collie-next" is on:');
     expect(readDoorSwitch(state("collie-next")).on).toBe(true);

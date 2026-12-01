@@ -20,7 +20,6 @@ import {
   PLUGIN_ID,
   resolveConfigDir,
   resolveHome,
-  instanceEvidence,
   instanceSuffix,
   resolveInstance,
   shadowNotes,
@@ -37,8 +36,6 @@ import {
 const HOME = "/home/tester";
 const LEGACY = join(HOME, ".config", "collie");
 const CONVENTIONAL = join(HOME, ".config", "herdr", "plugins", "config", PLUGIN_ID);
-/** The evidence of a machine with no config folder at all: a stored short value has nothing behind it. */
-const noEvidence = instanceEvidence(HOME, () => false, null);
 
 function resolve(opts: {
   env?: Environment;
@@ -134,7 +131,7 @@ describe("the legacy .env note", () => {
 });
 
 // A named instance may only ever land on a dir the operator made for it. The alternative is the
-// 2026-08-12 incident: `COLLIE_INSTANCE=collie-v1 collie crew add` resolved the DEFAULT instance's config
+// 2026-08-12 incident: `COLLIE_INSTANCE=v1 collie crew add` resolved the DEFAULT instance's config
 // dir, and a crew verb read and then MUTATED the live stable instance's trust store.
 describe("config dir for a named instance", () => {
   const V1 = join(HOME, ".config", "herdr", "plugins", "config", `${PLUGIN_ID}-v1`);
@@ -143,7 +140,7 @@ describe("config dir for a named instance", () => {
     const files = new Set(opts.files ?? []);
     let asks = 0;
     const r = resolveConfigDir({
-      env: { COLLIE_INSTANCE: "collie-v1", COLLIE_PORT: "8788", ...opts.env },
+      env: { COLLIE_INSTANCE: "v1", COLLIE_PORT: "8788", ...opts.env },
       home: HOME,
       fileExists: (p) => files.has(p),
       askHerdr: () => {
@@ -171,7 +168,7 @@ describe("config dir for a named instance", () => {
     // SAFETY: the line above IS the check — this only reads the message off what it just proved.
     const message = (err as Error).message;
     expect(message).toContain(join(V1, ".env"));
-    expect(message).toContain("COLLIE_INSTANCE=collie-v1");
+    expect(message).toContain('COLLIE_INSTANCE="v1"');
     // The two dirs it must never silently borrow.
     expect(message).not.toContain(join(CONVENTIONAL, ".env"));
     expect(message).not.toContain(join(LEGACY, ".env"));
@@ -180,12 +177,6 @@ describe("config dir for a named instance", () => {
   test("an injected config dir still wins, unchanged", () => {
     const r = resolveV1({ env: { HERDR_PLUGIN_CONFIG_DIR: "/injected" } });
     expect(r.dir).toBe("/injected");
-    expect(r.asks).toBe(0);
-  });
-
-  test("a stored short value from before ADR 0194 is read as legacy, when its folder exists", () => {
-    const r = resolveV1({ env: { COLLIE_INSTANCE: "v1" }, files: [join(V1, ".env")] });
-    expect(r.dir).toBe(V1);
     expect(r.asks).toBe(0);
   });
 
@@ -198,8 +189,8 @@ describe("config dir for a named instance", () => {
     expect(resolve({ env: { COLLIE_INSTANCE: "V 1" }, herdr: "/from-herdr" }).dir).toBe(
       "/from-herdr",
     );
-    expect(() => resolveInstance({ COLLIE_INSTANCE: "V 1", COLLIE_PORT: "8788" }, noEvidence)).toThrow(
-      /is not an instance name\. An instance is named collie, or collie- and a word of up to 16/,
+    expect(() => resolveInstance({ COLLIE_INSTANCE: "V 1", COLLIE_PORT: "8788" })).toThrow(
+      /not a usable instance name/,
     );
   });
 
@@ -503,62 +494,47 @@ describe("resolveHome", () => {
 
 // ── The instance suffix ──────────────────────────────────────────────────────
 // The knob that lets a second Collie run beside the first. Its most important property is the one
-// that is easiest to lose: the first instance's suffix must stay `""`, because every name
-// downstream is built by concatenation from the full name (ADR 0194).
+// that is easiest to lose: ABSENT must stay absent — `null`, never `""` — because every name
+// downstream is built by concatenation and an empty suffix would look identical right up until
+// something serialises it.
 
 describe("resolveInstance", () => {
-  test("no variable, an empty one and whitespace are all the first instance, `collie`", () => {
-    for (const env of [{}, { COLLIE_INSTANCE: "" }, { COLLIE_INSTANCE: "   " }, { COLLIE_INSTANCE: "collie" }]) {
-      expect(resolveInstance(env, noEvidence)).toEqual({ name: "collie", legacy: false });
+  test("no variable, an empty one and whitespace are all the solo instance, by its full name `collie`", () => {
+    for (const env of [{}, { COLLIE_INSTANCE: "" }, { COLLIE_INSTANCE: "   " }]) {
+      expect(resolveInstance(env)).toBe("collie");
     }
   });
 
-  test("a full name needs an explicit port and then resolves to itself", () => {
-    expect(resolveInstance({ COLLIE_INSTANCE: "collie-v1", COLLIE_PORT: "8788" }, noEvidence)).toEqual({ name: "collie-v1", legacy: false });
-    expect(resolveInstance({ COLLIE_INSTANCE: "collie-next-2", COLLIE_PORT: "9000" }, noEvidence)).toEqual({ name: "collie-next-2", legacy: false });
+  test("a valid suffix needs an explicit port and then resolves to itself", () => {
+    // The value keeps 1.31.0's meaning (the short word); the result is the full name (ADR 0194).
+    expect(resolveInstance({ COLLIE_INSTANCE: "v1", COLLIE_PORT: "8788" })).toBe("collie-v1");
+    expect(resolveInstance({ COLLIE_INSTANCE: "next-2", COLLIE_PORT: "9000" })).toBe("collie-next-2");
+    expect(resolveInstance({ COLLIE_INSTANCE: "collie-x", COLLIE_PORT: "9000" })).toBe("collie-collie-x");
+    expect(resolveInstance({ COLLIE_INSTANCE: "default", COLLIE_PORT: "9000" })).toBe("collie-default");
   });
 
   test("REFUSES a named instance with no explicit port — two instances would fight for 8787", () => {
-    expect(() => resolveInstance({ COLLIE_INSTANCE: "collie-v1" }, noEvidence)).toThrow(
-      "the instance collie-v1 needs an explicit COLLIE_PORT in its .env: the default port belongs to the host's first instance, and two instances on one port would fight over it.",
-    );
+    expect(() => resolveInstance({ COLLIE_INSTANCE: "v1" })).toThrow(/explicit COLLIE_PORT/);
     // A non-numeric port is no port: `deriveSettings` would fall back to the default, which is
     // exactly the collision this refusal exists to prevent.
-    expect(() => resolveInstance({ COLLIE_INSTANCE: "collie-v1", COLLIE_PORT: "eight" }, noEvidence)).toThrow(
+    expect(() => resolveInstance({ COLLIE_INSTANCE: "v1", COLLIE_PORT: "eight" })).toThrow(
       /explicit COLLIE_PORT/,
     );
   });
 
   test("refuses anything that is not a safe unit name, label and filename", () => {
-    for (const bad of ["V1", "v 1", "v/1", "v.1", "../etc", "a".repeat(17), "v1_beta", "collie-V1", "collie-v 1", "collie-" + "a".repeat(17)]) {
-      expect(() => resolveInstance({ COLLIE_INSTANCE: bad, COLLIE_PORT: "8788" }, noEvidence)).toThrow(
-        /is not an instance name\. An instance is named collie, or collie- and a word of up to 16/,
+    for (const bad of ["V1", "v 1", "v/1", "v.1", "../etc", "a".repeat(17), "v1_beta"]) {
+      expect(() => resolveInstance({ COLLIE_INSTANCE: bad, COLLIE_PORT: "8788" })).toThrow(
+        /not a usable instance name/,
       );
     }
-  });
-
-  test("a stored short value is legacy only with a config folder behind it", () => {
-    const env = { COLLIE_INSTANCE: "v1", COLLIE_PORT: "8788" };
-    const folder = join(HOME, ".config", "herdr", "plugins", "config", "herdr.collie-v1", ".env");
-    // The folder `herdr.collie-v1/.env` exists.
-    expect(resolveInstance(env, instanceEvidence(HOME, (p) => p === folder, null))).toEqual({ name: "collie-v1", legacy: true });
-    // A config folder is in use (injected by the unit or a Herdr action): no other reading exists.
-    expect(resolveInstance(env, instanceEvidence(HOME, () => false, "/injected"))).toEqual({ name: "collie-v1", legacy: true });
-    // Neither: the short word is refused, and the refusal names the folder it looked for and the rule.
-    expect(() => resolveInstance(env, noEvidence)).toThrow(/names no instance here: there is no .*herdr\.collie-v1.*\.env\. An instance is named collie, or collie- and a word, for example collie-v1\./);
   });
 });
 
 describe("instanceSuffix", () => {
-  test("the first instance contributes NOTHING to a name", () => {
+  test("the solo instance contributes NOTHING to a name", () => {
     expect(instanceSuffix("collie")).toBe("");
     expect(instanceSuffix("collie-v1")).toBe("-v1");
-  });
-
-  test("anything that is not a full name throws, so a short form never names another instance's files", () => {
-    expect(() => instanceSuffix("v1")).toThrow(/not an instance name/);
-    expect(() => instanceSuffix("default")).toThrow(/not an instance name/);
-    expect(() => instanceSuffix("")).toThrow(/not an instance name/);
   });
 });
 

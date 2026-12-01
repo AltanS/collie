@@ -1,17 +1,16 @@
 // ── The name of an instance (ADR 0194) ───────────────────────────────────────
-// A person types and reads ONE name, the full name: `collie` for the host's first instance,
-// `collie-<x>` for another one. It is the name its config folder, its service and its Herdr plugin id
-// already carry, so `collie status`, `systemctl --user status` and the folder list say the same word.
+// WHICH instance a process is, is decided by the 1.31.0 rule, unchanged: `COLLIE_INSTANCE` (the
+// short word `next`, absent for the first instance) from the merged environment, the `.env` over the
+// process environment. That variable is the INTERNAL form everywhere: in the process environment, in a
+// unit, in a `.env` file, in the update runner's values. It has one reading.
 //
-// WHAT COLLIE STORES AND PASSES BETWEEN ITS OWN PARTS STAYS WHAT 1.31.0 STORED AND PASSED: the short
-// word (`next`) in the service definition's `--instance` marker and `COLLIE_INSTANCE`, in the
-// environment `_exec-bridge` hands the bridge, in the update runner's values, in the hook-target record
-// and in the line `crew add` writes. {@link storedInstanceValue} is that form. An older build can then
-// always stop, restart and read an install; nothing on disk is renamed and no file is rewritten.
+// The full name (`collie`, `collie-next`) exists at two edges only: a person's `--instance` going in
+// ({@link readTypedInstance}, then {@link storedInstanceValue}), and every text and JSON going out
+// ({@link fullNameOf}). It is also the name every on-disk name is built from ({@link instanceSuffixOf}),
+// which gives exactly the names 1.31.0 gave.
 //
-// Reading takes both forms. The config folder in use decides first ({@link folderInstanceName}): a
-// folder named `herdr.collie-next` IS the instance `collie-next`, whatever the value says. Without
-// such a folder, {@link readInstanceValue} reads the value.
+// One guard catches the one unambiguous slip, a full name written into the variable
+// ({@link fullNameSlip}); it adds a fix to a stop, and is not a second rule.
 //
 // Here in `bridge/` rather than `cli/` because the bridge reads the name too and must name the same
 // files the CLI does; `cli/context.ts` re-exports it. The Herdr panel (`herdr-app-mod/collie/model.js`)
@@ -19,29 +18,26 @@
 
 import { join } from "node:path";
 
-/** The name of the host's first instance. An unset or empty `COLLIE_INSTANCE` means this one. */
+/** The full name of the host's first instance. An unset or empty `COLLIE_INSTANCE` means this one. */
 export const DEFAULT_INSTANCE = "collie";
 
 /**
- * The shape of an instance name: `collie`, or `collie-` and 1 to 16 characters of `[a-z0-9-]`. The
- * part after `collie-` becomes the suffix of a unit name, a launchd label and file names, and none of
- * those forgive a space, a slash or a dot.
+ * The shape of a full name: `collie`, or `collie-` and 1 to 16 characters of `[a-z0-9-]`. The part
+ * after `collie-` becomes the suffix of a unit name, a launchd label and file names, and none of those
+ * forgive a space, a slash or a dot.
  */
 export const INSTANCE_NAME_PATTERN = /^collie(-[a-z0-9-]{1,16})?$/;
 
-/** Whether `value` is an instance name ({@link INSTANCE_NAME_PATTERN}). */
+/** The shape 1.31.0 accepted for `COLLIE_INSTANCE`, the internal short word. */
+export const INSTANCE_SHORT_PATTERN = /^[a-z0-9-]{1,16}$/;
+
+/** Whether `value` is a full name ({@link INSTANCE_NAME_PATTERN}). */
 export const isInstanceName = (value: string): boolean => INSTANCE_NAME_PATTERN.test(value);
-
-/** The stored short form (`next`), the shape 1.31.0 accepted for `COLLIE_INSTANCE`. */
-const SHORT_PATTERN = /^[a-z0-9-]{1,16}$/;
-
-/** The config folder of an instance: `herdr.collie`, `herdr.collie-next`. */
-const FOLDER_PATTERN = /^herdr\.(collie(?:-[a-z0-9-]{1,16})?)$/;
 
 /**
  * The suffix every name on disk carries: `""` for `collie`, `-next` for `collie-next`. THE ONE
- * DERIVATION of the unit (`collie-next.service`), the launchd label, the pidfile, the log, the
- * ownership record, the Windows records and the plugin config folder, so none of them is renamed.
+ * DERIVATION of the unit, the launchd label, the pidfile, the log, the ownership record, the Windows
+ * records and the plugin config folder; with {@link fullNameOf} it is 1.31.0's `-<short>`, byte for byte.
  *
  * Throws on anything that is not a full name: a short form that reached this far would name another
  * instance's files, and a throw is louder than a second service.
@@ -51,182 +47,90 @@ export function instanceSuffixOf(name: string): string {
   return name.slice(DEFAULT_INSTANCE.length);
 }
 
+/** The full name of the internal value: `collie` for none, `collie-<short>` otherwise (also for `default`). */
+export function fullNameOf(short: string | null | undefined): string {
+  const raw = (short ?? "").trim();
+  return raw === "" ? DEFAULT_INSTANCE : `${DEFAULT_INSTANCE}-${raw}`;
+}
+
 /**
- * The form 1.31.0 stored and passed for `name`: the short word (`next` for `collie-next`), or `null`
- * for `collie`, which carries no name at all. Every value Collie writes for its own parts goes
- * through here, so an older build reads it on a roll back.
+ * The internal value for a full name: the short word (`next` for `collie-next`), or `null` for
+ * `collie`, which carries no value at all. Every value Collie writes for its own parts goes through here.
  */
 export function storedInstanceValue(name: string): string | null {
   const suffix = instanceSuffixOf(name);
   return suffix === "" ? null : suffix.slice(1);
 }
 
-/** The instance a config folder belongs to by its name (`herdr.collie-next` → `collie-next`), or null. */
-export function folderInstanceName(dir: string): string | null {
-  // Either separator, so a Windows path reads the same on every host.
-  const last = dir.trim().replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
-  const match = FOLDER_PATTERN.exec(last);
-  return match?.[1] ?? null;
-}
-
-/**
- * Whether a stored `COLLIE_INSTANCE` value names the instance `name`: empty (no name given), the full
- * name, or the short form 1.31.0 stored. Used where the config folder already decided the name.
- */
-export function valueAgrees(raw: string, name: string): boolean {
-  const value = raw.trim();
-  return value === "" || value === name || `${DEFAULT_INSTANCE}-${value}` === name;
-}
-
-/** Where a value came from: typed by a person (`--instance`), or stored (`.env`, a service definition, the environment). */
-export type InstanceSource = "typed" | "stored";
-
-/** What {@link readInstanceValue} decided. `legacy` is true when a stored short value was mapped to the full name. */
-export type InstanceReading =
-  | { readonly ok: true; readonly name: string; readonly legacy: boolean }
-  | { readonly ok: false; readonly kind: "unusable" | "unknown" | "ambiguous"; readonly message: string };
-
-/** The evidence on disk {@link readInstanceValue} decides by. */
-export interface InstanceEvidence {
-  /**
-   * Whether the config folder of the instance called `name` holds a `.env`: `herdr.collie/.env` (or
-   * the legacy `~/.config/collie/.env`) for `collie`, `herdr.<name>/.env` otherwise.
-   */
-  readonly hasConfig: (name: string) => boolean;
-  /** The config folder of `name` (`…/herdr.collie-next`), shown in a refusal. */
-  readonly folderOf: (name: string) => string;
-  /**
-   * A config folder that was REALLY injected (`HERDR_PLUGIN_CONFIG_DIR`, as the unit and a Herdr
-   * action set it), else null. A stored short value with no folder of its own is read under it, and
-   * only under it: without one, a short word with no folder is refused, a typo included.
-   */
-  readonly injectedDir?: string | null;
-}
-
 /** The naming rule in words, with an example. */
 const rule = (example: string): string => `An instance is named collie, or collie- and a word, for example ${example}.`;
 
-/** A good example name for `word`: `collie-<word>` when the word fits, else `collie-work`. */
-const exampleFor = (word: string): string => (SHORT_PATTERN.test(word) && word !== DEFAULT_INSTANCE ? `${DEFAULT_INSTANCE}-${word}` : "collie-work");
+/** A typed `--instance` value, read: the full name, or the refusal (no instance list; the caller adds it). */
+export type TypedInstance = { readonly ok: true; readonly name: string } | { readonly ok: false; readonly message: string };
 
 /**
- * A raw `COLLIE_INSTANCE` or `--instance` value → the full name, or the refusal. Pure: the evidence
- * comes in as functions. A TYPED refusal names no instance list; the caller adds this machine's.
- *
- * - TYPED (`--instance`): only a full name. Empty is refused (it is not the first instance). `default`
- *   is refused with `collie`; a short word is refused with its full name when that instance is here.
- * - STORED (the process environment, the instance `.env`): empty is `collie`. A full name is read as
- *   it is. A short word is LEGACY when the folder `herdr.collie-<word>` holds a `.env`, or when a
- *   config folder was really injected; otherwise it is refused, naming the folder it looked for. A
- *   value with both readings (an old short name that itself started with `collie`, such as `collie-x`
- *   with the folder `herdr.collie-collie-x`) is decided by which folder has the `.env`, and refused
- *   when both do. Where a config folder is in use the caller lets the folder decide before this runs
- *   ({@link folderInstanceName}), so this refusal is only met without one.
+ * `--instance <value>` → the full name, or the refusal. A person types the full name only: an empty
+ * value, `default` and a short word are refused, and a short word names its full name when
+ * `hasConfig` says that instance is here.
  */
-export function readInstanceValue(raw: string, source: InstanceSource, evidence: InstanceEvidence): InstanceReading {
+export function readTypedInstance(raw: string, hasConfig: (name: string) => boolean): TypedInstance {
   const value = raw.trim();
-  const full = isInstanceName(value);
-  const legacyName = SHORT_PATTERN.test(value) ? `${DEFAULT_INSTANCE}-${value}` : null;
-  if (source === "typed") return readTyped(value, full, legacyName, evidence);
-  if (value === "") return { ok: true, name: DEFAULT_INSTANCE, legacy: false };
-  if (!full && legacyName === null) {
-    return {
-      ok: false,
-      kind: "unusable",
-      message:
-        `COLLIE_INSTANCE="${value}" is not an instance name. An instance is named collie, or collie- and a word of ` +
-        "up to 16 lowercase letters, digits and dashes, for example collie-work.",
-    };
+  if (isInstanceName(value)) return { ok: true, name: value };
+  if (value === "") return { ok: false, message: `--instance needs a name. ${rule("collie-work")}` };
+  if (value === "default") return { ok: false, message: `no instance "default" here. The first instance is named collie: use --instance collie.` };
+  const full = fullNameOf(value);
+  if (INSTANCE_SHORT_PATTERN.test(value) && hasConfig(full)) {
+    return { ok: false, message: `no instance "${value}" here. Its name is ${full}: use --instance ${full}.` };
   }
-  if (!full && legacyName !== null) {
-    if (evidence.hasConfig(legacyName) || isInjected(evidence)) return { ok: true, name: legacyName, legacy: true };
-    return {
-      ok: false,
-      kind: "unknown",
-      message: `COLLIE_INSTANCE="${value}" names no instance here: there is no ${join(evidence.folderOf(legacyName), ".env")}. ${rule(legacyName)}`,
-    };
-  }
-  if (legacyName === null) return { ok: true, name: value, legacy: false };
-  // Both readings are possible: the evidence decides.
-  const fullHas = evidence.hasConfig(value);
-  const legacyHas = evidence.hasConfig(legacyName);
-  if (fullHas && legacyHas) {
-    return {
-      ok: false,
-      kind: "ambiguous",
-      message:
-        `COLLIE_INSTANCE="${value}" can name two instances here: both ${join(evidence.folderOf(value), ".env")} and ` +
-        `${join(evidence.folderOf(legacyName), ".env")} exist. Write the full name of the one you mean, for example ` +
-        `COLLIE_INSTANCE=${legacyName}.`,
-    };
-  }
-  if (legacyHas) return { ok: true, name: legacyName, legacy: true };
-  return { ok: true, name: value, legacy: false };
+  return { ok: false, message: `no instance "${value}" here. ${rule(INSTANCE_SHORT_PATTERN.test(value) ? full : "collie-work")}` };
 }
 
-function readTyped(value: string, full: boolean, legacyName: string | null, evidence: InstanceEvidence): InstanceReading {
-  if (full) return { ok: true, name: value, legacy: false };
-  if (value === "") return { ok: false, kind: "unknown", message: `--instance needs a name. ${rule("collie-work")}` };
-  if (value === "default") {
-    return { ok: false, kind: "unknown", message: `no instance "default" here. The first instance is named collie: use --instance collie.` };
-  }
-  if (legacyName !== null && evidence.hasConfig(legacyName)) {
-    return { ok: false, kind: "unknown", message: `no instance "${value}" here. Its name is ${legacyName}: use --instance ${legacyName}.` };
-  }
-  return { ok: false, kind: "unknown", message: `no instance "${value}" here. ${rule(exampleFor(value))}` };
+/**
+ * THE ONE GUARD: a full name written into `COLLIE_INSTANCE` where the 1.31.0 reading cannot be meant.
+ * Returns the full name the person meant, or null. All three must hold: the value has the full-name
+ * shape; no config exists for the 1.31.0 reading (`herdr.collie-<value>`); a config exists for the
+ * value's own reading (`herdr.<value>`, or the injected folder has exactly that name).
+ */
+export function fullNameSlip(
+  raw: string | undefined,
+  evidence: { readonly configRoot: string; readonly injectedDir: string | null; readonly fileExists: (path: string) => boolean },
+): string | null {
+  const value = (raw ?? "").trim();
+  if (!isInstanceName(value)) return null;
+  const folder = (name: string): string => join(evidence.configRoot, `herdr.${name}`);
+  if (evidence.fileExists(join(folder(fullNameOf(value)), ".env"))) return null;
+  const injectedName = (evidence.injectedDir ?? "").trim().replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  if (injectedName === `herdr.${value}` || evidence.fileExists(join(folder(value), ".env"))) return value;
+  return null;
 }
 
-const isInjected = (evidence: InstanceEvidence): boolean => (evidence.injectedDir ?? "").trim() !== "";
+/** The sentence for {@link fullNameSlip}: the fix, and where the value came from. */
+export function slipSentence(value: string, from: string | null): string {
+  const where = from === null ? "" : ` (in ${from})`;
+  const fix =
+    value === DEFAULT_INSTANCE
+      ? "unset it, or use --instance collie"
+      : `write COLLIE_INSTANCE=${storedInstanceValue(value)}, or use --instance ${value}`;
+  return `COLLIE_INSTANCE=${value}${where} names no instance here. COLLIE_INSTANCE takes the short word: ${fix}.`;
+}
 
-/** The bridge's name for itself, the line to log about it, and whether it may act on its front door. */
+/** The bridge's name for itself, and the one line to log about it. */
 export interface BridgeInstance {
   readonly name: string;
   readonly warning: string | null;
-  /**
-   * False when the name is a guess (no config folder named for an instance, and a value that could
-   * not be read): the bridge still starts, but it creates, adopts and removes no front-door ownership
-   * record and leaves `tailscale serve` alone, because the record it would touch may be another
-   * instance's.
-   */
-  readonly trusted: boolean;
 }
 
 /**
- * The bridge's own name. The config folder in use decides when it is named for an instance
- * (`herdr.collie-next`); a `COLLIE_INSTANCE` that disagrees loses to it, with one log line. Without
- * such a folder the value is read as stored config, with the folder as evidence only when it was
- * really injected. Never throws: the bridge must come up, so a value it cannot read is `collie`,
- * untrusted, with the reason.
+ * The bridge's own full name: 1.31.0's reading of `COLLIE_INSTANCE` (which `_exec-bridge` already
+ * resolved), except in the one guard's case, where it runs as the instance its folder names and says
+ * so once. Never throws for the guard's case.
  */
 export function bridgeInstanceName(input: {
   readonly raw: string | undefined;
   readonly configDir: string;
-  readonly injected: boolean;
   readonly fileExists: (path: string) => boolean;
 }): BridgeInstance {
-  const raw = input.raw ?? "";
-  const fromFolder = folderInstanceName(input.configDir);
-  if (fromFolder !== null) {
-    // `default` beside the first instance's folder is the instance 1.31.0 ran as `default` (the CLI's
-    // `loadContext` reads it the same way), so the bridge keeps that name.
-    if (fromFolder === DEFAULT_INSTANCE && raw.trim() === "default") return { name: `${DEFAULT_INSTANCE}-default`, warning: null, trusted: true };
-    if (valueAgrees(raw, fromFolder)) return { name: fromFolder, warning: null, trusted: true };
-    return {
-      name: fromFolder,
-      warning: `COLLIE_INSTANCE="${raw.trim()}" does not match the config folder ${input.configDir}; this bridge is the instance ${fromFolder}, as its folder says.`,
-      trusted: true,
-    };
-  }
-  const root = join(input.configDir, "..");
-  const reading = readInstanceValue(raw, "stored", {
-    folderOf: (name) => join(root, `herdr.${name}`),
-    hasConfig: (name) => input.fileExists(join(root, `herdr.${name}`, ".env")),
-    injectedDir: input.injected ? input.configDir : null,
-  });
-  if (reading.ok) return { name: reading.name, warning: null, trusted: true };
-  return {
-    name: DEFAULT_INSTANCE,
-    warning: `${reading.message} The bridge runs as ${DEFAULT_INSTANCE}, and leaves the front-door record and tailscale serve alone until its name is fixed.`,
-    trusted: false,
-  };
+  const slip = fullNameSlip(input.raw, { configRoot: join(input.configDir, ".."), injectedDir: input.configDir, fileExists: input.fileExists });
+  if (slip !== null) return { name: slip, warning: slipSentence(slip, null) };
+  return { name: fullNameOf(input.raw), warning: null };
 }

@@ -1,4 +1,4 @@
-import { readInstanceValue } from "../bridge/instance-name.ts";
+import { readTypedInstance } from "../bridge/instance-name.ts";
 import { DEFAULT_INSTANCE, listInstancesOnDisk, resolveHome } from "./context.ts";
 import type { Environment } from "./context.ts";
 
@@ -51,10 +51,7 @@ export function chooseDoctorInstance(args: readonly string[], known: () => reado
   if (name === undefined) return { ok: true, instance: undefined, rest };
   if (name === DEFAULT_INSTANCE) return { ok: true, instance: name, rest };
   const found = known();
-  const reading = readInstanceValue(name, "typed", {
-    hasConfig: (candidate) => found.includes(candidate),
-    folderOf: (candidate) => candidate,
-  });
+  const reading = readTypedInstance(name, (candidate) => found.includes(candidate));
   if (!reading.ok) {
     const full = `${DEFAULT_INSTANCE}-${name.trim()}`;
     const refusal = { ok: false as const, message: `error: ${reading.message} Instances here: ${listText(found)}.` };

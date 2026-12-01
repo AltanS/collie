@@ -3,11 +3,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { listInstances, loadContext, resolveConfigDir, type Environment } from "./context.ts";
-import { chooseDoctorInstance } from "./doctor-instance.ts";
+import { bridgeInstanceName } from "../bridge/instance-name.ts";
+import { loadContext, type Environment } from "./context.ts";
+import { capture } from "./fakes.ts";
+import { EXIT } from "./io.ts";
+import { isOurBridge } from "./lifecycle.ts";
+import { run } from "./program.ts";
+import { bridgeCommand, serviceSpec, unitName } from "./unit.ts";
+import { runnerEnv } from "./update.ts";
 
-// ADR 0194, the reader: both forms are read, and the config folder in use decides. Whole `loadContext`
-// runs over a scratch HOME, so the environment and the `.env` meet as they do on a real machine.
+// ADR 0194: which instance a process is, is decided by 1.31.0's rule over the short word; the full
+// name is only the spelling at the edges. Whole `loadContext` runs over a scratch HOME.
 
 let home: string;
 const cfg = (name: string) => join(home, ".config", "herdr", "plugins", "config", `herdr.${name}`);
@@ -24,116 +30,87 @@ function instanceDir(name: string, dotenv: string): string {
   return dir;
 }
 
-function load(env: Environment) {
+const ambientWith = (env: Environment): Environment => ({ HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_STATE_HOME: join(home, ".local", "state"), ...env });
+
+function load(env: Environment, followSlip = false) {
   const notes: string[] = [];
-  const ambient: Environment = { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_STATE_HOME: join(home, ".local", "state"), ...env };
-  const ctx = loadContext((l) => notes.push(l), { ambient });
+  const ctx = loadContext((l) => notes.push(l), { ambient: ambientWith(env), followSlip });
   return { ctx, notes };
 }
 
-describe("the config folder in use decides", () => {
-  test("the unit's short value and the folder it injects: collie-next, no line", () => {
-    const dir = instanceDir("collie-next", "COLLIE_PORT=8788\nCOLLIE_INSTANCE=next\n");
-    const { ctx, notes } = load({ COLLIE_INSTANCE: "next", HERDR_PLUGIN_CONFIG_DIR: dir });
-    expect(ctx.instance).toBe("collie-next");
-    expect(notes.filter((n) => n.includes("COLLIE_INSTANCE"))).toEqual([]);
-    // Nothing on disk moved: the ownership record keeps its 1.31.0 name.
-    expect(ctx.handlerFile).toBe(join(dir, "tailscale-managed-handler-next"));
-  });
-
-  test("a full name in the .env file is refused (cli/instance-file-line.test.ts has the texts)", () => {
-    const dir = instanceDir("collie-next", "COLLIE_PORT=8788\nCOLLIE_INSTANCE=collie-next\n");
-    expect(() => load({ COLLIE_INSTANCE: "next", HERDR_PLUGIN_CONFIG_DIR: dir })).toThrow("holds COLLIE_INSTANCE=collie-next");
-  });
-
-  test("the value alone finds its folder, in either form", () => {
-    instanceDir("collie-next", "COLLIE_PORT=8788\n");
-    expect(load({ COLLIE_INSTANCE: "next" }).ctx.instance).toBe("collie-next");
-    expect(load({ COLLIE_INSTANCE: "collie-next" }).ctx.instance).toBe("collie-next");
-  });
-
-  test("a value that names another instance loses to the folder, with one line", () => {
-    const dir = instanceDir("collie-next", "COLLIE_PORT=8788\nCOLLIE_INSTANCE=other\n");
-    const { ctx, notes } = load({ HERDR_PLUGIN_CONFIG_DIR: dir });
-    expect(ctx.instance).toBe("collie-next");
-    expect(notes).toEqual([`note: COLLIE_INSTANCE=other does not match the config folder ${dir}; this is the instance collie-next, as its folder says.`]);
-  });
-
-  test("the old short name collie beside the first instance: the folder settles it, no stop", () => {
-    instanceDir("collie", "COLLIE_PORT=8787\n");
-    const dir = instanceDir("collie-collie", "COLLIE_PORT=8790\nCOLLIE_INSTANCE=collie\n");
-    expect(load({ COLLIE_INSTANCE: "collie", HERDR_PLUGIN_CONFIG_DIR: dir }).ctx.instance).toBe("collie-collie");
-  });
-
-  test("a named folder still needs its own port", () => {
-    const dir = instanceDir("collie-next", "COLLIE_INSTANCE=next\n");
-    expect(() => load({ HERDR_PLUGIN_CONFIG_DIR: dir })).toThrow("the instance collie-next needs an explicit COLLIE_PORT in its .env");
-  });
-
-  test("the first instance is collie, with no value anywhere", () => {
-    const dir = instanceDir("collie", "COLLIE_PORT=8787\n");
-    const { ctx } = load({});
-    expect(ctx.instance).toBe("collie");
-    expect(ctx.handlerFile).toBe(join(dir, "tailscale-managed-handler"));
+describe("review finding 1: a member made by `crew add --instance`", () => {
+  // The layout `crew add --instance collie-hc` leaves on a member (cli/remote.ts configureScript):
+  // the member's folder is the unsuffixed `herdr.collie`, and its `.env` says `COLLIE_INSTANCE=hc`.
+  test("the CLI and the bridge both read collie-hc, with 1.31.0's unit, matcher and runner values", () => {
+    const dir = instanceDir("collie", "COLLIE_PORT=9000\nCOLLIE_INSTANCE=hc\n");
+    const { ctx } = load({ HERDR_PLUGIN_CONFIG_DIR: dir });
+    expect(ctx.instance).toBe("collie-hc");
+    expect(load({}).ctx.instance).toBe("collie-hc");
+    expect(bridgeInstanceName({ raw: "hc", configDir: dir, fileExists: () => true }).name).toBe("collie-hc");
+    expect(unitName(ctx.instance)).toBe("collie-hc");
+    const spec = serviceSpec(ctx);
+    expect(isOurBridge(bridgeCommand(spec).join(" "), spec.binary, ctx.instance)).toBe(true);
+    expect(bridgeCommand(spec).slice(-2)).toEqual(["--instance", "hc"]);
+    expect(runnerEnv(ctx.env).COLLIE_INSTANCE).toBe("hc");
   });
 });
 
-describe("no folder named for an instance: the value decides", () => {
-  test("a short value in a really injected folder is read", () => {
-    const dir = join(home, "own-config");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, ".env"), "COLLIE_PORT=8790\nCOLLIE_INSTANCE=lab\n", { mode: 0o600 });
-    expect(load({ HERDR_PLUGIN_CONFIG_DIR: dir }).ctx.instance).toBe("collie-lab");
-  });
-
-  test("a short value in the legacy ~/.config/collie, no folder for it and nothing injected: refused, a typo included", () => {
-    mkdirSync(join(home, ".config", "collie"), { recursive: true });
-    writeFileSync(join(home, ".config", "collie", ".env"), "COLLIE_PORT=8790\nCOLLIE_INSTANCE=nxet\n", { mode: 0o600 });
-    expect(() => load({})).toThrow(`COLLIE_INSTANCE="nxet" names no instance here: there is no ${join(cfg("collie-nxet"), ".env")}.`);
-  });
-
-  test("a value in the environment with no folder stops with the folder it looked for", () => {
-    expect(() => resolveConfigDir({ env: { COLLIE_INSTANCE: "next" }, home, fileExists: () => false, askHerdr: () => null })).toThrow(
-      `COLLIE_INSTANCE=next but no config at ${join(cfg("collie-next"), ".env")}`,
+describe("the one guard: a full name written into COLLIE_INSTANCE", () => {
+  test("in the file, under the injected folder: an ordinary verb stops with the fix and the file", () => {
+    const dir = instanceDir("collie-next", "COLLIE_PORT=8788\nCOLLIE_INSTANCE=collie-next\n");
+    expect(() => load({ HERDR_PLUGIN_CONFIG_DIR: dir })).toThrow(
+      `COLLIE_INSTANCE=collie-next (in ${join(dir, ".env")}) names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next, or use --instance collie-next.`,
     );
   });
-
-  test("two readings and both folders, with no folder injected: stops, naming both", () => {
-    instanceDir("collie-x", "COLLIE_PORT=8801\n");
-    instanceDir("collie-collie-x", "COLLIE_PORT=8802\n");
-    expect(() => load({ COLLIE_INSTANCE: "collie-x" })).toThrow(/can name two instances here/);
+  test("in the shell: the existing no-config stop gains the fix", () => {
+    instanceDir("collie-next", "COLLIE_PORT=8788\n");
+    expect(() => load({ COLLIE_INSTANCE: "collie-next" })).toThrow(
+      "COLLIE_INSTANCE=collie-next names no instance here. COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next, or use --instance collie-next.",
+    );
+  });
+  test("the first instance: unset it", () => {
+    instanceDir("collie", "COLLIE_PORT=8787\nCOLLIE_INSTANCE=collie\n");
+    expect(() => load({})).toThrow("COLLIE_INSTANCE takes the short word: unset it, or use --instance collie.");
+  });
+  test("the bridge start, the hooks and the statusline (followSlip) run as the folder's instance, with one line", () => {
+    const dir = instanceDir("collie-next", "COLLIE_PORT=8788\nCOLLIE_INSTANCE=collie-next\n");
+    const { ctx, notes } = load({ HERDR_PLUGIN_CONFIG_DIR: dir }, true);
+    expect(ctx.instance).toBe("collie-next");
+    expect(ctx.env.COLLIE_INSTANCE).toBe("next");
+    expect(notes.filter((n) => n.includes("takes the short word"))).toHaveLength(1);
+    instanceDir("collie-other", "COLLIE_PORT=8790\n");
+    expect(load({ COLLIE_INSTANCE: "collie-other" }, true).ctx.instance).toBe("collie-other");
+  });
+  test("not the guard's case: 1.31.0's reading stands (an old short word that starts with collie)", () => {
+    const dir = instanceDir("collie-collie-x", "COLLIE_PORT=8802\nCOLLIE_INSTANCE=collie-x\n");
+    expect(load({ HERDR_PLUGIN_CONFIG_DIR: dir }).ctx.instance).toBe("collie-collie-x");
   });
 });
 
-describe("typed: --instance takes the full name", () => {
-  const known = () => ["collie", "collie-next"];
-  test("a short word of an instance here", () => {
-    expect(chooseDoctorInstance(["--instance", "next"], known)).toEqual({
-      ok: false,
-      message: 'error: no instance "next" here. Its name is collie-next: use --instance collie-next. Instances here: collie, collie-next.',
-      fullName: "collie-next",
-    });
+describe("--instance <full name> on any verb that acts on an instance (through the real command table)", () => {
+  const KEYS = ["HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "COLLIE_INSTANCE", "HERDR_PLUGIN_CONFIG_DIR", "COLLIE_PORT", "COLLIE_STATE_DIR"] as const;
+  let saved: Record<string, string | undefined> = {};
+  beforeEach(() => {
+    saved = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+    for (const k of KEYS) delete process.env[k];
+    Object.assign(process.env, ambientWith({}));
   });
-  test("default", () => {
-    expect(chooseDoctorInstance(["--instance", "default"], known)).toEqual({
-      ok: false,
-      message: 'error: no instance "default" here. The first instance is named collie: use --instance collie. Instances here: collie, collie-next.',
-    });
+  afterEach(() => {
+    for (const k of KEYS) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
   });
-  test("a word that is no instance", () => {
-    expect(chooseDoctorInstance(["--instance=work"], known)).toEqual({
-      ok: false,
-      message: 'error: no instance "work" here. An instance is named collie, or collie- and a word, for example collie-work. Instances here: collie, collie-next.',
-    });
-  });
-  test("an empty value is refused, never read as the first instance", () => {
-    expect(chooseDoctorInstance(["--instance="], known).ok).toBe(false);
-  });
-  test("the full names pass, and the list is by full name", () => {
-    expect(chooseDoctorInstance(["--instance", "collie-next"], known)).toEqual({ ok: true, instance: "collie-next", rest: [] });
-    expect(chooseDoctorInstance(["--instance", "collie"], known)).toEqual({ ok: true, instance: "collie", rest: [] });
-    const root = join("/h", ".config", "herdr", "plugins", "config");
-    const files = new Set([join(root, "herdr.collie", ".env"), join(root, "herdr.collie-next", ".env")]);
-    expect(listInstances("/h", (p) => files.has(p), () => ["herdr.collie", "herdr.collie-next"])).toEqual(["collie", "collie-next"]);
+
+  test("`config show --instance collie-next` runs as COLLIE_INSTANCE=next; a short word is refused with the list", async () => {
+    instanceDir("collie", "COLLIE_PORT=18961\n");
+    instanceDir("collie-next", "COLLIE_PORT=18962\nCOLLIE_INSTANCE=next\n");
+    const ok = capture();
+    expect(await run(["config", "show", "--instance", "collie-next"], ok)).toBe(EXIT.OK);
+    expect(ok.stdout.join("\n")).toContain("18962");
+    expect(process.env.COLLIE_INSTANCE).toBe("next");
+    const bad = capture();
+    expect(await run(["config", "show", "--instance", "next"], bad)).toBe(EXIT.USAGE);
+    expect(bad.stderr).toEqual(['error: no instance "next" here. Its name is collie-next: use --instance collie-next. Instances here: collie, collie-next.']);
   });
 });

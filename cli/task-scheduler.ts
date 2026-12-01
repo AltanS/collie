@@ -8,8 +8,8 @@ import { homedir } from "node:os";
 
 import { collieBinary, HOST, type Host } from "../bridge/host.ts";
 import { sweepAsides } from "./build.ts";
-import { folderInstanceName, readInstanceValue, storedInstanceValue } from "../bridge/instance-name.ts";
-import { DEFAULT_INSTANCE, instanceEvidence, instanceSuffix, loadContext, resolveHome } from "./context.ts";
+import { fullNameOf, storedInstanceValue } from "../bridge/instance-name.ts";
+import { DEFAULT_INSTANCE, instanceSuffix, loadContext } from "./context.ts";
 import { EXIT, type Io } from "./io.ts";
 import { type LinkReader, realLinkFs } from "./link.ts";
 import { type Exec, type Files, POWERSHELL_UTF8, type ProcessLookup, PROCESS_QUERY_SLOW_START_MS, PROCESS_QUERY_TIMEOUT_MS, realExec } from "./sys.ts";
@@ -623,12 +623,8 @@ export async function cmdSupervise(deps: SuperviseDeps, args: readonly string[])
     deps.io.err("error: _supervise needs COLLIE_PLUGIN_ROOT=<dir> and HERDR_PLUGIN_CONFIG_DIR=<dir>; Task Scheduler runs it, not you");
     return EXIT.USAGE;
   }
-  const named = superviseInstance(parsed.instance, configDir, deps);
-  if (!named.ok) {
-    deps.io.err(`error: _supervise: ${named.message}`);
-    return EXIT.USAGE;
-  }
-  const instance = named.name;
+  // The task's word is the internal form (1.31.0's rule); its files are named after the full name.
+  const instance = fullNameOf(parsed.instance);
   const record = taskRecordPath(configDir, instance, deps.host);
   const restartMarker = taskRestartPath(configDir, instance, deps.host);
   const logPath = deps.host.path.join(configDir, logFileName(instance));
@@ -680,8 +676,8 @@ export async function cmdSupervise(deps: SuperviseDeps, args: readonly string[])
     // A rebuilt checkout leaves its old binary aside while an old process still runs it
     // (`swapBinary`). The bridge that ran it is gone by now, so its aside goes before the next launch.
     sweepAsides(deps.files, collieBinary(at, deps.host), deps.host);
-    // The marker in the 1.31.0 form (`--instance next`), the one every build's `stop` matches (ADR 0194).
-    const marker = storedInstanceValue(instance);
+    // The marker exactly as the task gave it (the short word), the one every build's `stop` matches.
+    const marker = parsed.instance;
     const command = [collieBinary(at, deps.host), "_exec-bridge", ...(marker === null ? [] : ["--instance", marker])];
     const env = { ...deps.env, ...parsed.env, COLLIE_PLUGIN_ROOT: at };
     // The exact program, every time: on a binary install the path names a version folder, and this
@@ -785,23 +781,6 @@ async function watchBridge(
   return exited;
 }
 
-/**
- * The task's `--instance` word → the full name its files are named after. The task writes the short
- * word (`next`), as 1.31.0 did; its config folder decides first (`herdr.collie-next` is
- * `collie-next`), and otherwise the word is read as stored config under that folder. No word is
- * `collie`.
- */
-function superviseInstance(
-  word: string | null,
-  configDir: string,
-  deps: Pick<SuperviseDeps, "files" | "env">,
-): ReturnType<typeof readInstanceValue> {
-  const fromFolder = folderInstanceName(configDir);
-  if (fromFolder !== null) return { ok: true, name: fromFolder, legacy: false };
-  const exists = (path: string): boolean => deps.files.read(path) !== null;
-  return readInstanceValue(word ?? "", "stored", instanceEvidence(resolveHome(deps.env), exists, configDir));
-}
-
 /** Who holds a taken guard: the live launcher the record names, nobody we can name, or no answer. */
 type GuardHolder = { readonly kind: "launcher"; readonly pid: number } | { readonly kind: "stranger" } | { readonly kind: "unknown"; readonly why: string };
 
@@ -870,7 +849,7 @@ export function realLiveness(
   files: Pick<Files, "read">,
   timeoutMs = LIVENESS_TIMEOUT_MS,
 ): LivenessProbe | null {
-  const ctx = loadContext(() => {}, { ambient: { ...env }, fileInstance: "warn" });
+  const ctx = loadContext(() => {}, { ambient: { ...env }, followSlip: true });
   const url = livenessUrl(probeConfigOf(ctx.env, files, ctx.stateDir, ctx.port));
   if (url === null) return null;
   return () => answersAtAll(url, timeoutMs);

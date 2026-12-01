@@ -18,7 +18,7 @@ import {
   CONFIG_SUBCOMMANDS,
   type ConfigDeps,
 } from "./config.ts";
-import { collieVersion, listInstancesOnDisk, loadContext, resolveHome, type CliContext } from "./context.ts";
+import { collieVersion, instanceAmbient, listInstancesOnDisk, loadContext, resolveHome, type CliContext } from "./context.ts";
 import {
   cmdHooks,
   cmdHooksInstall,
@@ -543,8 +543,8 @@ function sessionsDeps(io: Io): SessionsDeps {
   return { ctx: deps.ctx, io, files: deps.files, fetch: (url, init) => fetch(url, init) };
 }
 
-/** The hooks run on a broken config too, and silently (ADR 0194): a refusal there is only silence. */
-export const HOOK_CONTEXT = { fileInstance: "warn" } as const;
+/** The hooks and the statusline never stop for a full name written into COLLIE_INSTANCE (ADR 0194). */
+export const HOOK_CONTEXT = { followSlip: true } as const;
 
 function beaconDeps(): BeaconEmitDeps {
   return {
@@ -615,7 +615,7 @@ function lifecycleCommand(
   name: string,
   summary: string,
   body: (deps: LifecycleDeps, args: readonly string[]) => number | Promise<number>,
-  opts: { internal?: boolean; rich?: boolean; repairAcl?: boolean; fileInstance?: "refuse" | "warn" } = {},
+  opts: { internal?: boolean; rich?: boolean; repairAcl?: boolean; followSlip?: boolean } = {},
 ): Command {
   return {
     name,
@@ -627,7 +627,7 @@ function lifecycleCommand(
       body(
         lifecycleDeps(s.io, opts.rich === true ? await s.ui() : null, {
           repairAcl: opts.repairAcl === true,
-          fileInstance: opts.fileInstance ?? "refuse",
+          followSlip: opts.followSlip === true,
         }),
         args,
       ),
@@ -827,9 +827,9 @@ export const COMMANDS: readonly Command[] = [
     "_exec-bridge",
     "internal: the process the supervisor watches",
     cmdExecBridge,
-    // The bridge itself: the one process that may repair a secret file's access list on Windows. A
-    // unit restarted by the service manager never stops for a hand edit of the `.env` (ADR 0194).
-    { internal: true, repairAcl: true, fileInstance: "warn" },
+    // The bridge itself: the one process that may repair a secret file's access list on Windows, and
+    // one that never stops for a full name written into COLLIE_INSTANCE (ADR 0194).
+    { internal: true, repairAcl: true, followSlip: true },
   ),
   // The Windows launcher (cli/task-scheduler.ts): Task Scheduler runs it, and it runs and relaunches
   // `_exec-bridge`. Not a lifecycle command: everything it needs is on its own command line, so it
@@ -869,7 +869,7 @@ export const COMMANDS: readonly Command[] = [
     name: "version",
     summary: "print the version actually being served",
     run(_args, s) {
-      const ctx = loadContext(s.io.err, { fileInstance: "warn" });
+      const ctx = loadContext(s.io.err);
       s.io.out(collieVersion(ctx.root));
       return EXIT.OK;
     },
@@ -903,7 +903,7 @@ export const COMMANDS: readonly Command[] = [
         s.io.err(chosen.message);
         return EXIT.USAGE;
       }
-      const deps = lifecycleDeps(s.io, null, { instance: chosen.instance, fileInstance: "warn" });
+      const deps = lifecycleDeps(s.io, null, { instance: chosen.instance });
       return cmdDoctor(
         doctorDeps({
           ctx: deps.ctx,
@@ -1739,6 +1739,39 @@ function buildProgram(
   return program;
 }
 
+/**
+ * The verbs whose `--instance` is their own: doctor, door, api and mcp read the full name themselves
+ * (mcp adds the fix for a pasted config), `crew add --instance` names the MEMBER's instance,
+ * `config init --instance` is a bare switch, and the internal verbs carry the short marker of a unit.
+ */
+function ownsInstanceFlag(argv: readonly string[]): boolean {
+  const [verb, sub] = argv;
+  if (verb === undefined) return true;
+  if (["doctor", "door", "api", "mcp", "_exec-bridge", "_supervise", "help"].includes(verb)) return true;
+  return (verb === "crew" && sub === "add") || (verb === "config" && sub === "init");
+}
+
+/**
+ * `--instance <full name>` for every other verb (ADR 0194), read once before the verb runs: the name is
+ * checked against this machine's instances and then set in its internal form, so the verb runs exactly
+ * as under `COLLIE_INSTANCE=<short>` (for `collie`: with it unset). Returns the args without the flag,
+ * or null after printing the refusal.
+ */
+function takeInstanceFlag(argv: readonly string[], io: Io): string[] | null {
+  if (ownsInstanceFlag(argv) || !argv.some((a) => a === "--instance" || a.startsWith("--instance="))) return [...argv];
+  const chosen = chooseDoctorInstanceHere(argv, process.env);
+  if (!chosen.ok) {
+    io.err(chosen.message);
+    return null;
+  }
+  if (chosen.instance !== undefined) {
+    const lane = instanceAmbient(process.env, chosen.instance);
+    for (const key of ["COLLIE_INSTANCE", "HERDR_PLUGIN_CONFIG_DIR", "COLLIE_STATE_DIR", "COLLIE_PORT"]) delete process.env[key];
+    Object.assign(process.env, lane);
+  }
+  return [...chosen.rest];
+}
+
 export async function run(
   argv: readonly string[],
   io: Io,
@@ -1757,7 +1790,9 @@ export async function run(
     },
   };
   let code: number = EXIT.OK;
-  const argvIn = normalizeArgv(rest);
+  const lane = takeInstanceFlag(normalizeArgv(rest), io);
+  if (lane === null) return EXIT.USAGE;
+  const argvIn = lane;
   // A leading `--` is commander's own "operands follow", so `collie -- update --help` is still a
   // request for the usage of `update`; the scan starts after it.
   const helpAsked = asksForHelp(argvIn[0] === "--" ? argvIn.slice(1) : argvIn);

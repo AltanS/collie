@@ -868,15 +868,6 @@ describe("_supervise, the loop", () => {
     expect(l.writes).toContain(formatTaskRecord(7100, 9001));
   });
 
-  test("the config folder decides the name: its folder says collie-v1 whatever the task word is, and the marker stays short", async () => {
-    for (const word of ["collie-v1", "v1"]) {
-      const l = launcher([1, 0]);
-      await cmdSupervise(l.deps, ["--instance", word, ...V1_ARGS]);
-      expect(l.launched[0]?.command).toEqual([BINARY, "_exec-bridge", "--instance", "v1"]);
-      expect(l.launched[0]?.logPath).toBe(`${V1_CONFIG}\\collie-v1.log`);
-    }
-  });
-
   test("off Windows it refuses with one line, writes nothing and launches nothing", async () => {
     for (const platform of ["linux", "darwin"]) {
       const l = launcher([]);

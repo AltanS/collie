@@ -60,7 +60,7 @@ describe("listInstances", () => {
 
 describe("instanceAmbient", () => {
   const leaky = {
-    COLLIE_INSTANCE: "collie-other",
+    COLLIE_INSTANCE: "other",
     HERDR_PLUGIN_CONFIG_DIR: "/elsewhere",
     COLLIE_STATE_DIR: "/elsewhere/state",
     COLLIE_PORT: "9999",
@@ -68,7 +68,7 @@ describe("instanceAmbient", () => {
   };
 
   test("a name replaces COLLIE_INSTANCE and drops the three values that would leak", () => {
-    expect(instanceAmbient(leaky, "collie-next")).toEqual({ COLLIE_INSTANCE: "collie-next", HOME });
+    expect(instanceAmbient(leaky, "collie-next")).toEqual({ COLLIE_INSTANCE: "next", HOME });
   });
 
   test("`collie` removes COLLIE_INSTANCE instead of setting it", () => {
@@ -77,7 +77,7 @@ describe("instanceAmbient", () => {
 
   test("the input env is left alone", () => {
     instanceAmbient(leaky, "collie-next");
-    expect(leaky.COLLIE_INSTANCE).toBe("collie-other");
+    expect(leaky.COLLIE_INSTANCE).toBe("other");
   });
 });
 
@@ -194,7 +194,7 @@ describe("loadContext with an instance", () => {
       ambient: {
         HOME: home,
         PATH: "",
-        COLLIE_INSTANCE: "collie-tmux",
+        COLLIE_INSTANCE: "tmux",
         HERDR_PLUGIN_CONFIG_DIR: join(home, ".config", "herdr", "plugins", "config", "herdr.collie-tmux"),
         COLLIE_STATE_DIR: `${home}/state-leaked`,
         COLLIE_PORT: "9999",
@@ -213,7 +213,7 @@ describe("loadContext with an instance", () => {
       ambient: {
         HOME: home,
         PATH: "",
-        COLLIE_INSTANCE: "collie-tmux",
+        COLLIE_INSTANCE: "tmux",
         COLLIE_PORT: "9999",
         COLLIE_STATE_DIR: `${home}/state-leaked`,
       },
@@ -225,7 +225,7 @@ describe("loadContext with an instance", () => {
 
   test("without the option the ambient environment still decides", () => {
     const home = machine();
-    const ctx = loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "collie-tmux", COLLIE_PORT: "8789" } });
+    const ctx = loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "tmux", COLLIE_PORT: "8789" } });
     expect(ctx.instance).toBe("collie-tmux");
   });
 });

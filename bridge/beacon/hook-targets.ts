@@ -86,12 +86,12 @@ export interface HookTargetIdentity {
 export const HOOK_TARGET_DEFAULT_INSTANCE = "default";
 
 /**
- * An `instance` field as a full name: `default` is `collie`, a short word is `collie-<word>`, and a
- * full name (a record written by hand, or by a later build) is kept. A value that is none of these
- * is kept as it is: the record is a report, and a reader shows what it says.
+ * An `instance` field (the internal form, ADR 0194) as a full name: `default` is `collie`, a short
+ * word is `collie-<word>`. A value that is none of these is kept as it is: the record is a report,
+ * and a reader shows what it says.
  */
 export function recordInstanceName(value: string | null): string | null {
-  if (value === null || isInstanceName(value)) return value;
+  if (value === null) return null;
   if (value === HOOK_TARGET_DEFAULT_INSTANCE) return DEFAULT_INSTANCE;
   return isInstanceName(`${DEFAULT_INSTANCE}-${value}`) ? `${DEFAULT_INSTANCE}-${value}` : value;
 }

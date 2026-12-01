@@ -29,21 +29,23 @@ const ESC = String.fromCodePoint(0x1b);
 const SGR = new RegExp(`${ESC}\\[[0-9;?]*[A-Za-z]`, "g");
 
 /**
- * The instance this panel watches, by its full name: the `instance` prop from the layout, or
- * `collie` for the host's first Collie when there is none. A name Collie would refuse is refused
- * here too, with the reason; a short name from before (`next`) is refused with the full form.
+ * The instance this panel watches, by its full name. The `instance` prop is a person's stored
+ * setting, so it takes both spellings (ADR 0194): `collie-next` and the older `next` mean the same
+ * instance; `collie`, `default` and no prop mean the host's first Collie. A value of the full-name
+ * shape is read as the full name, also `collie-x`, which a 1.31.0 layout could have meant as the old
+ * short word of `collie-collie-x`. Anything else is refused, with the reason.
  */
 export function pickInstance(props) {
   const raw = props?.instance;
   if (raw === undefined || raw === null || raw === "") return { ok: true, instance: DEFAULT_INSTANCE };
   const name = String(raw).trim();
+  if (name === "default") return { ok: true, instance: DEFAULT_INSTANCE };
   if (INSTANCE.test(name)) return { ok: true, instance: name };
-  const where = "Change the panel's instance setting in your Herdr layout";
-  if (name === "default") return { ok: false, reason: `${where} from "default" to "collie": the first instance is named collie.` };
-  if (/^[a-z0-9-]{1,16}$/.test(name)) {
-    return { ok: false, reason: `${where} from "${name}" to "collie-${name}": an instance is named by its full name now.` };
-  }
-  return { ok: false, reason: `"${name}" is not an instance name. ${where} to collie, or to collie- and a word, for example "collie-work".` };
+  if (/^[a-z0-9-]{1,16}$/.test(name)) return { ok: true, instance: `${DEFAULT_INSTANCE}-${name}` };
+  return {
+    ok: false,
+    reason: `"${name}" is not an instance name. Change the panel's instance setting in your Herdr layout to collie, or to collie- and a word, for example "collie-work".`,
+  };
 }
 
 /**
@@ -56,8 +58,7 @@ export function collieCommand(verb, instance, platform) {
   if (verb === "status" || verb === "pair") args.push("--json");
   if (instance === DEFAULT_INSTANCE) return { command: "collie", args };
   if (platform === "windows") return null;
-  // The short word, the form Collie 1.31.0 reads too: the panel may meet an older Collie after a roll
-  // back, and this build reads both forms (ADR 0194).
+  // COLLIE_INSTANCE takes the short word, in every build (ADR 0194).
   return { command: "env", args: [`COLLIE_INSTANCE=${instance.slice(DEFAULT_INSTANCE.length + 1)}`, "collie", ...args] };
 }
 

@@ -24,12 +24,12 @@ import { TrustStore } from "../bridge/crew/trust-store.ts";
 export function lifecycleDeps(
   io: Io,
   ui: Ui | null = null,
-  opts: { readonly repairAcl?: boolean; readonly instance?: string; readonly fileInstance?: "refuse" | "warn" } = {},
+  opts: { readonly repairAcl?: boolean; readonly instance?: string; readonly followSlip?: boolean } = {},
 ): LifecycleDeps {
   // `repairAcl`: only the bridge process may change an access list (M43 spec 04, `cli/context.ts`).
   // `instance`: the lane `collie doctor --instance <name>` chose, and no other verb passes (M71/04).
-  // `fileInstance`: `warn` for the verbs that must run on a broken config (ADR 0194, `loadContext`).
-  const ctx = loadContext(io.err, { repairAcl: opts.repairAcl === true, instance: opts.instance, fileInstance: opts.fileInstance });
+  // `followSlip`: the bridge start never stops for the one guard's case (ADR 0194, `loadContext`).
+  const ctx = loadContext(io.err, { repairAcl: opts.repairAcl === true, instance: opts.instance, followSlip: opts.followSlip === true });
   const deps: LifecycleDeps = {
     ctx,
     io,

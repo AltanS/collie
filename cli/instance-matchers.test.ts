@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { hostFor } from "../bridge/host.ts";
-import { bridgeProcessEnv, isOurBridge } from "./lifecycle.ts";
+import { isOurBridge } from "./lifecycle.ts";
 import { isOwnWindowsProcess, isTaskBridge, isTaskLauncher } from "./task-scheduler.ts";
 import { bridgeCommand, superviseArgs, type ServiceSpec } from "./unit.ts";
 
@@ -68,14 +68,5 @@ describe("this build's matchers are the 1.31.0 rule", () => {
     expect(isTaskBridge(`"${WIN_BIN}" _exec-bridge --instance next`, WIN_ROOT, "collie-next", win)).toBe(true);
     expect(isTaskBridge(`"${WIN_BIN}" _exec-bridge --instance collie-next`, WIN_ROOT, "collie-next", win)).toBe(false);
     expect(isTaskLauncher(launcher, 2, WIN_ROOT, "collie", win)).toBe(false);
-  });
-});
-
-describe("the environment _exec-bridge hands the bridge is the 1.31.0 form", () => {
-  test("a named instance: the short word, over a full name a person wrote into the .env", () => {
-    expect(bridgeProcessEnv({ COLLIE_INSTANCE: "collie-v1" }, spec("collie-v1")).COLLIE_INSTANCE).toBe("v1");
-  });
-  test("the first instance: no COLLIE_INSTANCE, also when the .env says collie", () => {
-    expect(bridgeProcessEnv({ COLLIE_INSTANCE: "collie" }, spec("collie")).COLLIE_INSTANCE).toBeUndefined();
   });
 });

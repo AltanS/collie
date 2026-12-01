@@ -744,7 +744,7 @@ describe("the hook target registry (M56 spec 11)", () => {
 
   test("liveHookTargets returns the live records with their identity, and deletes the dead one's file", () => {
     const d = withTargets([A, { ...B, alive: false }]);
-    d.files.write(`${REGISTRY}/${hookTargetFileName(A.dir)}`, JSON.stringify({ schemaVersion: 1, stateDir: A.dir, pid: A.pid, pidStartTime: A.start, bootedAt: 1, mux: "tmux", instance: "collie-tmux", port: 8789 }), 0o600);
+    d.files.write(`${REGISTRY}/${hookTargetFileName(A.dir)}`, JSON.stringify({ schemaVersion: 1, stateDir: A.dir, pid: A.pid, pidStartTime: A.start, bootedAt: 1, mux: "tmux", instance: "tmux", port: 8789 }), 0o600);
     expect(liveHookTargets(d).map((t) => [t.stateDir, t.mux, t.instance, t.port])).toEqual([[A.dir, "tmux", "collie-tmux", 8789]]);
     expect(d.files.read(`${REGISTRY}/${hookTargetFileName(B.dir)}`)).toBeNull();
   });

@@ -360,7 +360,7 @@ export function startUnsupervised(deps: LifecycleDeps): number {
   deps.files.mkdirp(deps.ctx.configDir);
   const pid = deps.exec.spawnDetached(bridgeCommand(spec), {
     cwd: deps.ctx.root,
-    env: bridgeProcessEnv(deps.ctx.env, spec),
+    env: { ...stringEnv(deps.ctx.env), ...bridgeEnvironment(spec) },
     logPath: logFilePath(deps.ctx.configDir, deps.ctx.instance),
   });
   if (pid === null) {
@@ -1341,11 +1341,7 @@ export async function cmdExecBridge(deps: LifecycleDeps): Promise<number> {
   // Discovered here as well as at write time: an unsupervised or hand-written unit carries no baked
   // allowlist, and a MagicDNS name can change under a unit that was written months ago.
   const spec = serviceSpec(deps.ctx, resolveTailscaleHosts(deps), deps.host);
-  const env = bridgeProcessEnv(deps.ctx.env, spec);
-  // The first instance's bridge carries no COLLIE_INSTANCE, as in 1.31.0, also when a person wrote
-  // `COLLIE_INSTANCE=collie` into its `.env`: the bridge hands its environment on to an update runner,
-  // and an older build there would read `collie` as the short name of another instance.
-  if (env.COLLIE_INSTANCE === undefined) delete process.env.COLLIE_INSTANCE;
+  const env = { ...stringEnv(deps.ctx.env), ...bridgeEnvironment(spec) };
   for (const [k, v] of Object.entries(env)) process.env[k] = v;
   try {
     await import("../bridge/index.ts");
@@ -1614,16 +1610,6 @@ async function printStatusBanner(deps: LifecycleDeps, options: StatusOptions = {
     return;
   }
   for (const line of bannerLines(view)) deps.io.out(line);
-}
-
-/**
- * The bridge's environment: the merged context, then the service values, with `COLLIE_INSTANCE` in the
- * 1.31.0 form (ADR 0194): the short word for a named instance, and none for `collie`.
- */
-export function bridgeProcessEnv(env: Environment, spec: ServiceSpec): EnvVars {
-  const out: EnvVars = { ...stringEnv(env), ...bridgeEnvironment(spec) };
-  if (bridgeEnvironment(spec).COLLIE_INSTANCE === undefined) delete out.COLLIE_INSTANCE;
-  return out;
 }
 
 function stringEnv(env: Environment): EnvVars {

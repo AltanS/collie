@@ -59,18 +59,16 @@ describe("which program the panel runs", () => {
     expect(() => collieCommand("update", "collie", "linux")).toThrow(/not a panel verb/);
   });
 
-  test("an instance prop must be a name Collie accepts", () => {
+  test("an instance prop takes the full name and the short word of a 1.31.0 layout", () => {
     expect(pickInstance(undefined)).toEqual({ ok: true, instance: "collie" });
     expect(pickInstance({ instance: "collie" })).toEqual({ ok: true, instance: "collie" });
     expect(pickInstance({ instance: "collie-next" })).toEqual({ ok: true, instance: "collie-next" });
-    // The old words are refused, and the reason says what to change in the Herdr layout.
-    const old = pickInstance({ instance: "default" });
-    expect(old).toEqual({ ok: false, reason: 'Change the panel\'s instance setting in your Herdr layout from "default" to "collie": the first instance is named collie.' });
-    const short = pickInstance({ instance: "next" });
-    expect(short).toEqual({
-      ok: false,
-      reason: 'Change the panel\'s instance setting in your Herdr layout from "next" to "collie-next": an instance is named by its full name now.',
-    });
+    // A layout from 1.31.0 keeps working: the short word and `default` mean what they meant there.
+    expect(pickInstance({ instance: "next" })).toEqual({ ok: true, instance: "collie-next" });
+    expect(pickInstance({ instance: "default" })).toEqual({ ok: true, instance: "collie" });
+    expect(pickInstance({ instance: "" })).toEqual({ ok: true, instance: "collie" });
+    // The full-name shape is read as the full name (the collision with an old short word `collie-x`).
+    expect(pickInstance({ instance: "collie-x" })).toEqual({ ok: true, instance: "collie-x" });
     const bad = pickInstance({ instance: "Next; rm" });
     expect(bad).toEqual({
       ok: false,
