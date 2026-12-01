@@ -1338,11 +1338,15 @@ export function cmdLogs(deps: LifecycleDeps, args: readonly string[]): number {
  * The plist carries paths only, so the merged `.env` is applied here — this is where a
  * `COLLIE_VAPID_PRIVATE` in the mode-600 file reaches the bridge.
  */
+/** The environment `_exec-bridge` hands the bridge: the merged context, then the unit's own values. */
+export function execBridgeEnvironment(ctx: CliContext, tailscaleHosts: string, host: Host): EnvVars {
+  return { ...stringEnv(ctx.env), ...bridgeEnvironment(serviceSpec(ctx, tailscaleHosts, host)) };
+}
+
 export async function cmdExecBridge(deps: LifecycleDeps): Promise<number> {
   // Discovered here as well as at write time: an unsupervised or hand-written unit carries no baked
   // allowlist, and a MagicDNS name can change under a unit that was written months ago.
-  const spec = serviceSpec(deps.ctx, resolveTailscaleHosts(deps), deps.host);
-  const env = { ...stringEnv(deps.ctx.env), ...bridgeEnvironment(spec) };
+  const env = execBridgeEnvironment(deps.ctx, resolveTailscaleHosts(deps), deps.host);
   for (const [k, v] of Object.entries(env)) process.env[k] = v;
   try {
     await import("../bridge/index.ts");
