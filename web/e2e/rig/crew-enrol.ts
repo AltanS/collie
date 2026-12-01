@@ -69,7 +69,7 @@ function depsFor(m: Loaded, worktree: string, side: EnrolSide, out: string[], er
   const id = side.machine === "lead" ? LEAD_ID : MEMBER_ID;
   const ctx = {
     root: worktree,
-    instance: null,
+    instance: "collie",
     configDir: join(d.bridgeHome, "config"),
     home: d.bridgeHome,
     env: {},

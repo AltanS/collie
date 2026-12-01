@@ -61,7 +61,8 @@ import {
   WINDOWS_CHECKOUT_SENTENCE,
 } from "./install-kind.ts";
 import { packageCommand } from "./package-command.ts";
-import { herdrActionCommand, type Environment, type EnvVars } from "./context.ts";
+import { herdrActionCommand, resolveHome, type Environment, type EnvVars } from "./context.ts";
+import { resolveStateDir } from "../bridge/config.ts";
 import { EXIT } from "./io.ts";
 import { parseSyncResult, skillSyncEnabled, syncLines } from "./skill-sync-result.ts";
 import { cmdLink, isCollieBinaryPath, type LinkReader, linkPath, type LinkWriter } from "./link.ts";
@@ -201,7 +202,7 @@ function requireRunnableBun(deps: UpdateDeps, need: string): RunnableBun | null 
  * A function of the instance, not a constant: on a named instance the bare `herdr.collie` names the
  * host's FIRST Collie, so an operator following it would cross a major on the wrong service.
  */
-export const majorAction = (instance: string | null): string => herdrActionCommand("update-major", instance);
+export const majorAction = (instance: string): string => herdrActionCommand("update-major", instance);
 
 // ── Target selection (pure — ADR 0020) ───────────────────────────────────────
 // A routine `update` no longer means "the tip of the default branch": it means "the newest RELEASE
@@ -421,6 +422,36 @@ export function wantsToTag(args: readonly string[]): string | null {
  */
 export function wantsRunId(args: readonly string[]): string | null {
   return namedValue(args, "--run-id");
+}
+
+/**
+ * The record of an update the phone started (`--run-id`) whose runner could not load its context:
+ * the one guard's stop on a full name in `COLLIE_INSTANCE` (ADR 0194), or any other refusal of the
+ * config. The runner stops there by design; the record ends `idle` with that sentence as the reason,
+ * the shape {@link refuseInsideOwnUnit} writes, so the phone reads why instead of the previous run's
+ * `done`. The state folder is the one the bridge reads: `COLLIE_STATE_DIR` travels to the runner
+ * (`RUNNER_ENV_KEYS`), else the default under the home.
+ *
+ * That folder may be another instance's too: two instances that share the default state folder is a
+ * layout 1.31.0 allows. So a record of ANOTHER run id that is still in flight (`readRun`'s staleness
+ * rule, `alive` for its pid) is left as it is, and nothing is written: that run's updater owns it.
+ * Returns whether the record was written.
+ */
+export function recordUnloadedRun(a: {
+  readonly runId: string;
+  readonly reason: string;
+  readonly env: Environment;
+  readonly files: Files;
+  readonly now: number;
+  readonly pid: number;
+  readonly alive: (pid: number) => boolean;
+}): boolean {
+  const stateDir = resolveStateDir(a.env, resolveHome(a.env));
+  const onDisk = readRun(a.files, stateDir, a.now, a.alive);
+  if (onDisk !== null && inFlight(onDisk.state) && onDisk.runId !== a.runId) return false;
+  const begun = reduce(idleRun(a.now), { kind: "begin", from: null, to: null, pid: a.pid, runId: a.runId }, a.now);
+  writeRun(a.files, stateDir, reduce(begun, { kind: "abort", reason: a.reason }, a.now));
+  return true;
 }
 
 /** `--name value` or `--name=value`, trimmed. `null` for absent and for a blank value alike. */

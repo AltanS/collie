@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 import { Command as Program, CommanderError } from "commander";
@@ -18,7 +18,7 @@ import {
   CONFIG_SUBCOMMANDS,
   type ConfigDeps,
 } from "./config.ts";
-import { collieVersion, listInstancesOnDisk, loadContext, resolveHome, type CliContext } from "./context.ts";
+import { collieVersion, folderOnDisk, listInstancesOnDisk, loadContext, markFlagLane, flagTaken, type CliContext, type InstanceFolder } from "./context.ts";
 import {
   cmdHooks,
   cmdHooksInstall,
@@ -122,7 +122,9 @@ import { cmdDurable, cmdDurableAttach, cmdDurableDetach, cmdDurableList, DURABLE
 import { realExec, realFiles } from "./sys.ts";
 import { HOST } from "../bridge/host.ts";
 import { cmdSupervise, realSuperviseDeps } from "./task-scheduler.ts";
-import { cmdApplyUpdate, cmdUpdate } from "./update.ts";
+import { cmdApplyUpdate, cmdUpdate, recordUnloadedRun, type UpdateDeps, wantsRunId } from "./update.ts";
+import { unloadedConfigReport } from "../bridge/update-action.ts";
+import { pidIsAlive } from "../bridge/update-run.ts";
 import { cmdToken, TOKEN_SUBCOMMANDS, TOKEN_USAGE, type TokenDeps } from "./token.ts";
 import {
   askPaneKind,
@@ -194,6 +196,17 @@ export interface Session {
   ui(): Promise<Ui | null>;
 }
 
+/**
+ * Who owns `--instance` after the verb word (ADR 0194). Before the verb word it is always the lane flag.
+ * - `lane`: the row takes the early flag, the lane of the run, up to the first `--`.
+ * - `own`: the row reads `--instance` itself: as the lane, by the same rules (`doctor`, `door`, `api`,
+ *   `mcp`), or with another meaning it had in 1.31.0 (`crew add`'s member, `config init`'s bare switch,
+ *   the short marker of `_exec-bridge` and `_supervise`).
+ * - `words`: the words are a person's or an agent's text, a command line, or arguments passed on;
+ *   nothing after the verb word is read.
+ */
+export type InstanceFlagRole = "lane" | "own" | "words";
+
 export interface Command {
   readonly name: string;
   readonly summary: string;
@@ -205,6 +218,11 @@ export interface Command {
    * and an unknown subcommand, with the usage block those two have always printed.
    */
   readonly subcommands?: readonly Subcommand[];
+  /**
+   * Who owns `--instance` after the verb word ({@link InstanceFlagRole}). For a verb with subcommands
+   * this is the bare verb's and an unknown sub-verb's; each row carries its own.
+   */
+  readonly instanceFlag: InstanceFlagRole;
   /** The lines `collie <verb> --help` prints in place of the one-line summary, for a verb with two meanings (`link`). */
   readonly usage?: () => readonly string[];
   run(args: readonly string[], session: Session): number | Promise<number>;
@@ -218,6 +236,8 @@ export interface Subcommand {
    * usage carries rules a caller must read first (`hill post`, M96). Absent: the summary, as before.
    */
   readonly usage?: () => readonly string[];
+  /** Who owns `--instance` after the verb words ({@link InstanceFlagRole}). */
+  readonly instanceFlag: InstanceFlagRole;
   run(args: readonly string[], session: Session): number | Promise<number>;
 }
 
@@ -403,23 +423,27 @@ function hillDeps(io: Io): HillDeps {
 const ASKS_TREE: readonly Subcommand[] = [
   {
     name: "clear",
+    instanceFlag: "lane",
     summary: "remove every closed ask from Asks (open ones stay): `asks clear`; `--spoken` closes the cards you answered in the session",
     run: (args, s) => cmdHillClear(hillDeps(s.io), args),
   },
   // The crew state (1.29.0): anyone reads it; the person sets it, never from an agent's pane.
   {
     name: "state",
+    instanceFlag: "lane",
     summary: "the crew state (here, quiet or away) and since when; `asks state away` sets it, from your own terminal",
     run: (args, s) => cmdHillState(hillDeps(s.io), args),
   },
   // The switch of Asks: a file in this instance's state folder, read again by the running bridge.
   {
     name: "on",
+    instanceFlag: "lane",
     summary: "switch Asks on for this Collie (it is off until switched on)",
     run: (args, s) => cmdHillOn({ ...hillDeps(s.io), followSkill: (on) => skillFollowsSwitch(skillDeps(s.io))(on) }, args),
   },
   {
     name: "off",
+    instanceFlag: "lane",
     summary: "switch Asks off: agents and tricks cannot ask you, the open asks stay",
     run: (args, s) => cmdHillSwitch({ ...hillDeps(s.io), followSkill: (on) => skillFollowsSwitch(skillDeps(s.io))(on) }, "off", args),
   },
@@ -434,53 +458,63 @@ function viewDeps(io: Io): ViewDeps {
 const WALKY_TREE: readonly Subcommand[] = [
   {
     name: "who",
+    instanceFlag: "lane",
     summary: "the agent panes you can message: address, machine, harness, label, state",
     run: (args, s) => cmdWalkyWho(walkyDeps(s.io), args),
   },
   {
     name: "send",
+    instanceFlag: "words",
     summary: "message one pane, a machine or everyone: `walky send <address> <text>` (no text: stdin)",
     run: (args, s) => cmdWalkySend(walkyDeps(s.io), args),
   },
   {
     name: "reply",
+    instanceFlag: "words",
     summary: "answer a message by its id: `walky reply <id> <text>` (no text: stdin)",
     run: (args, s) => cmdWalkyReply(walkyDeps(s.io), args),
   },
   {
     name: "inbox",
+    instanceFlag: "lane",
     summary: "read one message by id, or this pane's unread ones and mark them read (`--keep`, `--all`)",
     run: (args, s) => cmdWalkyInbox(walkyDeps(s.io), args),
   },
   {
     name: "status",
+    instanceFlag: "lane",
     summary: "a message's receipt, or an ask's state: `walky status <wt_ or ak_ id>`",
     // The id's prefix says which: an ask (ak_) or a message (wt_). An old dc_ id gets one line (cli/ask.ts).
     run: (args, s) => (namesAnAsk(args) ? cmdAskStatus(hillDeps(s.io), args) : cmdWalkyStatus(walkyDeps(s.io), args)),
   },
   {
     name: "cancel",
+    instanceFlag: "words",
     summary: "take back a held message you sent (`wt_`), or an ask (`ak_`, with --answered or --because <reason>)",
     run: (args, s) => (namesAnAsk(args) ? cmdAskCancel(hillDeps(s.io), args) : cmdWalkyCancel(walkyDeps(s.io), args)),
   },
   {
     name: "off",
+    instanceFlag: "lane",
     summary: "turn this session's WalkyTalky off: other agents cannot message it, your operator still can",
     run: (args, s) => cmdWalkyOff(walkyDeps(s.io), args),
   },
   {
     name: "on",
+    instanceFlag: "lane",
     summary: "turn this session's WalkyTalky on again",
     run: (args, s) => cmdWalkyOn(walkyDeps(s.io), args),
   },
   {
     name: "ask",
+    instanceFlag: "words",
     summary: 'send one open question to your operator: `walky ask "<question>" --fact ... --option <id>=<label> --does <id>=<text>`; prints its id and card',
     usage: () => ASK_HELP,
     run: (args, s) => cmdWalkyAsk(hillDeps(s.io), args),
   },
   {
     name: "asks",
+    instanceFlag: "lane",
     summary: "the open asks this session sent (your own list; your person's verbs are `collie asks`)",
     run: (args, s) => cmdWalkyAsks(hillDeps(s.io), args),
   },
@@ -543,9 +577,12 @@ function sessionsDeps(io: Io): SessionsDeps {
   return { ctx: deps.ctx, io, files: deps.files, fetch: (url, init) => fetch(url, init) };
 }
 
+/** The hooks and the statusline never stop for a full name written into COLLIE_INSTANCE (ADR 0194). */
+export const HOOK_CONTEXT = { followSlip: true } as const;
+
 function beaconDeps(): BeaconEmitDeps {
   return {
-    ctx: loadContext(() => {}),
+    ctx: loadContext(() => {}, HOOK_CONTEXT),
     files: realFiles,
     readStdin: () => Bun.stdin.text(),
     agentPid: agentPidOf(process.ppid, readProcessInfo),
@@ -556,7 +593,7 @@ function beaconDeps(): BeaconEmitDeps {
 /** The statusLine wrapper's world. The run and its stopping rules live in cli/statusline.ts. */
 function statusLineDeps(): StatusLineDeps {
   return {
-    ctx: loadContext(() => {}),
+    ctx: loadContext(() => {}, HOOK_CONTEXT),
     files: realFiles,
     readStdin: () => Bun.stdin.text(),
     uid: process.getuid?.(),
@@ -566,7 +603,7 @@ function statusLineDeps(): StatusLineDeps {
 
 function holdDeps(): HoldDeps {
   return {
-    ctx: loadContext(() => {}),
+    ctx: loadContext(() => {}, HOOK_CONTEXT),
     files: realFiles,
     readStdin: () => Bun.stdin.text(),
     agentPid: agentPidOf(process.ppid, readProcessInfo),
@@ -580,7 +617,7 @@ function holdDeps(): HoldDeps {
 
 /** `beacon asks` (.adr/0178): like the hold, no `Io`; it prints only the one line a bridge's list makes. */
 function asksDeps(): BeaconAsksDeps {
-  const ctx = loadContext(() => {});
+  const ctx = loadContext(() => {}, HOOK_CONTEXT);
   return {
     ctx,
     files: realFiles,
@@ -612,16 +649,23 @@ function lifecycleCommand(
   name: string,
   summary: string,
   body: (deps: LifecycleDeps, args: readonly string[]) => number | Promise<number>,
-  opts: { internal?: boolean; rich?: boolean; repairAcl?: boolean } = {},
+  opts: { internal?: boolean; rich?: boolean; repairAcl?: boolean; followSlip?: boolean; instanceFlag?: InstanceFlagRole } = {},
 ): Command {
   return {
     name,
     summary,
     internal: opts.internal === true,
+    instanceFlag: opts.instanceFlag ?? "lane",
     // `rich` is what marks a verb as having a terminal surface. Without it the renderer is never
     // even loaded — see `Session.ui`. `repairAcl` is the bridge process's alone (M43 spec 04).
     run: async (args, s) =>
-      body(lifecycleDeps(s.io, opts.rich === true ? await s.ui() : null, { repairAcl: opts.repairAcl === true }), args),
+      body(
+        lifecycleDeps(s.io, opts.rich === true ? await s.ui() : null, {
+          repairAcl: opts.repairAcl === true,
+          followSlip: opts.followSlip === true,
+        }),
+        args,
+      ),
   };
 }
 
@@ -637,10 +681,12 @@ function serveCommand(): Command {
     helpGuard(s, asksForHelp(args), "serve", summary, false, args, async () => cmdServeVerb(lifecycleDeps(s.io)));
   return {
     name: "serve",
+    instanceFlag: "lane",
     summary,
     subcommands: [
       {
         name: SERVE_SUBCOMMANDS[0],
+        instanceFlag: "lane",
         summary: "what tailscale serve publishes on this machine (read only; `status --verbose` prints the same)",
         run: (_args, s) => cmdServeStatus(lifecycleDeps(s.io)),
       },
@@ -655,10 +701,12 @@ function crewSubcommand(
   summary: string,
   body: (deps: CrewAddDeps, args: readonly string[]) => number | Promise<number>,
   rich = false,
+  instanceFlag: InstanceFlagRole = "lane",
 ): Subcommand {
   return {
     name,
     summary,
+    instanceFlag,
     run: async (args, s) => body(await crewVerbDeps(s.io, rich ? await s.ui() : null), args),
   };
 }
@@ -677,7 +725,8 @@ function crewTree(): readonly Subcommand[] {
     crewSubcommand("leave", "leave the crew — drops the crew secret and every pin on this machine", (deps) =>
       cmdLeave(deps),
     ),
-    crewSubcommand("add", "install and enroll a peer over SSH: `crew add <ssh-host>` (on the lead)", cmdCrewAdd, true),
+    // `--instance` after `add` is the member's instance, as in 1.31.0.
+    crewSubcommand("add", "install and enroll a peer over SSH: `crew add <ssh-host>` (on the lead)", cmdCrewAdd, true, "own"),
     crewSubcommand(
       "update",
       "level peers to this lead's build over SSH: `crew update <member>… | --all` (on the lead)",
@@ -755,6 +804,7 @@ export function crewAliasRow(sub: Subcommand): AliasRow {
   return {
     name: sub.name,
     summary: sub.summary,
+    instanceFlag: sub.instanceFlag,
     aliasOf: sub,
     run: withOldSpellingNotice((args, s) => sub.run(args, s)),
   };
@@ -775,17 +825,49 @@ export const COMMANDS: readonly Command[] = [
   ),
   {
     name: "update",
+    instanceFlag: "lane",
     summary:
       "advance to the newest release of this major (--check is a read-only preflight, and --check --local checks this instance only, skipping crew members; --major crosses one; --rollback flips current back to the previous version; --status shows the run)",
     // `--check` is a different verb wearing `update`'s name: a read-only preflight that answers
     // "could this update succeed right now?" and touches nothing (`cli/update-check.ts`). It is
     // routed HERE, before `cmdUpdate` is ever constructed, so no part of the real update path can
     // run behind it.
-    run: (args, s) =>
-      wantsCheck(args) ? cmdUpdateCheck(updateCheckDeps(s.io), args) : cmdUpdate(updateDeps(s.io), args),
+    run: (args, s) => {
+      if (wantsCheck(args)) {
+        let checkDeps: ReturnType<typeof updateCheckDeps>;
+        try {
+          checkDeps = updateCheckDeps(s.io);
+        } catch (error) {
+          // The bridge's preflight reads this document: a config that does not load is one red check
+          // whose reason is the stop's own sentence, so the phone shows the fix (ADR 0194).
+          if (args.includes("--json")) s.io.out(JSON.stringify(unloadedConfigReport(error instanceof Error ? error.message : String(error))));
+          throw error;
+        }
+        return cmdUpdateCheck(checkDeps, args);
+      }
+      let deps: UpdateDeps;
+      try {
+        deps = updateDeps(s.io);
+      } catch (error) {
+        // A runner the phone started stops here when its context does not load (ADR 0194's guard):
+        // the refusal goes into the run's record too, so the phone reads it.
+        const runId = wantsRunId(args);
+        if (runId !== null) {
+          const reason = error instanceof Error ? error.message : String(error);
+          try {
+            recordUnloadedRun({ runId, reason, env: process.env, files: realFiles, now: Date.now(), pid: process.pid, alive: pidIsAlive });
+          } catch {
+            /* a record nobody could write reads as absent; the refusal below still stands */
+          }
+        }
+        throw error;
+      }
+      return cmdUpdate(deps, args);
+    },
   },
   {
     name: "_apply-update",
+    instanceFlag: "words",
     summary: "internal: the second half of `update`, run post-pull",
     internal: true,
     run: (args, s) => cmdApplyUpdate(updateDeps(s.io), args),
@@ -795,6 +877,7 @@ export const COMMANDS: readonly Command[] = [
   // which multiplexer that machine should drive (`cli/mux-probe.ts`).
   {
     name: "_mux-probe",
+    instanceFlag: "words",
     summary: "internal: which multiplexers are running here, as one JSON line",
     internal: true,
     run: (_args, s) => {
@@ -807,6 +890,7 @@ export const COMMANDS: readonly Command[] = [
   // declaration and the usage line keeps it hidden.
   {
     name: "_whistle-transcribe",
+    instanceFlag: "words",
     summary: "internal: transcribe one WAV with the Whistle engine, for the bridge",
     internal: true,
     run: async (args, s) => {
@@ -818,14 +902,16 @@ export const COMMANDS: readonly Command[] = [
     "_exec-bridge",
     "internal: the process the supervisor watches",
     cmdExecBridge,
-    // The bridge itself: the one process that may repair a secret file's access list on Windows.
-    { internal: true, repairAcl: true },
+    // The bridge itself: the one process that may repair a secret file's access list on Windows, and
+    // one that never stops for a full name written into COLLIE_INSTANCE (ADR 0194).
+    { internal: true, repairAcl: true, followSlip: true, instanceFlag: "own" },
   ),
   // The Windows launcher (cli/task-scheduler.ts): Task Scheduler runs it, and it runs and relaunches
   // `_exec-bridge`. Not a lifecycle command: everything it needs is on its own command line, so it
   // resolves no context, reads no `.env` and asks Herdr nothing at logon, before Herdr is up.
   {
     name: "_supervise",
+    instanceFlag: "own",
     summary: "internal: the Windows launcher Task Scheduler runs",
     internal: true,
     run: (args, s) => cmdSupervise(realSuperviseDeps(s.io, realFiles), args),
@@ -842,6 +928,7 @@ export const COMMANDS: readonly Command[] = [
   lifecycleCommand("unserve", "tear down the front door we published", cmdUnserve),
   {
     name: "status",
+    instanceFlag: "lane",
     summary:
       "is it running, and on what URLs; then crew members, paired devices and agent sessions (`--json` for a program, `--verbose` adds the tailscale serve dump)",
     run: async (args, s) => {
@@ -857,6 +944,7 @@ export const COMMANDS: readonly Command[] = [
   lifecycleCommand("qr", "print the bridge URL as a scannable QR code", (deps) => cmdQr(deps)),
   {
     name: "version",
+    instanceFlag: "lane",
     summary: "print the version actually being served",
     run(_args, s) {
       const ctx = loadContext(s.io.err);
@@ -869,11 +957,13 @@ export const COMMANDS: readonly Command[] = [
   // below are the same functions under the parent verb.
   {
     name: "push-keys",
+    instanceFlag: "lane",
     summary: "generate the VAPID keypair and write it into this install's .env",
     run: (args, s) => cmdPushKeys(pushDeps(s.io), args),
   },
   {
     name: "push-test",
+    instanceFlag: "lane",
     summary: "send a one-off Web Push to every subscribed device",
     run: (args, s) => cmdPushTest(pushDeps(s.io), args),
   },
@@ -884,6 +974,7 @@ export const COMMANDS: readonly Command[] = [
   // one left out — no service manager, no front door, no store write.
   {
     name: "doctor",
+    instanceFlag: "own",
     summary: "check this install for the traps that fail silently (--json, --instance <name>)",
     run: async (args, s) => {
       // The lane flag is read, and the name checked against this machine's instances, BEFORE the
@@ -915,11 +1006,13 @@ export const COMMANDS: readonly Command[] = [
   // the shell dispatcher never had.
   {
     name: "link",
+    instanceFlag: "lane",
     summary: "put `collie` on your PATH: ~/.local/bin/collie → this checkout's binary",
     run: (args, s) => runLink(args, s.io, false),
   },
   {
     name: "unlink",
+    instanceFlag: "lane",
     summary: "remove that name again (only when it points at THIS checkout)",
     run: (args, s) => runLink(args, s.io, true),
   },
@@ -930,10 +1023,12 @@ export const COMMANDS: readonly Command[] = [
   // prints nothing and exits 0 (cli/beacon.ts).
   {
     name: "hooks",
+    instanceFlag: "lane",
     summary: `agent hooks that report a pane's identity: ${HOOKS_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "install",
+        instanceFlag: "lane",
         summary:
           "register the beacon hooks: `hooks install claude` (add `--hold-permissions` to hold permissions; it also wraps your statusLine, if you have one," +
           " so the phone shows the context in percent and the 5-hour and 7-day windows, and your command still prints exactly as before; `--no-statusline` keeps it as it is), or `hooks install codex`",
@@ -941,11 +1036,13 @@ export const COMMANDS: readonly Command[] = [
       },
       {
         name: "uninstall",
+        instanceFlag: "lane",
         summary: "remove only the entries collie owns: `hooks uninstall claude`, or `hooks uninstall codex`",
         run: (args, s) => cmdHooksUninstall(hooksDeps(s.io), args),
       },
       {
         name: "status",
+        instanceFlag: "lane",
         summary: "what each settings file carries right now (reads only)",
         run: (args, s) => cmdHooksStatus(hooksDeps(s.io), args),
       },
@@ -954,22 +1051,26 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "beacon",
+    instanceFlag: "words",
     summary: "internal: `beacon emit`, `beacon hold`, `beacon asks` and `beacon statusline`, the agent hooks Collie installs",
     internal: true,
     subcommands: [
       {
         name: "emit",
+        instanceFlag: "words",
         summary: "internal: write this pane's beacon from the hook payload on stdin",
         // `collie beacon emit codex <payload>` is the Codex notify command (cli/codex-notify.ts).
         run: (args) => (args[0] === CODEX_NOTIFY_HARNESS ? runCodexNotify(beaconDeps, args.slice(1)) : runBeaconEmit(beaconDeps)),
       },
       {
         name: "hold",
+        instanceFlag: "words",
         summary: "internal: hold one permission request for a tap on the phone (M56 spec 12)",
         run: () => runBeaconHold(holdDeps),
       },
       {
         name: "asks",
+        instanceFlag: "words",
         summary: "internal: at a prompt or a session start, put the agent's open asks next to it as context (.adr/0178)",
         // The hook's own time limit is inside the verb; the exit ends a socket or a stdin read still pending.
         run: async () => {
@@ -979,6 +1080,7 @@ export const COMMANDS: readonly Command[] = [
       },
       {
         name: "statusline",
+        instanceFlag: "words",
         summary: "internal: run the operator's own statusLine, and pass its usage numbers to the phone (.adr/0115)",
         run: (args) => cmdBeaconStatusline(statusLineDeps(), args),
       },
@@ -993,31 +1095,37 @@ export const COMMANDS: readonly Command[] = [
   // re-reads per request, so neither restarts anything.
   {
     name: "pair",
+    instanceFlag: "lane",
     summary:
       "mint a one-time code and a QR for a phone to pair with (scan it, or enter the code in Settings); `--expires 30d` limits its lifetime",
     run: (args, s) => cmdPair(pairingDeps(s.io), args),
   },
   {
     name: "devices",
+    instanceFlag: "lane",
     summary: `paired devices: ${DEVICES_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "list",
+        instanceFlag: "lane",
         summary: "the paired devices, with when each was paired, last seen, and expires",
         run: (_args, s) => cmdDevicesList(pairingDeps(s.io)),
       },
       {
         name: "revoke",
+        instanceFlag: "lane",
         summary: "drop one device by label: `devices revoke <label>`",
         run: (args, s) => cmdDevicesRevoke(pairingDeps(s.io), args),
       },
       {
         name: "set-expiry",
+        instanceFlag: "lane",
         summary: "give a device a lifetime from now: `devices set-expiry <label> 30d`",
         run: (args, s) => cmdDevicesSetExpiry(pairingDeps(s.io), args),
       },
       {
         name: "clear-expiry",
+        instanceFlag: "lane",
         summary: "remove a device's expiry: `devices clear-expiry <label>`",
         run: (args, s) => cmdDevicesClearExpiry(pairingDeps(s.io), args),
       },
@@ -1030,13 +1138,14 @@ export const COMMANDS: readonly Command[] = [
   // request. Every verb is a person's act and refuses in a pane the bridge does not prove a shell.
   {
     name: "token",
+    instanceFlag: "lane",
     summary: `named client tokens for other programs (experimental): ${TOKEN_SUBCOMMANDS.join(", ")}`,
     subcommands: [
-      { name: "mint", summary: "make a token: `token mint <name> --level see|read|send|control [--expires 30d|never] [--out <file>]`, or `--owner` for your own client; shown once, or written to a new owner-only file", run: (args, s) => cmdToken(tokenDeps(s.io), "mint", args) },
-      { name: "list", summary: "the client tokens: name, id, level, kind, created, last used, expires; never a secret", run: (args, s) => cmdToken(tokenDeps(s.io), "list", args) },
-      { name: "revoke", summary: "drop one token: `token revoke <name|id>`", run: (args, s) => cmdToken(tokenDeps(s.io), "revoke", args) },
-      { name: "off", summary: "refuse every client token, from the next request; paired devices are not touched", run: (args, s) => cmdToken(tokenDeps(s.io), "off", args) },
-      { name: "on", summary: "let client tokens work again", run: (args, s) => cmdToken(tokenDeps(s.io), "on", args) },
+      { name: "mint", instanceFlag: "lane", summary: "make a token: `token mint <name> --level see|read|send|control [--expires 30d|never] [--out <file>]`, or `--owner` for your own client; shown once, or written to a new owner-only file", run: (args, s) => cmdToken(tokenDeps(s.io), "mint", args) },
+      { name: "list", instanceFlag: "lane", summary: "the client tokens: name, id, level, kind, created, last used, expires; never a secret", run: (args, s) => cmdToken(tokenDeps(s.io), "list", args) },
+      { name: "revoke", instanceFlag: "lane", summary: "drop one token: `token revoke <name|id>`", run: (args, s) => cmdToken(tokenDeps(s.io), "revoke", args) },
+      { name: "off", instanceFlag: "lane", summary: "refuse every client token, from the next request; paired devices are not touched", run: (args, s) => cmdToken(tokenDeps(s.io), "off", args) },
+      { name: "on", instanceFlag: "lane", summary: "let client tokens work again", run: (args, s) => cmdToken(tokenDeps(s.io), "on", args) },
     ],
     run: (_args, s) => {
       for (const line of TOKEN_USAGE) s.io.err(line);
@@ -1048,25 +1157,30 @@ export const COMMANDS: readonly Command[] = [
   // bridge, and how do I drop one. `list` and `forget` need no VAPID: the store is a file.
   {
     name: "push",
+    instanceFlag: "lane",
     summary: `subscribed devices: ${PUSH_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "list",
+        instanceFlag: "lane",
         summary: "the subscribed devices, with when each subscribed and from what",
         run: (_args, s) => cmdPushList(pushDeps(s.io)),
       },
       {
         name: "forget",
+        instanceFlag: "lane",
         summary: "drop rows by endpoint substring: `push forget <substring>|--all`",
         run: (args, s) => cmdPushForget(pushDeps(s.io), args),
       },
       {
         name: "keys",
+        instanceFlag: "lane",
         summary: "generate the VAPID keypair into this install's .env (also spelled `push-keys`)",
         run: (args, s) => cmdPushKeys(pushDeps(s.io), args),
       },
       {
         name: "test",
+        instanceFlag: "lane",
         summary: "send a one-off Web Push to every subscribed device (also spelled `push-test`)",
         run: (args, s) => cmdPushTest(pushDeps(s.io), args),
       },
@@ -1079,30 +1193,36 @@ export const COMMANDS: readonly Command[] = [
   // impersonate — into the state dir, and the bridge picks it up per request with no restart.
   {
     name: "stt",
+    instanceFlag: "lane",
     summary: `speech-to-text (off until you run it): ${STT_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "setup",
+        instanceFlag: "lane",
         summary: "pick a provider and write it into the state dir (interactive, or all by flag)",
         run: (args, s) => cmdSttSetup(sttDeps(s.io), args),
       },
       {
         name: "whistle",
+        instanceFlag: "lane",
         summary: "fetch the Whistle speech model (--host: use it on this host, --from, --remove)",
         run: (args, s) => cmdSttWhistle(sttDeps(s.io), args),
       },
       {
         name: "test",
+        instanceFlag: "lane",
         summary: "one real round trip through what is configured",
         run: (_args, s) => cmdSttTest(sttDeps(s.io)),
       },
       {
         name: "status",
+        instanceFlag: "lane",
         summary: "the provider, where each setting came from, and whether it is on",
         run: (_args, s) => cmdSttStatus(sttDeps(s.io)),
       },
       {
         name: "off",
+        instanceFlag: "lane",
         summary: "remove stt.json — speech-to-text is absent again",
         run: (_args, s) => cmdSttOff(sttDeps(s.io)),
       },
@@ -1115,20 +1235,24 @@ export const COMMANDS: readonly Command[] = [
   // drives, over a file in their own config dir, with no route and no Herdr plugin action.
   {
     name: "config",
+    instanceFlag: "lane",
     summary: `the config file: ${CONFIG_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "show",
+        instanceFlag: "lane",
         summary: "every setting, its effective value, and which layer it came from",
         run: (args, s) => cmdConfigShow(configVerbDeps(s.io), args),
       },
       {
         name: "check",
+        instanceFlag: "lane",
         summary: "validate the two files that would be read, or one named file",
         run: (args, s) => cmdConfigCheck(configVerbDeps(s.io), args),
       },
       {
         name: "init",
+        instanceFlag: "own",
         summary: "write a commented file with every setting and its default (--instance, --print)",
         run: (args, s) => cmdConfigInit(configVerbDeps(s.io), args),
       },
@@ -1142,80 +1266,96 @@ export const COMMANDS: readonly Command[] = [
   // bridge rereads; nothing is restarted. `check --run` runs the provider once, as the bridge would.
   {
     name: "trick",
+    instanceFlag: "lane",
     summary: `Collie tricks, programs whose output the phone draws: ${TRICK_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "list",
+        instanceFlag: "lane",
         summary: "every trick folder: its switch, state, last run and last error (--json); --official lists the tricks this Collie can add from the phone",
         run: async (args, s) => await cmdTrickList(trickVerbDeps(s.io), args),
       },
       {
         name: "add",
+        instanceFlag: "lane",
         summary: "copy a trick from a git repository into the tricks folder, off: <name> or <https-url>[//<folder>][#<ref>]; with none, list the official tricks",
         run: async (args, s) => await cmdTrickAdd(trickVerbDeps(s.io), args),
       },
       {
         name: "update",
+        instanceFlag: "lane",
         summary: "fetch a trick added with add again and replace its code, keeping config.toml: <id> (--ref <ref>, --dry-run)",
         run: async (args, s) => await cmdTrickUpdate(trickVerbDeps(s.io), args),
       },
       {
         name: "remove",
+        instanceFlag: "lane",
         summary: "delete a trick that is off, with its state folder: <id>",
         run: async (args, s) => await cmdTrickRemove(trickVerbDeps(s.io), args),
       },
       {
         name: "on",
+        instanceFlag: "lane",
         summary: "switch a trick on, approving its code as it is now: <id> (refused inside an agent's pane)",
         run: async (args, s) => await cmdTrickSwitch(trickVerbDeps(s.io), args, true),
       },
       {
         name: "off",
+        instanceFlag: "lane",
         summary: "switch a trick off: <id>",
         run: async (args, s) => await cmdTrickSwitch(trickVerbDeps(s.io), args, false),
       },
       {
         name: "auto",
+        instanceFlag: "lane",
         summary: "take a trick's new versions without asking while its powers do not change and it does nothing new: <id> on|off",
         run: async (args, s) => await cmdTrickAuto(trickVerbDeps(s.io), args),
       },
       {
         name: "check",
+        instanceFlag: "lane",
         summary: "check a trick folder: its manifest, places and command lines (--run runs it once, --json)",
         run: async (args, s) => await cmdTrickCheck(trickVerbDeps(s.io), args),
       },
       {
         name: "dev",
+        instanceFlag: "lane",
         summary: "run a trick once with fixture facts and summarise what the phone gets: <folder|id> (--tap <intent>, --json, --watch)",
         run: async (args, s) => await cmdTrickDev(trickVerbDeps(s.io), args),
       },
       {
         name: "init",
+        instanceFlag: "lane",
         summary: "make a new trick folder with a TypeScript program and the helper: <id> (--sh for a shell provider; --dir <folder> or an agent's pane makes a draft outside the tricks folder)",
         run: async (args, s) => await cmdTrickInit(trickVerbDeps(s.io), args),
       },
       {
         name: "helper",
+        instanceFlag: "lane",
         summary: "rewrite a trick's trick.ts with the helper this Collie carries: <id|folder>",
         run: async (args, s) => await cmdTrickHelper(trickVerbDeps(s.io), args),
       },
       {
         name: "skill",
+        instanceFlag: "lane",
         summary: "what a trick that is on asks of an agent: <id>; with no id, how to write a trick",
         run: async (args, s) => await cmdTrickSkill(trickVerbDeps(s.io), args),
       },
       {
         name: "guide",
+        instanceFlag: "lane",
         summary: "how to write a trick and hand it to your person, in plain text (--json)",
         run: (args, s) => cmdTrickGuide({ io: s.io }, args),
       },
       {
         name: "propose",
+        instanceFlag: "lane",
         summary: "hand a trick folder to your person: a card in the lead's Asks, nothing runs before their yes: <folder> (--json)",
         run: async (args, s) => await cmdTrickPropose(walkyDeps(s.io), args),
       },
       {
         name: "view",
+        instanceFlag: "words",
         summary: "an agent view, from the agent's pane: `trick view <trick> <start|show|set|pending|remove|choice|keep|clear|status|help> ...`",
         usage: () => viewTopLines(),
         run: async (args, s) => await cmdTrickView(viewDeps(s.io), args),
@@ -1228,20 +1368,24 @@ export const COMMANDS: readonly Command[] = [
   // an experiment and off until switched on.
   {
     name: "tricks",
+    instanceFlag: "lane",
     summary: `switch tricks as a whole on or off for this machine (off until switched on): ${TRICKS_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "on",
+        instanceFlag: "lane",
         summary: "switch tricks on for this machine; each trick still has its own switch",
         run: (args, s) => cmdTricksOn(trickVerbDeps(s.io), args),
       },
       {
         name: "off",
+        instanceFlag: "lane",
         summary: "switch tricks off: no trick runs or draws, and each trick keeps its own switch",
         run: (args, s) => cmdTricksSwitch(trickVerbDeps(s.io), "off", args),
       },
       {
         name: "status",
+        instanceFlag: "lane",
         summary: "whether tricks are on for this machine (--json)",
         run: (args, s) => cmdTricksStatus(trickVerbDeps(s.io), args),
       },
@@ -1254,20 +1398,24 @@ export const COMMANDS: readonly Command[] = [
   // `sources.json` and restart nothing unless `--restart` is given.
   {
     name: "durable",
+    instanceFlag: "lane",
     summary: `durable agents this Collie shows as sessions: ${DURABLE_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "attach",
+        instanceFlag: "lane",
         summary: "add a durable agent: <name> --socket <path> | --url <url> --token-env <VAR> (--restart)",
         run: (args, s) => cmdDurableAttach(durableVerbDeps(s.io), args),
       },
       {
         name: "detach",
+        instanceFlag: "lane",
         summary: "remove a durable agent by name (--restart)",
         run: (args, s) => cmdDurableDetach(durableVerbDeps(s.io), args),
       },
       {
         name: "list",
+        instanceFlag: "lane",
         summary: "the attached durable agents and what the running bridge says of each",
         run: (_args, s) => cmdDurableList(durableVerbDeps(s.io)),
       },
@@ -1279,10 +1427,12 @@ export const COMMANDS: readonly Command[] = [
   // is written, started or restarted. A bare `mux` prints the list.
   {
     name: "mux",
+    instanceFlag: "lane",
     summary: `the multiplexers this machine has and who drives them: ${MUX_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "list",
+        instanceFlag: "lane",
         summary: "every multiplexer this build knows, which are here, which instance drives each, how to start one (--json)",
         run: (args, s) => cmdMuxList(muxListDeps(s.io), args),
       },
@@ -1294,25 +1444,30 @@ export const COMMANDS: readonly Command[] = [
   // are about the programs Collie drives. Nothing links by itself, and nothing restarts.
   {
     name: "harness",
+    instanceFlag: "lane",
     summary: `experimental, opt-in: link Claude Code so Collie can send to it by data: ${HARNESS_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "link",
+        instanceFlag: "lane",
         summary: `link a harness: write its ${installWordAny()}, so Collie can send to it by data; an experiment, Claude Code only (available: claude)`,
         run: (args, s) => runHarnessLink(args, s.io, false),
       },
       {
         name: "unlink",
+        instanceFlag: "lane",
         summary: `remove a harness's ${installWordAny()}; Collie then uses the screen path for it, as it does with no link`,
         run: (args, s) => runHarnessLink(args, s.io, true),
       },
       {
         name: "status",
+        instanceFlag: "lane",
         summary: "say which harnesses are linked",
         run: (args, s) => runHarnessBare(args, s.io, cmdHarnessStatus),
       },
       {
         name: "sync",
+        instanceFlag: "lane",
         summary: `rewrite each linked ${installWordAny()} with this build's (\`collie update\` runs it); never a newer one`,
         run: (args, s) => runHarnessBare(args, s.io, cmdHarnessSync),
       },
@@ -1326,6 +1481,7 @@ export const COMMANDS: readonly Command[] = [
   // One read of this bridge's own snapshot, printed as a table. The name is `SESSIONS_VERB`, in one place.
   {
     name: SESSIONS_VERB,
+    instanceFlag: "lane",
     summary: "list the agent sessions of the crew: member, mux, seat, harness, state (--state, --member, --all, --json)",
     run: (args, s) => cmdSessions(sessionsDeps(s.io), args),
   },
@@ -1335,6 +1491,7 @@ export const COMMANDS: readonly Command[] = [
   // One spelling: `wt` was dropped before release, since Windows Terminal's binary is `wt.exe`.
   {
     name: "walky",
+    instanceFlag: "lane",
     summary: `WalkyTalky, messages between agent sessions: ${WALKY_SUBCOMMANDS.join(", ")}`,
     subcommands: WALKY_TREE,
     run: (args, s) => cmdWalky({ io: s.io }, args),
@@ -1344,6 +1501,7 @@ export const COMMANDS: readonly Command[] = [
   // the walky socket. Declared after `walky`, whose socket and markers it uses.
   {
     name: "asks",
+    instanceFlag: "lane",
     summary: `${ASKS_WHAT} Verbs: ${ASKS_SUBCOMMANDS.join(", ")}`,
     subcommands: ASKS_TREE,
     run: (args, s) => cmdAsks({ io: s.io }, args),
@@ -1352,6 +1510,7 @@ export const COMMANDS: readonly Command[] = [
   // names the new verb. Hidden from the usage list.
   {
     name: "hill",
+    instanceFlag: "words",
     summary: "gone: every old verb names its new one",
     internal: true,
     // A parent with no children: every argv, `--help` included, reaches `run` past the help guard.
@@ -1363,6 +1522,7 @@ export const COMMANDS: readonly Command[] = [
   // two seconds; `on` is refused in an agent's pane, as `pair` is.
   {
     name: "door",
+    instanceFlag: "own",
     summary: "experimental, Linux only: the local door, a socket through which a program that runs as you reaches this Collie with no pairing: on, off, status (--instance <name>)",
     usage: () => [DOOR_USAGE],
     // `--instance <name>` is read in `cmdDoor`, against this machine's instances, and the lane's own `.env`
@@ -1372,7 +1532,7 @@ export const COMMANDS: readonly Command[] = [
         {
           io: s.io,
           load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
-          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          known: (asked) => listInstancesOnDisk(process.env, asked),
           ambient: process.env,
           panePlace: (ctx) => askPanePlace(walkyDeps(s.io, ctx)),
         },
@@ -1381,6 +1541,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "_door-probe",
+    instanceFlag: "words",
     summary: "internal: the local door's self-check child, for the bridge",
     internal: true,
     run: async (args, s) => {
@@ -1394,6 +1555,7 @@ export const COMMANDS: readonly Command[] = [
   // are a trick's own and unchanged. `--instance <name>` is resolved as `collie door` resolves it.
   {
     name: "api",
+    instanceFlag: "own",
     summary: "experimental: read sessions, screens, chat, receipts, config, machines and events over HTTP with a client token (COLLIE_API_TOKEN or --token-file; --instance <name>)",
     usage: () => apiHelp(),
     run: (args, s) =>
@@ -1401,7 +1563,7 @@ export const COMMANDS: readonly Command[] = [
         {
           io: s.io,
           load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
-          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          known: (asked) => listInstancesOnDisk(process.env, asked),
           ambient: process.env,
         },
         args,
@@ -1413,6 +1575,7 @@ export const COMMANDS: readonly Command[] = [
   // and runs in an agent's pane by design. `--print-config <client>` prints a client's config block.
   {
     name: "mcp",
+    instanceFlag: "own",
     summary: "experimental: the stdio MCP server for an agent's client, three read tools, with a client token (COLLIE_API_TOKEN or --token-file); --print-config claude|codex|opencode|gemini",
     usage: () => [...MCP_USAGE],
     run: (args, s) =>
@@ -1420,7 +1583,7 @@ export const COMMANDS: readonly Command[] = [
         {
           io: s.io,
           load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
-          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          known: (asked) => listInstancesOnDisk(process.env, asked),
           ambient: process.env,
           lines: () => createInterface({ input: process.stdin, crlfDelay: Infinity }),
         },
@@ -1432,15 +1595,18 @@ export const COMMANDS: readonly Command[] = [
   // theme repository's CI. No context and no state dir: it reads the files it is named and prints.
   {
     name: "theme",
+    instanceFlag: "lane",
     summary: `check a theme file before you share it, or print the brief for an agent that writes one: ${THEME_SUBCOMMANDS.join(", ")}`,
     subcommands: [
       {
         name: "check",
+        instanceFlag: "lane",
         summary: "validate theme files with the app's parser; refusals, contrast warnings, exit 1 on a refusal (--json, --shipped)",
         run: (args, s) => cmdThemeCheck({ io: s.io, files: realThemeFiles }, args),
       },
       {
         name: "skill",
+        instanceFlag: "lane",
         summary: "print the brief for an AI agent that writes a theme (also `collie theme --skill`)",
         run: (_args, s) => cmdThemeSkill(s.io),
       },
@@ -1456,16 +1622,19 @@ export const COMMANDS: readonly Command[] = [
   // exit codes, one name each. `cli/crew.test.ts` pins that the two spellings are one code path.
   {
     name: "join",
+    instanceFlag: "lane",
     summary: "same as `crew join`",
     run: async (args, s) => cmdJoin(await crewVerbDeps(s.io), args),
   },
   {
     name: "leave",
+    instanceFlag: "lane",
     summary: "same as `crew leave`",
     run: async (_args, s) => cmdLeave(await crewVerbDeps(s.io)),
   },
   {
     name: "crew",
+    instanceFlag: "lane",
     summary: CREW_SUMMARY,
     subcommands: CREW_TREE,
     run: crewRun,
@@ -1478,6 +1647,7 @@ export const COMMANDS: readonly Command[] = [
   // terminal is told. ADR 0038 removes this entry in 2.0.0.
   {
     name: "pack",
+    instanceFlag: "lane",
     summary: "same as `crew`",
     internal: true,
     subcommands: CREW_TREE.map(crewAliasRow),
@@ -1485,11 +1655,13 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "promote",
+    instanceFlag: "lane",
     summary: "make THIS machine the lead (run on the peer taking over; --force if the lead is gone)",
     run: async (args, s) => cmdPromote(await crewVerbDeps(s.io), args),
   },
   {
     name: "reconnect",
+    instanceFlag: "lane",
     summary: "a member moved: re-point at its new address without re-enrolling anything",
     run: async (args, s) => cmdReconnect(await crewVerbDeps(s.io), args),
   },
@@ -1497,32 +1669,38 @@ export const COMMANDS: readonly Command[] = [
   // says why). Both verbs are read-only and neither draws a terminal view, so `--plain` is moot.
   {
     name: "skill",
+    instanceFlag: "lane",
     summary:
       "print the agent-facing brief on Collie (also `collie --skill`), or install the WalkyTalky skill into a harness: install, uninstall, sync, status, print",
     subcommands: [
       {
         name: "install",
+        instanceFlag: "lane",
         summary: "write the WalkyTalky skill: `skill install <claude|codex|opencode|pi|gemini|all>`",
         run: (args, s) => cmdSkillInstall(skillDeps(s.io), args),
       },
       {
         name: "uninstall",
+        instanceFlag: "lane",
         summary: "remove only the file or block Collie wrote: `skill uninstall <harness|all>`",
         run: (args, s) => cmdSkillUninstall(skillDeps(s.io), args),
       },
       {
         name: "sync",
+        instanceFlag: "lane",
         summary:
           "bring every harness on this machine up to this build's skill, as `collie update` does after each update (`--dry-run`, `--json`)",
         run: (args, s) => cmdSkillSync(skillDeps(s.io), args),
       },
       {
         name: "status",
+        instanceFlag: "lane",
         summary: "what each target carries now: installed, stale, absent or refused (`--check` answers with the exit code)",
         run: (args, s) => cmdSkillStatus(skillDeps(s.io), args),
       },
       {
         name: "print",
+        instanceFlag: "lane",
         summary: "print the text an install writes: `skill print <harness|all|generic>`",
         run: (args, s) => cmdSkillPrint(skillDeps(s.io), args),
       },
@@ -1538,12 +1716,14 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "docs",
+    instanceFlag: "lane",
     summary:
       "print an operator page embedded in this binary (no argument lists them, `docs <name>` prints one, `--all` prints every one behind a marker)",
     run: (args, s) => cmdDocs(s.io, args),
   },
   {
     name: "help",
+    instanceFlag: "lane",
     summary: "print this help",
     run(_args, s) {
       for (const line of helpText()) s.io.out(line);
@@ -1729,6 +1909,172 @@ function buildProgram(
   return program;
 }
 
+/** The `own` rows that read `--instance` as the lane themselves, by the same full-name rules (ADR 0194). */
+const LANE_READERS: ReadonlySet<string> = new Set(["doctor", "door", "api", "mcp"]);
+
+/** Where `--instance` sits in an argv: the value, or the refusal for a missing one. */
+type FlagAt = { readonly kind: "none" } | { readonly kind: "flag"; readonly value: string; readonly width: number } | { readonly kind: "empty" };
+
+function flagAt(argv: readonly string[], i: number): FlagAt {
+  const arg = argv[i] ?? "";
+  if (arg.startsWith("--instance=")) {
+    const value = arg.slice("--instance=".length);
+    return value === "" || value.startsWith("-") ? { kind: "empty" } : { kind: "flag", value, width: 1 };
+  }
+  if (arg !== "--instance") return { kind: "none" };
+  const value = argv[i + 1];
+  return value === undefined || value === "" || value.startsWith("-") ? { kind: "empty" } : { kind: "flag", value, width: 2 };
+}
+
+/** The first index at or after `from` that is not a flag: `--instance` skips its value too, `--` stops. */
+function skipFlags(argv: readonly string[], from: number): number {
+  for (let i = from; i < argv.length; ) {
+    const arg = argv[i] ?? "";
+    if (arg === "--instance") {
+      i += 2;
+      continue;
+    }
+    if (arg === "--" || !arg.startsWith("-")) return i;
+    i += 1;
+  }
+  return argv.length;
+}
+
+/** The row of the command table that owns an argv's words, and where its words start. */
+export interface RowAt {
+  readonly command: Command | undefined;
+  readonly sub: Subcommand | undefined;
+  /** The index of the first word that belongs to the row (after the sub-verb word, or after the verb word). */
+  readonly words: number;
+  /** The indexes of the verb word and the sub-verb word: not flags, and never the flag's value. */
+  readonly names: readonly number[];
+}
+
+/**
+ * Find the row that owns `argv`'s words: the verb word and, for a verb with subcommands, the sub-verb
+ * word, each found past the flags in front of it (`collie walky --instance collie-x send "text"` is the
+ * `walky send` row). An unknown verb is no row; an unknown sub-verb is the verb's own row.
+ */
+export function locateRow(argv: readonly string[], commands: readonly Command[] = COMMANDS): RowAt {
+  const verbAt = skipFlags(argv, 0);
+  const command = commands.find((one) => one.name === argv[verbAt]);
+  if (command === undefined) return { command, sub: undefined, words: verbAt, names: [] };
+  const subAt = skipFlags(argv, verbAt + 1);
+  const sub = command.subcommands?.find((one) => one.name === argv[subAt]);
+  if (sub === undefined) return { command, sub, words: verbAt + 1, names: [verbAt] };
+  return { command, sub, words: subAt + 1, names: [verbAt, subAt] };
+}
+
+/** What the early scan found: the args without the flag and its value, or the refusal. */
+export type InstanceScan =
+  | { readonly ok: true; readonly rest: string[]; readonly value: string | undefined; readonly passOn: boolean }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * The early `--instance <full name>` (ADR 0194), read from `argv` by the command table, before any verb
+ * runs. In front of the row's words (before the verb word, and between it and the sub-verb word) it is
+ * always the lane flag. After them it is read only for a row marked `lane`, up to the first `--`
+ * ({@link InstanceFlagRole}): an `own` row reads its words itself, and an `own` row in
+ * {@link LANE_READERS} gets a leading flag back after its words (`passOn`); a `words` row and an unknown
+ * verb keep their words untouched. A missing value or one that starts with `-` is refused as the empty
+ * one; the flag given twice is refused with both values. `--instance=<value>` is taken too.
+ */
+export function scanInstanceFlag(argv: readonly string[], commands: readonly Command[] = COMMANDS): InstanceScan {
+  const at = locateRow(argv, commands);
+  const role: InstanceFlagRole = at.sub?.instanceFlag ?? at.command?.instanceFlag ?? "words";
+  const passOn = role === "own" && at.command !== undefined && LANE_READERS.has(at.command.name);
+  const dd = argv.indexOf("--", at.words);
+  const end = role === "lane" ? (dd < 0 ? argv.length : dd) : at.words;
+  const values: string[] = [];
+  const rest: string[] = [];
+  let i = 0;
+  for (; i < end; ) {
+    const flag: FlagAt = at.names.includes(i) ? { kind: "none" } : flagAt(argv, i);
+    if (flag.kind === "empty") return { ok: false, message: NEEDS_A_NAME };
+    if (flag.kind === "flag") {
+      values.push(flag.value);
+      i += flag.width;
+      continue;
+    }
+    rest.push(argv[i] ?? "");
+    i += 1;
+  }
+  rest.push(...argv.slice(i));
+  if (passOn) {
+    // The verb reads its own flag; a leading one and an own one together are the flag twice.
+    const stop = rest.indexOf("--");
+    for (let k = 1; k < (stop < 0 ? rest.length : stop); k += 1) {
+      const flag = flagAt(rest, k);
+      if (flag.kind === "flag") values.push(flag.value);
+    }
+  }
+  const [first, second] = values;
+  if (first !== undefined && second !== undefined) {
+    return { ok: false, message: `error: --instance is given twice, ${first} and ${second}: give it once.` };
+  }
+  return { ok: true, rest, value: first, passOn };
+}
+
+const NEEDS_A_NAME = "error: --instance needs a name. An instance is named collie, or collie- and a word, for example collie-work.";
+
+/**
+ * Applies the early flag: checks the name against this machine's instances, then sets the lane of THE
+ * FOLDER of that name, `COLLIE_INSTANCE` and nothing else, in the process environment, so the verb runs
+ * as a plain run in that folder runs in 1.31.0. An exported `COLLIE_STATE_DIR` or `COLLIE_PORT` stays
+ * and counts as it would there (the folder's `.env` still wins where it sets them). An exported
+ * `HERDR_PLUGIN_CONFIG_DIR` that names another folder is refused, with both. A verb that reads the flag
+ * itself gets it back after its words. Returns the args, or null after printing the refusal. `run()`
+ * puts the environment back afterwards.
+ */
+function takeInstanceFlag(argv: readonly string[], io: Io): string[] | null {
+  const scan = scanInstanceFlag(argv);
+  if (!scan.ok) {
+    io.err(scan.message);
+    return null;
+  }
+  if (scan.value === undefined) return scan.rest;
+  if (scan.passOn) {
+    // The verb's own `--instance` is already in `rest`; a leading one goes after the verb words.
+    if (scan.rest.some((arg) => arg === "--instance" || arg.startsWith("--instance="))) return scan.rest;
+    const dd = scan.rest.indexOf("--");
+    const at = dd < 0 ? scan.rest.length : dd;
+    return [...scan.rest.slice(0, at), "--instance", scan.value, ...scan.rest.slice(at)];
+  }
+  const chosen = chooseDoctorInstanceHere(["--instance", scan.value], process.env);
+  if (!chosen.ok) {
+    io.err(chosen.message);
+    return null;
+  }
+  const name = chosen.instance ?? scan.value;
+  let folder: InstanceFolder;
+  try {
+    folder = folderOnDisk(name, process.env);
+  } catch (error) {
+    io.err(`error: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+  const injected = process.env.HERDR_PLUGIN_CONFIG_DIR?.trim() ?? "";
+  if (injected !== "" && resolve(injected) !== resolve(folder.dir)) {
+    io.err(`error: HERDR_PLUGIN_CONFIG_DIR=${injected} names another config folder than --instance ${name} (${folder.dir}). Unset one of them.`);
+    return null;
+  }
+  markFlagLane(name);
+  const lane = folder.lane;
+  if (lane === null) delete process.env.COLLIE_INSTANCE;
+  else process.env.COLLIE_INSTANCE = lane;
+  return scan.rest;
+}
+
+/**
+ * Puts back the one value the early flag changes, `COLLIE_INSTANCE`, as `run()` found it. Only that
+ * value: a verb may hand its own process environment on (`_exec-bridge` runs the bridge in this
+ * process, after `run()` has returned), and that stays the verb's.
+ */
+function restoreLane(saved: string | undefined): void {
+  if (saved === undefined) delete process.env.COLLIE_INSTANCE;
+  else process.env.COLLIE_INSTANCE = saved;
+}
+
 export async function run(
   argv: readonly string[],
   io: Io,
@@ -1747,7 +2093,12 @@ export async function run(
     },
   };
   let code: number = EXIT.OK;
-  const argvIn = normalizeArgv(rest);
+  // The flag's lane belongs to this run only: the environment and the mark go back afterwards.
+  const saved = process.env.COLLIE_INSTANCE;
+  markFlagLane(null);
+  const lane = takeInstanceFlag(normalizeArgv(rest), io);
+  if (lane === null) return EXIT.USAGE;
+  const argvIn = lane;
   // A leading `--` is commander's own "operands follow", so `collie -- update --help` is still a
   // request for the usage of `update`; the scan starts after it.
   const helpAsked = asksForHelp(argvIn[0] === "--" ? argvIn.slice(1) : argvIn);
@@ -1771,5 +2122,8 @@ export async function run(
     }
     io.err(`error: ${err instanceof Error ? err.message : String(err)}`);
     return EXIT.FAIL;
+  } finally {
+    if (flagTaken()) restoreLane(saved);
+    markFlagLane(null);
   }
 }

@@ -5,7 +5,7 @@ import type { JsonObject, JsonValue } from "../bridge/json.ts";
 import { MCP_PATH, META_CLIENT_INFO, META_VERSION, RPC } from "../bridge/api/mcp.ts";
 import { asJsonNumber, asJsonObject, asJsonString } from "../web/src/lib/json.ts";
 import { baseUrlOf, TOKEN_FLAG_REFUSAL } from "./api.ts";
-import type { CliContext, Environment } from "./context.ts";
+import type { CliContext, Environment, InstanceNames } from "./context.ts";
 import { chooseDoctorInstance } from "./doctor-instance.ts";
 import { EXIT, type Io } from "./io.ts";
 
@@ -63,7 +63,7 @@ export interface McpDeps {
   /** The context of one lane: `undefined` is the lane the environment names, a name is `--instance <name>`. */
   readonly load: (instance: string | undefined) => CliContext;
   /** The instances this machine has. */
-  readonly known: () => readonly string[];
+  readonly known: (asked?: string) => InstanceNames;
   /** The process environment: `COLLIE_API_TOKEN` and `COLLIE_INSTANCE` are read from it. */
   readonly ambient: Environment;
   /** The lines of stdin, each without its newline. */
@@ -79,9 +79,9 @@ interface ProxyArgs {
   readonly http: boolean;
 }
 
-function parseArgs(argv: readonly string[], known: () => readonly string[]): ProxyArgs | { readonly error: string } {
+function parseArgs(argv: readonly string[], known: (asked?: string) => InstanceNames): ProxyArgs | { readonly error: string } {
   const chosen = chooseDoctorInstance(argv, known);
-  if (!chosen.ok) return { error: chosen.message };
+  if (!chosen.ok) return { error: chosen.fullName === undefined ? chosen.message : `${chosen.message}\n${staleConfigHint(argv, chosen.fullName)}` };
   let tokenFile: string | undefined;
   let printConfig: ConfigClient | undefined;
   let http = false;
@@ -111,6 +111,21 @@ function parseArgs(argv: readonly string[], known: () => readonly string[]): Pro
   if (http && printConfig === undefined) return { error: "error: --http goes with --print-config" };
   if (printConfig !== undefined && tokenFile !== undefined) return { error: "error: --print-config prints a reference to COLLIE_API_TOKEN; it takes no --token-file" };
   return { instance: chosen.instance, tokenFile, printConfig, http };
+}
+
+/**
+ * The fix for a client config pasted from an older build, which names the instance by its short word:
+ * the command that prints the config with the full name. The client is the one this run named, else
+ * the list to choose from.
+ */
+function staleConfigHint(argv: readonly string[], fullName: string): string {
+  const at = argv.indexOf("--print-config");
+  const named = at === -1 ? undefined : CONFIG_CLIENTS.find((one) => one === argv[at + 1]);
+  const client = named ?? CONFIG_CLIENTS.join("|");
+  return (
+    `The instance is named ${fullName} now. If this came from a client config, print the new one with ` +
+    `\`collie mcp --print-config ${client} --instance ${fullName}\` and put it in place of the old one.`
+  );
 }
 
 /** `collie mcp ...`. */

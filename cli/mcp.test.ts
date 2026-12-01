@@ -149,11 +149,30 @@ describe("--print-config", () => {
     expect(claude).toEqual({ mcpServers: { collie: { command: "collie", args: ["mcp"], env: { COLLIE_API_TOKEN: "${COLLIE_API_TOKEN}" } } } });
     const claudeHttp = JSON.parse(printedConfig("claude", "http://127.0.0.1:8787/api/mcp", undefined).slice(0, -1).join("\n"));
     expect(claudeHttp).toEqual({ mcpServers: { collie: { type: "http", url: "http://127.0.0.1:8787/api/mcp", headers: { Authorization: "Bearer ${COLLIE_API_TOKEN}" } } } });
-    expect(printedConfig("codex", null, "next").slice(0, -1)).toEqual(["[mcp_servers.collie]", 'command = "collie"', 'args = ["mcp","--instance","next"]', 'env_vars = ["COLLIE_API_TOKEN"]']);
+    expect(printedConfig("codex", null, "collie-next").slice(0, -1)).toEqual(["[mcp_servers.collie]", 'command = "collie"', 'args = ["mcp","--instance","collie-next"]', 'env_vars = ["COLLIE_API_TOKEN"]']);
     expect(printedConfig("codex", "http://h/api/mcp", undefined).slice(0, -1)).toEqual(["[mcp_servers.collie]", 'url = "http://h/api/mcp"', 'bearer_token_env_var = "COLLIE_API_TOKEN"']);
     const opencode = JSON.parse(printedConfig("opencode", "http://h/api/mcp", undefined).slice(0, -1).join("\n"));
     expect(opencode).toEqual({ mcp: { servers: { collie: { type: "remote", url: "http://h/api/mcp", headers: { Authorization: "Bearer {env:COLLIE_API_TOKEN}" }, oauth: false } } } });
     const gemini = JSON.parse(printedConfig("gemini", "http://h/api/mcp", undefined).slice(0, -1).join("\n"));
     expect(gemini).toEqual({ mcpServers: { collie: { httpUrl: "http://h/api/mcp", headers: { Authorization: "Bearer ${COLLIE_API_TOKEN}" } } } });
+  });
+});
+
+describe("the instance in a client config (ADR 0194)", () => {
+  const known = (): string[] => ["collie", "collie-next"];
+  test("a printed config names the instance in the form this build reads back", async () => {
+    const printed = JSON.parse(printedConfig("claude", null, "collie-next").slice(0, -1).join("\n"));
+    const args: string[] = printed.mcpServers.collie.args;
+    const loaded: (string | undefined)[] = [];
+    const { io, deps } = rig([], (body) => ok(body), { known, load: (name) => (loaded.push(name), context({}, { port: 8788 })) });
+    expect(await cmdMcp(deps, [...args.slice(1), "--print-config", "claude", "--http"])).toBe(EXIT.OK);
+    expect(loaded).toEqual(["collie-next"]);
+    expect(io.stderr).toEqual([]);
+  });
+
+  test("a 1.31.0 config with the short word is refused, with the command that prints the new one", async () => {
+    const { io, deps } = rig([], (body) => ok(body), { known });
+    expect(await cmdMcp(deps, ["--instance", "next"])).toBe(EXIT.USAGE);
+    expect(io.stderr.join("\n")).toContain("collie mcp --print-config claude|codex|opencode|gemini --instance collie-next");
   });
 });

@@ -18,6 +18,8 @@ import {
   parseCrewRows,
   parsePeerPreflight,
   parsePreflightReport,
+  CONFIG_CHECK_ID,
+  unloadedConfigReport,
   backVerdict,
   type BackState,
   parseLineRequest,
@@ -390,9 +392,9 @@ describe("update hands off — the command that leaves this process's cgroup", (
   test("the instance keys reach the transient unit's bare environment, before the binary", () => {
     // Seen 2026-10-28: without these the CLI in the unit resolved the DEFAULT instance and updated
     // collie.service instead of the named one.
-    const env = { COLLIE_INSTANCE: "next", COLLIE_MUX: "herdr", COLLIE_CONFIG_DIR: "/home/u/.config/herdr/plugins/config/herdr.collie-next", UNRELATED: "x" };
+    const env = { COLLIE_INSTANCE: "collie-next", COLLIE_MUX: "herdr", COLLIE_CONFIG_DIR: "/home/u/.config/herdr/plugins/config/herdr.collie-next", UNRELATED: "x" };
     const command = updateStartCommand({ ...base, major: false, hasSystemdRun: true, hasSetsid: true, env, mirror: "http://127.0.0.1:47321" }).command;
-    expect(command).toContain("--setenv=COLLIE_INSTANCE=next");
+    expect(command).toContain("--setenv=COLLIE_INSTANCE=collie-next");
     expect(command).toContain("--setenv=COLLIE_MUX=herdr");
     expect(command).toContain(`--setenv=COLLIE_CONFIG_DIR=${env.COLLIE_CONFIG_DIR}`);
     expect(command).toContain("--setenv=COLLIE_UPDATE_MIRROR=http://127.0.0.1:47321");
@@ -432,12 +434,12 @@ describe("update hands off — the command that leaves this process's cgroup", (
       major: false,
       hasSystemdRun: true,
       hasSetsid: true,
-      env: { COLLIE_INSTANCE: "core", HOME: "/home/pat" },
+      env: { COLLIE_INSTANCE: "collie-core", HOME: "/home/pat" },
       envAdd,
     });
     expect(plan.command.filter((part) => part.startsWith("--setenv="))).toEqual([
       "--setenv=HOME=/home/pat",
-      "--setenv=COLLIE_INSTANCE=core",
+      "--setenv=COLLIE_INSTANCE=collie-core",
     ]);
     expect(plan.env).toEqual(envAdd);
   });
@@ -1199,6 +1201,14 @@ describe("POST api/update/rollback — the rollback verdict (M60 spec 01)", () =
     expect(rollbackVerdict(rollback(), back({ crewRunOpen: true }))).toMatchObject({ status: 409, body: { detail: { state: "levelling the crew" } } });
     // A finished run of ANOTHER id does not stand in the way.
     expect(rollbackVerdict(rollback(), back({ run: runAt("done") }))).toMatchObject({ kind: "start" });
+  });
+
+  test("lab finding 8: a config that does not load reaches the phone as the fix sentence, on start and on rollback", () => {
+    const sentence = "COLLIE_INSTANCE takes the short word, the part after `collie-`. In /h/.config/herdr/plugins/config/herdr.collie-next/.env, write `COLLIE_INSTANCE=next`, not `collie-next`.";
+    const report = parsePreflightReport(JSON.stringify(unloadedConfigReport(sentence)));
+    expect(report).not.toBeNull();
+    expect(updateStartVerdict(ask(), state({ preflight: report }))).toMatchObject({ kind: "refuse", status: 412, body: { code: "update.preflight_red", error: `preflight is red on config: ${sentence}`, detail: { check: CONFIG_CHECK_ID, reason: sentence } } });
+    expect(rollbackVerdict(rollback(), back({ preflight: report }))).toMatchObject({ kind: "refuse", status: 409, body: { code: "update.preflight_red", error: `preflight is red on config: ${sentence}`, detail: { check: CONFIG_CHECK_ID, reason: sentence } } });
   });
 
   test("no previous build, a packaged install, or no preflight at all refuses it", () => {

@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import type { CrewMode } from "./types.ts";
 import { findTool } from "./tools.ts";
+import { instanceSuffixOf } from "./instance-name.ts";
 
 // The ONE managed front door's ownership record, and the only code that takes it down. ADR 0001 is
 // the whole point of this module: Collie manages exactly one `tailscale serve` mapping, records it,
@@ -120,28 +121,24 @@ export function handlerName(record: OwnershipRecord): string {
 }
 
 /**
- * `""` for the unsuffixed instance, `-v1` for `COLLIE_INSTANCE=v1`.
- *
- * Here rather than in `cli/context.ts` (which re-exports it as `instanceSuffix`) for one reason: the
- * bridge has to name the SAME record file the CLI wrote, and a second copy of this join is a second
- * instance quietly tearing down the first's front door.
+ * The suffix of every name on disk: `""` for `collie`, `-next` for `collie-next`. Defined in
+ * `bridge/instance-name.ts`, re-exported here because the bridge has to name the SAME record file the
+ * CLI wrote, and a second copy of this join is a second instance quietly tearing down the first's front
+ * door.
  */
-export const instanceSuffixOf = (instance: string | null | undefined): string => {
-  const raw = (instance ?? "").trim();
-  return raw === "" ? "" : `-${raw}`;
-};
+export { instanceSuffixOf };
 
 /** The Herdr plugin id of the host's FIRST Collie — the unsuffixed one. `cli/context.ts` re-exports it. */
 export const PLUGIN_ID = "herdr.collie";
 
 /**
  * The Herdr plugin id THIS Collie is registered under — `herdr.collie`, or `herdr.collie-next` for
- * `COLLIE_INSTANCE=next`. The same join as the plugin config dir, from the same suffix.
+ * the instance `collie-next`. The same join as the plugin config dir, from the same suffix.
  *
  * Here, beside {@link instanceSuffixOf}, for the reason that lives there: the bridge prints this id
  * too, and a second copy of the join is a second instance telling the operator to restart the first.
  */
-export const pluginIdFor = (instance: string | null): string => `${PLUGIN_ID}${instanceSuffixOf(instance)}`;
+export const pluginIdFor = (instance: string): string => `${PLUGIN_ID}${instanceSuffixOf(instance)}`;
 
 /**
  * The Herdr command that invokes one action on THIS Collie. The one place it is spelled.
@@ -149,7 +146,7 @@ export const pluginIdFor = (instance: string | null): string => `${PLUGIN_ID}${i
  * Every operator-facing "run this to restart/update me" line goes through here. A named instance
  * that printed the bare `--plugin herdr.collie` would be naming another service on the same host.
  */
-export const herdrActionCommand = (action: string, instance: string | null): string =>
+export const herdrActionCommand = (action: string, instance: string): string =>
   `herdr plugin action invoke ${action} --plugin ${pluginIdFor(instance)}`;
 
 /** Where the ownership record for one instance lives. The one place this path is written. */

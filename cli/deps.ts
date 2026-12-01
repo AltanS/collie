@@ -21,10 +21,15 @@ import { TrustStore } from "../bridge/crew/trust-store.ts";
  * filesystem seams, and the clock. Real implementations here; `cli/lifecycle.test.ts` supplies
  * fakes for the same interfaces.
  */
-export function lifecycleDeps(io: Io, ui: Ui | null = null, opts: { readonly repairAcl?: boolean; readonly instance?: string } = {}): LifecycleDeps {
+export function lifecycleDeps(
+  io: Io,
+  ui: Ui | null = null,
+  opts: { readonly repairAcl?: boolean; readonly instance?: string; readonly followSlip?: boolean } = {},
+): LifecycleDeps {
   // `repairAcl`: only the bridge process may change an access list (M43 spec 04, `cli/context.ts`).
   // `instance`: the lane `collie doctor --instance <name>` chose, and no other verb passes (M71/04).
-  const ctx = loadContext(io.err, { repairAcl: opts.repairAcl === true, instance: opts.instance });
+  // `followSlip`: the bridge start never stops for the one guard's case (ADR 0194, `loadContext`).
+  const ctx = loadContext(io.err, { repairAcl: opts.repairAcl === true, instance: opts.instance, followSlip: opts.followSlip === true });
   const deps: LifecycleDeps = {
     ctx,
     io,

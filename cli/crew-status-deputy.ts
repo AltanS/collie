@@ -92,7 +92,7 @@ const line = (text: string, tone: Tone = "plain"): TonedLine => ({ text, tone })
  * The outcome paragraph is `deposedOutcomeLines`, verbatim — the same words the one page this
  * machine still serves prints. Two spellings of a terminal state is one spelling too many.
  */
-export function deposedLines(marker: CrewRuntimeMarker | null, instance: string | null): TonedLine[] {
+export function deposedLines(marker: CrewRuntimeMarker | null, instance: string): TonedLine[] {
   const state = marker?.deposed ?? null;
   if (state === null) return [];
   const crew = state.crewName === null ? "this crew" : `"${state.crewName}"`;
@@ -379,7 +379,7 @@ export function peerWarrantLines(
   data: TrustStoreData,
   marker: CrewRuntimeMarker | null,
   now: number,
-  instance: string | null,
+  instance: string,
 ): TonedLine[] {
   const stored = currentWarrant(data);
   const lead = data.lead;

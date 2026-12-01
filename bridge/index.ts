@@ -64,6 +64,7 @@ import {
   releaseManagedFrontDoor,
   shouldReleaseFrontDoor,
 } from "./front-door.ts";
+import { bridgeInstanceName } from "./instance-name.ts";
 import { createDurableMux, describeDurableTarget, DURABLE_LOG_DIR_OPTION, DURABLE_MUX } from "./mux/durable/adapter.ts";
 import { HERDR_DIAL_MODE_OPTION } from "./mux/herdr/adapter.ts";
 import { DEFAULT_TIMEOUT_MS } from "./mux/herdr/client.ts";
@@ -579,13 +580,21 @@ let deposed: DeposedState | null = null;
  * operator can still fix from a keyboard; a peer that refused to start is not.
  */
 /**
- * `COLLIE_INSTANCE`, or `null` for the host's first Collie. Read here, once, and passed down.
+ * This instance's full name (`collie`, `collie-next`, ADR 0194), from `COLLIE_INSTANCE` by the 1.31.0
+ * rule (`fullNameOf`). Read here, once, and passed down.
  *
  * It names two things this process must not get wrong: the front door record it owns, and the Herdr
  * plugin id it prints in a restart command. A named instance that printed the bare id would be
  * telling the operator to restart its neighbour.
  */
-const collieInstance = process.env.COLLIE_INSTANCE?.trim() || null;
+const collieInstanceRead = bridgeInstanceName({
+  raw: process.env.COLLIE_INSTANCE,
+  configDir: resolveConfigDir(),
+  home: homedir(),
+  fileExists: existsSync,
+});
+if (collieInstanceRead.warning !== null) console.warn(`[instance] ${collieInstanceRead.warning}`);
+const collieInstance = collieInstanceRead.name;
 
 let frontDoorReleased = false;
 function releaseFrontDoor(mode: CrewMode, isDeposed: boolean, why: string): void {

@@ -25,6 +25,10 @@ import {
   run,
   usageLine,
 } from "./program.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // The dispatch surface is a contract with the plugin manifest and with anyone's muscle memory from
 // `collie-ctl.sh`, so the verb table and the 0/1/2 exit codes are pinned here rather than left to
@@ -224,9 +228,11 @@ describe("dispatch", () => {
     const command: Command = {
       name,
       summary: `spy on ${name}`,
+      instanceFlag: "lane",
       subcommands: sub?.map((s) => ({
         name: s,
         summary: `spy on ${name} ${s}`,
+        instanceFlag: "lane" as const,
         run: (args) => {
           seen.push([s, ...args]);
           return EXIT.OK;
@@ -447,7 +453,7 @@ describe("dispatch", () => {
 
   test("a verb's exit code is the run's exit code — every family, unaltered", async () => {
     for (const code of [EXIT.OK, EXIT.FAIL, EXIT.USAGE, EXIT.STATE, EXIT.REFUSED, EXIT.UNREACHABLE]) {
-      const command: Command = { name: "x", summary: "returns a code", run: () => code };
+      const command: Command = { name: "x", summary: "returns a code", instanceFlag: "lane", run: () => code };
       expect(await go(["x"], [command])).toBe(code);
     }
   });
@@ -706,6 +712,7 @@ describe("exit codes", () => {
     const boom: Command = {
       name: "boom",
       summary: "explodes",
+      instanceFlag: "lane",
       run() {
         throw new Error("kaboom");
       },

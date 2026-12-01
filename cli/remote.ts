@@ -26,7 +26,8 @@ import {
   SSH_CONFIG_SOURCE,
   type SourcedCandidates,
 } from "./candidates.ts";
-import { collieVersion, collieVersionBare, INSTANCE_PATTERN, PLUGIN_ID } from "./context.ts";
+import { DEFAULT_INSTANCE, fullNameOf, storedInstanceValue } from "../bridge/instance-name.ts";
+import { collieVersion, collieVersionBare, isInstanceName, PLUGIN_ID } from "./context.ts";
 import { DEFAULT_UPDATE_REPO, detectInstall, updateRepoOf, type InstallKind } from "./install-kind.ts";
 import { INSTALLER_SH } from "./installer-embed.ts";
 import { EXIT, type Io } from "./io.ts";
@@ -900,6 +901,30 @@ export function configureScript(opts: {
 }
 
 /**
+ * The member's own `COLLIE_INSTANCE` line in `<configDir>/.env`, read the way leg 1 reads its other
+ * values, or `""`. A separate read, asked only for `crew add --instance collie`, so leg 1's script stays
+ * byte for byte what it was.
+ */
+export function instanceLineScript(configDir: string): string {
+  return [
+    `CFG=${shq(configDir)}`,
+    'V=""',
+    'if [ -f "$CFG/.env" ]; then',
+    '  V=$(sed -n "s/^[[:space:]]*\\(export[[:space:]][[:space:]]*\\)\\{0,1\\}COLLIE_INSTANCE=//p" "$CFG/.env" | tail -n 1 | tr -d "\\"\'\\r")',
+    "fi",
+    'printf \'collie-instance-line=%s\\n\' "$V"',
+    "",
+  ].join("\n");
+}
+
+/** The line's value, `""` for none, or null when the member did not answer the read. */
+async function memberInstanceLine(runner: RemoteRunner, configDir: string): Promise<string | null> {
+  const answer = await runner.run(instanceLineScript(configDir));
+  const line = answer.stdout.split("\n").find((one) => one.startsWith("collie-instance-line="));
+  return answer.code !== 0 || line === undefined ? null : line.slice("collie-instance-line=".length).trim();
+}
+
+/**
  * Ask the member which multiplexers are running on it — with the member's OWN binary.
  *
  * The same shape {@link membershipScript} has, and for the same reason: leg 2 has just installed
@@ -1413,11 +1438,17 @@ async function crewAddHost(
     deps.io.err(`error: --port ${flags.port} is not a port number.`);
     return EXIT.USAGE;
   }
-  const instance = flags.instance ?? null;
-  if (instance !== null && !INSTANCE_PATTERN.test(instance)) {
-    deps.io.err(`error: --instance ${instance} is not a usable instance name — 1-16 characters of [a-z0-9-].`);
+  // A person types the member's full instance name (ADR 0194). What travels on is the form 1.31.0
+  // passed, because the member may run an older build: the short word for its `.env` line and its
+  // config folder, and no line at all for `collie`, the member's first instance.
+  const typed = flags.instance ?? null;
+  if (typed !== null && !isInstanceName(typed)) {
+    const example = /^[a-z0-9-]{1,16}$/.test(typed) && typed !== "default" ? `collie-${typed}` : "collie-work";
+    const first = typed === "default" ? " The first instance is named collie." : "";
+    deps.io.err(`error: --instance ${typed === "" ? '""' : typed} is not an instance name.${first} An instance is named collie, or collie- and a word, for example ${example}.`);
     return EXIT.USAGE;
   }
+  const instance = typed === null ? null : storedInstanceValue(typed);
   // ── EVERY CHEAP REFUSAL SITS ABOVE THE FIRST SSH BYTE ───────────────────────
   // The flags below are refused HERE, beside `--port` and `--instance`, and not where they are first
   // used. Both were found the same way (F8, F9): a value this build can prove wrong on its own was
@@ -1676,6 +1707,20 @@ async function addOverSsh(deps: Wired, runner: RemoteRunner, opts: AddOptions): 
     deps.io.err("       got:    (nothing)");
     deps.io.err("       Run that by hand there. `crew add` never invents a path it did not observe.");
     return EXIT.FAIL;
+  }
+  // `--instance collie` writes no line, so a line already there would keep the member another instance
+  // (ADR 0194). Refused here, before the first write.
+  const present = flags.instance === DEFAULT_INSTANCE ? await memberInstanceLine(runner, configDir) : "";
+  if (present === null) {
+    deps.io.err(`error: ${host} did not say whether its ${configDir}/.env names an instance; nothing was written.`);
+    return EXIT.FAIL;
+  }
+  if (present !== "") {
+    const other = fullNameOf(present);
+    deps.io.err(
+      `error: ${host} is the instance ${other}: its ${configDir}/.env says COLLIE_INSTANCE=${present}. Use --instance ${other}, or remove that line there.`,
+    );
+    return EXIT.USAGE;
   }
   deps.emit({
     kind: "fact",

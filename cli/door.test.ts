@@ -36,7 +36,7 @@ describe("collie door status", () => {
     const dir = stateDir();
     const { io, d } = deps(dir);
     expect(await cmdDoor(d, ["status"])).toBe(EXIT.OK);
-    expect(io.stdout).toEqual(['local door of instance "default": off']);
+    expect(io.stdout).toEqual(['local door of instance "collie": off']);
   });
 
   test("on, on but closed with the reason, and the lock", () => {
@@ -55,7 +55,7 @@ describe("collie door status", () => {
     writeDoorState(dir, { pid: process.pid, open: false, reason: "a live socket in the way: x", at: "2026-11-24T00:00:00.000Z" });
     const { io, d } = deps(dir);
     expect(await cmdDoor(d, ["status", "--json"])).toBe(EXIT.OK);
-    expect(parseJsonObject(io.stdout[0] ?? "")).toMatchObject({ instance: "default", status: "on, but closed: a live socket in the way: x", on: true, open: false, reason: "a live socket in the way: x" });
+    expect(parseJsonObject(io.stdout[0] ?? "")).toMatchObject({ instance: "collie", status: "on, but closed: a live socket in the way: x", on: true, open: false, reason: "a live socket in the way: x" });
   });
 });
 

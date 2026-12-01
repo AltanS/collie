@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { homedir, hostname, networkInterfaces } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, normalize, sep } from "node:path";
 import { createAccessGate, DOOR_PRESETS, FORWARDING_HEADERS } from "./access-jwt.ts";
+import { DEFAULT_INSTANCE } from "./instance-name.ts";
 import type { Accounts } from "./accounts-routes.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
 import { asJsonBoolean, asJsonNumber, asJsonObject, asJsonString, parseJson, parseJsonObject } from "../web/src/lib/json.ts";
@@ -1396,7 +1397,7 @@ export function startServer(opts: {
    * The local door (ADR 0181): the instance's name for the door's health read, and where the bridge hands
    * the door its handler once the routes exist. Absent: no door is wired (a test's server, `COLLIE_DOOR=off`).
    */
-  door?: { readonly instance: string | null; ready(handler: DoorHandler): void };
+  door?: { readonly instance: string; ready(handler: DoorHandler): void };
   registry: SessionRegistry;
   push: Push;
   snooze: Snooze;
@@ -5660,7 +5661,7 @@ export function startServer(opts: {
       if (denied) return denied;
       const body: DoorHealthBody = {
         ...healthBody(opts.version, crew.mode, opts.surfaceTotals?.() ?? null),
-        instance: opts.door?.instance ?? null,
+        instance: opts.door?.instance ?? DEFAULT_INSTANCE,
         port: cfg.port,
         bind: cfg.host,
         pid: process.pid,
@@ -12724,7 +12725,8 @@ export interface HealthBody {
  * with the unit's main pid, against a process that squats the socket), and the caller as the bridge saw it.
  */
 export interface DoorHealthBody extends HealthBody {
-  readonly instance: string | null;
+  /** The instance's full name (`collie`, `collie-next`), never null (ADR 0194). */
+  readonly instance: string;
   readonly port: number;
   readonly bind: string;
   readonly pid: number;

@@ -2394,7 +2394,7 @@ describe("the terminal renderer", () => {
     const h = harness(null);
     expect(await cmdDoctor({ ...h.deps, ui }, [])).toBe(EXIT.OK);
     expect(h.io.stdout).toEqual([]);
-    expect(views[0]!.instance).toBe(`instance: default · state ${STATE}`);
+    expect(views[0]!.instance).toBe(`instance: collie · state ${STATE}`);
     expect(views).toHaveLength(1);
     // The same findings, not a re-derived summary of them.
     expect(views[0]!.local.map((f) => f.check)).toEqual((await plainFindings()).map((f) => f.check));
@@ -3380,30 +3380,43 @@ describe("doctor: the first line names the state it reads (1.24.1)", () => {
   test("the plain output opens with the instance and the state directory", async () => {
     const h = harness(null);
     await cmdDoctor(h.deps, []);
-    expect(h.io.stdout[0]).toBe(`instance: default · state ${STATE}`);
+    expect(h.io.stdout[0]).toBe(`instance: collie · state ${STATE}`);
     expect(h.io.stdout[1]).toStartWith("collie doctor — ");
   });
 
   test("a named instance shows its name and its own state directory", async () => {
     const h = harness(null);
-    const deps: DoctorDeps = { ...h.deps, ctx: { ...h.deps.ctx, instance: "next", stateDir: "/home/pat/.local/state/collie-next" } };
+    const deps: DoctorDeps = { ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-next", stateDir: "/home/pat/.local/state/collie-next" } };
     await cmdDoctor(deps, []);
-    expect(h.io.stdout[0]).toBe("instance: next · state /home/pat/.local/state/collie-next");
+    expect(h.io.stdout[0]).toBe("instance: collie-next · state /home/pat/.local/state/collie-next");
+  });
+
+  test("an install 1.31.0 ran under a doubled name gets one plain note, and no line to edit (ADR 0194)", async () => {
+    const h = harness(null);
+    const configDir = `${h.deps.ctx.home}/.config/herdr/plugins/config/herdr.collie-x`;
+    h.files.write(`${configDir}/.env`, "COLLIE_INSTANCE=collie-x\n", 0o600);
+    h.files.write(`${h.deps.ctx.home}/.config/systemd/user/collie-collie-x.service`, "[Unit]\n", 0o644);
+    const ctx = { ...h.deps.ctx, instance: "collie-collie-x", configDir, env: { ...h.deps.ctx.env, COLLIE_INSTANCE: "collie-x" } };
+    await cmdDoctor({ ...h.deps, ctx }, []);
+    expect(h.io.stdout[1]).toBe(
+      "note: this instance is named collie-collie-x, because COLLIE_INSTANCE=collie-x takes the short word and Collie adds collie- in front. It has run under that name before, so it keeps that name and keeps working. A command reaches it with --instance collie-collie-x. Nothing is wrong. Do not edit that line: the instance would get another name and a second service.",
+    );
+    expect(h.io.stdout[2]).toStartWith("collie doctor — ");
   });
 
   test("--json carries instance and stateDir on the collie finding, and still starts with an array", async () => {
     const h = harness(null);
-    const deps: DoctorDeps = { ...h.deps, ctx: { ...h.deps.ctx, instance: "next", stateDir: "/home/pat/.local/state/collie-next" } };
+    const deps: DoctorDeps = { ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-next", stateDir: "/home/pat/.local/state/collie-next" } };
     await cmdDoctor(deps, ["--json"]);
     expect(h.io.stdout[0]).toStartWith("[");
     // SAFETY: `--json` prints the findings array and nothing else (pinned in the contract suite above); the fields read are asserted below.
     const raw = JSON.parse(h.io.stdout.join("\n")) as (Finding & { instance?: string | null; stateDir?: string })[];
-    expect(raw[0]).toMatchObject({ check: "collie", instance: "next", stateDir: "/home/pat/.local/state/collie-next" });
+    expect(raw[0]).toMatchObject({ check: "collie", instance: "collie-next", stateDir: "/home/pat/.local/state/collie-next" });
   });
 
-  test("--json on the default instance says null", async () => {
+  test("--json on the default instance says `collie`", async () => {
     const { raw } = await findings(harness(null));
-    expect(raw[0]).toMatchObject({ check: "collie", instance: null, stateDir: STATE });
+    expect(raw[0]).toMatchObject({ check: "collie", instance: "collie", stateDir: STATE });
   });
 });
 

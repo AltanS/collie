@@ -47,6 +47,10 @@ import { realFiles } from "./sys.ts";
 import { askSocket } from "./walky.ts";
 
 import { spaceOf } from "../bridge/walky/space.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 /** One unnamed space on one machine: every fixture pane shares it, and no rule reads it yet. */
 const SOLO_SPACE = spaceOf({ memberId: "local", spaceId: "w1", spaceLabel: "w1" });

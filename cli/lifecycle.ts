@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import type { Host } from "../bridge/host.ts";
+import { storedInstanceValue } from "../bridge/instance-name.ts";
 import {
   systemdUserSession as probeSystemdUser,
   type SystemdUserSession,
@@ -182,15 +183,15 @@ export function supervisionTier(
 }
 
 const launchdDomain = (uid: number): string => `gui/${uid}`;
-const launchdTarget = (uid: number, instance: string | null): string =>
+const launchdTarget = (uid: number, instance: string): string =>
   `gui/${uid}/${agentLabel(instance)}`;
 
 // Both are per-instance, and both default to today's names. Two instances may legitimately share one
 // config dir (the knob invents no dirs), so an unsuffixed `collie.pid` shared between them would have
 // each `start` reading the other's pid.
-export const pidFilePath = (configDir: string, instance: string | null = null): string =>
+export const pidFilePath = (configDir: string, instance: string = DEFAULT_INSTANCE): string =>
   join(configDir, pidFileName(instance));
-export const logFilePath = (configDir: string, instance: string | null = null): string =>
+export const logFilePath = (configDir: string, instance: string = DEFAULT_INSTANCE): string =>
   join(configDir, logFileName(instance));
 
 // ── The pidfile guard ────────────────────────────────────────────────────────
@@ -224,14 +225,16 @@ function collapseVersionDir(path: string): string {
  * bystander under a different install root is refused exactly as before.
  *
  * And, since two instances can run out of ONE checkout, plus the instance marker `bridgeCommand`
- * puts there. It is checked in both directions: a suffixed instance demands its own `--instance
- * <name>`, and the unsuffixed one demands the absence of any marker — otherwise the stable Collie's
- * `start` would look at v1's pidfile entry, recognise the shared binary path, and kill it.
+ * puts there. It is checked in both directions: a named instance demands its own `--instance
+ * <name>`, and `collie` demands the absence of any marker — otherwise the stable Collie's `start`
+ * would look at v1's pidfile entry, recognise the shared binary path, and kill it. The marker is the
+ * short word (`--instance next` for `collie-next`), exactly the 1.31.0 rule, because the service
+ * definition still writes that form (ADR 0194).
  */
 export function isOurBridge(
   commandLine: string,
   binary: string,
-  instance: string | null = null,
+  instance: string = DEFAULT_INSTANCE,
 ): boolean {
   if (
     !collapseVersionDir(commandLine).includes(collapseVersionDir(binary)) ||
@@ -239,9 +242,10 @@ export function isOurBridge(
   ) {
     return false;
   }
-  return instance === null
+  const marker = storedInstanceValue(instance);
+  return marker === null
     ? !/--instance(\s|=)/.test(commandLine)
-    : new RegExp(`--instance(\\s+|=)${instance}(\\s|$)`).test(commandLine);
+    : new RegExp(`--instance(\\s+|=)${marker}(\\s|$)`).test(commandLine);
 }
 
 /**
@@ -735,7 +739,7 @@ function stopFailed(deps: LifecycleDeps, verb: StopVerb, stopped: Exclude<TaskSt
 
 async function startTaskScheduler(deps: LifecycleDeps): Promise<number> {
   const name = taskName(deps);
-  if (deps.ctx.instance !== null) {
+  if (deps.ctx.instance !== DEFAULT_INSTANCE) {
     deps.io.err(`warn: one Collie per Windows machine is supported; instance ${deps.ctx.instance} gets its own task ${name}, untested`);
   }
   if (!registerTask(deps)) return EXIT.FAIL;
@@ -1211,15 +1215,15 @@ export async function cmdUninstall(deps: LifecycleDeps): Promise<number> {
  * it too early breaks a running lane.
  */
 export function otherInstalledInstances(deps: Pick<LifecycleDeps, "ctx" | "files" | "exec" | "host">): string[] {
-  const own = deps.ctx.instance ?? DEFAULT_INSTANCE;
+  const own = deps.ctx.instance;
   const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
   const definition = (name: string): string | null => {
-    const instance = name === DEFAULT_INSTANCE ? null : name;
-    if (tier === "systemd") return unitFilePath(deps.ctx.home, instance);
-    if (tier === "launchd") return agentFilePath(deps.ctx.home, instance);
+    if (tier === "systemd") return unitFilePath(deps.ctx.home, name);
+    if (tier === "launchd") return agentFilePath(deps.ctx.home, name);
     return null;
   };
-  return listInstances(deps.ctx.home, (path) => deps.files.exists(path), (path) => deps.files.list(path))
+  const folders = { fileExists: (path: string) => deps.files.exists(path), listDir: (path: string) => deps.files.list(path), readFile: (path: string) => deps.files.read(path) };
+  return listInstances(deps.ctx.home, folders)
     .filter((name) => name !== own)
     .filter((name) => {
       const path = definition(name);
@@ -1334,12 +1338,32 @@ export function cmdLogs(deps: LifecycleDeps, args: readonly string[]): number {
  * The plist carries paths only, so the merged `.env` is applied here — this is where a
  * `COLLIE_VAPID_PRIVATE` in the mode-600 file reaches the bridge.
  */
+/** The environment `_exec-bridge` hands the bridge: the merged context, then the unit's own values. */
+export function execBridgeEnvironment(ctx: CliContext, tailscaleHosts: string, host: Host): EnvVars {
+  return { ...stringEnv(ctx.env), ...bridgeEnvironment(serviceSpec(ctx, tailscaleHosts, host)) };
+}
+
+/**
+ * The process environment the bridge and every child it starts inherit (the update runner's
+ * `--setenv`, a spawned verb): `current` with `handed` ({@link execBridgeEnvironment}) over it, and
+ * `COLLIE_INSTANCE` the context's or none. After the one guard's case (ADR 0194) the context holds
+ * the corrected short word, or none for `collie`, so a slipped or stray value in `current` must not
+ * stay behind. Pure.
+ */
+export function bridgeProcessEnvironment(current: Environment, handed: EnvVars): Environment {
+  const out: Environment = { ...current, ...handed };
+  if (handed.COLLIE_INSTANCE === undefined) delete out.COLLIE_INSTANCE;
+  return out;
+}
+
 export async function cmdExecBridge(deps: LifecycleDeps): Promise<number> {
   // Discovered here as well as at write time: an unsupervised or hand-written unit carries no baked
   // allowlist, and a MagicDNS name can change under a unit that was written months ago.
-  const spec = serviceSpec(deps.ctx, resolveTailscaleHosts(deps), deps.host);
-  const env = { ...stringEnv(deps.ctx.env), ...bridgeEnvironment(spec) };
-  for (const [k, v] of Object.entries(env)) process.env[k] = v;
+  const env = execBridgeEnvironment(deps.ctx, resolveTailscaleHosts(deps), deps.host);
+  // The bridge runs in this process, so the process environment becomes {@link bridgeProcessEnvironment}.
+  const next = bridgeProcessEnvironment(process.env, env);
+  for (const key of Object.keys(process.env)) if (!(key in next)) delete process.env[key];
+  for (const [k, v] of Object.entries(next)) if (v !== undefined) process.env[k] = v;
   try {
     await import("../bridge/index.ts");
   } catch (err) {
@@ -1410,9 +1434,9 @@ export async function statusView(
 ): Promise<StatusView> {
   const facts = known ?? (await statusFacts(deps));
   const rows: { label: string; value: string }[] = [];
-  // Only a suffixed instance says so — a solo host's banner is unchanged, and on a host running two
-  // this is the line that says WHICH Collie answered (the unit name on the next line agrees).
-  if (facts.instance !== null) rows.push({ label: "instance", value: facts.instance });
+  // Every instance says which it is, `collie` too (ADR 0194): on a host running two this is the line
+  // that says WHICH Collie answered (the unit name on the next line agrees).
+  rows.push({ label: "instance", value: facts.instance });
   rows.push({ label: "service", value: facts.service });
   rows.push({ label: "mux", value: muxRowValue(facts) });
   // F13: the address the bridge BOUND, not a hardcoded loopback string — see `localBridgeUrl`.
@@ -1463,7 +1487,8 @@ export async function statusView(
 export interface StatusFacts {
   readonly running: boolean;
   readonly version: string;
-  readonly instance: string | null;
+  /** The full name (`collie`, `collie-next`), ADR 0194. */
+  readonly instance: string;
   readonly port: number;
   /** `:8787` on loopback, `<host>:8787` on any other bind: what the cold headline names. */
   readonly probedAddress: string;
@@ -1553,7 +1578,8 @@ function muxRowValue(facts: StatusFacts): string {
 export interface StatusJson {
   readonly running: boolean;
   readonly version: string;
-  readonly instance: string | null;
+  /** The instance's full name (`collie`, `collie-next`), never null (ADR 0194). */
+  readonly instance: string;
   readonly port: number;
   readonly localUrl: string;
   readonly phoneUrl: string | null;

@@ -11,6 +11,10 @@ import { cmdBeaconEmit } from "./beacon.ts";
 import { capture, context, fakeFiles, STATE } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import { COMMANDS, run } from "./program.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // The safety gates of `collie beacon asks` (the review of the Edge build, 2026-11-23): each bridge's own Asks
 // switch is read before any socket, one bridge gets at most 300 ms, the payload's `session_id` rides on the

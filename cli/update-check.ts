@@ -559,7 +559,7 @@ export async function upstreamCheck(
 }
 
 /** "Already current" is a green with nothing to do; a major that is out on top of it is amber. */
-function currentOrMajor(at: ReleaseTag, higher: ReleaseTag | null, instance: string | null): PreflightCheck {
+function currentOrMajor(at: ReleaseTag, higher: ReleaseTag | null, instance: string): PreflightCheck {
   if (higher === null) {
     return green("upstream", `already current — v${at.version} is the newest release of major ${at.major}`);
   }

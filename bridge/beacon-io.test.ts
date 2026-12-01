@@ -83,7 +83,12 @@ describe("parseHookTarget, the optional identity fields (M76 spec 02)", () => {
   });
 
   test("a record with all three carries them", () => {
-    expect(parseHookTarget(JSON.stringify({ ...base, mux: "herdr", instance: "next", port: 8788 }))).toMatchObject({ mux: "herdr", instance: "next", port: 8788 });
+    expect(parseHookTarget(JSON.stringify({ ...base, mux: "herdr", instance: "next", port: 8788 }))).toMatchObject({ mux: "herdr", instance: "collie-next", port: 8788 });
+  });
+
+  test("a record an older bridge wrote reads its instance as the full name", () => {
+    expect(parseHookTarget(JSON.stringify({ ...base, instance: "default" }))?.instance).toBe("collie");
+    expect(parseHookTarget(JSON.stringify({ ...base, instance: "next" }))?.instance).toBe("collie-next");
   });
 
   test("a field of the wrong type or range is dropped, never a reason to refuse the record", () => {
