@@ -38,6 +38,17 @@ export const CORPUS_WALK = { timeout: 20_000 };
 // Incident screens that read free when the one profile there is is applied to a harness it does not
 // describe. The Surface takes its profile from the binary, never from the screen, so this is a
 // record of what a later profile must cover, not a gap in the fold.
+/**
+ * Negative fixtures of one harness that another harness's profile reads free, each with its reason. Only the
+ * harness's own profile can name such a screen; its panes are never read with another profile.
+ */
+export const OTHER_PROFILE_FREE = new Map([
+  [
+    "claude--v2-1-333-agents-panel-agent-picked--w120.txt",
+    "Claude Code's agents panel with an agent picked: only the mode row's words (`enter to view · x to stop · …`) say that the keys act on the panel, and only the Claude profile names that row (`otherScreens`). A profile with a box of the same rules walks it as a statusline.",
+  ],
+]);
+
 export const WRONG_PROFILE_FREE = new Map([
   [
     "5de40a86",
@@ -225,7 +236,7 @@ export function profileSuite({ id, idleMin, quote, states }: ProfileCase): void 
     const negative = FIXTURES.filter((name) => NEGATIVE.has(labelOf(name).state));
     expect(negative.filter((name) => labelOf(name).harness === id).length).toBeGreaterThan(0);
     const free = negative.filter((name) => isFree(read(name).surface) || isFree(read(name, PROFILE).surface));
-    expect(free).toEqual([]);
+    expect(free.filter((name) => labelOf(name).harness === id || !OTHER_PROFILE_FREE.has(name))).toEqual([]);
     const lifted = negative.filter((name) => labelOf(name).harness === id && isFree(readScreen(fixtureRows(name), id, PROFILE, { lift: false }).surface));
     expect(lifted).toEqual([]);
   });
