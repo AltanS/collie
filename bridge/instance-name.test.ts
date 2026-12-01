@@ -70,6 +70,8 @@ describe("the one guard", () => {
     expect(fullNameSlip("next", ev(has("herdr.collie-next")))).toBeNull();
     expect(fullNameSlip("collie-x", ev(has("herdr.collie-collie-x", "herdr.collie-x")))).toBeNull();
     expect(fullNameSlip("collie-next", ev(has()))).toBeNull();
+    // The folder in use names another instance: no slip, whatever else exists.
+    expect(fullNameSlip("collie", ev(has("herdr.collie"), join(ROOT, "herdr.collie-x")))).toBeNull();
     expect(fullNameSlip(undefined, ev(has("herdr.collie")))).toBeNull();
   });
   test("the sentence", () => {

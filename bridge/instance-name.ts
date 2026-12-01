@@ -89,7 +89,8 @@ export function readTypedInstance(raw: string, hasConfig: (name: string) => bool
  * THE ONE GUARD: a full name written into `COLLIE_INSTANCE` where the 1.31.0 reading cannot be meant.
  * Returns the full name the person meant, or null. All three must hold: the value has the full-name
  * shape; no config exists for the 1.31.0 reading (`herdr.collie-<value>`); a config exists for the
- * value's own reading (`herdr.<value>`, or the injected folder has exactly that name).
+ * value's own reading: the config folder in use is `herdr.<value>`, or, with no folder in use yet,
+ * `herdr.<value>` exists.
  */
 export function fullNameSlip(
   raw: string | undefined,
@@ -99,9 +100,11 @@ export function fullNameSlip(
   if (!isInstanceName(value)) return null;
   const folder = (name: string): string => join(evidence.configRoot, `herdr.${name}`);
   if (evidence.fileExists(join(folder(fullNameOf(value)), ".env"))) return null;
-  const injectedName = (evidence.injectedDir ?? "").trim().replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
-  if (injectedName === `herdr.${value}` || evidence.fileExists(join(folder(value), ".env"))) return value;
-  return null;
+  // A config folder in use (injected, or resolved) must itself be `herdr.<value>`: then the folder and
+  // the value name the same instance. With none, `herdr.<value>` must exist.
+  if (evidence.injectedDir === null) return evidence.fileExists(join(folder(value), ".env")) ? value : null;
+  const inUse = evidence.injectedDir.trim().replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  return inUse === `herdr.${value}` ? value : null;
 }
 
 /** The sentence for {@link fullNameSlip}: the fix, and where the value came from. */
