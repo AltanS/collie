@@ -31,8 +31,10 @@ const PERMISSION = "claude-lab--permission-bash--w82.txt";
 /** The /usage panel over a live box: a strong cue no reader lifts. (The rating survey stood here until
  *  2026-10-19, when it became a notice, ADR 0109.) */
 const PANEL = "claude--v2301-usage-panel-over-box--w82.txt";
-/** A dialog fixture whose screen still shows a live box: the Surface sees no modal, the old reader a block. */
-const AGENTS = "claude-lab--agents-screen--w82.txt";
+/** A live box under a statusline that prints numbered rows: the Surface reads it free, the old reader a block
+ *  (ADR 0048 step 4). Claude Code's agents screen stood here until 2026-12-01, when the Surface began to read a
+ *  box with another screen's row under it (`otherScreens`) as unreadable. */
+const DISAGREES = "claude-lab--statusline-numbered-rows--w82.txt";
 /** The harness id the fixtures were captured under; the profile is picked by it. Test files are
  *  outside the surface code's name ban (no-harness-names.test.ts). */
 const HARNESS = "claude";
@@ -184,7 +186,7 @@ describe("surface shadow", () => {
 
   test("a disagreement writes one journal line with the verdicts and a cluster hash, never the rows", async () => {
     const r = rig();
-    r.mux.set("w1:p1", AGENTS, 11);
+    r.mux.set("w1:p1", DISAGREES, 11);
     await r.shadow.observe([agent("w1:p1")]);
     expect(r.lines).toHaveLength(1);
     const line = r.lines[0]!;
@@ -197,7 +199,7 @@ describe("surface shadow", () => {
     expect(line).toMatch(/reason=\S+/);
     expect(line).toMatch(/cluster=[0-9a-f]{14}\b/);
     // No screen text reaches the journal: no word of the fixture's rows is in the line.
-    const words = new Set(screen(AGENTS).split(/[^A-Za-z]+/).filter((w) => w.length >= 5));
+    const words = new Set(screen(DISAGREES).split(/[^A-Za-z]+/).filter((w) => w.length >= 5));
     const ours = new Set(["surface", "shadow", "disagree", "draft", "empty", HARNESS]);
     expect([...words].filter((word) => line.includes(word) && !ours.has(word.toLowerCase()))).toEqual([]);
     expect(r.shadow.report().counters[`${HARNESS}@2.1.296`]!.disagreements).toBe(1);
@@ -207,7 +209,7 @@ describe("surface shadow", () => {
     const lines: string[] = [];
     const mux = new FakeMux();
     const shadow = new SurfaceShadow({ mux, pollMs: 1000, log: (line) => lines.push(line), now: () => 1_000_000, version: async () => "2.1.296", compare: false });
-    mux.set("w1:p1", AGENTS, 11);
+    mux.set("w1:p1", DISAGREES, 11);
     await shadow.observe([agent("w1:p1")]);
     expect(lines).toEqual([]);
     expect(shadow.report().counters[`${HARNESS}@2.1.296`]).toMatchObject({ observed: 1, disagreements: 0 });
@@ -224,7 +226,7 @@ describe("surface shadow", () => {
     } });
     expect(shadow.cachedVersion("w1:p1", HARNESS)).toBeNull();
     expect(reads).toBe(0);
-    mux.set("w1:p1", AGENTS, 11);
+    mux.set("w1:p1", DISAGREES, 11);
     await shadow.observe([agent("w1:p1")]);
     expect(reads).toBe(1);
     expect(shadow.cachedVersion("w1:p1", HARNESS)).toBe("2.1.296");
@@ -248,7 +250,7 @@ describe("surface shadow", () => {
       asked.push(paneId);
       return paneId === "w1:p1" ? "2.1.296" : null;
     } });
-    mux.set("w1:p1", AGENTS, 11);
+    mux.set("w1:p1", DISAGREES, 11);
     await shadow.observe([agent("w1:p1")]);
     expect(asked).toEqual(["w1:p1"]);
     expect(shadow.cachedVersion("w1:p1", HARNESS)).toBe("2.1.296");
@@ -275,8 +277,8 @@ describe("surface shadow", () => {
     let clock = 1_000_000;
     const mux = new FakeMux();
     const shadow = new SurfaceShadow({ mux, pollMs: 1000, log: () => {}, now: () => clock, compare: false, version: async (profile, paneId) => (await paneVersion(profile, paneId, foreground)).version });
-    mux.set("w1:p1", AGENTS, 11);
-    mux.set("w1:p2", AGENTS, 11);
+    mux.set("w1:p1", DISAGREES, 11);
+    mux.set("w1:p2", DISAGREES, 11);
     for (let round = 0; round < 3; round++) {
       await shadow.observe([agent("w1:p1"), agent("w1:p2")]);
       await shadow.observe([agent("w1:p2"), agent("w1:p1")]);
@@ -295,7 +297,7 @@ describe("surface shadow", () => {
 
   test("the same revision is counted and logged once, however many polls see it", async () => {
     const r = rig();
-    r.mux.set("w1:p1", AGENTS, 11);
+    r.mux.set("w1:p1", DISAGREES, 11);
     for (let i = 0; i < 5; i++) {
       await r.shadow.observe([agent("w1:p1")]);
       r.tick(1000);
@@ -320,14 +322,14 @@ describe("surface shadow", () => {
   test("one class repeats on a pane at most once a minute; the counters count every read", async () => {
     const r = rig();
     for (let rev = 1; rev <= 4; rev++) {
-      r.mux.set("w1:p1", AGENTS, rev);
+      r.mux.set("w1:p1", DISAGREES, rev);
       await r.shadow.observe([agent("w1:p1")]);
       r.tick(1000);
     }
     expect(r.lines).toHaveLength(1);
     expect(r.shadow.report().counters[`${HARNESS}@2.1.296`]!.disagreements).toBe(4);
     r.tick(DISAGREE_REPEAT_MS);
-    r.mux.set("w1:p1", AGENTS, 5);
+    r.mux.set("w1:p1", DISAGREES, 5);
     await r.shadow.observe([agent("w1:p1")]);
     expect(r.lines).toHaveLength(2);
   });

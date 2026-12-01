@@ -1361,9 +1361,10 @@ function showsQueued(snap: Snap, queuedRow: QueuedRow | undefined, text: string)
  * conversation with the statusline off, and Enter there starts a new background session with the text.
  */
 function typedBoxVerdict(s0: Snap, snap: Snap, prefix: string, lines: readonly string[], collapse: RegExp | null, whole: WholePaste | null): "pass" | "wait" | "modal_cue" | "mismatch" | "changed" | "other_screen" {
+  // Another screen's box first: the Surface reads that screen as unreadable too, and the detail names it.
+  if (snap.otherScreen !== null) return "other_screen";
   if (modalAtBox(snap) || framedCueGrew(s0, snap)) return "modal_cue";
   if (s0.frame === null || snap.frame === null) return "changed";
-  if (snap.otherScreen !== null) return "other_screen";
   if (boxHolds(snap.frame, prefix, lines, collapse, whole) === null) return "mismatch";
   if (!belowKept(s0, snap)) return "changed";
   return "pass";
@@ -7291,7 +7292,9 @@ export class SendProtocol {
     // so when it reads an ask or an unreadable dialog (a screen it cannot read is `unknown`, not one).
     const endedOn = (): SendReason => why; // set inside the poll's callback, so read through a closure
     const dialogUp = result.snap !== null && result.snap.surface.modal !== "none" && result.snap.surface.modal !== "unknown";
-    if (boxOnly && endedOn() === "changed" && dialogUp) why = "modal_cue";
+    // Another screen's box keeps its own word (`changed`, the detail names the screen): the Surface reads it unreadable too.
+    const ownedElsewhere: boolean = otherScreen !== null; // set inside the poll's callback
+    if (boxOnly && endedOn() === "changed" && dialogUp && !ownedElsewhere) why = "modal_cue";
     // A steer names what stood in the way of its key (counsel on the Edge 5 candidate): a dialog, or
     // a box it could not find or a modal it could not tell. The text that is no longer in the box
     // keeps its own word (`mismatch`), and so does a box that is there under no modal.
