@@ -11,8 +11,15 @@ export const POLL_MS = 15_000;
 /** The verbs the panel runs. Nothing else reaches `exec`. */
 export const VERBS = ["status", "start", "stop", "restart", "pair", "push-test"];
 
-/** Collie's own rule for an instance name (cli/context.ts): it becomes a unit name and a filename. */
-const INSTANCE = /^[a-z0-9-]{1,16}$/;
+/**
+ * Collie's own rule for an instance name: the full name, `collie` or `collie-<name>`. A copy of
+ * INSTANCE_NAME_PATTERN in bridge/instance-name.ts, kept here because the panel cannot import from
+ * Collie's tree; change both together (ADR 0194).
+ */
+const INSTANCE = /^collie(-[a-z0-9-]{1,16})?$/;
+
+/** The host's first instance. */
+const DEFAULT_INSTANCE = "collie";
 
 /** A pairing code as Collie mints it: letters and digits (bridge/pairing.ts CODE_ALPHABET). */
 const CODE = /^[A-Za-z0-9]{4,32}$/;
@@ -22,15 +29,21 @@ const ESC = String.fromCodePoint(0x1b);
 const SGR = new RegExp(`${ESC}\\[[0-9;?]*[A-Za-z]`, "g");
 
 /**
- * The instance this panel watches: the `instance` prop from the layout, or null for the
- * host's default Collie. A name Collie would refuse is refused here too, with the reason.
+ * The instance this panel watches, by its full name: the `instance` prop from the layout, or
+ * `collie` for the host's first Collie when there is none. A name Collie would refuse is refused
+ * here too, with the reason; a short name from before (`next`) is refused with the full form.
  */
 export function pickInstance(props) {
   const raw = props?.instance;
-  if (raw === undefined || raw === null || raw === "" || raw === "default") return { ok: true, instance: null };
+  if (raw === undefined || raw === null || raw === "") return { ok: true, instance: DEFAULT_INSTANCE };
   const name = String(raw).trim();
-  if (!INSTANCE.test(name)) return { ok: false, reason: `"${name}" is not an instance name: use 1 to 16 of a-z, 0-9 and -.` };
-  return { ok: true, instance: name };
+  if (INSTANCE.test(name)) return { ok: true, instance: name };
+  const where = "Change the panel's instance setting in your Herdr layout";
+  if (name === "default") return { ok: false, reason: `${where} from "default" to "collie": the first instance is named collie.` };
+  if (/^[a-z0-9-]{1,16}$/.test(name)) {
+    return { ok: false, reason: `${where} from "${name}" to "collie-${name}": an instance is named by its full name now.` };
+  }
+  return { ok: false, reason: `"${name}" is not an instance name. ${where} to collie, or to collie- and a word, for example "collie-work".` };
 }
 
 /**
@@ -41,9 +54,11 @@ export function collieCommand(verb, instance, platform) {
   if (!VERBS.includes(verb)) throw new Error(`not a panel verb: ${verb}`);
   const args = [verb];
   if (verb === "status" || verb === "pair") args.push("--json");
-  if (instance === null) return { command: "collie", args };
+  if (instance === DEFAULT_INSTANCE) return { command: "collie", args };
   if (platform === "windows") return null;
-  return { command: "env", args: [`COLLIE_INSTANCE=${instance}`, "collie", ...args] };
+  // The short word, the form Collie 1.31.0 reads too: the panel may meet an older Collie after a roll
+  // back, and this build reads both forms (ADR 0194).
+  return { command: "env", args: [`COLLIE_INSTANCE=${instance.slice(DEFAULT_INSTANCE.length + 1)}`, "collie", ...args] };
 }
 
 /** How to open a URL in the system's browser. */
@@ -206,6 +221,7 @@ export function describe(state) {
   }
   if (status === null) return { mark: "unknown", headline: "Looking for Collie", detail: "", rows: [] };
   const rows = [];
+  // Every Collie of this build names its instance, the first one too; an older one may send none.
   if (status.instance !== null) rows.push({ label: "Instance", value: status.instance });
   rows.push({ label: "Version", value: health?.version || status.version });
   rows.push({ label: "Mode", value: health?.mode || status.crew });

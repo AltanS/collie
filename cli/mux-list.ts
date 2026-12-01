@@ -228,7 +228,7 @@ function driverText(driver: Driver): string {
  * (`resolveInstance` refuses a named instance without a port).
  */
 export function startHint(mux: string, othersRunning: boolean): string {
-  return othersRunning ? `COLLIE_INSTANCE=<name> COLLIE_PORT=<port> COLLIE_MUX=${mux} collie start` : `COLLIE_MUX=${mux} collie start`;
+  return othersRunning ? `COLLIE_INSTANCE=collie-<name> COLLIE_PORT=<port> COLLIE_MUX=${mux} collie start` : `COLLIE_MUX=${mux} collie start`;
 }
 
 /** The report: probes side by side, then the live bridges laid over the rows. */

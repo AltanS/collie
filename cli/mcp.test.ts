@@ -149,7 +149,7 @@ describe("--print-config", () => {
     expect(claude).toEqual({ mcpServers: { collie: { command: "collie", args: ["mcp"], env: { COLLIE_API_TOKEN: "${COLLIE_API_TOKEN}" } } } });
     const claudeHttp = JSON.parse(printedConfig("claude", "http://127.0.0.1:8787/api/mcp", undefined).slice(0, -1).join("\n"));
     expect(claudeHttp).toEqual({ mcpServers: { collie: { type: "http", url: "http://127.0.0.1:8787/api/mcp", headers: { Authorization: "Bearer ${COLLIE_API_TOKEN}" } } } });
-    expect(printedConfig("codex", null, "next").slice(0, -1)).toEqual(["[mcp_servers.collie]", 'command = "collie"', 'args = ["mcp","--instance","next"]', 'env_vars = ["COLLIE_API_TOKEN"]']);
+    expect(printedConfig("codex", null, "collie-next").slice(0, -1)).toEqual(["[mcp_servers.collie]", 'command = "collie"', 'args = ["mcp","--instance","collie-next"]', 'env_vars = ["COLLIE_API_TOKEN"]']);
     expect(printedConfig("codex", "http://h/api/mcp", undefined).slice(0, -1)).toEqual(["[mcp_servers.collie]", 'url = "http://h/api/mcp"', 'bearer_token_env_var = "COLLIE_API_TOKEN"']);
     const opencode = JSON.parse(printedConfig("opencode", "http://h/api/mcp", undefined).slice(0, -1).join("\n"));
     expect(opencode).toEqual({ mcp: { servers: { collie: { type: "remote", url: "http://h/api/mcp", headers: { Authorization: "Bearer {env:COLLIE_API_TOKEN}" }, oauth: false } } } });

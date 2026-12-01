@@ -553,7 +553,8 @@ async function render(
 
 /** The `collie` finding, with the instance and state directory this run read. */
 interface IdentityFinding extends Finding {
-  readonly instance: string | null;
+  /** The full name (`collie`, `collie-next`), never null (ADR 0194). */
+  readonly instance: string;
   readonly stateDir: string;
 }
 
@@ -569,9 +570,9 @@ function identity(deps: DoctorDeps): IdentityFinding {
   return { ...ok("collie", `v${version} · ${platform}`), instance: deps.ctx.instance, stateDir: deps.ctx.stateDir };
 }
 
-/** The first line of the human report: the instance (`COLLIE_INSTANCE`, or the default) and the state directory read. */
+/** The first line of the human report: the instance's full name and the state directory read. */
 function instanceLine(ctx: CliContext): string {
-  return `instance: ${ctx.instance ?? "default"} · state ${ctx.stateDir}`;
+  return `instance: ${ctx.instance} · state ${ctx.stateDir}`;
 }
 
 /**

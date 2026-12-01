@@ -85,7 +85,7 @@ describe.skipIf(process.platform !== "linux")("the local door on the real front 
     };
     const server = startServer({
       cfg,
-      door: { instance: "lab", ready: (h) => (handler = h) },
+      door: { instance: "collie-lab", ready: (h) => (handler = h) },
       registry: new SessionRegistry({ configRoot: stateDir, primarySocketPath: join(stateDir, "herdr.sock"), factory: parts, multiSession: false }),
       push: new Push(cfg),
       snooze: new Snooze(cfg),
@@ -134,7 +134,7 @@ describe.skipIf(process.platform !== "linux")("the local door on the real front 
     const res = await onDoor("/api/health", { headers: { "collie-caller": "lab-client" } });
     expect(res.status).toBe(200);
     const body = parseJsonObject(await res.text()) ?? {};
-    expect(body.instance).toBe("lab");
+    expect(body.instance).toBe("collie-lab");
     expect(body.pid).toBe(process.pid);
     expect(asJsonObject(body.caller)).toEqual({ label: "lab-client", pid: process.pid });
     expect(body.mode).toBe("solo");

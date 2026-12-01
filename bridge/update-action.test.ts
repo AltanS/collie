@@ -390,9 +390,9 @@ describe("update hands off — the command that leaves this process's cgroup", (
   test("the instance keys reach the transient unit's bare environment, before the binary", () => {
     // Seen 2026-10-28: without these the CLI in the unit resolved the DEFAULT instance and updated
     // collie.service instead of the named one.
-    const env = { COLLIE_INSTANCE: "next", COLLIE_MUX: "herdr", COLLIE_CONFIG_DIR: "/home/u/.config/herdr/plugins/config/herdr.collie-next", UNRELATED: "x" };
+    const env = { COLLIE_INSTANCE: "collie-next", COLLIE_MUX: "herdr", COLLIE_CONFIG_DIR: "/home/u/.config/herdr/plugins/config/herdr.collie-next", UNRELATED: "x" };
     const command = updateStartCommand({ ...base, major: false, hasSystemdRun: true, hasSetsid: true, env, mirror: "http://127.0.0.1:47321" }).command;
-    expect(command).toContain("--setenv=COLLIE_INSTANCE=next");
+    expect(command).toContain("--setenv=COLLIE_INSTANCE=collie-next");
     expect(command).toContain("--setenv=COLLIE_MUX=herdr");
     expect(command).toContain(`--setenv=COLLIE_CONFIG_DIR=${env.COLLIE_CONFIG_DIR}`);
     expect(command).toContain("--setenv=COLLIE_UPDATE_MIRROR=http://127.0.0.1:47321");
@@ -432,12 +432,12 @@ describe("update hands off — the command that leaves this process's cgroup", (
       major: false,
       hasSystemdRun: true,
       hasSetsid: true,
-      env: { COLLIE_INSTANCE: "core", HOME: "/home/pat" },
+      env: { COLLIE_INSTANCE: "collie-core", HOME: "/home/pat" },
       envAdd,
     });
     expect(plan.command.filter((part) => part.startsWith("--setenv="))).toEqual([
       "--setenv=HOME=/home/pat",
-      "--setenv=COLLIE_INSTANCE=core",
+      "--setenv=COLLIE_INSTANCE=collie-core",
     ]);
     expect(plan.env).toEqual(envAdd);
   });

@@ -84,9 +84,9 @@ interface Status {
   readonly socket: string;
 }
 
-const laneName = (ctx: CliContext): string => ctx.instance ?? DEFAULT_INSTANCE;
+const laneName = (ctx: CliContext): string => ctx.instance;
 
-/** The command a person types for this lane: `collie door off`, or `collie door off --instance next`. */
+/** The command a person types for this lane: `collie door off`, or `collie door off --instance collie-next`. */
 const command = (lane: Lane, verb: string): string => (lane.spell ? `collie door ${verb} --instance ${lane.name}` : `collie door ${verb}`);
 
 /**
@@ -95,7 +95,7 @@ const command = (lane: Lane, verb: string): string => (lane.spell ? `collie door
  * default instance under another name, which is the slip this flag exists to stop.
  */
 function stateProblem(ctx: CliContext): string | null {
-  if (ctx.instance === null) return null;
+  if (ctx.instance === DEFAULT_INSTANCE) return null;
   const shared = resolveStateDir({}, ctx.home);
   if (resolve(ctx.stateDir) !== resolve(shared)) return null;
   return `instance "${ctx.instance}" has no COLLIE_STATE_DIR of its own, so its state folder (${ctx.stateDir}) is the default instance's. Set COLLIE_STATE_DIR in its .env first. Nothing was changed.`;

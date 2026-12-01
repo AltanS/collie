@@ -53,7 +53,7 @@ import {
 // message is the defect this spec exists to prevent.
 
 const GIT = `git -C ${ROOT}`;
-const UNIT = unitFilePath(HOME, null);
+const UNIT = unitFilePath(HOME, "collie");
 
 /** A remote with `v1.0.0` as its newest major-1 release and a `v2.0.0` sitting above it. */
 const LS_REMOTE = [

@@ -81,7 +81,7 @@ interface ProxyArgs {
 
 function parseArgs(argv: readonly string[], known: () => readonly string[]): ProxyArgs | { readonly error: string } {
   const chosen = chooseDoctorInstance(argv, known);
-  if (!chosen.ok) return { error: chosen.message };
+  if (!chosen.ok) return { error: chosen.fullName === undefined ? chosen.message : `${chosen.message}\n${staleConfigHint(argv, chosen.fullName)}` };
   let tokenFile: string | undefined;
   let printConfig: ConfigClient | undefined;
   let http = false;
@@ -111,6 +111,21 @@ function parseArgs(argv: readonly string[], known: () => readonly string[]): Pro
   if (http && printConfig === undefined) return { error: "error: --http goes with --print-config" };
   if (printConfig !== undefined && tokenFile !== undefined) return { error: "error: --print-config prints a reference to COLLIE_API_TOKEN; it takes no --token-file" };
   return { instance: chosen.instance, tokenFile, printConfig, http };
+}
+
+/**
+ * The fix for a client config pasted from an older build, which names the instance by its short word:
+ * the command that prints the config with the full name. The client is the one this run named, else
+ * the list to choose from.
+ */
+function staleConfigHint(argv: readonly string[], fullName: string): string {
+  const at = argv.indexOf("--print-config");
+  const named = at === -1 ? undefined : CONFIG_CLIENTS.find((one) => one === argv[at + 1]);
+  const client = named ?? CONFIG_CLIENTS.join("|");
+  return (
+    `The instance is named ${fullName} now. If this came from a client config, print the new one with ` +
+    `\`collie mcp --print-config ${client} --instance ${fullName}\` and put it in place of the old one.`
+  );
 }
 
 /** `collie mcp ...`. */

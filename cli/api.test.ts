@@ -218,26 +218,31 @@ describe("which instance", () => {
   test("with several instances and none named it refuses and lists them; a name, or COLLIE_INSTANCE, is enough", async () => {
     const asked: (string | undefined)[] = [];
     const base: Partial<ApiDeps> = {
-      known: () => ["next", "tmux"],
+      known: () => ["collie-next", "collie-tmux"],
       load: (instance) => {
         asked.push(instance);
-        return context({}, { port: instance === "tmux" ? 8789 : 8788 });
+        return context({}, { port: instance === "collie-tmux" ? 8789 : 8788 });
       },
     };
     const none = rig(() => json({}), base);
     expect(await cmdApi(none.deps, ["sessions"])).toBe(EXIT.REFUSED);
-    expect(none.io.stderr[0]).toContain("next, tmux");
+    expect(none.io.stderr[0]).toContain("collie-next, collie-tmux");
     expect(none.calls).toEqual([]);
     const named = rig(() => json({}), base);
-    expect(await cmdApi(named.deps, ["sessions", "--instance", "tmux"])).toBe(EXIT.OK);
+    expect(await cmdApi(named.deps, ["sessions", "--instance", "collie-tmux"])).toBe(EXIT.OK);
     expect(named.calls.map((c) => c.url)).toEqual(["http://127.0.0.1:8789/api/snapshot"]);
-    const ambient = rig(() => json({}), { ...base, ambient: { COLLIE_API_TOKEN: TOKEN, COLLIE_INSTANCE: "next" } });
+    const ambient = rig(() => json({}), { ...base, ambient: { COLLIE_API_TOKEN: TOKEN, COLLIE_INSTANCE: "collie-next" } });
     expect(await cmdApi(ambient.deps, ["sessions"])).toBe(EXIT.OK);
-    expect(asked).toEqual(["tmux", undefined]);
+    expect(asked).toEqual(["collie-tmux", undefined]);
     // A name this machine does not have stops before anything is dialled.
     const typo = rig(() => json({}), base);
     expect(await cmdApi(typo.deps, ["sessions", "--instance", "nope"])).toBe(EXIT.USAGE);
     expect(typo.io.stderr[0]).toContain('no instance "nope"');
     expect(typo.calls).toEqual([]);
+    // A short word is no name; the refusal gives the full one.
+    const short = rig(() => json({}), base);
+    expect(await cmdApi(short.deps, ["sessions", "--instance", "tmux"])).toBe(EXIT.USAGE);
+    expect(short.io.stderr[0]).toContain('no instance "tmux" here. Its name is collie-tmux');
+    expect(short.calls).toEqual([]);
   });
 });

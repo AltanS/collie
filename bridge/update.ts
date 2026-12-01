@@ -1135,7 +1135,7 @@ export class UpdateStateStore {
  *
  * Pure and exported: the phone renders what the host answered, so this is the only derivation.
  */
-export function restartCommandFor(kind: UpdateStatus["installKind"], instance: string | null): string {
+export function restartCommandFor(kind: UpdateStatus["installKind"], instance: string): string {
   return kind === "detached-checkout" ? herdrActionCommand("restart", instance) : "collie restart";
 }
 
@@ -1192,9 +1192,9 @@ export interface UpdateMonitorDeps {
   /** How this Collie is installed, probed once at startup — it cannot change under a running process
    *  (an update restarts the service), so the monitor just reports it. */
   installKind: UpdateStatus["installKind"];
-  /** `COLLIE_INSTANCE`, or `null` for the host's first Collie — it names the plugin id the restart
+  /** The instance's full name (`collie`, `collie-next`) — it names the plugin id the restart
    *  command prints. Injected, not read here: the monitor resolves nothing from the environment. */
-  instance: string | null;
+  instance: string;
   /**
    * The BUILD this process answers the crew with (`collieVersionBare`: `<semver>` or
    * `<semver>+<sha>`), as against {@link current}, which is `package.json`'s plain version and never

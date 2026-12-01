@@ -47,8 +47,9 @@ To remove the panel, delete `~/.config/herdr-app/mods/collie`.
 ## Settings
 
 - **Another Collie instance.** On a computer with more than one Collie, give the panel's block the
-  prop `{ "instance": "next" }` in your layout. Without it, the panel watches the default
-  instance. Named instances work on Linux and macOS.
+  prop `{ "instance": "collie-next" }` in your layout. The prop takes the full instance name. Without
+  it, the panel watches `collie`, the first instance. `"default"` and a short name such as `"next"` are
+  refused, and the reason names the full form. Named instances work on Linux and macOS.
 - **Keys.** The panel takes `collie.start`, `collie.stop`, `collie.restart`, `collie.pair` and
   `collie.open` from `keys.json`, for example `"global": { "ctrl-alt-shift-p": "collie.pair" }`.
   A key reaches the panel only while it shows.
@@ -61,7 +62,7 @@ A mod runs programs as you. This one runs only these:
 - A read of the bridge's own `/api/health` on its local address, for the version and the mode.
 - `collie start`, `collie stop`, `collie restart`, `collie push-test` and `collie pair --json`,
   each only when you click its button or press its key.
-- `env COLLIE_INSTANCE=<name> collie ...` instead of `collie ...` when you set an instance.
+- `env COLLIE_INSTANCE=collie-<name> collie ...` instead of `collie ...` when you set an instance.
 - `xdg-open`, `open` (macOS) or `rundll32` (Windows) to open the phone URL in your browser.
 
 The panel writes no file. The pairing code stays in the panel's memory until it expires or you
