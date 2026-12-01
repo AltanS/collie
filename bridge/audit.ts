@@ -76,6 +76,11 @@ const METADATA_KEYS: ReadonlySet<string> = new Set([
   "requestId",
   // A pairing's route (bridge/pair-audit.ts): the class of the peer address, an enum, never the address.
   "route",
+  // A start placed beside a pane (M110): the placement kind (`pane`) and the side (`right`, `down`), enums the
+  // bridge writes, and the anchor pane's id, the same kind of value the envelope's `paneId` keeps.
+  "placement",
+  "direction",
+  "anchorPaneId",
   "saved",
   "sent",
   "size",

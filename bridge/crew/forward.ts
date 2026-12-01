@@ -1,10 +1,12 @@
-import { apiError } from "../error-codes.ts";
+import { apiError, launchStatus, type ApiErrorDetail } from "../error-codes.ts";
 import type { JsonObject, JsonValue } from "../json.ts";
 import { MASK_VERSION } from "../redact.ts";
 import { REASON_HEADER, REFUSED_BY_HEADER, isRefusalReason, withRefusal, type RefusalReason } from "../refusal.ts";
 import { MAX_UPLOAD_OVERHEAD, uploadTooLarge } from "../uploads.ts";
 import type { ClientRecord } from "../client-mark.ts";
 import { ownerRefusal } from "../owner-client.ts";
+import { parsePlacement, placeVersionNeeded } from "../launch-place.ts";
+import type { MuxConfig } from "../types.ts";
 import { DEVICE_HEADER, encodeDeviceHeader } from "./admission.ts";
 import { LEAD_ROW_HEADER, LEAD_ROW_MARK } from "./launcher-rows.ts";
 import {
@@ -453,9 +455,9 @@ export function forwardAuditAction(route: string, method?: string): string | nul
   // The member writes the same line for the setting's write; its read is a read.
   if (route === "worktree/folder") return null;
   if (route === "worktree/folder/set") return "worktree.folder";
-  // `launch` writes either `workspace.launch` or `tab.launch`, decided by the body a route string
-  // alone can't see — this generic name is the LEAD's own line about the forward (§12's "plus the
-  // target host"), and the peer's own audit line is the accurate record of which one ran.
+  // `launch` writes `workspace.*`, `tab.*` or `pane.*` (`.create`, `.launch`, `.run`), decided by the body a
+  // route string alone can't see — this generic name is the LEAD's own line about the forward (§12's "plus
+  // the target host"), and the peer's own audit line is the accurate record of which one ran.
   if (route === "launch") return "launch";
   // The member writes the same two names for the history writes (ADR 0095).
   if (route === "launch/recent/remove") return "launch.recent.remove";
@@ -970,6 +972,25 @@ export interface ForwardDeps {
   readonly clientForward?: boolean | undefined;
   /** Whether this member announced client path version 2, a program's message (M109 spec 04). Absent or false refuses one. */
   readonly clientMessage?: boolean | undefined;
+  /**
+   * The `place` grammar this member announced in its last hello (M110), `null` when it announced none (an
+   * older build). Absent means the caller does not know, which reads as `null`: a launch with `place` is
+   * refused before the dial ({@link placeRefusal}). A launch with no `place` is never asked about it.
+   */
+  readonly launchPlace?: number | null | undefined;
+  /**
+   * What this member said its multiplexer can do, for the session the request names (M110), `null` when it
+   * said nothing. Read FAIL CLOSED for a split: only a `splitPane` that is exactly `true` lets one through,
+   * so a block from a build that predates the capability refuses it.
+   */
+  readonly memberMux?: MuxConfig | null | undefined;
+  /**
+   * Whether this member's CURRENT link has answered a hello (M110 round 2), so the lead knows what it announced.
+   * `false` makes a launch with `place` answer the lead's "try again" refusal (`host_unreachable`), never
+   * `launch.member_too_old`: no answer yet is not an old member. Absent means the caller does not know, and the
+   * announced grammar is read as it stands.
+   */
+  readonly helloAnswered?: boolean | undefined;
   /** Where a pane read that fails is logged ({@link MemberPaneReads}). Absent, nothing is logged. */
   readonly paneReads?: MemberPaneReads | undefined;
   /**
@@ -1251,6 +1272,63 @@ async function isTextSubmit(req: Request, route: string): Promise<boolean> {
   }
 }
 
+/** One launch the lead refuses for its `place` before the dial: the answer, and the audit line's words. */
+interface PlaceRefusal {
+  readonly response: Response;
+  readonly outcome: "refused" | "old_member";
+  readonly reason: RefusalReason;
+}
+
+/** One of the lead's refusals of a `place`, with the status {@link launchStatus} gives its code. */
+function placeAnswer(code: "launch.bad_place" | "launch.member_too_old" | "launch.place_unsupported", detail: ApiErrorDetail): Response {
+  return new Response(JSON.stringify({ ok: false, ...apiError(code, detail) }), {
+    status: launchStatus(code),
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+/**
+ * The lead's verdict on a forwarded launch's `place` (M110), or `null` to forward it. In this order, the same
+ * order the member checks in, a fact about the request before a fact about the machine, and a fact about the
+ * machine before a fact about the moment: the body, read with the member's own parser (`launch.bad_place`);
+ * the `requestId` a start with `place` must name (`launch.bad_place`, `no_request_id`); a member whose current
+ * link has not answered a hello yet, which the lead cannot speak for (the lead's own "try again" refusal,
+ * `host_unreachable`, never "too old"); the member's grammar, at least as new as the parsed placement needs
+ * (`launch.member_too_old`, `{ needs, has }`, no machine name); for a pane, `splitPane` in the member's block
+ * (`launch.place_unsupported`, `no_capability`). The anchor is the member's to check. Every status comes from
+ * {@link launchStatus}, the table the member's route reads too. A body with no `place` is never refused here,
+ * so the phone's `paneId` reaches every member exactly as before. A body that is not JSON is the member's.
+ */
+async function placeRefusal(req: Request, deps: ForwardDeps): Promise<PlaceRefusal | null> {
+  let body: JsonValue;
+  try {
+    body = await req.clone().json();
+  } catch {
+    return null;
+  }
+  if (typeof body !== "object" || body === null || Array.isArray(body) || !Object.hasOwn(body, "place")) return null;
+  const parsed = parsePlacement(body);
+  if (!parsed.ok) return { response: placeAnswer("launch.bad_place", { problem: parsed.problem }), outcome: "refused", reason: "bad_body" };
+  if (body.requestId === undefined) {
+    return { response: placeAnswer("launch.bad_place", { problem: "no_request_id" }), outcome: "refused", reason: "bad_body" };
+  }
+  if (deps.helloAnswered === false) {
+    const response = forwardError("host_unreachable", `host ${deps.link.memberId} has not answered the lead yet; try again in a moment`, 503, { host: deps.link.memberId });
+    return { response, outcome: "refused", reason: "member_unreachable" };
+  }
+  const needs = placeVersionNeeded(parsed.placement);
+  const has = deps.launchPlace ?? 0;
+  if (has < needs) {
+    return { response: withVersion(placeAnswer("launch.member_too_old", { needs, has }), deps.state.version), outcome: "old_member", reason: "member_old" };
+  }
+  // With no `session` parameter the block read is the member's primary, the same session the member itself
+  // resolves for the launch; with one, that session's card (CrewLead.memberMuxOf). Read fail closed.
+  if (parsed.placement.kind === "pane" && deps.memberMux?.capabilities.splitPane !== true) {
+    return { response: placeAnswer("launch.place_unsupported", { reason: "no_capability", capability: "splitPane" }), outcome: "refused", reason: "no_capability" };
+  }
+  return null;
+}
+
 /**
  * Forward one session-scoped request to the peer that owns it, and answer the phone.
  *
@@ -1291,6 +1369,18 @@ export async function forwardToPeer(req: Request, url: URL, deps: ForwardDeps): 
         deps.audit(entry);
       }
       return refusal;
+    }
+  }
+
+  // A launch with `place` (M110) is judged here, before any dial and before the client path's own gate, so
+  // the phone's path and the owner's path give the same answer: a body this lead cannot read is 400, a
+  // member that cannot read it is 409, a member whose multiplexer cannot split is 409. The member checks
+  // again on arrival, and its own refusals pass back as they are.
+  if (route === "launch" && req.method === "POST") {
+    const refused = await placeRefusal(req, deps);
+    if (refused !== null) {
+      deps.audit?.({ action: "launch", host: deps.link.memberId, outcome: refused.outcome, reason: refused.reason, by: "lead" });
+      return withRefusal(refused.response, "lead", refused.reason);
     }
   }
 

@@ -57,6 +57,7 @@ import {
   type MuxSnapshot,
   type MuxSpaceRequest,
   type MuxSubscription,
+  type MuxSplitRequest,
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../types.ts";
@@ -527,6 +528,11 @@ export class HerdrCoreMux implements MuxAdapter {
     } catch (err) {
       return refusalFor(err);
     }
+  }
+
+  /** Declared absent (M110): herdr-app owns the split tree of a tab, and a terminal Collie starts cannot ask it for a place */
+  splitPane(_request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    return Promise.resolve(muxUnsupported("splitPane", "herdr-app owns the split tree of a tab, and a terminal Collie starts cannot ask it for a place"));
   }
 
   /**

@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **Experimental: a program can open a start in a new pane beside a pane.** A program on your desk that holds your owner's token, such as a terminal client, can now open a shell, a launcher row or an agent in half of the pane you look at, on its right or below it, in the same tab, as a multiplexer's own split keys do. The focus on your desk does not move, and a tab zoomed on one pane stays as you see it. It asks with `place` on `POST /api/launch`, and [Where a start lands](docs/api.md#where-a-start-lands) has the details. It works on Herdr and tmux, the other multiplexers refuse it, and a crew lead refuses it for a member that runs an older Collie before anything happens there. The phone app shows no new control.
+
 ### Fixed
 
 - **A message to Claude Code is no longer refused while background agents run under a statusline that prints an empty line.** Such a statusline, or one that has not printed yet, leaves a blank row under the input box, and Collie stopped reading there. A dialog or a list under that row still stops the send, and so does a statusline that prints an empty line and then text. Checked on Claude Code 2.1.325 and 2.1.333. Thanks @LeonardoDaviti (#885).

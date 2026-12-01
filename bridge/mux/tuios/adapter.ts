@@ -77,6 +77,7 @@ import {
   type MuxSpaceRequest,
   type MuxSubscription,
   type MuxTab,
+  type MuxSplitRequest,
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../types.ts";
@@ -463,6 +464,11 @@ export class TuiosMux implements MuxAdapter {
       );
     }
     return this.attempt(() => this.rpc.focusWindow(home.name, paneId));
+  }
+
+  /** Declared absent (M110): tuios lays out windows, not panes split beside a pane, and Collie has no verb for that */
+  splitPane(_request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    return Promise.resolve(muxUnsupported("splitPane", "tuios lays out windows, not panes split beside a pane, and Collie has no verb for that"));
   }
 
   /**

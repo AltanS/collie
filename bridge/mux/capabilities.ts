@@ -36,6 +36,7 @@ export const MUX_CAPABILITIES = [
   "closePane",
   "setFocus",
   "createTab",
+  "splitPane",
   "renameTab",
   "renameSpace",
   "closeTab",
@@ -99,6 +100,8 @@ export const MUX_CAPABILITY_ROUTES = {
   setFocus:
     "POST /api/pane/:id/focus — the pane action sheet's \"Show in terminal\" row, the one act by which the phone moves the operator's own screen. Absent ⇒ the row is not there (hide the meaningless), and the phone can still SEE which pane the terminal shows, because `MuxPane.focused` is on the floor.",
   createTab: "POST /api/tab — a new tab in a space, opening a fresh shell.",
+  splitPane:
+    "POST /api/launch — a start as a new pane beside a pane. `place: { kind: \"pane\", anchorPaneId, direction }` (M110): the new pane takes half of the anchor pane's area, on its right or below it, in the anchor's tab, and the focus never moves. Exactly that and nothing more: a ratio, `left`, `up` or a split of the whole tab is a capability of its own when it comes. Absent ⇒ the start answers `launch.place_unsupported` before anything is touched.",
   renameTab:
     "POST /api/tab/:id/rename. A durable agent declares it from its own `caps.rename` (WIRE.md section 7.8); every other adapter declares it from its multiplexer's tab rename.",
   renameSpace:
@@ -224,6 +227,7 @@ export function declareCapabilities(input: MuxCapabilityInput): MuxCapabilityDec
     closePane: claimed.has("closePane"),
     setFocus: claimed.has("setFocus"),
     createTab: claimed.has("createTab"),
+    splitPane: claimed.has("splitPane"),
     renameTab: claimed.has("renameTab"),
     renameSpace: claimed.has("renameSpace"),
     closeTab: claimed.has("closeTab"),

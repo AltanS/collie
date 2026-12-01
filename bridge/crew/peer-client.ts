@@ -18,6 +18,7 @@ import {
   CREW_STATUS_MUX_FIELD,
   CREW_SURFACE_FIELD,
   CREW_CLIENT_FORWARD_FIELD,
+  CREW_LAUNCH_PLACE_FIELD,
   CREW_PREFIX,
   PAIRING_LABEL_COLLISION,
   PREFLIGHT_FRESH,
@@ -595,6 +596,11 @@ export interface HelloResult {
    * whole number. **Absent means "an older build"**: the lead then refuses a client token's write to it.
    */
   readonly clientForward?: number;
+  /**
+   * The `place` grammar that member's launch route reads (M110, `launchPlace`). Set only when it sent a whole
+   * number. **Absent means "an older build"**: the lead then refuses a launch with `place` to it.
+   */
+  readonly launchPlace?: number;
 }
 
 export interface PeerClientDeps {
@@ -796,6 +802,8 @@ export class PeerClient {
     const surfaceVersion = parseSurfaceVersion(outcome.value);
     // M109 spec 04b's client path, read the same absent-means-closed way.
     const clientForward = parseClientForward(outcome.value);
+    // M110's placement grammar, read the same absent-means-closed way.
+    const launchPlace = parseLaunchPlace(outcome.value);
     const value: HelloResult = {
       protocol,
       member,
@@ -809,7 +817,8 @@ export class PeerClient {
     // Assigned only when sent, so a member that sends none reads exactly as it did before M55.
     const withCards = sessions === null ? value : { ...value, sessions };
     const withSurface = surfaceVersion === null ? withCards : { ...withCards, surfaceVersion };
-    return { ...outcome, value: clientForward === null ? withSurface : { ...withSurface, clientForward } };
+    const withClient = clientForward === null ? withSurface : { ...withSurface, clientForward };
+    return { ...outcome, value: launchPlace === null ? withClient : { ...withClient, launchPlace } };
   }
 
   /**
@@ -1718,6 +1727,15 @@ export function parseSurfaceVersion(value: JsonValue): number | null {
  */
 export function parseClientForward(value: JsonValue): number | null {
   const version = asRecord(value)?.[CREW_CLIENT_FORWARD_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/**
+ * The placement grammar off a `hello` answer (M110), or `null` when it sent none. Read like
+ * {@link parseSurfaceVersion}: only a positive safe integer counts.
+ */
+export function parseLaunchPlace(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_LAUNCH_PLACE_FIELD];
   return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
 }
 

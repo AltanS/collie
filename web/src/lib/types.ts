@@ -2185,6 +2185,10 @@ export const MUX_CAPABILITIES = [
   // and takes a reopen of a closed one. Both are read through `muxDeclared`, so they fail closed.
   "programHistory",
   "reopenConversation",
+  // A start as a new pane beside a pane (M110): the bridge's `POST /api/launch` with `place.kind: "pane"`.
+  // No control of the app reads it yet; a program reads it per machine. Read through `muxDeclared`, so an
+  // older bridge that never names it counts as "no".
+  "splitPane",
 ] as const;
 
 export type MuxCapability = (typeof MUX_CAPABILITIES)[number];

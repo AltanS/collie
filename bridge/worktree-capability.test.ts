@@ -48,6 +48,7 @@ function recordingAdapter(initial: MuxCapabilityDeclaration) {
     closePane: (paneId) => (note("closePane", paneId), Promise.resolve(muxAck())),
     setFocus: (paneId) => (note("setFocus", paneId), Promise.resolve(muxAck())),
     createTab: (request) => (note("createTab", request), Promise.resolve(muxOk(PANE))),
+    splitPane: (request) => (note("splitPane", request), Promise.resolve(muxOk(PANE))),
     renameTab: (tabId, label) => (note("renameTab", tabId, label), Promise.resolve(muxAck())),
     closeTab: (tabId) => (note("closeTab", tabId), Promise.resolve(muxAck())),
     createSpace: (request) => (note("createSpace", request), Promise.resolve(muxOk(PANE))),
@@ -135,6 +136,7 @@ describe("withWorktreeCapability", () => {
     await wrapped.closePane("%1");
     await wrapped.setFocus("%1");
     await wrapped.createTab({ spaceId: "s1" });
+    await wrapped.splitPane({ paneId: "%1", direction: "right" });
     await wrapped.renameTab("t1", "t");
     await wrapped.closeTab("t1");
     expect(await wrapped.createSpace({ cwd: "/w", label: "w" })).toEqual(muxOk(PANE));
@@ -151,6 +153,7 @@ describe("withWorktreeCapability", () => {
       "closePane",
       "setFocus",
       "createTab",
+      "splitPane",
       "renameTab",
       "closeTab",
       "createSpace",

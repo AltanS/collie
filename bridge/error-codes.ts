@@ -85,6 +85,11 @@ export const ERROR_CODES = {
   "pane.rename_failed": "{reason}",
   /** The multiplexer would not put this pane on the operator's screen (gone, or it cannot). */
   "pane.focus_failed": "{reason}",
+  /**
+   * A start in a new pane beside a pane (M110): the multiplexer refused the split or did not answer. Nothing
+   * was made. `{reason}` is the multiplexer's own sentence ("no space for a new pane").
+   */
+  "pane.create_failed": "{reason}",
 
   // ── Tab & space structure: POST /api/tab[/:id/…] , /api/workspace → CreateResponse ─
   "tab.create_failed": "{reason}",
@@ -120,6 +125,25 @@ export const ERROR_CODES = {
   "launch.bad_folder": "the folder cannot be used: no .. and no control characters",
   /** A launch's folder is not a directory on the machine that runs it. Nothing was created. */
   "launch.folder_missing": "there is no folder {folder} on this machine",
+  /**
+   * The `place` object of a launch (M110, bridge/launch-place.ts) is not one this build reads: an unknown
+   * key, kind or direction, a missing or a doubled anchor, a value that is not a string, or `place` beside
+   * the legacy `paneId`. `{problem}` is a token (`unknown_key`, `no_anchor`, ...). Also a `tab` placement
+   * in a space this machine does not have (`space_unknown`, 404). Nothing was created.
+   */
+  "launch.bad_place": "the place for this start cannot be used: {problem}",
+  /**
+   * The placement needs something this machine cannot do (409): a split with no `splitPane` on its
+   * multiplexer (`detail.capability`), or a `tab` or `pane` placement for a start with no terminal
+   * (`detail.reason: "no_terminal"`). Nothing was created.
+   */
+  "launch.place_unsupported": "this start cannot open in that place on this machine",
+  /**
+   * A launch with `place` toward a crew member that does not announce the placement version the body
+   * needs (409, `detail.needs` and `detail.has`). The lead refuses it before it dials, so an older member
+   * never turns a wanted split into a new tab or a new space. Nothing was created.
+   */
+  "launch.member_too_old": "that machine runs an older Collie that cannot place a start; update it and try again",
 
   // ── One-off runs and their history: POST /api/launch `{ run }`, /api/launch/recent/* (ADR 0095) ──
   /** A one-off run came with no paired device to attribute it to. Nothing ran. */
@@ -438,6 +462,37 @@ export const ERROR_CODE_LIST: readonly ErrorCode[] = Object.keys(ERROR_CODES).fi
   // no assertion is needed to say so — the predicate is checked, not asserted.
   (key): key is ErrorCode => key in ERROR_CODES,
 );
+
+/**
+ * THE STATUS OF A START'S REFUSAL (M110, ADR 0193). One table, one status per code: `launch()`, its checks, the
+ * answer of a create and the crew lead's refusals before a dial all read it, and no call site writes one of
+ * these statuses by hand. 400 is "fix the request", 404 "refresh the pane list", 409 "this machine cannot do
+ * it", 504 "the outcome is unknown; read the list before you act". `pane.create_failed` is a 409, not the 200
+ * its siblings `tab.create_failed` and `workspace.create_failed` keep: the code is new, the API is
+ * experimental, and a program must never read a split that did not happen as a success.
+ * `write_outcome_unknown` is the crew link's own code (bridge/crew/forward.ts), not one of this catalogue.
+ */
+export const LAUNCH_STATUS = {
+  "launch.bad_place": 400,
+  "launch.pane_unknown": 404,
+  "launch.place_unsupported": 409,
+  "launch.member_too_old": 409,
+  "pane.create_failed": 409,
+  write_outcome_unknown: 504,
+} as const satisfies Partial<Record<ErrorCode | "write_outcome_unknown", number>>;
+
+export type LaunchStatusCode = keyof typeof LAUNCH_STATUS;
+
+/** The HTTP status of one start refusal in {@link LAUNCH_STATUS}. */
+export function launchStatus(code: LaunchStatusCode): number {
+  return LAUNCH_STATUS[code];
+}
+
+/** The status {@link LAUNCH_STATUS} gives a code, or `undefined` for a code it does not hold. */
+export function launchStatusOf(code: string | undefined): number | undefined {
+  if (code === undefined || !Object.hasOwn(LAUNCH_STATUS, code)) return undefined;
+  return new Map<string, number>(Object.entries(LAUNCH_STATUS)).get(code);
+}
 
 /**
  * The error half of a response body: today's sentence, its stable code, and the named values the

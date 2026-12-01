@@ -42,6 +42,7 @@ class FakeAdapter implements MuxAdapter {
   closePane() { this.calls.push("closePane"); return Promise.resolve(muxGone("gone")); }
   setFocus() { this.calls.push("setFocus"); return Promise.resolve(muxAck()); }
   createTab() { this.calls.push("createTab"); return Promise.resolve(muxOk({ paneId: "%9", spaceId: "s", spaceLabel: "s", tabId: "t", cwd: "/tmp" })); }
+  splitPane() { this.calls.push("splitPane"); return Promise.resolve(muxOk({ paneId: "%10", spaceId: "s", spaceLabel: "s", tabId: "t", cwd: "/tmp" })); }
   renameTab() { this.calls.push("renameTab"); return Promise.resolve(muxAck()); }
   closeTab() { this.calls.push("closeTab"); return Promise.resolve(muxAck()); }
   readonly spaceRequests: MuxSpaceRequest[] = [];
@@ -171,6 +172,7 @@ describe("withRepoFacts", () => {
     await w.closePane("p");
     await w.setFocus("p");
     await w.createTab({ spaceId: "s" });
+    await w.splitPane({ paneId: "p", direction: "down" });
     await w.renameTab("t", "x");
     await w.closeTab("t");
     await w.createSpace({ cwd: "/tmp" });
@@ -178,7 +180,7 @@ describe("withRepoFacts", () => {
     expect(w.watch({ panes: [], onTopologyChange: () => undefined, onPaneChange: () => undefined, onUp: () => undefined, onDown: () => undefined })).toBe(fake.subscription);
     expect(fake.calls).toEqual([
       "reachable", "refresh", "readGrid", "typeText", "writeKeys", "renamePane", "closePane", "setFocus",
-      "createTab", "renameTab", "closeTab", "createSpace", "listSessions", "watch",
+      "createTab", "splitPane", "renameTab", "closeTab", "createSpace", "listSessions", "watch",
     ]);
   });
 });

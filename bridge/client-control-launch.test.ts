@@ -225,6 +225,7 @@ describe("a control token's start on the real launch", () => {
       { command: "claude", signIn: true },
       { command: "claude", account: "work" },
       { command: "claude", paneId: "w1:p1" },
+      { command: "claude", place: { kind: "pane", anchorPaneId: "w1:p1", direction: "right" } },
       { command: "claude", row: { command: "claude", label: "x", cwd: "/" } },
       { command: "claude", requestId: "0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c" },
       { command: "claude", starter: "x", program: "y" },

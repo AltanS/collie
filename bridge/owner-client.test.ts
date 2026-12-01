@@ -10,7 +10,7 @@ import { loadConfig } from "./config.ts";
 import { EventBus } from "./events/bus.ts";
 import type { JsonValue } from "./json.ts";
 import { declareCapabilities } from "./mux/capabilities.ts";
-import { muxAck, muxOk, type MuxAck, type MuxCreatedPane, type MuxGrid, type MuxOutcome, type MuxSpaceRequest } from "./mux/types.ts";
+import { muxAck, muxOk, type MuxAck, type MuxCreatedPane, type MuxGrid, type MuxOutcome, type MuxSpaceRequest, type MuxSplitRequest } from "./mux/types.ts";
 import { NotifyPrefsStore } from "./notify-prefs.ts";
 import { filePairingIo, PairingStore } from "./pairing.ts";
 import { Push } from "./push.ts";
@@ -42,7 +42,13 @@ class Mux {
   readonly paneCloses: string[] = [];
   readonly tabCloses: string[] = [];
   readonly stops: string[] = [];
+  readonly splits: MuxSplitRequest[] = [];
   private n = 0;
+  splitPane(request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    this.splits.push(request);
+    this.n++;
+    return Promise.resolve(muxOk({ paneId: `w1:p${String(20 + this.n)}`, spaceId: "w1", spaceLabel: "w1", tabId: "w1:t1", cwd: request.cwd ?? "/" }));
+  }
   createSpace(request: MuxSpaceRequest): Promise<MuxOutcome<MuxCreatedPane>> {
     this.spaces.push(request);
     this.n++;
@@ -112,9 +118,10 @@ describe("the owner's client on the real front door", () => {
     const parts = (): SessionParts => ({
       herdr: plainPart<SessionParts["herdr"]>({
         mux: "herdr",
-        capabilities: declareCapabilities({ supports: ["createSpace", "createTab", "renameTab", "closePane", "closeTab"], topologyLatency: { kind: "push" } }),
+        capabilities: declareCapabilities({ supports: ["createSpace", "createTab", "renameTab", "closePane", "closeTab", "splitPane"], topologyLatency: { kind: "push" } }),
         listSessions: () => Promise.resolve(muxOk([])),
         createSpace: (r) => mux.createSpace(r),
+        splitPane: (r) => mux.splitPane(r),
         renameTab: () => mux.renameTab(),
         readGrid: (p) => mux.readGrid(p),
         typeText: () => mux.typeText(),
@@ -209,6 +216,30 @@ describe("the owner's client on the real front door", () => {
     const launch = lines.map((line) => parseJsonObject(line) ?? {}).find((line) => asJsonString(line.action)?.endsWith(".launch") === true);
     expect(launch?.via).toBe("token");
     expect(launch?.client).toMatchObject({ kind: "owner", name: "desk-tui", claims: "collie-tui/0.0.11" });
+  });
+
+  test("an owner token splits a pane with place: a request id is required, a repeat splits once, another place is reused", async () => {
+    const place = { kind: "pane", anchorPaneId: "w1:p2", direction: "right" };
+    expect(await codeOf(await call("POST", "/api/launch", owner, { shell: true, place }))).toBe("owner.request_id_required");
+    expect(mux.splits).toEqual([]);
+    const body = { command: "htop", place, requestId: RID(30) };
+    const first = await call("POST", "/api/launch", owner, body);
+    expect(first.status).toBe(200);
+    const firstBody = await first.text();
+    expect(asJsonObject(asJsonObject(parseJsonObject(firstBody))?.pane)?.tabId).toBe("w1:t1");
+    expect(await (await call("POST", "/api/launch", owner, body)).text()).toBe(firstBody);
+    expect(mux.splits).toEqual([{ paneId: "w1:p2", direction: "right", cwd: filesDir }]);
+    // The same id with another place (down instead of right) is another request: refused, nothing split.
+    const other = await call("POST", "/api/launch", owner, { ...body, place: { ...place, direction: "down" } });
+    expect(other.status).toBe(409);
+    expect(await codeOf(other)).toBe("owner.id_reused");
+    expect(mux.splits).toHaveLength(1);
+    // A malformed place is the route's own refusal, after the token's rules.
+    expect(await codeOf(await call("POST", "/api/launch", owner, { shell: true, place: { kind: "pane" }, requestId: RID(31) }))).toBe("launch.bad_place");
+    await Bun.sleep(10);
+    const split = lines.map((line) => parseJsonObject(line) ?? {}).find((line) => line.action === "pane.launch");
+    expect(split?.via).toBe("token");
+    expect(asJsonObject(split?.detail)).toMatchObject({ placement: "pane", direction: "right", anchorPaneId: "w1:p2" });
   });
 
   test("run and signIn are refused from a token", async () => {

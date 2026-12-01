@@ -132,6 +132,11 @@ With `automatic-rename` on, tmux renames a window after whatever program is runn
 shows the last folder of that window's active pane instead, since a screenful of tabs named `bash`
 says nothing. A window you named yourself keeps that name.
 
+A start with `place` of kind `pane` ([Where a start lands](api.md#where-a-start-lands)) runs
+`split-window -d`: the new pane takes half of the anchor pane, and the active pane stays. In a
+zoomed window Collie adds `-Z`, so the window stays zoomed on the pane you see. A pane with no room
+for half refuses it, and the start answers `pane.create_failed`.
+
 ### zellij notes
 
 If your distribution lacks zellij packages, download a binary from
@@ -173,6 +178,8 @@ Collie reads Tern sessions as spaces, tabs as tabs, and blocks as panes. The end
 Tern reports lifecycle events via `tern events`, enabling immediate topology change notifications.
 
 "Show in terminal" moves your Tern window to the pane's Tern session and tab and focuses its block. A tab or a Tern session that Collie creates opens in the background and does not move your window.
+
+A start split beside a pane is refused: Tern has no verb that splits one pane beside another.
 
 Collie does not detect Tern on its own, as it does not detect tuios: name it with `COLLIE_MUX=tern`. Typed text longer than 128 KiB is refused, because it travels as one command-line argument.
 
@@ -256,7 +263,8 @@ Some things work differently on Rex:
 A durable agent that you attach is not a terminal, and it has no screen. [Durable agents](durable-agents.md)
 covers how to attach one with `collie durable attach`, the older form that drives a durable agent alone
 with `COLLIE_MUX=durable`, the two ways to reach a durable agent, what it can do on the phone, and what to
-check when it shows as unreachable.
+check when it shows as unreachable. A durable agent has no terminal, so a start in a tab or a pane
+beside a pane is refused there.
 
 ### tuios notes
 
@@ -291,6 +299,7 @@ Some things work differently on tuios:
   tuios cannot move a terminal to another tuios session. If no terminal shows the pane's tuios session,
   Collie refuses and names the tuios session the terminal shows.
 - A **New worktree** opens as a new tuios session.
+- A start split beside a pane is refused: tuios lays out windows, not panes split beside a pane.
 
 ### herdr-core notes
 
@@ -366,6 +375,8 @@ What looks different on the core:
   shown for a pane whose program started after it, and `pi --resume` keeps its Chat.
 - **Text and submit stay separate.** Collie checks the input box before submitting. Multiline
   insertion and Oh My Pi's follow-up key use direct input, without the core's named-key quiet wait.
+- **A start split beside a pane is refused.** herdr-app owns the split tree of a tab, and a terminal
+  Collie starts cannot ask it for a place. A start opens as a new tab instead, when you ask for one.
 - **The last viewer sets the width.** The terminal has the width of the last window that looked at it.
   herdr-app on a phone makes Claude narrow, and the phone then shows it narrow too. When no window
   looks at the terminal, it goes back to 200 columns.
@@ -633,6 +644,7 @@ exact specification.
 | ["Show in terminal"](../MUX_CONTRACT.md#capabilities) | yes | yes | **no**, zellij accepts the request and moves nothing | **no**, a screen follows only where a Rex app shows the session |
 | [open / rename / close a tab](../MUX_CONTRACT.md#capabilities) | yes | yes (opening is refused on the tmux crash case above) | yes | yes |
 | [open a space](../MUX_CONTRACT.md#capabilities) | yes | yes | **no**, a session it made would be invisible to it | yes |
+| [a start split beside a pane](api.md#where-a-start-lands) (experimental, `splitPane`) | yes, the focus stays; a zoomed tab refuses it | yes, the focus and the zoom stay | **no**, zellij splits only the pane that has its focus | **no**, Rex has no verb that splits one block beside another |
 | [a **New worktree**](../MUX_CONTRACT.md#contract-owned-rules) | yes, with git | yes, with git | **no**, it cannot open a space | yes, with git |
 | [pane history](../MUX_CONTRACT.md#capabilities) | from Herdr's own pane record | from the beacon's session key | from the beacon's session key | from the beacon's session key (Claude Code only) |
 

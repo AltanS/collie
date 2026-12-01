@@ -23,6 +23,7 @@ import { CREW_MACHINE_FIELD } from "../machine-stats.ts";
 import type { MachineSample } from "../types.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
 import type { ClientRecord } from "../client-mark.ts";
+import { LAUNCH_PLACE_VERSION } from "../launch-place.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -143,6 +144,15 @@ export const CREW_SURFACE_FIELD = "surfaceVersion";
  * a client token's write to this member before any dial (`owner.member_too_old`).
  */
 export const CREW_CLIENT_FORWARD_FIELD = "clientForward";
+
+/**
+ * The OPTIONAL field a `hello` answer announces the placement grammar on (M110): one small integer,
+ * `LAUNCH_PLACE_VERSION` (bridge/launch-place.ts), the `place` object of `POST /api/launch` this build reads.
+ * **Absent means "an older build"**: the lead then refuses a launch whose body holds `place` before any dial
+ * (`launch.member_too_old`), so an older member never reads a wanted split as a new tab or a new space.
+ * Every later addition inside `place` raises the number.
+ */
+export const CREW_LAUNCH_PLACE_FIELD = "launchPlace";
 
 /**
  * The lead's REQUEST for a fresh preflight on the snapshot it is about to read (§19).
@@ -964,6 +974,8 @@ type HelloBody = {
   surfaceVersion?: number;
   /** The client path's version this peer takes (M109 spec 04b). See {@link CREW_CLIENT_FORWARD_FIELD}. */
   clientForward?: number;
+  /** The `place` grammar this peer's launch route reads (M110). See {@link CREW_LAUNCH_PLACE_FIELD}. */
+  launchPlace?: number;
 };
 
 /**
@@ -1417,6 +1429,9 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       // M109 spec 04b: this build takes a client token's write on the client path, whenever it serves the
       // 1:1 routes at all. One integer, no secret.
       if (deps.dispatch !== undefined) hello.clientForward = CLIENT_FORWARD_VERSION;
+      // M110: the `place` grammar this build's launch route reads, whenever it serves the 1:1 routes at all.
+      // One integer, no secret.
+      if (deps.dispatch !== undefined) hello.launchPlace = LAUNCH_PLACE_VERSION;
       return new Response(JSON.stringify(hello), {
         status: 200,
         headers: crewResponseHeaders(verdict.self),

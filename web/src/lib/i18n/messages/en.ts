@@ -2170,6 +2170,7 @@ export const en = {
   "apiError.pane.close_failed": "The pane couldn't be closed: {reason}",
   "apiError.pane.rename_failed": "The pane couldn't be renamed: {reason}",
   "apiError.pane.focus_failed": "The pane couldn't be shown in the terminal: {reason}",
+  "apiError.pane.create_failed": "The pane couldn't be created: {reason}",
   "apiError.tab.create_failed": "The tab couldn't be created: {reason}",
   "apiError.tab.rename_failed": "The tab couldn't be renamed: {reason}",
   "apiError.tab.close_failed": "The tab couldn't be closed: {reason}",
@@ -2181,6 +2182,10 @@ export const en = {
   "apiError.launch.row_not_from_lead": "A launcher can only come from this machine's lead.",
   "apiError.launch.bad_folder": "That folder cannot be used. A folder path may not contain .. or control characters.",
   "apiError.launch.folder_missing": "There is no folder {folder} on this machine.",
+  // A start placed by a program (M110). `{problem}` is a code such as `unknown_key`, shown as it is.
+  "apiError.launch.bad_place": "That place for a new pane cannot be used: {problem}.",
+  "apiError.launch.place_unsupported": "This start cannot open in that place on this machine.",
+  "apiError.launch.member_too_old": "That machine runs an older Collie that cannot place a start. Update it and try again.",
   "apiError.launch.pane_unknown": "That pane is gone, nothing was launched",
   // Rows added from a phone (ADR 0094). `{field}` is `command` or `label`; `{problem}` is `empty`,
   // `too_long` or `forbidden_character`. Both stay in English: they are codes, shown as they are.
@@ -4555,7 +4560,15 @@ export type Messages = typeof en;
  * already carries, so the list cannot outlive its translations. Never a way to skip translating a
  * key for good: a key stays here only between a feature and its translation pass.
  */
-export const PENDING_TRANSLATION = ["apiError.stt.codex_removed", "apiError.pane.no_screen", "settings.voice.host.allOptions"] as const satisfies readonly MessageKey[];
+export const PENDING_TRANSLATION = [
+  "apiError.stt.codex_removed",
+  "apiError.pane.no_screen",
+  "settings.voice.host.allOptions",
+  "apiError.pane.create_failed",
+  "apiError.launch.bad_place",
+  "apiError.launch.place_unsupported",
+  "apiError.launch.member_too_old",
+] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */
 export type PendingKey = (typeof PENDING_TRANSLATION)[number];

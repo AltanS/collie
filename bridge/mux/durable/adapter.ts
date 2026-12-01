@@ -60,6 +60,7 @@ import {
   type MuxStarters,
   type MuxSpaceRequest,
   type MuxSubscription,
+  type MuxSplitRequest,
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../types.ts";
@@ -1233,6 +1234,11 @@ export class DurableMux implements MuxAdapter {
 
   async setFocus(_paneId: string): Promise<MuxAck> {
     return muxUnsupported("setFocus", "There is no terminal to show a conversation in.");
+  }
+
+  /** Declared absent (M110): a durable agent has no terminal and no tab to split */
+  splitPane(_request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    return Promise.resolve(muxUnsupported("splitPane", "a durable agent has no terminal and no tab to split"));
   }
 
   async createTab(_request: MuxTabRequest): Promise<MuxOutcome<MuxCreatedPane>> {

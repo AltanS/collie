@@ -74,6 +74,7 @@ import {
   type MuxSpaceRequest,
   type MuxSubscription,
   type MuxTab,
+  type MuxSplitRequest,
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../types.ts";
@@ -182,6 +183,7 @@ const TMUX_CAPABILITIES = declareCapabilities({
     "closePane",
     "setFocus",
     "createTab",
+    "splitPane",
     "renameTab",
     "closeTab",
     "createSpace",
@@ -525,6 +527,34 @@ export class TmuxMux implements MuxAdapter {
     return this.created(args);
   }
 
+  /**
+   * A new pane beside one pane: `split-window -d -h|-v -t <pane> -P -F <the create format>` (M110). `-h` puts
+   * it on the right, `-v` below, and tmux gives it half of the target's area. `-d` keeps the active pane
+   * where it is, so nothing the operator looks at moves, also for a pane in a background window. Probed on
+   * tmux 3.7c with a scratch server: a gone target answers `can't find pane: %99` (`gone`), and a pane too
+   * small answers `size or position no space for a new pane` (`refused`, tmux's own sentence). The same
+   * #4849 guard as the other two creates runs first ({@link created}).
+   *
+   * A ZOOMED WINDOW (M110 round 2). Probed on tmux 3.7c with a scratch server and no client: a plain
+   * `split-window -d` in a zoomed window UNZOOMS it, which moves what the person sees. `-Z` keeps it zoomed
+   * on the pane it showed (the active pane; `-d` leaves that one active, and `window_visible_layout` still
+   * held only it, also for a split of another pane of that window). But `-Z` on a window that is NOT zoomed
+   * zooms it, which moves the view too. So the window's `window_zoomed_flag` is read first, on the anchor,
+   * and `-Z` goes on the split only when it is set. The read and the split are two runs: a zoom the person
+   * toggles between them is not seen, a window of milliseconds.
+   */
+  async splitPane(request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    const zoom = await this.attemptRun(["display-message", "-p", "-t", request.paneId, "-F", "#{window_zoomed_flag}"]);
+    // A gone anchor answers `can't find pane` here already, as the split itself would (`gone`).
+    if (!zoom.ok) return zoom;
+    const side = request.direction === "right" ? "-h" : "-v";
+    const keepZoom = zoom.value.stdout.trim() === "1" ? ["-Z"] : [];
+    const args = ["split-window", "-d", ...keepZoom, side, "-t", request.paneId, "-P", "-F", CREATED_FORMAT];
+    const asked = requestedCwd(request.cwd);
+    if (asked !== undefined) args.push("-c", asked);
+    return this.created(args);
+  }
+
   /** `--` ends tmux's flags, so a label starting with `-` is a label (probed). */
   async renameTab(tabId: string, label: string): Promise<MuxAck> {
     const result = await this.attemptRun(["rename-window", "-t", tabId, "--", label]);
@@ -617,7 +647,8 @@ export class TmuxMux implements MuxAdapter {
    * Run a create verb and read the identity it printed — after the one thing that must be asked
    * first.
    *
-   * Both create verbs funnel through here, so the #4849 guard sits here once rather than twice. It
+   * All three create verbs funnel through here (a window, a session, a split), so the #4849 guard sits here
+   * once rather than three times. It
    * REFUSES; it never repairs. Collie could make the spawn safe by setting `window-size` itself, and
    * that option is the operator's own configuration — a phone tap must not rewrite the setting that
    * governs every window on their desktop, and a Collie that silently "fixed" it would leave a server
@@ -630,7 +661,8 @@ export class TmuxMux implements MuxAdapter {
     const result = await this.attemptCreate(args);
     if (!result.ok) return result;
     const created = parseCreated(result.value.stdout);
-    // Something was made and its identity is unknown: not a failure, the route looks (bridge/create-confirm.ts).
+    // Something was made and its identity is unknown: not a failure. For a tab or a space the route looks
+    // (bridge/create-confirm.ts); for a split it never does and answers unknown (ADR 0193).
     if (created === null) return muxUnconfirmed(`tmux created something and reported no pane id: ${result.value.stdout.trim()}`);
     return muxOk({
       paneId: created.paneId,
