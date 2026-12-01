@@ -77,6 +77,40 @@ describe("AgentList with a grid", () => {
     expect(band()).toBeNull();
   });
 
+  it("solo, the one run has no machine name and takes the whole grid", () => {
+    draw({ wide: { columns: 3 } });
+    const runs = [...document.querySelectorAll<HTMLElement>('[data-wide-run]')];
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.style.gridColumn).toBe("span 3");
+    expect(document.querySelector('[data-slot="wide-machine"]')).toBeNull();
+  });
+
+  it("in a crew, each machine takes one column a Space inside the one grid, at most the whole grid", () => {
+    const on = (host: string, a: AgentView): AgentView => ({ ...a, host });
+    const agents = [
+      on("lodge", seat(1, 1, "working")),
+      on("lodge", seat(2, 1, "idle")),
+      on("workshop", seat(1, 1, "idle")),
+      ...[1, 2, 3, 4, 5].map((ws) => on("annex", seat(ws, 1, "idle"))),
+    ];
+    draw({ wide: { columns: 4 }, agents });
+    const grids = document.querySelectorAll<HTMLElement>('[data-slot="wide-rows"]');
+    expect(grids).toHaveLength(1);
+    expect(grids[0]!.style.gridTemplateColumns).toBe("repeat(4, 384px)");
+    const runs = [...grids[0]!.querySelectorAll<HTMLElement>(':scope > [data-wide-run]')];
+    expect(runs.map((r) => r.style.gridColumn)).toEqual(["span 2", "span 1", "span 4"]);
+    expect(runs.map((r) => r.querySelectorAll("[data-space]").length)).toEqual([2, 1, 5]);
+    // Each machine's own columns are the grid's: the same 384px tracks, as many as it spans.
+    expect(runs.map((r) => r.querySelector<HTMLElement>(":scope > .grid")!.style.gridTemplateColumns)).toEqual([
+      "repeat(2, 384px)",
+      "repeat(1, 384px)",
+      "repeat(4, 384px)",
+    ]);
+    // A name and a rule lead each machine.
+    expect(document.querySelectorAll('[data-slot="wide-machine"]')).toHaveLength(3);
+    expect(document.querySelectorAll('[data-slot="wide-machine-rule"]')).toHaveLength(3);
+  });
+
   it("draws the phone's list, with no grid and no band, when given no `wide`", () => {
     draw();
     expect(document.querySelector('[data-slot="wide-rows"]')).toBeNull();

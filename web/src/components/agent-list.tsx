@@ -931,18 +931,19 @@ export function AgentList({
             </section>
           )}
 
-          {place &&
-            machineRuns(drawnShown).map((run) => (
-              <MachineRun key={run.host} host={run.host}>
-                <SpaceGrid columns={columns}>
+          {place && drawnShown.length > 0 && (
+            <SpaceGrid columns={columns}>
+              {machineRuns(drawnShown).map((run) => (
+                <MachineRun key={run.host} host={run.host} spaces={run.items.length} columns={columns}>
                   {run.items.map(({ group: g, rows }) => (
                     <WideSpace key={g.key} group={g} id={groupDomId(g.key)} trailing={headingNewTab(g)}>
                       {rows.map((a) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd"))}
                     </WideSpace>
                   ))}
-                </SpaceGrid>
-              </MachineRun>
-            ))}
+                </MachineRun>
+              ))}
+            </SpaceGrid>
+          )}
 
           {bestRows !== null && bestRows.length > 0 && (
             <div data-slot="dash-best">

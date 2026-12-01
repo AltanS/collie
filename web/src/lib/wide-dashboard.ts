@@ -82,6 +82,17 @@ export function machineRuns<G extends { group: WorkspaceGroup }>(items: readonly
 }
 
 /**
+ * How many of the grid's columns one machine's Spaces take (ADR 0158, addendum 2026-12-01): one column a
+ * Space, at most the whole grid. A machine with fewer Spaces than the grid has columns takes only its own,
+ * so the next machine starts beside it in the same row when it fits, on the same column lines. A solo list
+ * (host `""`) has one run and no machine name, and takes the whole grid.
+ */
+export function runSpan(host: string, spaces: number, columns: number): number {
+  if (host === "") return columns;
+  return Math.max(1, Math.min(columns, spaces));
+}
+
+/**
  * The sessions the band above the grid repeats: every one that needs the person or finished unseen, in the
  * list's own order (machine, Space, tab, position), never by urgency or age, so the band does not reshuffle
  * while a person reads it. A copy: no row leaves its Space (ADR 0158). `needs` says who needs you, the live

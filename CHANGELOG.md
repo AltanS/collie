@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **The dashboard on a large screen stands on one grid.** On a wide window the parts under the Spaces (Launch, the Spaces list, Durable agents, Tricks) were one narrow column in the middle of the page, under a grid that starts at the left. They now stand side by side on the grid's own columns, under one line. In a crew, each machine takes only as many columns as it has Spaces, so two small machines share a row, and a line after each machine's name shows where it ends. The phone and the tablet do not change.
+
 ## [1.31.0] - 2026-12-01
 
 ### Added
