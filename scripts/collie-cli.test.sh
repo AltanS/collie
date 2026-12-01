@@ -266,8 +266,13 @@ done
 # its place: a real verb that cannot do its job reports an OPERATIONAL failure (1), never a usage
 # error (2). `build` on a tree with no version gate is the cheapest such case — and it proves the
 # gate is still `scripts/check-version.sh` read from the checkout, not a second copy compiled in.
+# It needs a real Bun to reach the gate. With no HOME it used to find the account's own `~/.bun/bin`;
+# a scratch HOME holds a link to the same Bun instead (round 9 point 2).
+BUN_HOME="${TMP_ROOT}/bun-home"
+mkdir -p "${BUN_HOME}/.bun/bin"
+ln -s "$(PATH="$BASE_PATH" command -v bun)" "${BUN_HOME}/.bun/bin/bun"
 set +e
-env -i HOME="$STRIPPED_HOME" PATH="$BIN_DIR" COLLIE_PLUGIN_ROOT="$EMPTY_ROOT" "$BIN" build >/dev/null 2>"${TMP_ROOT}/err"
+env -i HOME="$BUN_HOME" PATH="$BIN_DIR" COLLIE_PLUGIN_ROOT="$EMPTY_ROOT" "$BIN" build >/dev/null 2>"${TMP_ROOT}/err"
 rc=$?
 set -e
 assert_eq "$rc" "1"
