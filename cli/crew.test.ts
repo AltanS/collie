@@ -70,6 +70,10 @@ import { mintWarrant } from "../bridge/crew/warrant.ts";
 import { leadDeputyLines } from "./crew-status-deputy.ts";
 import { dialableBridgeHost } from "./tailnet.ts";
 import { hostFor } from "../bridge/host.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // The crew verbs, against fakes for every seam. NOTHING here reaches a service manager, a tailnet, a
 // real trust store or a network: `restart`/`serve`/`unserve` are counters, the transport is a

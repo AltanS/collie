@@ -12,6 +12,10 @@ import { COMMANDS, run, scanInstanceFlag, type Command, type Subcommand } from "
 import { bridgeCommand, serviceSpec, superviseArgs } from "./unit.ts";
 import { applyArgv } from "./update.ts";
 import { launchPlan } from "./update-run.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // ADR 0194: the early `--instance <full name>`, read by the real command table before any verb runs.
 

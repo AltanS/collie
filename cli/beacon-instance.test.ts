@@ -8,6 +8,10 @@ import { loadContext, type Environment } from "./context.ts";
 import { fakeFiles } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import { HOOK_CONTEXT } from "./program.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // ADR 0194 and the hook: a pane started under an older build keeps `COLLIE_INSTANCE=next` in its
 // environment for as long as it lives. `beacon emit` builds its context inside the swallow

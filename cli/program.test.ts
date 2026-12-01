@@ -25,6 +25,10 @@ import {
   run,
   usageLine,
 } from "./program.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // The dispatch surface is a contract with the plugin manifest and with anyone's muscle memory from
 // `collie-ctl.sh`, so the verb table and the 0/1/2 exit codes are pinned here rather than left to

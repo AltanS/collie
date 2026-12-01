@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { pathWithoutHerdr } from "../cli/test-isolation.ts";
+
 // Issue 699: a bridge whose front door cannot listen must EXIT nonzero, so launchd, systemd and the
 // Windows task restart it. Before the fix the failed `Bun.serve` threw out of the module, but the
 // hold and walky sockets, the poll loop and the timers kept the process alive with no listener.
@@ -25,10 +27,13 @@ async function runUntilExit(argv: string[], port: number, budgetMs: number): Pro
   const state = join(root, `state-${port}`);
   mkdirSync(home, { recursive: true });
   mkdirSync(state, { recursive: true });
-  const proc = Bun.spawn(["bun", ...argv], {
+  // `_exec-bridge` with no COLLIE_INSTANCE is a plain run, and a plain run asks Herdr where the first
+  // instance's config is. Herdr answers an absolute path a scratch HOME does not cover, so no `herdr`
+  // may be on PATH here (round 9 point 2). Bun is this process's own, not looked up on PATH.
+  const proc = Bun.spawn([process.execPath, ...argv], {
     cwd: repo,
     env: {
-      PATH: process.env.PATH ?? "",
+      PATH: pathWithoutHerdr(process.env.PATH),
       HOME: home,
       COLLIE_HOST: "127.0.0.1",
       COLLIE_PORT: String(port),

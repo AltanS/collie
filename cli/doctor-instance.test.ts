@@ -8,6 +8,10 @@ import { chooseDoctorInstance } from "./doctor-instance.ts";
 import { capture, posixKey } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import { COMMANDS, run } from "./program.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // M71 spec 04: `collie doctor --instance <name>`. The lane comes from the flag, wins over a
 // different COLLIE_INSTANCE, and nothing exported for another lane leaks in. Doctor alone takes it.

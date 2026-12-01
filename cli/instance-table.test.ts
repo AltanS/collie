@@ -8,6 +8,10 @@ import { inLayout, rowOf, tableCells, TRACES, type Cell, type Loader } from "./f
 import fixture from "./fixtures/instance-table-1.31.0.json";
 import { execBridgeEnvironment } from "./lifecycle.ts";
 import { unitName } from "./unit.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // ADR 0194: which instance a process is, is decided by 1.31.0's rule, unchanged. This test runs this
 // build over the cells of `fixtures/instance-table-cells.ts` and compares each with what 1.31.0

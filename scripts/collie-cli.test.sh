@@ -119,6 +119,14 @@ BIN_DIR="${TMP_ROOT}/bin"
 CALLS="${TMP_ROOT}/calls"
 mkdir -p "$HOME_DIR" "$CONFIG_DIR" "$BIN_DIR"
 
+# The HOME every stripped run gets unless it names its own. With no HOME at all a run falls back to the
+# account's real home folder, and a plain run (no COLLIE_INSTANCE, no HERDR_PLUGIN_CONFIG_DIR) searches
+# that home's `.local/bin` for `herdr` and asks it where the first instance's config is: a real
+# Herdr's answer is a real config. No run here may reach either (round 9 point 2). The stripped PATH
+# stays the point of `env -i`; HOME is the one variable given back.
+STRIPPED_HOME="${TMP_ROOT}/stripped-home"
+mkdir -p "$STRIPPED_HOME"
+
 # Fakes for every external tool the CLI will ever reach for, on a scratch PATH, each recording its
 # argv. Nothing in this suite may touch the developer's real service, tailnet or checkout.
 for tool in git systemctl tailscale journalctl herdr launchctl; do
@@ -131,12 +139,13 @@ EOF
 done
 : > "$CALLS"
 
-# Run the binary with NO inherited environment, plus only the vars named as arguments.
+# Run the binary with NO inherited environment, plus a scratch HOME (a later HOME= argument wins) and
+# only the vars named as arguments.
 # `env -i` is the point: if any of this needed PATH, it would fail here.
 run_stripped() {
   local out rc=0
   set +e
-  out="$(env -i "$@" 2>"${TMP_ROOT}/stderr")"
+  out="$(env -i HOME="$STRIPPED_HOME" "$@" 2>"${TMP_ROOT}/stderr")"
   rc=$?
   set -e
   STDOUT="$out"
@@ -179,7 +188,9 @@ assert_eq "$(printf '%s\n' "$STDOUT" | wc -l | tr -d ' ')" "1"
 # The two entry points must agree about what is running — the class of bug the config-dir precedence
 # comment records. Since M6/01 they agree by construction: `collie-ctl.sh` is a shim that `exec`s
 # this very binary, and running it here proves that delegation end to end.
-assert_eq "$STDOUT" "$(bash "${ROOT}/scripts/collie-ctl.sh" version)"
+# Also stripped, on the system folders only: with the real PATH and HOME the shim's run is a plain run
+# that would ask the real Herdr for a real config (round 9 point 2).
+assert_eq "$STDOUT" "$(env -i HOME="$STRIPPED_HOME" PATH=/usr/bin:/bin bash "${ROOT}/scripts/collie-ctl.sh" version)"
 
 # COLLIE_PLUGIN_ROOT is the explicit escape hatch for a binary outside its checkout — and the way
 # this suite exercises the manifest/unknown fallbacks without a real build.
@@ -214,7 +225,7 @@ done
 for verb in crew crew; do
   for spelling in --help -h; do
     set +e
-    env -i "$BIN" "$verb" "$spelling" >"${TMP_ROOT}/out" 2>"${TMP_ROOT}/err"
+    env -i HOME="$STRIPPED_HOME" "$BIN" "$verb" "$spelling" >"${TMP_ROOT}/out" 2>"${TMP_ROOT}/err"
     rc=$?
     set -e
     assert_eq "$rc" "2"
@@ -227,7 +238,7 @@ done
 
 # ── Exit codes ───────────────────────────────────────────────────────────────
 set +e
-env -i "$BIN" nonsense >"${TMP_ROOT}/out" 2>"${TMP_ROOT}/err"
+env -i HOME="$STRIPPED_HOME" "$BIN" nonsense >"${TMP_ROOT}/out" 2>"${TMP_ROOT}/err"
 rc=$?
 set -e
 assert_eq "$rc" "2"
@@ -236,13 +247,13 @@ assert_contains "$(cat "${TMP_ROOT}/err")" "usage: collie {"
 assert_contains "$(cat "${TMP_ROOT}/err")" "unknown command \`nonsense\`"
 
 set +e
-env -i "$BIN" >/dev/null 2>"${TMP_ROOT}/err"
+env -i HOME="$STRIPPED_HOME" "$BIN" >/dev/null 2>"${TMP_ROOT}/err"
 rc=$?
 set -e
 assert_eq "$rc" "2"
 
 set +e
-env -i "$BIN" --help >"${TMP_ROOT}/out" 2>&1
+env -i HOME="$STRIPPED_HOME" "$BIN" --help >"${TMP_ROOT}/out" 2>&1
 rc=$?
 set -e
 assert_eq "$rc" "0"
@@ -256,7 +267,7 @@ done
 # error (2). `build` on a tree with no version gate is the cheapest such case — and it proves the
 # gate is still `scripts/check-version.sh` read from the checkout, not a second copy compiled in.
 set +e
-env -i PATH="$BIN_DIR" COLLIE_PLUGIN_ROOT="$EMPTY_ROOT" "$BIN" build >/dev/null 2>"${TMP_ROOT}/err"
+env -i HOME="$STRIPPED_HOME" PATH="$BIN_DIR" COLLIE_PLUGIN_ROOT="$EMPTY_ROOT" "$BIN" build >/dev/null 2>"${TMP_ROOT}/err"
 rc=$?
 set -e
 assert_eq "$rc" "1"

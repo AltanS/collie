@@ -10,6 +10,10 @@ import { COMMANDS, run } from "./program.ts";
 import { EXIT } from "./io.ts";
 import { readDoorSwitch } from "../bridge/door/switch.ts";
 import { parseJsonObject } from "../web/src/lib/json.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // What `collie door` resolves today when the ENVIRONMENT names the instance (2026-11-24). Each case runs
 // over a scratch home and a scratch config root; nothing reads or writes the real ones.

@@ -10,6 +10,10 @@ import { managedHandlerPath, PLUGIN_ID } from "../bridge/front-door.ts";
 import { HOST } from "../bridge/host.ts";
 import { agentFilePath, logFileName, pidFileName, taskFilePath, unitFilePath } from "./unit.ts";
 import { taskRecordPath } from "./task-scheduler.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // The guard's "1.31.0 ran here" signs (ADR 0194) must be the files the CLI really names for an
 // instance; a rename on one side would make the guard stop an install 1.31.0 ran.

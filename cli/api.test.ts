@@ -7,6 +7,10 @@ import { apiHelp, baseUrlOf, CLIENT_OPS, cmdApi, flagOf, linesOf, NO_TOKEN_LINE,
 import { capture, context } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import { run } from "./program.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // `collie api` (M109 spec 02): a client of the HTTP port with a client token. The help is generated from the
 // rights table's client rows; the token comes from the environment or a file and never from a flag; nothing
