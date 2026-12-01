@@ -414,8 +414,8 @@ The panel shows whether the bridge runs, its version, mode, port and service, th
 many devices are paired. Its buttons run `collie start`, `stop`, `restart` and `push-test`. **Pair a
 phone** shows a single-use code and its QR code, and writes the code nowhere. On a machine with two
 instances, give the panel's block the prop `{ "instance": "collie-hc" }` in your layout to watch the named
-instance. The prop takes the full instance name. Without it the panel watches `collie`, the first
-instance. `"default"` and a short name such as `"hc"` are refused, and the reason names the full form. To remove the panel, delete `~/.config/herdr-app/mods/collie`. The
+instance. The short name from an older layout, such as `"hc"`, still works. Without the prop the panel
+watches `collie`, the first instance. To remove the panel, delete `~/.config/herdr-app/mods/collie`. The
 [mod's README](https://github.com/AltanS/collie/blob/main/herdr-app-mod/collie/README.md) lists every program it runs.
 
 ### Two instances on one machine
@@ -431,11 +431,12 @@ becomes the lead. A second instance, `collie-hc`, drives the core. An instance i
    mkdir -p ~/.config/herdr/plugins/config/herdr.collie-hc
    ```
 
-2. Write its `.env` with its own port, state folder and multiplexer. The folder names the instance,
-   so a `COLLIE_INSTANCE` line in the file is not needed.
+2. Write its `.env` with its own name, port, state folder and multiplexer. The `COLLIE_INSTANCE`
+   line keeps the short word; on a command line you name the instance in full, `--instance collie-hc`.
 
    ```bash
    # ~/.config/herdr/plugins/config/herdr.collie-hc/.env
+   COLLIE_INSTANCE=hc
    COLLIE_PORT=8794
    COLLIE_STATE_DIR=/home/you/.local/state/collie-hc
    COLLIE_MUX=herdr-core
@@ -446,7 +447,7 @@ becomes the lead. A second instance, `collie-hc`, drives the core. An instance i
 3. Start the instance.
 
    ```bash
-   COLLIE_INSTANCE=collie-hc collie start
+   collie start --instance collie-hc
    ```
 
 4. On the first instance, make an invite.
@@ -458,7 +459,7 @@ becomes the lead. A second instance, `collie-hc`, drives the core. An instance i
 5. Join the crew from the instance `collie-hc`, with its own port as the address, and paste the token.
 
    ```bash
-   COLLIE_INSTANCE=collie-hc collie crew join https://lead.tail1234.ts.net \
+   collie crew join --instance collie-hc https://lead.tail1234.ts.net \
      --address 127.0.0.1:8794
    ```
 
@@ -476,7 +477,7 @@ becomes the lead. A second instance, `collie-hc`, drives the core. An instance i
 
 In step 5, use the lead address that `invite` prints. The instance `collie-hc` joins as `<hostname>-hc`,
 for example `lodge-hc`. The member id keeps the short part. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
-Every verb for the second instance needs `COLLIE_INSTANCE=collie-hc` in front of it. A hook reaches every
+Every verb for the second instance needs `--instance collie-hc` (or `COLLIE_INSTANCE=hc` in front of it). A hook reaches every
 running bridge on the machine, so one hook install serves both. `collie mux list` shows which
 instance drives which multiplexer.
 
@@ -506,7 +507,7 @@ rex         no                         -
 tern        no                         -
 tmux        yes                        collie-tmux (8789)
 tuios       no                         -
-zellij      yes                        -            COLLIE_INSTANCE=collie-<name> COLLIE_PORT=<port> COLLIE_MUX=zellij collie start
+zellij      yes                        -            COLLIE_INSTANCE=<name> COLLIE_PORT=<port> COLLIE_MUX=zellij collie start
 durable     a program, not a terminal  -
 ```
 

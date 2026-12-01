@@ -70,7 +70,7 @@ export function scratchBridgeEnv(options: ScratchBridgeOptions, port: number): E
     COLLIE_HOST: "127.0.0.1",
     COLLIE_PORT: String(port),
     COLLIE_SKIP_SERVE: "1",
-    COLLIE_INSTANCE: "collie-lab-phone",
+    COLLIE_INSTANCE: "harness-lab-phone",
     COLLIE_TRANSCRIPT_ROOT: join(options.agentConfig, "projects"),
   };
 }

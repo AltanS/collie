@@ -94,24 +94,16 @@ fi
 # it runs before `bun install` has ever been run here, and `collie build` then installs both trees,
 # typechecks, compiles the binary and builds the PWA, swapping both artifacts in last.
 if [ ! -x "$COLLIE_BIN" ]; then
-  # The Herdr plugin id of THIS instance, for the two hints below: `herdr.collie`, or
-  # `herdr.collie-next` for the instance collie-next. A short value an older install still has in its
-  # environment (`next`) names the same plugin (ADR 0194).
-  case "${COLLIE_INSTANCE:-}" in
-    "" | collie) PLUGIN_ID_HINT=herdr.collie ;;
-    collie-*) PLUGIN_ID_HINT="herdr.${COLLIE_INSTANCE}" ;;
-    *) PLUGIN_ID_HINT="herdr.collie-${COLLIE_INSTANCE}" ;;
-  esac
   if [ -z "$BUN" ]; then
     echo "error: no collie binary at ${COLLIE_BIN}, and bun is not installed to build one." >&2
     echo "       Install Bun from https://bun.sh and re-run, or:" >&2
-    echo "       herdr plugin action invoke update --plugin ${PLUGIN_ID_HINT}" >&2
+    echo "       herdr plugin action invoke update --plugin herdr.collie" >&2
     exit 1
   fi
   echo "first run — building the collie binary…" >&2
   if ! ( cd "$PLUGIN_ROOT" && "$BUN" run cli/main.ts build ); then
     echo "error: could not build ${COLLIE_BIN}. Fix the build and re-run, or:" >&2
-    echo "       herdr plugin action invoke update --plugin ${PLUGIN_ID_HINT}" >&2
+    echo "       herdr plugin action invoke update --plugin herdr.collie" >&2
     exit 1
   fi
   if [ ! -x "$COLLIE_BIN" ]; then

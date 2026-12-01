@@ -855,7 +855,7 @@ describe("_supervise, the loop", () => {
     expect(run?.env.Path).toBe("C:\\Windows");
   });
 
-  // An instance's config folder is named for it (`herdr.collie-v1`), and that folder decides the name.
+  // A suffixed instance: its config folder `herdr.collie-v1`, and the short word on the task line.
   const V1_CONFIG = CONFIG.replace(/herdr\.collie$/, "herdr.collie-v1");
   const V1_ARGS = [`COLLIE_PLUGIN_ROOT=${ROOT}`, `HERDR_PLUGIN_CONFIG_DIR=${V1_CONFIG}`, "COLLIE_PORT=8788"];
 

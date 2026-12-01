@@ -45,8 +45,8 @@ One running Collie bridge process. It serves one phone URL and watches one termi
 ([mux](#terminal-mux)), and it can show durable agents beside it. An instance for durable agents alone
 has no terminal. A host can run more than one instance, each with its own port and state folder
 ([Multiple Collie instances on one host](deployment.md#multiple-collie-instances-on-one-host)).
-`COLLIE_INSTANCE` names one. An instance's name is its full name: `collie` for the first instance on a
-host, `collie-<name>` for another, such as `collie-next`. In a crew, each instance is one member, and the instances of one host show
+`COLLIE_INSTANCE` names one by its short part. An instance's name is its full name: `collie` for the
+first instance on a host, `collie-<name>` for another, such as `collie-next` (`COLLIE_INSTANCE=next`). In a crew, each instance is one member, and the instances of one host show
 as one [machine](#machine)
 ([A machine can run several instances](crew.md#a-machine-can-run-several-instances)). Older text called
 an instance "a Collie".

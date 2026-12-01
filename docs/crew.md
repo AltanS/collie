@@ -206,7 +206,7 @@ collie crew join https://lead.tail1234.ts.net - --address 127.0.0.1:8788
 ```
 
 **Every machine has its own name.** `--label <name>` is the name a member shows in the crew. Without it, a
-member takes the host name. A named instance (`COLLIE_INSTANCE=collie-hc`) takes `<hostname>-<name>`, with the part after `collie-`, so a
+member takes the host name. A named instance (`collie-hc`, `COLLIE_INSTANCE=hc`) takes `<hostname>-<name>`, with the part after `collie-`, so a
 second instance on the lead's host joins as `lodge-hc`, not as a second `lodge`. The lead refuses a
 name that is its own, or one that another member already has, with a reason like `the name "lodge" is
 already taken by the lead. Pass --label <another name>.` The match ignores capital letters. The lead has

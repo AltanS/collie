@@ -1,16 +1,16 @@
-# 0194: An instance is named by its full name, and Collie stores what it stored
+# 0194: An instance is named by its full name at the edges, and resolved by the 1.31.0 rule
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
-- **Trail:** the owner's decision of 2026-12-01 on the instance name, then counsel and a code review of
-  the update path the same day, which moved the design to "read both forms, write the old one". Files:
-  `bridge/instance-name.ts` (the name, `storedInstanceValue`, `folderInstanceName`,
-  `readInstanceValue`, `bridgeInstanceName`), `cli/context.ts` (`loadContext`, `resolveInstance`,
-  `instanceEvidence`), `cli/unit.ts`, `cli/lifecycle.ts` and `cli/task-scheduler.ts` (the marker and
-  the matchers), `cli/update.ts` (`runnerEnv`), `cli/remote.ts` (`crew add`),
-  `bridge/beacon/hook-targets.ts`, and the tests `bridge/instance-name.test.ts`,
-  `cli/context-instance.test.ts`, `cli/instance-disk-names.test.ts`, `cli/instance-matchers.test.ts`,
-  `cli/update-instance.test.ts`.
+- **Trail:** the owner's decision of 2026-12-01 on the instance name; counsel and two code reviews the
+  same day. The second review found that a second reading rule broke a running install, and the design
+  went back to one rule. Files: `bridge/instance-name.ts` (`fullNameOf`, `storedInstanceValue`,
+  `instanceSuffixOf`, `readTypedInstance`, `fullNameSlip`, `bridgeInstanceName`), `cli/context.ts`
+  (`loadContext`, `resolveInstance`, `instanceAmbient`), `cli/program.ts` (`takeInstanceFlag`),
+  `herdr-app-mod/collie/model.js` (`pickInstance`), and the tests `bridge/instance-name.test.ts`,
+  `cli/context-instance.test.ts`, `cli/instance-table.test.ts` (with
+  `cli/fixtures/instance-table-1.31.0.json`), `cli/instance-disk-names.test.ts`,
+  `cli/instance-matchers.test.ts`, `cli/mcp.test.ts`.
 
 ## Context
 
@@ -23,68 +23,60 @@ disk.
 
 ## Decision
 
-1. **A person types and reads the full name.** `collie` is the host's first instance; any other one
-   is `collie-<x>`, pattern `^collie(-[a-z0-9-]{1,16})?$`. `--instance` (doctor, door, api, mcp,
-   `crew add`) and the Herdr panel's `instance` setting take only the full name; a short word,
-   `default` and an empty value are refused, and the refusal names the full name when that instance
-   is here. `status`, `doctor`, `door status` and the door's `/api/health` print the full name, also
-   `collie`. One module holds the pattern and the readers.
-2. **What Collie stores and passes between its own parts stays what 1.31.0 stored and passed.** The
-   service definition's `--instance next` marker and `COLLIE_INSTANCE=next`, the environment
-   `_exec-bridge` gives the bridge, the update runner's values, the hook-target record and the line
-   `crew add` writes on a member are the short word, and nothing for `collie`
-   (`storedInstanceValue`). Only the unit's `Description` says the full name. The process matchers
-   are the 1.31.0 rule. Tests pin the definitions and the matchers against literals from 1.31.0.
-3. **Nothing on disk is renamed.** Every on-disk name is the part after `collie` joined as before
-   (`instanceSuffixOf`).
-4. **Reading takes both forms, and the config folder in use decides.** A folder named
-   `herdr.collie` or `herdr.collie-<x>` is that instance, in the CLI and in the bridge; a
-   `COLLIE_INSTANCE` that disagrees loses to it, with one line. Without such a folder a stored value
-   is read as a full name, or as a short word when its folder holds a `.env` or a folder was really
-   injected; anything else is refused with the folder it looked for.
-5. **The stored form is short-only in this release, also in a person's file.** A full name as
-   `COLLIE_INSTANCE` inside an instance `.env` is refused by every verb that loads the context, with
-   the line to write (`fileInstanceProblem` in `cli/context.ts`). The verbs that must run on a broken
-   config only warn: `_exec-bridge` and the Windows launcher, the hooks, `doctor`, `version` and the
-   update preflight. The process environment (a shell) keeps reading both forms. `COLLIE_INSTANCE=default`
-   beside the first instance's folder stays the instance 1.31.0 ran as `default` (`collie-default`).
-6. **The bridge never comes up as another instance.** With no folder evidence and a value it cannot
-   read, it starts as `collie` but creates, adopts and removes no front-door record and leaves
-   `tailscale serve` alone, and logs why.
+1. **One resolution rule, 1.31.0's, unchanged.** Which instance a process is, is decided by
+   `COLLIE_INSTANCE` in the merged environment (the `.env` over the process environment), with the
+   1.31.0 folder lookup and the 1.31.0 meaning of an injected `HERDR_PLUGIN_CONFIG_DIR`, of `default`
+   and of an empty value. The variable holds the short word (`next`) and is absent for the first
+   instance, in the process environment, in a unit, in a `.env` file and in the update runner's
+   values. It has one reading. A table test runs this build's loader and 1.31.0's over 980 config
+   layouts and checks that every layout 1.31.0 resolved gives the same unit, config folder, state
+   folder and record names, except the cells of the guard below, which it names.
+2. **The full name at two edges.** `collie` is the host's first instance; any other one is
+   `collie-<x>`, pattern `^collie(-[a-z0-9-]{1,16})?$`. Going in, `--instance` takes only the full
+   name; a short word, `default` and an empty value are refused, and the refusal names the full name
+   when that instance is here. It is read once before the verb runs and set in the internal form, so
+   the verb runs exactly as under `COLLIE_INSTANCE=<short>`, or with it unset for `collie`. Every verb
+   that acts on an instance takes it; `doctor`, `door`, `api` and `mcp` read it themselves, and `crew
+   add --instance` keeps its own meaning (the member's instance). Going out, every text and JSON shows
+   the full name (`fullNameOf`), also `collie`. Every on-disk name is built as before
+   (`instanceSuffixOf`), so nothing on disk is renamed.
+3. **The Herdr panel's `instance` prop reads both spellings.** It is a person's stored config, so a
+   1.31.0 layout keeps working after the update and the value the docs show keeps working after a roll
+   back: `next` and `collie-next` are the same instance; `default`, `collie`, an empty value and no prop
+   are the first instance. A value of the full-name shape is read as the full name, so an old short word
+   that starts with `collie-` (`collie-x`, which 1.31.0 read as `collie-collie-x`) now means `collie-x`;
+   no such name was found in use, and the 1.31.0 reading would make the documented full name ambiguous.
+   The panel passes the short word to Collie.
+4. **One guard, a hint and not a second rule.** A person who reads full names will one day write
+   `COLLIE_INSTANCE=collie-next`. 1.31.0 reads that as `collie-collie-next`, and so does this build,
+   except where the mistake is unambiguous: the value has the full-name shape, no config exists for
+   the 1.31.0 reading (`herdr.collie-<value>`), and the config folder in use is `herdr.<value>` (or,
+   with none in use yet, `herdr.<value>` exists). Then an ordinary verb stops with the fix,
+   `COLLIE_INSTANCE takes the short word: write COLLIE_INSTANCE=next, or use --instance collie-next`
+   (for `collie`: `unset it`), and names the file when the value came from one. The bridge start, the
+   hooks, the statusline and the Windows launcher's probe never stop for it: they run as the instance
+   the folder names and log the sentence once.
 
-## Why the stored form stays
+## Why `COLLIE_INSTANCE` stays the short word
 
-The review found every blocker in the machinery that moved the stored form. The `.env` rewrite had
-to wait for proof that the update passed, and every way to learn that (the run record, the lock, the
-version) had a path where it was wrong or late. A wrong guess left a file the next build could not
-read.
+It is what the unit files, the update runner and the line `crew add` writes on a member carry, and
+what every roll back target reads. Rounds before this one gave this build its own reading (the config
+folder decides, the variable reads both forms, a full name in a file is refused). A review found two
+breaks of a running install in the gap between the two rules: a member made by `crew add --instance`
+(folder `herdr.collie`, line `COLLIE_INSTANCE=hc`) came up as the first instance after the update, and
+a named instance set up by the new docs without the line, then rolled back, let a Herdr action rewrite
+the first instance's unit. With one rule there is no gap.
 
-The restore put the short line back before a roll back, keyed on a version constant. It added a write
-to the one path that must always work, and a roll back that was not recorded as one skipped it.
-
-The full marker in the service definition made an older build's `stop` miss the bridge this build
-started. It also made `collie-collie-x` and `collie-x` match the same process.
-
-Writing the old form removes all three.
-
-The `.env` file is short-only too, because the 1.31.0 loader lets the file's value win over the
-environment and reads a full name there as the short word of another instance: under its unit it
-came up as `collie-collie-next`, with other unit, pidfile and record names, and its `collie version`
-smoke passed. Only a shell with no folder for that other name made it stop, so a roll back could
-finish with the bridge under the wrong name. An older build always finds, stops and reads an install, and
-no file of the person's is changed.
-
-A later release may move the stored form to the full name, and read the full form in the `.env`
-file, once every roll back target reads it.
+A later release may give the variable the full name, once every roll back target reads it.
 
 ## Consequences
 
 - The first instance is `collie` everywhere a person reads it, and the JSON field `instance` is a
   string, never `null` or `default`. A program that read `null`, `default` or a short word in
-  `status --json` or the door's `/api/health` changes. The update runner's health gate reads only
-  `version` and `deposed`.
-- A pasted MCP config and a Herdr panel setting with a short name are refused and must be changed by
-  hand; the refusals say how.
-- The roll back verbs (`update --rollback`, `update --to-tag`) cannot run while the `.env` holds a
-  full name, so no older build meets it through Collie's own commands. A person who edits the file
-  and then starts an old build by hand, with no `collie` command between, still meets it.
+  `status --json` or the experimental local door's `/api/health` changes. The update runner's health
+  gate reads only `version` and `deposed`.
+- A pasted MCP client config from 1.31.0 with `--instance next` is refused, because `--instance` is
+  typed input; the refusal prints `collie mcp --print-config <client> --instance collie-next`.
+- A named instance's `.env` still needs `COLLIE_INSTANCE=<short>`, as in 1.31.0.
+- Where 1.31.0 came up under a surprising name (for example `COLLIE_INSTANCE=default` in the first
+  instance's `.env`, which it ran as `collie-default`), this build comes up under the same name.

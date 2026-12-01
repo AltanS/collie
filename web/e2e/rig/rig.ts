@@ -493,7 +493,7 @@ function bridgeEnv(machine: Machine, port: number, socket: string, second = fals
     COLLIE_SKILL_SYNC: "off",
     HERDR_PLUGIN_CONFIG_DIR: d.config,
     COLLIE_CONFIG: d.homeCfg,
-    COLLIE_INSTANCE: second ? "collie-rig-second" : machine === "lead" ? "collie-rig" : "collie-rig-member",
+    COLLIE_INSTANCE: second ? "rig-second" : machine === "lead" ? "rig" : "rig-member",
     // The machine's mux (COLLIE_RIG_MUX): Herdr's API socket, or the scratch core's client socket under
     // the core's endpoint name (bridge/mux/registry.ts muxEndpointVar, spelled out: the web typecheck does not reach bridge/).
     ...(muxOf(machine) === "herdr-core" ? { COLLIE_MUX: "herdr-core", COLLIE_MUX_ENDPOINT_HERDR_CORE: socket } : { COLLIE_MUX: "herdr", HERDR_SOCKET_PATH: socket }),

@@ -6,7 +6,7 @@ installations, implemented directly in the binary (`cli/`). Before adding `colli
 Herdr-managed installation, these same verbs register as Herdr actions ([below](#herdr-actions))
 with identical behavior.
 
-If the host runs multiple instances, prepend `COLLIE_INSTANCE=collie-<name>` to every verb. See
+If the host runs multiple instances, add `--instance collie-<name>` to a verb, or prepend `COLLIE_INSTANCE=<name>` (the short part). See
 [Multiple Collie instances on one host](deployment.md#multiple-collie-instances-on-one-host).
 
 | Verb | Command | What it does |

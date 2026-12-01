@@ -157,3 +157,22 @@ describe("--print-config", () => {
     expect(gemini).toEqual({ mcpServers: { collie: { httpUrl: "http://h/api/mcp", headers: { Authorization: "Bearer ${COLLIE_API_TOKEN}" } } } });
   });
 });
+
+describe("the instance in a client config (ADR 0194)", () => {
+  const known = (): string[] => ["collie", "collie-next"];
+  test("a printed config names the instance in the form this build reads back", async () => {
+    const printed = JSON.parse(printedConfig("claude", null, "collie-next").slice(0, -1).join("\n"));
+    const args: string[] = printed.mcpServers.collie.args;
+    const loaded: (string | undefined)[] = [];
+    const { io, deps } = rig([], (body) => ok(body), { known, load: (name) => (loaded.push(name), context({}, { port: 8788 })) });
+    expect(await cmdMcp(deps, [...args.slice(1), "--print-config", "claude", "--http"])).toBe(EXIT.OK);
+    expect(loaded).toEqual(["collie-next"]);
+    expect(io.stderr).toEqual([]);
+  });
+
+  test("a 1.31.0 config with the short word is refused, with the command that prints the new one", async () => {
+    const { io, deps } = rig([], (body) => ok(body), { known });
+    expect(await cmdMcp(deps, ["--instance", "next"])).toBe(EXIT.USAGE);
+    expect(io.stderr.join("\n")).toContain("collie mcp --print-config claude|codex|opencode|gemini --instance collie-next");
+  });
+});

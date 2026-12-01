@@ -162,7 +162,7 @@ function shimVars(stateDir: string, machine: Machine): [string, string][] {
     ["COLLIE_STATE_DIR", stateDir],
     ["HERDR_PLUGIN_CONFIG_DIR", m.config],
     ["COLLIE_CONFIG", m.homeCfg],
-    ["COLLIE_INSTANCE", machine === "lead" ? "collie-rig" : "collie-rig-member"],
+    ["COLLIE_INSTANCE", machine === "lead" ? "rig" : "rig-member"],
     ["COLLIE_SKILL_SYNC", "off"],
     ["HOME", m.bridgeHome],
   ];

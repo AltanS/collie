@@ -39,11 +39,16 @@ export const isInstanceName = (value: string): boolean => INSTANCE_NAME_PATTERN.
  * DERIVATION of the unit, the launchd label, the pidfile, the log, the ownership record, the Windows
  * records and the plugin config folder; with {@link fullNameOf} it is 1.31.0's `-<short>`, byte for byte.
  *
- * Throws on anything that is not a full name: a short form that reached this far would name another
- * instance's files, and a throw is louder than a second service.
+ * Throws on anything that does not start with `collie`: a short form that reached this far would
+ * name another instance's files, and a throw is louder than a second service. The part after
+ * `collie-` is not re-checked here: the CLI refuses a bad value before it runs, and the bridge names
+ * its files as 1.31.0's did, `-<value>`, whatever value its unit gave it.
  */
 export function instanceSuffixOf(name: string): string {
-  if (!isInstanceName(name)) throw new Error(`"${name}" is not an instance name (collie or collie-<name>).`);
+  if (name === DEFAULT_INSTANCE) return "";
+  if (!name.startsWith(`${DEFAULT_INSTANCE}-`) || name.length === DEFAULT_INSTANCE.length + 1) {
+    throw new Error(`"${name}" is not an instance name (collie or collie-<name>).`);
+  }
   return name.slice(DEFAULT_INSTANCE.length);
 }
 
