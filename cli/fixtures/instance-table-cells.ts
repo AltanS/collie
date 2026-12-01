@@ -80,7 +80,7 @@ export function inLayout<T>(c: Cell, trace: string, body: (layout: Layout) => T)
     const state = c.state === "file" ? "COLLIE_STATE_DIR=/scratch/state-file\n" : "";
     for (const folder of c.set) {
       mkdirSync(dirOf(folder), { recursive: true });
-      writeFileSync(join(dirOf(folder), ".env"), `COLLIE_PORT=18990\n${state}${c.file === "absent" ? "" : `COLLIE_INSTANCE=${c.file}\n`}`, { mode: 0o600 });
+      writeFileSync(join(dirOf(folder), ".env"), `COLLIE_PORT=18990\n${state}${c.file === "absent" ? "" : `COLLIE_INSTANCE=${c.file}\n`}`);
     }
     if (c.herdr !== "none") {
       const bin = join(home, ".local", "bin");
