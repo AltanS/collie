@@ -38,6 +38,7 @@ the socket assumptions behind the design in [`ARCHITECTURE.md`](./ARCHITECTURE.m
 | `pane.send_keys` | `{pane_id, keys}` | (ack) |
 | `agent.send` | `{target, text}` | (ack) — writes **literal** text, no Enter |
 | `pane.focus` | `{pane_id}` | `pane_info` → `{pane}` — moves the OPERATOR's screen |
+| `pane.split` | `{target_pane_id, direction, focus: false, cwd?}` | `pane_info` → `{pane}` — the NEW pane |
 
 - **`pane.focus` moves pane, tab AND workspace in one call** — live-probed 2026-08-25 against the
   `collie-demo` sandbox session (herdr protocol 20): the reply is `pane_info` for the target, and the
@@ -46,6 +47,14 @@ the socket assumptions behind the design in [`ARCHITECTURE.md`](./ARCHITECTURE.m
   is not there answers `pane_not_found`, probed read-only against the live server the same day. It
   moves the operator's real screen, so Collie calls it from exactly one place: the "Show in terminal"
   row (`bridge/mux/herdr/adapter.ts` `setFocus`).
+- **`pane.split` is `splitPane` (M110), and Collie always sends `focus: false` and never a `ratio`.**
+  Herdr's own schema (protocol 22, `herdr api schema --json`, `PaneSplitParams`) also takes `ratio`, `env`
+  and `right_click`; `direction` is `right` or `down`. Probed 2026-12-01 on a scratch server (its own
+  HOME and session, herdr 0.9.5): the answer is `pane_info` with the new pane's record (`pane_id`,
+  `tab_id` the anchor's, `cwd` the asked one or the anchor's), the anchor keeps the focus, and an
+  anchor that is not there answers `pane_not_found`. A headless server with no client attached split one
+  pane nine times without a refusal: with no client it has no size to run out of. Collie's call:
+  `bridge/mux/herdr/client.ts` `splitPane`.
 - `pane.read` `source` ∈ `visible | recent | recent_unwrapped | detection` — **snake_case on the
   wire**: `recent-unwrapped` gets `invalid_request: unknown variant` (live-probed 2026-08-03,
   herdr 0.7.5; the variant list above is quoted from that error). `detection`'s semantics are

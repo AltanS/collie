@@ -537,6 +537,16 @@ export interface MuxTabRequest {
   readonly cwd?: string;
 }
 
+/**
+ * What a split asks for (M110): a new pane beside `paneId`, on its right or below it, taking half of its
+ * area, in its tab. `cwd` follows {@link MuxTabRequest.cwd}: blank is nothing.
+ */
+export interface MuxSplitRequest {
+  readonly paneId: string;
+  readonly direction: "right" | "down";
+  readonly cwd?: string;
+}
+
 /** What a new space asks for. `cwd` follows {@link MuxTabRequest.cwd}: blank is nothing. */
 export interface MuxSpaceRequest {
   readonly cwd: string;
@@ -919,6 +929,19 @@ export interface MuxAdapter {
 
   /** New tab in a space, opening a fresh shell. Needs `createTab`. */
   createTab(request: MuxTabRequest): Promise<MuxOutcome<MuxCreatedPane>>;
+
+  /**
+   * A new pane beside one pane, opening a fresh shell. Needs `splitPane` (M110).
+   *
+   * Exactly: right or down, half of the anchor's area, in the anchor's tab. Not a general create: a later
+   * modifier (a ratio, `left`, `up`, a split of the whole tab) is a capability of its own.
+   *
+   * It NEVER moves the focus, also when the anchor sits in a background tab or space (MUX_CONTRACT.md, *A
+   * split never moves focus*). An anchor that is gone answers `gone`; a pane the multiplexer will not split
+   * (too small) answers `refused` with its own sentence; an answer that was lost answers `unconfirmed`, and
+   * the route then types nothing and looks for nothing (ADR 0193: a split is never adopted by a look).
+   */
+  splitPane(request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>>;
 
   /** Set a tab's label. Needs `renameTab`. */
   renameTab(tabId: string, label: string): Promise<MuxAck>;

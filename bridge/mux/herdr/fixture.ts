@@ -341,6 +341,17 @@ export class FakeHerdr implements HerdrRpc {
     return { paneId: pane.pane_id, workspaceId: workspace.workspace_id, tabId: tab.tab_id, cwd: pane.cwd };
   }
 
+  /**
+   * `pane.split`, as the real server answered it on a scratch session (client.ts § splitPane): a new pane in the
+   * anchor's tab, the anchor's folder when none is asked, and NO focus change anywhere.
+   */
+  async splitPane(paneId: string, _direction: "right" | "down", opts: { cwd?: string } = {}): Promise<CreatedShell> {
+    const anchor = this.pane("pane.split", paneId);
+    const tab = this.tab("pane.split", anchor.tab_id);
+    const pane = this.newPane(tab, opts.cwd ?? anchor.cwd);
+    return { paneId: pane.pane_id, workspaceId: pane.workspace_id, tabId: pane.tab_id, cwd: pane.cwd };
+  }
+
   async renameTab(tabId: string, label: string): Promise<void> {
     this.tab("tab.rename", tabId).label = label;
   }

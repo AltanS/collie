@@ -38,6 +38,7 @@ import type {
   MuxSnapshot,
   MuxSpaceRequest,
   MuxSubscription,
+  MuxSplitRequest,
   MuxTabRequest,
   MuxWatchOptions,
 } from "../mux/types.ts";
@@ -167,6 +168,7 @@ export function withAgentHints(adapter: MuxAdapter, deps: AgentHintDeps): MuxAda
     closePane: (paneId: string): Promise<MuxAck> => adapter.closePane(paneId),
     setFocus: (paneId: string): Promise<MuxAck> => adapter.setFocus(paneId),
     createTab: (request: MuxTabRequest): Promise<MuxOutcome<MuxCreatedPane>> => adapter.createTab(request),
+    splitPane: (request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> => adapter.splitPane(request),
     renameTab: (tabId: string, label: string): Promise<MuxAck> => adapter.renameTab(tabId, label),
     closeTab: (tabId: string): Promise<MuxAck> => adapter.closeTab(tabId),
     createSpace: (request: MuxSpaceRequest): Promise<MuxOutcome<MuxCreatedPane>> => adapter.createSpace(request),

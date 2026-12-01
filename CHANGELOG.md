@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **Experimental: a program can open a start in a new pane beside a pane.** With the owner's token, `POST /api/launch` takes a `place` object, and `{ "kind": "pane", "anchorPaneId": "<pane>", "direction": "right" }` (or `"down"`) opens a shell, a launcher row or an agent in half of that pane, in the same tab. The focus on your desk does not move. It works on Herdr and tmux, and other multiplexers refuse it. `docs/api.md`, *Where a start lands*, has the details. The phone app shows no new control.
+
 ## [1.31.0] - 2026-12-01
 
 ### Added

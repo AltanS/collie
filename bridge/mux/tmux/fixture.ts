@@ -408,6 +408,7 @@ export class FakeTmux implements TmuxExec {
     if (verb === "switch-client") return this.switchClient(group);
     if (verb === "kill-pane") return this.killPane(group);
     if (verb === "new-window") return this.newWindow(group);
+    if (verb === "split-window") return this.splitWindow(group);
     if (verb === "rename-window") return this.renameWindow(group);
     if (verb === "kill-window") return this.killWindow(group);
     if (verb === "new-session") return this.newSession(group);
@@ -577,6 +578,26 @@ export class FakeTmux implements TmuxExec {
     if (session === undefined) return missing("session", sessionId);
     const window = this.newWindowIn(session, flagValue(group, "-n") ?? "bash", flagValue(group, "-n") === undefined);
     const pane = this.newPaneIn(window, flagValue(group, "-c") ?? "/tmp");
+    return said(`${render(flagValue(group, "-F") ?? "", this.paneVars(pane))}\n`);
+  }
+
+  /**
+   * `split-window -d -h|-v -t <pane> -P -F <format> [-c cwd]` (M110): a new pane in the target's window, the
+   * target's folder when no `-c` names one. `-d` leaves the active pane where it was, as probed on tmux 3.7c;
+   * the fake has no geometry, so it never answers tmux's "no space for a new pane".
+   */
+  private splitWindow(group: readonly string[]): TmuxRunResult {
+    const paneId = flagValue(group, "-t") ?? "";
+    const target = this.panes.find((candidate) => candidate.id === paneId);
+    if (target === undefined) return missing("pane", paneId);
+    const window = this.windows.find((candidate) => candidate.id === target.windowId);
+    if (window === undefined) return missing("pane", paneId);
+    const pane = this.newPaneIn(window, flagValue(group, "-c") ?? target.cwd);
+    if (!group.includes("-d")) {
+      for (const candidate of this.panes) {
+        if (candidate.windowId === window.id) candidate.active = candidate.id === pane.id;
+      }
+    }
     return said(`${render(flagValue(group, "-F") ?? "", this.paneVars(pane))}\n`);
   }
 

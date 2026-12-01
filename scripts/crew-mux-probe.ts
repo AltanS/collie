@@ -316,6 +316,9 @@ class CrewFacade implements MuxAdapter {
   createTab(): Promise<MuxOutcome<MuxCreatedPane>> {
     return Promise.resolve(this.writeVerb("createTab"));
   }
+  splitPane(): Promise<MuxOutcome<MuxCreatedPane>> {
+    return Promise.resolve(this.writeVerb("splitPane"));
+  }
   createSpace(): Promise<MuxOutcome<MuxCreatedPane>> {
     return Promise.resolve(this.writeVerb("createSpace"));
   }

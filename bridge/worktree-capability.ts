@@ -84,6 +84,7 @@ export function withWorktreeCapability(adapter: MuxAdapter, deps: WorktreeCapabi
     closePane: (paneId) => adapter.closePane(paneId),
     setFocus: (paneId) => adapter.setFocus(paneId),
     createTab: (request) => adapter.createTab(request),
+    splitPane: (request) => adapter.splitPane(request),
     renameTab: (tabId, label) => adapter.renameTab(tabId, label),
     closeTab: (tabId) => adapter.closeTab(tabId),
     createSpace: (request) => adapter.createSpace(request),

@@ -55,6 +55,7 @@ import {
   type MuxSpaceRequest,
   type MuxSubscription,
   type MuxTab,
+  type MuxSplitRequest,
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../types.ts";
@@ -118,6 +119,7 @@ const HERDR_CAPABILITIES = declareCapabilities({
     "closePane",
     "setFocus",
     "createTab",
+    "splitPane",
     "renameTab",
     "closeTab",
     "createSpace",
@@ -481,6 +483,23 @@ export class HerdrMux implements MuxAdapter {
     if (asked !== undefined) opts.cwd = asked;
     try {
       const created = await this.client.createTab(request.spaceId, opts);
+      return muxOk(toCreatedPane(created));
+    } catch (err) {
+      return createRefusal(err);
+    }
+  }
+
+  /**
+   * A new pane beside one pane: `pane.split` with `focus: false` and no ratio (client.ts). The space label comes
+   * back as the space id, as for {@link createTab}: the answer is the pane record, and the route reads the label
+   * off its snapshot. A gone anchor is `gone` (its `pane_not_found`), a lost answer `unconfirmed`.
+   */
+  async splitPane(request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    const opts: Parameters<HerdrClient["splitPane"]>[2] = {};
+    const asked = requestedCwd(request.cwd);
+    if (asked !== undefined) opts.cwd = asked;
+    try {
+      const created = await this.client.splitPane(request.paneId, request.direction, opts);
       return muxOk(toCreatedPane(created));
     } catch (err) {
       return createRefusal(err);

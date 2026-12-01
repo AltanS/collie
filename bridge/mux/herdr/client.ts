@@ -193,6 +193,9 @@ type TabCreateParams = { workspace_id: string; focus: false; label?: string; cwd
 /** Wire params of `workspace.create`. */
 type WorkspaceCreateParams = { cwd: string; focus: false; label?: string };
 
+/** Wire params of `pane.split` (protocol 22). `focus` is always false and `ratio` is never sent (M110). */
+type PaneSplitParams = { target_pane_id: string; direction: "right" | "down"; focus: false; cwd?: string };
+
 /** What {@link HerdrClient.subscribeEvents} is asked for. */
 export type SubscribeOptions = {
   subscriptions: Array<{ type: string; pane_id?: string }>;
@@ -229,6 +232,7 @@ export type HerdrRpc = Pick<
   | "closePane"
   | "focusPane"
   | "createTab"
+  | "splitPane"
   | "renameTab"
   | "closeTab"
   | "createWorkspace"
@@ -549,6 +553,21 @@ export class HerdrClient {
     if (opts.cwd) params.cwd = opts.cwd;
     const r = await this.request<{ root_pane: WirePane }>("tab.create", params);
     const p = r.root_pane;
+    return { paneId: p.pane_id, workspaceId: p.workspace_id, tabId: p.tab_id, cwd: p.cwd };
+  }
+
+  /**
+   * Split one pane, opening a fresh shell beside it: on its right or below it, half of its area, in its tab
+   * (`pane.split`, protocol 22, M110). `focus:false` ALWAYS, so the operator's screen never moves, and no
+   * `ratio`: Collie's `splitPane` means half. Probed on a scratch server, herdr 0.9.5: the answer is
+   * `{ type: "pane_info", pane: <the new pane record> }`, the anchor keeps the focus, a gone anchor answers
+   * `pane_not_found`. A headless server with no client attached never refuses a small pane: it has no size.
+   */
+  async splitPane(paneId: string, direction: "right" | "down", opts: { cwd?: string } = {}): Promise<CreatedShell> {
+    const params: PaneSplitParams = { target_pane_id: paneId, direction, focus: false };
+    if (opts.cwd) params.cwd = opts.cwd;
+    const r = await this.request<{ pane: WirePane }>("pane.split", params);
+    const p = r.pane;
     return { paneId: p.pane_id, workspaceId: p.workspace_id, tabId: p.tab_id, cwd: p.cwd };
   }
 

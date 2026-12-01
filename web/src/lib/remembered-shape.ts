@@ -69,6 +69,7 @@ export const ANSWERS = {
   "mux-programActions": MUX_SAID,
   "mux-programHistory": MUX_SAID,
   "mux-reopenConversation": MUX_SAID,
+  "mux-splitPane": MUX_SAID,
   "mux-spaces": ["one", "many"],
   "stt-offered": "flag",
   // calm-first-frame: how many launcher rows the front machine had (0 to 99), for the Launch header's count.

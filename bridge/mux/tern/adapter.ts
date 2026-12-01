@@ -26,6 +26,7 @@ import {
   type MuxSpaceRequest,
   type MuxSubscription,
   type MuxTab,
+  type MuxSplitRequest,
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../types.ts";
@@ -214,6 +215,11 @@ export class TernMux implements MuxAdapter {
     const res = await this.attemptRun(["focus", paneId]);
     if (!res.ok) return res;
     return muxAck();
+  }
+
+  /** Declared absent (M110): Tern has no verb that splits one pane beside another */
+  splitPane(_request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    return Promise.resolve(muxUnsupported("splitPane", "Tern has no verb that splits one pane beside another"));
   }
 
   async createTab(request: MuxTabRequest): Promise<MuxOutcome<MuxCreatedPane>> {
