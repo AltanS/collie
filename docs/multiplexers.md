@@ -133,8 +133,9 @@ shows the last folder of that window's active pane instead, since a screenful of
 says nothing. A window you named yourself keeps that name.
 
 A start with `place` of kind `pane` ([Where a start lands](api.md#where-a-start-lands)) runs
-`split-window -d`: the new pane takes half of the anchor pane, and the active pane stays. A pane with
-no room for half refuses it, and the start answers `pane.create_failed`.
+`split-window -d`: the new pane takes half of the anchor pane, and the active pane stays. In a
+zoomed window Collie adds `-Z`, so the window stays zoomed on the pane you see. A pane with no room
+for half refuses it, and the start answers `pane.create_failed`.
 
 ### zellij notes
 
@@ -643,7 +644,7 @@ exact specification.
 | ["Show in terminal"](../MUX_CONTRACT.md#capabilities) | yes | yes | **no**, zellij accepts the request and moves nothing | **no**, a screen follows only where a Rex app shows the session |
 | [open / rename / close a tab](../MUX_CONTRACT.md#capabilities) | yes | yes (opening is refused on the tmux crash case above) | yes | yes |
 | [open a space](../MUX_CONTRACT.md#capabilities) | yes | yes | **no**, a session it made would be invisible to it | yes |
-| [a start split beside a pane](api.md#where-a-start-lands) (experimental, `splitPane`) | yes, the focus stays | yes, the focus stays | **no**, zellij splits only the pane that has its focus | **no**, Rex has no verb that splits one block beside another |
+| [a start split beside a pane](api.md#where-a-start-lands) (experimental, `splitPane`) | yes, the focus stays; a zoomed tab refuses it | yes, the focus and the zoom stay | **no**, zellij splits only the pane that has its focus | **no**, Rex has no verb that splits one block beside another |
 | [a **New worktree**](../MUX_CONTRACT.md#contract-owned-rules) | yes, with git | yes, with git | **no**, it cannot open a space | yes, with git |
 | [pane history](../MUX_CONTRACT.md#capabilities) | from Herdr's own pane record | from the beacon's session key | from the beacon's session key | from the beacon's session key (Claude Code only) |
 

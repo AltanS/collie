@@ -39,6 +39,7 @@ the socket assumptions behind the design in [`ARCHITECTURE.md`](./ARCHITECTURE.m
 | `agent.send` | `{target, text}` | (ack) — writes **literal** text, no Enter |
 | `pane.focus` | `{pane_id}` | `pane_info` → `{pane}` — moves the OPERATOR's screen |
 | `pane.split` | `{target_pane_id, direction, focus: false, cwd?}` | `pane_info` → `{pane}` — the NEW pane |
+| `pane.layout` | `{pane_id}` | `pane_layout` → `{layout{zoomed, panes[{pane_id, rect}]}}` — read only |
 
 - **`pane.focus` moves pane, tab AND workspace in one call** — live-probed 2026-08-25 against the
   `collie-demo` sandbox session (herdr protocol 20): the reply is `pane_info` for the target, and the
@@ -52,9 +53,18 @@ the socket assumptions behind the design in [`ARCHITECTURE.md`](./ARCHITECTURE.m
   and `right_click`; `direction` is `right` or `down`. Probed 2026-12-01 on a scratch server (its own
   HOME and session, herdr 0.9.5): the answer is `pane_info` with the new pane's record (`pane_id`,
   `tab_id` the anchor's, `cwd` the asked one or the anchor's), the anchor keeps the focus, and an
-  anchor that is not there answers `pane_not_found`. A headless server with no client attached split one
-  pane nine times without a refusal: with no client it has no size to run out of. Collie's call:
-  `bridge/mux/herdr/client.ts` `splitPane`.
+  anchor that is not there answers `pane_not_found`. It never refuses a small pane: the headless server's
+  tab is 120 by 40 cells, and eight splits of one pane to the right gave widths 60, 30, 15, 7, 4, 2, 1
+  and 0, a pane 0 columns wide with no error (re-probed 2026-12-01, M110 round 2). In a ZOOMED tab it
+  unzooms the tab, for a split of the zoomed pane and of another pane alike, and keeps the focus. A
+  `pane.zoom {pane_id, mode: "on"}` on a pane of a background tab moved the focus to that tab, so a zoom
+  back after the split is no remedy. Collie's call: `bridge/mux/herdr/client.ts` `splitPane`; the adapter
+  reads `pane.layout` first and refuses a zoomed tab and an anchor whose half would hold no cell.
+- **`pane.layout {pane_id}` answers the anchor's tab** as `pane_layout` → `{layout: {zoomed, area,
+  focused_pane_id, panes: [{pane_id, focused, rect: {x, y, width, height}}], splits}}`, read only, and
+  `pane_not_found` for a pane that is not there (probed 2026-12-01, herdr 0.9.5). A verb a server does
+  not know answers `invalid_request` with `unknown variant` and the verb's name; the adapter reads that for
+  `pane.split` or `pane.layout` as `unsupported` and stops asking.
 - `pane.read` `source` ∈ `visible | recent | recent_unwrapped | detection` — **snake_case on the
   wire**: `recent-unwrapped` gets `invalid_request: unknown variant` (live-probed 2026-08-03,
   herdr 0.7.5; the variant list above is quoted from that error). `detection`'s semantics are

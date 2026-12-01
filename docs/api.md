@@ -131,7 +131,7 @@ A token of kind `owner` (`collie token mint <name> --owner`) is your own client,
 | GET | `/api/launchers` | `control` | none: it changes nothing | the launcher rows and the agents this machine starts |
 | GET | `/api/folders` | `control` | none: it changes nothing | the folder list of the new-space sheet |
 | GET | `/api/folders/complete` | `control` | none: it changes nothing | the completion of a typed folder |
-| POST | `/api/launch` | `control` | `requestId`, required; a repeat acts once | a launch of a row, an agent or a shell; `place` says where it lands ([Where a start lands](#where-a-start-lands)); an owner token names a `requestId` |
+| POST | `/api/launch` | `control` | `requestId`, required; a repeat acts once | a launch of a row, an agent or a shell, where `place` says; an owner token names a `requestId` |
 | POST | `/api/pane/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a pane; an owner token names a `requestId` |
 | POST | `/api/pane/<id>/abort` | `control` | `requestId`, required; a repeat acts once | stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId` |
 | POST | `/api/tab/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a tab and its panes; an owner token names a `requestId` |
@@ -146,50 +146,67 @@ A token of kind `owner` (`collie token mint <name> --owner`) is your own client,
 
 ## Where a start lands
 
-A start with the owner's token can open beside a pane, on its right or below it:
+A start with the owner's token can open in a new pane beside a pane, on its right or below it:
 
 ```sh
 curl -H "Authorization: Bearer $COLLIE_API_TOKEN" -H "content-type: application/json" \
   -d '{"shell":true,"requestId":"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c",
        "place":{"kind":"pane","anchorPaneId":"w3:p1","direction":"right"}}' \
   http://127.0.0.1:8787/api/launch
-# {"ok":true,"pane":{"paneId":"w3:p4","workspaceId":"w3","tabId":"w3:t1",...}}
+# {"ok":true,"pane":{"paneId":"w3:p4","tabId":"w3:t1",...},
+#  "placed":{"kind":"pane","anchorPaneId":"w3:p1","direction":"right"}}
 ```
 
 > **Experimental.** `place` may change in a minor release. It works on Herdr and tmux; the other multiplexers refuse a split.
 
-`place` is an optional JSON object on `POST /api/launch`. What runs (`command`, `harness` or `shell`) and where it lands are independent: every kind of start works in every place. Without `place` a start opens as before, a new space, or with the phone's `paneId` a new tab.
+`place` is an optional JSON object on `POST /api/launch`. What runs (`command`, `harness` or `shell`) and where it lands are independent: every kind of start works in every place. Without `place` a start opens as before: a new space, or with the phone's `paneId` a new tab.
 
 | `place` | Where the start lands |
 | --- | --- |
 | `{"kind":"space"}` | a new space |
-| `{"kind":"tab","anchorPaneId":"w3:p1"}` | a new tab in that pane's space, in that pane's folder |
-| `{"kind":"tab","spaceId":"w3"}` | a new tab in that space |
+| `{"kind":"tab","anchorPaneId":"w3:p1"}` | a new tab in that pane's space |
 | `{"kind":"pane","anchorPaneId":"w3:p1","direction":"right"}` | a new pane on the right half of that pane |
 | `{"kind":"pane","anchorPaneId":"w3:p1","direction":"down"}` | a new pane on the lower half of that pane |
 
-- **The focus stays.** A split never moves the focus on your desk, also when the pane is in a tab you do not look at.
-- **The folder.** The row's pinned folder wins, then the `cwd` you send, then the anchor pane's folder.
+- **A request id.** A start with `place` must name a `requestId`, from any caller. Without one it answers `400 launch.bad_place` with `detail.problem` `no_request_id`, and nothing happens.
+- **Exact.** Every key, `kind` and `direction` not in the table answers `400 launch.bad_place`, and so does `place` together with `paneId`. Only `right` and `down` exist in this build; `left`, `up` and a size do not. An id is matched exactly: one with spaces around it is refused.
+- **The anchor shrinks.** The anchor pane becomes half as wide (right) or half as high (down), and the program in it gets a resize.
+- **The focus stays.** A split never moves the focus on your desk, also when the pane is in a tab you do not look at. A tab that shows one pane zoomed stays zoomed: tmux splits it and keeps the zoom; Herdr refuses the split (`409 pane.create_failed`, `the tab is zoomed on one pane`).
+- **The folder.** The new pane opens in the anchor pane's folder, unless the row pins a folder or you send `cwd`.
 - **The name.** A split names no tab and no space.
-- **Strict.** Every key, `kind` and `direction` not in the table answers `400 launch.bad_place`, and so does `place` together with `paneId`. Only `right` and `down` exist.
-- **A lost answer.** When the multiplexer's answer to a split is lost, the start answers `504 write_outcome_unknown` and types nothing. Collie never splits again for that `requestId` and never guesses which new pane is yours: read the snapshot and decide yourself.
 
-| Status | Code | When |
-| --- | --- | --- |
-| `400` | `launch.bad_place` | `place` cannot be read; `detail.problem` names why |
-| `404` | `launch.pane_unknown` | the anchor pane is not there, or it closed during the split |
-| `404` | `launch.bad_place` | `spaceId` names no space; `detail.problem` is `space_unknown` |
-| `409` | `launch.place_unsupported` | the multiplexer cannot split (`detail.capability`), or a durable agent was asked for a tab or a pane (`detail.reason` is `no_terminal`) |
-| `409` | `launch.member_too_old` | the crew member runs an older Collie; `detail.needs` and `detail.has` name the numbers |
-| `200` | `pane.create_failed` | the multiplexer refused the split, for example no room; `ok` is `false` |
-| `504` | `write_outcome_unknown` | the split's answer was lost; nothing was typed |
+### What the answer says
+
+Every answer with `ok: true` carries `placed`: where the start landed, in the form of `place`. It is there also for the phone's `paneId` and for a start with no place. The pane in the answer is the new pane, and its `tabId` is the anchor's tab.
+
+An answer with `ok: true` and no `placed` came from a Collie that did not read `place`. It opened a new space; the pane in the answer is where the start landed.
+
+A repeat of the same `requestId` answers the first run's pane and `placed`, with `replayed: true`, and opens nothing. It does not compare the new `place` with the first one.
+
+### When it is refused
+
+Nothing was made when a start is refused, except for `504`.
+
+| Status | Code | When | What to do next |
+| --- | --- | --- | --- |
+| `400` | `launch.bad_place` | `place` cannot be read, or no `requestId`; `detail.problem` names why | fix the request |
+| `404` | `launch.pane_unknown` | the anchor pane is not there, or it closed during the split | read the pane list again and pick a pane |
+| `409` | `launch.place_unsupported` | `detail.reason` is `no_capability` (the multiplexer cannot split, `detail.capability`) or `no_terminal` (a durable agent has no pane) | do not repeat it on this machine; start in a tab or a space |
+| `409` | `launch.member_too_old` | the crew member runs an older Collie; `detail.needs` and `detail.has` name the numbers | update Collie on that member, or send no `place` |
+| `409` | `pane.create_failed` | the multiplexer refused the split or did not answer, for example a pane too small or a zoomed tab on Herdr; `detail.reason` has its words | fix the cause, then start again with a new `requestId` |
+| `503` | `host_unreachable` | on a crew lead: the member has not answered the lead since it connected | try again in a moment |
+| `504` | `write_outcome_unknown` | the split's answer was lost | read the pane list and decide yourself |
+
+**A lost answer.** When the multiplexer's answer to a split is lost, the start answers `504 write_outcome_unknown` and types nothing. Collie does not look for the new pane and never types into one it did not see made: a pane has no folder or name to find it by, and a new pane in that tab may be someone else's. The same `requestId` answers `504` again and never splits again. Read the pane list and decide yourself.
+
+### Ask before you send it
 
 Ask `GET /api/config` (add `?host=<member>` for a crew member) before you send `place`:
 
-- `launchPlace`: the version of `place` that machine reads. `1` reads every row of the table. No key means a Collie that takes no `place`: send the phone's fields instead.
+- `launchPlace`: the version of `place` that machine reads. `1` reads every row of the table. No `launchPlace` means: do not send `place`; send the phone's fields instead.
 - `mux.capabilities.splitPane`: `true` when that machine's multiplexer can split.
 
-On a crew lead the lead checks both before it reaches the member, and nothing happens there when one says no. A `control` token's start never names a place.
+A `409` can still come when the config said yes: the multiplexer can refuse one split, and a crew member can change between the two calls. On a crew lead the lead checks both before it reaches the member, and nothing happens there when one says no. A `control` token's start never names a place.
 
 ## What this page does not say
 

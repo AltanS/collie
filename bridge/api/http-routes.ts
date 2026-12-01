@@ -118,7 +118,7 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/launchers"), level: "device", owner: true, op: "control", reason: "the launcher rows and the agents this machine starts" },
   { methods: ["GET"], path: exact("/api/folders"), level: "device", owner: true, op: "control", reason: "the folder list of the new-space sheet" },
   { methods: ["GET"], path: exact("/api/folders/complete"), level: "device", owner: true, op: "control", reason: "the completion of a typed folder" },
-  { methods: ["POST"], path: exact("/api/launch"), level: "device", owner: true, op: "control", reason: "a launch of a row or an agent; an owner token names a `requestId`" },
+  { methods: ["POST"], path: exact("/api/launch"), level: "device", owner: true, op: "control", reason: "a launch of a row, an agent or a shell, where `place` says; an owner token names a `requestId`" },
   // Close and stop.
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/close$`, "u"), level: "device", owner: true, op: "control", reason: "close a pane; an owner token names a `requestId`" },
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/abort$`, "u"), level: "device", owner: true, op: "control", reason: "stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId`" },
