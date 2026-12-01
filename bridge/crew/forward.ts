@@ -1,4 +1,4 @@
-import { apiError, type ApiErrorBody } from "../error-codes.ts";
+import { apiError, launchStatus, type ApiErrorDetail } from "../error-codes.ts";
 import type { JsonObject, JsonValue } from "../json.ts";
 import { MASK_VERSION } from "../redact.ts";
 import { REASON_HEADER, REFUSED_BY_HEADER, isRefusalReason, withRefusal, type RefusalReason } from "../refusal.ts";
@@ -984,6 +984,13 @@ export interface ForwardDeps {
    * so a block from a build that predates the capability refuses it.
    */
   readonly memberMux?: MuxConfig | null | undefined;
+  /**
+   * Whether this member's CURRENT link has answered a hello (M110 round 2), so the lead knows what it announced.
+   * `false` makes a launch with `place` answer the lead's "try again" refusal (`host_unreachable`), never
+   * `launch.member_too_old`: no answer yet is not an old member. Absent means the caller does not know, and the
+   * announced grammar is read as it stands.
+   */
+  readonly helloAnswered?: boolean | undefined;
   /** Where a pane read that fails is logged ({@link MemberPaneReads}). Absent, nothing is logged. */
   readonly paneReads?: MemberPaneReads | undefined;
   /**
@@ -1272,23 +1279,25 @@ interface PlaceRefusal {
   readonly reason: RefusalReason;
 }
 
-/** A refusal body; `launch.member_too_old` carries a nested `detail`, which {@link ApiErrorBody} cannot spell. */
-type PlaceBody = ApiErrorBody | (Omit<ApiErrorBody, "detail"> & { readonly detail: JsonObject });
-
-function placeAnswer(body: PlaceBody, status: number): Response {
-  return new Response(JSON.stringify({ ok: false, ...body }), {
-    status,
+/** One of the lead's refusals of a `place`, with the status {@link launchStatus} gives its code. */
+function placeAnswer(code: "launch.bad_place" | "launch.member_too_old" | "launch.place_unsupported", detail: ApiErrorDetail): Response {
+  return new Response(JSON.stringify({ ok: false, ...apiError(code, detail) }), {
+    status: launchStatus(code),
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 }
 
 /**
- * The lead's verdict on a forwarded launch's `place` (M110), or `null` to forward it. In this order, because
- * each step needs the one before: the body is read with the member's own parser (400 `launch.bad_place`);
- * the member announced a grammar at least as new as the body needs (409 `launch.member_too_old`, with the two
- * numbers and no machine name); a `pane` placement needs `splitPane` in the member's announced block, read
- * fail closed (409 `launch.place_unsupported`). A body with no `place` is never refused here, so the phone's
- * `paneId` reaches every member exactly as before. A body that is not JSON is the member's to refuse.
+ * The lead's verdict on a forwarded launch's `place` (M110), or `null` to forward it. In this order, the same
+ * order the member checks in, a fact about the request before a fact about the machine, and a fact about the
+ * machine before a fact about the moment: the body, read with the member's own parser (`launch.bad_place`);
+ * the `requestId` a start with `place` must name (`launch.bad_place`, `no_request_id`); a member whose current
+ * link has not answered a hello yet, which the lead cannot speak for (the lead's own "try again" refusal,
+ * `host_unreachable`, never "too old"); the member's grammar, at least as new as the parsed placement needs
+ * (`launch.member_too_old`, `{ needs, has }`, no machine name); for a pane, `splitPane` in the member's block
+ * (`launch.place_unsupported`, `no_capability`). The anchor is the member's to check. Every status comes from
+ * {@link launchStatus}, the table the member's route reads too. A body with no `place` is never refused here,
+ * so the phone's `paneId` reaches every member exactly as before. A body that is not JSON is the member's.
  */
 async function placeRefusal(req: Request, deps: ForwardDeps): Promise<PlaceRefusal | null> {
   let body: JsonValue;
@@ -1297,20 +1306,25 @@ async function placeRefusal(req: Request, deps: ForwardDeps): Promise<PlaceRefus
   } catch {
     return null;
   }
-  if (typeof body !== "object" || body === null || Array.isArray(body) || body.place === undefined) return null;
+  if (typeof body !== "object" || body === null || Array.isArray(body) || !Object.hasOwn(body, "place")) return null;
   const parsed = parsePlacement(body);
-  if (!parsed.ok) {
-    return { response: placeAnswer(apiError("launch.bad_place", { problem: parsed.problem }), 400), outcome: "refused", reason: "bad_body" };
+  if (!parsed.ok) return { response: placeAnswer("launch.bad_place", { problem: parsed.problem }), outcome: "refused", reason: "bad_body" };
+  if (body.requestId === undefined) {
+    return { response: placeAnswer("launch.bad_place", { problem: "no_request_id" }), outcome: "refused", reason: "bad_body" };
   }
-  const needs = placeVersionNeeded(body);
+  if (deps.helloAnswered === false) {
+    const response = forwardError("host_unreachable", `host ${deps.link.memberId} has not answered the lead yet; try again in a moment`, 503, { host: deps.link.memberId });
+    return { response, outcome: "refused", reason: "member_unreachable" };
+  }
+  const needs = placeVersionNeeded(parsed.placement);
   const has = deps.launchPlace ?? 0;
   if (has < needs) {
-    const refusal = apiError("launch.member_too_old");
-    const response = placeAnswer({ ...refusal, detail: { needs: { launchPlace: needs }, has: { launchPlace: has } } }, 409);
-    return { response: withVersion(response, deps.state.version), outcome: "old_member", reason: "member_old" };
+    return { response: withVersion(placeAnswer("launch.member_too_old", { needs, has }), deps.state.version), outcome: "old_member", reason: "member_old" };
   }
+  // With no `session` parameter the block read is the member's primary, the same session the member itself
+  // resolves for the launch; with one, that session's card (CrewLead.memberMuxOf). Read fail closed.
   if (parsed.placement.kind === "pane" && deps.memberMux?.capabilities.splitPane !== true) {
-    return { response: placeAnswer(apiError("launch.place_unsupported", { capability: "splitPane" }), 409), outcome: "refused", reason: "no_capability" };
+    return { response: placeAnswer("launch.place_unsupported", { reason: "no_capability", capability: "splitPane" }), outcome: "refused", reason: "no_capability" };
   }
   return null;
 }

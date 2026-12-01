@@ -2,6 +2,7 @@ import { join } from "node:path";
 
 import type { JsonObject, JsonValue } from "./json.ts";
 import { LAUNCH_BUDGET_MS } from "./create-confirm.ts";
+import { parsePlacement, type LaunchPlace } from "./launch-place.ts";
 import type { CreateResponse } from "./types.ts";
 import { type ForgettingReceiptSurface, isRequestId, memoryReceipts, ReceiptFileStore } from "./worktree-receipts.ts";
 
@@ -39,6 +40,12 @@ export interface LaunchReceipt {
   tabId: string;
   /** The folder the new pane opened in, as the multiplexer reported it. */
   cwd: string;
+  /**
+   * Where the start landed (M110 round 2), so a replay answers the first run's `placed`. Optional and additive:
+   * a receipt of a tab or a space route has none, and 1.31.0's reader takes the fields it knows and ignores
+   * this one (`coerceLaunchReceipt` there names each field), so a downgrade keeps the receipt.
+   */
+  placed?: LaunchPlace;
 }
 
 /**
@@ -101,7 +108,7 @@ function asRecord(value: JsonValue): JsonObject | null {
 export function coerceLaunchReceipt(raw: JsonValue): LaunchEntry | null {
   const r = asRecord(raw);
   if (r === null) return null;
-  const { requestId, at, workspaceId, workspaceLabel, paneId, tabId, cwd, state, text } = r;
+  const { requestId, at, workspaceId, workspaceLabel, paneId, tabId, cwd, state, text, placed } = r;
   if (!isRequestId(requestId)) return null;
   if (typeof at !== "number" || !Number.isFinite(at)) return null;
   // Only a sentence this build knows is read back: a file is not a source of words for the phone.
@@ -109,12 +116,17 @@ export function coerceLaunchReceipt(raw: JsonValue): LaunchEntry | null {
   if (state === "pending" || state === "unknown") return { requestId, at, state };
   if (typeof workspaceId !== "string" || typeof workspaceLabel !== "string") return null;
   if (typeof paneId !== "string" || typeof tabId !== "string" || typeof cwd !== "string") return null;
-  return { requestId, at, workspaceId, workspaceLabel, paneId, tabId, cwd };
+  const receipt: LaunchReceipt = { requestId, at, workspaceId, workspaceLabel, paneId, tabId, cwd };
+  // A stored placement is read back through the one parser, so a file is never a source of a shape this build
+  // does not know: one it cannot read is left out, and the replay answers without `placed`.
+  const read = placed === undefined ? null : parsePlacement({ place: placed });
+  if (read !== null && read.ok) receipt.placed = read.placement;
+  return receipt;
 }
 
 /** The answer a replay gives: the pane the first request made. */
 export function launchReplay(receipt: LaunchReceipt): CreateResponse {
-  return {
+  const answer: CreateResponse = {
     ok: true,
     replayed: true,
     pane: {
@@ -125,6 +137,9 @@ export function launchReplay(receipt: LaunchReceipt): CreateResponse {
       cwd: receipt.cwd,
     },
   };
+  // What the first run did, never a comparison with the new body's `place`.
+  if (receipt.placed !== undefined) answer.placed = receipt.placed;
+  return answer;
 }
 
 /** The file-backed store `bridge/index.ts` builds once per bridge. */

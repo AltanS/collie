@@ -8,6 +8,7 @@ import type { Confidence } from "./cache/claims.ts";
 import type { PaneCache } from "./cache/engine.ts";
 import type { ApiErrorDetail, ErrorCode } from "./error-codes.ts";
 import type { GitHead } from "./git-head.ts";
+import type { LaunchPlace } from "./launch-place.ts";
 import type { PaneUsage } from "./usage.ts";
 import type { ChatBody } from "./journal/live.ts";
 import type { AgentSessionRef, TranscriptEntry } from "./journal/types.ts";
@@ -1846,7 +1847,10 @@ export interface CreatedPane {
 export type CreateResponse =
   // `noPrompts`: a one-off run's line carries a flag known to skip permission prompts (ADR 0095).
   // Present only on the answer to a fresh `run`; a replay answers the stored pane alone.
-  | { ok: true; pane: CreatedPane; replayed?: true; noPrompts?: boolean }
+  // `placed` (M110): where a start of `POST /api/launch` landed, in the wire form of `place`, on every success of
+  // a build that reads `place`, a replay included when the receipt kept it. Absent from an older build, which
+  // ignored `place`; absent from the tab and space routes.
+  | { ok: true; pane: CreatedPane; replayed?: true; noPrompts?: boolean; placed?: LaunchPlace }
   | { ok: false; error: string; code?: ErrorCode; detail?: ApiErrorDetail };
 
 /**

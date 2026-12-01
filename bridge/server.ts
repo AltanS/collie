@@ -63,7 +63,7 @@ import {
   serveFiles,
   UNKNOWN_PATH,
 } from "./files-view.ts";
-import { apiError, type ApiErrorBody, type ApiErrorDetail, type ErrorCode } from "./error-codes.ts";
+import { apiError, launchStatus, launchStatusOf, type ApiErrorBody, type ApiErrorDetail, type ErrorCode, type LaunchStatusCode } from "./error-codes.ts";
 import { keysDeliverable, MUX_CAPABILITIES, supportsCapability, type MuxCapability, type MuxCapabilityDeclaration } from "./mux/capabilities.ts";
 import { muxOk, muxUnsupported } from "./mux/types.ts";
 import type { MuxAdapter, MuxAck, MuxCreatedPane, MuxOutcome, MuxRefusalOutcome, MuxGrid, MuxGridRequest, MuxHistoryPage, MuxReadHint, MuxReadPurpose, MuxStarters } from "./mux/types.ts";
@@ -85,7 +85,7 @@ import { MAX_FAVOURITES, MAX_FOLDER_CHARS, type FolderSurface } from "./folders.
 import { isValidWorktreeBranch } from "./worktree-branch.ts";
 import { createHarnessProbe, type HarnessProbe } from "./harness-launch.ts";
 import { endsInShellPrompt } from "./surface/shell-prompt.ts";
-import { isUnsettled, LAUNCH_NO_PROMPT_TEXT, LAUNCH_UNKNOWN_TEXT, launchReplay, memoryLaunchReceipts, type LaunchAnswer, type LaunchReceiptSurface } from "./launch-receipts.ts";
+import { isUnsettled, LAUNCH_NO_PROMPT_TEXT, LAUNCH_UNKNOWN_TEXT, launchReplay, memoryLaunchReceipts, type LaunchAnswer, type LaunchReceipt, type LaunchReceiptSurface } from "./launch-receipts.ts";
 import {
   MEMBER_DEADLINE_MS,
   lookForCreated,
@@ -95,7 +95,7 @@ import {
   type LookClock,
 } from "./create-confirm.ts";
 import type { LaunchWindow } from "./launch-window.ts";
-import { anchorPaneOf, LAUNCH_PLACE_VERSION, parsePlacement, type Placement, type SplitDirection } from "./launch-place.ts";
+import { LAUNCH_PLACE_VERSION, parsePlacement, type LaunchPlace, type Placement, type SplitDirection } from "./launch-place.ts";
 import { signInFolder } from "./account-folder.ts";
 import { isStarterBody, launchStarter, memoryStarterReceipts, starterItems, type StarterReceiptSurface } from "./starter-launch.ts";
 import { answerPane, memoryAnswerReceipts, type AnswerReceiptSurface } from "./durable/answer.ts";
@@ -1325,6 +1325,11 @@ export function bridgeConfigBody(opts: {
   // and both read as "a launch here takes no `place`".
   if (opts.launchPlace !== undefined) wire.launchPlace = opts.launchPlace;
   return wire;
+}
+
+/** A member's `launchPlace` as the lead publishes it: the lower of the member's and the lead's own, or none. */
+export function memberLaunchPlace(announced: number | null): number | undefined {
+  return announced === null ? undefined : Math.min(announced, LAUNCH_PLACE_VERSION);
 }
 
 /**
@@ -4528,8 +4533,9 @@ export function startServer(opts: {
             // member's own is not something the lead has been told.
             redact: scoped === undefined || scoped.kind === "local" ? cfg.redact : undefined,
             // M110: the `place` grammar the launch route of THIS host reads. A member's is what its last hello
-            // announced, and omitted when it announced none, so a client never sends `place` where it is refused.
-            launchPlace: scoped?.kind === "peer" ? (crewLead?.launchPlaceFor(scoped.link.memberId) ?? undefined) : LAUNCH_PLACE_VERSION,
+            // announced, capped at this lead's own (the lead parses the body before it forwards, so it never
+            // offers a shape it cannot read), and omitted when it announced none.
+            launchPlace: scoped?.kind === "peer" ? memberLaunchPlace(crewLead?.launchPlaceFor(scoped.link.memberId) ?? null) : LAUNCH_PLACE_VERSION,
           }),
           req.headers.get("accept-encoding"),
         );
@@ -8154,7 +8160,9 @@ interface CreateJob {
  */
 function refusedCreate(job: Pick<CreateJob, "wanted" | "failed">, outcome: MuxRefusalOutcome): LaunchAnswer {
   if (job.wanted.kind === "pane" && outcome.reason === "gone") return { ok: false, ...apiError("launch.pane_unknown") };
-  if (job.wanted.kind === "pane" && outcome.reason === "unsupported") return { ok: false, ...apiError("launch.place_unsupported", { capability: outcome.capability }) };
+  if (job.wanted.kind === "pane" && outcome.reason === "unsupported") {
+    return { ok: false, ...apiError("launch.place_unsupported", { reason: "no_capability", capability: outcome.capability }) };
+  }
   return { ok: false, ...apiError(job.failed, { reason: outcome.detail }) };
 }
 
@@ -8168,26 +8176,27 @@ async function createRecorded(job: CreateJob): Promise<CreateMade> {
       await receipts.record({ requestId, at: Date.now(), state: "pending" });
       written = true;
     }
-    // A split is never looked up, so it needs no "before".
-    const known = wanted.kind === "pane" ? null : await snapshotBefore(job.herdr, job.clock);
+    // A split is never looked up, so it reads no "before": `before` is the look's input, and a pane has none.
+    const before = wanted.kind === "pane" ? { look: false as const } : { look: true as const, wanted, known: await snapshotBefore(job.herdr, job.clock) };
     asked = true;
     const outcome = await job.call();
     if (outcome.ok) {
       handedOn = true;
       return { ok: true, pane: outcome.value, looked: null };
     }
-    if (outcome.reason === "unconfirmed" && wanted.kind === "pane") {
-      // A SPLIT IS NEVER ADOPTED BY A LOOK (ADR 0193). No look in the snapshot, nothing typed: the answer is
-      // unknown at once, and the receipt keeps the id from ever splitting again. A tab or a space is found again
-      // by its folder or its label; a pane has neither, and "the one new pane in that tab" may be one another
-      // caller or the person at the desk made a moment ago. A line typed into it would run in their pane.
-      if (requestId !== undefined) await receipts.record({ requestId, at: Date.now(), state: "unknown" });
-      handedOn = true;
-      return { ok: false, answer: unknownCreate(outcome.detail) };
-    }
-    if (outcome.reason === "unconfirmed" && wanted.kind !== "pane") {
-      // Without a "before" nothing can be told apart from what was already there: the look is not run.
-      const look = known === null ? ({ kind: "unread" } as const) : await lookForCreated(job.herdr, known, wanted, job.clock);
+    if (outcome.reason === "unconfirmed") {
+      if (!before.look) {
+        // A SPLIT IS NEVER ADOPTED BY A LOOK (ADR 0193). No look in the snapshot, nothing typed: the answer is
+        // unknown at once, and the receipt keeps the id from ever splitting again. A tab or a space is found
+        // again by its folder or its label; a pane has neither, and "the one new pane in that tab" may be one
+        // another caller or the person at the desk made a moment ago. A line typed into it would run in their pane.
+        if (requestId !== undefined) await receipts.record({ requestId, at: Date.now(), state: "unknown" });
+        handedOn = true;
+        return { ok: false, answer: unknownCreate(outcome.detail) };
+      }
+      // A tab or a space. Without a "before" (`null`: the snapshot could not be read) nothing can be told apart
+      // from what was already there, so the look is not run.
+      const look = before.known === null ? ({ kind: "unread" } as const) : await lookForCreated(job.herdr, before.known, before.wanted, job.clock);
       if (look.kind === "found") {
         handedOn = true;
         return { ok: true, pane: look.pane, looked: { agent: look.agent } };
@@ -8237,17 +8246,18 @@ async function withinDeadline(run: Promise<LaunchAnswer>, clock: LookClock): Pro
 }
 
 /** The create that made a pane, settled: the pending receipt becomes the pane it names. */
-async function settleCreate(receipts: LaunchReceiptSurface, requestId: string | undefined, created: MuxCreatedPane, workspaceLabel: string): Promise<void> {
+async function settleCreate(
+  receipts: LaunchReceiptSurface,
+  requestId: string | undefined,
+  created: MuxCreatedPane,
+  workspaceLabel: string,
+  placed?: LaunchPlace,
+): Promise<void> {
   if (requestId === undefined) return;
-  await receipts.record({
-    requestId,
-    at: Date.now(),
-    workspaceId: created.spaceId,
-    workspaceLabel,
-    paneId: created.paneId,
-    tabId: created.tabId,
-    cwd: created.cwd,
-  });
+  const receipt: LaunchReceipt = { requestId, at: Date.now(), workspaceId: created.spaceId, workspaceLabel, paneId: created.paneId, tabId: created.tabId, cwd: created.cwd };
+  // Assigned, never spread: a tab's or a space's own route stores no placement and its receipt is as before.
+  if (placed !== undefined) receipt.placed = placed;
+  await receipts.record(receipt);
 }
 
 /** A create nobody could confirm: it says so and carries the multiplexer's own sentence. */
@@ -8256,17 +8266,16 @@ function unknownCreate(detail: string): LaunchAnswer {
 }
 
 /**
- * A launch or create answer as a response: `write_outcome_unknown` is the 504 the crew link already uses. A
- * split refused for its anchor or its capability (M110) keeps the status the same refusal has before anything
- * is touched, 404 and 409; every other refusal of a create is a 200 with `ok: false`, as it always was.
+ * A launch or create answer as a response. A refusal whose code is in {@link LAUNCH_STATUS} takes that status
+ * (`write_outcome_unknown` is the crew link's 504 body); every other refusal of a create is a 200 with
+ * `ok: false`, as it always was (`tab.create_failed`, `workspace.create_failed`).
  */
 function launchJson(answer: LaunchAnswer, acceptEncoding: string | null): Response {
   if (!answer.ok && "code" in answer && answer.code === "write_outcome_unknown") {
-    return forwardError("write_outcome_unknown", answer.error, 504);
+    return forwardError("write_outcome_unknown", answer.error, launchStatus("write_outcome_unknown"));
   }
-  if (!answer.ok && "code" in answer && answer.code === "launch.pane_unknown") return json(answer, acceptEncoding, 404);
-  if (!answer.ok && "code" in answer && answer.code === "launch.place_unsupported") return json(answer, acceptEncoding, 409);
-  return json(answer, acceptEncoding);
+  const status = answer.ok ? undefined : launchStatusOf(answer.code);
+  return json(answer, acceptEncoding, status);
 }
 
 // ── Worktrees ────────────────────────────────────────────────────────────────
@@ -9460,18 +9469,17 @@ export async function launch(
   // placement, and nothing below reads either field again. A `place` it cannot read is refused first, before
   // any other field is looked at, so a later build's `place` never reaches a create as something else.
   const placed = parsePlacement(fields);
-  if (!placed.ok) return json({ ok: false, ...apiError("launch.bad_place", { problem: placed.problem }) } satisfies CreateResponse, ae, 400);
+  if (!placed.ok) return startRefusal("launch.bad_place", { problem: placed.problem }, ae);
   const placement = placed.placement;
+  // A start with `place` names a request id, whoever calls (M110 round 2): the receipt is what keeps a lost
+  // split from being made twice, and a caller with no id would split again on its retry.
+  if (placed.fromPlace && fields.requestId === undefined) return startRefusal("launch.bad_place", { problem: "no_request_id" }, ae);
 
   // A starter (ADR 0102) has its own receipt and never touches the multiplexer's create calls, so it
   // is handed over before the launch's own receipt and kinds are read. A starter has no terminal, so a `place`
-  // that needs one (a tab or a pane) is refused, after the same checks of the anchor and the split as a start.
+  // that needs one (a tab or a pane) is refused: a fact about the start, before any fact about the moment.
   if (isStarterBody(fields)) {
-    if (placed.fromPlace && placement.kind !== "space") {
-      const where = placementTarget(placement, engine, herdr);
-      if (where instanceof Response) return where;
-      return json({ ok: false, ...apiError("launch.place_unsupported", { reason: "no_terminal" }) } satisfies CreateResponse, ae, 409);
-    }
+    if (placed.fromPlace && placement.kind !== "space") return startRefusal("launch.place_unsupported", { reason: "no_terminal" }, ae);
     return launchStarter(fields, {
       mux: herdr,
       receipts: deps.starterReceipts ?? memoryStarterReceipts(),
@@ -9515,7 +9523,7 @@ export async function launch(
   // Resolved here, once, so both the create call and the audit line agree on what actually ran —
   // and so a tab beside an unknown pane 404s before the multiplexer is touched at all, exactly like
   // an unlisted command does. A split also needs the multiplexer to declare `splitPane`, checked here too.
-  const target = placementTarget(placement, engine, herdr);
+  const target = placementTarget(placement, engine, herdr, ae);
   if (target instanceof Response) return target;
   const anchorPane = target.kind === "space" ? undefined : target.anchor;
   const row = picked.row;
@@ -9832,41 +9840,41 @@ export function freeSpaceName(name: string, spaces: readonly { label: string }[]
 }
 
 /**
- * A placement resolved against this machine's snapshot (M110): the pane or the space it names is there, and a
- * split is declared. `anchor` is the pane a tab opens beside or a split divides; a tab in a named space has
- * the space's first pane as its anchor when it has one, for the folder default only.
+ * A placement resolved against this machine's snapshot (M110): the pane it names is there, and a split is
+ * declared. `anchor` is the pane a tab opens beside or a split divides.
  */
 type LaunchTarget =
   | { readonly kind: "space" }
-  | { readonly kind: "tab"; readonly spaceId: string; readonly anchor: AgentView | undefined; readonly beside: boolean }
+  | { readonly kind: "tab"; readonly spaceId: string; readonly anchor: AgentView }
   | { readonly kind: "pane"; readonly anchor: AgentView; readonly direction: SplitDirection };
 
 /**
- * The checks of a placement before anything is touched, in the design's order: the anchor pane is in this
- * session's snapshot (`launch.pane_unknown`, 404) or the named space is (`launch.bad_place` with
- * `space_unknown`, 404: `POST /api/tab` has no refusal of its own for an unknown space); a split needs the
- * multiplexer's `splitPane` (`launch.place_unsupported`, 409, `{ capability: "splitPane" }`).
+ * The checks of a placement before anything is touched, a fact about the machine before a fact about the
+ * moment: a split needs the multiplexer's `splitPane` (`launch.place_unsupported`, `no_capability`), then the
+ * anchor pane is in this session's snapshot (`launch.pane_unknown`). Statuses from {@link LAUNCH_STATUS}.
  */
-function placementTarget(placement: Placement, engine: StateEngine, herdr: Pick<MuxAdapter, "capabilities">): LaunchTarget | Response {
+function placementTarget(placement: Placement, engine: StateEngine, herdr: Pick<MuxAdapter, "capabilities">, acceptEncoding: string | null): LaunchTarget | Response {
   if (placement.kind === "space") return { kind: "space" };
-  const { agents, shellPanes, workspaces } = engine.current();
-  const panes = [...agents, ...shellPanes];
-  const anchorId = anchorPaneOf(placement);
-  if (anchorId !== undefined) {
-    const anchor = panes.find((p) => p.paneId === anchorId);
-    if (anchor === undefined) return json({ ok: false, ...apiError("launch.pane_unknown") } satisfies CreateResponse, null, 404);
-    if (placement.kind === "tab") return { kind: "tab", spaceId: anchor.workspaceId, anchor, beside: true };
-    if (!supportsCapability(herdr.capabilities, "splitPane")) {
-      return json({ ok: false, ...apiError("launch.place_unsupported", { capability: "splitPane" }) } satisfies CreateResponse, null, 409);
-    }
-    return { kind: "pane", anchor, direction: placement.direction };
+  if (placement.kind === "pane" && !supportsCapability(herdr.capabilities, "splitPane")) {
+    return startRefusal("launch.place_unsupported", { reason: "no_capability", capability: "splitPane" }, acceptEncoding);
   }
-  if (placement.kind !== "tab" || !("spaceId" in placement.anchor)) return { kind: "space" };
-  const spaceId = placement.anchor.spaceId;
-  if (!workspaces.some((w) => w.workspaceId === spaceId)) {
-    return json({ ok: false, ...apiError("launch.bad_place", { problem: "space_unknown" }) } satisfies CreateResponse, null, 404);
-  }
-  return { kind: "tab", spaceId, anchor: panes.find((p) => p.workspaceId === spaceId), beside: false };
+  const { agents, shellPanes } = engine.current();
+  const anchor = [...agents, ...shellPanes].find((p) => p.paneId === placement.anchorPaneId);
+  if (anchor === undefined) return startRefusal("launch.pane_unknown", undefined, acceptEncoding);
+  if (placement.kind === "tab") return { kind: "tab", spaceId: anchor.workspaceId, anchor };
+  return { kind: "pane", anchor, direction: placement.direction };
+}
+
+/** A start refused before anything is touched, with the one status {@link LAUNCH_STATUS} gives its code. */
+function startRefusal(code: Exclude<LaunchStatusCode, "write_outcome_unknown">, detail: ApiErrorDetail | undefined, acceptEncoding: string | null): Response {
+  return json({ ok: false, ...apiError(code, detail) } satisfies CreateResponse, acceptEncoding, launchStatus(code));
+}
+
+/** What an answer's `placed` says was done: the placement, in the wire form of `place` (M110 round 2). */
+function placedOf(target: LaunchTarget): LaunchPlace {
+  if (target.kind === "space") return { kind: "space" };
+  if (target.kind === "tab") return { kind: "tab", anchorPaneId: target.anchor.paneId };
+  return { kind: "pane", anchorPaneId: target.anchor.paneId, direction: target.direction };
 }
 
 /** The half of a launch that touches the multiplexer, run at most once per `requestId`. */
@@ -10005,8 +10013,7 @@ async function finishLaunch(
   if (row === undefined) detail = { cwd, requestId: job.requestId };
   else if (job.kind === "run") detail = { program: row.label, length: [...row.command].length, cwd, requestId: job.requestId };
   else detail = { command: row.command, label: row.label, cwd, requestId: job.requestId, harness: job.kind === "harness" ? row.command : undefined, source: job.source };
-  if (target.kind === "tab" && target.beside && target.anchor !== undefined) detail.besidePaneId = target.anchor.paneId;
-  if (target.kind === "tab" && !target.beside) detail.workspaceId = target.spaceId;
+  if (target.kind === "tab") detail.besidePaneId = target.anchor.paneId;
   if (target.kind === "pane") {
     detail.placement = "pane";
     detail.direction = target.direction;
@@ -10026,7 +10033,8 @@ async function finishLaunch(
     target.kind === "space"
       ? created.spaceLabel
       : (engine.current().workspaces.find((w) => w.workspaceId === created.spaceId)?.label ?? created.spaceLabel);
-  await settleCreate(job.receipts, job.requestId, created, workspaceLabel);
+  const placed = placedOf(target);
+  await settleCreate(job.receipts, job.requestId, created, workspaceLabel, placed);
   return {
     ok: true,
     pane: {
@@ -10036,6 +10044,7 @@ async function finishLaunch(
       tabId: created.tabId,
       cwd: created.cwd,
     },
+    placed,
   };
 }
 

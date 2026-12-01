@@ -11,8 +11,9 @@ import { parseLaunchPlace, type CrewLink, type CrewParams, type PeerOutcome } fr
 import type { PeerState } from "./registry.ts";
 import type { CrewRequestInit } from "./transport.ts";
 
-// M110 spec 03: a launch with `place` toward a crew member. The lead judges it before any dial, in one order:
-// the body (400 `launch.bad_place`), the member's grammar (409 `launch.member_too_old`), the member's split
+// M110 spec 03 and round 2: a launch with `place` toward a crew member. The lead judges it before any dial, in
+// one order: the body (400 `launch.bad_place`), its `requestId` (400 `no_request_id`), a member that has not
+// answered a hello yet (503, try again), the member's grammar (409 `launch.member_too_old`), the member's split
 // (409 `launch.place_unsupported`). Each case runs on the phone's path and on the owner's client path, and
 // every refusal asserts that no request left the lead.
 
@@ -59,11 +60,13 @@ const PATHS: readonly Path[] = [
   { name: "the owner's client path", deps: { client: OWNER, clientForward: true }, route: `${CLIENT_ROUTE_PREFIX}launch` },
 ];
 
-async function launch(path: Path, body: JsonObject, member: Partial<ForwardDeps>) {
+async function launch(path: Path, body: JsonObject, member: Partial<ForwardDeps>, asIs = false) {
   const dial = transportOf();
   const audit: ForwardAuditEntry[] = [];
   const url = new URL("https://lead.example/api/launch?host=laptop");
-  const text = JSON.stringify(body);
+  // A start with `place` names a request id; a test about something else gets one.
+  const sent = asIs || !("place" in body) || "requestId" in body ? body : { ...body, requestId: "0b9e6a1c-3f2d-4c5e-8a7b-0000000000ff" };
+  const text = JSON.stringify(sent);
   const req = new Request(url, { method: "POST", body: text, headers: { "content-type": "application/json" } });
   const res = await forwardToPeer(req, url, {
     link: LINK,
@@ -81,7 +84,6 @@ const PANE: JsonObject = { kind: "pane", anchorPaneId: "%1", direction: "right" 
 const PLACES: readonly (readonly [string, JsonObject])[] = [
   ["space", { kind: "space" }],
   ["tab beside a pane", { kind: "tab", anchorPaneId: "%1" }],
-  ["tab in a space", { kind: "tab", spaceId: "$1" }],
   ["pane", PANE],
 ];
 
@@ -95,7 +97,7 @@ for (const path of PATHS) {
           ok: false,
           code: "launch.member_too_old",
           error: "that machine runs an older Collie that cannot place a start; update it and try again",
-          detail: { needs: { launchPlace: 1 }, has: { launchPlace: 0 } },
+          detail: { needs: 1, has: 0 },
         });
         expect(JSON.stringify(json)).not.toContain("laptop");
         expect(res.headers.get("x-collie-reason")).toBe("member_old");
@@ -114,7 +116,7 @@ for (const path of PATHS) {
     test("a member with launchPlace 1 and no splitPane: a pane is refused before the dial, a tab is forwarded", async () => {
       const pane = await launch(path, { shell: true, place: PANE }, { launchPlace: 1, memberMux: NO_SPLIT });
       expect(pane.res.status).toBe(409);
-      expect(pane.json).toMatchObject({ ok: false, code: "launch.place_unsupported", detail: { capability: "splitPane" } });
+      expect(pane.json).toEqual({ ok: false, code: "launch.place_unsupported", error: expect.any(String), detail: { reason: "no_capability", capability: "splitPane" } });
       expect(pane.res.headers.get("x-collie-reason")).toBe("no_capability");
       expect(pane.dial.calls).toEqual([]);
       expect(pane.audit).toEqual([{ action: "launch", host: "laptop", outcome: "refused", reason: "no_capability", by: "lead" }]);
@@ -150,6 +152,31 @@ for (const path of PATHS) {
       expect(audit).toEqual([{ action: "launch", host: "laptop", outcome: "refused", reason: "bad_body", by: "lead" }]);
     });
 
+    test("a start with place and no requestId is 400 no_request_id, before the member's grammar is read", async () => {
+      const { res, json, dial, audit } = await launch(path, { shell: true, place: PANE }, { launchPlace: null, memberMux: null }, true);
+      expect(res.status).toBe(400);
+      expect(json).toMatchObject({ ok: false, code: "launch.bad_place", detail: { problem: "no_request_id" } });
+      expect(dial.calls).toEqual([]);
+      expect(audit).toEqual([{ action: "launch", host: "laptop", outcome: "refused", reason: "bad_body", by: "lead" }]);
+    });
+
+    test("no hello yet on the current link is the lead's 503 try again, never too old, and nothing leaves", async () => {
+      for (const place of [PANE, { kind: "space" }]) {
+        const { res, json, dial, audit } = await launch(path, { shell: true, place }, { launchPlace: null, memberMux: null, helloAnswered: false });
+        expect(res.status).toBe(503);
+        expect(json).toMatchObject({ code: "host_unreachable" });
+        expect(res.headers.get("x-collie-reason")).toBe("member_unreachable");
+        expect(dial.calls).toEqual([]);
+        expect(audit).toEqual([{ action: "launch", host: "laptop", outcome: "refused", reason: "member_unreachable", by: "lead" }]);
+      }
+      // A malformed body is still the body's 400: a fact about the request comes first.
+      const bad = await launch(path, { shell: true, place: { kind: "nope" } }, { helloAnswered: false });
+      expect(bad.res.status).toBe(400);
+      // Once the hello is in, the old member is told apart.
+      const old = await launch(path, { shell: true, place: PANE }, { launchPlace: null, helloAnswered: true });
+      expect(old.json).toMatchObject({ code: "launch.member_too_old" });
+    });
+
     test("a body with no place toward an old member is forwarded exactly as today", async () => {
       const body = { command: "htop", paneId: "%1" };
       const { res, dial, text } = await launch(path, body, { launchPlace: null, memberMux: null });
@@ -176,5 +203,22 @@ describe("the hello field", () => {
     expect(parseLaunchPlace({ launchPlace: 1 })).toBe(1);
     for (const value of [0, -1, 1.5, "1", null, true]) expect({ value, read: parseLaunchPlace({ launchPlace: value }) }).toEqual({ value, read: null });
     expect(parseLaunchPlace({})).toBeNull();
+  });
+});
+
+describe("the lead and the member answer one status per code", () => {
+  test("the lead's refusals take the status the member's table gives the same code", async () => {
+    const { launchStatus } = await import("../error-codes.ts");
+    const path = PATHS[0];
+    if (path === undefined) throw new Error("a path");
+    const cases: readonly (readonly [JsonObject, Partial<ForwardDeps>, "launch.bad_place" | "launch.member_too_old" | "launch.place_unsupported"])[] = [
+      [{ shell: true, place: { kind: "nope" } }, { launchPlace: 1, memberMux: SPLITS }, "launch.bad_place"],
+      [{ shell: true, place: PANE }, { launchPlace: null, memberMux: SPLITS }, "launch.member_too_old"],
+      [{ shell: true, place: PANE }, { launchPlace: 1, memberMux: NO_SPLIT }, "launch.place_unsupported"],
+    ];
+    for (const [body, member, code] of cases) {
+      const { res, json } = await launch(path, body, member);
+      expect({ code: json.code, status: res.status }).toEqual({ code, status: launchStatus(code) });
+    }
   });
 });

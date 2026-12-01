@@ -1293,6 +1293,14 @@ export class CrewLead {
     else this.clientForwards.set(memberId, version);
   }
 
+  /**
+   * Whether this member's current link has answered a hello (M110 round 2). {@link muxAsked} holds exactly
+   * that: a successful hello adds the member, and any failed dial forgets it. It dials nobody.
+   */
+  helloAnswered(memberId: string): boolean {
+    return this.muxAsked.has(memberId);
+  }
+
   /** Record the placement grammar one hello carried, or drop the entry when it carried none. */
   private setLaunchPlace(memberId: string, version: number | null): void {
     if (version === null) this.launchPlaces.delete(memberId);
@@ -1409,6 +1417,8 @@ export class CrewLead {
       // for the session the request names, so a launch with `place` it cannot read is refused before any dial.
       launchPlace: this.launchPlaceFor(resolved.link.memberId),
       memberMux: this.memberMuxOf(resolved.link.memberId, url.searchParams.get("session")),
+      // Whether its current link has answered a hello yet: no answer is "try again", never "too old".
+      helloAnswered: this.helloAnswered(resolved.link.memberId),
       // This lead's own cap, for §13's refuse-before-forward. The peer enforces its own on arrival.
       maxUploadBytes: this.deps.maxUploadBytes,
       // Every landed forward refreshes this member's receipt, so a watched peer's freshness tracks

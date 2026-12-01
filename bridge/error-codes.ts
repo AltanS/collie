@@ -455,6 +455,37 @@ export const ERROR_CODE_LIST: readonly ErrorCode[] = Object.keys(ERROR_CODES).fi
 );
 
 /**
+ * THE STATUS OF A START'S REFUSAL (M110, ADR 0193). One table, one status per code: `launch()`, its checks, the
+ * answer of a create and the crew lead's refusals before a dial all read it, and no call site writes one of
+ * these statuses by hand. 400 is "fix the request", 404 "refresh the pane list", 409 "this machine cannot do
+ * it", 504 "the outcome is unknown; read the list before you act". `pane.create_failed` is a 409, not the 200
+ * its siblings `tab.create_failed` and `workspace.create_failed` keep: the code is new, the API is
+ * experimental, and a program must never read a split that did not happen as a success.
+ * `write_outcome_unknown` is the crew link's own code (bridge/crew/forward.ts), not one of this catalogue.
+ */
+export const LAUNCH_STATUS = {
+  "launch.bad_place": 400,
+  "launch.pane_unknown": 404,
+  "launch.place_unsupported": 409,
+  "launch.member_too_old": 409,
+  "pane.create_failed": 409,
+  write_outcome_unknown: 504,
+} as const satisfies Partial<Record<ErrorCode | "write_outcome_unknown", number>>;
+
+export type LaunchStatusCode = keyof typeof LAUNCH_STATUS;
+
+/** The HTTP status of one start refusal in {@link LAUNCH_STATUS}. */
+export function launchStatus(code: LaunchStatusCode): number {
+  return LAUNCH_STATUS[code];
+}
+
+/** The status {@link LAUNCH_STATUS} gives a code, or `undefined` for a code it does not hold. */
+export function launchStatusOf(code: string | undefined): number | undefined {
+  if (code === undefined || !Object.hasOwn(LAUNCH_STATUS, code)) return undefined;
+  return new Map<string, number>(Object.entries(LAUNCH_STATUS)).get(code);
+}
+
+/**
  * The error half of a response body: today's sentence, its stable code, and the named values the
  * sentence was built from.
  *

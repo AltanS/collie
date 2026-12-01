@@ -277,9 +277,10 @@ linuxDescribe("the routes as the door answers them", () => {
 /**
  * The keys `/api/config` answers through the door, looked at on 2026-11-24: settings a paired phone reads,
  * no token, no secret key and no trust record. `vapidPublicKey` is the public half of the push key pair,
- * which every subscribing browser gets anyway.
+ * which every subscribing browser gets anyway. `launchPlace` (M110, 2026-12-01) is the number of the `place`
+ * grammar the launch route reads: a version, no secret.
  */
-const CONFIG_KEYS: string[] = ["apiVersion", "build", "mux", "push", "redact", "upload", "vapidPublicKey", "whistle"];
+const CONFIG_KEYS: string[] = ["apiVersion", "build", "launchPlace", "mux", "push", "redact", "upload", "vapidPublicKey", "whistle"];
 
 linuxDescribe("the connection's life", () => {
   test("a refusal sent before the body is read closes the connection; bytes after it are never a request", async () => {

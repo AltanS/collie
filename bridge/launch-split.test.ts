@@ -95,6 +95,8 @@ class SplitMux {
   capabilities = declareCapabilities({ supports: ["createSpace", "createTab", "renameTab", "splitPane"], topologyLatency: { kind: "push" } });
   /** What the next split answers instead of a pane. */
   splitAnswer: MuxOutcome<MuxCreatedPane> | null = null;
+  /** Thrown from the middle of a split, after it was asked: an adapter that did not answer at all. */
+  splitThrows: Error | null = null;
   /** Panes the snapshot lists, for the look a lost tab or space create runs. */
   listed: MuxPane[] = [];
   gate: Promise<void> | null = null;
@@ -108,6 +110,7 @@ class SplitMux {
     this.calls.push("splitPane");
     this.splits.push(request);
     if (this.gate) await this.gate;
+    if (this.splitThrows !== null) throw this.splitThrows;
     if (this.splitAnswer !== null) return this.splitAnswer;
     this.n++;
     return muxOk({ paneId: `w3:p${String(10 + this.n)}`, spaceId: "w3", spaceLabel: "w3", tabId: "w3:t1", cwd: request.cwd ?? "/" });
@@ -164,14 +167,18 @@ interface Run {
   readonly engine?: StateEngine;
   readonly deps?: LaunchDeps;
   readonly audit?: AuditLog;
+  /** Send the body as it is: no fresh `requestId` beside a `place` that has none. */
+  readonly asIs?: boolean;
 }
 
 async function run(body: JsonObject, opts: Run = {}) {
   const mux = opts.mux ?? new SplitMux();
+  // A start with `place` must name a request id (M110 round 2), so a test that is about something else gets one.
+  const sent = opts.asIs === true || !("place" in body) || "requestId" in body ? body : { ...body, requestId: crypto.randomUUID() };
   const res = await launch(
     asMux(mux),
     opts.engine ?? engineWith(),
-    post(body),
+    post(sent),
     opts.audit ?? new AuditLog(() => {}),
     null,
     "default",
@@ -198,7 +205,10 @@ describe("the parser's refusals reach the route as launch.bad_place, and nothing
     ["an unknown kind", { shell: true, place: { kind: "window" } }, "unknown_kind"],
     ["an unknown direction", { shell: true, place: { ...SPLIT_RIGHT, direction: "left" } }, "unknown_direction"],
     ["a missing anchor", { shell: true, place: { kind: "pane", direction: "down" } }, "no_anchor"],
-    ["a doubled anchor", { shell: true, place: { kind: "tab", anchorPaneId: "w3:p1", spaceId: "w3" } }, "two_anchors"],
+    ["a tab in a named space is not in build 1", { shell: true, place: { kind: "tab", spaceId: "w3" } }, "unknown_key"],
+    ["no kind", { shell: true, place: { anchorPaneId: "w3:p1" } }, "missing_kind"],
+    ["a padded anchor", { shell: true, place: { ...SPLIT_RIGHT, anchorPaneId: "w3:p1 " } }, "padded"],
+    ["paneId: null beside place", { shell: true, paneId: null, place: SPLIT_RIGHT }, "with_pane_id"],
     ["a direction on a tab", { shell: true, place: { kind: "tab", anchorPaneId: "w3:p1", direction: "right" } }, "direction_not_allowed"],
     ["a value that is not a string", { shell: true, place: { ...SPLIT_RIGHT, anchorPaneId: 3 } }, "not_string"],
     ["place that is not an object", { shell: true, place: "pane" }, "not_object"],
@@ -217,6 +227,19 @@ describe("the parser's refusals reach the route as launch.bad_place, and nothing
     expect(status).toBe(400);
     expect(body?.code).toBe("launch.bad_place");
   });
+
+  test("a start with place and no requestId is 400 no_request_id, for every kind, before anything is touched", async () => {
+    for (const place of [SPLIT_RIGHT, { kind: "tab", anchorPaneId: "w3:p1" }, { kind: "space" }, { ...SPLIT_RIGHT, anchorPaneId: "w3:p404" }] as const) {
+      const { status, body, mux } = await run({ shell: true, place }, { asIs: true });
+      expect({ place, status, problem: body?.detail?.problem }).toEqual({ place, status: 400, problem: "no_request_id" });
+      expect(mux.calls).toEqual([]);
+    }
+    // A starter is held to it too, and the legacy fields are not.
+    const starter = await run({ starter: "s1", place: SPLIT_RIGHT }, { asIs: true, mux: new SplitMux(["starters", "splitPane"]) });
+    expect(starter.body?.detail?.problem).toBe("no_request_id");
+    const legacy = await run({ shell: true, paneId: "w3:p1" }, { asIs: true });
+    expect(legacy.status).toBe(200);
+  });
 });
 
 describe("tab and space placements reach the create they name", () => {
@@ -230,17 +253,10 @@ describe("tab and space placements reach the create they name", () => {
     expect(placed.mux.texts).toEqual(legacy.mux.texts);
   });
 
-  test("place tab in a space creates a tab there, in the folder of a pane of that space", async () => {
-    const { body, mux } = await run({ shell: true, place: { kind: "tab", spaceId: "w3" } });
-    expect(mux.tabs).toEqual([{ spaceId: "w3", label: undefined, cwd: "/home/op/anchor" }]);
-    expect(mux.splits).toEqual([]);
-    expect(body).toMatchObject({ ok: true, pane: { paneId: "w3:p50", workspaceId: "w3", workspaceLabel: "Work" } });
-  });
-
-  test("place tab in a space this machine does not have is 404 launch.bad_place space_unknown", async () => {
-    const { status, body, mux } = await run({ shell: true, place: { kind: "tab", spaceId: "w404" } });
-    expect(status).toBe(404);
-    expect(body).toMatchObject({ code: "launch.bad_place", detail: { problem: "space_unknown" } });
+  test("spaceId inside place is an unknown key, and nothing is created", async () => {
+    const { status, body, mux } = await run({ shell: true, place: { kind: "tab", spaceId: "w3" } });
+    expect(status).toBe(400);
+    expect(body).toMatchObject({ code: "launch.bad_place", detail: { problem: "unknown_key" } });
     expect(mux.calls).toEqual([]);
   });
 
@@ -261,7 +277,7 @@ describe("a pane placement splits the anchor and types into the new pane", () =>
     expect(mux.calls).toEqual(["splitPane"]);
     expect(mux.texts).toEqual([]);
     expect(mux.renames).toEqual([]);
-    expect(body).toEqual({ ok: true, pane: { paneId: "w3:p11", workspaceId: "w3", workspaceLabel: "Work", tabId: "w3:t1", cwd: "/home/op/anchor" } });
+    expect(body).toEqual({ ok: true, pane: { paneId: "w3:p11", workspaceId: "w3", workspaceLabel: "Work", tabId: "w3:t1", cwd: "/home/op/anchor" }, placed: SPLIT_RIGHT });
   });
 
   test("a launcher row: split down, the line typed into the NEW pane, never into the anchor", async () => {
@@ -283,7 +299,7 @@ describe("a pane placement splits the anchor and types into the new pane", () =>
   test("a row's pinned folder wins over the anchor's folder", async () => {
     const pinned: Launcher = { command: "htop", label: "htop", cwd: "/home/op/pinned" };
     const mux = new SplitMux();
-    await launch(asMux(mux), engineWith(), post({ command: "htop", place: SPLIT_RIGHT }), new AuditLog(() => {}), null, "default", () => Promise.resolve([pinned]), clock(), {
+    await launch(asMux(mux), engineWith(), post({ command: "htop", place: SPLIT_RIGHT, requestId: ID }), new AuditLog(() => {}), null, "default", () => Promise.resolve([pinned]), clock(), {
       home: "/home/op",
       fs: { isDirectory: () => Promise.resolve(true) },
     });
@@ -302,7 +318,25 @@ describe("a split is never adopted by a look", () => {
     expect(mux.calls).toEqual(["splitPane"]);
     expect(mux.texts).toEqual([]);
     expect(mux.keys).toEqual([]);
+    expect(mux.calls).not.toContain("snapshot");
     // The id is kept as unknown, so a retap never splits again.
+    expect(receipts.get(ID)).toMatchObject({ state: "unknown" });
+    const again = await run({ command: "htop", place: SPLIT_RIGHT, requestId: ID }, { mux, deps: { receipts } });
+    expect(again.status).toBe(504);
+    expect(again.body).toMatchObject({ code: "write_outcome_unknown" });
+    expect(mux.splits).toHaveLength(1);
+    expect(mux.calls).toEqual(["splitPane"]);
+  });
+
+  test("a throw in the middle of a split leaves the id unknown, types nothing, and a retry never splits again", async () => {
+    const mux = new SplitMux();
+    mux.splitThrows = new Error("socket reset in the middle of the reply");
+    const receipts = memoryLaunchReceipts();
+    // The throw goes on to the caller (the server's own handler answers 500); what matters is what it left behind.
+    await expect(run({ command: "htop", place: SPLIT_RIGHT, requestId: ID }, { mux, deps: { receipts } })).rejects.toThrow("socket reset");
+    expect(mux.texts).toEqual([]);
+    expect(receipts.get(ID)).toMatchObject({ state: "unknown" });
+    mux.splitThrows = null;
     const again = await run({ command: "htop", place: SPLIT_RIGHT, requestId: ID }, { mux, deps: { receipts } });
     expect(again.status).toBe(504);
     expect(mux.splits).toHaveLength(1);
@@ -359,8 +393,15 @@ describe("the anchor, the capability, a starter and a refused split", () => {
     const mux = new SplitMux(["createSpace", "createTab", "renameTab"]);
     const { status, body } = await run({ shell: true, place: SPLIT_RIGHT }, { mux });
     expect(status).toBe(409);
-    expect(body).toMatchObject({ code: "launch.place_unsupported", detail: { capability: "splitPane" } });
+    expect(body).toMatchObject({ code: "launch.place_unsupported", detail: { reason: "no_capability", capability: "splitPane" } });
     expect(mux.calls).toEqual([]);
+  });
+
+  test("the capability is checked before the anchor: a gone anchor on a machine that cannot split is 409, not 404", async () => {
+    const mux = new SplitMux(["createSpace", "createTab", "renameTab"]);
+    const { status, body } = await run({ shell: true, place: { ...SPLIT_RIGHT, anchorPaneId: "w3:p404" } }, { mux });
+    expect(status).toBe(409);
+    expect(body).toMatchObject({ code: "launch.place_unsupported", detail: { reason: "no_capability" } });
   });
 
   test("an adapter that answers unsupported anyway is launch.place_unsupported too", async () => {
@@ -368,14 +409,14 @@ describe("the anchor, the capability, a starter and a refused split", () => {
     mux.splitAnswer = muxUnsupported("splitPane", "no");
     const { status, body } = await run({ shell: true, place: SPLIT_RIGHT }, { mux });
     expect(status).toBe(409);
-    expect(body).toMatchObject({ code: "launch.place_unsupported", detail: { capability: "splitPane" } });
+    expect(body).toMatchObject({ code: "launch.place_unsupported", detail: { reason: "no_capability", capability: "splitPane" } });
   });
 
-  test("a split the multiplexer refuses is pane.create_failed with its own sentence", async () => {
+  test("a split the multiplexer refuses is 409 pane.create_failed with its own sentence", async () => {
     const mux = new SplitMux();
     mux.splitAnswer = muxRefused("size or position no space for a new pane");
     const { status, body } = await run({ command: "htop", place: SPLIT_RIGHT }, { mux });
-    expect(status).toBe(200);
+    expect(status).toBe(409);
     expect(body).toMatchObject({ ok: false, code: "pane.create_failed", detail: { reason: "size or position no space for a new pane" } });
     expect(mux.texts).toEqual([]);
   });
@@ -387,18 +428,20 @@ describe("the anchor, the capability, a starter and a refused split", () => {
     expect(split.body).toMatchObject({ code: "launch.place_unsupported", detail: { reason: "no_terminal" } });
     const tab = await run({ starter: "s1", place: { kind: "tab", anchorPaneId: "w3:p1" } }, { mux: starterMux });
     expect(tab.body).toMatchObject({ code: "launch.place_unsupported", detail: { reason: "no_terminal" } });
-    // The anchor is still checked first.
+    // No terminal is a fact about the start, so it comes before the anchor, a fact about the moment.
     const gone = await run({ starter: "s1", place: { kind: "tab", anchorPaneId: "w3:p404" } }, { mux: starterMux });
-    expect(gone.body?.code).toBe("launch.pane_unknown");
+    expect(gone.body).toMatchObject({ code: "launch.place_unsupported", detail: { reason: "no_terminal" } });
     expect(starterMux.calls).toEqual([]);
     const spaced = await run({ starter: "s1", place: { kind: "space" } }, { mux: starterMux });
     expect(spaced.body?.code).not.toBe("launch.place_unsupported");
   });
 
-  test("a split on a durable-style starter machine is the capability's refusal (no splitPane declared)", async () => {
+  test("a split on a durable-style starter machine is no_terminal (a starter never has a terminal to split)", async () => {
     const starterMux = new SplitMux(["starters"]);
-    const { body } = await run({ starter: "s1", place: SPLIT_RIGHT }, { mux: starterMux });
-    expect(body).toMatchObject({ code: "launch.place_unsupported", detail: { capability: "splitPane" } });
+    const { status, body } = await run({ starter: "s1", place: SPLIT_RIGHT }, { mux: starterMux });
+    expect(status).toBe(409);
+    expect(body).toMatchObject({ code: "launch.place_unsupported", detail: { reason: "no_terminal" } });
+    expect(body && "placed" in body).toBe(false);
   });
 });
 
@@ -411,6 +454,17 @@ describe("a repeat of the requestId makes one pane", () => {
     expect(mux.splits).toHaveLength(1);
     expect(mux.texts).toHaveLength(1);
     expect(second.body).toMatchObject({ ok: true, replayed: true, pane: { paneId: first.body?.ok === true ? first.body.pane.paneId : "?" } });
+    // The replay answers what the first run did.
+    expect(second.body).toMatchObject({ placed: SPLIT_RIGHT });
+  });
+
+  test("a replay answers the FIRST run's placed, never a comparison with the new body", async () => {
+    const mux = new SplitMux();
+    const receipts = memoryLaunchReceipts();
+    await run({ command: "htop", place: SPLIT_RIGHT, requestId: ID }, { mux, deps: { receipts } });
+    const other = await run({ command: "htop", place: { ...SPLIT_RIGHT, direction: "down" }, requestId: ID }, { mux, deps: { receipts } });
+    expect(other.body).toMatchObject({ ok: true, replayed: true, placed: SPLIT_RIGHT });
+    expect(mux.splits).toHaveLength(1);
   });
 
   test("a second request while the first is in flight joins it", async () => {
@@ -467,5 +521,30 @@ describe("the audit line of a split", () => {
     expect(entries[0]?.action).toBe("tab.launch");
     expect(entries[0]?.detail?.besidePaneId).toBe("w3:p1");
     expect(entries[0]?.detail?.placement).toBeUndefined();
+  });
+});
+
+describe("placed: every success says where the start landed, in the wire form of place", () => {
+  test("on each kind from place", async () => {
+    const split = await run({ shell: true, place: { ...SPLIT_RIGHT, direction: "down" } });
+    expect(split.body).toMatchObject({ ok: true, placed: { kind: "pane", anchorPaneId: "w3:p1", direction: "down" } });
+    const tab = await run({ shell: true, place: { kind: "tab", anchorPaneId: "w3:p1" } });
+    expect(tab.body).toMatchObject({ ok: true, placed: { kind: "tab", anchorPaneId: "w3:p1" } });
+    const spaced = await run({ shell: true, cwd: "/home/op/work", place: { kind: "space" } });
+    expect(spaced.body).toMatchObject({ ok: true, placed: { kind: "space" } });
+  });
+
+  test("on the legacy paneId and on a body with no placement field", async () => {
+    const legacy = await run({ command: "htop", paneId: "w3:p1" });
+    expect(legacy.body).toMatchObject({ ok: true, placed: { kind: "tab", anchorPaneId: "w3:p1" } });
+    const plain = await run({ command: "htop", cwd: "/home/op/work" });
+    expect(plain.body).toMatchObject({ ok: true, placed: { kind: "space" } });
+  });
+
+  test("never on a refusal", async () => {
+    const mux = new SplitMux();
+    mux.splitAnswer = muxRefused("no space for a new pane");
+    const { body } = await run({ shell: true, place: SPLIT_RIGHT }, { mux });
+    expect(body && "placed" in body).toBe(false);
   });
 });
