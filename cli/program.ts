@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 import { Command as Program, CommanderError } from "commander";
@@ -18,7 +18,7 @@ import {
   CONFIG_SUBCOMMANDS,
   type ConfigDeps,
 } from "./config.ts";
-import { collieVersion, instanceAmbient, laneOnDisk, listInstancesOnDisk, loadContext, markFlagLane, type CliContext } from "./context.ts";
+import { collieVersion, folderOnDisk, listInstancesOnDisk, loadContext, markFlagLane, flagTaken, type CliContext, type InstanceFolder } from "./context.ts";
 import {
   cmdHooks,
   cmdHooksInstall,
@@ -1987,9 +1987,12 @@ const NEEDS_A_NAME = "error: --instance needs a name. An instance is named colli
 
 /**
  * Applies the early flag: checks the name against this machine's instances, then sets the lane of THE
- * FOLDER of that name in the process environment (`instanceAmbient`), so the verb runs exactly as a
- * plain run in that instance runs in 1.31.0. A verb that reads the flag itself gets it back after its
- * words. Returns the args, or null after printing the refusal.
+ * FOLDER of that name, `COLLIE_INSTANCE` and nothing else, in the process environment, so the verb runs
+ * as a plain run in that folder runs in 1.31.0. An exported `COLLIE_STATE_DIR` or `COLLIE_PORT` stays
+ * and counts as it would there (the folder's `.env` still wins where it sets them). An exported
+ * `HERDR_PLUGIN_CONFIG_DIR` that names another folder is refused, with both. A verb that reads the flag
+ * itself gets it back after its words. Returns the args, or null after printing the refusal. `run()`
+ * puts the environment back afterwards.
  */
 function takeInstanceFlag(argv: readonly string[], io: Io): string[] | null {
   const scan = scanInstanceFlag(argv);
@@ -2011,18 +2014,33 @@ function takeInstanceFlag(argv: readonly string[], io: Io): string[] | null {
     return null;
   }
   const name = chosen.instance ?? scan.value;
-  let lane: string | null;
+  let folder: InstanceFolder;
   try {
-    lane = laneOnDisk(name, process.env);
+    folder = folderOnDisk(name, process.env);
   } catch (error) {
     io.err(`error: ${error instanceof Error ? error.message : String(error)}`);
     return null;
   }
-  const ambient = instanceAmbient(process.env, lane);
-  markFlagLane(true);
-  for (const key of ["COLLIE_INSTANCE", "HERDR_PLUGIN_CONFIG_DIR", "COLLIE_STATE_DIR", "COLLIE_PORT"]) delete process.env[key];
-  Object.assign(process.env, ambient);
+  const injected = process.env.HERDR_PLUGIN_CONFIG_DIR?.trim() ?? "";
+  if (injected !== "" && resolve(injected) !== resolve(folder.dir)) {
+    io.err(`error: HERDR_PLUGIN_CONFIG_DIR=${injected} names another config folder than --instance ${name} (${folder.dir}). Unset one of them.`);
+    return null;
+  }
+  markFlagLane(name);
+  const lane = folder.lane;
+  if (lane === null) delete process.env.COLLIE_INSTANCE;
+  else process.env.COLLIE_INSTANCE = lane;
   return scan.rest;
+}
+
+/**
+ * Puts back the one value the early flag changes, `COLLIE_INSTANCE`, as `run()` found it. Only that
+ * value: a verb may hand its own process environment on (`_exec-bridge` runs the bridge in this
+ * process, after `run()` has returned), and that stays the verb's.
+ */
+function restoreLane(saved: string | undefined): void {
+  if (saved === undefined) delete process.env.COLLIE_INSTANCE;
+  else process.env.COLLIE_INSTANCE = saved;
 }
 
 export async function run(
@@ -2043,7 +2061,9 @@ export async function run(
     },
   };
   let code: number = EXIT.OK;
-  markFlagLane(false);
+  // The flag's lane belongs to this run only: the environment and the mark go back afterwards.
+  const saved = process.env.COLLIE_INSTANCE;
+  markFlagLane(null);
   const lane = takeInstanceFlag(normalizeArgv(rest), io);
   if (lane === null) return EXIT.USAGE;
   const argvIn = lane;
@@ -2071,7 +2091,7 @@ export async function run(
     io.err(`error: ${err instanceof Error ? err.message : String(err)}`);
     return EXIT.FAIL;
   } finally {
-    // The flag's lane belongs to this run only.
-    markFlagLane(false);
+    if (flagTaken()) restoreLane(saved);
+    markFlagLane(null);
   }
 }

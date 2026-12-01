@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { hostFor } from "../bridge/host.ts";
 import { capture, context } from "./fakes.ts";
+import { loadContext, markFlagLane } from "./context.ts";
 import { EXIT } from "./io.ts";
 import { COMMANDS, run, scanInstanceFlag, type Command, type Subcommand } from "./program.ts";
 import { bridgeCommand, serviceSpec, superviseArgs } from "./unit.ts";
@@ -197,6 +198,69 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
     }
   });
 
+  test("the flag's lane ends with its run: a second run in the same process, with no flag, is the plain run", async () => {
+    folder("herdr.collie", "COLLIE_PORT=18970\n");
+    folder("herdr.collie-next", "COLLIE_PORT=18971\nCOLLIE_INSTANCE=next\n");
+    process.env.COLLIE_STATE_DIR = join(home, "scratch-state");
+    process.env.COLLIE_PORT = "18979";
+    const flagged = capture();
+    expect(await run(["config", "show", "--instance", "collie-next"], flagged)).toBe(EXIT.OK);
+    expect(flagged.stdout.join("\n")).toContain("18971");
+    // The flag changed nothing but the lane, and put the lane back: the exported values stay.
+    expect(process.env.COLLIE_INSTANCE).toBeUndefined();
+    expect(process.env.COLLIE_STATE_DIR).toBe(join(home, "scratch-state"));
+    expect(process.env.COLLIE_PORT).toBe("18979");
+    delete process.env.COLLIE_PORT;
+    const plain = capture();
+    expect(await run(["config", "show"], plain)).toBe(EXIT.OK);
+    expect(plain.stdout.join("\n")).toContain("18970");
+    expect(plain.stdout.join("\n")).not.toContain("18971");
+  });
+
+  test("the post-condition: a context that resolves to another name than the flag asked for is refused, with both", () => {
+    folder("herdr.collie-next", "COLLIE_PORT=18976\nCOLLIE_INSTANCE=next\n");
+    process.env.COLLIE_INSTANCE = "next";
+    markFlagLane("collie-other");
+    try {
+      expect(() => loadContext(() => {})).toThrow(
+        `--instance collie-other reached the instance collie-next (config ${join(home, ".config", "herdr", "plugins", "config", "herdr.collie-next")}). Nothing was run.`,
+      );
+      markFlagLane("collie-next");
+      expect(loadContext(() => {}).instance).toBe("collie-next");
+    } finally {
+      markFlagLane(null);
+    }
+  });
+
+  test("an exported COLLIE_STATE_DIR stays with the flag, and the folder's .env still wins where it sets it", async () => {
+    folder("herdr.collie-next", "COLLIE_PORT=18972\nCOLLIE_INSTANCE=next\n");
+    folder("herdr.collie-own", `COLLIE_PORT=18973\nCOLLIE_INSTANCE=own\nCOLLIE_STATE_DIR=${join(home, "own-state")}\n`);
+    process.env.COLLIE_STATE_DIR = join(home, "scratch-state");
+    const kept = capture();
+    expect(await run(["config", "show", "--instance", "collie-next"], kept)).toBe(EXIT.OK);
+    expect(kept.stdout.join("\n")).toContain(join(home, "scratch-state"));
+    const file = capture();
+    expect(await run(["config", "show", "--instance", "collie-own"], file)).toBe(EXIT.OK);
+    expect(file.stdout.join("\n")).toContain(join(home, "own-state"));
+  });
+
+  test("an exported HERDR_PLUGIN_CONFIG_DIR for another folder is refused with both; the same folder is fine", async () => {
+    folder("herdr.collie-next", "COLLIE_PORT=18974\nCOLLIE_INSTANCE=next\n");
+    folder("herdr.collie-other", "COLLIE_PORT=18975\nCOLLIE_INSTANCE=other\n");
+    const nextDir = join(home, ".config", "herdr", "plugins", "config", "herdr.collie-next");
+    const otherDir = join(home, ".config", "herdr", "plugins", "config", "herdr.collie-other");
+    process.env.HERDR_PLUGIN_CONFIG_DIR = otherDir;
+    const refused = capture();
+    expect(await run(["config", "show", "--instance", "collie-next"], refused)).toBe(EXIT.USAGE);
+    expect(refused.stderr).toEqual([
+      `error: HERDR_PLUGIN_CONFIG_DIR=${otherDir} names another config folder than --instance collie-next (${nextDir}). Unset one of them.`,
+    ]);
+    process.env.HERDR_PLUGIN_CONFIG_DIR = `${nextDir}/`;
+    const same = capture();
+    expect(await run(["config", "show", "--instance", "collie-next"], same)).toBe(EXIT.OK);
+    expect(same.stdout.join("\n")).toContain("18974");
+  });
+
   test("a crew member made by `crew add --instance collie-hc` is reached by collie-hc, and collie is not here", async () => {
     folder("herdr.collie", "COLLIE_PORT=18963\nCOLLIE_INSTANCE=hc\n");
     const ok = capture();
@@ -224,7 +288,7 @@ describe("the early flag through run(): it selects THE FOLDER of the name every 
     const io = capture();
     expect(await run(["config", "show", "--instance", "collie-collie-x"], io)).toBe(EXIT.OK);
     expect(io.stdout.join("\n")).toContain("18966");
-    expect(process.env.COLLIE_INSTANCE).toBe("x");
+    expect(process.env.COLLIE_INSTANCE).toBeUndefined();
   });
 
   const tree = (dir: string): string[] => readdirSync(dir, { recursive: true, encoding: "utf8" }).toSorted();

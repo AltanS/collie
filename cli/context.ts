@@ -556,7 +556,8 @@ export function instanceFolders(home: string, deps: InstanceFolderDeps): Instanc
     .filter((entry) => entry.startsWith(prefix) && INSTANCE_PATTERN.test(entry.slice(prefix.length)))
     .map((entry) => ({ dir: join(root, entry), lane: entry.slice(prefix.length) }))
     .filter((one) => one.dir !== plain && deps.fileExists(join(one.dir, ".env")))
-    .toSorted((a, b) => a.dir.localeCompare(b.dir));
+    // A plain comparison, the same order on every machine and locale.
+    .toSorted((a, b) => (a.dir < b.dir ? -1 : Number(a.dir > b.dir)));
   const all = [...(plain === undefined ? [] : [{ dir: plain, lane: null }]), ...named];
   return all.flatMap((one) => {
     const name = folderName(home, one.dir, one.lane, deps);
@@ -591,20 +592,25 @@ export function listInstancesOnDisk(env: Environment): string[] {
 }
 
 /**
- * The lane of the folder named `name` ({@link instanceFolders}). Throws the refusal when two folders
- * are that instance, or when none is (`collie` with no folder in use for the plain run is the plain
- * run, as 1.31.0 runs it).
+ * The lane of the folder named `name` ({@link folderOf}, which throws the refusal).
  */
 export function laneOf(name: string, folders: readonly InstanceFolder[]): string | null {
+  return folderOf(name, folders).lane;
+}
+
+/**
+ * The folder named `name` ({@link instanceFolders}). Throws the refusal when two folders are that
+ * instance, or when none is: `collie` too, on a machine with no folder for the plain run.
+ */
+export function folderOf(name: string, folders: readonly InstanceFolder[]): InstanceFolder {
   const matches = folders.filter((folder) => folder.name === name);
   const [only, second] = matches;
-  if (only !== undefined && second === undefined) return only.lane;
+  if (only !== undefined && second === undefined) return only;
   if (only !== undefined && second !== undefined) {
     throw new Error(
       `two config folders here are the instance ${name}: ${matches.map((folder) => folder.dir).join(" and ")}. Remove the COLLIE_INSTANCE line from the one that should not be.`,
     );
   }
-  if (name === DEFAULT_INSTANCE && !folders.some((folder) => folder.lane === null)) return null;
   const names = [...new Set(folders.map((folder) => folder.name))];
   throw new Error(`no instance "${name}" here. Instances here: ${names.length === 0 ? "none" : names.join(", ")}.`);
 }
@@ -615,15 +621,25 @@ export function laneOnDisk(name: string, env: Environment): string | null {
   return laneOf(name, instanceFolders(home, diskFolderDeps()));
 }
 
-/**
- * Whether the early `--instance` (cli/program.ts) chose this run's lane: then the `COLLIE_INSTANCE`
- * in the process environment is the flag's, not the person's. Set once per `run()`.
- */
-let flagLaneSet = false;
+/** {@link folderOf} over this machine's real folders. */
+export function folderOnDisk(name: string, env: Environment): InstanceFolder {
+  const home = resolveHome(env);
+  return folderOf(name, instanceFolders(home, diskFolderDeps()));
+}
 
-/** Records whether the early flag set this run's lane ({@link flagLaneSet}). */
-export function markFlagLane(set: boolean): void {
-  flagLaneSet = set;
+/**
+ * The name the early `--instance` (cli/program.ts) asked for, or `null`. While set, the
+ * `COLLIE_INSTANCE` in the process environment is the flag's, not the person's, and the context this
+ * run loads must resolve to this name ({@link loadContext}). `run()` sets it and clears it again.
+ */
+let flagLaneName: string | null = null;
+
+/** Whether the early flag set this run's lane ({@link flagLaneName}). */
+export const flagTaken = (): boolean => flagLaneName !== null;
+
+/** Records the name the early flag asked for in this run, or clears it ({@link flagLaneName}). */
+export function markFlagLane(name: string | null): void {
+  flagLaneName = name;
 }
 
 // ── Assembly ─────────────────────────────────────────────────────────────────
@@ -707,7 +723,9 @@ export function loadContext(
   const repairAcl = opts.repairAcl === true;
   const base = opts.ambient ?? process.env;
   const chosen = opts.instance === undefined ? base : instanceAmbient(base, laneOnDisk(opts.instance, base));
-  const viaFlag = opts.instance !== undefined || flagLaneSet;
+  const viaFlag = opts.instance !== undefined || flagLaneName !== null;
+  // The name this context must resolve to: the lane doctor, door, api and mcp chose, or the early flag's.
+  const asked = opts.instance ?? (opts.ambient === undefined ? flagLaneName : null);
   const root = pluginRoot();
   const home = resolveHome(chosen);
   const configRoot = join(home, ".config", "herdr", "plugins", "config");
@@ -762,6 +780,9 @@ export function loadContext(
   // dir is its own, and putting `COLLIE_INSTANCE`/`COLLIE_PORT` there is how it stays set for every
   // caller (a Herdr action, a login shell, a systemd unit) rather than only the one that exported it.
   const instance = resolveInstance(env);
+  if (asked !== null && instance !== asked) {
+    throw new Error(`--instance ${asked} reached the instance ${instance} (config ${configDir}). Nothing was run.`);
+  }
 
   return {
     root,

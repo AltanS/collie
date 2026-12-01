@@ -82,7 +82,10 @@ export function readTypedInstance(raw: string, hasConfig: (name: string) => bool
   const value = raw.trim();
   if (isInstanceName(value)) return { ok: true, name: value };
   if (value === "") return { ok: false, message: `--instance needs a name. ${rule("collie-work")}` };
-  if (value === "default") return { ok: false, message: `no instance "default" here. The first instance is named collie: use --instance collie.` };
+  if (value === "default") {
+    const named = hasConfig(fullNameOf(value)) ? ` An instance named ${fullNameOf(value)} is here too: use --instance ${fullNameOf(value)} for it.` : "";
+    return { ok: false, message: `no instance "default" here. The first instance is named collie: use --instance collie.${named}` };
+  }
   const full = fullNameOf(value);
   if (INSTANCE_SHORT_PATTERN.test(value) && hasConfig(full)) {
     return { ok: false, message: `no instance "${value}" here. Its name is ${full}: use --instance ${full}.` };

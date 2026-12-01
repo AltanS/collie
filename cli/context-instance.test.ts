@@ -120,7 +120,7 @@ describe("--instance <full name> on any verb that acts on an instance (through t
     const ok = capture();
     expect(await run(["config", "show", "--instance", "collie-next"], ok)).toBe(EXIT.OK);
     expect(ok.stdout.join("\n")).toContain("18962");
-    expect(process.env.COLLIE_INSTANCE).toBe("next");
+    expect(process.env.COLLIE_INSTANCE).toBeUndefined();
     const bad = capture();
     expect(await run(["config", "show", "--instance", "next"], bad)).toBe(EXIT.USAGE);
     expect(bad.stderr).toEqual(['error: no instance "next" here. Its name is collie-next: use --instance collie-next. Instances here: collie, collie-next.']);

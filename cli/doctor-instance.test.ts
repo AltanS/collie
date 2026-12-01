@@ -48,6 +48,12 @@ describe("listInstances", () => {
     expect(listInstances(HOME, fs)).toEqual(["collie-next"]);
   });
 
+  test("the order is a plain comparison of the folder names, the same in every locale", () => {
+    const dirs = ["herdr.collie-a1", "herdr.collie-a-b", "herdr.collie-ab", "herdr.collie-a"];
+    const fs = fakeFs(dirs, dirs.map((dir) => `${ROOT}/${dir}/.env`));
+    expect(listInstances(HOME, fs)).toEqual(["collie-a", "collie-a-b", "collie-a1", "collie-ab"]);
+  });
+
   test("the legacy ~/.config/collie/.env counts as `collie`", () => {
     const fs = fakeFs([], [`${HOME}/.config/collie/.env`]);
     expect(listInstances(HOME, fs)).toEqual(["collie"]);
@@ -117,11 +123,20 @@ describe("chooseDoctorInstance", () => {
     expect(chooseDoctorInstance(["--json"], known)).toEqual({ ok: true, instance: undefined, rest: ["--json"] });
   });
 
-  test("`collie` is accepted even when no config lists it", () => {
-    expect(chooseDoctorInstance(["--instance", "collie"], () => [])).toEqual({
-      ok: true,
-      instance: "collie",
-      rest: [],
+  test("`collie` where no first instance exists is refused with the list, like any unknown name", () => {
+    expect(chooseDoctorInstance(["--instance", "collie"], () => ["collie-hc"])).toEqual({
+      ok: false,
+      message: 'error: no instance "collie" here. Instances here: collie-hc.',
+    });
+    expect(chooseDoctorInstance(["--instance", "collie"], () => ["collie", "collie-hc"])).toEqual({ ok: true, instance: "collie", rest: [] });
+  });
+
+  test("`default` names collie-default too, when that instance is here", () => {
+    expect(chooseDoctorInstance(["--instance", "default"], () => ["collie", "collie-default"])).toEqual({
+      ok: false,
+      message:
+        'error: no instance "default" here. The first instance is named collie: use --instance collie. An instance named collie-default is here too: use --instance collie-default for it. Instances here: collie, collie-default.',
+      fullName: "collie-default",
     });
   });
 
