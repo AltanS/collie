@@ -181,7 +181,7 @@ Every answer with `ok: true` carries `placed`: where the start landed, in the fo
 
 An answer with `ok: true` and no `placed` came from a Collie that did not read `place`. It opened a new space; the pane in the answer is where the start landed.
 
-A repeat of the same `requestId` answers the first run's pane and `placed`, with `replayed: true`, and opens nothing. It does not compare the new `place` with the first one.
+A repeat of the same `requestId` opens nothing and answers the first run's pane and `placed`. It does not compare the new `place` with the first one. The answer carries `replayed: true` when it comes from the stored receipt; an owner token's repeat within ten minutes gets the first answer again, unchanged, with no `replayed`. Do not rely on `replayed`.
 
 ### When it is refused
 
