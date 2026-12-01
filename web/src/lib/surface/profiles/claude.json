@@ -93,8 +93,10 @@
         },
         "edgeGapNote": "Issue 885: a statusLine that prints an empty line, or has not printed yet, leaves one blank row under the box over the mode row and the agents panel; the gap holds only when the mode row alone stands under it. Evidence: web/src/fixtures/panes/README.md (Claude Code 2.1.333 agents panel) and ADR 0048, addendum 2026-12-01.",
         "otherScreens": [
-          { "name": "agents screen", "pattern": "^\\s*enter to return(?:\\s·\\s|$)" }
+          { "name": "agents screen", "pattern": "^\\s*enter to return(?:\\s·\\s|$)" },
+          { "name": "agent view", "pattern": "^\\s*(?:❯\\s+)?◯\\s+main$" }
         ],
+        "otherScreensNote": "agent view: Claude Code 2.1.333 (lab 2026-12-01, issue 879). Enter on an agents panel row opens that agent's own full-screen view with a box of its own; its panel draws the main session hollow (`◯ main`), where the conversation's panel draws `● main`. Fixtures claude--v2-1-333-agent-view-*.",
         "commandList": {
           "pointer": "^ {1,4}❯ (?<command>[/…]\\S+)(?: +\\S.*)?$",
           "entry": "^ {2,6}(?<command>[/…]\\S+)(?: +\\S.*)?$",

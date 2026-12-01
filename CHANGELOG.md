@@ -26,6 +26,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 ### Fixed
 
 - **A message to Claude Code is no longer refused while background agents run under a statusline that prints an empty line.** Such a statusline, or one that has not printed yet, leaves a blank row under the input box, and Collie stopped reading there. A dialog or a list under that row still stops the send, and so does a statusline that prints an empty line and then text. Checked on Claude Code 2.1.325 and 2.1.333. Thanks @LeonardoDaviti (#885).
+- **A message is no longer typed into a background agent's own full-screen view in Claude Code.** That view opens from the agents panel and has its own box; Collie now refuses to send there. To go back to the main conversation, press Down, then Enter, on the computer (Escape stops that agent).
 
 ## [1.31.0] - 2026-12-01
 

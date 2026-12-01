@@ -4423,3 +4423,7 @@ select`) or an agent picked (`enter to view · …`) the keys act on the panel, 
 the rule, with no `statusLine`, the walk reads both free as before; the agent-picked screen there is not on disk for that reason, and
 whether a typed key reaches the box with an agent picked was not checked. A dialog's last rows, or a key row alone, after the blank row
 never read free (`fold.rules.test.ts`). `edgeGap.rows` is 1 or 2; the profile schema refuses more.
+
+**The agent view is another screen (879).** The panel in an agent's own view draws the main session hollow (`◯ main`, with or without
+the pointer), where the conversation's panel draws `● main`. The profile names that row in `otherScreens` (`agent view`), so a send or
+a command from the phone is refused before a key: `not_free`, "The input box is not free." Nothing is typed into the agent's box.

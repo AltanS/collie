@@ -301,3 +301,57 @@ describe("issue 885: an agent ends or starts between the look and the tap", () =
     expect(pane.box).toBe("");
   });
 });
+
+describe("issue 879: an agent's own view, opened from the agents panel, is never typed into", () => {
+  /** A pane that shows one capture as it is and keeps what reaches it. */
+  class StaticPane {
+    writes: string[] = [];
+    keysSeen: string[] = [];
+    private reads = 0;
+    constructor(private readonly text: string) {}
+    readGrid = (paneId: string, request: MuxGridRequest): Promise<MuxOutcome<MuxGrid>> => {
+      void request;
+      this.reads++;
+      return Promise.resolve(muxOk({ paneId, text: this.text, truncated: false, revision: this.reads }));
+    };
+    typeText = (paneId: string, text: string): Promise<MuxAck> => {
+      void paneId;
+      this.writes.push(text);
+      return Promise.resolve(muxAck());
+    };
+    pasteText = (paneId: string, text: string): Promise<MuxAck> => this.typeText(paneId, text);
+    writeKeys = (paneId: string, keys: readonly string[]): Promise<MuxAck> => {
+      void paneId;
+      this.keysSeen.push(...keys);
+      return Promise.resolve(muxAck());
+    };
+  }
+
+  const VIEWS = ["claude--v2-1-333-agent-view--w120.txt", "claude--v2-1-333-agent-view--w82.txt", "claude--v2-1-333-agent-view-escape--w82.txt", "claude--v2-1-333-agent-view-main-focused--w82.txt"];
+  test.each(VIEWS)("%s: a send and a command are refused, nothing typed, no key", async (name) => {
+    for (const mode of ["send", "command"] as const) {
+      const pane = new StaticPane(readFileSync(join(PANES, name), "utf8"));
+      const clock = { now: 1_000_000 };
+      const now = (): number => clock.now;
+      const protocol = new SendProtocol({
+        mux: { readGrid: pane.readGrid, typeText: pane.typeText, pasteText: pane.pasteText },
+        gate: new KeyGate(pane, now),
+        store: new RequestStore(join(dir, "sends"), now),
+        locks: new SessionLocks(),
+        ring: new RowRing(),
+        profile: (harness: string) => Promise.resolve(profileFor(harness, "2.1.333", { log: () => undefined })),
+        generation: () => "gen-1",
+        now,
+        sleep: (ms: number) => {
+          clock.now += ms;
+          return Promise.resolve();
+        },
+      });
+      const text = mode === "command" ? "/help" : TEXT;
+      const answer = await protocol.handle({ id: `agent-view-${String(++ids).padStart(4, "0")}`, text, mode, fromPhone: true }, { session: "main", paneId: "%1", harness: "claude" });
+      expect(answer.receipt, mode).toMatchObject({ outcome: "refused", reason: "not_free", detail: "The input box is not free." });
+      expect(pane.writes, mode).toEqual([]);
+      expect(pane.keysSeen, mode).toEqual([]);
+    }
+  });
+});

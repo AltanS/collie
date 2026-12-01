@@ -2494,6 +2494,12 @@ function settleKey(snap: Snap): string {
   return `list:${shortHash([...snap.plain.slice(from, snap.frame.top), "--", ...below].join("\n"))}`;
 }
 
+/** The refusal of a send whose box is not free. The phone's tap gets the rows hash with it: the person's override binds to it (M102 spec 12). */
+function notFree(state: RunState, s0: Snap): Ended {
+  const { surface } = s0;
+  return new Ended("refused", "not_free", state.request.fromPhone === true ? { surface, rowsHash: s0.rowsHash, detail: "The input box is not free." } : { surface, detail: "The input box is not free." });
+}
+
 /** The detail of a typed send whose box turned out to be another screen's (the agents screen): Enter was held back. */
 function otherScreenDetail(screen: string): string {
   return `The typed text went into the ${screen}'s own box, not the conversation's, so Enter was not pressed.`;
@@ -6015,6 +6021,9 @@ export class SendProtocol {
    */
   private gateSend(state: RunState, s0: Snap): void {
     const { surface } = s0;
+    // A box that another screen of the harness owns (`idle.volatile.below.otherScreens`: Claude Code's agent
+    // view, opened from the agents panel, issue 879) is never the conversation's: nothing is typed into it.
+    if (s0.otherScreen !== null) throw notFree(state, s0);
     if (isFree(surface)) {
       // On an empty box a key the notice above it printed answers the notice: the manual Send. Only a
       // whole-text key is typed as the answer, with no Enter. A longer send whose first line is a key
@@ -6051,8 +6060,7 @@ export class SendProtocol {
       else this.gateManual(state, s0, short, SHORT_PANE);
       return;
     }
-    // The phone's tap gets the rows hash with it: the person's override binds to it (M102 spec 12).
-    throw new Ended("refused", "not_free", state.request.fromPhone === true ? { surface, rowsHash: s0.rowsHash, detail: "The input box is not free." } : { surface, detail: "The input box is not free." });
+    throw notFree(state, s0);
   }
 
   /**
