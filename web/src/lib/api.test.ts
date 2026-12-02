@@ -1457,7 +1457,7 @@ describe("setPaneSeen", () => {
   it("reads the receipt, and recovers each coded refusal (400, 404, 409) into { ok: false, code, error }", async () => {
     server.use(http.post(/\/api\/pane\/[^/]+\/seen$/, () => HttpResponse.json({ ok: true, seen: false, changed: true, requestId: "0b9e6a1c-3f2d" })));
     await expect(setPaneSeen("w1:p1", false)).resolves.toEqual({ ok: true, seen: false, changed: true, requestId: "0b9e6a1c-3f2d" });
-    for (const [status, code] of [[400, "seen.bad_body"], [404, "seen.not_found"], [409, "seen.not_settled"]] as const) {
+    for (const [status, code] of [[400, "seen.bad_body"], [404, "seen.not_found"], [409, "seen.not_agent"], [409, "seen.not_settled"]] as const) {
       server.use(http.post(/\/api\/pane\/[^/]+\/seen$/, () => HttpResponse.json({ ok: false, code, error: "the bridge's words" }, { status })));
       await expect(setPaneSeen("w1:p1", true)).resolves.toEqual({ ok: false, code, error: "the bridge's words" });
     }

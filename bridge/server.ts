@@ -7980,8 +7980,13 @@ export async function seenPane(
   }
   const fields = asJsonRecord(body) ?? {};
   if (typeof fields.seen !== "boolean") return seenRefusal("seen.bad_body", ae);
-  const pane = realAgentPanes(engine.current().agents).find((p) => p.paneId === paneId);
-  if (!pane || pane.kind === "shell") return seenRefusal("seen.not_found", ae);
+  const now = engine.current();
+  const pane = realAgentPanes(now.agents).find((p) => p.paneId === paneId);
+  // A shell or a trick's page is a row of this machine that never has a seen mark: a code of its own, so a
+  // client stops offering the mark there instead of reading the list again for a session that is gone.
+  const known = pane !== undefined || [...now.agents, ...now.shellPanes].some((p) => p.paneId === paneId);
+  if (!known) return seenRefusal("seen.not_found", ae);
+  if (pane === undefined || pane.kind === "shell") return seenRefusal("seen.not_agent", ae);
   if (pane.status !== "done" && pane.status !== "idle") return seenRefusal("seen.not_settled", ae);
   const changed = activity.setSeen(session, paneId, fields.seen);
   audit.record({ action: "pane.seen", paneId, session, device, detail: { seen: fields.seen } });

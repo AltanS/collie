@@ -42,7 +42,8 @@ bridge, so a rule that only the web app computes is a gap for them.
    needs no once-per-id store (the owner client leaves it out of its once-paths on purpose). It is an owner
    row (op `control`): the owner's client and a paired device reach it, a `read`, `send` or `control` token
    does not. A refusal has a real status and `{ok:false, code, error}`: `seen.bad_body` 400,
-   `seen.not_found` 404, `seen.not_settled` 409. `/api/config` carries `paneSeen: 1`, per host on a crew:
+   `seen.not_found` 404, `seen.not_agent` 409 (a shell or a trick's page, which never has a seen mark,
+   2026-12-02; it answered `seen.not_found` before), `seen.not_settled` 409. `/api/config` carries `paneSeen: 1`, per host on a crew:
    a member announces its own in `hello` and the lead publishes the lower of the two. A client hides the row
    from that number, never from a failed tap, so a 1.31 bridge or member (no number, answers 404) shows no
    row, and a 1.31 client on a newer bridge ignores the new fields.

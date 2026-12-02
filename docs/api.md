@@ -269,7 +269,8 @@ curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: appl
 | Status | Code | When | What to do next |
 | --- | --- | --- | --- |
 | `400` | `seen.bad_body` | the body is not JSON, or `seen` is not true or false | fix the request |
-| `404` | `seen.not_found` | no agent session has this pane id on this machine | read the sessions again |
+| `404` | `seen.not_found` | no pane has this id on this machine | read the sessions again |
+| `409` | `seen.not_agent` | the pane is a shell or a trick's page, which never has a seen mark | do not offer the mark on that row |
 | `409` | `seen.not_settled` | the agent is not `done` or `idle` | wait for the turn to end |
 
 The body of a refusal is `{"ok":false,"code":"...","error":"..."}`.
