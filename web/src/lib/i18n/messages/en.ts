@@ -2177,6 +2177,9 @@ export const en = {
   "apiError.pane.rename_failed": "The pane couldn't be renamed: {reason}",
   "apiError.pane.focus_failed": "The pane couldn't be shown in the terminal: {reason}",
   "apiError.pane.create_failed": "The pane couldn't be created: {reason}",
+  "apiError.seen.bad_body": "That mark was not understood. Try again.",
+  "apiError.seen.not_found": "That session is gone. Refresh the list.",
+  "apiError.seen.not_settled": "That session has not finished a turn, so it cannot be marked.",
   "apiError.tab.create_failed": "The tab couldn't be created: {reason}",
   "apiError.tab.rename_failed": "The tab couldn't be renamed: {reason}",
   "apiError.tab.close_failed": "The tab couldn't be closed: {reason}",
@@ -4580,6 +4583,9 @@ export const PENDING_TRANSLATION = [
   "paneActions.markUnseen.label",
   "paneActions.markUnseen.done",
   "paneActions.markUnseen.failed",
+  "apiError.seen.bad_body",
+  "apiError.seen.not_found",
+  "apiError.seen.not_settled",
 ] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */

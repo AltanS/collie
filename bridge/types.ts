@@ -2544,6 +2544,12 @@ export interface BridgeConfig {
    * no `place` at all.
    */
   launchPlace?: number;
+  /**
+   * The version of the seen route (`POST /api/pane/:id/seen`, ADR 0201) this host reads; `1` is the first.
+   * Per host on a `?host=<member>` answer, as {@link launchPlace} is. Absent from an older bridge or member,
+   * which has no route: a client hides its "Mark seen" row from that.
+   */
+  paneSeen?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

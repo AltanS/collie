@@ -55,6 +55,7 @@ import { decidedOf, parseAsk, type AnswerResult, type AskAnswer } from "./ask";
 import type { ColumnRange } from "./column-range";
 import type {
   ActionResponse,
+  SeenResult,
   AddedLauncherResponse,
   BridgeConfig,
   ChatAfter,
@@ -2185,25 +2186,29 @@ export function focusPane(paneId: string, scope?: Scope): Promise<ActionResponse
   });
 }
 
-const recoverSeenConflict: Recover<ActionResponse> = (status, detail) => {
-  if (status !== 409) return null;
+/**
+ * The seen route's refusals (ADR 0201): a real status (400, 404, 409) and the body `{ ok: false, code, error }`.
+ * A body that is not that shape is not recovered here: a 404 with no code is an older bridge with no route,
+ * and it throws like any other missing route.
+ */
+const recoverSeenRefusal: Recover<SeenResult> = (status, detail) => {
+  if (status !== 400 && status !== 404 && status !== 409) return null;
   const fields = parseApiErrorFields(detail);
-  if (fields === undefined) return { ok: false, error: detail.trim() };
-  const response: ActionResponse = { ok: false, error: fields.error ?? "" };
-  if (isApiErrorCode(fields.code)) response.code = fields.code;
+  if (fields === undefined || !isApiErrorCode(fields.code)) return status === 409 ? { ok: false, error: detail.trim() } : null;
+  const response: SeenResult = { ok: false, error: fields.error ?? "", code: fields.code };
   if (fields.detail !== undefined) response.detail = fields.detail;
   return response;
 };
 
-/** Set or clear a pane's shared seen mark (`true` = seen, `false` = unseen). */
-export async function setPaneSeen(paneId: string, seen: boolean, scope?: Scope): Promise<ActionResponse> {
-  const res = await req<ActionResponse>(
+/** Set or clear a pane's shared seen mark (`true` = seen, `false` = unseen). Sets a value: a repeat is harmless. */
+export async function setPaneSeen(paneId: string, seen: boolean, scope?: Scope): Promise<SeenResult> {
+  const res = await req<SeenResult>(
     withScope(`/api/pane/${encodeURIComponent(paneId)}/seen`, scope),
     {
       method: "POST",
       body: JSON.stringify({ seen }),
     },
-    recoverSeenConflict,
+    recoverSeenRefusal,
   );
   if (seen && res.ok) void closePaneNotifications(paneId, scope);
   return res;

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { isTopologyWrite, marksPaneSeen, paneGateLevel, SEEN_HEADER } from "./server.ts";
+import type { JsonObject } from "./json.ts";
 import type { AgentView } from "./types.ts";
 
 describe("seenPane — manual seen / unseen mark", () => {
@@ -25,6 +26,7 @@ describe("seenPane — manual seen / unseen mark", () => {
     const activity = {
       setSeen(session: string, paneId: string, seen: boolean) {
         recordedSeen.push({ session, paneId, seen });
+        return true;
       },
     };
     const stubEngine: Partial<import("./state-engine.ts").StateEngine> = {
@@ -95,7 +97,7 @@ describe("seenPane — manual seen / unseen mark", () => {
       "default",
     );
     expect(unreadRes.status).toBe(200);
-    expect(await unreadRes.json()).toEqual({ ok: true });
+    expect(await unreadRes.json()).toEqual({ ok: true, seen: false, changed: true });
     expect(recordedSeen).toEqual([{ session: "default", paneId: "w1:p1", seen: false }]);
     expect(pokes).toBe(1);
     expect(audits).toEqual([
@@ -112,6 +114,7 @@ describe("seenPane — manual seen / unseen mark", () => {
       "default",
     );
     expect(badJson.status).toBe(400);
+    expect(await badJson.json()).toMatchObject({ ok: false, code: "seen.bad_body" });
 
     const badSeen = await seenPane(
       activity,
@@ -123,6 +126,7 @@ describe("seenPane — manual seen / unseen mark", () => {
       "default",
     );
     expect(badSeen.status).toBe(400);
+    expect(await badSeen.json()).toMatchObject({ ok: false, code: "seen.bad_body" });
 
     for (const invalidId of ["w1:missing", "w1:sh", "trick:t1"]) {
       const res = await seenPane(
@@ -135,7 +139,34 @@ describe("seenPane — manual seen / unseen mark", () => {
         "default",
       );
       expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ ok: false, code: "seen.not_found" });
     }
+  });
+
+  test("echoes a valid requestId, ignores a malformed one, and says `changed: false` when the ledger changed nothing", async () => {
+    const { seenPane } = await import("./server.ts");
+    const stubEngine: Partial<import("./state-engine.ts").StateEngine> = {
+      pokeNow: () => undefined,
+      current: () => ({
+        bridge: "connected",
+        agents: [
+          { paneId: "w1:p1", workspaceId: "w1", workspaceLabel: "webapp", workspaceNumber: 1, tabId: "w1:t1", agent: "claude", status: "done", cwd: "/work/webapp", focused: false },
+        ],
+        shellPanes: [],
+        workspaces: [],
+        tabs: [],
+        ts: 1000,
+      }),
+    };
+    // SAFETY: seenPane reads only `current().agents` and `pokeNow()`.
+    const engine = stubEngine as Pick<import("./state-engine.ts").StateEngine, "current" | "pokeNow">;
+    const audit: Pick<import("./audit.ts").AuditLog, "record"> = { record: () => undefined };
+    const unchanged = { setSeen: () => false };
+    const call = (body: JsonObject) =>
+      seenPane(unchanged, engine, "w1:p1", new Request("http://x/api/pane/w1%3Ap1/seen", { method: "POST", body: JSON.stringify(body) }), audit, null, "default");
+    const id = "0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c";
+    expect(await (await call({ seen: true, requestId: id })).json()).toEqual({ ok: true, seen: true, changed: false, requestId: id });
+    expect(await (await call({ seen: true, requestId: "no spaces allowed here" })).json()).toEqual({ ok: true, seen: true, changed: false });
   });
 
   test("rejects unsettled panes (working and blocked) with 409 without mutating activity, audit, or poking", async () => {
@@ -147,6 +178,7 @@ describe("seenPane — manual seen / unseen mark", () => {
     const activity = {
       setSeen(session: string, paneId: string, seen: boolean) {
         recordedSeen.push({ session, paneId, seen });
+        return true;
       },
     };
     const stubEngine: Partial<import("./state-engine.ts").StateEngine> = {
@@ -208,7 +240,7 @@ describe("seenPane — manual seen / unseen mark", () => {
           "default",
         );
         expect(res.status).toBe(409);
-        expect(await res.text()).toBe("pane is not settled");
+        expect(await res.json()).toMatchObject({ ok: false, code: "seen.not_settled" });
       }
     }
     expect(recordedSeen).toEqual([]);

@@ -300,7 +300,7 @@ export interface CrewLeadDeps {
   readonly hello?: (
     link: CrewLink,
   ) => Promise<
-    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number; readonly launchPlace?: number }>
+    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number; readonly launchPlace?: number; readonly paneSeen?: number }>
   >;
   /** This collie's member id and label — the `servers[0]` entry (§9.2). */
   readonly self: { readonly id: string; readonly name: string };
@@ -550,6 +550,8 @@ export class CrewLead {
   private readonly clientForwards = new Map<string, number>();
   /** The `place` grammar each member sent on its last hello (M110), assigned like {@link surfaceVersions}. */
   private readonly launchPlaces = new Map<string, number>();
+  /** The seen route's number each member's last hello announced (ADR 0201). */
+  private readonly paneSeens = new Map<string, number>();
   /**
    * Members whose CURRENT link has already answered a hello, so their block is as fresh as the link.
    *
@@ -691,6 +693,7 @@ export class CrewLead {
         this.surfaceVersions.delete(id);
         this.clientForwards.delete(id);
         this.launchPlaces.delete(id);
+        this.paneSeens.delete(id);
         this.sweptVersions.delete(id);
         this.muxAsked.delete(id);
         this.loggedState.delete(id);
@@ -1250,6 +1253,8 @@ export class CrewLead {
         if (outcome.ok) this.setClientForward(link.memberId, outcome.value.clientForward ?? null);
         // M110: ASSIGNED too. A member that stops sending it takes no launch with `place` any more.
         if (outcome.ok) this.setLaunchPlace(link.memberId, outcome.value.launchPlace ?? null);
+        // ADR 0201: ASSIGNED too. A member that stops sending it has no seen route for a phone to offer.
+        if (outcome.ok) this.setPaneSeen(link.memberId, outcome.value.paneSeen ?? null);
       }
     } catch (err) {
       // Defensive, exactly as `sweep` is: failure is a value everywhere in the crew client, so a
@@ -1313,6 +1318,17 @@ export class CrewLead {
    */
   launchPlaceFor(memberId: string): number | null {
     return this.launchPlaces.get(memberId) ?? null;
+  }
+
+  /** Record the seen route's number one hello carried, or drop the entry when it carried none. */
+  private setPaneSeen(memberId: string, version: number | null): void {
+    if (version === null) this.paneSeens.delete(memberId);
+    else this.paneSeens.set(memberId, version);
+  }
+
+  /** The seen route's number a member's last hello announced (ADR 0201), or `null` for an older build. It dials nobody. */
+  paneSeenFor(memberId: string): number | null {
+    return this.paneSeens.get(memberId) ?? null;
   }
 
   /** Whether a member's last hello announced the client path this build sends (M109 spec 04b). It dials nobody. */

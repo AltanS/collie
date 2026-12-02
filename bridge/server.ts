@@ -64,7 +64,8 @@ import {
   serveFiles,
   UNKNOWN_PATH,
 } from "./files-view.ts";
-import { apiError, launchStatus, launchStatusOf, type ApiErrorBody, type ApiErrorDetail, type ErrorCode, type LaunchStatusCode } from "./error-codes.ts";
+import { apiError, launchStatus, launchStatusOf, SEEN_STATUS, type ApiErrorBody, type ApiErrorDetail, type ErrorCode, type LaunchStatusCode, type SeenStatusCode } from "./error-codes.ts";
+import { memberPaneSeen, PANE_SEEN_VERSION } from "./pane-seen.ts";
 import { keysDeliverable, MUX_CAPABILITIES, supportsCapability, type MuxCapability, type MuxCapabilityDeclaration } from "./mux/capabilities.ts";
 import { muxOk, muxUnsupported } from "./mux/types.ts";
 import type { MuxAdapter, MuxAck, MuxCreatedPane, MuxOutcome, MuxRefusalOutcome, MuxGrid, MuxGridRequest, MuxHistoryPage, MuxReadHint, MuxReadPurpose, MuxStarters } from "./mux/types.ts";
@@ -1287,6 +1288,12 @@ export function bridgeConfigBody(opts: {
    * none. Optional for the reason `upload` is; the real handler passes it.
    */
   launchPlace?: number;
+  /**
+   * The seen route's number this host reads (ADR 0201, `bridge/pane-seen.ts`). On a `?host=<member>` answer, the
+   * lower of what that member announced and this lead's own; omitted when it announced none. Optional for the
+   * reason `upload` is; the real handler passes it.
+   */
+  paneSeen?: number;
 }): BridgeConfig {
   const mode = modeForWire(opts.mode);
   const mine = opts.operatorCommands ?? [];
@@ -1328,6 +1335,9 @@ export function bridgeConfigBody(opts: {
   // Appended last and omit-when-absent: no key is an older bridge, or a member that announced no grammar,
   // and both read as "a launch here takes no `place`".
   if (opts.launchPlace !== undefined) wire.launchPlace = opts.launchPlace;
+  // Appended last and omit-when-absent: no key is an older bridge or member, which has no seen route, and the
+  // phone hides its "Mark seen" row from that, never from a failed tap.
+  if (opts.paneSeen !== undefined) wire.paneSeen = opts.paneSeen;
   return wire;
 }
 
@@ -4546,6 +4556,8 @@ export function startServer(opts: {
             // announced, capped at this lead's own (the lead parses the body before it forwards, so it never
             // offers a shape it cannot read), and omitted when it announced none.
             launchPlace: scoped?.kind === "peer" ? memberLaunchPlace(crewLead?.launchPlaceFor(scoped.link.memberId) ?? null) : LAUNCH_PLACE_VERSION,
+            // ADR 0201: the seen route's number of THIS host, per host exactly as `launchPlace` is.
+            paneSeen: scoped?.kind === "peer" ? memberPaneSeen(crewLead?.paneSeenFor(scoped.link.memberId) ?? null) : PANE_SEEN_VERSION,
           }),
           req.headers.get("accept-encoding"),
         );
@@ -7781,6 +7793,24 @@ export function withPaneActivity(pane: AgentView, entry: PaneActivity | undefine
   return next;
 }
 
+/**
+ * The answer of `POST /api/pane/:id/seen` (ADR 0201): the state the pane has now, and whether this call
+ * changed it. `requestId` is echoed when the caller named one. The route SETS A VALUE: a repeat leaves the
+ * same state, so it needs no once-per-id store and a client token's call may omit the id (bridge/owner-client.ts
+ * leaves it out of ONCE_PATHS on purpose).
+ */
+export interface SeenAnswer {
+  ok: true;
+  seen: boolean;
+  changed: boolean;
+  requestId?: string;
+}
+
+/** A refusal of the seen route: the real status of {@link SEEN_STATUS} and the body `{ ok: false, code, error }`. */
+function seenRefusal(code: SeenStatusCode, acceptEncoding: string | null): Response {
+  return json({ ok: false, ...apiError(code) } satisfies ActionResponse, acceptEncoding, SEEN_STATUS[code]);
+}
+
 export async function seenPane(
   activity: Pick<ActivityLedger, "setSeen">,
   engine: Pick<StateEngine, "current" | "pokeNow">,
@@ -7796,17 +7826,19 @@ export async function seenPane(
     // SAFETY: `Request.json()` output IS a JsonValue by construction; `seen` is checked below.
     body = (await req.json()) as JsonValue;
   } catch {
-    return text("bad body", 400);
+    return seenRefusal("seen.bad_body", ae);
   }
   const fields = asJsonRecord(body) ?? {};
-  if (typeof fields.seen !== "boolean") return text("bad seen", 400);
+  if (typeof fields.seen !== "boolean") return seenRefusal("seen.bad_body", ae);
   const pane = realAgentPanes(engine.current().agents).find((p) => p.paneId === paneId);
-  if (!pane || pane.kind === "shell") return text("pane not found", 404);
-  if (pane.status !== "done" && pane.status !== "idle") return text("pane is not settled", 409);
-  activity.setSeen(session, paneId, fields.seen);
+  if (!pane || pane.kind === "shell") return seenRefusal("seen.not_found", ae);
+  if (pane.status !== "done" && pane.status !== "idle") return seenRefusal("seen.not_settled", ae);
+  const changed = activity.setSeen(session, paneId, fields.seen);
   audit.record({ action: "pane.seen", paneId, session, device, detail: { seen: fields.seen } });
   engine.pokeNow();
-  return json({ ok: true } satisfies ActionResponse, ae);
+  const requestId = typeof fields.requestId === "string" && REQUEST_ID.test(fields.requestId) ? fields.requestId : undefined;
+  const answer: SeenAnswer = requestId === undefined ? { ok: true, seen: fields.seen, changed } : { ok: true, seen: fields.seen, changed, requestId };
+  return json(answer, ae);
 }
 
 // Set or clear a pane's label. Structural metadata op — strictly less powerful than the text/keys

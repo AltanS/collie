@@ -25,6 +25,7 @@ import {
   PREFLIGHT_HEADER,
 } from "./router.ts";
 import { cleanHost } from "./machine-host.ts";
+import { CREW_PANE_SEEN_FIELD } from "../pane-seen.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
 import { DIAL_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, type DialParts } from "./signing.ts";
 import type { CrewRequestInit, CrewTlsOptions } from "./transport.ts";
@@ -601,6 +602,11 @@ export interface HelloResult {
    * number. **Absent means "an older build"**: the lead then refuses a launch with `place` to it.
    */
   readonly launchPlace?: number;
+  /**
+   * The seen route's number that member reads (ADR 0201, `paneSeen`). Set only when it sent a whole number.
+   * **Absent means "an older build"**: the lead publishes no `paneSeen` for it, so a phone hides "Mark seen".
+   */
+  readonly paneSeen?: number;
 }
 
 export interface PeerClientDeps {
@@ -804,6 +810,8 @@ export class PeerClient {
     const clientForward = parseClientForward(outcome.value);
     // M110's placement grammar, read the same absent-means-closed way.
     const launchPlace = parseLaunchPlace(outcome.value);
+    // ADR 0201's seen route number, read the same absent-means-closed way.
+    const paneSeen = parsePaneSeen(outcome.value);
     const value: HelloResult = {
       protocol,
       member,
@@ -818,7 +826,8 @@ export class PeerClient {
     const withCards = sessions === null ? value : { ...value, sessions };
     const withSurface = surfaceVersion === null ? withCards : { ...withCards, surfaceVersion };
     const withClient = clientForward === null ? withSurface : { ...withSurface, clientForward };
-    return { ...outcome, value: launchPlace === null ? withClient : { ...withClient, launchPlace } };
+    const withPlace = launchPlace === null ? withClient : { ...withClient, launchPlace };
+    return { ...outcome, value: paneSeen === null ? withPlace : { ...withPlace, paneSeen } };
   }
 
   /**
@@ -1736,6 +1745,15 @@ export function parseClientForward(value: JsonValue): number | null {
  */
 export function parseLaunchPlace(value: JsonValue): number | null {
   const version = asRecord(value)?.[CREW_LAUNCH_PLACE_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/**
+ * The seen route's number off a `hello` answer (ADR 0201), or `null` when it sent none. Read like
+ * {@link parseLaunchPlace}: only a positive safe integer counts.
+ */
+export function parsePaneSeen(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_PANE_SEEN_FIELD];
   return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
 }
 

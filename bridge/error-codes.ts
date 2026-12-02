@@ -91,6 +91,14 @@ export const ERROR_CODES = {
    */
   "pane.create_failed": "{reason}",
 
+  // ── The seen mark: POST /api/pane/:id/seen (ADR 0201) ───────────────────────────────
+  /** The body is not JSON, or its `seen` is not true or false (400). Nothing changed. */
+  "seen.bad_body": "the body must be JSON with `seen` set to true or false",
+  /** No agent pane has this id on this machine (404). Refresh the pane list. */
+  "seen.not_found": "no agent session has this pane id",
+  /** The agent is not done or idle (409), so it has no finished turn to mark seen or unseen. */
+  "seen.not_settled": "the agent has not finished a turn yet; only a done or idle session can be marked",
+
   // ── Tab & space structure: POST /api/tab[/:id/…] , /api/workspace → CreateResponse ─
   "tab.create_failed": "{reason}",
   "tab.rename_failed": "{reason}",
@@ -493,6 +501,19 @@ export function launchStatusOf(code: string | undefined): number | undefined {
   if (code === undefined || !Object.hasOwn(LAUNCH_STATUS, code)) return undefined;
   return new Map<string, number>(Object.entries(LAUNCH_STATUS)).get(code);
 }
+
+/**
+ * THE STATUS OF THE SEEN ROUTE'S REFUSAL (ADR 0201, X2 of the 1.32 set): one status per code, read by
+ * `seenPane` and by nothing that writes a status by hand. 400 is "fix the request", 404 "refresh the pane
+ * list", 409 "this session has no finished turn". The body is `{ ok: false, code, error }`.
+ */
+export const SEEN_STATUS = {
+  "seen.bad_body": 400,
+  "seen.not_found": 404,
+  "seen.not_settled": 409,
+} as const satisfies Partial<Record<ErrorCode, number>>;
+
+export type SeenStatusCode = keyof typeof SEEN_STATUS;
 
 /**
  * The error half of a response body: today's sentence, its stable code, and the named values the

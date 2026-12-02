@@ -135,6 +135,7 @@ A token of kind `owner` (`collie token mint <name> --owner`) is your own client,
 | POST | `/api/pane/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a pane; an owner token names a `requestId` |
 | POST | `/api/pane/<id>/abort` | `control` | `requestId`, required; a repeat acts once | stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId` |
 | POST | `/api/tab/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a tab and its panes; an owner token names a `requestId` |
+| POST | `/api/pane/<id>/seen` | `control` | none: it sets a value and a repeat is harmless; a `requestId` is echoed | mark a finished session seen or unseen for every device; sets a value, so a repeat is harmless; an owner token may name a `requestId`, which the answer echoes |
 | GET | `/api/pane/<id>/files` | `device` | none: it changes nothing | the Files view of a pane: one folder or one file |
 | GET | `/api/pane/<id>/files/image` | `device` | none: it changes nothing | one picture under a pane's Files root |
 | POST | `/api/pane/<id>/files/exist` | `device` | none: it changes nothing | which of a pane's named paths exist under its Files root; changes nothing |
@@ -207,6 +208,33 @@ Ask `GET /api/config` (add `?host=<member>` for a crew member) before you send `
 - `mux.capabilities.splitPane`: `true` when that machine's multiplexer can split.
 
 A `409` can still come when the config said yes: the multiplexer can refuse one split, and a crew member can change between the two calls. On a crew lead the lead checks both before it reaches the member, and nothing happens there when one says no. A `control` token's start never names a place.
+
+## Mark a session seen or unseen
+
+> **Experimental.** The route may change in a minor release.
+
+`POST /api/pane/<id>/seen` takes JSON `{"seen": true}` or `{"seen": false}`, and an optional `requestId`. It sets the shared seen mark of one finished session (`done` or `idle`), for every device and every client. A session that is working or blocked has no finished turn to mark.
+
+```sh
+curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: application/json' \
+  -d '{"seen":false,"requestId":"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c"}' \
+  http://127.0.0.1:8787/api/pane/w3:p1/seen
+# {"ok":true,"seen":false,"changed":true,"requestId":"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c"}
+```
+
+- **It sets a value.** A repeat leaves the same state and is harmless, so a token needs no `requestId`. When one is named, the answer echoes it. `changed` is `false` when the session already had that state.
+- **Who may call it.** The owner's client and a paired device. A `read`, `send` or `control` token never reaches it. On a crew lead, `?host=` reaches that member, as for a close.
+- **What it changes.** A session marked unseen carries `manualUnseen: true` in the sessions and the snapshot, so a client can tell it from a turn that ended while nobody looked. A manual mark does not raise a push and does not count in the app icon badge.
+
+| Status | Code | When | What to do next |
+| --- | --- | --- | --- |
+| `400` | `seen.bad_body` | the body is not JSON, or `seen` is not true or false | fix the request |
+| `404` | `seen.not_found` | no agent session has this pane id on this machine | read the sessions again |
+| `409` | `seen.not_settled` | the agent is not `done` or `idle` | wait for the turn to end |
+
+The body of a refusal is `{"ok":false,"code":"...","error":"..."}`.
+
+**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `paneSeen`: the version of this route that machine reads. `1` is the first. No `paneSeen` means an older Collie with no route: do not offer the mark there. A request to such a machine answers `404`.
 
 ## What this page does not say
 

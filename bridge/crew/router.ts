@@ -24,6 +24,7 @@ import type { MachineSample } from "../types.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
 import type { ClientRecord } from "../client-mark.ts";
 import { LAUNCH_PLACE_VERSION } from "../launch-place.ts";
+import { PANE_SEEN_VERSION } from "../pane-seen.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -976,6 +977,8 @@ type HelloBody = {
   clientForward?: number;
   /** The `place` grammar this peer's launch route reads (M110). See {@link CREW_LAUNCH_PLACE_FIELD}. */
   launchPlace?: number;
+  /** The seen route's number this peer reads (ADR 0201, `bridge/pane-seen.ts`). */
+  paneSeen?: number;
 };
 
 /**
@@ -1432,6 +1435,8 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       // M110: the `place` grammar this build's launch route reads, whenever it serves the 1:1 routes at all.
       // One integer, no secret.
       if (deps.dispatch !== undefined) hello.launchPlace = LAUNCH_PLACE_VERSION;
+      // ADR 0201: the seen route's number, on the same terms. One integer, no secret.
+      if (deps.dispatch !== undefined) hello.paneSeen = PANE_SEEN_VERSION;
       return new Response(JSON.stringify(hello), {
         status: 200,
         headers: crewResponseHeaders(verdict.self),
