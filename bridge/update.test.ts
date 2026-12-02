@@ -539,26 +539,44 @@ describe("restart needed — the files moved under a running process", () => {
   });
 
   it("restart command for the install kind, never a hard-coded string", () => {
-    // Two spellings, and the kind is the whole of what picks one (M14/01 §5.3).
-    expect(restartCommandFor("detached-checkout", "collie")).toBe("herdr plugin action invoke restart --plugin herdr.collie");
-    // A named instance is registered with Herdr under its own suffixed plugin id, and the bare id is
-    // the host's FIRST Collie — so printing it would restart a service this one does not own.
-    expect(restartCommandFor("detached-checkout", "collie-next")).toBe(
-      "herdr plugin action invoke restart --plugin herdr.collie-next",
-    );
+    const CFG = "/home/op/.config/herdr/plugins/config";
+    const lane = (instance: string, folder: string, onPath = false) => ({
+      instance,
+      configDir: `${CFG}/${folder}`,
+      home: "/home/op",
+      binary: "/home/op/.collie/bin/collie",
+      onPath,
+      platform: "linux",
+    });
+    // Herdr's FIRST instance keeps the Herdr action: Herdr resolves the plugin's checkout itself.
+    expect(restartCommandFor("detached-checkout", lane("collie", "herdr.collie"))).toBe("herdr plugin action invoke restart --plugin herdr.collie");
+    // A NAMED instance of the same checkout: Herdr registers one plugin id per checkout, so the old
+    // `--plugin herdr.collie-next` named a plugin that does not exist (the VM lab, 2026-12-01).
+    expect(restartCommandFor("detached-checkout", lane("collie-next", "herdr.collie-next"))).toBe("COLLIE_INSTANCE=next /home/op/.collie/bin/collie restart");
+    expect(restartCommandFor("detached-checkout", lane("collie-next", "herdr.collie-next", true))).toBe("COLLIE_INSTANCE=next collie restart");
+    // The member `crew add --instance hc` made keeps `herdr.collie`: only its folder reaches it.
+    expect(restartCommandFor("detached-checkout", lane("collie-hc", "herdr.collie"))).toBe(`HERDR_PLUGIN_CONFIG_DIR=${CFG}/herdr.collie /home/op/.collie/bin/collie restart`);
     // A PACKAGED install takes the `collie` verb like any other non-Herdr kind. Our package ships no
     // unit file at all — `collie start` writes the operator's own `--user` unit — so the system-unit
     // spelling would name a unit that does not exist and ask for a password to restart it.
     for (const kind of ["packaged", "linked-clone", "binary", "unknown"] as const) {
-      expect(restartCommandFor(kind, "collie-next")).toBe("collie restart");
+      expect(restartCommandFor(kind, lane("collie", "herdr.collie", true))).toBe("collie restart");
+      expect(restartCommandFor(kind, lane("collie", "herdr.collie"))).toBe("/home/op/.collie/bin/collie restart");
+      // A named one names itself: a bare `collie restart` resolved the FIRST instance.
+      expect(restartCommandFor(kind, lane("collie-next", "herdr.collie-next", true))).toBe("COLLIE_INSTANCE=next collie restart");
     }
-    expect(restartCommandFor("packaged", "collie")).not.toContain("sudo");
+    expect(restartCommandFor("packaged", lane("collie", "herdr.collie"))).not.toContain("sudo");
+    // The bridge's lane says `packaged`: its line keeps `collie restart`, with the selector for a named
+    // instance, and never names a path under the package root (the next upgrade removes it).
+    const pkg = (instance: string, folder: string) => ({ ...lane(instance, folder), binary: "/usr/lib/collie/bin/collie", packaged: true });
+    expect(restartCommandFor("packaged", pkg("collie", "herdr.collie"))).toBe("collie restart");
+    expect(restartCommandFor("packaged", pkg("collie-next", "herdr.collie-next"))).toBe("COLLIE_INSTANCE=next collie restart");
 
     // And the snapshot names the one this machine takes, off the same function.
     const swapped = { bootVersion: "1.5.0", liveVersion: () => "1.6.0" };
     for (const kind of ["packaged", "detached-checkout", "binary"] as const) {
       const status = makeMonitor({ installKind: kind, ...swapped }).monitor.status();
-      expect(status.restartCommand).toBe(restartCommandFor(kind, "collie"));
+      expect(status.restartCommand).toBe(restartCommandFor(kind, MONITOR_LANE));
     }
   });
 });
@@ -566,6 +584,16 @@ describe("restart needed — the files moved under a running process", () => {
 /** Tag names as the `/tags` endpoint reports them — one parser, so the monitor's fixtures name what
  *  the CLI's binary updater reads too. The sha is arbitrary here: the banner never looks at it. */
 const apiTags = (...names: string[]): ApiTag[] => names.map((name) => ({ name, sha: `sha-${name}` }));
+
+/** The restart command's facts for the monitors below: the first instance, `collie` on PATH. */
+const MONITOR_LANE = {
+  instance: "collie",
+  configDir: "/home/op/.config/herdr/plugins/config/herdr.collie",
+  home: "/home/op",
+  binary: "/home/op/.collie/bin/collie",
+  onPath: true,
+  platform: "linux",
+};
 
 function makeMonitor(over: Partial<UpdateMonitorDeps> = {}) {
   const notified: string[] = [];
@@ -584,7 +612,7 @@ function makeMonitor(over: Partial<UpdateMonitorDeps> = {}) {
     repo: "AltanS/collie",
     current: "0.11.0",
     installKind: "detached-checkout",
-    instance: "collie",
+    restartLane: MONITOR_LANE,
     packageCommand: null,
     bootVersion: "0.11.0",
     liveVersion: () => "0.11.0",

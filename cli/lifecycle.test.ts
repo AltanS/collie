@@ -30,6 +30,7 @@ import {
   KILL_SETTLE_MS,
   type LifecycleDeps,
   serviceDescription,
+  staleBridge,
   statusBanner,
   STOP_SETTLE_MS,
   stopPidfileProcess,
@@ -42,6 +43,7 @@ import { linkRecordPath } from "../bridge/inside/links.ts";
 import { PART_MARKER } from "./harness-link.ts";
 import { ensureMuxChosen } from "./mux.ts";
 import { cmdServe } from "./serve.ts";
+import { restartVerdictOf } from "./snapshot-read.ts";
 import { formatTaskRecord, taskRecordPath, taskRestartPath } from "./task-scheduler.ts";
 import { binaryOn, BINARY, Harness, HarnessOptions, harness } from "./lifecycle.rig.ts";
 
@@ -2205,6 +2207,7 @@ describe("status --json", () => {
     // line, just asserted; every field is compared against a literal below.
     const body = JSON.parse(h.io.stdout[0]!) as StatusJson & { census: Census };
     expect(Object.keys(body).toSorted()).toEqual([
+      "bridgeVersion",
       "census",
       "crew",
       "instance",
@@ -2221,6 +2224,61 @@ describe("status --json", () => {
     expect(body.census).toEqual(FAKE_CENSUS);
     expect(Object.keys(body.census)).toEqual(["members", "devices", "sessions"]);
     expect(h.exec.calls).not.toContain("tailscale serve status");
+  });
+
+  test("bridgeVersion: null when the bridge runs the installed files, its version when it is behind; read off the real wire", async () => {
+    const files = { [`${ROOT}/herdr-plugin.toml`]: 'version = "1.32.0"\n' };
+    // What a bridge puts in its snapshot: `update.current` is `package.json`'s bare semver, the
+    // top-level `version` carries the build stamp. The verdict is read with the CLI's own reader.
+    const wire = (version: string, current: string, restartNeeded: boolean): string =>
+      JSON.stringify({ version, update: { current, restartNeeded, restartCommand: "herdr plugin action invoke restart --plugin herdr.collie" } });
+    const at = (body: string | null) => {
+      const h = harness({ ready: true, answers: NAMED, files });
+      h.deps.bridgeVerdict = () => Promise.resolve(body === null ? null : restartVerdictOf({ kind: "body", text: body }));
+      return h;
+    };
+    const behind = wire("1.31.0+22999341e", "1.31.0", true);
+    const healthy = wire("1.32.0+abc1234", "1.32.0", false);
+    const stale = await json(at(behind));
+    expect(stale.version).toContain("1.32.0");
+    expect(stale.bridgeVersion).toBe("1.31.0");
+    // A healthy bridge: one version, `version`, and no second spelling of it.
+    expect((await json(at(healthy))).bridgeVersion).toBeNull();
+    expect((await json(at(null))).bridgeVersion).toBeNull();
+
+    // The banner: one row, only while the bridge says a restart is due, with this instance's own
+    // restart and this install's own binary (no `collie` of this install on the fake PATH).
+    const banner = at(behind);
+    expect(await cmdStatus(banner.deps)).toBe(EXIT.OK);
+    expect(banner.io.stdout).toContain(`    bridge    runs v1.31.0, the files are v1.32.0. Restart it: HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie restart`);
+    for (const body of [healthy, wire("1.31.0", "1.31.0", false), null]) {
+      const same = at(body);
+      await cmdStatus(same.deps);
+      expect(same.io.stdout.join("\n")).not.toContain("  bridge ");
+    }
+    // A bridge that is down is not asked.
+    const down = harness({ ready: false, files });
+    let asked = 0;
+    down.deps.bridgeVerdict = () => {
+      asked++;
+      return Promise.resolve(null);
+    };
+    await cmdStatus(down.deps);
+    expect(asked).toBe(0);
+  });
+
+  test("staleBridge names both versions, or the rebuild, and main's form for a named instance in its own folder", () => {
+    const next = "COLLIE_INSTANCE=next collie restart";
+    expect(staleBridge({ version: "1.32.0 (manifest; web not built)", bridgeVersion: "1.31.0", restartNeeded: true, restartCommand: next })).toBe(
+      "runs v1.31.0, the files are v1.32.0. Restart it: COLLIE_INSTANCE=next collie restart",
+    );
+    expect(staleBridge({ version: "1.32.0+abc", bridgeVersion: "1.32.0+def", restartNeeded: true, restartCommand: next })).toBe(
+      "runs v1.32.0, built before the files here. Restart it: COLLIE_INSTANCE=next collie restart",
+    );
+    expect(staleBridge({ version: "unknown", bridgeVersion: "1.31.0", restartNeeded: true, restartCommand: "collie restart" })).toBe(
+      "runs a build older than the files here. Restart it: collie restart",
+    );
+    expect(staleBridge({ version: "1.32.0", bridgeVersion: "1.31.0", restartNeeded: false, restartCommand: next })).toBeNull();
   });
 
   test("the multiplexer: named, or picked with the reason, in the JSON and the banner", async () => {

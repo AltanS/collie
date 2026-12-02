@@ -1346,6 +1346,11 @@ export interface UpdateActionDeps {
   /** Whether the updater's lock is held by a process that is still alive (spec 04's lock). */
   lockHeld: () => boolean;
   /**
+   * Another instance of this install holding the per-install lock, as the sentence the phone shows
+   * (`installLockSentence`), or null. Absent on a bridge with no such reader.
+   */
+  lockHolder?: () => string | null;
+  /**
    * Start `collie update`, detached from this process. Never awaits the update itself. It may await
    * the LAUNCH decision (the bridge asks the service manager, patiently, before it picks a tier), and
    * it may refuse with a code of its own (`refusal`) when no tier is safe (`updateLaunchRefusal`).
@@ -4915,6 +4920,7 @@ export function startServer(opts: {
           majorAvailable: status.majorAvailable,
           run: status.run ?? null,
           lockHeld: action.lockHeld(),
+          lockHolder: action.lockHolder?.() ?? null,
           preflight: report,
           // The one gate a green preflight cannot express: a package manager owns this folder, so there is
           // nothing here Collie may replace (ADR 0035).
@@ -5016,6 +5022,7 @@ export function startServer(opts: {
         const verdict = rollbackVerdict(parsed, {
           run: status.run ?? null,
           lockHeld: action.lockHeld(),
+          lockHolder: action.lockHolder?.() ?? null,
           preflight: report,
           installKind: status.installKind,
           crewRunOpen: opts.crewLead?.updateRunOpen() ?? false,
@@ -5082,6 +5089,7 @@ export function startServer(opts: {
         const verdict = backVerdict(parsed, {
           run: status.run ?? null,
           lockHeld: action.lockHeld(),
+          lockHolder: action.lockHolder?.() ?? null,
           preflight: report,
           installKind: status.installKind,
           crewRunOpen: opts.crewLead?.updateRunOpen() ?? false,

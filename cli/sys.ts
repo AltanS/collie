@@ -15,6 +15,7 @@ import {
   lstatSync,
   mkdtempSync,
   realpathSync,
+  linkSync,
   renameSync,
   rmSync,
   statSync,
@@ -275,6 +276,18 @@ export interface Files {
   mkdtemp(prefix: string): string;
   /** Write `text`, creating the parent directory. `mode` is applied to the file. */
   write(p: string, text: string, mode?: number): void;
+  /**
+   * Create `p` with `text` only when nothing is there yet (`open(2)` with `O_EXCL`), creating the
+   * parent directory. `false` when it already exists: of two processes that race, exactly one creates
+   * it. Any other failure throws. A lock is taken with it, so a taker never has to read its own write back.
+   */
+  create(p: string, text: string, mode?: number): boolean;
+  /**
+   * Make `at` a hard link to the file `existing`, only when nothing is at `at` (`link(2)` never
+   * replaces). `false` when `at` exists; any other failure throws. The put-back that cannot overwrite:
+   * a lock moved aside by mistake returns to its place only if nobody has taken that place since.
+   */
+  link(existing: string, at: string): boolean;
   mkdirp(p: string, mode?: number): void;
   /** The sha256 of a file's bytes, in hex, or null when it cannot be read. */
   digest(p: string): string | null;
@@ -942,6 +955,16 @@ export const realFiles: Files = {
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, text, mode === undefined ? undefined : { mode });
   },
+  create(p, text, mode) {
+    mkdirSync(dirname(p), { recursive: true });
+    try {
+      writeFileSync(p, text, { flag: "wx", mode: mode ?? 0o666 });
+      return true;
+    } catch (err) {
+      if (err instanceof Error && "code" in err && err.code === "EEXIST") return false;
+      throw err;
+    }
+  },
   mkdirp(p, mode) {
     // A private folder (0700) this command creates first, before any bridge has started: on Windows
     // the mode does nothing, so it gets its private access list now, once, when it is born
@@ -961,6 +984,15 @@ export const realFiles: Files = {
   },
   rename(from, to) {
     renameSync(from, to);
+  },
+  link(existing, at) {
+    try {
+      linkSync(existing, at);
+      return true;
+    } catch (err) {
+      if (err instanceof Error && "code" in err && err.code === "EEXIST") return false;
+      throw err;
+    }
   },
   digest(p) {
     try {

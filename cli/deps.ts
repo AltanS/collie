@@ -1,7 +1,8 @@
 import { HOST } from "../bridge/host.ts";
 import { cmdRestart, type LifecycleDeps } from "./lifecycle.ts";
 import type { Io } from "./io.ts";
-import { loadContext } from "./context.ts";
+import type { SiblingContext } from "./sibling-bridges.ts";
+import { type CliContext, type InstanceFolder, instanceAmbient, loadContext } from "./context.ts";
 import type { Ui } from "./render.ts";
 import { cmdServe } from "./serve.ts";
 import { realLinkFs } from "./link.ts";
@@ -54,8 +55,28 @@ export function lifecycleDeps(
     serve: (into) => Promise.resolve(cmdServe(into === undefined ? deps : { ...deps, io: into })),
     // Read by `start` to say where a multiplexer's machine list and the crew differ (M84/04).
     crew: { store: new TrustStore(ctx.stateDir), ops: new CrewOpsStore(ctx.stateDir) },
+    // The running bridge's own restart verdict, off its snapshot, as `collie doctor` and the app's
+    // restart banner read it. Imported on first use, for the bootstrap path's sake.
+    bridgeVerdict: async () => {
+      const { identityHeader, readOwnSnapshot, restartVerdictOf } = await import("./snapshot-read.ts");
+      const read = await readOwnSnapshot({ ctx, files: realFiles, fetch: (url, init) => fetch(url, init) }, { extraHeaders: identityHeader({ ctx }) });
+      return restartVerdictOf(read);
+    },
   };
   return deps;
+}
+
+/**
+ * One sibling instance as a plain run for it resolves it (`loadContext` over `instanceAmbient` with the
+ * folder's lane, as `COLLIE_INSTANCE=<lane> collie <verb>` resolves; not the `--instance` road), quiet:
+ * its notes belong to a run of its own. One that does not load is skipped (`null`).
+ */
+function loadSibling(folder: InstanceFolder): CliContext | null {
+  try {
+    return loadContext(() => undefined, { ambient: instanceAmbient(process.env, folder.lane) });
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -64,6 +85,7 @@ export function lifecycleDeps(
  */
 export function updateDeps(io: Io): UpdateDeps {
   const deps = lifecycleDeps(io);
+  const net = realNet(githubCredential(deps.ctx.env));
   return {
     ...deps,
     restart: () => cmdRestart(deps),
@@ -71,7 +93,18 @@ export function updateDeps(io: Io): UpdateDeps {
     // same one `collie link` publishes the PATH name through), the two anonymous HTTPS GETs, and the
     // running platform the artifact is chosen by.
     link: realLinkFs,
-    net: realNet(githubCredential(deps.ctx.env)),
+    net,
+    // The other instances of this install, read only, for the lines an update ends on. Imported on
+    // first use: the bootstrap path (`cli/main.ts`) must not load the update modules.
+    siblings: async (installRoot, audience) => {
+      const { findSiblingBridges } = await import("./sibling-bridges.ts");
+      const { identityHeader, readOwnSnapshot } = await import("./snapshot-read.ts");
+      // Its own snapshot, read exactly as `bridgeVerdict` reads this instance's: its address, its port,
+      // its local read credential (its state folder), the same budget.
+      const snapshot = (sibling: SiblingContext) =>
+        readOwnSnapshot({ ctx: sibling, files: realFiles, fetch: (url, init) => fetch(url, init) }, { extraHeaders: identityHeader({ ctx: sibling }) });
+      return findSiblingBridges({ ...deps, load: loadSibling, snapshot }, installRoot, audience);
+    },
     arch: process.arch,
     // The detached updater's clock, wait and identity (M15/04). Real here; `cli/update.test.ts`
     // drives a 30 s health budget in no time at all by handing over fakes.

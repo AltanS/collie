@@ -1479,6 +1479,58 @@ describe("counsel on the 1.12.0 fix: every crew run ends, and says why", () => {
     }
   });
 
+  test("A refused lead run (idle WITH a reason, this run's id) closes the run on that sweep, with its reason", () => {
+    const turns = new UpdateTurns(() => {});
+    turns.begin(RUN, "1.12.0", T0);
+    const refused = { ...leadRun("idle"), reason: "the instance next of this install is updating; nothing was changed" };
+    turns.observe([member()], T0, { release: "1.11.1", run: refused });
+    expect(turns.peerLegs()[0]).toMatchObject({
+      state: "unreachable",
+      reason: "not started: the lead's update was refused: the instance next of this install is updating; nothing was changed",
+    });
+    expect(turns.current()).toBeNull();
+  });
+
+  test("idle with NO reason (the 1.31.0 record), or a refused record of another run, is read as before: one wall clock", () => {
+    const records = [
+      // What a 1.31.0 updater leaves: idle, no reason.
+      { state: "idle" as const, runId: RUN, to: "v1.12.0" },
+      { ...leadRun("idle", "r-earlier"), reason: "the instance next of this install is updating; nothing was changed" },
+    ];
+    for (const record of records) {
+      const turns = new UpdateTurns(() => {});
+      turns.begin(RUN, "1.12.0", T0);
+      turns.observe([member()], T0, { release: "1.11.1", run: record });
+      expect(turns.peerLegs()[0]?.state).toBe("waiting");
+      turns.observe([member()], T0 + LEG_WALL_CLOCK_MS, { release: "1.11.1", run: record });
+      expect(turns.peerLegs()[0]).toMatchObject({ state: "unreachable", reason: "not started: the lead states 1.11.1, not 1.12.0" });
+    }
+  });
+
+  test("a member's refused run (idle WITH a reason, this run's id) ends its leg at once with the member's reason", () => {
+    const reason = "the instance next of this install is updating; this run did not touch current";
+    const turns = new UpdateTurns(() => {});
+    turns.begin(RUN, "1.12.0", T0);
+    const lead = { release: "1.12.0", run: leadRun("done") };
+    turns.observe([member()], T0, lead);
+    turns.observe([member({ run: { state: "idle", to: null, runId: RUN, reason, updatedAt: T0 + MIN } })], T0 + MIN, lead);
+    expect(turns.peerLegs()[0]).toMatchObject({ state: "rolled-back", reason });
+  });
+
+  test("a member's idle record with no reason (1.31.0) or of another run does not end its leg", () => {
+    for (const record of [
+      { state: "idle" as const, to: null, runId: RUN, reason: null, updatedAt: T0 + MIN },
+      { state: "idle" as const, to: null, runId: "r-earlier", reason: "refused", updatedAt: T0 + MIN },
+    ]) {
+      const turns = new UpdateTurns(() => {});
+      turns.begin(RUN, "1.12.0", T0);
+      const lead = { release: "1.12.0", run: leadRun("done") };
+      turns.observe([member()], T0, lead);
+      turns.observe([member({ run: record })], T0 + MIN, lead);
+      expect(turns.peerLegs()[0]?.state).not.toBe("rolled-back");
+    }
+  });
+
   test("A1: a rolled-back record from an EARLIER run does not close this one", () => {
     // The instant after the confirm, the record on disk is still the last run's.
     const turns = new UpdateTurns(() => {});

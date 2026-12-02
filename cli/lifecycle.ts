@@ -8,7 +8,9 @@ import {
 } from "../bridge/systemd-user.ts";
 import type { CrewMode } from "../bridge/types.ts";
 import { ensureBuild } from "./build.ts";
-import { collieVersion, DEFAULT_INSTANCE, listInstances, type CliContext, type Environment, type EnvVars } from "./context.ts";
+import { collieVersion, commandSeamsOf, DEFAULT_INSTANCE, listInstances, restartCommandOf, type CliContext, type Environment, type EnvVars } from "./context.ts";
+import { versionCore } from "../bridge/version.ts";
+import type { RestartVerdict } from "./snapshot-read.ts";
 import { binaryLayout, publishedRoot } from "./install-kind.ts";
 import { EXIT, type Io } from "./io.ts";
 import type { LinkReader } from "./link.ts";
@@ -34,6 +36,7 @@ import {
   taskRestartPath,
 } from "./task-scheduler.ts";
 import { healthTimeoutMs } from "./update-run.ts";
+import { classifyInstall, probeInstall } from "./install-kind.ts";
 import {
   bridgeUrl,
   configuredPublicUrl,
@@ -124,6 +127,14 @@ export interface LifecycleDeps extends ServeDeps {
    * prints no such line, which is what every test that is not about it sees.
    */
   crew?: Pick<CrewDeltaDeps, "store" | "ops">;
+  /**
+   * The running bridge's own restart verdict, read off its snapshot (`restartVerdictOf`), or null when
+   * it gave none. The same answer the app's restart banner and `collie doctor` read: `status` asks it
+   * only of a bridge that is up, to name a bridge that no longer runs the files on disk (an update of
+   * another instance of the same install swapped them). Absent reads as "not asked", so the banner is
+   * the one it always was, which is every test that is not about it.
+   */
+  bridgeVerdict?: () => Promise<RestartVerdict | null>;
 }
 
 export type Tier = "systemd" | "launchd" | "taskscheduler" | "unsupervised";
@@ -1437,6 +1448,10 @@ export async function statusView(
   // Every instance says which it is, `collie` too (ADR 0194): on a host running two this is the line
   // that says WHICH Collie answered (the unit name on the next line agrees).
   rows.push({ label: "instance", value: facts.instance });
+  // Only when the two differ: the headline names the files' version, and a bridge that still runs
+  // another one (an update of a sibling instance swapped the shared files) was invisible here.
+  const stale = staleBridge(facts);
+  if (stale !== null) rows.push({ label: "bridge", value: stale });
   rows.push({ label: "service", value: facts.service });
   rows.push({ label: "mux", value: muxRowValue(facts) });
   // F13: the address the bridge BOUND, not a hardcoded loopback string — see `localBridgeUrl`.
@@ -1486,7 +1501,14 @@ export async function statusView(
  */
 export interface StatusFacts {
   readonly running: boolean;
+  /** The version the files on disk name (`collie version`). */
   readonly version: string;
+  /** The version the running bridge says it runs, only when its verdict says it is behind; else null. */
+  readonly bridgeVersion: string | null;
+  /** The running bridge's own verdict that it no longer runs the files on disk. */
+  readonly restartNeeded: boolean;
+  /** The shell command that restarts this instance (`restartCommandOf`). */
+  readonly restartCommand: string;
   /** The full name (`collie`, `collie-next`), ADR 0194. */
   readonly instance: string;
   readonly port: number;
@@ -1512,7 +1534,9 @@ export interface StatusFacts {
 }
 
 async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
-  const version = collieVersion(deps.ctx.root);
+  // Through the files seam (the real one reads exactly as `collieVersion`'s default does), so a test
+  // can set the version the files name beside the one the bridge answers.
+  const version = collieVersion(deps.ctx.root, (path) => deps.files.read(path));
   // The bridge does not always bind loopback (a peer sets COLLIE_HOST to its tailnet address — the
   // documented Variant-E shape). Probing 127.0.0.1 there would find nothing home and print "isn't
   // answering" against a bridge that is in fact up; probe — and, in the warning, name — whatever
@@ -1528,6 +1552,9 @@ async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
   const host = dialableBridgeHost(deps.ctx.env);
   const probedAddress = host === "127.0.0.1" ? `:${deps.ctx.port}` : `${host}:${deps.ctx.port}`;
   const running = await deps.ready(deps.ctx.port, host);
+  // What the bridge RUNS, beside what the files say: another instance's update can swap the files of
+  // a shared install under this one, and `version` above is the files'.
+  const verdict = running && deps.bridgeVerdict !== undefined ? await deps.bridgeVerdict() : null;
   const service = serviceDescription(deps);
   const crew = crewModeOnDisk(deps);
   const skipServe = deps.ctx.env.COLLIE_SKIP_SERVE === "1";
@@ -1535,6 +1562,17 @@ async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
   return {
     running,
     version,
+    // Only when the bridge is behind the files (its own restart verdict, the one the row reads): a
+    // bridge that runs the installed files is `version`, and a second spelling of it would differ on
+    // every healthy bridge (`update.current` carries no build stamp, `version` does).
+    bridgeVersion: verdict?.restartNeeded === true ? verdict.running : null,
+    restartNeeded: verdict?.restartNeeded === true,
+    // Printed to this terminal: PATH's `collie` may stand for this install's binary. A packaged install
+    // says `collie` always (its package owns PATH); asked only when the row will show.
+    restartCommand: restartCommandOf(deps.ctx, deps.host, commandSeamsOf(deps), {
+      terminal: true,
+      packaged: verdict?.restartNeeded === true && isPackaged(deps),
+    }),
     instance: deps.ctx.instance,
     port: deps.ctx.port,
     probedAddress,
@@ -1547,6 +1585,32 @@ async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
     pairedDevices: crew === "peer" ? 0 : pairedRegistryOf(deps.files, deps.ctx.stateDir).devices.length,
     ...statusMux(deps),
   };
+}
+
+/** Is this a packaged install ({@link classifyInstall})? False when there is no link seam to probe with. */
+function isPackaged(deps: LifecycleDeps): boolean {
+  if (deps.link === undefined) return false;
+  return classifyInstall(probeInstall({ ctx: deps.ctx, exec: deps.exec, files: deps.files, link: deps.link, host: deps.host }, deps.ctx.root)).kind === "packaged";
+}
+
+/**
+ * The banner's `bridge` row, or null while the running bridge says it runs the files on disk (or was
+ * not asked). Its own verdict decides, as for the app's restart banner; the row names both versions
+ * and the command that restarts THIS instance from a shell.
+ */
+export function staleBridge(facts: Pick<StatusFacts, "version" | "bridgeVersion" | "restartNeeded" | "restartCommand">): string | null {
+  if (!facts.restartNeeded) return null;
+  const files = versionCore(facts.version);
+  const running = facts.bridgeVersion === null ? "" : versionCore(facts.bridgeVersion);
+  const known = files !== "" && files !== "unknown";
+  // A rebuild of the same version replaces the files too: the bridge says so, and the versions match.
+  const what =
+    running === "" || !known
+      ? "runs a build older than the files here"
+      : running === files
+        ? `runs v${running}, built before the files here`
+        : `runs v${running}, the files are v${files}`;
+  return `${what}. Restart it: ${facts.restartCommand}`;
 }
 
 /** The mux rows' facts: `COLLIE_MUX`, or the bridge's own pick (`bridge/mux/herdr-core/pick.ts`). */
@@ -1578,6 +1642,13 @@ function muxRowValue(facts: StatusFacts): string {
 export interface StatusJson {
   readonly running: boolean;
   readonly version: string;
+  /**
+   * The version the running bridge runs (its snapshot's `update.current`, a bare semver) when its own
+   * restart verdict says it is behind the files, as after an update of another instance of the same
+   * install swapped the shared files under this one. `null` when the bridge runs the installed files,
+   * is not running, or gave no verdict.
+   */
+  readonly bridgeVersion: string | null;
   /** The instance's full name (`collie`, `collie-next`), never null (ADR 0194). */
   readonly instance: string;
   readonly port: number;
@@ -1598,6 +1669,7 @@ export function statusJson(facts: StatusFacts): StatusJson {
   return {
     running: facts.running,
     version: facts.version,
+    bridgeVersion: facts.bridgeVersion,
     instance: facts.instance,
     port: facts.port,
     localUrl: facts.localUrl,

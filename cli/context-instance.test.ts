@@ -50,7 +50,7 @@ describe("review finding 1: a member made by `crew add --instance`", () => {
     const spec = serviceSpec(ctx);
     expect(isOurBridge(bridgeCommand(spec).join(" "), spec.binary, ctx.instance)).toBe(true);
     expect(bridgeCommand(spec).slice(-2)).toEqual(["--instance", "hc"]);
-    expect(runnerEnv(ctx.env).COLLIE_INSTANCE).toBe("hc");
+    expect(runnerEnv(ctx.env, ctx.configDir).COLLIE_INSTANCE).toBe("hc");
   });
 });
 

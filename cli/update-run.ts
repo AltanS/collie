@@ -731,6 +731,11 @@ export function launchPlan(a: {
   readonly hasSetsid: boolean;
   /** The environment the caller runs under, `.env` and config layer applied (`CliContext.env`). */
   readonly env: Environment;
+  /**
+   * The config folder the caller resolved (`CliContext.configDir`). A shell resolves it by convention,
+   * so `env` does not hold it; the runner gets it as `HERDR_PLUGIN_CONFIG_DIR` ({@link runnerSetenvArgs}).
+   */
+  readonly configDir: string | null;
 }): LaunchPlan {
   if (a.host.platform === "linux" && a.hasSystemdRun) {
     return {
@@ -741,7 +746,7 @@ export function launchPlan(a: {
         "--collect",
         "--unit",
         `${a.unit}-update-${a.stamp}`,
-        ...runnerSetenvArgs({ env: a.env, mirror: mirrorValue(a.env) }),
+        ...runnerSetenvArgs({ env: a.env, configDir: a.configDir, mirror: mirrorValue(a.env) }),
         a.binary,
         ...a.args,
       ],
@@ -750,7 +755,7 @@ export function launchPlan(a: {
     };
   }
   // The two tiers below need no `--setenv`: their child is spawned directly, and the spawn hands it
-  // the runner's environment (`runnerEnv` in `cli/update.ts`), `COLLIE_INSTANCE` included.
+  // the runner's environment (`runnerEnv` in `cli/update.ts`), `COLLIE_INSTANCE` and the folder included.
   if (a.hasSetsid) {
     return {
       kind: "setsid",

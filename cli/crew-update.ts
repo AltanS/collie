@@ -913,6 +913,13 @@ async function updateLead(deps: Wired, version: string): Promise<boolean> {
     line(deps, `  already current — this lead keeps ${ours}, the peers take ${version}.`);
     return true;
   }
+  if (started === EXIT.BRIDGE_DOWN) {
+    // The update RAN: the files changed and the service restarted, and the bridge did not come up.
+    // "Would not start" would send the operator after the wrong fault.
+    deps.io.err("error: this lead's own update ran, and the bridge did not come up. No peer was touched.");
+    deps.io.err("       The lines above say what it answered. Run `collie update --status` here, then re-run this command.");
+    return false;
+  }
   if (started !== EXIT.OK) {
     deps.io.err(`error: this lead's own update would not start (exit ${started}) — no peer was touched.`);
     deps.io.err("       Run `collie update` here, then re-run this command.");

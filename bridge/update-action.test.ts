@@ -249,6 +249,16 @@ describe("POST api/update — the update write gate's verdict", () => {
     });
   });
 
+  test("another instance of this install holding the install lock refuses the start and the roll back, naming it", () => {
+    const holder = "the instance next of this install is updating";
+    expect(updateStartVerdict(ask(), state({ run: runAt("done"), lockHolder: holder }))).toMatchObject({
+      kind: "refuse",
+      status: 409,
+      body: { code: "update.in_progress", detail: { state: holder } },
+    });
+    expect(updateStartVerdict(ask(), state({ run: null, lockHolder: null })).kind).toBe("start");
+  });
+
   test("a double tap is refused by the LOCK even before a record exists", () => {
     const v = updateStartVerdict(ask(), state({ run: null, lockHeld: true }));
     expect(v).toMatchObject({ kind: "refuse", status: 409, body: { code: "update.in_progress" } });
@@ -361,7 +371,7 @@ describe("POST api/update — the update write gate's verdict", () => {
 });
 
 describe("update hands off — the command that leaves this process's cgroup", () => {
-  const base = { platform: "linux", binary: "/opt/collie/bin/collie", stamp: "42" };
+  const base = { platform: "linux", binary: "/opt/collie/bin/collie", stamp: "42", configDir: null };
 
   test("systemd-run --user --collect on a Linux host that has it, and the spawn stays attached", () => {
     expect(updateStartCommand({ ...base, major: false, hasSystemdRun: true, hasSetsid: true })).toEqual({
@@ -473,7 +483,7 @@ describe("update hands off — the command that leaves this process's cgroup", (
 describe("updateLaunchRefusal: the setsid tier only outside the bridge's own service (1.28.1 d-B)", () => {
   // The whole behaviour table of a tap on Linux, read with `updateStartCommand` beside it: what the
   // bridge does for each pairing of "is it its unit's process" and "did the manager answer".
-  const base = { platform: "linux", binary: "/opt/collie/bin/collie", stamp: "42", major: false, hasSetsid: true };
+  const base = { platform: "linux", binary: "/opt/collie/bin/collie", stamp: "42", major: false, hasSetsid: true, configDir: null };
   const tierOf = (hasSystemdRun: boolean): string => updateStartCommand({ ...base, hasSystemdRun }).command[0] ?? "";
   const rows: { supervised: boolean; reachable: boolean; action: string }[] = [
     { supervised: true, reachable: true, action: "systemd-run" },
@@ -526,6 +536,7 @@ describe("the runner leaves the service's process group (#213)", () => {
       hasSystemdRun: false,
       hasSetsid: false,
       runId: "run-1",
+      configDir: null,
     });
     const r = recorder();
     expect(launchUpdateRunner(plan, { cwd: "/Users/p/.config/herdr/plugins/herdr.collie", spawn: r.spawn })).toEqual({ ok: true });
@@ -542,7 +553,7 @@ describe("the runner leaves the service's process group (#213)", () => {
   });
 
   test("the systemd-run tier spawns attached, exactly the command it always ran", () => {
-    const plan = updateStartCommand({ platform: "linux", binary: "/opt/collie/bin/collie", major: false, stamp: "42", hasSystemdRun: true, hasSetsid: true });
+    const plan = updateStartCommand({ platform: "linux", binary: "/opt/collie/bin/collie", major: false, stamp: "42", hasSystemdRun: true, hasSetsid: true, configDir: null });
     const r = recorder();
     launchUpdateRunner(plan, { cwd: "/opt/collie", spawn: r.spawn });
     expect(r.calls[0]?.command[0]).toBe("systemd-run");
@@ -561,6 +572,7 @@ describe("the runner leaves the service's process group (#213)", () => {
       hasSystemdRun: true,
       hasSetsid: true,
       envAdd: env,
+      configDir: null,
     });
     const r = recorder();
     launchUpdateRunner(plan, { cwd: "/opt/collie", spawn: r.spawn });
@@ -568,7 +580,7 @@ describe("the runner leaves the service's process group (#213)", () => {
   });
 
   test("a spawn that throws is a refusal with its reason, not a crash", () => {
-    const plan = updateStartCommand({ platform: "darwin", binary: "/x/collie", major: false, stamp: "1", hasSystemdRun: false, hasSetsid: false });
+    const plan = updateStartCommand({ platform: "darwin", binary: "/x/collie", major: false, stamp: "1", hasSystemdRun: false, hasSetsid: false, configDir: null });
     const spawn: UpdateRunnerSpawn = () => {
       throw new Error("ENOENT");
     };
@@ -578,7 +590,7 @@ describe("the runner leaves the service's process group (#213)", () => {
 
 describe("the runner's own output is kept (#283)", () => {
   const plan = () =>
-    updateStartCommand({ platform: "darwin", binary: "/x/collie", major: false, stamp: "1", hasSystemdRun: false, hasSetsid: false });
+    updateStartCommand({ platform: "darwin", binary: "/x/collie", major: false, stamp: "1", hasSystemdRun: false, hasSetsid: false, configDir: null });
 
   test("both streams go to the log's descriptor, and the bridge's copy is closed after the spawn", () => {
     const seen: UpdateRunnerSpawnOptions[] = [];
@@ -1197,6 +1209,10 @@ describe("POST api/update/rollback — the rollback verdict (M60 spec 01)", () =
 
   test("a run going, a lock held or a crew run open refuses a new id: the double tap", () => {
     expect(rollbackVerdict(rollback(), back({ run: runAt("restarting") }))).toMatchObject({ status: 409, body: { code: "update.in_progress", detail: { state: "restarting" } } });
+    expect(rollbackVerdict(rollback(), back({ run: null, lockHolder: "the instance next of this install is updating" }))).toMatchObject({
+      status: 409,
+      body: { code: "update.in_progress", detail: { state: "the instance next of this install is updating" } },
+    });
     expect(rollbackVerdict(rollback(), back({ lockHeld: true }))).toMatchObject({ status: 409, body: { code: "update.in_progress" } });
     expect(rollbackVerdict(rollback(), back({ crewRunOpen: true }))).toMatchObject({ status: 409, body: { detail: { state: "levelling the crew" } } });
     // A finished run of ANOTHER id does not stand in the way.
@@ -1242,7 +1258,7 @@ describe("POST api/update/rollback — the rollback verdict (M60 spec 01)", () =
   });
 
   test("the spawn is `update --rollback --run-id`, with no major and no tag", () => {
-    const base = { platform: "linux", binary: "/opt/collie/bin/collie", stamp: "42", hasSystemdRun: true, hasSetsid: true };
+    const base = { platform: "linux", binary: "/opt/collie/bin/collie", stamp: "42", hasSystemdRun: true, hasSetsid: true, configDir: null };
     expect(updateStartCommand({ ...base, major: true, toTag: "v9.0.0", runId: ID, rollback: true }).command).toEqual([
       "systemd-run",
       "--user",
@@ -1305,7 +1321,7 @@ describe("POST api/update/back and api/update/line — the two release lines (M6
   });
 
   test("the spawn is `update --to-tag v<to> --downgrade --run-id`, and --line rides only when asked", () => {
-    const base = { platform: "linux", binary: "/c", stamp: "1", hasSystemdRun: false, hasSetsid: false, major: false };
+    const base = { platform: "linux", binary: "/c", stamp: "1", hasSystemdRun: false, hasSetsid: false, major: false, configDir: null };
     expect(updateStartCommand({ ...base, runId: ID, toTag: "v1.22.6", downgrade: true }).command).toEqual([
       "/c",
       "update",

@@ -478,7 +478,7 @@ export interface FollowDistribution {
    * the release from one whose update rolled back and will never state the target (A1). Optional:
    * a caller that passes none leaves the queue to its wall clock and its run bound.
    */
-  readonly leadRun?: () => Pick<UpdateRun, "state" | "runId" | "to"> | null;
+  readonly leadRun?: () => Pick<UpdateRun, "state" | "runId" | "to" | "reason"> | null;
   /** The in-memory queue. Never persisted — a lead restart re-derives it and re-grants. */
   readonly turns: UpdateTurns;
   /** `enrolledAt` per member, the trust store's own ordering. Read through the store each sweep. */

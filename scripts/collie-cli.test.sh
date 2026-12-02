@@ -1720,6 +1720,8 @@ upd "$MANAGED" "$BIN" update || fail "a routine update refusing a major must sti
 assert_contains "$STDOUT" "Collie 10.0.0 is out — a NEW MAJOR"
 assert_contains "$STDOUT" "update-major --plugin herdr.collie"
 assert_eq "$(git -C "$MANAGED" rev-parse HEAD)" "$MANAGED_AT"
+# The in-place path waits for the bridge to answer the version it crossed to.
+health_says 10.0.0
 upd "$MANAGED" "$BIN" update --major || fail "\`collie update --major\` failed: ${STDERR}"
 assert_contains "$STDOUT" "crossing to Collie 10.0.0"
 assert_eq "$(git -C "$MANAGED" rev-parse HEAD)" "$(git -C "$ORIGIN" rev-parse "v10.0.0^{commit}")"
@@ -1778,6 +1780,7 @@ git_q -C "$UNVERSIONED" remote add origin "$ORIGIN"
 git_q -C "$UNVERSIONED" fetch -q --depth 1 origin "refs/tags/v9.9.9"
 git_q -C "$UNVERSIONED" checkout -q --detach FETCH_HEAD
 printf 'id = "herdr.collie"\nversion = "not-a-version"\n' > "${UNVERSIONED}/herdr-plugin.toml"
+health_says 10.0.0
 upd "$UNVERSIONED" "$BIN" update || fail "update stranded an unversioned checkout: ${STDERR}"
 assert_contains "$STDOUT" "no readable version — pinning to newest release tag v10.0.0"
 assert_eq "$(git -C "$UNVERSIONED" rev-parse HEAD)" "$(git -C "$ORIGIN" rev-parse "v10.0.0^{commit}")"
@@ -1825,6 +1828,8 @@ git_q -C "$VICTIM" status --porcelain > /dev/null 2>&1 ||
 # ── _apply-update ────────────────────────────────────────────────────────────
 # The second half, run from the freshly fetched code: build → restart → refresh the registry.
 : > "$U_HERDR"
+# The child waits for the bridge to answer the version it built (the manifest in its tree).
+health_says "$(sed -n 's/^version = "\(.*\)"$/\1/p' "${MANAGED}/herdr-plugin.toml")"
 upd "$MANAGED" "$BIN" _apply-update || fail "\`collie _apply-update\` failed: ${STDERR}"
 assert_contains "$STDOUT" "✓ update complete"
 assert_contains "$(cat "$U_CALLS")" "systemctl --user enable --now collie"
@@ -1839,6 +1844,7 @@ assert_contains "$STDOUT" "registry left alone"
 
 # The linked clone is the shape where the re-link is safe, and still useful.
 : > "$U_HERDR"
+health_says "$(sed -n 's/^version = "\(.*\)"$/\1/p' "${CLONE}/herdr-plugin.toml")"
 upd "$CLONE" "$BIN" _apply-update || fail "\`collie _apply-update\` failed on a linked clone: ${STDERR}"
 assert_contains "$STDOUT" "herdr registry refreshed (re-linked)"
 assert_contains "$(cat "$U_HERDR")" "plugin link ${CLONE}"

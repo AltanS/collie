@@ -185,7 +185,7 @@ describe("the early flag reads only its own words", () => {
     const supervise = superviseArgs(spec);
     expect(supervise.slice(0, 3)).toEqual(["_supervise", "--instance", "v1"]);
     const apply = applyArgv({ to: "abc", from: null, version: "1.32.0", commit: "abc", kind: "checkout", handoff: 1 });
-    const plan = launchPlan({ host: hostFor("linux"), binary: "/c/bin/collie", args: apply, unit: "collie-v1", stamp: "s", hasSystemdRun: true, hasSetsid: true, env: { COLLIE_INSTANCE: "v1" } });
+    const plan = launchPlan({ host: hostFor("linux"), binary: "/c/bin/collie", args: apply, unit: "collie-v1", stamp: "s", hasSystemdRun: true, hasSetsid: true, env: { COLLIE_INSTANCE: "v1" }, configDir: null });
     const reexec = plan.command.slice(plan.command.indexOf("/c/bin/collie") + 1);
     expect(reexec[0]).toBe("_apply-update");
     for (const argv of [bridge, supervise, apply, reexec]) untouched(argv);
