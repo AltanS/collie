@@ -3097,7 +3097,12 @@ export function startServer(opts: {
       // peer's own ledger — which is what makes "seen" one shared fact (.adr/0003) rather than two
       // machines' guesses, and why the `x-collie-seen` header is forwarded verbatim.
       const routed = isRead ? req.method === "GET" : req.method === "POST" || (action === "pins" && req.method === "DELETE");
-      if (routed && marksPaneSeen(req, action)) activity.noteSeen(session, paneId);
+      // A read marks a pane seen, except one a person marked unseen by hand: only a write clears that mark
+      // (activity.ts `noteLooked`, ADR 0201), so a client that reads its focused pane on every poll keeps it.
+      if (routed && marksPaneSeen(req, action)) {
+        if (isRead) activity.noteLooked(session, paneId);
+        else activity.noteSeen(session, paneId);
+      }
       // A pane request means a phone is looking at this collie — the second of the two routes that
       // stamp attention (state-engine.ts § noteAttention). It is stamped HERE rather than at the
       // browser's dispatch so that a pane the lead FORWARDED to a peer counts on the peer, where

@@ -4029,12 +4029,15 @@ describe("the host gate — `?host=` selects among enrolled members and nothing 
     // peer's forwarded response and cannot reach it. The peer marks it, against its own ledger,
     // because the `x-collie-seen` header is forwarded verbatim. Two machines counting one look would
     // be exactly the "one shared fact" ADR 0003 forbids.
-    const calls = [...src.matchAll(/activity\.noteSeen\(/g)];
-    expect(calls).toHaveLength(1);
-    expect(src.indexOf("activity.noteSeen(")).toBeGreaterThan(src.indexOf("await caller.resolve();"));
+    // Two calls of one site: a read (`noteLooked`, which leaves a hand-set unseen mark, ADR 0201) and a write.
+    for (const call of ["activity.noteSeen(", "activity.noteLooked("]) {
+      expect(src.split(call).length - 1).toBe(1);
+      expect(src.indexOf(call)).toBeGreaterThan(src.indexOf("await caller.resolve();"));
+    }
     // And it is still keyed by (session, paneId) alone: the ledger's host dimension exists for the
     // LEAD's own bookkeeping, not for a peer marking its own panes (bridge/activity.ts).
     expect(src).toContain("activity.noteSeen(session, paneId)");
+    expect(src).toContain("activity.noteLooked(session, paneId)");
   });
 });
 

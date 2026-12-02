@@ -46,7 +46,12 @@ bridge, so a rule that only the web app computes is a gap for them.
    2026-12-02; it answered `seen.not_found` before), `seen.not_settled` 409. `/api/config` carries `paneSeen: 1`, per host on a crew:
    a member announces its own in `hello` and the lead publishes the lower of the two. A client hides the row
    from that number, never from a failed tap, so a 1.31 bridge or member (no number, answers 404) shows no
-   row, and a 1.31 client on a newer bridge ignores the new fields.
+   row, and a 1.31 client on a newer bridge ignores the new fields. A mark set by hand (`manualUnseen`) stays
+   until a write to the pane: the seen route, or any write of the pane route (a send, keys, an answer, a
+   rename). A read with the `x-collie-seen` header never clears it (`ActivityLedger.noteLooked`), so a
+   client that reads its focused pane with the header on every poll keeps the mark; a pane unseen by itself
+   (a finished turn) is still cleared by such a read. The web app's open of a hand-marked pane sends the
+   seen route once (2026-12-02, found by the terminal client).
 5. **The unseen square on the pane pill is not built.** Pull request 788 drew it in place of the status
    dot. It was not asked for, so it stays out until the owner looks.
 

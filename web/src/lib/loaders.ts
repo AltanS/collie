@@ -26,7 +26,9 @@ import {
   isApiErrorStatus,
   isPairingRefusal,
   readFailureKind,
+  setPaneSeen,
 } from "@/lib/api";
+import { mintRequestId } from "@/lib/worktree-name";
 import { parseAnsi } from "@/lib/ansi";
 import { loadPaneViewPref } from "@/hooks/use-dash-prefs";
 import { heldChat, holdChat } from "@/lib/chat-held";
@@ -870,6 +872,22 @@ export const CHAT_WARM_WAIT_MS = 600;
  * Chat body's own read asks what changed since. It reads nothing for a pane the snapshot does not name (a
  * pane just created has no thread yet) and never throws.
  */
+/**
+ * Opening a pane is looking at it, and a look clears its unseen mark. A read clears only a mark the pane got by
+ * itself: one a person set by hand ("Mark as unseen", `manualUnseen`) stays until a write (ADR 0201), so a
+ * client that reads its open pane on every poll keeps it. So the open of such a pane marks it seen through
+ * the route, once per open. A device that may not write, or a refusal, leaves the mark; nothing waits on it.
+ */
+async function clearHandMark(paneId: string, scope: Scope): Promise<void> {
+  const row = await savedPaneRow(paneId, scope, true);
+  if (row?.manualUnseen !== true) return;
+  try {
+    await setPaneSeen(paneId, true, scope, mintRequestId());
+  } catch {
+    // An older bridge with no route; its read cleared the mark already.
+  }
+}
+
 async function warmChat(paneId: string, scope: Scope, signal: AbortSignal | undefined): Promise<void> {
   if (loadPaneViewPref() !== "chat") return;
   const row = await savedPaneRow(paneId, scope, true);
@@ -921,6 +939,7 @@ export async function paneLoader({
   // Fast path: navigating to a pane during a known, escalated outage shows its last-known mirror (or an
   // empty degraded pane if never visited) INSTANTLY — never a 10s hang on a fetch that can't land.
   if (isNavigation && isLostLatched()) return stalePane(paneId, scope, lines);
+  if (isNavigation) void clearHandMark(paneId, scope);
 
   // A PANE WITH NO SCREEN HAS NO MIRROR TO READ (ADR 0099 point 9). Its machine answers a mirror read
   // with a refusal, which this loader would turn into a degraded pane on every poll: the connection
