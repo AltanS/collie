@@ -49,6 +49,12 @@ const CAP = 3;
  * reads `─── ↑ N more ───`, only the last rows stay in view, and the `❯` row leaves the view.
  */
 class ScrolledClaudePane extends FakePane {
+  /** A named session's name, which Claude Code 2.1.332 draws at the right end of the top edge, after the mark (field read 2026-12-03). */
+  title: string | null = null;
+  private edge(lead: string): string {
+    const tail = this.title === null ? "" : ` ${this.title} ─`;
+    return GREY(lead + "─".repeat(40 - [...lead].length - [...tail].length) + tail);
+  }
   override render(): string {
     if (this.dialog !== null || this.box === "") return super.render();
     const rows: string[] = [];
@@ -57,11 +63,11 @@ class ScrolledClaudePane extends FakePane {
       chunks.forEach((chunk, ci) => rows.push(li === 0 && ci === 0 ? `❯ ${chunk}` : `  ${chunk}`));
     });
     const out = [...this.transcript, ""];
-    if (rows.length <= CAP) out.push(GREY(RULE), ...rows, GREY(RULE));
+    if (rows.length <= CAP) out.push(this.edge(""), ...rows, GREY(RULE));
     else {
       const label = `─── ↑ ${String(rows.length - CAP)} more `;
       const shown = rows.slice(-CAP).map((row) => (row.startsWith("❯") ? `  ${row.slice(2)}` : row));
-      out.push(GREY(label + "─".repeat(40 - [...label].length)), ...shown, GREY(RULE));
+      out.push(this.edge(label), ...shown, GREY(RULE));
     }
     out.push(...this.status);
     return out.join("\n");
@@ -73,7 +79,37 @@ const idle = loadProfiles().get("claude")!.idle;
 const readOf = (text: string): ReturnType<typeof surfaceOfScreen> =>
   surfaceOfScreen({ seq: 0, source: "screen", at: 0, revision: 1, rows: splitLines(parseAnsi(text)), ask: null }, idle);
 
+describe("Claude Code 2.1.332 scrolled box of a named session (`─── ↑ 1 more ─── <name> ─`, field read 2026-12-03)", () => {
+  // The field screen's shape at 54 columns: the mark and the session name share the top edge.
+  const WIDTH = 54;
+  const edge = (label: string): string => {
+    const lead = `─── ${label} `;
+    const tail = " #21 my session ─";
+    return GREY(lead + "─".repeat(WIDTH - [...lead].length - [...tail].length) + tail);
+  };
+  const screenOf = (label: string): string =>
+    ["> an earlier question", "", edge(label), "  the tail of the draft", "  and its last row.", GREY("─".repeat(WIDTH)), "  ⏵⏵ bypass permissions on (shift+tab to cycle)"].join("\n");
+
+  test("is the input box, scrolled, though the edge also carries the name", () => {
+    const read = readOf(screenOf("↑ 1 more"));
+    expect(read.frame?.scrolled).toBe(true);
+    expect(read.surface).toMatchObject({ turn: "idle", modal: "none", composer: "draft" });
+  });
+
+  test("a label that only starts like the mark is no scrolled box", () => {
+    for (const label of ["↑ 3 more lines", "↑ 3 moreover"]) expect(readOf(screenOf(label)).frame).toBeNull();
+  });
+});
+
 describe("a send into a Claude box that scrolls while Collie types", () => {
+  test("a held send (draftHolds, as WalkyTalky sends) into a named session's box, whose edge carries the mark and the name: Enter goes, sent", async () => {
+    const pane = new ScrolledClaudePane();
+    pane.title = "#21 my session";
+    const { send } = rig({ pane });
+    const answer = await send(LONG, { draftHolds: true });
+    expect(answer.receipt).toMatchObject({ outcome: "sent", keys: ["Enter"] });
+  });
+
   test("an empty box, a long send: the box scrolls, S1 confirms by the tail, Enter goes, sent", async () => {
     const pane = new ScrolledClaudePane();
     const { send } = rig({ pane });
