@@ -33,6 +33,7 @@ import {
   PaneViewSettingControl,
   RawTerminalControl,
   ShortFormControl,
+  SuggestedPromptsControl,
   TapToTypeControl,
   WholeReplyControl,
   WrapControl,
@@ -199,6 +200,9 @@ export function SettingsChatRoute() {
         </SettingSlot>
         <SettingSlot ids={["chat.compactions"]}>
           <CompactionsControl />
+        </SettingSlot>
+        <SettingSlot ids={["chat.suggestions"]}>
+          <SuggestedPromptsControl />
         </SettingSlot>
       </Group>
       <Group page="chat" id="terminal">

@@ -16,6 +16,8 @@ export const de: Dictionary = {
   "settings.tools.description": "Zeigt die Lesevorgänge, Suchen, Befehle und Änderungen eines Agenten. Aus bleibt der Verlauf beim Gesagten.",
   "settings.compactions.title": "Komprimierungs-Zusammenfassungen",
   "settings.compactions.description": "Behält die Zusammenfassung, die ein Agent beim Komprimieren seines Kontexts schreibt. Aus bleibt nur eine Markierung an der Stelle.",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   // --- settings sections ---
   "settings.section.voice.title": "Spracheingabe",
   "settings.section.voice.blurb": "Wo aus deiner Sprache Text wird, und freihändig.",

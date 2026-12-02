@@ -26,7 +26,7 @@ import { parseAnsi } from "../../web/src/lib/ansi.ts";
 import { splitLines } from "../../web/src/lib/blocks.ts";
 import { DEFAULT_EDGE_PROFILE, type EdgeKind } from "../../web/src/lib/surface/edges.ts";
 import { emptyFoldState, readFold, stepFold, type FoldContext, type FoldState, type SurfaceInput, type SurfaceRead } from "../../web/src/lib/surface/fold.ts";
-import { boxInk, readIsUnstyled, rowText, wholeDraft, type IdleProfile } from "../../web/src/lib/surface/frame.ts";
+import { boxInk, ghostSuggestion, readIsUnstyled, rowText, wholeDraft, type IdleProfile } from "../../web/src/lib/surface/frame.ts";
 import { legacyFree, liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
 import { findProfile, loadProfiles, profileFor, type Profile } from "../../web/src/lib/surface/profile.ts";
 import { askOf, frameImageKey, isFree, modalWord, shortHash, type Ask, type Surface, type SurfaceTurn } from "../../web/src/lib/surface/surface.ts";
@@ -228,6 +228,23 @@ export class SurfaceShadow {
     // A box at its scroll height has no whole draft (null) before any suggestion check (PR 857, issue 854).
     const whole = frame === null ? null : wholeDraft(frame);
     return { box: whole === null ? null : this.showsSuggestion(state!) ? "" : whole, at: fold.screen.at, turn, plain };
+  }
+
+  /**
+   * The harness's own prompt suggestion in the pane's empty input box, as the newest screen read showed
+   * it, or null (ADR 0200). The state engine puts it on the pane as a suggestion of source `ghost`; no
+   * read is made for it, because this poll's read of the pane already found the box. A box the Send
+   * Protocol proved to hold a suggestion in a colour no profile lists (`markSuggestion`, omp) is a
+   * suggestion too, whose text it knows. A box proven stale, or a screen with no box in it, shows none.
+   * Only text a harness's profile says may be a suggestion (`ghostSuggestion`, web/src/lib/surface/frame.ts)
+   * counts; the text leaves here uncleaned and the caller cleans it.
+   */
+  ghostOf(paneId: string): string | null {
+    const state = this.panes.get(paneId);
+    const frame = state?.fold.screenRead?.frame ?? null;
+    if (state === undefined || state.idle === null || frame === null || state.staleFrame !== null) return null;
+    if (this.showsSuggestion(state)) return frame.interior.text;
+    return ghostSuggestion(frame, state.idle);
   }
 
   /**

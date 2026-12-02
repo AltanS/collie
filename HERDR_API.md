@@ -394,8 +394,11 @@ not require a literal `done` from Herdr. See [ADR 0003](.adr/0003-one-shared-see
 > Herdr cuts a value at 80 code points without an error. Collie reads only `suggestion_1`,
 > `suggestion_2` and `suggestion_3`, only from `panes[]`, as the agent's suggested next prompts
 > (`paneSuggestions` in `bridge/mux/herdr/client.ts`). The values are untrusted program output: the
-> bridge strips escape sequences and control characters and caps each one at 80 code points again,
-> and the phone renders them as plain text that a tap puts in the composer, never sends.
+> bridge cleans each one with the one shared cleaner (`bridge/suggestions.ts`: escape sequences and
+> control characters out, blanks folded, at most 200 graphemes), keeps them as suggestions of source
+> `tag`, and shows them on the pane row only while the agent is idle or done (ADR 0200). A client
+> renders them as plain text that a tap puts in the composer, never sends. This is probed on no Herdr
+> build yet: a Herdr that sets no such token gives the pane no `tag` suggestions, and nothing breaks.
 
 > **`revision` is a stub on Herdr 0.7.x** (live-verified 2026-07-05 on 0.7.0; reconfirmed unchanged
 > on 0.7.2, live-verified 2026-07-07): `pane.read`, `pane.list`, and `session.snapshot` all return

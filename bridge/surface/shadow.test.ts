@@ -669,3 +669,51 @@ describe("surface shadow: a suggestion a probe proved (issue 854)", () => {
     expect(r.shadow.surfaceOf("w1:p1")).toMatchObject({ composer: "draft" });
   });
 });
+
+// The harness's own prompt suggestion in an empty box rides on the pane (ADR 0200): the shadow's read of the
+// pane finds it, and no read is made for it.
+describe("ghostOf: the suggestion in an empty box", () => {
+  test("reads the grey suggestion of a real Claude screen, from the poll's own read", async () => {
+    const r = rig();
+    r.mux.set("w1:p1", "claude--ghost-suggestion.txt", 3);
+    r.mux.set("w1:p2", "claude--done.txt", 3);
+    r.mux.set("w1:p3", "claude--v2317-next-steps-suggestions-empty-box--w100.txt", 3);
+    expect(r.shadow.ghostOf("w1:p1")).toBeNull(); // not read yet
+    await r.shadow.observe([agent("w1:p1"), agent("w1:p2"), agent("w1:p3")]);
+    expect(r.shadow.ghostOf("w1:p1")).toBe("fix it");
+    expect(r.shadow.ghostOf("w1:p2")).toBe("cat hello.txt to verify");
+    expect(r.shadow.ghostOf("w1:p3")).toBe("Add unit tests for parse_csv_line covering quoted commas, doubled quotes, and empty fields.");
+    // One read per pane per poll, and nothing for the suggestion.
+    expect(r.mux.reads).toHaveLength(3);
+  });
+
+  test("a draft a person typed, an empty box and a pane that cannot be read give none", async () => {
+    const r = rig();
+    r.mux.set("w1:p1", "claude--ghost-typed-over.txt", 3);
+    r.mux.set("w1:p2", "claude--v2301-idle-after-turn--w100.txt", 3);
+    r.mux.set("w1:p3", PERMISSION, 3);
+    await r.shadow.observe([agent("w1:p1"), agent("w1:p2"), agent("w1:p3"), agent("w1:p4")]);
+    expect(r.shadow.ghostOf("w1:p1")).toBeNull();
+    expect(r.shadow.ghostOf("w1:p2")).toBeNull();
+    expect(r.shadow.ghostOf("w1:p3")).toBeNull();
+    expect(r.shadow.ghostOf("w1:p4")).toBeNull();
+  });
+
+  test("a harness whose profile names no free-text suggestion gives none", async () => {
+    const r = rig("2.1.296");
+    r.mux.set("w1:p1", "claude--ghost-suggestion.txt", 3);
+    await r.shadow.observe([agent("w1:p1", "no-such-harness")]);
+    expect(r.shadow.ghostOf("w1:p1")).toBeNull();
+  });
+
+  test("a screen that goes away takes the suggestion with it", async () => {
+    const r = rig();
+    r.mux.set("w1:p1", "claude--ghost-suggestion.txt", 3);
+    await r.shadow.observe([agent("w1:p1")]);
+    expect(r.shadow.ghostOf("w1:p1")).toBe("fix it");
+    r.mux.set("w1:p1", PERMISSION, 4);
+    r.tick(1_000);
+    await r.shadow.observe([agent("w1:p1")]);
+    expect(r.shadow.ghostOf("w1:p1")).toBeNull();
+  });
+});

@@ -15,6 +15,8 @@ export const ja: Dictionary = {
   "settings.tools.description": "エージェントが実行した読み取り、検索、コマンド、編集を表示します。オフにすると発言だけが残ります。",
   "settings.compactions.title": "圧縮の要約",
   "settings.compactions.description": "エージェントがコンテキストを圧縮するときに書く要約を残します。オフにすると、その位置に印の1行だけが残ります。",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   // --- settings sections ---
   "settings.section.voice.title": "音声",
   "settings.section.voice.blurb": "音声がテキストになる場所と、ハンズフリー。",

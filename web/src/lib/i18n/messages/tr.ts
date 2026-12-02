@@ -14,6 +14,8 @@ export const tr: Dictionary = {
   "settings.tools.description": "Ajanın çalıştırdığı okuma, arama, komut ve düzenlemeleri çizin. Kapalı durum diziyi yalnızca söylenenlerle tutar.",
   "settings.compactions.title": "Sıkıştırma özetleri",
   "settings.compactions.description": "Ajanın bağlamını sıkıştırırken yazdığı özeti tutun. Kapalı durum gerçekleştiği yere tek bir işaretçi satırı bırakır.",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   "settings.section.voice.title": "Ses",
   "settings.section.voice.blurb": "Konuşmanızın metne dönüştüğü yer ve eller serbest.",
   "settings.section.tricks.title": "Trick'ler",

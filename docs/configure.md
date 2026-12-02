@@ -1680,6 +1680,8 @@ minutes without a running turn. Its **Discard** button removes the card and send
 
 The **Short form of long replies** switch, in the pane's Display sheet and in **Settings → Chat and terminal**, is off by default. With it on, Chat, the full reply card and History show a reply written with the cc-stretch plugin as its short form, and a tap on a phrase opens it. A `{{name}}` without a bar shows as `name`.
 
+**Suggested prompts.** When an agent has finished its turn and offers a next prompt, Chat shows up to three of them as chips above the message box, under the label **Suggested**. A tap puts the text into the box and puts the cursor there. It never sends: you read it, change it and send it yourself. Claude Code draws such a prompt in grey in its empty input box; a Herdr pane can also carry up to three as its `suggestion_1` to `suggestion_3` tokens. The chips wait while the agent works, while a question stands on the screen, and while the soft keyboard is open. To turn them off, open **Settings → Chat and terminal** and switch off **Suggested prompts**. The switch is on by default and belongs to the device.
+
 **Pinned messages.** Tap a message, a reply, a thinking block or a tool card in Chat, then its **⋯**,
 **Message actions**, which shows at the block's top right. The **⋯** opens a sheet with **Pin** (or
 **Unpin**), **Copy text** and **Select text**. The tap that shows the **⋯** does not open the keyboard. A

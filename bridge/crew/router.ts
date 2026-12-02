@@ -24,6 +24,7 @@ import type { MachineSample } from "../types.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
 import type { ClientRecord } from "../client-mark.ts";
 import { LAUNCH_PLACE_VERSION } from "../launch-place.ts";
+import { SUGGESTIONS_VERSION } from "../suggestions.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -153,6 +154,13 @@ export const CREW_CLIENT_FORWARD_FIELD = "clientForward";
  * Every later addition inside `place` raises the number.
  */
 export const CREW_LAUNCH_PLACE_FIELD = "launchPlace";
+
+/**
+ * The OPTIONAL field a `hello` answer announces the suggested-prompts list on (ADR 0200): one small integer,
+ * `SUGGESTIONS_VERSION` (bridge/suggestions.ts). **Absent means "an older build"**: that member sends no
+ * `suggestions` on its panes, and the lead publishes no `suggestions` for it in `/api/config?host=`.
+ */
+export const CREW_SUGGESTIONS_FIELD = "suggestions";
 
 /**
  * The lead's REQUEST for a fresh preflight on the snapshot it is about to read (§19).
@@ -976,6 +984,8 @@ type HelloBody = {
   clientForward?: number;
   /** The `place` grammar this peer's launch route reads (M110). See {@link CREW_LAUNCH_PLACE_FIELD}. */
   launchPlace?: number;
+  /** The suggested-prompts list this peer sends on its panes (ADR 0200). See {@link CREW_SUGGESTIONS_FIELD}. */
+  suggestions?: number;
 };
 
 /**
@@ -1432,6 +1442,9 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       // M110: the `place` grammar this build's launch route reads, whenever it serves the 1:1 routes at all.
       // One integer, no secret.
       if (deps.dispatch !== undefined) hello.launchPlace = LAUNCH_PLACE_VERSION;
+      // ADR 0200: this build sends `suggestions` on its panes, whenever it serves the 1:1 routes at all. One
+      // integer, no secret.
+      if (deps.dispatch !== undefined) hello.suggestions = SUGGESTIONS_VERSION;
       return new Response(JSON.stringify(hello), {
         status: 200,
         headers: crewResponseHeaders(verdict.self),

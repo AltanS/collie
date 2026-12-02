@@ -14,6 +14,8 @@ export const fr: Dictionary = {
   "settings.tools.description": "Affiche les lectures, recherches, commandes et modifications exécutées par un agent. Désactivé limite le fil à ses propos.",
   "settings.compactions.title": "Résumés de compression",
   "settings.compactions.description": "Conserve le récapitulatif rédigé par un agent lors de la compression de son contexte. Désactivé laisse une seule ligne repère à cet endroit.",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   "settings.section.voice.title": "Voix",
   "settings.section.voice.blurb": "Où votre voix devient du texte, et mains libres.",
   "settings.section.tricks.title": "Tricks",

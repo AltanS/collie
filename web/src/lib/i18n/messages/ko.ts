@@ -18,6 +18,8 @@ export const ko: Dictionary = {
   "settings.tools.description": "에이전트가 실행한 읽기, 검색, 명령, 편집을 표시합니다. 끄면 말한 내용만 남습니다.",
   "settings.compactions.title": "압축 요약",
   "settings.compactions.description": "에이전트가 컨텍스트를 압축할 때 쓰는 요약을 유지합니다. 끄면 그 자리에 표시 한 줄만 남습니다.",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   // --- settings sections ---
   "settings.section.voice.title": "음성",
   "settings.section.voice.blurb": "음성 인식 처리 위치, 핸즈프리",

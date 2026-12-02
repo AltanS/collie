@@ -19,7 +19,7 @@ import { useLaunchers } from "@/lib/launchers";
 import { shortenHome } from "@/lib/shorten-home";
 import { useNoPromptsGuard } from "@/hooks/use-no-prompts-guard";
 import { buzz } from "@/lib/haptics";
-import { handOf, mirrorFont, paneNavOf, useDisplayPrefs } from "@/hooks/use-display-prefs";
+import { handOf, mirrorFont, paneNavOf, suggestedPromptsOf, useDisplayPrefs } from "@/hooks/use-display-prefs";
 import { useChatWindow } from "@/hooks/use-chat-window";
 import { useStartupReadiness } from "@/hooks/use-startup-readiness";
 import type { AgentLaunch } from "@/lib/agent-startup";
@@ -47,7 +47,7 @@ import { setStripsCollapsed, useStripsCollapsed } from "@/lib/strips-collapsed";
 import { ChatMessageList, TailRoomContext, type ChatMessageListHandle } from "@/components/ui/chat/chat-message-list";
 import { StretchTextContext } from "@/components/markdown-text";
 import { FabButton } from "@/components/ui/fab";
-import { FOCUS_RING, FOCUS_RING_INSET, HOVER_FILL, TRIGGER_OPEN } from "@/components/ui/button";
+import { Button, FOCUS_RING, FOCUS_RING_INSET, HOVER_FILL, TRIGGER_OPEN } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { BottomSheet, SHEET_BODY_STICKY } from "@/components/ui/sheet";
 import { DisplayPrefsContent } from "@/components/display-prefs";
@@ -120,7 +120,7 @@ import { useHostVersion } from "@/hooks/use-host-version";
 import { useMessagePins } from "@/hooks/use-message-pins";
 import type { ChatItem } from "@/lib/chat-items";
 import { hostKeepsPins } from "@/lib/message-pins";
-import { CompactStripLabels, TAB_ROW_SQUARE_TAP_TARGET } from "@/components/ui/labelled-strip";
+import { CompactStripLabels, LabelledStrip, STRIP_TAP_TARGET, TAB_ROW_SQUARE_TAP_TARGET } from "@/components/ui/labelled-strip";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { HostStaleBanner } from "@/components/host-stale-banner";
 import { MaskedHint } from "@/components/masked-hint";
@@ -1506,6 +1506,22 @@ export function AgentChat({
   // A pane this phone cannot place, or whose read got no answer with nothing kept, is no live pane
   // either.
   const actsDisabledByCache = stale || savedCopyAt !== null || unplaced || noSavedCopy;
+  // THE AGENT'S SUGGESTED NEXT PROMPTS, as chips above the composer (ADR 0200). The list is the bridge's
+  // answer, already gated on the agent being idle or done and already cleaned, so this side keeps only the
+  // gates of where a tap can land: Chat body, the composer mounted and allowed to write, a live pane, and no
+  // dialog that owns the keyboard. The person's own switch (Settings, Chat) turns the row off. A tap puts the
+  // text in the box and focuses it, and never sends.
+  const suggestions = suggestedPromptsOf(prefs) ? (agent?.suggestions ?? []) : [];
+  const suggestionsShown =
+    chatShown &&
+    !gridless &&
+    suggestions.length > 0 &&
+    !dialogPresent &&
+    !connecting &&
+    !readOnly &&
+    !gone &&
+    hostBlock === undefined &&
+    !actsDisabledByCache;
   // Why this pane keeps the terminal, in the operator's own terms — and ONLY for the half of that
   // question this side can answer. There are two layers and the split is deliberate: a pane that
   // draws Chat says what it is waiting for in the stream, in its own words, while a pane that keeps
@@ -3940,6 +3956,32 @@ export function AgentChat({
                   adds no height (components/voice-takeover.tsx). */}
               {chromeDrawn && (
               <div data-slot="chrome-block" data-segment={tabletop ? "bottom" : undefined} className="relative border-t border-rule bg-chrome">
+                {/* The suggestion chips: the first row of the chrome block, above the composer and outside its
+                    box. Agent text, so React text nodes only, cut short with an ellipsis on the chip; the whole
+                    text lands in the draft. Stands down while the soft keyboard is up (`composing` above): the
+                    row is 60px, and the keyboard is what took the pixels, so the keyboard may spend them. In and
+                    out through `Collapse`, which unmounts at the end of its exit. */}
+                <Collapse open={suggestionsShown && !composing}>
+                  {suggestionsShown && (
+                    <LabelledStrip label={t("chat.suggestions.label")}>
+                      {suggestions.map((suggestion, i) => (
+                        <Button
+                          // Index key: the list is the bridge's ordered answer, re-read on every poll, and a
+                          // tag and a ghost may say the same thing in two polls.
+                          key={i}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-source={suggestion.source}
+                          className={cn(STRIP_TAP_TARGET, "min-w-11 max-w-64")}
+                          onClick={() => composerRef.current?.insertDraft(suggestion.text)}
+                        >
+                          <span className="min-w-0 truncate">{suggestion.text}</span>
+                        </Button>
+                      ))}
+                    </LabelledStrip>
+                  )}
+                </Collapse>
                 {gridless ? (
                   // The composer of a pane with no screen: text goes through the send route with the
                   // turn the phone saw, and a Stop control posts the abort route. The keys bar, the

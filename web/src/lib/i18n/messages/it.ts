@@ -14,6 +14,8 @@ export const it: Dictionary = {
   "settings.tools.description": "Mostra letture, ricerche, comandi e modifiche eseguiti da un agente. Se disattivato, mostra solo ciò che ha detto.",
   "settings.compactions.title": "Riepiloghi di compattazione",
   "settings.compactions.description": "Mantieni il riepilogo scritto da un agente quando compatta il contesto. Se disattivato, lascia solo una riga di marcatura.",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   "settings.section.voice.title": "Voce",
   "settings.section.voice.blurb": "Dove la voce diventa testo, e mani libere.",
   "settings.section.tricks.title": "Trick",

@@ -208,6 +208,12 @@ Ask `GET /api/config` (add `?host=<member>` for a crew member) before you send `
 
 A `409` can still come when the config said yes: the multiplexer can refuse one split, and a crew member can change between the two calls. On a crew lead the lead checks both before it reaches the member, and nothing happens there when one says no. A `control` token's start never names a place.
 
+## Suggested prompts
+
+A pane row of `GET /api/snapshot` at `read` level carries `suggestions` when the agent has settled and offered a next prompt: a list of at most three `{text, source}`, in the agent's order. `source` is `tag` (the text an agent published as a Herdr pane token, `suggestion_1` to `suggestion_3`) or `ghost` (the grey suggestion a harness draws in its own empty input box, read from the screen Collie already reads for that pane; today only Claude Code draws one in a style Collie can tell from typed text). The field is absent unless the agent is `idle` or `done`, so a client never has to check the status itself. The text is program text: Collie strips escape sequences and control characters, folds blanks, cuts it at 200 characters, and under `COLLIE_REDACT` drops a suggestion the secret mask would change. It never appears at `see` level, in an event, a receipt, the audit log, a push or the install ping. Render it as plain text. A tap puts the text in the message box and never sends it.
+
+Ask `GET /api/config` first: `suggestions` is the version of this field that machine writes. `1` is the shape above. No `suggestions` means the machine does not write the field: do not look for it. On a crew lead the number is the lowest of the lead's own and the member's, and the lead cleans each member's list again.
+
 ## What this page does not say
 
 It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves. A client that talks to a durable agent finds the order of its calls in [For a client program](durable-agents.md#for-a-client-program).

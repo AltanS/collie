@@ -234,7 +234,8 @@ describe("HerdrClient openWorktree", () => {
 });
 
 // A pane's `suggestion_1..3` tokens (herdr 0.9.4) are text a program wrote. The helper is the wire
-// boundary: everything downstream gets a clean, ordered list or nothing.
+// boundary: everything downstream gets a clean, ordered list or nothing. The cleaning itself is the one
+// cleaner of program text (bridge/suggestions.ts); its own cases are in suggestions.test.ts.
 describe("paneSuggestions", () => {
   const ESC = String.fromCodePoint(0x1b);
 
@@ -269,11 +270,15 @@ describe("paneSuggestions", () => {
     ).toEqual(["run the tests", "fix the build"]);
   });
 
-  test("cuts a value past 80 code points, counting an emoji as one", () => {
-    const long = "🐕".repeat(100);
+  test("cuts a value past 200 graphemes, counting an emoji as one", () => {
+    const long = "🐕".repeat(300);
     const [cut] = paneSuggestions({ suggestion_1: long });
-    expect([...cut!].length).toBe(80);
-    expect(cut).toBe("🐕".repeat(80));
+    expect([...cut!].length).toBe(200);
+    expect(cut).toBe("🐕".repeat(200));
+  });
+
+  test("a value past the raw cap is not read at all", () => {
+    expect(paneSuggestions({ suggestion_1: "a".repeat(9000), suggestion_2: "ok" })).toEqual(["ok"]);
   });
 
   test("a value that is empty after cleaning is dropped, so all-empty is none", () => {

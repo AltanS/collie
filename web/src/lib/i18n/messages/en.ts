@@ -30,6 +30,8 @@ export const en = {
   "settings.tools.description": "Draw the reads, searches, commands and edits an agent ran. Off keeps the thread to what it said.",
   "settings.compactions.title": "Compaction summaries",
   "settings.compactions.description": "Keep the recap an agent writes when it compacts its context. Off leaves one marker line where it happened.",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   // --- settings.experiments (the fifth section) ---
   // The contract is the SECTION'S, said once at the top rather than repeated on every card.
   // --- settings sections (the index's four rows) ---

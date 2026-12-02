@@ -61,7 +61,7 @@ import { parseAnsi } from "@/lib/ansi";
 import { splitLines } from "@/lib/blocks";
 import { liftDialog, readerBlocks } from "@/lib/surface/lift";
 import { CrewProvider } from "./crew-provider";
-import type { AgentStatus, AgentView, ChatWindowBody, ServerSummary, TabView, WorkspaceView } from "@/lib/types";
+import type { AgentStatus, AgentView, ChatWindowBody, ServerSummary, Suggestion, TabView, WorkspaceView } from "@/lib/types";
 import { ROOT_ROUTE_ID } from "@/lib/loaders";
 import { withHeaderHost } from "@/test/header-host";
 import { CROSSFADE_QUIET_MS } from "@/components/ui/crossfade-text";
@@ -4012,13 +4012,18 @@ describe("AgentChat — the chat body", () => {
   });
 });
 
-// ── THE AGENT'S SUGGESTED NEXT PROMPTS (#433) ───────────────────────────────────────────────────
+// ── THE AGENT'S SUGGESTED NEXT PROMPTS (#433, ADR 0200) ─────────────────────────────────────────
 //
-// Chips above the composer, in the Chat body, once the agent has settled. A tap is a draft and never
-// a send: the text lands in the box and no write leaves the phone. The row is a strip named
+// Chips above the composer, in the Chat body. The bridge gates the list on the agent being idle or done and
+// cleans it, so this side draws what it is given and keeps only the gates of where a tap can land. A tap is a
+// draft and never a send: the text lands in the box and no write leaves the phone. The row is a strip named
 // "Suggested" (its word is unpainted on this route, the strips' rule, but it names the row).
 describe("AgentChat — suggested prompts", () => {
-  const SUGGESTIONS = ["run the tests", "Rewrite it"];
+  const SUGGESTIONS: Suggestion[] = [
+    { text: "run the tests", source: "tag" },
+    { text: "Rewrite it", source: "tag" },
+    { text: "fix it", source: "ghost" },
+  ];
   const settled = (overrides: Partial<AgentView> = {}): AgentView => ({
     ...fixtureAgents[0]!,
     hasSession: true,
@@ -4039,20 +4044,16 @@ describe("AgentChat — suggested prompts", () => {
   });
   afterEach(() => server.events.removeListener("request:start", logWrites));
 
-  it.each(["idle", "done"] as const)("draws the chips in the agent's order when it is %s", async (status) => {
-    renderChat({ agent: settled({ status }) });
+  it("draws the chips in the bridge's order, a tag and a ghost alike", async () => {
+    renderChat({ agent: settled() });
     await screen.findByText("what changed today?");
     const row = await screen.findByRole("navigation", { name: "Suggested" });
-    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(SUGGESTIONS);
+    const chips = within(row).getAllByRole("button");
+    expect(chips.map((b) => b.textContent)).toEqual(SUGGESTIONS.map((s) => s.text));
+    expect(chips.map((b) => b.getAttribute("data-source"))).toEqual(["tag", "tag", "ghost"]);
   });
 
-  it.each(["working", "blocked"] as const)("draws none while the agent is %s", async (status) => {
-    renderChat({ agent: settled({ status }) });
-    await screen.findByText("what changed today?");
-    expect(strip()).toBeNull();
-  });
-
-  it("draws none when the agent suggested nothing", async () => {
+  it("draws none when the bridge sent none, which is also what it does while the agent works", async () => {
     renderChat({ agent: settled({ suggestions: undefined }) });
     await screen.findByText("what changed today?");
     expect(strip()).toBeNull();
@@ -4085,6 +4086,7 @@ describe("AgentChat — suggested prompts", () => {
 
     await user.click(await screen.findByRole("button", { name: "run the tests" }));
     expect(box).toHaveValue("run the tests");
+    expect(box).toHaveFocus();
     // A second tap appends after a space, as a slash command does, rather than replacing the draft.
     await user.click(screen.getByRole("button", { name: "Rewrite it" }));
     expect(box).toHaveValue("run the tests Rewrite it");
@@ -4096,12 +4098,74 @@ describe("AgentChat — suggested prompts", () => {
   it("renders a suggestion's markup as the literal text it is", async () => {
     const user = userEvent.setup();
     const text = "<b>bold</b> & <img src=x onerror=alert(1)>";
-    renderChat({ agent: settled({ suggestions: [text] }) });
+    renderChat({ agent: settled({ suggestions: [{ text, source: "tag" }] }) });
     await screen.findByText("what changed today?");
     const chip = await screen.findByRole("button", { name: text });
     expect(chip.querySelector("b, img")).toBeNull();
     await user.click(chip);
     expect(screen.getByPlaceholderText(/type a reply/i)).toHaveValue(text);
+  });
+
+  it("a very long suggestion is cut to one line on the chip, and the whole text lands in the box", async () => {
+    const user = userEvent.setup();
+    const text = "word ".repeat(40).trim();
+    renderChat({ agent: settled({ suggestions: [{ text, source: "ghost" }] }) });
+    await screen.findByText("what changed today?");
+    const chip = await screen.findByRole("button", { name: text });
+    expect(chip.className).toMatch(/max-w-64/);
+    expect(chip.querySelector("span")?.className).toMatch(/truncate/);
+    await user.click(chip);
+    expect(screen.getByPlaceholderText(/type a reply/i)).toHaveValue(text);
+  });
+
+  it("draws one chip when there is one", async () => {
+    renderChat({ agent: settled({ suggestions: [{ text: "ship it", source: "tag" }] }) });
+    const row = await screen.findByRole("navigation", { name: "Suggested" });
+    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(["ship it"]);
+  });
+
+  describe("the person's own switch (Settings, Chat)", () => {
+    it("is on by default: a device that stored nothing draws the row", async () => {
+      localStorage.removeItem("collie:display-prefs:v4");
+      renderChat({ agent: settled() });
+      expect(await screen.findByRole("navigation", { name: "Suggested" })).toBeInTheDocument();
+    });
+
+    it("off draws no row, whatever the bridge sent", async () => {
+      localStorage.setItem("collie:display-prefs:v4", JSON.stringify({ suggestedPrompts: false }));
+      renderChat({ agent: settled() });
+      await screen.findByText("what changed today?");
+      expect(strip()).toBeNull();
+      expect(screen.queryByRole("button", { name: "run the tests" })).toBeNull();
+    });
+  });
+
+  // jsdom has no `visualViewport`, so `useKeyboardOpen` returns early and every other case here renders the
+  // resting geometry; the stub is installed and removed inside the one test that wants it.
+  it("stands the row down while the soft keyboard is up, and brings it back when the keyboard goes", async () => {
+    const listeners = new Set<() => void>();
+    const vv = {
+      width: 390,
+      height: 844,
+      addEventListener: (_: string, fn: () => void) => void listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => void listeners.delete(fn),
+    };
+    const had = Object.getOwnPropertyDescriptor(window, "visualViewport");
+    Object.defineProperty(window, "visualViewport", { value: vv, configurable: true });
+    try {
+      renderChat({ agent: settled() });
+      await screen.findByRole("navigation", { name: "Suggested" });
+      act(() => document.querySelector<HTMLTextAreaElement>('[data-slot="chat-input"]')!.focus());
+      vv.height = 460;
+      act(() => listeners.forEach((fn) => fn()));
+      await waitFor(() => expect(strip()).toBeNull());
+      vv.height = 844;
+      act(() => listeners.forEach((fn) => fn()));
+      expect(await screen.findByRole("navigation", { name: "Suggested" })).toBeInTheDocument();
+    } finally {
+      if (had) Object.defineProperty(window, "visualViewport", had);
+      else Reflect.deleteProperty(window, "visualViewport");
+    }
   });
 });
 

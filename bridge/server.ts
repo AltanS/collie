@@ -96,6 +96,7 @@ import {
   type LookClock,
 } from "./create-confirm.ts";
 import type { LaunchWindow } from "./launch-window.ts";
+import { SUGGESTIONS_VERSION } from "./suggestions.ts";
 import { LAUNCH_PLACE_VERSION, parsePlacement, type LaunchPlace, type Placement, type SplitDirection } from "./launch-place.ts";
 import { signInFolder } from "./account-folder.ts";
 import { isStarterBody, launchStarter, memoryStarterReceipts, starterItems, type StarterReceiptSurface } from "./starter-launch.ts";
@@ -1284,6 +1285,12 @@ export function bridgeConfigBody(opts: {
    * none. Optional for the reason `upload` is; the real handler passes it.
    */
   launchPlace?: number;
+  /**
+   * The suggested-prompts contract number of this host (ADR 0200, `SUGGESTIONS_VERSION`): its panes may carry
+   * `suggestions`. On a `?host=<member>` answer, what that member announced in its last hello, capped at the
+   * lead's own, and omitted when it announced none. Optional for the reason `upload` is.
+   */
+  suggestions?: number;
 }): BridgeConfig {
   const mode = modeForWire(opts.mode);
   const mine = opts.operatorCommands ?? [];
@@ -1325,7 +1332,15 @@ export function bridgeConfigBody(opts: {
   // Appended last and omit-when-absent: no key is an older bridge, or a member that announced no grammar,
   // and both read as "a launch here takes no `place`".
   if (opts.launchPlace !== undefined) wire.launchPlace = opts.launchPlace;
+  // Appended last and omit-when-absent: no key is an older bridge, or a member that announced none, and both
+  // read as "this host's panes carry no `suggestions`".
+  if (opts.suggestions !== undefined) wire.suggestions = opts.suggestions;
   return wire;
+}
+
+/** A member's suggested-prompts number as the lead publishes it: the lower of the member's and the lead's own, or none. */
+export function memberSuggestions(announced: number | null): number | undefined {
+  return announced === null ? undefined : Math.min(announced, SUGGESTIONS_VERSION);
 }
 
 /** A member's `launchPlace` as the lead publishes it: the lower of the member's and the lead's own, or none. */
@@ -4542,6 +4557,8 @@ export function startServer(opts: {
             // announced, capped at this lead's own (the lead parses the body before it forwards, so it never
             // offers a shape it cannot read), and omitted when it announced none.
             launchPlace: scoped?.kind === "peer" ? memberLaunchPlace(crewLead?.launchPlaceFor(scoped.link.memberId) ?? null) : LAUNCH_PLACE_VERSION,
+            // ADR 0200: the suggested-prompts number of THIS host, by the rule the line above follows.
+            suggestions: scoped?.kind === "peer" ? memberSuggestions(crewLead?.suggestionsFor(scoped.link.memberId) ?? null) : SUGGESTIONS_VERSION,
           }),
           req.headers.get("accept-encoding"),
         );

@@ -14,6 +14,8 @@ export const pt: Dictionary = {
   "settings.tools.description": "Exiba as leituras, buscas, comandos e edições que um agente executou. Desativado mantém a conversa apenas no que ele disse.",
   "settings.compactions.title": "Resumos de compactação",
   "settings.compactions.description": "Mantenha o resumo que um agente escreve ao compactar o contexto. Desativado deixa uma linha de marcação onde ocorreu.",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   "settings.section.voice.title": "Voz",
   "settings.section.voice.blurb": "Onde sua voz vira texto, e mãos livres.",
   "settings.section.tricks.title": "Truques",

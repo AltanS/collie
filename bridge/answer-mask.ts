@@ -12,7 +12,7 @@
 //
 // Pure: no disk, no clock, no config. The `COLLIE_REDACT` switch is the caller's.
 
-import type { ChangeCommitDiff, ChangeDiff, FileReadAnswer, FilesListing, PaneReadResponse } from "./types.ts";
+import type { ChangeCommitDiff, ChangeDiff, FileReadAnswer, FilesListing, PaneReadResponse, Suggestion } from "./types.ts";
 import { redactEntry } from "./journal/text.ts";
 import type { TranscriptEntry } from "./journal/types.ts";
 import type { ProgramStatus } from "./mux/program-status.ts";
@@ -55,15 +55,34 @@ export function maskFileBody<TAnswer extends FilesListing | FileReadAnswer>(answ
 }
 
 /**
- * A pane with the titles a program set masked: the terminal title a program in the pane wrote, the
- * title the agent gave its session in its journal (`agentTitle`), and the free text of the program's own
- * status record (`programStatus.msg` and `.title`, mux/program-status.ts). Each can hold a path, a command
- * or a key; the operator's own label and the person's own name in the harness are not touched.
+ * A pane with the words a program set masked: the terminal title a program in the pane wrote, the
+ * title the agent gave its session in its journal (`agentTitle`), the free text of the program's own
+ * status record (`programStatus.msg` and `.title`, mux/program-status.ts) and the agent's suggested
+ * prompts. Each can hold a path, a command or a key; the operator's own label and the person's own name
+ * in the harness are not touched. A suggestion is a draft a person may send, so a masked one would put
+ * mask characters into the draft: a suggestion the mask would change is dropped, the others stay in
+ * order, and a pane left with none loses the key.
  */
-export function maskTerminalTitle<P extends { terminalTitle?: string; agentTitle?: string; programStatus?: ProgramStatus }>(pane: P): P {
+export function maskTerminalTitle<
+  P extends { terminalTitle?: string; agentTitle?: string; programStatus?: ProgramStatus; suggestions?: readonly Suggestion[] },
+>(pane: P): P {
   const titled = pane.terminalTitle === undefined ? pane : { ...pane, terminalTitle: redactText(pane.terminalTitle) };
   const named = titled.agentTitle === undefined ? titled : { ...titled, agentTitle: redactText(titled.agentTitle) };
-  return named.programStatus === undefined ? named : { ...named, programStatus: maskProgramStatus(named.programStatus) };
+  const said = named.programStatus === undefined ? named : { ...named, programStatus: maskProgramStatus(named.programStatus) };
+  return said.suggestions === undefined ? said : withSuggestions(said, maskSuggestions(said.suggestions));
+}
+
+/** The suggestions the mask leaves as they are; one it would change is dropped, not masked. */
+function maskSuggestions(list: readonly Suggestion[]): Suggestion[] {
+  return list.filter((suggestion) => redactText(suggestion.text) === suggestion.text);
+}
+
+/** The pane with `kept` as its suggestions, or with no such key when none are left. */
+function withSuggestions<P extends { suggestions?: readonly Suggestion[] }>(pane: P, kept: readonly Suggestion[]): P {
+  const { suggestions: _dropped, ...rest } = pane;
+  // SAFETY: `rest` is `pane` without its `suggestions`, and `suggestions` is optional on `P`, so both branches
+  // are a `P`; TypeScript cannot see through the rest of a generic.
+  return (kept.length === 0 ? rest : { ...rest, suggestions: kept }) as P;
 }
 
 /** A status record with its two free-text fields masked. Its words and its number are the protocol's. */
@@ -114,6 +133,7 @@ interface PaneWords {
   terminalTitle?: string;
   agentTitle?: string;
   programStatus?: ProgramStatus;
+  suggestions?: readonly Suggestion[];
   todos?: readonly { text: string; activeForm?: string }[];
   subagents?: readonly { description: string }[];
   jobs?: readonly { id: string; label: string; command: string }[];
