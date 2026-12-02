@@ -4,8 +4,9 @@ import { parseUpdateRun } from "../bridge/update-run.ts";
 import type { CommandAudience } from "./context.ts";
 import { ROOT, STATE, type Scripted } from "./fakes.ts";
 import { EXIT } from "./io.ts";
-import type { RestartVerdict } from "./snapshot-read.ts";
+import { type RestartVerdict, restartVerdictOf, runningVersionOf } from "./snapshot-read.ts";
 import { installLockDir } from "./install-lock.ts";
+import { markerTrust } from "./sibling-bridges.ts";
 import { unitFilePath } from "./unit.ts";
 import { applyArgv, cmdApplyUpdate, cmdUpdate } from "./update.ts";
 import {
@@ -66,12 +67,12 @@ describe("a checkout whose files are current under a bridge that is not", () => 
     Promise.resolve({ restartNeeded, running, restartCommand: "herdr plugin action invoke restart --plugin herdr.collie" });
 
   /** {@link noop}, with this instance's bridge giving `verdict`, then answering `health` in order. */
-  const stale = (verdict: (() => Promise<RestartVerdict | null>) | undefined, health: readonly HealthReply[] = [], env: Record<string, string> = {}): Harness => {
+  const stale = (verdict: (() => Promise<RestartVerdict | null>) | undefined, health: readonly HealthReply[] = [], env: Record<string, string> = {}, extra: NonNullable<Scripted["answers"]> = []): Harness => {
     const h = harness({
       installed: "0.32.0",
       health,
       env,
-      answers: [...MANAGED, [`${GIT} ls-remote --tags ${TAG_REMOTE}`, { stdout: LS_REMOTE }], [`${GIT} rev-parse HEAD`, { stdout: "b2peeled\n" }]],
+      answers: [...extra, ...MANAGED, [`${GIT} ls-remote --tags ${TAG_REMOTE}`, { stdout: LS_REMOTE }], [`${GIT} rev-parse HEAD`, { stdout: "b2peeled\n" }]],
     });
     stamp(h, "0.32.0");
     h.deps.bridgeVerdict = verdict;
@@ -94,6 +95,67 @@ describe("a checkout whose files are current under a bridge that is not", () => 
     // No record is coming after this one, so a lead's `crew update` is told so, as on any no-op.
     expect(told).toBe(1);
     expect(h.files.read(LOCK_FILE)).toBeNull();
+  });
+
+  test("R2: a crew member whose listener answers nothing on plain HTTP heals off what it runs (its runtime marker)", async () => {
+    // Its snapshot is refused (mutual TLS only), its plain health silent; its marker names 0.31.1.
+    const marker = { bootedAt: 1, pid: 4711, mode: "peer" as const, roster: [], build: "0.31.1+a1a1a1a", checkpointedAt: 1, anchoredGeneration: null, leadLastDialledAt: null, leadRefusedSecretAt: null, deposed: null, pairingCollision: null };
+    const running = runningVersionOf({ health: { kind: "silent" }, marker, trusted: (m) => m.pid === 4711 });
+    const h = stale(() => Promise.resolve(restartVerdictOf({ kind: "refused", status: 401 }, running)), [{ version: "0.32.0+ab12cd3" }]);
+    expect(await cmdUpdate(h.deps, ["--run-id", "run-r2"])).toBe(EXIT.OK);
+    expect(h.restarts).toBe(1);
+    expect(h.io.stdout.join("\n")).toContain("✓ the files were already current; restarted the service onto 0.32.0.");
+    expect(parseUpdateRun(h.files.read(RUN_FILE))).toMatchObject({ state: "done", from: "0.31.1", runId: "run-r2" });
+  });
+
+  describe("round 7, point 1: an update never starts a service a person stopped", () => {
+    const BTIME = 1_800_000_000;
+    const BOOTED = BTIME * 1000 + 3_600_000;
+    const marker = { bootedAt: BOOTED, pid: 4711, mode: "peer" as const, roster: [], build: "0.31.1+a1a1a1a", checkpointedAt: BOOTED, anchoredGeneration: null, leadLastDialledAt: null, leadRefusedSecretAt: null, deposed: null, pairingCollision: null };
+    /** The `/proc` files of pid 4711: `argv0`, started `startedMs`. */
+    const proc = (h: Harness, argv0: string, startedMs: number): void => {
+      const ticks = Math.round((startedMs - BTIME * 1000) / 10);
+      h.files.write("/proc/4711/cmdline", `${argv0}\u0000_exec-bridge\u0000`);
+      h.files.write("/proc/4711/stat", `4711 (collie) S ${Array.from({ length: 18 }, () => "0").join(" ")} ${String(ticks)} 0 0\n`);
+      h.files.write("/proc/stat", `cpu  1\nbtime ${String(BTIME)}\n`);
+    };
+    /** This instance's verdict as `cli/deps.ts` builds it: a refused snapshot, silent health, the marker through `markerTrust`. */
+    const viaMarker = (h: Harness) => () =>
+      Promise.resolve(restartVerdictOf({ kind: "refused", status: 401 }, runningVersionOf({ health: { kind: "silent" }, marker, trusted: markerTrust({ files: h.files, host: h.deps.host }, ROOT) })));
+
+    test("the good case still heals: this install's binary, started before the marker", async () => {
+      const h = stale(undefined, [{ version: "0.32.0+ab12cd3" }]);
+      proc(h, `${ROOT}/bin/collie`, BOOTED - 300);
+      h.deps.bridgeVerdict = viaMarker(h);
+      expect(await cmdUpdate(h.deps, ["--run-id", "run-r7"])).toBe(EXIT.OK);
+      expect(h.restarts).toBe(1);
+    });
+
+    test("a reused pid (another program) or a process younger than the marker: no verdict, nothing restarted", async () => {
+      for (const [argv0, started] of [["/usr/bin/python3", BOOTED - 300], [`${ROOT}/bin/collie`, BOOTED + 60_000]] as const) {
+        const h = stale(undefined);
+        proc(h, argv0, started);
+        h.deps.bridgeVerdict = viaMarker(h);
+        expect(await cmdUpdate(h.deps, ["--run-id", "run-r7"])).toBe(EXIT.OK);
+        expect(h.restarts).toBe(0);
+        expect(h.io.stdout.join("\n")).toContain("already current");
+        expect(h.files.read(RUN_FILE)).toBeNull();
+      }
+    });
+
+    test("a stopped unit with a stale marker is not restarted, whatever the verdict says", async () => {
+      for (const word of ["inactive", "failed"]) {
+        const h = stale(says("0.31.1+a1a1a1a"), [], {}, [["systemctl --user is-active collie", { stdout: `${word}\n`, code: 3 }]]);
+        proc(h, `${ROOT}/bin/collie`, BOOTED - 300);
+        expect(await cmdUpdate(h.deps, ["--run-id", "run-r7"])).toBe(EXIT.OK);
+        expect(h.restarts).toBe(0);
+        expect(h.files.read(RUN_FILE)).toBeNull();
+      }
+      // The same unit while it runs heals.
+      const h = stale(says("0.31.1+a1a1a1a"), [{ version: "0.32.0+ab12cd3" }], {}, [["systemctl --user is-active collie", { stdout: "active\n" }]]);
+      expect(await cmdUpdate(h.deps, ["--run-id", "run-r7"])).toBe(EXIT.OK);
+      expect(h.restarts).toBe(1);
+    });
   });
 
   test("no verdict (a bridge that is down, refuses, or is too old to say) and no restart due: the verdict stands, as in 1.31.0", async () => {

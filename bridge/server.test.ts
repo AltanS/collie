@@ -5765,7 +5765,9 @@ describe("update status peers — the legs of a crew-wide run", () => {
     const accepted = [...handler.matchAll(/return json\(\s*(\{[^}]*\})/g)].map((m) => m[1] ?? "");
     expect(accepted).toHaveLength(2);
     for (const body of accepted) {
-      expect(body).toContain("run: status.run ?? null");
+      // The start's own 202 names the begun run's record once it is on disk (`awaitStartedRun`, R4),
+      // and only a record carrying this confirm's id; else the record read before the start.
+      expect(body).toMatch(/run: (begun \?\? )?status\.run \?\? null/);
       expect(body).toMatch(/\brunId\b/);
     }
   });

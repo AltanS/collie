@@ -58,12 +58,19 @@ export function lifecycleDeps(
     // The running bridge's own restart verdict, off its snapshot, as `collie doctor` and the app's
     // restart banner read it. Imported on first use, for the bootstrap path's sake.
     bridgeVerdict: async () => {
-      const { identityHeader, readOwnSnapshot, restartVerdictOf } = await import("./snapshot-read.ts");
+      const { identityHeader, readOwnSnapshot, restartVerdictOf, runningVersionOf } = await import("./snapshot-read.ts");
+      const { crewRuntimePath, parseMarker } = await import("../bridge/crew/staleness.ts");
       const reader = { ctx, files: realFiles, fetch: (url: string, init?: RequestInit) => fetch(url, init) };
       const read = await readOwnSnapshot(reader, { extraHeaders: identityHeader({ ctx }) });
-      // The running version off `/api/health`: the local view of the snapshot carries none.
+      // What it runs: `/api/health` (the local view of the snapshot carries no version), else its
+      // runtime marker while it still names its bridge (a crew member's listener serves no plain health;
+      // `markerTrust`, round 7 point 1).
       const health = await readOwnSnapshot(reader, { extraHeaders: identityHeader({ ctx }), path: "/api/health" });
-      return restartVerdictOf(read, health);
+      const marker = parseMarker(realFiles.read(crewRuntimePath(ctx.stateDir)));
+      const { markerTrust } = await import("./sibling-bridges.ts");
+      const { installRootOf } = await import("../bridge/install-lock-file.ts");
+      const trusted = markerTrust({ files: realFiles, host: HOST }, installRootOf(ctx.root, HOST));
+      return restartVerdictOf(read, runningVersionOf({ health, marker, trusted }));
     },
   };
   return deps;

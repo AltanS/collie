@@ -19,8 +19,37 @@ ROOT='/home/pat/.collie'
 COMMIT='abc123'
 EXPECT='1.2.3'
 ORIGIN='https://github.com/AltanS/collie.git'
+LOCKED=""
+BUILD=""
+for _c in "$ROOT/current/bin/collie" "$ROOT/bin/collie"; do
+  if [ -x "$_c" ]; then
+    set +e
+    HELD=$("$_c" _install-lock take "$$" 'default' 2>/dev/null)
+    RC=$?
+    set -e
+    if [ "$RC" -eq 75 ]; then echo "error: $HELD; nothing was changed" >&2; exit 29; fi
+    if [ "$RC" -eq 0 ]; then LOCKED=yes
+    elif [ "$RC" -ne 2 ]; then echo "error: ${HELD:-could not take the install lock (exit $RC)}; nothing was changed" >&2; exit 29; fi
+    break
+  fi
+done
+collie_lockverb() {
+  for _c in "$ROOT/current/bin/collie" "$ROOT/bin/collie"; do
+    if [ -x "$_c" ]; then "$_c" _install-lock "$@" >/dev/null 2>&1 || true; return 0; fi
+  done
+}
+collie_beat() {
+  [ -n "$LOCKED" ] || return 0
+  collie_lockverb beat "$$" "$@"
+}
+collie_unlock() {
+  [ -n "$LOCKED" ] || return 0
+  if [ -n "$BUILD" ] && kill -0 "$BUILD" 2>/dev/null; then return 0; fi
+  collie_lockverb release "$$"
+}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/collie-add.XXXXXX")
-trap 'rm -rf "$WORK"' EXIT INT TERM
+trap 'collie_unlock; rm -rf "$WORK"' EXIT
+trap 'exit 143' INT TERM
 if printf '' | base64 -d >/dev/null 2>&1; then B64D="base64 -d"; else B64D="base64 -D"; fi
 $B64D > "$WORK/bundle.part" <<'__COLLIE_PAYLOAD__'
 #__COLLIE_STDIN__
@@ -28,6 +57,7 @@ __COLLIE_PAYLOAD__
 "$GIT" init -q "$WORK/verify"
 VMSG=$("$GIT" -C "$WORK/verify" bundle verify "$WORK/bundle.part" 2>&1 >/dev/null) || { echo "error: the pushed bundle did not verify: $VMSG" >&2; exit 22; }
 mv "$WORK/bundle.part" "$WORK/bundle"
+collie_beat
 if [ -d "$ROOT/.git" ]; then
   if ! "$GIT" -C "$ROOT" fetch --no-tags --update-shallow "$WORK/bundle" HEAD 2>"$WORK/fetch.err"; then
     "$GIT" -C "$ROOT" bundle unbundle "$WORK/bundle" >/dev/null 2>>"$WORK/fetch.err" || { cat "$WORK/fetch.err" >&2; echo "error: the pushed bundle could not be applied to $ROOT" >&2; exit 28; }
@@ -56,7 +86,11 @@ done
 GOT=$("$GIT" -C "$ROOT" rev-parse HEAD)
 [ "$GOT" = "$COMMIT" ] || { echo "error: checkout is at $GOT, expected $COMMIT" >&2; exit 23; }
 BUNDIR=$(dirname "$BUN")
-( cd "$ROOT" && PATH="$BUNDIR:$PATH" "$BUN" run cli/main.ts build ) || { echo "error: the build failed on this machine" >&2; exit 24; }
+( cd "$ROOT" && PATH="$BUNDIR:$PATH" exec "$BUN" run cli/main.ts build ) &
+BUILD=$!
+collie_beat "$BUILD"
+wait "$BUILD" || { echo "error: the build failed on this machine" >&2; exit 24; }
+collie_beat
 [ -x "$ROOT/bin/collie" ] || { echo "error: the build left no binary at $ROOT/bin/collie" >&2; exit 25; }
 VERSION=$("$ROOT/bin/collie" version | head -n 1)
 case "$VERSION" in

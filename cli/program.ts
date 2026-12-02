@@ -19,7 +19,7 @@ import {
   CONFIG_SUBCOMMANDS,
   type ConfigDeps,
 } from "./config.ts";
-import { collieVersion, folderOnDisk, listInstancesOnDisk, loadContext, markFlagLane, flagTaken, type CliContext, type InstanceFolder } from "./context.ts";
+import { collieVersion, folderOnDisk, listInstancesOnDisk, loadContext, markFlagLane, flagTaken, resolveHome, type CliContext, type InstanceFolder } from "./context.ts";
 import {
   cmdHooks,
   cmdHooksInstall,
@@ -120,7 +120,7 @@ import { cmdSttWhistle } from "./stt-whistle.ts";
 import { cmdMux, cmdMuxList, MUX_SUBCOMMANDS, type MuxListDeps } from "./mux-list.ts";
 import { cmdSessions, SESSIONS_VERB, type SessionsDeps } from "./sessions.ts";
 import { cmdDurable, cmdDurableAttach, cmdDurableDetach, cmdDurableList, DURABLE_SUBCOMMANDS, type DurableAttachDeps } from "./durable-attach.ts";
-import { contextExec, realFiles } from "./sys.ts";
+import { contextExec, realExec, realFiles } from "./sys.ts";
 import { HOST } from "../bridge/host.ts";
 import { cmdSupervise, realSuperviseDeps } from "./task-scheduler.ts";
 import { cmdApplyUpdate, cmdUpdate, recordUnloadedRun, type UpdateDeps, wantsRunId } from "./update.ts";
@@ -1572,6 +1572,17 @@ export const COMMANDS: readonly Command[] = [
     run: async (args, s) => {
       const { runDoorProbe } = await import("../bridge/door/probe.ts");
       return runDoorProbe(args[0], s.io.out);
+    },
+  },
+  {
+    name: "_install-lock",
+    instanceFlag: "words",
+    summary: "internal: a crew push's take and release of this install's update lock",
+    internal: true,
+    run: async (args, s) => {
+      const [{ cmdInstallLock }, { pluginRoot }] = await Promise.all([import("./install-lock.ts"), import("../bridge/root.ts")]);
+      const home = resolveHome(process.env);
+      return cmdInstallLock(args, { files: realFiles, exec: realExec(process.env, home), now: () => Date.now(), home, root: pluginRoot(), host: HOST, out: s.io.out });
     },
   },
   // ── The API over HTTP (M109 spec 02) ───────────────────────────────────────

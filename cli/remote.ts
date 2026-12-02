@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { INSTALL_LOCK_HELD_EXIT } from "./install-lock.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -306,6 +307,12 @@ export interface Probe {
    * this field being empty (leg 3, {@link muxChoice}).
    */
   readonly envmux: string;
+  /**
+   * `COLLIE_INSTANCE` as the member's own `$CFG/.env` carries it, `""` when it names none. The member
+   * `crew add --instance hc` made lives in the plain folder with `COLLIE_INSTANCE=hc` there, so the
+   * folder's name alone would call it `default` (round 7, point 8).
+   */
+  readonly envinstance: string;
   readonly checkout: string;
   /**
    * `yes` when the checkout carries a `.git`, `no` when it does not, `""` when there is no checkout.
@@ -367,6 +374,7 @@ export function parseProbe(stdout: string): Probe | null {
     envhost: said("envhost"),
     envport: said("envport"),
     envmux: said("envmux"),
+    envinstance: said("envinstance"),
     checkout: said("checkout"),
     checkoutgit: said("checkoutgit"),
     installroot: said("installroot"),
@@ -477,15 +485,17 @@ export function probeScript(opts: { readonly path: string | null; readonly port:
     // `COLLIE_MUX` is read exactly as the bind is, and from the same file: it is the value a
     // SUPERVISED bridge there reads (`EnvironmentFile=`), so a member that already names one is one
     // this verb has nothing to decide about.
-    'ENVHOST=""; ENVPORT=""; ENVMUX=""',
+    'ENVHOST=""; ENVPORT=""; ENVMUX=""; ENVINSTANCE=""',
     'if [ -n "$CFG" ] && [ -f "$CFG/.env" ]; then',
     '  ENVHOST=$(sed -n "s/^[[:space:]]*\\(export[[:space:]][[:space:]]*\\)\\{0,1\\}COLLIE_HOST=//p" "$CFG/.env" | tail -n 1 | tr -d "\\"\'\\r")',
     '  ENVPORT=$(sed -n "s/^[[:space:]]*\\(export[[:space:]][[:space:]]*\\)\\{0,1\\}COLLIE_PORT=//p" "$CFG/.env" | tail -n 1 | tr -d "\\"\'\\r")',
     '  ENVMUX=$(sed -n "s/^[[:space:]]*\\(export[[:space:]][[:space:]]*\\)\\{0,1\\}COLLIE_MUX=//p" "$CFG/.env" | tail -n 1 | tr -d "\\"\'\\r")',
+    '  ENVINSTANCE=$(sed -n "s/^[[:space:]]*\\(export[[:space:]][[:space:]]*\\)\\{0,1\\}COLLIE_INSTANCE=//p" "$CFG/.env" | tail -n 1 | tr -d "\\"\'\\r")',
     "fi",
     'say envhost "$ENVHOST"',
     'say envport "$ENVPORT"',
     'say envmux "$ENVMUX"',
+    'say envinstance "$ENVINSTANCE"',
     // An existing checkout, by the only marker that proves it is one of ours.
     'CHECKOUT=""',
     `for _d in ${candidates}; do`,
@@ -573,6 +583,76 @@ export function probeScript(opts: { readonly path: string | null; readonly port:
 
 const INSTALL_PREFIX = "collie-install:";
 
+/** The exit code of a leg the member's install lock refused; its stderr names the holder. */
+export const LOCK_HELD_EXIT = 29;
+
+/**
+ * THE MEMBER'S INSTALL LOCK, taken by a leg that changes its files or restarts onto them (round 6 of
+ * the update scope fix, R1): the member's own binary under `base` takes it with this shell's pid as
+ * the holder (`collie _install-lock`, `cli/install-lock.ts`), and the `collie_unlock` the leg's EXIT
+ * trap runs drops it. Refused: the holder's sentence on stderr, exit {@link LOCK_HELD_EXIT}, nothing
+ * changed.
+ *
+ * THE ANSWERS OF `take` (round 7, point 6): 0 holds it; 75 is the holder's refusal; 2 is a binary older
+ * than the verb (it knows no lock, and no instance of its install writes one), so the leg goes on with
+ * none, as no binary at all (a first clone) does. Any other code is a lock that could not be made or
+ * written, and the leg refuses with the same exit, nothing changed: what `collie update` does when
+ * `takeInstallLock` throws (its `run` in `cli/program.ts` prints the error, exit 1, before any write).
+ *
+ * THE HEARTBEAT (round 7, point 3): `collie_beat` before each step rewrites the entry's `at`
+ * (`_install-lock beat`), so the two limits count from the last step, not the take; `collie_beat <pid>`
+ * also records the build's own process as `child`, so the lock holds while a build lives that
+ * outlived its ssh. A failed beat is ignored. `collie_unlock` leaves the lock to that child while it
+ * still runs. Plain POSIX `sh`: functions, `"$@"`, `$!`, `wait` and `kill -0`, the same in `dash` and
+ * `bash`.
+ */
+function installLockLines(base: string, instance: string): string[] {
+  return [
+    `LOCKED=""`,
+    `BUILD=""`,
+    `for _c in "${base}/current/bin/collie" "${base}/bin/collie"; do`,
+    '  if [ -x "$_c" ]; then',
+    "    set +e",
+    `    HELD=$("$_c" _install-lock take "$$" ${shq(instance)} 2>/dev/null)`,
+    "    RC=$?",
+    "    set -e",
+    `    if [ "$RC" -eq ${INSTALL_LOCK_HELD_EXIT} ]; then echo "error: $HELD; nothing was changed" >&2; exit ${LOCK_HELD_EXIT}; fi`,
+    '    if [ "$RC" -eq 0 ]; then LOCKED=yes',
+    `    elif [ "$RC" -ne 2 ]; then echo "error: \${HELD:-could not take the install lock (exit $RC)}; nothing was changed" >&2; exit ${LOCK_HELD_EXIT}; fi`,
+    "    break",
+    "  fi",
+    "done",
+    "collie_lockverb() {",
+    `  for _c in "${base}/current/bin/collie" "${base}/bin/collie"; do`,
+    '    if [ -x "$_c" ]; then "$_c" _install-lock "$@" >/dev/null 2>&1 || true; return 0; fi',
+    "  done",
+    "}",
+    "collie_beat() {",
+    '  [ -n "$LOCKED" ] || return 0',
+    '  collie_lockverb beat "$$" "$@"',
+    "}",
+    "collie_unlock() {",
+    '  [ -n "$LOCKED" ] || return 0',
+    '  if [ -n "$BUILD" ] && kill -0 "$BUILD" 2>/dev/null; then return 0; fi',
+    '  collie_lockverb release "$$"',
+    "}",
+  ];
+}
+
+/**
+ * The holder's sentence a leg the lock refused printed ({@link LOCK_HELD_EXIT}): "the instance collie-next of
+ * this install is updating", or the reason the lock could not be written there.
+ */
+export function heldSentenceOf(stderr: string): string {
+  const said = errorLine(stderr).replace(/^error:\s*/, "").replace(/; nothing was changed$/, "");
+  return said === "" ? "another instance of its install is updating" : said;
+}
+
+/** The two traps of a leg that holds the lock: cleanup on EXIT only, and a signal that ends the leg. */
+function lockTraps(cleanup: string): string[] {
+  return [`trap '${cleanup}' EXIT`, "trap 'exit 143' INT TERM"];
+}
+
 /**
  * Unbundle the lead's own commit and build it with the shim's own bootstrap.
  *
@@ -588,6 +668,8 @@ export function installScript(opts: {
   readonly version: string;
   /** The `owner/repo` updates come from — the member's `origin` is set to it. */
   readonly repo?: string;
+  /** The member's instance this leg updates, as its install lock names it. */
+  readonly instance?: string;
 }): string {
   const repo = opts.repo ?? DEFAULT_UPDATE_REPO;
   return [
@@ -601,8 +683,9 @@ export function installScript(opts: {
     `EXPECT=${shq(opts.version)}`,
     // `originMatches` also accepts a COLLIE_UPDATE_REPO spelled as a URL or path; that goes verbatim.
     `ORIGIN=${shq(/^[^/:\s]+\/[^/:\s]+$/.test(repo) ? `https://github.com/${repo}.git` : repo)}`,
+    ...installLockLines("$ROOT", opts.instance ?? "default"),
     'WORK=$(mktemp -d "${TMPDIR:-/tmp}/collie-add.XXXXXX")',
-    `trap 'rm -rf "$WORK"' EXIT INT TERM`,
+    ...lockTraps('collie_unlock; rm -rf "$WORK"'),
     // BSD and GNU `base64` disagree on the decode flag; ask rather than guess.
     `if printf '' | base64 -d >/dev/null 2>&1; then B64D="base64 -d"; else B64D="base64 -D"; fi`,
     // tmp → verify → rename, for every file this leg lands.
@@ -615,6 +698,7 @@ export function installScript(opts: {
     '"$GIT" init -q "$WORK/verify"',
     'VMSG=$("$GIT" -C "$WORK/verify" bundle verify "$WORK/bundle.part" 2>&1 >/dev/null) || { echo "error: the pushed bundle did not verify: $VMSG" >&2; exit 22; }',
     'mv "$WORK/bundle.part" "$WORK/bundle"',
+    "collie_beat",
     'if [ -d "$ROOT/.git" ]; then',
     // A lead on a shallow checkout (every Herdr-managed install, ADR 0006) bundles its commit
     // without the parent, and a bundle carries no shallow marker, so this fetch refuses whenever
@@ -662,7 +746,13 @@ export function installScript(opts: {
     '[ "$GOT" = "$COMMIT" ] || { echo "error: checkout is at $GOT, expected $COMMIT" >&2; exit 23; }',
     // The shim's bootstrap, verbatim in mechanism: prepend Bun's own directory and build from source.
     'BUNDIR=$(dirname "$BUN")',
-    '( cd "$ROOT" && PATH="$BUNDIR:$PATH" "$BUN" run cli/main.ts build ) || { echo "error: the build failed on this machine" >&2; exit 24; }',
+    // In the background, so its own pid is known and goes into the lock as `child`: the lock then holds
+    // while the build runs, also after the ssh that started it died (round 7, point 3).
+    '( cd "$ROOT" && PATH="$BUNDIR:$PATH" exec "$BUN" run cli/main.ts build ) &',
+    "BUILD=$!",
+    'collie_beat "$BUILD"',
+    'wait "$BUILD" || { echo "error: the build failed on this machine" >&2; exit 24; }',
+    "collie_beat",
     '[ -x "$ROOT/bin/collie" ] || { echo "error: the build left no binary at $ROOT/bin/collie" >&2; exit 25; }',
     'VERSION=$("$ROOT/bin/collie" version | head -n 1)',
     // Prefix rather than equality: `collie version` appends the build stamp's sha, which the lead's
@@ -685,7 +775,7 @@ export function installScript(opts: {
  */
 export async function runInstall(
   runner: RemoteRunner,
-  opts: { readonly root: string; readonly commit: string; readonly version: string; readonly repo?: string },
+  opts: { readonly root: string; readonly commit: string; readonly version: string; readonly repo?: string; readonly instance?: string },
   bundle: string,
 ): Promise<{ readonly result: RemoteResult; readonly version: string | null }> {
   const result = await runner.run(installScript(opts), bundle);
@@ -716,6 +806,8 @@ export function installReleaseScript(opts: {
   readonly tag: string;
   readonly repo: string;
   readonly version: string;
+  /** The member's instance this leg updates, as its install lock names it. */
+  readonly instance?: string;
 }): string {
   return [
     "set -eu",
@@ -731,15 +823,22 @@ export function installReleaseScript(opts: {
     "export PATH",
     `DIR=${shqPath(opts.installRoot)}`,
     `EXPECT=${shq(opts.version)}`,
+    ...installLockLines("$DIR", opts.instance ?? "default"),
     'WORK=$(mktemp -d "${TMPDIR:-/tmp}/collie-add.XXXXXX")',
-    `trap 'rm -rf "$WORK"' EXIT INT TERM`,
+    ...lockTraps('collie_unlock; rm -rf "$WORK"'),
     // Raw text, not base64: `composeStdin` refuses a payload that could close this heredoc, so the
     // bytes below are the script this build embeds and nothing else.
     `cat > "$WORK/install.sh" <<'${PAYLOAD_EOF}'`,
     STDIN_MARKER,
     PAYLOAD_EOF,
     // `/bin/sh` absolute, which is the very shell this leg is already running under.
-    `COLLIE_DIR="$DIR" COLLIE_UPDATE_REPO=${shq(opts.repo)} COLLIE_TAG=${shq(opts.tag)} /bin/sh "$WORK/install.sh" 1>&2`,
+    // The installer is this route's build: its pid goes into the lock as `child`, as the bundle leg's.
+    `COLLIE_DIR="$DIR" COLLIE_UPDATE_REPO=${shq(opts.repo)} COLLIE_TAG=${shq(opts.tag)} /bin/sh "$WORK/install.sh" 1>&2 &`,
+    "BUILD=$!",
+    'collie_beat "$BUILD"',
+    // Its own exit code, as `set -e` gave it when it ran in front.
+    'wait "$BUILD" || exit $?',
+    "collie_beat",
     'ROOT="$DIR/current"',
     '[ -x "$ROOT/bin/collie" ] || { echo "error: the install left no binary at $ROOT/bin/collie" >&2; exit 25; }',
     'VERSION=$("$ROOT/bin/collie" version | head -n 1)',
@@ -766,6 +865,7 @@ export async function runInstallRelease(
     readonly tag: string;
     readonly repo: string;
     readonly version: string;
+    readonly instance?: string;
   },
   installer: string,
 ): Promise<{ readonly result: RemoteResult; readonly version: string | null }> {
@@ -783,11 +883,15 @@ export async function runInstallRelease(
  * exactly as an operator sitting at that machine would run it — never `systemctl` spelled out here,
  * which would guess a unit name this side has no business knowing (CLAUDE.md).
  */
-export function restartScript(root: string): string {
+export function restartScript(root: string, instance = "default"): string {
   return [
     "set -eu",
     `ROOT=${shqPath(root)}`,
-    'exec "$ROOT/bin/collie" restart',
+    // A restart onto new files is a write to the install as much as the build is (R1): under the lock.
+    ...installLockLines("$ROOT", instance),
+    ...lockTraps("collie_unlock"),
+    "collie_beat",
+    '"$ROOT/bin/collie" restart',
     "",
   ].join("\n");
 }
@@ -2652,6 +2756,13 @@ async function restartRemote(
   const restarted = await runner.run(restartScript(root));
   const transport = transportFailure(deps.io, host, restarted);
   if (transport !== null) return transport;
+  // The member's install lock refused it (round 7, point 5): nothing was restarted, and the holder is named.
+  if (restarted.code === LOCK_HELD_EXIT) {
+    deps.io.err(`error: Collie on ${host} was not restarted — ${heldSentenceOf(restarted.stderr)}.`);
+    deps.io.err(`       The new build is on disk there and the old one is still running. Run`);
+    deps.io.err(`       \`collie restart\` on ${host} when it is done.`);
+    return EXIT.FAIL;
+  }
   if (restarted.code !== 0) {
     deps.io.err(`error: \`collie restart\` exited ${restarted.code} on ${host} — ${errorLine(restarted.stderr)}`);
     deps.io.err(`       The new build is on disk there and the old one is still running. Run`);

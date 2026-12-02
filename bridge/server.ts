@@ -209,6 +209,7 @@ import { IMAGE_EXTS, TEXT_EXTS, TEXT_SNIFF_BYTES, uploadExt } from "./uploads.ts
 import { compareSemver, type UpdateMonitor } from "./update.ts";
 import { readStagingLog } from "./staging-log.ts";
 import {
+  awaitStartedRun,
   backVerdict,
   parseLineRequest,
   parseRollbackRequest,
@@ -1417,6 +1418,12 @@ export interface UpdateActionDeps {
    * it may refuse with a code of its own (`refusal`) when no tier is safe (`updateLaunchRefusal`).
    */
   start: (a: { major: boolean; runId: string }) => UpdateStartResult | Promise<UpdateStartResult>;
+  /**
+   * How long the start's answer waits for the record of the run it began (`awaitStartedRun`), in ms.
+   * Absent: no wait, one read after the start. A heal ("nothing to take", the bridge restarted onto the
+   * files) writes its record at once, and the answer then names it (R4).
+   */
+  startedRunWaitMs?: number;
   /**
    * Mint an opaque run id (M16/04). A seam because the source of randomness is index.ts's, exactly
    * as the two spawns above are — and because a test must be able to pin the id it asserts on.
@@ -5120,8 +5127,14 @@ export function startServer(opts: {
         // it is the LAST run's, and the new run writes its own a beat later. `runId` is how the phone
         // tells the two apart: it names the run this confirm began (2026-09-26, the 1.13.3 update that
         // showed "Update finished" at 0:00 with the old versions).
+        // The run this confirm began, when its record is already there (a heal writes one at once, R4):
+        // the answer names it, so the screen follows that run. Else the record `status` read before.
+        const begun = await awaitStartedRun(() => updateMonitor.status().run ?? null, runId, {
+          waitMs: action.startedRunWaitMs ?? 0,
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        });
         return json(
-          { ok: true, to: verdict.to, major: verdict.major, run: status.run ?? null, runId },
+          { ok: true, to: verdict.to, major: verdict.major, run: begun ?? status.run ?? null, runId },
           req.headers.get("accept-encoding"),
           202,
         );

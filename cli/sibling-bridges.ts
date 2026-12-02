@@ -4,10 +4,13 @@ import { versionCore } from "../bridge/version.ts";
 import { type CliContext, type CommandAudience, commandSeamsOf, type InstanceFolder, instanceFolders, restartCommandOf } from "./context.ts";
 import { supervisionTier } from "./lifecycle.ts";
 import type { SnapshotRead } from "./history.ts";
-import { healthVersionOf } from "./snapshot-read.ts";
+import { type CrewRuntimeMarker, crewRuntimePath, parseMarker } from "../bridge/crew/staleness.ts";
+import { linuxStartMs } from "../bridge/journal/process-start.ts";
+import { bridgeRunsBehind } from "./bridge-behind.ts";
+import { runningVersionOf } from "./snapshot-read.ts";
 import type { Exec, Files } from "./sys.ts";
 import { parseTaskXml, windowsPathKey } from "./task-scheduler.ts";
-import { agentFileInUse, taskFilePath, unitFilePath } from "./unit.ts";
+import { agentFileInUse, taskFilePath, unitFilePath, unitName } from "./unit.ts";
 
 // THE OTHER INSTANCES OF ONE INSTALL. Two instances can run out of one checkout (`collie` and
 // `collie-next`): they share `bin/collie` and `web/dist`, and an update started on one swaps those
@@ -21,7 +24,7 @@ export interface SiblingBridge {
   readonly name: string;
   /** The version its bridge says it runs (its `/api/health` `version`), or null when it did not answer. */
   readonly running: string | null;
-  /** That version runs behind the files ({@link runsBehind}); false when it did not answer. */
+  /** That version runs behind the files (`bridgeRunsBehind`); false when it did not answer. */
   readonly restartNeeded: boolean;
   /** The shell command that restarts it ({@link restartCommandOf}). */
   readonly restart: string;
@@ -43,30 +46,6 @@ export function staleSiblingLines(siblings: readonly SiblingBridge[], version: s
     const runs = order === 0 ? `a build of ${target} from before this update` : versionCore(s.running);
     return [`note: the instance ${s.name} of this install still runs ${runs}. Restart it onto ${target}: ${s.restart}`];
   });
-}
-
-/**
- * Does a bridge that answers `running` (its `/api/health` `version`) run a build older than the files,
- * which name `installed` (`collieVersionBare` of the same files)?
- *  - the cores compare as releases (`versionCore`: the `+<sha>` stamp and the `-dev`/`-dirty` marks
- *    go): a lower core is behind, a higher one is not;
- *  - equal cores are behind only when BOTH carry a build stamp and the stamps differ (a rebuild of the
- *    same version: `1.33.0-dev+aaa` under files of `1.33.0-dev+bbb`).
- * So a release build never reads as behind itself: `1.33.0+abc` against `1.33.0+abc`, or either side
- * without a stamp (`1.33.0` against `1.33.0+abc`), is not behind. Unknown on either side: not behind.
- */
-export function runsBehind(running: string, installed: string): boolean {
-  const run = versionCore(running);
-  const files = versionCore(installed);
-  if (run === "" || files === "" || run === "unknown" || files === "unknown") return false;
-  const order = compareSemver(run, files);
-  if (order !== 0) return order < 0;
-  return buildStamp(running) !== "" && buildStamp(installed) !== "" && buildStamp(running) !== buildStamp(installed);
-}
-
-/** The build stamp of a version (`1.33.0+abc` gives `abc`), or "" for none. */
-function buildStamp(v: string): string {
-  return v.trim().split(/\s+/)[0]?.split("+")[1] ?? "";
 }
 
 /** One sibling as a plain run for it resolves it ({@link SiblingDeps.load}). */
@@ -145,6 +124,80 @@ export function isInstallBinary(binary: string, installRoot: string, host: Host)
   return version !== "" && !version.includes("/");
 }
 
+/**
+ * How long after a process's start its bridge may write the marker's `bootedAt` and still count as
+ * that process. `/proc/stat`'s `btime` is whole seconds, so a start read off it can be up to a second
+ * late; the bridge itself writes `bootedAt` after it started, never before.
+ */
+export const MARKER_START_SLACK_MS = 1_000;
+
+/**
+ * Whether the runtime marker still names its bridge: the process at its `pid` runs this install's own
+ * binary (`argv[0]` of `/proc/<pid>/cmdline`, the exact test {@link isInstallBinary} makes, as a unit's
+ * `ExecStart=` names it) AND it started no later than the marker's `bootedAt`. A marker is never
+ * removed, so a stopped bridge leaves one behind, and another process may take its pid later (round 7,
+ * point 1).
+ *
+ * ONLY `/proc/<pid>/cmdline`, `/proc/<pid>/stat` and `/proc/stat` (the boot time the start ticks count
+ * from). An update a bridge started runs in the unit's `PrivateTmp` user namespace, where `exe`, `cwd`
+ * and `environ` of another process cannot be read; these three can.
+ *
+ * Off Linux (macOS, Windows) there is no `/proc`, and a read that fails anywhere answers `false`: "no
+ * verdict from the marker", never "behind". There the version comes only from plain `/api/health`.
+ */
+export function markerTrust(
+  deps: { readonly files: Pick<Files, "read">; readonly host: Host },
+  installRoot: string,
+): (marker: CrewRuntimeMarker) => boolean {
+  return (marker) => {
+    if (deps.host.platform !== "linux" || !Number.isInteger(marker.pid) || marker.pid <= 0) return false;
+    const argv0 = (deps.files.read(`/proc/${String(marker.pid)}/cmdline`) ?? "").split("\u0000")[0] ?? "";
+    if (argv0 === "" || !isInstallBinary(argv0, installRoot, deps.host)) return false;
+    const stat = deps.files.read(`/proc/${String(marker.pid)}/stat`);
+    const procStat = deps.files.read("/proc/stat");
+    if (stat === null || procStat === null) return false;
+    const started = linuxStartMs(stat, procStat);
+    return started !== null && started <= marker.bootedAt + MARKER_START_SLACK_MS;
+  };
+}
+
+/**
+ * The service manager's words for a unit somebody runs (`systemctl is-active`). `activating` is a unit
+ * systemd is starting, also between automatic restarts: nobody stopped it.
+ */
+const RUNNING_WORDS = new Set(["active", "reloading", "activating"]);
+
+/** How long `systemctl is-active` may take before its word is left out. */
+const SERVICE_STATE_TIMEOUT_MS = 5_000;
+
+/**
+ * `systemctl --user is-active <unit>`'s word for `instance`'s unit (`active`, `activating`, `failed`,
+ * `inactive`), or null where there is no such word: another supervisor, no answer.
+ */
+export function unitStateWord(deps: Pick<SiblingDeps, "ctx" | "exec" | "host">, instance: string): string | null {
+  if (supervisionTier(deps.exec, deps.host, deps.ctx.env) !== "systemd") return null;
+  try {
+    const r = deps.exec.capture("systemctl", ["--user", "is-active", unitName(instance)], SERVICE_STATE_TIMEOUT_MS);
+    const word = r.stdout.trim().split("\n")[0]?.trim() ?? "";
+    return r.found && /^[a-z-]+$/.test(word) ? word : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether `instance`'s service is stopped, so that nothing may restart it and no line may name it
+ * (round 7, point 1b): an update never starts a service nobody is running. On systemd a word other
+ * than {@link RUNNING_WORDS} (`inactive`, `failed`, `deactivating`) is stopped. No word at all (no
+ * answer in time) is not proof of either, and then the marker's own check ({@link markerTrust}) is the
+ * guard. Launchd and the Task Scheduler give no such cheap word: there a version can only come from
+ * plain `/api/health` (the marker is a Linux read), which only a running bridge answers, so `false`.
+ */
+export function serviceStopped(deps: Pick<SiblingDeps, "ctx" | "exec" | "host">, instance: string): boolean {
+  const word = unitStateWord(deps, instance);
+  return word !== null && !RUNNING_WORDS.has(word);
+}
+
 /** The binary the service definition of `who` starts, or null when there is none to read ({@link serviceRunsInstall}). */
 export function serviceBinary(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" | "host">, who: ServiceOwner): string | null {
   const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
@@ -191,12 +244,19 @@ export async function findSiblingBridges(
     const sibling = deps.load(folder);
     if (sibling === null || sibling.configDir === deps.ctx.configDir) continue;
     if (serviceRunsInstall(deps, sibling, installRoot) !== true) continue;
-    // The health comparison IS the verdict for a sibling: its snapshot's local view carries no version.
-    const running = healthVersionOf(await deps.health(sibling));
+    // A stopped service gets no line: nobody runs it, and a restart would start it (round 7, 1b).
+    if (serviceStopped(deps, sibling.instance)) continue;
+    // What it runs: its `/api/health`, else its runtime marker while it still names its bridge (a crew
+    // member serves no plain health, R2; `markerTrust`). The one verdict decides (`bridgeRunsBehind`).
+    const running = runningVersionOf({
+      health: await deps.health(sibling),
+      marker: parseMarker(deps.files.read(crewRuntimePath(sibling.stateDir))),
+      trusted: markerTrust(deps, installRoot),
+    });
     found.push({
       name: sibling.instance,
       running,
-      restartNeeded: running !== null && runsBehind(running, a.installed),
+      restartNeeded: bridgeRunsBehind({ running, files: a.installed }),
       // Spelled for whoever reads this run's lines: a run's record names the full path (`audience`).
       restart: restartCommandOf(sibling, deps.host, commandSeamsOf(deps), a.audience ?? {}),
     });

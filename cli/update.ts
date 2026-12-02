@@ -43,9 +43,9 @@ import {
 } from "../bridge/update-line.ts";
 import { readReleaseTag, stampPackageJson, stampToml } from "../scripts/release-tag.ts";
 import { STAGING_LOG_LINES, STAGING_LOG_PREFIX, stagingLogPath } from "../bridge/staging-log.ts";
-import { collieVersionBare, manifestVersionFrom, readBuildInfo, versionCore } from "../bridge/version.ts";
+import { manifestVersionFrom, readBuildInfo, versionCore } from "../bridge/version.ts";
 import { type BuildDeps, cmdBuild } from "./build.ts";
-import { foreignOtherAgent, logFilePath, supervisionTier, systemdUserSession } from "./lifecycle.ts";
+import { foreignOtherAgent, logFilePath, systemdUserSession } from "./lifecycle.ts";
 import {
   binaryLayout,
   type BinaryLayout,
@@ -74,7 +74,8 @@ import {
 } from "./install-lock.ts";
 import { resolveStateDir } from "../bridge/config.ts";
 import { installLockInstance, installLockSentence, installRootOf as installRootOfCode } from "../bridge/install-lock-file.ts";
-import { runsBehind, serviceBinary, serviceRunsInstall, type SiblingBridge, staleSiblingLines } from "./sibling-bridges.ts";
+import { serviceBinary, serviceRunsInstall, serviceStopped, type SiblingBridge, staleSiblingLines, unitStateWord } from "./sibling-bridges.ts";
+import { bridgeRunsBehind, installedFilesVersion } from "./bridge-behind.ts";
 import { instanceCommand } from "../bridge/instance-command.ts";
 import type { RestartVerdict } from "./snapshot-read.ts";
 import { EXIT } from "./io.ts";
@@ -193,7 +194,7 @@ export interface UpdateDeps extends BuildDeps {
   bridgeVerdict?: () => Promise<RestartVerdict | null>;
   /**
    * The other instances of this install. `installed` is what the files name (`collieVersionBare`): a
-   * sibling whose bridge answers an older build is behind (`runsBehind`).
+   * sibling whose bridge answers an older build is behind (`bridgeRunsBehind`).
    */
   siblings?: (installRoot: string, a: { readonly audience: CommandAudience; readonly installed: string }) => Promise<readonly SiblingBridge[]>;
 }
@@ -1816,17 +1817,6 @@ function refuseInsideOwnUnit(deps: UpdateDeps, runId: string | null, from: strin
 }
 
 /**
- * What the install's files name now (`collieVersionBare`, stamp included): through `current` for a
- * staged or binary install, else the root itself. Null when they name nothing readable.
- */
-function filesVersionOf(deps: UpdateDeps, installRoot: string): string | null {
-  const probe = deps.link.probe(deps.host.path.join(installRoot, "current"));
-  const root = probe.kind === "symlink" ? deps.host.path.resolve(installRoot, probe.target) : installRoot;
-  const version = collieVersionBare(root, (p) => deps.files.read(p));
-  return version === "unknown" ? null : version;
-}
-
-/**
  * The lines that name the other instances of this install still on an older bridge than `version`
  * ({@link staleSiblingLines}). Text only: no instance restarts another one's service. Never fails the
  * update: a reader that throws is no lines.
@@ -1834,7 +1824,7 @@ function filesVersionOf(deps: UpdateDeps, installRoot: string): string | null {
 async function siblingLines(deps: UpdateDeps, installRoot: string, version: string): Promise<string[]> {
   if (deps.siblings === undefined || version === "") return [];
   try {
-    const installed = filesVersionOf(deps, installRoot) ?? version;
+    const installed = installedFilesVersion(deps, installRoot) ?? version;
     return staleSiblingLines(await deps.siblings(installRoot, { audience: audienceOf(deps), installed }), version);
   } catch {
     return [];
@@ -1925,18 +1915,8 @@ function childSawLine(deps: UpdateDeps): string {
  * `failed`, `inactive`), or null where there is no such word: another supervisor, no answer.
  */
 function serviceStateWord(deps: UpdateDeps): string | null {
-  if (supervisionTier(deps.exec, deps.host, deps.ctx.env) !== "systemd") return null;
-  try {
-    const r = deps.exec.capture("systemctl", ["--user", "is-active", unitName(deps.ctx.instance)], SERVICE_STATE_TIMEOUT_MS);
-    const word = r.stdout.trim().split("\n")[0]?.trim() ?? "";
-    return r.found && /^[a-z-]+$/.test(word) ? word : null;
-  } catch {
-    return null;
-  }
+  return unitStateWord(deps, deps.ctx.instance);
 }
-
-/** How long `systemctl is-active` may take before its word is left out. */
-const SERVICE_STATE_TIMEOUT_MS = 5_000;
 
 /**
  * THE FILES ARE CURRENT; IS THE BRIDGE? The end of every "nothing to take" verdict on a whole install.
@@ -1977,9 +1957,12 @@ async function settleRunningBridge(
   // (`/api/health`) against what the install's files name now. A bridge that runs from a version folder
   // (`versions/<v>`, a staged or binary install) sees no change under it when `current` moves to
   // another folder, so only the second one tells there (the VM lab, 2026-12-02, U2).
-  const filesNow = filesVersionOf(deps, installRoot);
-  const behind = verdict !== null && verdict.running !== null && filesNow !== null && runsBehind(verdict.running, filesNow);
-  if (verdict === null || (!verdict.restartNeeded && !behind)) return nothingTaken(deps);
+  const filesNow = installedFilesVersion(deps, installRoot);
+  if (verdict === null || !bridgeRunsBehind({ running: verdict.running, restartNeeded: verdict.restartNeeded, files: filesNow })) {
+    return nothingTaken(deps);
+  }
+  // NEVER A STOPPED SERVICE, whatever the verdict says (round 7, point 1b): a restart would start it.
+  if (serviceStopped(deps, deps.ctx.instance)) return nothingTaken(deps);
   const onDisk = versionCore(files);
   const running = verdict.running === null ? null : versionCore(verdict.running);
   if (running !== null && compareSemver(running, onDisk) > 0) {
@@ -1993,9 +1976,6 @@ async function settleRunningBridge(
     deps.io.out(`note: this instance's bridge still runs ${runs}. Restart it onto ${onDisk}: ${ownRestartCommand(deps)}`);
     return nothingTaken(deps);
   }
-  // ONLY ITS OWN INSTALL'S SERVICE. A binary of another install asked (PATH found it first): a restart
-  // from here would put this instance's service onto that binary's install. Restart nothing, and name
-  // the line that restarts the service with the install it runs.
   // Another manager's agent runs this instance (ADR 0196): the restart is the person's, as below.
   const foreign = foreignOtherAgent(deps);
   if (foreign !== null) {
@@ -2005,6 +1985,9 @@ async function settleRunningBridge(
     deps.io.out(next);
     return nothingTaken(deps);
   }
+  // ONLY ITS OWN INSTALL'S SERVICE. A binary of another install asked (PATH found it first): a restart
+  // from here would put this instance's service onto that binary's install. Restart nothing, and name
+  // the line that restarts the service with the install it runs.
   const runsHere = serviceRunsInstall(deps, deps.ctx, installRoot);
   // `null` is no definition at all (a bridge started by hand, the unsupervised tier, a task file not
   // written yet): no restart either, and the phone reads the same line in the run's record.

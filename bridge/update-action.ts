@@ -1482,3 +1482,26 @@ export function launchUpdateRunner(
     a.log?.close();
   }
 }
+
+/** How often {@link awaitStartedRun} reads the record. */
+const STARTED_RUN_POLL_MS = 100;
+
+/**
+ * The record of the run a start began (`runId`), once it is on disk, or null when it is not there
+ * within `waitMs` (one read at least). The start's 202 names it so the screen follows that run: a heal
+ * (the files current, the bridge restarted onto them) writes its record at once and is often done
+ * before the screen's first poll (round 6 of the update scope fix, R4).
+ */
+export async function awaitStartedRun(
+  read: () => UpdateRun | null,
+  runId: string,
+  o: { readonly waitMs: number; readonly sleep: (ms: number) => Promise<void> },
+): Promise<UpdateRun | null> {
+  const tries = Math.max(1, Math.ceil(o.waitMs / STARTED_RUN_POLL_MS) + 1);
+  for (let i = 0; i < tries; i++) {
+    const run = read();
+    if (run !== null && run.runId === runId) return run;
+    if (i + 1 < tries) await o.sleep(STARTED_RUN_POLL_MS);
+  }
+  return null;
+}

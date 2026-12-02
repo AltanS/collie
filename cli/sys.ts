@@ -25,7 +25,8 @@ import {
 import { dirname, isAbsolute, join } from "node:path";
 import { connect } from "node:net";
 import { connect as tlsConnect } from "node:tls";
-import { HOST, type Host } from "../bridge/host.ts";
+import { binaryName, HOST, type Host } from "../bridge/host.ts";
+import { installRootOf } from "../bridge/install-lock-file.ts";
 import { createPrivateDir } from "../bridge/owner-only.ts";
 
 import type { Environment } from "./context.ts";
@@ -666,11 +667,39 @@ const GIT_RELOCATORS = [
 ] as const;
 
 /**
- * The real {@link Exec} of a resolved run: its env with the folder rule of {@link childEnvOf}, so every
- * child it starts that inherits `COLLIE_INSTANCE` also inherits the folder this run resolved.
+ * The real {@link Exec} of a resolved run. A child of COLLIE'S OWN BINARY ({@link isOwnCollie}) starts
+ * with the folder rule of {@link childEnvOf}, so it resolves the folder this run resolved (U3). Every
+ * other child (`herdr`, a harness, `systemctl`, git) gets the run's environment unchanged: the folder is
+ * Collie's own variable, and nothing else has a use for it (round 7, point 7).
  */
-export function contextExec(ctx: { readonly env: Environment; readonly home: string; readonly configDir: string }): Exec {
-  return realExec(childEnvOf(ctx.env, ctx.configDir), ctx.home);
+export function contextExec(ctx: { readonly env: Environment; readonly home: string; readonly configDir: string; readonly root: string }): Exec {
+  const collieEnv = childEnvOf(ctx.env, ctx.configDir);
+  if (collieEnv === ctx.env) return realExec(ctx.env, ctx.home);
+  return realExec(ctx.env, ctx.home, { env: collieEnv, is: (bin, args) => isOwnCollie(ctx.root, bin, args, HOST) });
+}
+
+/**
+ * Is this spawn Collie's own binary for the install at `root`: its `bin/collie`, `current/bin/collie`
+ * or `versions/<v>/bin/collie` (the names {@link installRootOf}'s layout puts it at), or Bun running this
+ * checkout's `cli/main.ts` (the in-place update's `_apply-update` child)? The detached runner starts
+ * through `runLogged` or `spawnDetached` with its own environment (`runnerEnv`), which already names
+ * the folder. Exported for `cli/sys.test.ts`.
+ */
+export function isOwnCollie(root: string, bin: string, args: readonly string[], host: Host): boolean {
+  const win = host.platform === "win32";
+  const key = (p: string): string => (win ? p.replaceAll("\\", "/").toLowerCase() : p).replace(/\/+$/, "");
+  if (args[0] !== undefined && key(args[0]) === key(host.path.join(root, "cli", "main.ts"))) return true;
+  const name = win ? binaryName(host).toLowerCase() : binaryName(host);
+  const found = key(bin);
+  for (const base of new Set([key(root), key(installRootOf(root, host))])) {
+    if (found === `${base}/bin/${name}` || found === `${base}/current/bin/${name}`) return true;
+    const prefix = `${base}/versions/`;
+    if (found.startsWith(prefix) && found.endsWith(`/bin/${name}`)) {
+      const version = found.slice(prefix.length, -`/bin/${name}`.length);
+      if (version !== "" && !version.includes("/")) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -690,9 +719,18 @@ export function withoutGitRelocators(env: Environment): Environment {
   return clean;
 }
 
-export function realExec(rawEnv: Environment, home: string): Exec {
+/** The environment for spawns of Collie's own binary, and the test that picks them ({@link contextExec}). */
+export interface OwnCollieEnv {
+  readonly env: Environment;
+  readonly is: (bin: string, args: readonly string[]) => boolean;
+}
+
+export function realExec(rawEnv: Environment, home: string, own: OwnCollieEnv | null = null): Exec {
   // ONCE, here: every seam below reads this `env`, so no path can forget it.
-  const env = withoutGitRelocators(rawEnv);
+  const plain = withoutGitRelocators(rawEnv);
+  const collie = own === null ? plain : withoutGitRelocators(own.env);
+  const envFor = (bin: string, args: readonly string[]): Environment => (own !== null && own.is(bin, args) ? collie : plain);
+  const env = plain;
   const resolve = (tool: string): string | null => findTool(tool, env, home);
   return {
     which: resolve,
@@ -704,8 +742,9 @@ export function realExec(rawEnv: Environment, home: string): Exec {
       // Filtered AFTER the merge, not only in the closure: `env` no longer carries a relocator, so a
       // caller's layer is the one way one could come back, and "every child starts without them"
       // has to hold without trusting a caller.
+      const base = envFor(bin, args);
       const spawnEnv = withoutGitRelocators(
-        withEnvOverride(envAdd === undefined ? env : { ...envAdd, ...env }, envOverride),
+        withEnvOverride(envAdd === undefined ? base : { ...envAdd, ...base }, envOverride),
       );
       const r = Bun.spawnSync([bin, ...args], {
         env: spawnEnv,
@@ -728,7 +767,7 @@ export function realExec(rawEnv: Environment, home: string): Exec {
       const bin = resolve(tool);
       if (bin === null) return NOT_FOUND;
       const r = Bun.spawnSync([bin, ...args], {
-        env,
+        env: envFor(bin, args),
         stdout: stdout === "stderr" ? 2 : "inherit",
         stderr: "inherit",
       });
@@ -739,7 +778,7 @@ export function realExec(rawEnv: Environment, home: string): Exec {
       if (bin === null) return NOT_FOUND;
       const r = Bun.spawnSync([bin, ...args], {
         cwd,
-        env: withoutGitRelocators(withEnvOverride(withPathPrefix(env, pathPrefix), envOverride)),
+        env: withoutGitRelocators(withEnvOverride(withPathPrefix(envFor(bin, args), pathPrefix), envOverride)),
         stdout: stdout === "stderr" ? 2 : "inherit",
         stderr: "inherit",
       });
