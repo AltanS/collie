@@ -323,7 +323,7 @@ import { StopService, type StopDeps } from "./surface/stop.ts";
 import { DequeueService } from "./surface/dequeue.ts";
 import { gateFor } from "./surface/key-gate.ts";
 import { SilhouetteRing } from "./report-shape.ts";
-import { RowRing, SendProtocol, SessionLocks, type PaneProfileMatch } from "./surface/protocol.ts";
+import { muxSendStatus, RowRing, SendProtocol, SessionLocks, type PaneProfileMatch } from "./surface/protocol.ts";
 import { openPaneLock, paneLockDir, type PaneLockFiles } from "./surface/pane-lock.ts";
 import { ProgramDriver, type ProgramPort } from "./surface/durable-driver.ts";
 import { RequestStore } from "./surface/requests.ts";
@@ -2335,18 +2335,21 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
           promptEdges: (paneId) => edgeRouter?.promptEdgesOf(name, paneId) === true,
           // The data road (M99 spec 03): only with the inside socket open, and read again per send.
           data: insideHub === null ? undefined : { enabled: insideOn, door: insideHub },
+          // The multiplexer's `blocked` on the pane's agent refuses a send Collie cannot prove on the screen; an error stop does not.
+          muxStatus: (paneId) => muxSendStatus(engine.current().agents.find((agent) => agent.paneId === paneId)),
         })
       : undefined;
   // The session's inside record is rebuilt with its holds below (M99 specs 03 and 04).
   insideSessions.delete(name);
   // Each poll tells the launch window which panes the multiplexer names an agent on now: a newly named
-  // one opens a window, a gone one is forgotten. The poll's Surface ends a window above.
+  // one opens a window, a gone one is forgotten, and one it reports `idle` or `working` ends its window.
+  // The poll's Surface ends a window above.
   if (send !== undefined) {
     engine.onUpdate((s) => {
       // A kept shape goes with its pane.
       silhouetteRing.keepOnly(name, new Set([...s.agents.map((agent) => agent.paneId), ...s.shellPanes.map((shell) => shell.paneId)]));
       launchWindow.observe(name, [
-        ...s.agents.map((agent) => ({ paneId: agent.paneId, agent: agent.kind === "shell" ? null : agent.agent })),
+        ...s.agents.map((agent) => ({ paneId: agent.paneId, agent: agent.kind === "shell" ? null : agent.agent, status: agent.status })),
         ...s.shellPanes.map((shell) => ({ paneId: shell.paneId, agent: null })),
       ]);
     });

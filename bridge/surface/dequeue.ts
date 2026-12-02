@@ -64,12 +64,11 @@
 import type { MuxAck, MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
 import type { QueueMark, QueueMove } from "../journal/reduce.ts";
 import { wsFree } from "../../web/src/lib/surface/send.ts";
-import { parseAnsi } from "../../web/src/lib/ansi.ts";
-import { splitLines } from "../../web/src/lib/blocks.ts";
 import type { DequeueReason, DequeueReceipt } from "../../web/src/lib/surface/dequeue.ts";
 import { wholeDraft, type Frame } from "../../web/src/lib/surface/frame.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { liftAsk, readerBlocks } from "../../web/src/lib/surface/lift.ts";
+import { readRows } from "../../web/src/lib/surface/split.ts";
 import type { ProfileMatch } from "../../web/src/lib/surface/profile.ts";
 import type { Surface } from "../../web/src/lib/surface/surface.ts";
 import type { KeyGate } from "./key-gate.ts";
@@ -451,7 +450,8 @@ export class DequeueService {
   private async look(paneId: string, harness: string, match: ProfileMatch): Promise<Look | null> {
     const grid = await this.deps.mux.readGrid(paneId, { scope: "viewport", lines: READ_LINES, styling: "preserve" });
     if (!grid.ok) return null;
-    const rows = splitLines(parseAnsi(grid.value.text));
+    // The rows cut at a split screen, as every reader reads them (ADR 0199).
+    const rows = readRows(grid.value.text);
     const ask = liftAsk(readerBlocks(rows, harness), grid.value.revision);
     const read = surfaceOfScreen({ seq: 0, source: "screen", at: Date.now(), revision: grid.value.revision, rows, ask }, match.profile.idle);
     return { surface: read.surface, frame: read.frame };

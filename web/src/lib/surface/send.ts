@@ -94,6 +94,10 @@ export const SEND_REASONS = [
   // refused (2026-11-17): a sign-in code (`secret`) where S0 reads no sign-in field the reader knows (the
   // field closed, or the pane has no profile). Before any key: the code never reaches the agent's box.
   "no_secret_field",
+  // refused (ADR 0199): the multiplexer reports the pane's agent `blocked` (it waits on the person) on a
+  // send Collie cannot prove on the screen (the manual Send, a Submit or Discard on the rows hash).
+  // Before any key; the key pad is the one offer, and it is never held.
+  "agent_blocked",
 ] as const;
 export type SendReason = (typeof SEND_REASONS)[number];
 

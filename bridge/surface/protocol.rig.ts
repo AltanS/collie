@@ -427,6 +427,8 @@ export function rig(
     silhouettes?: SilhouetteRing;
     /** Whether the pane's hooks send prompt edges (`SendDeps.promptEdges`). Default: they do. */
     promptEdges?: boolean;
+    /** The status the multiplexer reports for the pane's agent (ADR 0199). */
+    muxStatus?: SendDeps["muxStatus"];
   } = {},
 ): Rig {
   const pane = options.pane ?? new FakePane(options.mode ?? "claude");
@@ -464,6 +466,7 @@ export function rig(
     generation: options.generation ?? (() => "gen-1"),
     ledger: options.ledger,
     silhouettes: options.silhouettes,
+    muxStatus: options.muxStatus,
     holds: options.holds,
     imageFile: (path: string) => (options.imageFiles ?? []).includes(path),
     promptEdges: () => options.promptEdges ?? true,

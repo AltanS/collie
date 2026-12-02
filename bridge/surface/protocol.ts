@@ -292,11 +292,11 @@ import { SHELL_PROMPT } from "./shell-prompt.ts";
 import { statSync } from "node:fs";
 import { MUX_SHELL_AGENT } from "../mux/agents.ts";
 import type { MuxAck, MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
-import { parseAnsi } from "../../web/src/lib/ansi.ts";
-import { splitLines } from "../../web/src/lib/blocks.ts";
+import { isErrorBlocked, type AgentStatus, type BlockedBy } from "../types.ts";
 import { noEchoPromptIn } from "../../web/src/lib/no-echo.ts";
 import { everyImage, isUploadImagePath, liftPieces, liftTakenOnly, pastePieces } from "../../web/src/lib/upload-path.ts";
 import { BAD_HEAD, hasViewHead, VIEW_NO_PROFILE } from "../../web/src/lib/agent-view/wire.ts";
+import { readRows } from "../../web/src/lib/surface/split.ts";
 import { pointsAt, staleListUnder } from "../../web/src/lib/surface/command-list.ts";
 import type { PopupRead } from "../../web/src/lib/surface/popup.ts";
 import { ANCHOR_ROWS, menuSign, type MenuBox, type MenuSign } from "../../web/src/lib/surface/menu-sign.ts";
@@ -690,6 +690,16 @@ const OPEN_SENDS_MAX = 64;
 /** A profile match at the version of the program read: `binary` is the file the version command ran, set when the pane's program was read; absent when the PATH binary was found by name. */
 export type PaneProfileMatch = ProfileMatch & { readonly binary?: string };
 
+/**
+ * The status a send's `muxStatus` reports for the pane's agent (ADR 0199 point 3). An agent that stopped
+ * on an error (`blocked` with `blockedBy: "error"`, herdr-core) waits on nothing, so it is no report:
+ * Collie's own reading decides that send, and the manual Send keeps its two taps.
+ */
+export function muxSendStatus(agent: { readonly status: AgentStatus; readonly blockedBy?: BlockedBy | undefined } | undefined): AgentStatus | undefined {
+  if (agent === undefined || isErrorBlocked(agent)) return undefined;
+  return agent.status;
+}
+
 export interface SendDeps {
   readonly mux: ProtocolMux;
   readonly gate: KeyGate;
@@ -788,6 +798,13 @@ export interface SendDeps {
    * person may send again at once (ADR 0197: a harness whose prompt hook is opt in, never installed).
    */
   readonly promptEdges?: (paneId: string) => boolean;
+  /**
+   * The status the multiplexer reports for the pane's agent now, or undefined for none. `blocked`
+   * refuses a send Collie cannot prove on the screen before any key (ADR 0199 point 3): the manual
+   * Send and a Submit or Discard confirmed on the rows hash. A throw reads as no report. Absent: none.
+   * Build it with {@link muxSendStatus}, so an error stop is no report.
+   */
+  readonly muxStatus?: ((paneId: string) => AgentStatus | undefined) | undefined;
   /** Whether an upload path still names a file the harness can attach (`wholePaste`). Absent: a regular file on this disk. */
   readonly imageFile?: (path: string) => boolean;
   readonly now?: () => number;
@@ -1020,6 +1037,12 @@ interface Snap {
    * edge down. Never on the wire: the bridge keeps which {@link rowsHash} it handed out for which of these.
    */
   readonly looseHash: string;
+  /**
+   * The rows compare of the manual Send's two taps (ADR 0199): the bottom window's checked rows with each
+   * clock run outside the box as one fixed mark ({@link clockMarked}). Never on the wire: the bridge keeps
+   * which {@link rowsHash} it handed out for which of these.
+   */
+  readonly clockHash: string;
 }
 
 function plainOf(row: FrameRow): string {
@@ -1073,6 +1096,30 @@ const SPINNER_GLYPHS = /[\u2800-\u28ff✢✳✶✻✽✺✹✷✸◐◓◑◒◴
 /** A row as the override's rows compare reads it: a spinner that turned, a counter or a clock that ticked reads the same. */
 export function looseRow(row: string): string {
   return row.replace(SPINNER_GLYPHS, "*").replace(/\d+/gu, "0");
+}
+
+/**
+ * A clock's run on a row: a time with its unit (`42s`, `21m`, `1.5h`, `250ms`) or a time of day
+ * (`12:03`, `12:03:04`), with the blanks around it. A bare number is no clock: "Delete 3 files?" keeps
+ * its digit.
+ */
+const CLOCK_RUN = /\s*(?<![\p{L}\p{N}.:])(?:\d{1,2}(?::\d{2}){1,2}|\d+(?:\.\d+)?(?:ms|[smhd]))(?![\p{L}\p{N}])\s*/gu;
+
+/**
+ * A row as the clock compare reads it (ADR 0199): each clock run is one fixed mark, and the blanks
+ * around it go with it, so a right-aligned `9s  │` and `10s │` read the same. Every other character
+ * counts, digits that are no clock included.
+ */
+export function clockMarked(row: string): string {
+  return row.replace(CLOCK_RUN, " # ").replace(/ +/gu, " ").trim();
+}
+
+/**
+ * A read's rows as the clock compare reads them: the rows outside the found box clock-marked, the
+ * box's own rows (its edges included) as read. A draft that changed is a change, a time in it or not.
+ */
+function clockRows(rows: readonly string[], box: { readonly top: number; readonly bottom: number } | null, first = 0): readonly string[] {
+  return rows.map((row, i) => (box !== null && first + i >= box.top && first + i <= box.bottom ? row : clockMarked(row)));
 }
 
 /** The most rows hashes the bridge remembers it handed out, with their loose form. */
@@ -2215,6 +2262,8 @@ const NOTICE_DIGIT_LEFT = "The key is still in the box: the notice did not take 
 const NOTICE_NOT_TAKEN = "The notice did not take the number. Check the pane.";
 /** The {@link SendAnswer.cause} of every send the notice digit rule decides. */
 const NOTICE_KEY: SendCause = "notice_key";
+/** The detail of a send the multiplexer's `blocked` refused: the phone shows it under its sentence. */
+const MUX_BLOCKED = "The multiplexer says the agent is waiting on you. Answer it on the screen, then send again.";
 /** The cause of a refusal on a screen whose input box does not take keys (2026-10-25). */
 const STALE_CAUSE: SendCause = "stale_screen";
 /** The cause of that refusal when the box held only Collie's probe characters: they showed late (#623). */
@@ -3569,7 +3618,7 @@ export class SendProtocol {
    * {@link rowsSeen}) and a hash of the box's text as that read showed it, or null with no box (an
    * offer is a yes to one draft, {@link offerDraftSeen}).
    */
-  private readonly issued = new Map<string, { readonly loose: string; readonly draft: string | null }>();
+  private readonly issued = new Map<string, { readonly loose: string; readonly clock: string; readonly draft: string | null }>();
 
   constructor(private readonly deps: SendDeps) {
     this.now = deps.now ?? (() => Date.now());
@@ -5346,7 +5395,7 @@ export class SendProtocol {
   async silhouetteNow(paneId: string, harness: string): Promise<SilhouetteAnswer | null> {
     const grid = await this.deps.mux.readGrid(paneId, { scope: "viewport", lines: SEND_READ_LINES, styling: "preserve" });
     if (!grid.ok) return null;
-    const rows = splitLines(parseAnsi(grid.value.text));
+    const rows = readRows(grid.value.text);
     const match = await this.deps.profile(harness, paneId).catch(() => null);
     const idle = match?.profile.idle ?? null;
     const frame = idle === null ? null : inputFrameOf(rows, idle);
@@ -6210,10 +6259,10 @@ export class SendProtocol {
     throw new Ended("typed_not_submitted", "override", { surface: snap.surface, framed: snap.frame !== null, offers: ["keys"], detail: OVERRIDE_TYPED });
   }
 
-  /** A rows hash a read handed out, with its loose form ({@link Snap.looseHash}); the oldest goes past {@link ISSUED_MAX}. */
-  private noteIssued(exact: string, loose: string, draft: string | null): void {
+  /** A rows hash a read handed out, with its loose and clock forms ({@link Snap.looseHash}, {@link Snap.clockHash}); the oldest goes past {@link ISSUED_MAX}. */
+  private noteIssued(exact: string, forms: { readonly loose: string; readonly clock: string; readonly draft: string | null }): void {
     this.issued.delete(exact);
-    this.issued.set(exact, { loose, draft });
+    this.issued.set(exact, forms);
     if (this.issued.size <= ISSUED_MAX) return;
     const oldest = this.issued.keys().next();
     if (oldest.done !== true) this.issued.delete(oldest.value);
@@ -6236,7 +6285,19 @@ export class SendProtocol {
    * then no key may follow (2026-11-17, second review). A road that presses a key needs the exact hash.
    */
   private looseOnly(state: RunState, snap: Snap): boolean {
-    return state.request.rowsHash !== snap.rowsHash && this.rowsSeen(state, snap);
+    return state.request.rowsHash !== snap.rowsHash && !this.clockSeen(state, snap) && this.rowsSeen(state, snap);
+  }
+
+  /**
+   * Whether the person's rows differ from `snap` only in a clock that ticked between the two taps (ADR
+   * 0199): the hash they tapped with is one this bridge handed out for a read whose clock form
+   * ({@link Snap.clockHash}) is this one's. A bare number, a word or a draft that changed still moves the
+   * screen. After a bridge restart nothing is remembered, and the exact hash alone decides.
+   */
+  private clockSeen(state: RunState, snap: Snap): boolean {
+    const seen = state.request.rowsHash;
+    if (seen === undefined || seen === snap.rowsHash) return false;
+    return this.issued.get(seen)?.clock === snap.clockHash;
   }
 
   /**
@@ -6270,20 +6331,40 @@ export class SendProtocol {
    *  on the same rows, and the cap may ask for one more confirm. */
   private gateManual(state: RunState, s0: Snap, unconfirmed: string, cause?: SendCause): void {
     const { surface } = s0;
+    // A notice's key answers a screen Collie reads, as the cap below says: the multiplexer's word does not decide it.
+    if (cause !== NOTICE_KEY) this.gateBlocked(state, s0);
     if (state.request.rowsHash === undefined) {
       const note: EndNote = { surface, rowsHash: s0.rowsHash, detail: unconfirmed };
       if (cause !== undefined) note.cause = cause;
       throw new Ended("refused", "unconfirmed", note);
     }
     // The commit presses the submit key, so the rows must be the exact ones the person saw: a dialog that
-    // changed only in its digits ("Delete 3 files?" to "Delete 312 files?") is a moved screen here.
-    if (state.request.rowsHash !== s0.rowsHash) {
+    // changed only in its digits ("Delete 3 files?" to "Delete 312 files?") is a moved screen here. Only a
+    // clock that ticked between the two taps outside the box is no move (ADR 0199, {@link clockSeen}).
+    if (state.request.rowsHash !== s0.rowsHash && !this.clockSeen(state, s0)) {
       throw new Ended("refused", "stale_surface", { surface, rowsHash: s0.rowsHash, detail: "The screen moved since you looked." });
     }
     // The cap counts sends typed past a screen Collie cannot read; a notice's digit is no such screen.
     if (cause !== NOTICE_KEY) this.gateCap(state, s0);
     // The person's word (M102 spec 01): the commit passed the rows check and the cap. Nothing else sets it.
     if (state.request.override === true && state.request.fromPhone === true) state.overrode = true;
+  }
+
+  /**
+   * The multiplexer's `blocked` (ADR 0199 point 3): a send Collie cannot prove on the screen (the
+   * manual Send, a Submit or Discard confirmed on the rows hash) is refused `agent_blocked` before any
+   * key, on either tap. The agent waits on the person, and Enter may answer it. The key pad is the one
+   * offer, and the refusal is never held. Collie's own reading decides every other send. A throw reads
+   * as no report.
+   */
+  private gateBlocked(state: RunState, s0: Snap): void {
+    let status: AgentStatus | undefined;
+    try {
+      status = this.deps.muxStatus?.(state.target.paneId);
+    } catch {
+      status = undefined;
+    }
+    if (status === "blocked") throw new Ended("refused", "agent_blocked", { surface: s0.surface, offers: ["keys"], detail: MUX_BLOCKED });
   }
 
   /**
@@ -6377,9 +6458,12 @@ export class SendProtocol {
       state.heldOther = true;
     }
     if (frame === null && !takesManualSend(surface) && !isFree(surface)) throw new Ended("refused", "not_free", { surface, detail: "The input box is not free." });
+    this.gateBlocked(state, s0);
     const hash = state.request.rowsHash;
     if (hash === undefined) throw new Ended("refused", "not_free", { surface, detail: BOX_CHANGED });
-    if (hash !== s0.rowsHash) {
+    // A framed box is never clock-marked, so a clock that ticked above or under it is no move (ADR 0199). With
+    // no frame the draft stands somewhere in the rows a clock mark could hide: the exact hash alone.
+    if (hash !== s0.rowsHash && !(frame !== null && this.clockSeen(state, s0))) {
       throw new Ended("refused", "stale_surface", { surface, rowsHash: s0.rowsHash, offers: ["submit", "discard", "keys"], detail: "The screen moved since you looked. Check it, then tap Submit or Discard again." });
     }
     if (frame !== null) return null;
@@ -6622,7 +6706,7 @@ export class SendProtocol {
       state.partialRead = true;
       return null;
     }
-    const rows = splitLines(parseAnsi(grid.value.text));
+    const rows = readRows(grid.value.text);
     const idle = state.match?.profile.idle ?? null;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
     const frame = idle === null ? null : inputFrameOf(rows, idle);
@@ -6707,8 +6791,9 @@ export class SendProtocol {
       // A running row's timer is masked (steadyRow): a ticking timer is not a screen the person did not see.
       rowsHash: shortHash(checked.slice(win.first, win.end).join("\n")),
       looseHash: shortHash(checked.slice(frame === null ? win.first : Math.max(win.first, Math.min(frame.top, win.end)), win.end).map(looseRow).join("\n")),
+      clockHash: shortHash(clockRows(checked.slice(win.first, win.end), frame, win.first).join("\n")),
     };
-    this.noteIssued(read.rowsHash, read.looseHash, frame === null ? null : shortHash(boxText(frame)));
+    this.noteIssued(read.rowsHash, { loose: read.looseHash, clock: read.clockHash, draft: frame === null ? null : shortHash(boxText(frame)) });
     const snap = secretView(state.request.text, suggestionTailView(state.ghost, state.request.text, ghostView(state.ghost, read)));
     state.previousRead = state.lastRead;
     state.lastRead = snap;
@@ -6757,12 +6842,13 @@ export class SendProtocol {
     // by its two edges alone: its placeholder may appear, go or change between the reads (Claude
     // Code's "Press up to edit queued messages" going as the queue is taken, a prompt suggestion
     // painted in the placeholder's own colour) without the box having moved. With no frame the
-    // bottom window is compared with its running rows masked, for the same reason.
+    // bottom window is compared with its running rows masked, for the same reason, and with each clock run
+    // as a fixed mark (ADR 0199): a clock that ticked between the two reads is no screen that moved.
     const key = (snap: Snap): string => {
       if (snap.frame !== null && boxText(snap.frame) === "") return `${snap.plain[snap.frame.top] ?? ""}\n${snap.plain[snap.frame.bottom] ?? ""}`;
       if (snap.frame !== null) return snap.plain.slice(snap.frame.top, snap.frame.bottom + 1).join("\n");
       const win = bottomWindow(snap.plain);
-      return snap.plain.slice(win.first, win.end).join("\n");
+      return snap.plain.slice(win.first, win.end).map(clockMarked).join("\n");
     };
     if ((first.frame === null) !== (second.frame === null) || key(first) !== key(second)) {
       const moved = new Ended("refused", "not_free", { surface: second.surface, detail: "The input box moved between two reads." });
