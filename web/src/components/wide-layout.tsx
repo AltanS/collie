@@ -26,6 +26,10 @@ import { useNoPromptsGuard } from "@/hooks/use-no-prompts-guard";
 import type { FoldPosture } from "@/hooks/use-fold-posture";
 import { useRootOverscrollLock } from "@/hooks/use-root-overscroll-lock";
 import { useRowDrag, useVerticalSwipe, type DropTarget } from "@/hooks/use-row-drag";
+import { gapAt } from "@/hooks/use-reorder-drag";
+import { useOrder } from "@/hooks/use-order";
+import { sendMove } from "@/components/move-rows";
+import { beforeForDrop, paneSiblings } from "@/lib/order-move";
 import { useShortcutHandler } from "@/hooks/use-shortcut-handler";
 import { tabCreateKey, useSpaceActions } from "@/hooks/use-spaces";
 import { useStripSnap } from "@/hooks/use-strip-snap";
@@ -431,10 +435,34 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
     if (x >= r.left && x < r.left + 56) node.scrollLeft -= 14;
     else if (x <= r.right && x > r.right - 56) node.scrollLeft += 14;
   }, []);
+  // A DROP IN THE LIST MOVES THE ROW (ADR 0202): a drag released in the sidebar's list, not in the strip of columns,
+  // puts the pane at that place among the panes of its own tab, in the list's place order, where the pane's machine
+  // takes `POST /api/order` and this device may write. The rows of other tabs do not count.
+  const sidebarList = useRef<HTMLDivElement>(null);
+  const dashPrefs = useDashPrefs();
+  const orderRoute = useOrder(undefined);
+  const canMoveRows = !readOnly && !root.error && (orderRoute ?? 0) >= 1 && dashPrefs.prefs.paneOrder === "place";
+  const moveInList = (rowKey: string, x: number, y: number) => {
+    const list = sidebarList.current;
+    const pane = byRow.get(rowKey);
+    if (!canMoveRows || list === null || pane === undefined) return;
+    const box = list.getBoundingClientRect();
+    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return;
+    const sameTab = (p: AgentView) => p.tabId === pane.tabId && (p.host ?? "") === (pane.host ?? "") && (p.session ?? "") === (pane.session ?? "");
+    const rows = [...list.querySelectorAll<HTMLElement>("[data-pane-key]")].flatMap((el) => {
+      const row = byRow.get(el.dataset.paneKey ?? "");
+      return row !== undefined && sameTab(row) ? [{ el, id: row.paneId }] : [];
+    });
+    const ids = rows.map((r) => r.id);
+    const gap = gapAt(rows.map((r) => ({ start: r.el.getBoundingClientRect().top, size: r.el.getBoundingClientRect().height })), y);
+    const before = beforeForDrop(ids, pane.paneId, gap);
+    if (before !== undefined) void sendMove({ level: "pane", id: pane.paneId, before }, scopeOfPane(pane, places), revalidate);
+  };
   const { drag, hostProps } = useRowDrag({
     onMenu: setMenuRow,
     locate,
     edgeScroll,
+    onRelease: moveInList,
     onDrop: (rowKey, index) => {
       const pane = byRow.get(rowKey);
       if (pane === undefined) return;
@@ -592,7 +620,7 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
             containing block was the page: a word far down a long list escaped this scroller and the
             app's root and made the document taller than the screen, so a drag on the header scrolled
             the whole app up under the status bar (1.27.1). */}
-        <div {...hostProps} data-slot="sidebar-list" className="relative min-h-0 flex-1 select-none overflow-y-auto [-webkit-touch-callout:none]">
+        <div ref={sidebarList} {...hostProps} data-slot="sidebar-list" className="relative min-h-0 flex-1 select-none overflow-y-auto [-webkit-touch-callout:none]">
           {sidebarShown ? (
             <SidebarList agent={agent} paneId={paneId} scope={scope} onSelect={goTo} />
           ) : (
@@ -917,6 +945,8 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
         }}
         onSeenChange={revalidate}
         herd={herd}
+        // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only.
+        {...(menuPane !== undefined && canMoveRows ? { move: { ids: paneSiblings(herd, menuPane), axis: "y" as const } } : {})}
       />
       <SpaceActionsSheet
         open={renamingSpace !== null}

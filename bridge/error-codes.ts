@@ -99,6 +99,18 @@ export const ERROR_CODES = {
   /** The agent is not done or idle (409), so it has no finished turn to mark seen or unseen. */
   "seen.not_settled": "the agent has not finished a turn yet; only a done or idle session can be marked",
 
+  // ── The order of the rows: POST /api/order (ADR 0202) ──────────────────────────────
+  /** The body is not JSON, or a field is missing or of the wrong kind (400). Nothing moved. */
+  "order.bad_body": "the body must be JSON with `requestId`, `level` (group, space, tab or pane), `id` and `before` (an id or null)",
+  /** The row or the row it goes in front of is not in that list now (404). Read the list again. */
+  "order.unknown_row": "that row is not in the list any more; read the list again",
+  /** The same request id came with another request in the last ten minutes (409). */
+  "order.id_reused": "this request id was used with another move in the last ten minutes; a new move takes a new id",
+  /** The multiplexer refused the move (502). Nothing moved; `reason` is its own sentence. */
+  "order.mux_failed": "{reason}",
+  /** A crew member runs an older Collie that has no order route (409). */
+  "order.member_too_old": "this crew member runs an older Collie that cannot move rows; update Collie on it",
+
   // ── Tab & space structure: POST /api/tab[/:id/…] , /api/workspace → CreateResponse ─
   "tab.create_failed": "{reason}",
   "tab.rename_failed": "{reason}",
@@ -514,6 +526,21 @@ export const SEEN_STATUS = {
 } as const satisfies Partial<Record<ErrorCode, number>>;
 
 export type SeenStatusCode = keyof typeof SEEN_STATUS;
+
+/**
+ * THE STATUS OF A MOVE'S REFUSAL (ADR 0202, X2 of the 1.32 set), read by `orderRoute` and the crew lead. 400 is
+ * "fix the request", 404 "read the list again", 409 "this id or this machine cannot", 502 "the multiplexer
+ * said no; nothing moved". The body is `{ ok: false, code, error }`.
+ */
+export const ORDER_STATUS = {
+  "order.bad_body": 400,
+  "order.unknown_row": 404,
+  "order.id_reused": 409,
+  "order.member_too_old": 409,
+  "order.mux_failed": 502,
+} as const satisfies Partial<Record<ErrorCode, number>>;
+
+export type OrderStatusCode = keyof typeof ORDER_STATUS;
 
 /**
  * The error half of a response body: today's sentence, its stable code, and the named values the

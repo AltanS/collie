@@ -78,6 +78,8 @@ class StubAdapter implements MuxAdapter {
   paneActions?: MuxAdapter["paneActions"];
   controlTurn?: MuxAdapter["controlTurn"];
   renameSpace?: MuxAdapter["renameSpace"];
+  moveSpace?: MuxAdapter["moveSpace"];
+  moveTab?: MuxAdapter["moveTab"];
   listConversations?: MuxAdapter["listConversations"];
   conversationItems?: MuxAdapter["conversationItems"];
   reopenConversation?: MuxAdapter["reopenConversation"];
@@ -362,6 +364,8 @@ describe("a decorator preserves the adapter's whole surface", () => {
     pasteText: true,
     pasteBlock: true,
     renameSpace: true,
+    moveSpace: true,
+    moveTab: true,
     listConversations: true,
     conversationItems: true,
     reopenConversation: true,
@@ -410,6 +414,8 @@ describe("a decorator preserves the adapter's whole surface", () => {
     stub.pasteText = () => Promise.resolve(muxAck());
     stub.pasteBlock = () => Promise.resolve(muxAck());
     stub.renameSpace = () => Promise.resolve(muxAck());
+    stub.moveSpace = () => Promise.resolve(muxOk("moved" as const));
+    stub.moveTab = () => Promise.resolve(muxOk("keep" as const));
     stub.listConversations = () => Promise.resolve(muxOk({ items: [] }));
     stub.conversationItems = () => Promise.resolve(muxOk({ items: [], more: false }));
     stub.reopenConversation = () => Promise.resolve(muxOk({}));

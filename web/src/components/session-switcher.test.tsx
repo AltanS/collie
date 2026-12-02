@@ -213,3 +213,53 @@ describe("SessionSwitcher — operator labels", () => {
     expect(within(row).getAllByText("collie-demo")).toHaveLength(1);
   });
 });
+
+// ADR 0202: a hold on a group row opens its Move entries, where the machine takes `POST /api/order` and the device
+// may write. The row's tap still picks the group.
+describe("SessionSwitcher: moving a group", () => {
+  const moves: unknown[] = [];
+  beforeEach(async () => {
+    const { server } = await import("@/test/setup");
+    const { http, HttpResponse } = await import("msw");
+    const { __resetOperatorCommands, loadOperatorCommands } = await import("@/lib/operator-config");
+    __resetOperatorCommands();
+    moves.length = 0;
+    server.use(
+      http.get("/api/config", () => HttpResponse.json({ push: false, vapidPublicKey: "", order: 1 })),
+      http.post("/api/order", async ({ request }) => {
+        moves.push(await request.json());
+        return HttpResponse.json({ ok: true, receipt: { requestId: "x", outcome: "moved", via: "collie", order: [] } });
+      }),
+    );
+    await loadOperatorCommands();
+  });
+
+  function renderMovable(canWrite: boolean, onMoved = vi.fn()) {
+    const router = createMemoryRouter(
+      [{ path: "/", element: <SessionSwitcher sessions={[primary, demo, downSession]} scope={{}} viewAll={false} canWrite={canWrite} onMoved={onMoved} /> }],
+      { initialEntries: ["/"] },
+    );
+    render(<RouterProvider router={router} />);
+  }
+
+  it("a right click on a row opens its Move entries, and Move up sends the group's move", async () => {
+    const user = userEvent.setup();
+    const onMoved = vi.fn();
+    renderMovable(true, onMoved);
+    await user.click(screen.getByRole("button", { name: /default/ }));
+    const row = screen.getByText("collie-demo").closest("li");
+    if (row === null) throw new Error("no row");
+    await user.pointer({ keys: "[MouseRight]", target: row });
+    await user.click(await screen.findByRole("button", { name: "Move up" }));
+    await waitFor(() => expect(onMoved).toHaveBeenCalledOnce());
+    expect(moves).toEqual([{ requestId: expect.any(String), level: "group", id: "collie-demo", before: "default" }]);
+  });
+
+  it("a device that may not write gets no hold and no drag on a row", async () => {
+    const user = userEvent.setup();
+    renderMovable(false);
+    await user.click(screen.getByRole("button", { name: /default/ }));
+    const row = screen.getByText("collie-demo").closest("li");
+    expect(row).not.toHaveAttribute("data-order-key");
+  });
+});

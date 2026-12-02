@@ -12,7 +12,7 @@ import { type AuditDetail, type AuditEntry, AuditLog } from "./audit.ts";
 import { recordRefusal, withRefusal, type RefusalReason } from "./refusal.ts";
 import { API_VERSION } from "../web/src/lib/api-version.ts";
 import { isLoopbackBindHost, type Config } from "./config.ts";
-import { DoorKeyReceipts } from "./door/key-receipts.ts";
+import { DoorKeyReceipts, KEY_RECEIPT_MAX } from "./door/key-receipts.ts";
 import type { DoorHandler } from "./door/listener.ts";
 import { doorCallerOf } from "./door/mark.ts";
 import { doorRefusal } from "./door/refusals.ts";
@@ -66,6 +66,8 @@ import {
 } from "./files-view.ts";
 import { apiError, launchStatus, launchStatusOf, SEEN_STATUS, type ApiErrorBody, type ApiErrorDetail, type ErrorCode, type LaunchStatusCode, type SeenStatusCode } from "./error-codes.ts";
 import { memberPaneSeen, PANE_SEEN_VERSION } from "./pane-seen.ts";
+import { memberOrder, ORDER_VERSION, type OrderStore } from "./order-store.ts";
+import { OrderLane, orderedGroups, orderMove, orderRefusal, parseOrderBody, type OrderResult } from "./order-route.ts";
 import { keysDeliverable, MUX_CAPABILITIES, supportsCapability, type MuxCapability, type MuxCapabilityDeclaration } from "./mux/capabilities.ts";
 import { muxOk, muxUnsupported } from "./mux/types.ts";
 import type { MuxAdapter, MuxAck, MuxCreatedPane, MuxOutcome, MuxRefusalOutcome, MuxGrid, MuxGridRequest, MuxHistoryPage, MuxReadHint, MuxReadPurpose, MuxStarters } from "./mux/types.ts";
@@ -913,6 +915,8 @@ export function isTopologyWrite(pathname: string, method: string): boolean {
   if (TOPOLOGY_CREATES.has(pathname)) return true;
   if (TAB_ACTION_ROUTE.test(pathname)) return true;
   if (SWEEP_WAITS.has(pathname)) return true;
+  // A move (ADR 0202) changes the order a member's rows come in, which the phone sees through the sweep.
+  if (pathname === "/api/order") return true;
   const action = pathname.match(PANE_ROUTE)?.[2];
   return action === "close" || action === "rename" || action === "seen";
 }
@@ -1307,6 +1311,11 @@ export function bridgeConfigBody(opts: {
    * reason `upload` is; the real handler passes it.
    */
   paneSeen?: number;
+  /**
+   * The order route's number this host reads (ADR 0202, `bridge/order-store.ts`), per host as {@link launchPlace}
+   * is. Optional for the reason `upload` is; the real handler passes it.
+   */
+  order?: number;
 }): BridgeConfig {
   const mode = modeForWire(opts.mode);
   const mine = opts.operatorCommands ?? [];
@@ -1356,6 +1365,9 @@ export function bridgeConfigBody(opts: {
   // Appended last and omit-when-absent: no key is an older bridge or member, which has no seen route, and the
   // phone hides its "Mark seen" row from that, never from a failed tap.
   if (opts.paneSeen !== undefined) wire.paneSeen = opts.paneSeen;
+  // Appended last and omit-when-absent: no key is an older bridge or member, whose rows a client cannot move,
+  // so it draws no Move entry and no drag there.
+  if (opts.order !== undefined) wire.order = opts.order;
   return wire;
 }
 
@@ -1474,6 +1486,12 @@ export function startServer(opts: {
   version: string;
   audit: AuditLog;
   activity: ActivityLedger;
+  /**
+   * Collie's own order of the rows (ADR 0202, `order.json`). Absent (a test harness): no `order` in
+   * `/api/config` and no `POST /api/order`, as on a 1.31 bridge. index.ts always passes it, and gives each
+   * session's state engine the same store to apply.
+   */
+  order?: OrderStore;
   /** Resolved once at startup in index.ts, before anything is wired. Solo is `SOLO_RUNTIME`. */
   crew: CrewRuntime;
   /**
@@ -2410,12 +2428,16 @@ export function startServer(opts: {
       tabs,
       // A label is display-only: `name` stays the identity the phone sends back as `?session=`.
       // A pane that stopped on an error counts as needing you until it is seen, the phone's own rule.
-      sessions: withSessionLabels(
-        registry.list((session, pane) => {
-          const a = activity.get(session, pane.paneId);
-          return a !== undefined && a.activeAt > a.seenAt;
-        }),
-        sessionLabels.labelOf,
+      // In the person's own order (ADR 0202), when they moved one; else primary first, then by name.
+      sessions: orderedGroups(
+        withSessionLabels(
+          registry.list((session, pane) => {
+            const a = activity.get(session, pane.paneId);
+            return a !== undefined && a.activeAt > a.seenAt;
+          }),
+          sessionLabels.labelOf,
+        ),
+        opts.order?.groups(),
       ),
       notifications: { snoozedUntil: snooze.until() },
       update: updateStatusWithPeers(),
@@ -2500,6 +2522,40 @@ export function startServer(opts: {
    * spellings of "the primary session, or 404" would be two chances to disagree about what `?session=`
    * means, and §5 says a peer resolves it with today's exact semantics.
    */
+  /**
+   * THE RECEIPTS OF A MOVE (ADR 0202, X3: once per request id). A move names a `requestId`; the first answer
+   * is kept for ten minutes and answers a retry with the same id and the same request without moving again.
+   * The same id with another request is `409 order.id_reused`. One store for every caller, keyed on the
+   * device (an owner token's call also passes the owner client's own store first, bridge/owner-client.ts). In
+   * memory: a restart forgets them, and a retry after it moves to the same place again, which changes nothing.
+   */
+  const orderAnswer = (result: OrderResult): Response => json(result.body, null, result.status);
+  const orderReceipts = new DoorKeyReceipts(Date.now, KEY_RECEIPT_MAX, () => orderAnswer(orderRefusal("order.id_reused")));
+  // One lane for every move of this bridge: one at a time, each over the order the moves before it left.
+  const orderLane = new OrderLane();
+  const orderRoute = async (rt: SessionRuntime, req: Request, url: URL, caller: RouteCaller): Promise<Response> => {
+    const store = opts.order;
+    // A bridge built without a store (a test harness) has no order: the route is not there, as on 1.31.
+    if (store === undefined) return jsonError(apiError("order.bad_body"), 404, req.headers.get("accept-encoding"));
+    const raw = await req.text();
+    const parsed = parseOrderBody(parseJson(raw));
+    if ("status" in parsed) return orderAnswer(parsed);
+    const device = caller.device();
+    return orderReceipts.once({ uid: `order:${device ?? ""}`, paneId: rt.name, id: parsed.requestId, body: `${url.search}\n${raw}` }, async () => {
+      const result = await orderMove(parsed, {
+        session: rt.name,
+        rows: () => rt.engine.current(),
+        groups: () => orderedGroups(registry.list(() => false), store.groups()).map((one) => one.name),
+        mux: rt.herdr,
+        store,
+        lane: orderLane,
+        poke: () => rt.engine.pokeNow(),
+        audit: (detail) => caller.audit.record({ action: "order.move", session: rt.name, device, detail: { ...detail } }),
+      });
+      return orderAnswer(result);
+    });
+  };
+
   const localRuntime = (session: string | undefined, acceptEncoding: string | null): SessionRuntime | Response =>
     registry.get(session) ??
     jsonError(apiError("session.unknown", { session: session ?? "" }), 404, acceptEncoding);
@@ -2918,6 +2974,15 @@ export function startServer(opts: {
         accounts: opts.accounts,
       });
     }
+    // ── The order of the rows (ADR 0202): move a group, a space, a tab or a pane in its list ──
+    if (pathname === "/api/order" && req.method === "POST") {
+      const denied = caller.gate("write");
+      if (denied) return denied;
+      const rt = await caller.resolve();
+      if (rt instanceof Response) return rt;
+      return orderRoute(rt, req, url, caller);
+    }
+
     // ── Tab actions: rename (set its label) / close (kill it + every pane in it) ──
     const tabMatch = pathname.match(TAB_ACTION_ROUTE);
     if (tabMatch && req.method === "POST") {
@@ -4594,6 +4659,8 @@ export function startServer(opts: {
             mention: scoped?.kind === "peer" ? memberMentionVersion(crewLead?.mentionFor(scoped.link.memberId) ?? null) : MENTION_VERSION,
             // ADR 0201: the seen route's number of THIS host, per host exactly as `launchPlace` is.
             paneSeen: scoped?.kind === "peer" ? memberPaneSeen(crewLead?.paneSeenFor(scoped.link.memberId) ?? null) : PANE_SEEN_VERSION,
+            // ADR 0202: the order route's number of THIS host, per host the same way. None without a store.
+            order: scoped?.kind === "peer" ? memberOrder(crewLead?.orderFor(scoped.link.memberId) ?? null) : opts.order === undefined ? undefined : ORDER_VERSION,
           }),
           req.headers.get("accept-encoding"),
         );

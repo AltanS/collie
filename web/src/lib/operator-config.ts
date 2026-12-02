@@ -92,6 +92,8 @@ let currentWhistle: WhistleStatus | null = null;
 // a read succeeds AND on a bridge older than the field: both mean "no route that a client can name yet", so
 // the Mark seen row stays out of a menu until a bridge has said it takes it.
 let currentPaneSeen: number | undefined;
+// The order route's number (`order`, ADR 0202), on the same terms: no Move entry and no drag until a bridge says it.
+let currentOrder: number | undefined;
 let inflight: Promise<void> | null = null;
 // Bumped by the test reset. A read that started before a reset and answers after it must not write
 // into the fresh state: its answer is the previous case's `/api/config`, and it would land on top of
@@ -144,6 +146,7 @@ export function loadOperatorCommands(): Promise<void> {
       currentUpload = cfg.upload ?? null;
       currentWhistle = cfg.whistle ?? null;
       currentPaneSeen = cfg.paneSeen;
+      currentOrder = cfg.order;
       loaded = true;
       everLoaded = true;
       emit();
@@ -225,6 +228,8 @@ export function getMuxConfig(): MuxConfig | null {
 const hostMux = new Map<string, MuxConfig | null>();
 // The same read's `paneSeen`: a member's own number, as the lead publishes it (the lower of the two).
 const hostPaneSeen = new Map<string, number | undefined>();
+// The same read's `order` (ADR 0202): a member's own number, the lower of the member's and the lead's.
+const hostOrder = new Map<string, number | undefined>();
 const hostMuxInflight = new Map<string, Promise<void>>();
 
 /**
@@ -242,6 +247,7 @@ export function loadHostMuxConfig(host: string): Promise<void> {
       const cfg = await fetchConfig({ host });
       hostMux.set(host, cfg.mux ?? null);
       hostPaneSeen.set(host, cfg.paneSeen);
+      hostOrder.set(host, cfg.order);
       emit();
     } catch {
       // Additive feature — see the header. Nothing is cached, so a later mount asks again.
@@ -269,6 +275,14 @@ export function getHostMuxConfig(host: string): MuxConfig | null {
  */
 export function getPaneSeen(host?: string): number | undefined {
   return host === undefined ? currentPaneSeen : hostPaneSeen.get(host);
+}
+
+/**
+ * The version of the order route a machine reads (`order` of `/api/config`, ADR 0202), as {@link getPaneSeen}
+ * reads `paneSeen`. `undefined` means no move to offer: the rows show no Move entry and take no drag.
+ */
+export function getOrder(host?: string): number | undefined {
+  return host === undefined ? currentOrder : hostOrder.get(host);
 }
 
 // ── ONE SESSION's OWN BLOCK (M55) ───────────────────────────────────────────────────────────────
@@ -437,6 +451,7 @@ export function useOperatorQuickReplies(): readonly OperatorQuickReplyRow[] {
 export function __resetOperatorCommands(): void {
   hostMux.clear();
   hostPaneSeen.clear();
+  hostOrder.clear();
   hostMuxInflight.clear();
   sessionMux.clear();
   sessionMuxInflight.clear();
@@ -450,6 +465,7 @@ export function __resetOperatorCommands(): void {
   seededStt = false;
   currentWhistle = null;
   currentPaneSeen = undefined;
+  currentOrder = undefined;
   currentUpload = null;
   inflight = null;
   generation++;

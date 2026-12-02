@@ -57,6 +57,13 @@ export const API_ERROR_CODES = [
   "seen.not_found",
   "seen.not_settled",
 
+  // The order of the rows — POST /api/order
+  "order.bad_body",
+  "order.unknown_row",
+  "order.id_reused",
+  "order.mux_failed",
+  "order.member_too_old",
+
   // Tab & space structure — POST /api/tab[/:id/…], /api/workspace
   "tab.create_failed",
   "tab.rename_failed",

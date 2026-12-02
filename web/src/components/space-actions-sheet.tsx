@@ -4,6 +4,7 @@ import { Icon } from "@/components/icons/icon";
 import { BottomSheet } from "@/components/ui/sheet";
 import { ActionRow, RenameView } from "@/components/action-sheet-rows";
 import { HostChip } from "@/components/host-chip";
+import { MoveRows } from "@/components/move-rows";
 import { useAmbientHost, useHostWriteBlock } from "@/components/crew-provider";
 import * as api from "@/lib/api";
 import { describeApiError, describeThrownError } from "@/lib/api-error-message";
@@ -14,6 +15,9 @@ import type { WorkspaceView } from "@/lib/types";
 import type { Scope } from "@/lib/scope";
 import { t } from "@/lib/i18n";
 import { useLocale } from "@/hooks/use-locale";
+import { useOrder } from "@/hooks/use-order";
+import { moveEdges } from "@/lib/order-move";
+import { rowMenu, type RowFacts } from "@/lib/row-menu";
 
 interface SpaceActionsSheetProps {
   open: boolean;
@@ -33,11 +37,16 @@ interface SpaceActionsSheetProps {
   /** The button the sheet was opened from, when a tap on it opened it: on a wide window the sheet is then
    *  a menu beside it (ui/sheet.tsx `anchor`). Absent for a hold, the Actions palette or a shortcut. */
   anchor?: RefObject<HTMLElement | null>;
+  /** The ids of the spaces drawn beside this one, in their order, for the Move entries (ADR 0202). Absent: no Move. */
+  siblings?: readonly string[];
+  /** After a move the bridge took, so the parent can revalidate. */
+  onMoved?: () => void;
 }
 
 type Mode = "actions" | "rename";
 
-// Long-press actions for a single space, the shape of the tab sheet one level up and with one row: Rename. A
+// Long-press actions for a single space, the shape of the tab sheet one level up: Rename, and since ADR 0202 the
+// Move entries (left, right, to the start, to the end) where the machine takes `POST /api/order`. A
 // space is closed or made by hand in no multiplexer Collie drives except through the program that lays it out, so
 // Rename is the only act, and it exists only on a machine whose multiplexer declares `renameSpace` (a durable
 // program that takes renames, WIRE.md 7.8). Like the tab sheet it opens on the action list, with the input behind
@@ -53,6 +62,8 @@ export function SpaceActionsSheet({
   onRenamed,
   openInRename = false,
   anchor,
+  siblings,
+  onMoved,
 }: SpaceActionsSheetProps) {
   useLocale();
   const [mode, setMode] = useState<Mode>("actions");
@@ -105,6 +116,13 @@ export function SpaceActionsSheet({
   const hostBlock = useHostWriteBlock(host);
   // The program's own control: asked of the machine the write will land on, and ABSENT until a bridge said yes.
   const canRename = useMuxDeclared("renameSpace", scope);
+  // Move (ADR 0202): only where that machine says it takes `POST /api/order`, and the strip passed the spaces beside it.
+  const order = useOrder(host);
+  const edges = siblings !== undefined && space !== null && (order ?? 0) >= 1 ? moveEdges(siblings, space.workspaceId) : undefined;
+  // The entries of a space chip's menu, by the row menu table (lib/row-menu.ts).
+  const facts: RowFacts = { kind: "space", can: { rename: canRename } };
+  if (edges !== undefined) facts.move = edges;
+  const menu = rowMenu(facts);
   // No History row (M53 spec 12): a durable program's history is its machine's home, the conversation list,
   // so the sheet spec 11 gave one to has nothing to add, and no other multiplexer ever drew it.
 
@@ -124,15 +142,17 @@ export function SpaceActionsSheet({
       ) : mode === "actions" ? (
         <div className="flex flex-col gap-1">
           <HostChip host={host} variant="target" className="mb-1 self-start" />
-          {canRename ? (
+          {menu.includes("rename") && (
             <ActionRow
               icon={<Icon name="edit" className="size-4 shrink-0 text-muted-foreground" />}
               label={t("space.tab.rename")}
               onClick={() => setMode("rename")}
             />
-          ) : (
-            <p className="py-2 text-sm leading-snug text-muted-foreground">{t("space.space.empty.fallback")}</p>
           )}
+          {space !== null && siblings !== undefined && (
+            <MoveRows menu={menu} level="space" id={space.workspaceId} ids={siblings} axis="x" scope={scope} onClose={onClose} onMoved={onMoved} />
+          )}
+          {menu.length === 0 && <p className="py-2 text-sm leading-snug text-muted-foreground">{t("space.space.empty.fallback")}</p>}
         </div>
       ) : (
         <RenameView

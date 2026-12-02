@@ -407,6 +407,33 @@ export class FakeHerdr implements HerdrRpc {
     this.tab("tab.rename", tabId).label = label;
   }
 
+  /** `workspace.move`: a gap index counted before the workspace is taken out, as herdr 0.9.5 reads it. Renumbers. */
+  async moveWorkspace(workspaceId: string, insertIndex: number): Promise<void> {
+    this.refuseUnknown("workspace.move");
+    const moved = this.workspace("workspace.move", workspaceId);
+    if (insertIndex > this.workspaces.length) throw new Error(`herdr workspace.move: workspace_move_failed: insert_index ${String(insertIndex)} is out of bounds`);
+    const from = this.workspaces.indexOf(moved);
+    const to = from < insertIndex ? insertIndex - 1 : insertIndex;
+    this.workspaces = this.workspaces.toSpliced(from, 1).toSpliced(to, 0, moved);
+    this.workspaces.forEach((workspace, i) => {
+      workspace.number = i + 1;
+    });
+  }
+
+  /** `tab.move`: the same gap index inside the tab's workspace. The tab keeps its number, as in herdr. */
+  async moveTab(tabId: string, insertIndex: number): Promise<void> {
+    this.refuseUnknown("tab.move");
+    const moved = this.tab("tab.move", tabId);
+    const siblings = this.tabs.filter((tab) => tab.workspace_id === moved.workspace_id);
+    if (insertIndex > siblings.length) throw new Error(`herdr tab.move: tab_move_failed: insert_index ${String(insertIndex)} is out of bounds`);
+    const from = siblings.indexOf(moved);
+    const to = from < insertIndex ? insertIndex - 1 : insertIndex;
+    const reordered = siblings.toSpliced(from, 1).toSpliced(to, 0, moved);
+    const others = this.tabs.filter((tab) => tab.workspace_id !== moved.workspace_id);
+    const first = this.tabs.findIndex((tab) => tab.workspace_id === moved.workspace_id);
+    this.tabs = [...others.slice(0, first), ...reordered, ...others.slice(first)];
+  }
+
   async closeTab(tabId: string): Promise<void> {
     this.tab("tab.close", tabId);
     // A tab close is a bulk pane close — live-verified against the real server.

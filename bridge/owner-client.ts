@@ -15,8 +15,8 @@
 //     `id`; keys, raw text and a bare Enter keep a receipt for ten minutes, keyed on the token's id, the pane
 //     and the id with a digest of the body. A reply that submits text, a send, a cancel and an answer are
 //     idempotent by their own ids in the routes, as on the door.
-//   - A REQUEST ID ON A START, A CLOSE AND A STOP. `POST /api/launch`, `/api/pane/<id>/close`,
-//     `/api/tab/<id>/close` and `/api/pane/<id>/abort` name a `requestId`. The same id with the same method,
+//   - A REQUEST ID ON A START, A CLOSE, A STOP AND A MOVE. `POST /api/launch`, `/api/pane/<id>/close`,
+//     `/api/tab/<id>/close`, `/api/pane/<id>/abort` and `/api/order` (ADR 0202) name a `requestId`. The same id with the same method,
 //     path, query and body answers the first 2xx answer and acts once; with anything else it is
 //     `409 owner.id_reused`. One store per token id, so a token's id never answers for another token.
 //   - THE PHONE'S LIMITS ON A START. A one-off line (`run`) and a sign-in start (`signIn`) are a paired
@@ -56,7 +56,7 @@ export function ownerRefusal(code: OwnerRefusal): Response {
 }
 
 const PANE_INPUT = /^\/api\/pane\/([^/]+)\/(reply|keys)$/u;
-const ONCE_PATHS: readonly RegExp[] = [/^\/api\/launch$/u, /^\/api\/pane\/[^/]+\/(?:close|abort)$/u, /^\/api\/tab\/[^/]+\/close$/u];
+const ONCE_PATHS: readonly RegExp[] = [/^\/api\/launch$/u, /^\/api\/pane\/[^/]+\/(?:close|abort)$/u, /^\/api\/tab\/[^/]+\/close$/u, /^\/api\/order$/u];
 
 /**
  * Which rule a request of the owner's client meets: `door` on a write row of the local door's table, `once`

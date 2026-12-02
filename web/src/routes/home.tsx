@@ -8,6 +8,9 @@ import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { AgentList } from "@/components/agent-list";
 import { DurableHome } from "@/components/durable-home";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
+import { paneSiblings } from "@/lib/order-move";
+import { sendMove } from "@/components/move-rows";
+import { useOrder } from "@/hooks/use-order";
 import { ProgramSection } from "@/components/program-section";
 import { TrickSpaceSection } from "@/components/trick-session";
 import { LaunchStrip } from "@/components/launch-strip";
@@ -286,6 +289,10 @@ export function HomeRoute() {
   const revalidator = useRevalidator();
   const { refused: notPaired } = usePairing();
   const readOnly = isReadOnly(data.device) || notPaired;
+  // A drag in the list moves a pane among the panes of its tab (ADR 0202): where the front machine takes
+  // `POST /api/order` and this device may write. A member that does not answers `order.member_too_old` in a toast.
+  const orderRoute = useOrder(undefined);
+  const canMoveRows = !readOnly && data.stale !== true && (orderRoute ?? 0) >= 1;
 
   // THE FLOATING NEW BUTTON (DESIGN.md §1, M48 spec 01), on the Dashboard tab only: Crew and Files
   // are other lists, and a create entry over them would read as theirs. Drawn when this machine can
@@ -494,7 +501,7 @@ export function HomeRoute() {
             {/* The Actions palette (ADR 0165): this screen's commands and the panes to go to, in one list. */}
             <ActionsButton />
             <ServerSwitcher servers={data.servers} scope={data.scope} agents={data.agents} />
-            <SessionSwitcher sessions={sessionsHere} scope={data.scope} viewAll={data.viewAll} />
+            <SessionSwitcher sessions={sessionsHere} scope={data.scope} viewAll={data.viewAll} canWrite={!readOnly && data.stale !== true} onMoved={() => revalidator.revalidate()} />
           </>
         }
         rightTrail={<SettingsGear scope={data.scope} />}
@@ -602,6 +609,7 @@ export function HomeRoute() {
               order={prefs.paneOrder}
               onOrderChange={setPaneOrder}
               onHold={setHeld}
+              {...(canMoveRows ? { onMove: (pane: AgentView, before: string | null) => void sendMove({ level: "pane", id: pane.paneId, before }, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
               // The empty dashboard's large "Start your first agent" card opens the same sheet.
               onFirstStart={fabOffered ? openNew : undefined}
               reveal={reveal}
@@ -739,6 +747,8 @@ export function HomeRoute() {
         herd={herd}
         onPinChange={(pane) => setReveal({ rowKey: paneRowKey(pane) })}
         onSeenChange={() => revalidator.revalidate()}
+        // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only.
+        {...(held !== null && canMoveRows && prefs.paneOrder === "place" ? { move: { ids: paneSiblings(herd, held), axis: "y" as const } } : {})}
       />
 
       {fabFloat && !sheetOpen && !keyboardOpen && (

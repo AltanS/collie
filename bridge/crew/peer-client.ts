@@ -28,6 +28,7 @@ import {
 } from "./router.ts";
 import { cleanHost } from "./machine-host.ts";
 import { CREW_PANE_SEEN_FIELD } from "../pane-seen.ts";
+import { CREW_ORDER_FIELD } from "../order-store.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
 import { DIAL_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, type DialParts } from "./signing.ts";
 import type { CrewRequestInit, CrewTlsOptions } from "./transport.ts";
@@ -619,6 +620,11 @@ export interface HelloResult {
    * **Absent means "an older build"**: the lead publishes no `paneSeen` for it, so a phone hides "Mark seen".
    */
   readonly paneSeen?: number;
+  /**
+   * The order route's number that member reads (ADR 0202, `order`). Set only when it sent a whole number.
+   * **Absent means "an older build"**: the lead publishes no `order` for it and refuses a move to it.
+   */
+  readonly order?: number;
 }
 
 export interface PeerClientDeps {
@@ -828,6 +834,8 @@ export class PeerClient {
     const mention = parseMentionVersion(outcome.value);
     // ADR 0201's seen route number, read the same absent-means-closed way.
     const paneSeen = parsePaneSeen(outcome.value);
+    // ADR 0202's order route number, read the same absent-means-closed way.
+    const order = parseOrder(outcome.value);
     const value: HelloResult = {
       protocol,
       member,
@@ -845,7 +853,8 @@ export class PeerClient {
     const withPlace = launchPlace === null ? withClient : { ...withClient, launchPlace };
     const withSuggestions = suggestions === null ? withPlace : { ...withPlace, suggestions };
     const withMention = mention === null ? withSuggestions : { ...withSuggestions, mention };
-    return { ...outcome, value: paneSeen === null ? withMention : { ...withMention, paneSeen } };
+    const withSeen = paneSeen === null ? withMention : { ...withMention, paneSeen };
+    return { ...outcome, value: order === null ? withSeen : { ...withSeen, order } };
   }
 
   /**
@@ -1790,6 +1799,12 @@ export function parseMentionVersion(value: JsonValue): number | null {
  */
 export function parsePaneSeen(value: JsonValue): number | null {
   const version = asRecord(value)?.[CREW_PANE_SEEN_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/** The order route's number off a `hello` answer (ADR 0202), or `null` when it sent none. Read like {@link parsePaneSeen}. */
+export function parseOrder(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_ORDER_FIELD];
   return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
 }
 

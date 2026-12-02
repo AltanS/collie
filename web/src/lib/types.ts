@@ -2132,6 +2132,18 @@ export interface SeenAnswer {
 /** The seen route's answer, or its coded refusal (`seen.bad_body`, `seen.not_found`, `seen.not_settled`). */
 export type SeenResult = SeenAnswer | Extract<ActionResponse, { ok: false }>;
 
+/** The four levels of `POST /api/order` (ADR 0202). */
+export type OrderLevel = "group" | "space" | "tab" | "pane";
+
+/** What `POST /api/order` answers: the receipt of one move, `order` the parent's ids in their new order. */
+export interface OrderAnswer {
+  ok: true;
+  receipt: { requestId: string; outcome: "moved" | "unchanged"; via: "mux" | "collie"; order: string[] };
+}
+
+/** The order route's answer, or its coded refusal (`order.bad_body`, `order.unknown_row`, `order.mux_failed`, ...). */
+export type OrderResult = OrderAnswer | Extract<ActionResponse, { ok: false }>;
+
 export type UploadResponse =
   | { ok: true; path: string }
   | { ok: false; error: string; code?: ApiErrorCode; detail?: ApiErrorDetail };
@@ -2639,6 +2651,12 @@ export interface BridgeConfig {
    * its "Mark seen" row from that, never from a failed tap.
    */
   paneSeen?: number;
+  /**
+   * The version of the order route (`POST /api/order`, ADR 0202) this host reads; `1` is the first. Per host on a
+   * `?host=<member>` answer. **Absent means an older bridge or member**: the app draws no Move entry and no drag
+   * for that machine's rows.
+   */
+  order?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

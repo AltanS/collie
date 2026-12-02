@@ -17,6 +17,7 @@ import {
 // prompt-binding.ts does for web/src/lib/styled-region.ts.
 import { findInputFrame, plainRows } from "../web/src/lib/surface/frame.ts";
 import { requireProfile } from "../web/src/lib/surface/profile.ts";
+import { applyOrder, type SessionOrder } from "./order-store.ts";
 
 // Polls the multiplexer on an interval, builds the snapshot (agents + shell panes + spaces/tabs),
 // and emits transition events. Polling (vs the per-pane event subscription) keeps this resync-free:
@@ -443,15 +444,18 @@ export class StateEngine {
   // The suggestion in a pane's empty box, when the bridge reads screens (see readScreenGhosts). Absent:
   // only the tags an agent published count.
   private screenGhost: ScreenGhost | undefined;
+  // This session's lists of Collie's own order (ADR 0202), read on every poll. Absent: the mux's order.
+  private readonly order: (() => SessionOrder | undefined) | undefined;
   constructor(
     private readonly mux: MuxAdapter,
     private readonly pollMs: number,
-    opts: { argvNames?: Readonly<Record<string, ArgvNameProbe>>; titles?: SessionTitleLookup } = {},
+    opts: { argvNames?: Readonly<Record<string, ArgvNameProbe>>; titles?: SessionTitleLookup; order?: () => SessionOrder | undefined } = {},
   ) {
     this.cadenceMs = pollMs;
     this.baseCadenceMs = pollMs;
     this.argvNames = opts.argvNames ?? {};
     this.titles = opts.titles;
+    this.order = opts.order;
   }
 
   /**
@@ -677,7 +681,10 @@ export class StateEngine {
     const before = new Set(this.prevStatus.keys());
     let fresh: AgentView[] | null = null;
     try {
-      const { panes, spaces, tabs } = await this.mux.snapshot();
+      // Collie's own order (ADR 0202, bridge/order-store.ts), applied once, here, before the place order
+      // below reads it: a moved space is renumbered, a moved tab or pane takes its new index. Absent (every
+      // test that passes none, and a list nobody moved): the multiplexer's order, exactly as before.
+      const { panes, spaces, tabs } = applyOrder(await this.mux.snapshot(), this.order?.());
 
       // ── ONE STABLE ORDER, AND IT IS THE MULTIPLEXER'S ─────────────────────
       // Space, then tab, then pane, each read off the arrangement the mux reported: the tab's own

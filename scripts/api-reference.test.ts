@@ -64,7 +64,7 @@ describe("the API reference page", () => {
     const owner = PAGE.slice(PAGE.indexOf("## The owner's client"), PAGE.indexOf("## What this page does not say"));
     const lines = owner.split("\n").filter((l) => /^\| (?:GET|POST|DELETE) /u.test(l));
     const rows = ownerRows().flatMap((row) => (row.methods === "*" ? [] : row.methods.map((method) => ({ row, method }))));
-    expect(rows.length).toBe(19);
+    expect(rows.length).toBe(20);
     expect(lines.length).toBe(rows.length);
     for (const { row, method } of rows) {
       const line = lines.find((l) => l.startsWith(`| ${method} | \`${displayPath(row.path)}\` |`));

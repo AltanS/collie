@@ -70,6 +70,8 @@ interface ChipProps {
    * the chip above it still says what it opened. Meaningful only on the active chip with `onTapActive`.
    */
   menuOpen?: boolean;
+  /** The row's id for the drag that moves it in its strip (hooks/use-reorder-drag.ts, ADR 0202). Absent: not movable. */
+  orderKey?: string;
 }
 
 // Pill button shared by the space and tab strips: active fill, an optional desktop-focus ring, and
@@ -93,6 +95,7 @@ export function Chip({
   onLongPress,
   onTapActive,
   menuOpen = false,
+  orderKey,
 }: ChipProps) {
   useLocale();
   const longPress = useLongPress(onLongPress);
@@ -121,6 +124,7 @@ export function Chip({
       type="button"
       onClick={handleClick}
       {...longPress}
+      data-order-key={orderKey}
       role={radio ? "radio" : undefined}
       aria-checked={radio ? active : undefined}
       aria-current={!radio && active ? "true" : undefined}

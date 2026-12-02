@@ -1,4 +1,4 @@
-import { apiError, launchStatus, type ApiErrorDetail } from "../error-codes.ts";
+import { apiError, launchStatus, ORDER_STATUS, type ApiErrorDetail } from "../error-codes.ts";
 import type { JsonObject, JsonValue } from "../json.ts";
 import { MASK_VERSION } from "../redact.ts";
 import { REASON_HEADER, REFUSED_BY_HEADER, isRefusalReason, withRefusal, type RefusalReason } from "../refusal.ts";
@@ -146,6 +146,9 @@ const FORWARDABLE: readonly RegExp[] = [
   CLIENT_MESSAGE_CREW_ROUTE,
   /^tab$/,
   /^tab\/[^/]+\/(?:rename|close)$/,
+  // A move of a row (ADR 0202): a WRITE to the member that owns the multiplexer and the order store. Mirrors
+  // `/api/order` in bridge/server.ts. A member that does not announce `order` is refused before any dial.
+  /^order$/,
   // A space's rename (M53 spec 05): a WRITE to the member that owns the space. Mirrors `SPACE_ACTION_ROUTE` in
   // bridge/server.ts. Additive-optional (§7.1): a member that predates it answers 404.
   /^space\/[^/]+\/rename$/,
@@ -461,6 +464,8 @@ export function forwardAuditAction(route: string, method?: string): string | nul
   // route string alone can't see — this generic name is the LEAD's own line about the forward (§12's "plus
   // the target host"), and the peer's own audit line is the accurate record of which one ran.
   if (route === "launch") return "launch";
+  // A move (ADR 0202): the member writes the same name.
+  if (route === "order") return "order.move";
   // The member writes the same two names for the history writes (ADR 0095).
   if (route === "launch/recent/remove") return "launch.recent.remove";
   if (route === "launch/recent/clear") return "launch.recent.clear";
@@ -981,6 +986,12 @@ export interface ForwardDeps {
    */
   readonly launchPlace?: number | null | undefined;
   /**
+   * The order route's number this member announced in its last hello (ADR 0202), `null` when it announced none
+   * (an older build). Absent means the caller does not know, which reads as `null`: a move is refused before
+   * the dial with `409 order.member_too_old`.
+   */
+  readonly order?: number | null | undefined;
+  /**
    * What this member said its multiplexer can do, for the session the request names (M110), `null` when it
    * said nothing. Read FAIL CLOSED for a split: only a `splitPane` that is exactly `true` lets one through,
    * so a block from a build that predates the capability refuses it.
@@ -1383,6 +1394,20 @@ export async function forwardToPeer(req: Request, url: URL, deps: ForwardDeps): 
     if (refused !== null) {
       deps.audit?.({ action: "launch", host: deps.link.memberId, outcome: refused.outcome, reason: refused.reason, by: "lead" });
       return withRefusal(refused.response, "lead", refused.reason);
+    }
+  }
+
+  // A move (ADR 0202) to a member that has not announced the order route is refused here, before any dial. A
+  // member whose current link has not answered a hello yet is "try again", never "too old".
+  if (route === "order" && req.method === "POST") {
+    if (deps.helloAnswered === false) {
+      return forwardError("host_unreachable", `host ${deps.link.memberId} has not answered the lead yet; try again in a moment`, 503, { host: deps.link.memberId });
+    }
+    if ((deps.order ?? null) === null) {
+      deps.audit?.({ action: "order.move", host: deps.link.memberId, outcome: "old_member", reason: "member_old", by: "lead" });
+      const { error } = apiError("order.member_too_old");
+      const refused = new Response(JSON.stringify({ ok: false, code: "order.member_too_old", error }), { status: ORDER_STATUS["order.member_too_old"], headers: { "content-type": "application/json" } });
+      return withVersion(withRefusal(refused, "lead", "member_old"), deps.state.version);
     }
   }
 

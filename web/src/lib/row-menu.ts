@@ -23,7 +23,11 @@ export type RowKind =
   /** The pane you have open, from its header menu. */
   | "open-pane"
   /** A tab's chip in the tab row. */
-  | "tab";
+  | "tab"
+  /** A space's chip in the space row (ADR 0202: its menu gained the Move entries). */
+  | "space"
+  /** A group's row of the Groups sheet (ADR 0202). */
+  | "group";
 
 /** One entry of a row's menu. */
 export type RowEntry =
@@ -34,18 +38,29 @@ export type RowEntry =
   | "focus"
   | "branch_off"
   | "mark_seen"
+  /** The Move entries (ADR 0202): one step back (up, or left in a strip), one step forward, to the start, to the end. */
+  | "move_back"
+  | "move_forward"
+  | "move_start"
+  | "move_end"
   | "close";
+
+/** The Move entries, in the order a menu draws them. They sit above Close, which stays last. */
+export const MOVE_ENTRIES = ["move_back", "move_forward", "move_start", "move_end"] as const satisfies readonly RowEntry[];
+const MOVE = MOVE_ENTRIES;
 
 /**
  * The entries each kind may have, in the order the menu draws them. Close is always last, the sheet's rule:
  * the destructive row stays at the foot. A fact below can take an entry away; none adds one.
  */
 export const ROW_ENTRIES = {
-  "list-pane": ["pin", "rename", "focus", "branch_off", "mark_seen", "close"],
-  "sidebar-pane": ["open_here", "open_beside", "pin", "rename", "focus", "branch_off", "mark_seen", "close"],
-  "pane-pill": ["pin", "rename", "focus", "branch_off", "mark_seen", "close"],
-  "open-pane": ["pin", "rename", "focus", "branch_off", "close"],
-  tab: ["rename", "close"],
+  "list-pane": ["pin", "rename", "focus", "branch_off", "mark_seen", ...MOVE, "close"],
+  "sidebar-pane": ["open_here", "open_beside", "pin", "rename", "focus", "branch_off", "mark_seen", ...MOVE, "close"],
+  "pane-pill": ["pin", "rename", "focus", "branch_off", "mark_seen", ...MOVE, "close"],
+  "open-pane": ["pin", "rename", "focus", "branch_off", ...MOVE, "close"],
+  tab: ["rename", ...MOVE, "close"],
+  space: ["rename", ...MOVE],
+  group: [...MOVE],
 } as const satisfies Readonly<Record<RowKind, readonly RowEntry[]>>;
 
 /** What the seen mark reads of a pane. A subset of a pane row's fields, so any client's row fits. */
@@ -83,6 +98,13 @@ export interface RowFacts {
   readonly open?: boolean;
   /** The caller can open "New agent in a worktree" for this pane's repo. */
   readonly branchOff?: boolean;
+  /**
+   * Where the row stands among the rows drawn beside it, for the Move entries (ADR 0202). Absent: no Move. A door
+   * leaves it out when the row's machine has no `order` of `/api/config` (an older bridge), when the list is not
+   * in place order (the activity and cache views of the list are a view choice, not an order), and in the header
+   * menu of the pane you have open (no list stands there; its pill in the pane row does pass it).
+   */
+  move?: { readonly atStart: boolean; readonly atEnd: boolean };
 }
 
 /** Whether a pane has a finished turn a person can mark: a settled agent session the bridge has seen move. */
@@ -113,6 +135,12 @@ function offered(entry: RowEntry, facts: RowFacts): boolean {
         facts.pane !== undefined &&
         canMarkSeen(facts.pane)
       );
+    case "move_back":
+    case "move_start":
+      return facts.move !== undefined && !facts.move.atStart;
+    case "move_forward":
+    case "move_end":
+      return facts.move !== undefined && !facts.move.atEnd;
     case "close":
       return facts.can?.close !== false;
   }

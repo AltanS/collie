@@ -47,6 +47,7 @@ import {
   type MuxCreatedPane,
   type MuxGrid,
   type MuxGridRequest,
+  type MuxMoved,
   type MuxOutcome,
   type MuxPane,
   type MuxRefusalOutcome,
@@ -199,6 +200,18 @@ const MIN_SPLIT_CELLS = 2;
 const SPLIT_PREDATES = "this Herdr predates pane.split or pane.layout";
 
 /**
+ * The gap index of Herdr's `workspace.move` and `tab.move` for a move of `id` in front of `before` (or to the
+ * end for `null`): the index of `before` in the list as it is, counted before `id` is taken out. `null` when
+ * either is not in the list.
+ */
+export function gapIndex(ids: readonly string[], id: string, before: string | null): number | null {
+  if (!ids.includes(id)) return null;
+  if (before === null) return ids.length;
+  const at = ids.indexOf(before);
+  return at < 0 ? null : at;
+}
+
+/**
  * The refusal for a failure of a CREATE call. A call Herdr did not answer, in time ({@link HerdrTimeout})
  * or before it closed a connection that carried the request ({@link HerdrNoReply}), may still have made
  * the tab or the workspace, so it is `unconfirmed` and not `unreachable`: the route looks in the snapshot
@@ -224,6 +237,8 @@ export class HerdrMux implements MuxAdapter {
 
   // `pane.split` and `pane.layout` are the third: flipped off once a server answers that it does not know one.
   private supportsSplit = true;
+  /** False once Herdr answered that it does not know `workspace.move` or `tab.move` (ADR 0202). */
+  private supportsMove = true;
 
   /** Per pane, the last `pane.get` scroll answer (in flight or settled) and when it stops standing. */
   private readonly scrollByPane = new Map<string, { until: number; scroll: Promise<NonNullable<WirePane["scroll"]> | null> }>();
@@ -566,6 +581,59 @@ export class HerdrMux implements MuxAdapter {
 
   async closeTab(tabId: string): Promise<MuxAck> {
     return this.attempt(() => this.client.closeTab(tabId));
+  }
+
+  /**
+   * A space moved in Herdr's own list (ADR 0202), so Herdr's sidebar shows the new order too. The gap index
+   * `workspace.move` reads is worked out here from Herdr's own list, read just before, never from the
+   * bridge's: the two agree unless the person drags in Herdr in between, a window of milliseconds. A Herdr
+   * that predates the verb answers `unsupported`, and from then on, so the bridge keeps its own list.
+   */
+  async moveSpace(spaceId: string, beforeSpaceId: string | null): Promise<MuxOutcome<MuxMoved>> {
+    if (!this.supportsMove) return muxOk("keep");
+    let ids: string[];
+    try {
+      ids = (await this.client.listWorkspaces()).map((w) => w.workspace_id);
+    } catch (err) {
+      return transportRefusal(err);
+    }
+    const index = gapIndex(ids, spaceId, beforeSpaceId);
+    if (index === null) return muxGone(`no space ${spaceId}${beforeSpaceId === null ? "" : ` or ${beforeSpaceId}`} in Herdr's list`);
+    try {
+      await this.client.moveWorkspace(spaceId, index);
+      return muxOk("moved");
+    } catch (err) {
+      return this.movePredates(err, "workspace.move") ?? transportRefusal(err);
+    }
+  }
+
+  /** A tab moved inside its space in Herdr's own tab bar (ADR 0202), with the rules of {@link moveSpace}. */
+  async moveTab(tabId: string, beforeTabId: string | null): Promise<MuxOutcome<MuxMoved>> {
+    if (!this.supportsMove) return muxOk("keep");
+    let ids: string[];
+    try {
+      const tabs = await this.client.listTabs();
+      const space = tabs.find((t) => t.tab_id === tabId)?.workspace_id;
+      ids = tabs.filter((t) => t.workspace_id === space).map((t) => t.tab_id);
+    } catch (err) {
+      return transportRefusal(err);
+    }
+    const index = gapIndex(ids, tabId, beforeTabId);
+    if (index === null) return muxGone(`no tab ${tabId}${beforeTabId === null ? "" : ` or ${beforeTabId}`} in its space in Herdr`);
+    try {
+      await this.client.moveTab(tabId, index);
+      return muxOk("moved");
+    } catch (err) {
+      return this.movePredates(err, "tab.move") ?? transportRefusal(err);
+    }
+  }
+
+  /** `keep` when Herdr answered that it does not know a move verb, and from then on; else `null`. */
+  private movePredates<T>(err: T, verb: string): MuxOutcome<MuxMoved> | null {
+    if (!reason(err).includes(`unknown variant \`${verb}\``)) return null;
+    this.supportsMove = false;
+    console.log("[mux] herdr predates workspace.move or tab.move, so Collie keeps its own order for spaces and tabs");
+    return muxOk("keep");
   }
 
   /** A new space with a fresh shell pane. Herdr returns the workspace record, so its label is real. */

@@ -129,6 +129,12 @@ export interface MuxConversationItems {
   readonly more: boolean;
 }
 
+/**
+ * What a move answered (ADR 0202): `moved`, the multiplexer's own order changed; `keep`, this multiplexer
+ * cannot move that here (it predates the verb), so the bridge keeps its own order list instead.
+ */
+export type MuxMoved = "moved" | "keep";
+
 /** Success. */
 export function muxOk<T>(value: T): MuxOutcome<T> {
   return { ok: true, value };
@@ -966,6 +972,23 @@ export interface MuxAdapter {
   /** Close a tab and every pane in it. Needs `closeTab`. */
   closeTab(tabId: string): Promise<MuxAck>;
 
+  /**
+   * Move a space in front of another space of the same session (`beforeSpaceId`), or to the end (`null`), in
+   * the multiplexer's own order, so its own interface shows the new order too (ADR 0202). OPTIONAL, and not a
+   * capability: nothing degrades without it. The bridge keeps its own order list for an adapter that has no
+   * such method, or whose method answers `"keep"` (an older multiplexer without the verb), and
+   * `POST /api/order` names which (`via: "mux" | "collie"`). It never moves the person's focus. A space that
+   * is gone answers `gone`; a multiplexer that says no answers `refused`, and nothing moved.
+   */
+  moveSpace?(spaceId: string, beforeSpaceId: string | null): Promise<MuxOutcome<MuxMoved>>;
+
+  /**
+   * Move a tab in front of another tab of the same space (`beforeTabId`), or to the end (`null`). The same
+   * rules as {@link moveSpace}. A pane has no such method: a pane "move" in a multiplexer is a swap in the
+   * split layout, which changes what the desk shows, so a pane's place is always the bridge's own list.
+   */
+  moveTab?(tabId: string, beforeTabId: string | null): Promise<MuxOutcome<MuxMoved>>;
+
   /** New space, opening a fresh shell. Needs `createSpace`. */
   createSpace(request: MuxSpaceRequest): Promise<MuxOutcome<MuxCreatedPane>>;
 
@@ -1033,6 +1056,8 @@ export type MuxOptionalMethod =
   | "pasteText"
   | "pasteBlock"
   | "renameSpace"
+  | "moveSpace"
+  | "moveTab"
   | "listConversations"
   | "conversationItems"
   | "reopenConversation";
@@ -1075,6 +1100,11 @@ export function muxOptionalMethods(
   if (pasteBlock !== undefined) methods.pasteBlock = pasteBlock;
   const renameSpace = adapter.renameSpace?.bind(adapter);
   if (renameSpace !== undefined) methods.renameSpace = renameSpace;
+  // The two moves of ADR 0202: absent means the bridge keeps its own order list for that level.
+  const moveSpace = adapter.moveSpace?.bind(adapter);
+  if (moveSpace !== undefined) methods.moveSpace = moveSpace;
+  const moveTab = adapter.moveTab?.bind(adapter);
+  if (moveTab !== undefined) methods.moveTab = moveTab;
   // The program's history (M53 spec 11): the list, the items of one, and a reopen.
   const listConversations = adapter.listConversations?.bind(adapter);
   if (listConversations !== undefined) methods.listConversations = listConversations;
