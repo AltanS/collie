@@ -2338,8 +2338,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // The session's inside record is rebuilt with its holds below (M99 specs 03 and 04).
   insideSessions.delete(name);
   // Each poll tells the launch window which panes the multiplexer names an agent on now: a newly named
-  // one opens a window, a gone one is forgotten, and one it reports `idle` or `working` ends its window
-  //. The poll's Surface ends a window above.
+  // one opens a window, a gone one is forgotten, and one it reports `idle` or `working` ends its window.
+  // The poll's Surface ends a window above.
   if (send !== undefined) {
     engine.onUpdate((s) => {
       // A kept shape goes with its pane.
