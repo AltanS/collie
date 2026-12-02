@@ -152,12 +152,14 @@ describe("points 3 and 4 in a real shell, on the release leg", () => {
     process.kill(proc.pid, "SIGTERM");
     expect(await proc.exited).toBe(143);
     expect(Date.now() - t0).toBeLessThan(10_000);
+    // The build still runs, so its lock is still there, naming it.
+    expect(JSON.parse(readFileSync(lock, "utf8"))).toMatchObject({ pid: proc.pid, child });
+    // Stopped before stderr is read: the installer writes to the leg's stderr, so the pipe stays open
+    // until it ends, and a read first would wait out its whole sleep.
+    process.kill(child, "SIGKILL");
     const stderr = await new Response(proc.stderr).text();
     // The step after the installer never ran (it would say "the install left no binary").
     expect(stderr).not.toContain("left no binary");
-    // The build still runs, so its lock is still there, naming it.
-    expect(JSON.parse(readFileSync(lock, "utf8"))).toMatchObject({ pid: proc.pid, child });
-    process.kill(child, "SIGKILL");
   }, 30_000);
 });
 
