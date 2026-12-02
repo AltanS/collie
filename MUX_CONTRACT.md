@@ -334,6 +334,16 @@ holds it to what is written here.
   ones only for a declared `programHistory`. A closed conversation opens read-only,
   with the Reopen button only for a declared `reopenConversation`.
 
+- **Moving a space or a tab (ADR 0202).** `moveSpace(spaceId, beforeSpaceId | null)` and
+  `moveTab(tabId, beforeTabId | null)` are optional methods of the port, not capabilities: the phone learns
+  that a machine moves rows from `order` of `/api/config`, which the bridge sets whatever the adapter has.
+  Herdr carries both (`workspace.move` and `tab.move`, whose `insert_index` is a gap counted before the
+  row is taken out), and tmux carries `moveTab` (`move-window -d -b` in front of the next window, `-a` after
+  the last, so the focus stays). Each answers `moved`, or `keep` when the multiplexer predates the verb
+  (an unknown method or flag): the bridge then keeps the order itself, as it does for every adapter without
+  the method and for every pane. A row the multiplexer no longer has is `gone`. Nothing else moves a row in
+  a multiplexer: a pane swap changes the split layout, which is not a list order.
+
 ### Focus with a terminal and tuios-web attached
 
 **Probed on 2026-10-01 against tuios main (`c24cbc80`), because #321 asked for it.** Two clients
