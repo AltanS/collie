@@ -760,7 +760,8 @@ export function AgentList({
   const row = (a: AgentView, scope: "place" | "herd" = "place", band = false, tree?: TreeMarks) => (
     <AgentCard
       key={paneRowKey(a)}
-      {...(movable && scope === "place" && !band ? { order: { key: a.paneId, group: orderGroupOf(a) } } : {})}
+      // A child drawn under its parent moves with it: no order key, so the drag's gaps count the roots only (ADR 0204).
+      {...(movable && scope === "place" && !band && tree?.nested !== true ? { order: { key: a.paneId, group: orderGroupOf(a) } } : {})}
       id={band ? undefined : rowDomId(paneRowKey(a))}
       agent={a}
       onClick={(el) => onOpen(a, el)}

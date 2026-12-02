@@ -131,7 +131,8 @@ export function SpaceView({
                   key={p.paneId}
                   agent={p}
                   tree={tree}
-                  {...(onMove === undefined ? {} : { order: { key: p.paneId, group: p.tabId } })}
+                  // A child drawn under its parent moves with it: no order key (ADR 0204, lib/pane-tree.ts `treeMoveIds`).
+                  {...(onMove === undefined || tree?.nested === true ? {} : { order: { key: p.paneId, group: p.tabId } })}
                   onClick={(el) => onOpen(p, el)}
                   glideKey={glideKeyOf?.(p)}
                   onPress={onPress && (() => onPress(p))}

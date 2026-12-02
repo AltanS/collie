@@ -53,7 +53,13 @@ three unseen marks while each worker only waits for the parent to read its resul
    and a fold toggle. The depth cap (4) is an app rule. A fold is kept per device and keyed on the parent's row
    id. A folded parent shows how many rows it hides and how many need the person, and that child stays in Needs
    you. A child whose parent is in another space or on another machine keeps its place and shows one "Started
-   by" line that opens the parent. Under a query every row is flat.
+   by" line that opens the parent. Under a query every row is flat. The role rides on the row; the app draws no
+   mark for it in this build.
+8. **A move takes a whole subtree (interim, until the owner decides).** The order of ADR 0202 is one flat list per
+   tab, and a child draws under its parent wherever it stands in it, so a move that names a child, or counts one
+   as a step, promises a change the screen never shows. In a list that nests, only the roots move: a nested child
+   has no order key and no Move entry, a root moves with every child under it, the drop's gaps count roots, and
+   `before` names a root (`treeMoveIds` in `web/src/lib/pane-tree.ts`).
 
 ## Consequences
 

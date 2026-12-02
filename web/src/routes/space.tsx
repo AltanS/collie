@@ -3,7 +3,7 @@ import { useParams, useRevalidator } from "react-router";
 
 import { RouteHeader, SettingsGear } from "@/components/app-header";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
-import { paneSiblings } from "@/lib/order-move";
+import { tabNestKey, treeMoveIds } from "@/lib/pane-tree";
 import { sendMove } from "@/components/move-rows";
 import { useOrder } from "@/hooks/use-order";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
@@ -242,8 +242,9 @@ export function SpaceRoute() {
         onClosed={() => revalidator.revalidate()}
         herd={herd}
         onSeenChange={() => revalidator.revalidate()}
-        // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only.
-        {...(held !== null && canMoveRows ? { move: { ids: paneSiblings(herd, held), axis: "y" as const } } : {})}
+        // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only. A space's view
+        // nests by tab, so only the tab's roots take part, and a child drawn under its parent has none (ADR 0204).
+        {...(held !== null && canMoveRows ? { move: { ids: treeMoveIds(herd, held, tabNestKey), axis: "y" as const } } : {})}
       />
     </div>
   );

@@ -275,7 +275,7 @@ The body of a refusal is `{"ok":false,"code":"...","error":"..."}`.
 
 > **Experimental.** The fields may change in a minor release.
 
-A row of the sessions answer (`agents` and `shellPanes`) that another session started carries `relation`. The bridge decides it, once per answer, so every client draws the same tree and computes nothing itself.
+A row of `GET /api/snapshot` (`agents` and `shellPanes`) that another session started carries `relation`. The token API's `sessions` operation does not carry it yet. The bridge decides it, once per answer, so every client draws the same tree and computes nothing itself.
 
 ```json
 {"paneId":"w1:p4","relation":{"parent":{"paneId":"w1:p2"},"source":"tag","role":"worker"}}

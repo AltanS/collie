@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { paneRowKey } from "./hosts";
-import { nestInPlace, parentRowKey, startedByOf, TREE_DEPTH_MAX } from "./pane-tree";
+import { beforeForDrop, beforeForStep } from "./order-move";
+import { nestInPlace, parentRowKey, startedByOf, tabNestKey, treeMoveIds, TREE_DEPTH_MAX } from "./pane-tree";
 import { bucketOf, isUnseen } from "./triage";
 import type { AgentView } from "./types";
 
@@ -94,5 +95,52 @@ describe("the quiet rule is the bridge's fact", () => {
     expect(isUnseen(pane("c", { status: "done", ...settled }))).toBe(true);
     expect(isUnseen(pane("c", { status: "done", quietWhenDone: true, ...settled }))).toBe(false);
     expect(bucketOf(pane("c", { status: "blocked", quietWhenDone: true }))).toBe("needs");
+  });
+});
+
+// The bridge keeps one flat order per tab (ADR 0202); a child draws under its parent whatever its place in it. The
+// review's case: the bridge order is [A, C, B] and B is a child of A, so the rows draw [A, B, C]. A move that
+// counted B, or moved B, promised a change the screen never showed.
+describe("treeMoveIds (ADR 0202 with 0204): only the roots move, and a root takes its children", () => {
+  /** The bridge's move: `id` in front of `before`, or to the end. */
+  const apply = (order: readonly string[], id: string, before: string | null): string[] => {
+    const rest = order.filter((x) => x !== id);
+    const at = before === null ? rest.length : rest.indexOf(before);
+    return [...rest.slice(0, at), id, ...rest.slice(at)];
+  };
+  const tabPanes = (order: readonly string[]) =>
+    order.map((id, i) => (id === "B" ? child("B", "A", { tabPosition: i }) : pane(id, { tabPosition: i })));
+  const drawn = (order: readonly string[]) => ids(nestInPlace(tabPanes(order), new Set()));
+  const bridge = ["A", "C", "B"];
+
+  it("a nested child gets no Move entry", () => {
+    const panes = tabPanes(bridge);
+    expect(drawn(bridge)).toEqual(["A", "B", "C"]);
+    expect(treeMoveIds(panes, panes[2]!, tabNestKey)).toEqual([]);
+  });
+
+  it("Move up on a root lands it above the root before it, and the screen shows that move", () => {
+    const panes = tabPanes(bridge);
+    const list = treeMoveIds(panes, panes[1]!, tabNestKey);
+    expect(list).toEqual(["A", "C"]);
+    const before = beforeForStep(list, "C", "back");
+    expect(before).toBe("A");
+    expect(drawn(apply(bridge, "C", before!))).toEqual(["C", "A", "B"]);
+  });
+
+  it("a root moved to the end takes its child with it", () => {
+    const panes = tabPanes(bridge);
+    const before = beforeForStep(treeMoveIds(panes, panes[0]!, tabNestKey), "A", "end");
+    expect(before).toBeNull();
+    expect(drawn(apply(bridge, "A", null))).toEqual(["C", "A", "B"]);
+  });
+
+  it("a drop counted on the roots moves what it shows: C dropped in front of A", () => {
+    const roots = treeMoveIds(tabPanes(bridge), tabPanes(bridge)[1]!, tabNestKey);
+    const before = beforeForDrop(roots, "C", 0);
+    expect(before).toBe("A");
+    expect(drawn(apply(bridge, "C", before!))).toEqual(["C", "A", "B"]);
+    // A drop between A's subtree and C is C's own place: nothing moves.
+    expect(beforeForDrop(roots, "C", 1)).toBeUndefined();
   });
 });

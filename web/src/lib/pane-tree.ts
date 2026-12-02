@@ -14,6 +14,7 @@
 // (`TreeEntry.waiting`, by the one triage rule), and that child stays in the Needs you lists, which
 // never fold.
 import { paneRowKey } from "./hosts";
+import { paneSiblings } from "./order-move";
 import { workspaceGroupKey } from "./pane-groups";
 import { needsYou } from "./triage";
 import type { AgentView } from "./types";
@@ -53,6 +54,45 @@ export function parentRowKey(pane: AgentView): string | null {
   return paneRowKey({ host: parent.host ?? pane.host, session: parent.session ?? pane.session, paneId: parent.paneId });
 }
 
+/** The row keys among `rows` that draw under a parent that is also among `rows`: the rule {@link nestInPlace} nests by. */
+export function nestedRowKeys(rows: readonly AgentView[]): Set<string> {
+  const keys = new Set(rows.map(paneRowKey));
+  const out = new Set<string>();
+  for (const pane of rows) {
+    const parent = parentRowKey(pane);
+    const key = paneRowKey(pane);
+    if (parent !== null && parent !== key && keys.has(parent)) out.add(key);
+  }
+  return out;
+}
+
+/**
+ * THE IDS A PANE'S MOVE ENTRIES STEP THROUGH IN A LIST THAT NESTS (ADR 0202 with ADR 0204). The bridge keeps one
+ * flat order per tab, and a child draws under its parent whatever its place in it, so a move that names a child,
+ * or counts one as a step, promises a change the screen never shows. So only the ROOTS of the pane's tab take
+ * part, in their place order (the order they draw in), and a root moves with every child under it. A child that
+ * draws under its parent gets no ids, so no Move entry: it moves with its parent.
+ *
+ * `nestGroup` names the list the view nests in: a space on the Dashboard and in the sidebar, a tab in a space's
+ * own view. The drag follows the same rule: a nested row carries no order key (components/place-tree.tsx, `TreeMarks.nested`).
+ */
+export function treeMoveIds(panes: readonly AgentView[], pane: AgentView, nestGroup: (p: AgentView) => string): string[] {
+  const groups = new Map<string, AgentView[]>();
+  for (const p of panes) {
+    const g = nestGroup(p);
+    groups.set(g, [...(groups.get(g) ?? []), p]);
+  }
+  const nested = new Set<string>();
+  for (const rows of groups.values()) for (const key of nestedRowKeys(rows)) nested.add(key);
+  if (nested.has(paneRowKey(pane))) return [];
+  return paneSiblings(panes.filter((p) => !nested.has(paneRowKey(p))), pane);
+}
+
+/** The nest group of a space's own view, which nests inside one tab: the tab, on its machine, in its session. */
+export function tabNestKey(pane: AgentView): string {
+  return `${pane.host ?? ""}\u0000${pane.session ?? ""}\u0000${pane.tabId}`;
+}
+
 /**
  * Lay out one group's rows (already in the bridge's place order) with every child under its parent. A row
  * whose parent is not among `rows` is a root here. Rows hidden by a fold are left out; the folded parent
@@ -60,14 +100,11 @@ export function parentRowKey(pane: AgentView): string | null {
  */
 export function nestInPlace(rows: readonly AgentView[], folded: ReadonlySet<string>, nest = true): TreeEntry[] {
   if (!nest) return rows.map(flat);
-  const byKey = new Map(rows.map((p) => [paneRowKey(p), p]));
+  const isChild = nestedRowKeys(rows);
   const children = new Map<string, AgentView[]>();
-  const isChild = new Set<string>();
   for (const pane of rows) {
     const parent = parentRowKey(pane);
-    const key = paneRowKey(pane);
-    if (parent === null || parent === key || !byKey.has(parent)) continue;
-    isChild.add(key);
+    if (parent === null || !isChild.has(paneRowKey(pane))) continue;
     children.set(parent, [...(children.get(parent) ?? []), pane]);
   }
   if (children.size === 0) return rows.map(flat);

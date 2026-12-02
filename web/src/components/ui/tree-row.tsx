@@ -54,7 +54,8 @@ export function TreeRow({
 }) {
   useLocale();
   return (
-    <div data-slot="tree-row" className="flex min-w-0 items-stretch">
+    // `data-nested`: a row drawn under its parent, which moves with it and takes no drop of its own (ADR 0204).
+    <div data-slot="tree-row" data-nested={guides.length > 0 ? "" : undefined} className="flex min-w-0 items-stretch">
       <TreeGuides guides={guides} />
       {branch ? (
         <button
