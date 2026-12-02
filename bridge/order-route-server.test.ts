@@ -205,8 +205,10 @@ describe("a bridge with no order store", () => {
     rmSync(stateDir, { recursive: true, force: true });
   });
 
-  test("has no route (404) and no order in /api/config, as a 1.31 bridge", async () => {
-    expect((await move(rig.base, rig.tokens.phone, { requestId: "move-00000001", level: "pane", id: "p3", before: "p1" })).status).toBe(404);
+  test("has no route (404 order.unavailable) and no order in /api/config, as a 1.31 bridge", async () => {
+    const res = await move(rig.base, rig.tokens.phone, { requestId: "move-00000001", level: "pane", id: "p3", before: "p1" });
+    expect(res.status).toBe(404);
+    expect((await bodyOf(res))?.code).toBe("order.unavailable");
     expect((await bodyOf(await fetch(`${rig.base}/api/config`, { headers: { authorization: `Bearer ${rig.tokens.phone}` } })))?.order).toBeUndefined();
   });
 });

@@ -2430,6 +2430,26 @@ describe("a two-anchored peer requires an attested dial, and gives the deputy ZE
     expect(await res.json()).toEqual({ protocol: 2, member: "laptop", warrantGeneration: 1, warrantRefreshedAt: T0, clientForward: 2, launchPlace: 1, suggestions: 1, mention: 1, paneSeen: 1, order: 1, paneRelation: 1 });
   });
 
+  test("a machine with no order store announces no `order` in its hello, while it serves the other 1:1 routes (ADR 0202)", async () => {
+    const { data, deputyAnchor } = anchored();
+    const res = (await call(
+      createCrewRouter({
+        store: harness(data).store,
+        audit: harness(data).audit,
+        transportPinned: true,
+        now: () => T0,
+        snapshot: () => ownSnapshot(),
+        dispatch: () => Promise.resolve(new Response("{}", { status: 200 })),
+        deputyAnchor,
+        orderServed: false,
+      }),
+      CREW_HELLO_PATH,
+      { headers: { ...authed, ...attested("desk", "GET", CREW_HELLO_PATH) } },
+    ))!;
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ protocol: 2, member: "laptop", warrantGeneration: 1, warrantRefreshedAt: T0, clientForward: 2, launchPlace: 1, suggestions: 1, mention: 1, paneSeen: 1, paneRelation: 1 });
+  });
+
   test("a DEPUTY-attested dial reaches ONLY the two routes DEPUTY_ROUTES names", async () => {
     // The second anchor buys a completed TLS handshake, the takeover exchange and RFC §9's
     // reconciliation — and nothing else. Every other route is the uniform 401, audited as a member

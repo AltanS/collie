@@ -40,7 +40,10 @@ an order Collie kept beside it would disagree with the desk.
    the right row. A bridge runs its moves one at a time, each over the order the moves before it left, so a
    second move before the next poll does not undo the first. It answers a receipt `{requestId, outcome, via, order}` once per request id, and refuses
    with a real status and a code: `order.bad_body` 400, `order.unknown_row` 404, `order.id_reused` 409,
-   `order.member_too_old` 409, `order.mux_failed` 502. It is an owner row (op `control`). A crew forwards a
+   `order.member_too_old` 409, `order.unavailable` 404 (a machine with no order store; it announces no `order`
+   in `/api/config` or its crew hello either, one predicate decides both), `order.mux_failed` 502. The receipts
+   of the route live in one list per caller (the token's id, the paired device's id, else the device name), so
+   two clients that count their request ids from 1 never meet `order.id_reused` for each other. It is an owner row (op `control`). A crew forwards a
    move to the member that owns the row; a member that has not announced `order` in its hello is refused
    before any dial.
 4. **`order: 1` in `/api/config`, per host.** A client shows no Move and no drag until a machine says it has

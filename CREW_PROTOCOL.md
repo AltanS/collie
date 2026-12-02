@@ -532,8 +532,9 @@ answering build:
 
 - `order` is **OPTIONAL**, added 2026-12-02 (ADR 0202): one positive integer, the version of the order route
   this member serves (`ORDER_VERSION`, `1`: `POST /api/order`, and its rows answered in that order, with
-  `workspaceNumber` the position after the order). Sent by every build that serves the 1:1 routes. **Absent
-  means "an older build"** (§7.1): the lead publishes no `order` for it on `/api/config?host=`, so a client
+  `workspaceNumber` the position after the order). Sent by every build that serves the 1:1 routes AND can serve the
+  order route, one predicate (a machine with no order store, a test harness, announces none, as its `/api/config`
+  omits `order`, and answers `404 order.unavailable` to a move). **Absent means "an older build"** (§7.1): the lead publishes no `order` for it on `/api/config?host=`, so a client
   offers no move there, and the lead refuses a move to it before any dial (`409 order.member_too_old`). A
   value that is not a positive whole number reads as absent. The lead replaces it on every successful hello
   and publishes the member's number capped at its own. The crew protocol's own version does not move for it.

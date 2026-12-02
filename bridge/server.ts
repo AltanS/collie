@@ -2551,6 +2551,8 @@ export function startServer(opts: {
    * paired device's id, else the device name; an owner token's call also passes the owner client's own store first, bridge/owner-client.ts). In
    * memory: a restart forgets them, and a retry after it moves to the same place again, which changes nothing.
    */
+  // The one predicate: this machine announces `order` (in `/api/config` and in the crew hello) exactly when the route can serve it.
+  const orderServed = opts.order !== undefined;
   const orderAnswer = (result: OrderResult): Response => json(result.body, null, result.status);
   const orderReceipts = new DoorKeyReceipts(Date.now, KEY_RECEIPT_MAX, () => orderAnswer(orderRefusal("order.id_reused")));
   // One lane for every move of this bridge: one at a time, each over the order the moves before it left.
@@ -2567,8 +2569,8 @@ export function startServer(opts: {
   };
   const orderRoute = async (rt: SessionRuntime, req: Request, url: URL, caller: RouteCaller): Promise<Response> => {
     const store = opts.order;
-    // A bridge built without a store (a test harness) has no order: the route is not there, as on 1.31.
-    if (store === undefined) return jsonError(apiError("order.bad_body"), 404, req.headers.get("accept-encoding"));
+    // A bridge built without a store (a test harness) has no order: its own code, and `/api/config` and the crew hello omit `order`.
+    if (store === undefined) return orderAnswer(orderRefusal("order.unavailable"));
     const raw = await req.text();
     const parsed = parseOrderBody(parseJson(raw));
     if ("status" in parsed) return orderAnswer(parsed);
@@ -3337,6 +3339,8 @@ export function startServer(opts: {
     sessions: () => registry.cards(),
     // M56 spec 09: the Surface reader version, on a build that computes a Surface.
     surfaceVersion: cfg.sendProtocol || cfg.surfaceShadow ? SURFACE_VERSION : undefined,
+    // ADR 0202: the same predicate as `/api/config`'s `order`.
+    orderServed,
     dispatch: async (req, url, from, client) => {
       const session = url.searchParams.get("session") ?? undefined;
       const device = crewDeviceOf(req);
@@ -4699,7 +4703,7 @@ export function startServer(opts: {
             // ADR 0201: the seen route's number of THIS host, per host exactly as `launchPlace` is.
             paneSeen: scoped?.kind === "peer" ? memberPaneSeen(crewLead?.paneSeenFor(scoped.link.memberId) ?? null) : PANE_SEEN_VERSION,
             // ADR 0202: the order route's number of THIS host, per host the same way. None without a store.
-            order: scoped?.kind === "peer" ? memberOrder(crewLead?.orderFor(scoped.link.memberId) ?? null) : opts.order === undefined ? undefined : ORDER_VERSION,
+            order: scoped?.kind === "peer" ? memberOrder(crewLead?.orderFor(scoped.link.memberId) ?? null) : orderServed ? ORDER_VERSION : undefined,
             // ADR 0204: the relation contract's number of THIS host, per host the same way.
             paneRelation: scoped?.kind === "peer" ? memberPaneRelation(crewLead?.paneRelationFor(scoped.link.memberId) ?? null) : PANE_RELATION_VERSION,
           }),
