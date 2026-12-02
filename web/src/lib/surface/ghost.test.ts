@@ -61,4 +61,15 @@ describe("ghostSuggestion", () => {
     expect(omp.placeholders.anyText).not.toBe(true);
     expect(ghostSuggestion(findInputFrame(rowsOf("claude--ghost-suggestion.txt"), CLAUDE), omp)).toBeNull();
   });
+  it("reads the faint suggested next message of a second profile that names the same data", () => {
+    // mcode names `idle.placeholders.anyText` and a faint style, so its suggestion is a ghost the same way.
+    // The capture is plain text (nothing in it can mark the style), so the sentence is set faint here.
+    const mcode = requireProfile("mcode").idle;
+    expect(mcode.placeholders.anyText).toBe(true);
+    const sentence = "The folder holds two files: README.md, one line about the folder, and notes.txt.";
+    const rows = rowsOf("mcode--v077-turn-suggestion-w200.txt", (text) => text.replace(`›  ${sentence}`, `›  \u001b[2m${sentence}\u001b[0m`));
+    expect(ghostSuggestion(findInputFrame(rows, mcode), mcode)).toBe(sentence);
+    // Without the faint style the same words are a typed draft.
+    expect(ghostSuggestion(findInputFrame(rowsOf("mcode--v077-turn-suggestion-w200.txt"), mcode), mcode)).toBeNull();
+  });
 });

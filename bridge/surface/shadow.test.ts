@@ -706,6 +706,21 @@ describe("ghostOf: the suggestion in an empty box", () => {
     expect(r.shadow.ghostOf("w1:p1")).toBeNull();
   });
 
+  test("a suggestion a request proved (markSuggestion) is a ghost for a profile with no free-text rule, while the box shows it", async () => {
+    const r = rig("18.22.0");
+    const dark = readFileSync(join(import.meta.dir, "..", "..", "web", "src", "fixtures", "surface", "omp--v18-22-0-suggestion-dark--w120.txt"), "utf8");
+    r.mux.screens.set("w1:p1", { text: dark, revision: 3 });
+    await r.shadow.observe([agent("w1:p1", "omp")]);
+    expect(r.shadow.ghostOf("w1:p1")).toBeNull(); // not proven yet: the words are a draft
+    r.shadow.markSuggestion("w1:p1", { text: "Mountains.", ink: "rgb(95,102,115)" });
+    expect(r.shadow.ghostOf("w1:p1")).toBe("Mountains.");
+    // The same words typed in the typed colour are no longer the proven suggestion.
+    r.mux.screens.set("w1:p1", { text: dark.replace("\u001b[38;2;95;102;115mMountains.", "\u001b[38;2;229;229;231mMountains."), revision: 4 });
+    r.tick(1_000);
+    await r.shadow.observe([agent("w1:p1", "omp")]);
+    expect(r.shadow.ghostOf("w1:p1")).toBeNull();
+  });
+
   test("a screen that goes away takes the suggestion with it", async () => {
     const r = rig();
     r.mux.set("w1:p1", "claude--ghost-suggestion.txt", 3);

@@ -29,12 +29,14 @@ only the web app computes from a screen would be a gap.
    draws the same thing.
 2. **The bridge gates it.** The list is dropped unless the agent is `idle` or `done`, after the status is
    final in that poll. A client never checks the status itself.
-3. **The ghost costs no read.** It is taken from the frame the Surface already reads for a pane that is read
-   anyway, by a pure function of that frame (`ghostSuggestion`). An idle pane that nobody has open gets no
-   extra screen read, so it gets no ghost; its tags still come with the multiplexer's listing. The ghost is
-   read only for a profile that says any text in the empty box is a placeholder (`idle.placeholders.anyText`)
-   and only from a styled read, so today it is Claude Code. A fixed hint the profile lists is never a
-   suggestion.
+3. **The ghost costs no read.** It is taken from the frame the Surface reads on every poll for every agent
+   pane, open or not, by a pure function of that frame (`ghostSuggestion`). Collie makes no extra screen
+   read for it, and an idle pane nobody has open carries its ghost as well. Two things make a ghost, both
+   data and no harness name in shared code: a profile that says any text in its empty box is a placeholder
+   (`idle.placeholders.anyText`), read from a styled screen (today Claude Code and mcode); and a
+   suggestion the Send Protocol proved for that pane (`markSuggestion`, today omp), while the box still
+   shows the proven words in the proven colour. A fixed hint the profile lists is never a suggestion on the
+   first road. The proven road needs no such test: the proof is the words themselves.
 4. **Program text, one function.** A suggestion is cleaned (escapes and control characters out, blanks
    folded), capped at 200 graphemes and, under `COLLIE_REDACT`, dropped when the secret mask would change it, by the one function of
    `bridge/suggestions.ts` and the one mask of `bridge/answer-mask.ts`. A crew lead cleans a member's list
@@ -55,9 +57,9 @@ only the web app computes from a screen would be a gap.
 - No write route and no new token level. The field rides `GET /api/snapshot` at `read` level and above.
 - A 1.31 client ignores the field. A 1.31 bridge sends none, and a client that finds no `suggestions` in the
   config draws nothing.
-- Only Claude Code gives a ghost today. omp styles its box differently and needs a probe through the
-  Surface before its profile may name the text; herdr-core sends no styles, so it gives no ghost. These
-  are profile data and need no change in the shared code.
+- Claude Code and mcode give a ghost from their profile, and omp gives one after a request proved its
+  suggestion (issue 854). herdr-core sends no styles, so it gives none on the profile road. Another harness
+  is profile data and needs no change in the shared code.
 - Herdr 0.9.5 and later may carry the tokens; nothing here proves it on a real build. A Herdr that sets
   none gives a pane no tag suggestions.
 - A suggestion is never run, and is never a reason for a push or a state change.
