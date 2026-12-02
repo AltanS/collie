@@ -9,7 +9,7 @@ import { UPDATE_RUN_SCHEMA, type UpdateRun } from "../bridge/update-run.ts";
 import { capture, context, fakeExec, fakeFiles, fakeOps, ROOT, type SeededFiles, type SeededOps, probeDefaults, probeOutput, type ProbeField } from "./fakes.ts";
 import type { InstallKind } from "./install-kind.ts";
 import { EXIT } from "./io.ts";
-import type { CrewUpdateRow } from "../bridge/update-action.ts";
+import { type CrewUpdateRow, unloadedConfigReport } from "../bridge/update-action.ts";
 import {
   answersThisBuild,
   cmdCrewUpdate,
@@ -573,6 +573,37 @@ describe("the preflight runs first, and one red aborts the whole run", () => {
     expect(await cmdCrewUpdate(h.deps, ["nas"])).toBe(EXIT.FAIL);
     expect(text(h.io)).toContain("the preflight is red on this lead — no systemd user unit");
     expect(h.calls).toEqual([]);
+  });
+
+  // ADR 0195: a slip in the config never starts an update, on any road. The member's own
+  // `collie update --check --json` prints one red `config` check when its config does not load.
+  test("a member whose config does not load aborts the run", async () => {
+    const reason = "COLLIE_INSTANCE takes the short word, the part after `collie-`.";
+    const h = harness({ preflight: redOn("nas", unloadedConfigReport(reason).checks[0]!) });
+    expect(await cmdCrewUpdate(h.deps, ["nas"])).toBe(EXIT.FAIL);
+    expect(text(h.io)).toContain(`the preflight is red on nas — ${reason}`);
+    expect(h.calls).toEqual([]);
+  });
+
+  // ADR 0195: a doctor error the update does not depend on is amber on the member, and amber is no stop.
+  test("a member whose doctor is amber on an unmarked error is updated", async () => {
+    const amberDoctor: PreflightCheck = {
+      id: "doctor",
+      verdict: "amber",
+      reason: "this machine can still update; collie doctor reports agent-sessions, which an update does not depend on",
+    };
+    const h = harness({
+      ops: { nas: opsRecord("nas.example") },
+      hello: { nas: VERSION },
+      preflight: {
+        schema: PREFLIGHT_SCHEMA,
+        verdict: "amber",
+        checks: [],
+        crew: [{ memberId: "nas", host: "nas.example", verdict: "amber", checks: [amberDoctor] }],
+      },
+    });
+    expect(await cmdCrewUpdate(h.deps, ["nas"])).toBe(EXIT.OK);
+    expect(legs(h)).toContain("nas.example:install");
   });
 
   test("a red about a member this run has no route to does not abort the members it can reach", async () => {
