@@ -90,14 +90,14 @@ export function updateDeps(io: Io): UpdateDeps {
     net,
     // The other instances of this install, read only, for the lines an update ends on. Imported on
     // first use: the bootstrap path (`cli/main.ts`) must not load the update modules.
-    siblings: async (installRoot) => {
+    siblings: async (installRoot, audience) => {
       const { findSiblingBridges } = await import("./sibling-bridges.ts");
       const { identityHeader, readOwnSnapshot } = await import("./snapshot-read.ts");
       // Its own snapshot, read exactly as `bridgeVerdict` reads this instance's: its address, its port,
       // its local read credential (its state folder), the same budget.
       const snapshot = (sibling: SiblingContext) =>
         readOwnSnapshot({ ctx: sibling, files: realFiles, fetch: (url, init) => fetch(url, init) }, { extraHeaders: identityHeader({ ctx: sibling }) });
-      return findSiblingBridges({ ...deps, load: loadSibling, snapshot }, installRoot);
+      return findSiblingBridges({ ...deps, load: loadSibling, snapshot }, installRoot, audience);
     },
     arch: process.arch,
     // The detached updater's clock, wait and identity (M15/04). Real here; `cli/update.test.ts`

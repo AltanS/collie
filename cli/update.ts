@@ -61,9 +61,9 @@ import {
   WINDOWS_CHECKOUT_SENTENCE,
 } from "./install-kind.ts";
 import { packageCommand } from "./package-command.ts";
-import { commandLaneOf, commandOf, commandSeamsOf, DEFAULT_INSTANCE, herdrActionCommand, type Environment, type EnvVars } from "./context.ts";
-import { type InstallLock, type InstallLockDeps, installLockDir, installLockHolder, takeInstallLock } from "./install-lock.ts";
-import { installLockSentence } from "../bridge/install-lock-file.ts";
+import { type CommandAudience, commandLaneOf, commandOf, commandSeamsOf, DEFAULT_INSTANCE, herdrActionCommand, type Environment, type EnvVars } from "./context.ts";
+import { beatInstallLock, type InstallLock, type InstallLockDeps, installLockDir, installLockHolder, takeInstallLock } from "./install-lock.ts";
+import { installLockSentence, installRootOf as installRootOfCode } from "../bridge/install-lock-file.ts";
 import { serviceBinary, serviceRunsInstall, type SiblingBridge, staleSiblingLines } from "./sibling-bridges.ts";
 import { instanceCommand } from "../bridge/instance-command.ts";
 import type { RestartVerdict } from "./snapshot-read.ts";
@@ -175,7 +175,7 @@ export interface UpdateDeps extends BuildDeps {
    * which is 1.31.0's behaviour.
    */
   bridgeVerdict?: () => Promise<RestartVerdict | null>;
-  siblings?: (installRoot: string) => Promise<readonly SiblingBridge[]>;
+  siblings?: (installRoot: string, audience: CommandAudience) => Promise<readonly SiblingBridge[]>;
 }
 
 /** End the verb on a nothing-to-take verdict, and tell whoever asked ({@link UpdateDeps.nothingToTake}). */
@@ -1583,6 +1583,14 @@ function installLockNext(deps: UpdateDeps, held: InstallLock, installRoot: strin
 }
 
 /**
+ * The heartbeat of this process's per-install lock at the start of a phase (`beatInstallLock`). A
+ * no-op when this process does not hold it. The install is the one this process's code sits in.
+ */
+function beat(deps: UpdateDeps, installRoot: string = installRootOfCode(deps.ctx.root, deps.host)): void {
+  beatInstallLock(installLockDeps(deps), installLockAt(deps, installRoot));
+}
+
+/**
  * End this instance's run record with `reason`, for a refusal the phone must be able to read: the
  * bridge already answered 202 and the phone follows the record. A staging record this process wrote,
  * or the one it inherits from `adopt` (the runner's staging process), ends `idle` with the reason under
@@ -1678,15 +1686,17 @@ function refuseInsideOwnUnit(deps: UpdateDeps, runId: string | null, from: strin
 async function siblingLines(deps: UpdateDeps, installRoot: string, version: string): Promise<string[]> {
   if (deps.siblings === undefined || version === "") return [];
   try {
-    return staleSiblingLines(await deps.siblings(installRoot), version);
+    return staleSiblingLines(await deps.siblings(installRoot, audienceOf(deps)), version);
   } catch {
     return [];
   }
 }
 
 /** A line that runs `collie <verb>` at THIS instance, with this install's own binary ({@link commandOf}). */
-const ownCommand = (deps: UpdateDeps, verb: string): string =>
-  commandOf(deps.ctx, deps.host, commandSeamsOf(deps), verb, { terminal: deps.printsTo !== "record" });
+/** Who reads a line this run prints: the one rule for this instance's lines and the siblings' lines. */
+const audienceOf = (deps: UpdateDeps): CommandAudience => ({ terminal: deps.printsTo !== "record" });
+
+const ownCommand = (deps: UpdateDeps, verb: string): string => commandOf(deps.ctx, deps.host, commandSeamsOf(deps), verb, audienceOf(deps));
 
 /** The shell command that restarts THIS instance. */
 const ownRestartCommand = (deps: UpdateDeps): string => ownCommand(deps, "restart");
@@ -1862,7 +1872,7 @@ function otherInstallLine(deps: UpdateDeps, a: { readonly runs: string; readonly
     return `note: this instance's bridge still runs ${a.runs}, and nothing on disk shows that its service runs this install (${a.installRoot}), so nothing was restarted. Restart it onto ${a.onDisk}: ${ownRestartCommand(deps)}`;
   }
   const other = serviceBinary(deps, deps.ctx);
-  const lane = commandLaneOf(deps.ctx, deps.host, commandSeamsOf(deps), { terminal: deps.printsTo !== "record" });
+  const lane = commandLaneOf(deps.ctx, deps.host, commandSeamsOf(deps), audienceOf(deps));
   const restart = other === null ? null : instanceCommand({ ...lane, binary: other, onPath: false }, (p) => deps.files.exists(p), "restart");
   const tail = restart === null ? "Restart it with the collie of the install its service runs." : `Its bridge asks for a restart: ${restart}`;
   return `note: this instance's service runs another install, not this one (${a.installRoot}), so nothing was restarted. ${tail}`;
@@ -1893,6 +1903,7 @@ async function restartOntoFiles(
   const begun = reduce(idleRun(deps.now()), { kind: "begin", from: a.from, to: onDisk, pid: deps.pid, runId }, deps.now());
   const restarting = reduce(reduce(begun, { kind: "stage" }, deps.now()), { kind: "restart" }, deps.now());
   record(restarting);
+  beat(deps); // phase: restart and health wait
   const restartedAt = deps.now();
   const restarted = await deps.restart();
   const verifying = reduce(restarting, { kind: "verify" }, deps.now());
@@ -1978,6 +1989,7 @@ async function updateInPlace(deps: UpdateDeps, args: readonly string[]): Promise
   // The run's real start, for the record written at the end of it. Everything below this line is
   // the run: the fetch, the advance, the build, the restart.
   const startedAt = deps.now();
+  beat(deps); // phase: fetch and advance
   const advanced = updateCheckout(deps, { crossMajor: wantsMajor(args), toTag: wantsToTag(args), args });
   if (advanced.code !== EXIT.OK) return advanced.code;
   // Nothing was taken AND what is on disk is whole: stop here. This used to fall through, so
@@ -2000,6 +2012,9 @@ async function updateInPlace(deps: UpdateDeps, args: readonly string[]): Promise
   const bun =
     advanced.bun ?? requireRunnableBun(deps, "this update cannot rebuild the current checkout");
   if (bun === null) return EXIT.FAIL;
+  // Phase: build, swap, restart. ONE blocking call (the `_apply-update` child), so no heartbeat runs
+  // inside it: it must end within the one hour the lock holds from here, which a build does.
+  beat(deps);
   const r = deps.exec.runIn(
     bun.path,
     [join(deps.ctx.root, "cli", "main.ts"), "_apply-update"],
@@ -2014,6 +2029,7 @@ async function updateInPlace(deps: UpdateDeps, args: readonly string[]): Promise
   // The child waited for health itself, from the code just fetched. An older child did not (the target
   // of a step down, say), so a clean exit is checked once more here: an answering bridge passes at once.
   if (advanced.to !== null) {
+    beat(deps); // phase: the health wait
     // The child's own line says what its wait saw (the wrong version, a deposed member, no answer).
     // Its output went straight to the terminal, so this process cannot know which: the record says the
     // bridge did not come up, points at those lines, and adds the unit's word where there is one.
@@ -2529,6 +2545,7 @@ async function updateBinary(deps: UpdateDeps, args: readonly string[]): Promise<
     to: target.version,
     runId: wantsRunId(args),
   });
+  beat(deps);
   progress.note(`fetching ${target.version} for ${platform}`);
 
   // 5. The manifest, and this platform's artifact inside it.
@@ -2599,6 +2616,7 @@ async function updateBinary(deps: UpdateDeps, args: readonly string[]): Promise<
   }
 
   // 8. Lay down: extract, check the payload is whole, then ONE rename into `versions/<version>`.
+  beat(deps);
   progress.note(`unpacking ${artifact.name}`);
   const unpacked = join(layout.stagingDir, "x");
   deps.files.mkdirp(unpacked);
@@ -2667,6 +2685,7 @@ async function updateBinary(deps: UpdateDeps, args: readonly string[]): Promise<
   deps.files.removeTree(layout.stagingDir);
 
   // 9. Smoke BEFORE the flip: nothing the operator can see has moved yet.
+  beat(deps);
   progress.note(`checking that ${target.version} runs here`);
   const smoked = smoke(deps, laid, target.version);
   if (!smoked.ok) {
@@ -3331,6 +3350,7 @@ async function updateStagedCheckout(
     to: target.version,
     runId: wantsRunId(args),
   });
+  beat(deps);
   progress.note(`fetching ${target.tag}`);
 
   // 1. The tag, stored locally — a worktree is added from a ref, and the ref has to exist here.
@@ -3366,6 +3386,7 @@ async function updateStagedCheckout(
   //
   // THE LONGEST STEP OF THE LONGEST WINDOW. Said out loud before it starts, because a minute of
   // silence here is the minute that produced "Still starting. The host has not reported the run yet."
+  beat(deps);
   progress.note(`building ${target.tag} — this is the slow part`);
   // ITS OWN ROOT (#283): the new source resolves its root from `COLLIE_PLUGIN_ROOT` first, so under
   // this process's value it would build the RUNNING tree and leave the worktree without a binary.
@@ -3989,7 +4010,11 @@ async function driveRunner(deps: UpdateDeps, a: ApplyArgs, layout: BinaryLayout)
         serviceLogTail(deps, unitName(deps.ctx.instance), logFilePath(deps.ctx.configDir, deps.ctx.instance)),
       now: deps.now,
       sleep: deps.sleep,
-      write: (record) => writeRun(deps.files, stateDir, record),
+      // Every transition of the runner (flip, restart, verify, roll back) is a phase: a heartbeat with it.
+      write: (record) => {
+        writeRun(deps.files, stateDir, record);
+        beat(deps, layout.installRoot);
+      },
       timeoutMs: healthTimeoutMs(deps.ctx.env),
       pollMs: HEALTH_POLL_MS,
     },

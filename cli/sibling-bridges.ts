@@ -1,7 +1,7 @@
-import type { Host } from "../bridge/host.ts";
+import { binaryName, type Host } from "../bridge/host.ts";
 import { compareSemver } from "../bridge/update.ts";
 import { versionCore } from "../bridge/version.ts";
-import { type CliContext, commandSeamsOf, DEFAULT_INSTANCE, listInstances, restartCommandOf } from "./context.ts";
+import { type CliContext, type CommandAudience, commandSeamsOf, DEFAULT_INSTANCE, listInstances, restartCommandOf } from "./context.ts";
 import { supervisionTier } from "./lifecycle.ts";
 import type { SnapshotRead } from "./history.ts";
 import { restartVerdictOf } from "./snapshot-read.ts";
@@ -73,24 +73,46 @@ export type ServiceOwner = Pick<CliContext, "instance" | "configDir">;
  * written yet, a bridge started by hand) or the host keeps none (the unsupervised tier): nothing on
  * disk can prove which install the service runs, and the caller restarts nothing.
  *
- * The definitions, and what in each names the install:
- *  - systemd: the unit file (`ExecStart=` and `WorkingDirectory=` name paths under the root);
- *  - launchd: the agent plist (`ProgramArguments` names the binary under the root);
- *  - Task Scheduler: the task file Collie registers the task from (`taskFilePath`, beside `.env`),
- *    whose `<Exec><Command>` is the launcher binary under the root. Compared without case and with
- *    either slash, as Windows compares paths.
+ * EXACT, NOT A PREFIX. The definition's binary ({@link serviceBinary}: systemd's `ExecStart=`, the
+ * launchd agent's first `ProgramArguments` string, the Task Scheduler file's `<Exec><Command>`, the
+ * task file Collie registers from beside `.env`) must be one of the places this install's layout puts
+ * its binary ({@link isInstallBinary}). A checkout nested inside this one (`<root>/worktrees/x`) or a
+ * sibling root that shares a prefix (`<root>-old`) is another install: a line, no restart.
  */
 export function serviceRunsInstall(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" | "host">, who: ServiceOwner, installRoot: string): boolean | null {
+  const file = definitionFile(deps, who);
+  if (file === null || deps.files.read(file) === null) return null;
+  const binary = serviceBinary(deps, who);
+  return binary !== null && isInstallBinary(binary, installRoot, deps.host);
+}
+
+/** The service definition file of `who` on this host's tier, or null where the tier keeps none. */
+function definitionFile(deps: Pick<SiblingDeps, "ctx" | "exec" | "host">, who: ServiceOwner): string | null {
   const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
-  if (tier === "taskscheduler") {
-    const program = serviceBinary(deps, who);
-    if (program === null) return null;
-    return windowsPathKey(program).startsWith(`${windowsPathKey(installRoot).replace(/\/+$/, "")}/`);
-  }
-  if (tier !== "systemd" && tier !== "launchd") return null;
-  const definition = deps.files.read(tier === "systemd" ? unitFilePath(deps.ctx.home, who.instance) : agentFilePath(deps.ctx.home, who.instance));
-  if (definition === null) return null;
-  return definition.includes(`${installRoot.replace(/\/+$/, "")}/`);
+  if (tier === "systemd") return unitFilePath(deps.ctx.home, who.instance);
+  if (tier === "launchd") return agentFilePath(deps.ctx.home, who.instance);
+  if (tier === "taskscheduler") return taskFilePath(who.configDir, who.instance, deps.host);
+  return null;
+}
+
+/**
+ * Is `binary` this install's own binary, where its layout puts it: `<root>/bin/collie` (a checkout,
+ * `collieBinary(root)`), `<root>/current/bin/collie`, or `<root>/versions/<v>/bin/collie` (a staged or
+ * binary install)? On Windows the name is `collie.exe` and the comparison ignores case and slash kind.
+ */
+export function isInstallBinary(binary: string, installRoot: string, host: Host): boolean {
+  const win = host.platform === "win32";
+  const key = (p: string): string => (win ? windowsPathKey(p) : p).replace(/\/+$/, "");
+  const root = key(installRoot);
+  const name = win ? binaryName(host).toLowerCase() : binaryName(host);
+  const found = key(binary);
+  if (found === `${root}/bin/${name}` || found === `${root}/current/bin/${name}`) return true;
+  const prefix = `${root}/versions/`;
+  if (!found.startsWith(prefix)) return false;
+  const rest = found.slice(prefix.length);
+  const tail = `/bin/${name}`;
+  const version = rest.endsWith(tail) ? rest.slice(0, -tail.length) : "";
+  return version !== "" && !version.includes("/");
 }
 
 /** The binary the service definition of `who` starts, or null when there is none to read ({@link serviceRunsInstall}). */
@@ -102,7 +124,8 @@ export function serviceBinary(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" |
   }
   if (tier === "launchd") {
     const agent = deps.files.read(agentFilePath(deps.ctx.home, who.instance)) ?? "";
-    return /<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]+)<\/string>/.exec(agent)?.[1] ?? null;
+    const raw = /<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]+)<\/string>/.exec(agent)?.[1];
+    return raw === undefined ? null : xmlUnescape(raw);
   }
   if (tier === "taskscheduler") {
     const xml = deps.files.read(taskFilePath(who.configDir, who.instance, deps.host));
@@ -122,7 +145,7 @@ export function serviceBinary(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" |
  * supervisor keeps no definition on disk, nothing is named. Nothing here restarts, writes a state file
  * or asks a person anything.
  */
-export async function findSiblingBridges(deps: SiblingDeps, installRoot: string): Promise<SiblingBridge[]> {
+export async function findSiblingBridges(deps: SiblingDeps, installRoot: string, audience: CommandAudience = {}): Promise<SiblingBridge[]> {
   const found: SiblingBridge[] = [];
   for (const name of listInstances(deps.ctx.home, (path) => deps.files.exists(path), (path) => deps.files.list(path))) {
     const sibling = deps.load(name);
@@ -133,8 +156,12 @@ export async function findSiblingBridges(deps: SiblingDeps, installRoot: string)
       name: name === DEFAULT_INSTANCE ? (sibling.instance ?? DEFAULT_INSTANCE) : name,
       running: verdict?.running ?? null,
       restartNeeded: verdict?.restartNeeded === true,
-      restart: restartCommandOf(sibling, deps.host, commandSeamsOf(deps)),
+      // Spelled for whoever reads this run's lines: a run's record names the full path (`audience`).
+      restart: restartCommandOf(sibling, deps.host, commandSeamsOf(deps), audience),
     });
   }
   return found;
 }
+
+/** The three entities `xmlEscape` (`cli/unit.ts`) writes into a plist, read back (`&amp;` last). */
+const xmlUnescape = (text: string): string => text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");

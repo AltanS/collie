@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseUpdateRun } from "../bridge/update-run.ts";
+import type { CommandAudience } from "./context.ts";
 import { ROOT, STATE, type Scripted } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import type { RestartVerdict } from "./snapshot-read.ts";
@@ -204,8 +205,10 @@ describe("a checkout whose files are current under a bridge that is not", () => 
       ...SHALLOW,
     ];
     const asked: string[] = [];
-    const siblings = (root: string) => {
+    const audiences: CommandAudience[] = [];
+    const siblings = (root: string, audience: CommandAudience) => {
       asked.push(root);
+      audiences.push(audience);
       return Promise.resolve([{ name: "next", running: "0.31.1+a1a1a1a", restartNeeded: true, restart: "COLLIE_INSTANCE=next collie restart" }]);
     };
     const phone = harness({ installed: "0.31.1", answers });
@@ -214,6 +217,8 @@ describe("a checkout whose files are current under a bridge that is not", () => 
       `note: the instance next of this install still runs 0.31.1. Restart it onto ${STAGED_TARGET}: COLLIE_INSTANCE=next collie restart`,
     );
     expect(asked).toEqual([ROOT]);
+    // The `--run-id` run asks for the siblings' lines as the record's reader reads them: full paths.
+    expect(audiences).toEqual([{ terminal: false }]);
     // The terminal saw the line from the `_apply-update` child, which runs the new code; the record of a
     // run nobody named needs none.
     const terminal = harness({ installed: "0.31.1", answers });

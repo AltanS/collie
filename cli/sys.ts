@@ -15,6 +15,7 @@ import {
   lstatSync,
   mkdtempSync,
   realpathSync,
+  linkSync,
   renameSync,
   rmSync,
   statSync,
@@ -281,6 +282,12 @@ export interface Files {
    * it. Any other failure throws. A lock is taken with it, so a taker never has to read its own write back.
    */
   create(p: string, text: string, mode?: number): boolean;
+  /**
+   * Make `at` a hard link to the file `existing`, only when nothing is at `at` (`link(2)` never
+   * replaces). `false` when `at` exists; any other failure throws. The put-back that cannot overwrite:
+   * a lock moved aside by mistake returns to its place only if nobody has taken that place since.
+   */
+  link(existing: string, at: string): boolean;
   mkdirp(p: string, mode?: number): void;
   /** The sha256 of a file's bytes, in hex, or null when it cannot be read. */
   digest(p: string): string | null;
@@ -977,6 +984,15 @@ export const realFiles: Files = {
   },
   rename(from, to) {
     renameSync(from, to);
+  },
+  link(existing, at) {
+    try {
+      linkSync(existing, at);
+      return true;
+    } catch (err) {
+      if (err instanceof Error && "code" in err && err.code === "EEXIST") return false;
+      throw err;
+    }
   },
   digest(p) {
     try {

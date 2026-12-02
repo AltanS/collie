@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { parseUpdateRun } from "../bridge/update-run.ts";
 import { fakeExec, fakeFiles, HOME, STATE } from "./fakes.ts";
 import { EXIT } from "./io.ts";
-import { installLockDir, installLockHolder, readInstallLock, takeInstallLock } from "./install-lock.ts";
+import { beatInstallLock, installLockDir, installLockHolder, readInstallLock, takeInstallLock } from "./install-lock.ts";
 import { idleRun, reduce, writeRun } from "./update-run.ts";
 import { applyArgv, cmdApplyUpdate, cmdUpdate } from "./update.ts";
 import { BINARY_APPLY, binaryHarness, FAKE_PID, INST } from "./update.rig.ts";
@@ -70,6 +70,94 @@ describe("the per-install lock", () => {
     };
     expect(takeInstallLock(loser, dir, "next")).toEqual({ ok: false, held: { pid: 100, at: 1_000, instance: "default" } });
     expect(readInstallLock(loser.files, dir)?.pid).toBe(100);
+  });
+
+  test("two takers of one stale lock: the second one's take lands between the first one's check and its rename, and exactly one holds", () => {
+    const dir = "/locks/e";
+    const files = fakeFiles({});
+    files.write(`${dir}/update.lock`, JSON.stringify({ pid: 100, at: 0, instance: "gone" }));
+    const a = { ...at(TEN_MIN, 200), files };
+    const b = { ...at(TEN_MIN, 300), files };
+    let bTook: ReturnType<typeof takeInstallLock> | null = null;
+    const rename = files.rename.bind(files);
+    // A has judged the lock stale; B takes the whole lock before A's rename runs.
+    files.rename = (from, to) => {
+      if (bTook === null && to.includes(".200.")) bTook = takeInstallLock(b, dir, "tree");
+      rename(from, to);
+    };
+    const aTook = takeInstallLock(a, dir, "next");
+    expect(bTook).toMatchObject({ ok: true });
+    // A moved B's fresh lock aside by mistake, saw a text it did not judge, and put it back.
+    expect(aTook).toEqual({ ok: false, held: { pid: 300, at: TEN_MIN, instance: "tree" } });
+    expect(readInstallLock(files, dir)).toEqual({ pid: 300, at: TEN_MIN, instance: "tree" });
+    // Nothing is left beside the lock.
+    expect([...files.entries.keys()].filter((k) => k.startsWith(dir))).toEqual([`${dir}/update.lock`]);
+  });
+
+  test("two takers of one stale lock: the second one finds the path already moved and loses the create honestly", () => {
+    const dir = "/locks/f";
+    const files = fakeFiles({});
+    files.write(`${dir}/update.lock`, JSON.stringify({ pid: 100, at: 0, instance: "gone" }));
+    const a = { ...at(TEN_MIN, 200), files };
+    const b = { ...at(TEN_MIN, 300), files };
+    let bTook: ReturnType<typeof takeInstallLock> | null = null;
+    const create = files.create.bind(files);
+    // A has moved the stale lock away and deleted it; B (which judged the same stale text) runs now.
+    files.create = (p, text, mode) => {
+      if (bTook === null && text.includes('"pid":200')) {
+        bTook = takeInstallLock(b, dir, "tree");
+      }
+      return create(p, text, mode);
+    };
+    const aTook = takeInstallLock(a, dir, "next");
+    // B saw a free path and created; A's create then lost and names B.
+    expect(bTook).toMatchObject({ ok: true });
+    expect(aTook).toEqual({ ok: false, held: { pid: 300, at: TEN_MIN, instance: "tree" } });
+  });
+
+  test("the heartbeat: a run whose `at` is refreshed past the hour keeps its lock against a second taker", () => {
+    const dir = "/locks/g";
+    const holder = at(0, 100, { 100: "collie update" });
+    const taken = takeInstallLock(holder, dir, "default");
+    expect(taken.ok).toBe(true);
+    // Phases begin at 50 and 100 minutes; the one hour counts from the last of them.
+    beatInstallLock({ ...holder, now: () => 50 * 60_000 }, dir);
+    beatInstallLock({ ...holder, now: () => 100 * 60_000 }, dir);
+    const second = { ...at(140 * 60_000, 200, { 100: "collie update" }), files: holder.files };
+    expect(takeInstallLock(second, dir, "next")).toEqual({ ok: false, held: { pid: 100, at: 100 * 60_000, instance: "default" } });
+    // No temp file is left from the beats.
+    expect([...holder.files.entries.keys()].filter((k) => k.startsWith(dir))).toEqual([`${dir}/update.lock`]);
+  });
+
+  test("a holder that stops refreshing is freed by the rules as before: gone after 10 minutes, any after 1 hour", () => {
+    const live = at(0, 100, { 100: "collie update" });
+    expect(takeInstallLock(live, "/locks/h", "default").ok).toBe(true);
+    beatInstallLock({ ...live, now: () => 30 * 60_000 }, "/locks/h");
+    // Alive, but 1 hour past its last heartbeat.
+    expect(takeInstallLock({ ...at(90 * 60_000, 200, { 100: "collie update" }), files: live.files }, "/locks/h", "next").ok).toBe(true);
+    const dead = at(0, 100);
+    expect(takeInstallLock(dead, "/locks/i", "default").ok).toBe(true);
+    beatInstallLock({ ...dead, now: () => 30 * 60_000 }, "/locks/i");
+    expect(takeInstallLock({ ...at(39 * 60_000, 200), files: dead.files }, "/locks/i", "next").ok).toBe(false);
+    expect(takeInstallLock({ ...at(40 * 60_000, 200), files: dead.files }, "/locks/i", "next").ok).toBe(true);
+  });
+
+  test("a heartbeat never writes over another holder's entry, also when that holder takes it during the beat", () => {
+    const dir = "/locks/j";
+    const files = fakeFiles({});
+    files.write(`${dir}/update.lock`, JSON.stringify({ pid: 200, at: 5, instance: "tree" }));
+    beatInstallLock({ ...at(10, 100), files }, dir);
+    expect(readInstallLock(files, dir)).toEqual({ pid: 200, at: 5, instance: "tree" });
+    // Its own entry, replaced by a taker between the beat's read and its swap.
+    files.write(`${dir}/update.lock`, JSON.stringify({ pid: 100, at: 5, instance: "default" }));
+    const write = files.write.bind(files);
+    files.write = (p, text, mode) => {
+      write(p, text, mode);
+      if (p.endsWith(".beat")) write(`${dir}/update.lock`, JSON.stringify({ pid: 300, at: 7, instance: "next" }), 0o600);
+    };
+    beatInstallLock({ ...at(10, 100), files }, dir);
+    expect(readInstallLock(files, dir)).toEqual({ pid: 300, at: 7, instance: "next" });
+    expect([...files.entries.keys()].filter((k) => k.startsWith(dir))).toEqual([`${dir}/update.lock`]);
   });
 
   test("a runner adopts the lock of the process that handed off to it", () => {

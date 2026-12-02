@@ -4,7 +4,8 @@ import { hostFor } from "../bridge/host.ts";
 import { commandLaneOf, commandOf } from "./context.ts";
 import { fakeExec, fakeFiles } from "./fakes.ts";
 import type { SnapshotRead } from "./history.ts";
-import { findSiblingBridges, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
+import { findSiblingBridges, isInstallBinary, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
+import { agentFilePath, launchAgentPlist, type ServiceSpec, systemdUnit, taskFilePath, taskXml, unitFilePath } from "./unit.ts";
 
 // The other instances of one checkout, named after an update (VM lab 2026-12-01, finding 1). Read
 // only: these tests also hold that nothing here restarts or writes anything.
@@ -95,6 +96,27 @@ describe("findSiblingBridges", () => {
     expect(found).toEqual([{ name: "next", running: "1.31.0+22999341e", restartNeeded: true, restart: `COLLIE_INSTANCE=next ${ROOT}/bin/collie restart` }]);
     expect(asked.map((t) => [t.port, t.stateDir])).toEqual([[8788, `${HOME}/.local/state/collie-next`]]);
     expect(files.entries).toEqual(before);
+  });
+
+  test("a line for a run's record names the full path in every sibling line, also when PATH's collie is this install", async () => {
+    const files = fakeFiles({
+      [`${CFG}/herdr.collie-next/.env`]: "COLLIE_INSTANCE=next\n",
+      [`${CFG}/herdr.collie-tree/.env`]: "COLLIE_INSTANCE=tree\n",
+      [`${UNITS}/collie-next.service`]: unit(ROOT, "next"),
+      [`${UNITS}/collie-tree.service`]: unit(ROOT, "tree"),
+      [`${ROOT}/bin/collie`]: "",
+      [`${HOME}/.local/bin/collie`]: "",
+    });
+    files.realPaths.set(`${HOME}/.local/bin/collie`, `${ROOT}/bin/collie`);
+    const onPath = (s: SiblingContext): SiblingContext => ({ ...s, env: { PATH: `${HOME}/.local/bin:/usr/bin` } });
+    const load = loads({ next: onPath(sib("next", `${CFG}/herdr.collie-next`, 8788)), tree: onPath(sib("tree", `${CFG}/herdr.collie-tree`, 8793)) });
+    const { snapshot } = snapshotsOf({ 8788: { current: "1.31.0", restartNeeded: true }, 8793: { current: "1.31.0", restartNeeded: true } });
+    const deps = { ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, snapshot };
+    const forRecord = await findSiblingBridges(deps, ROOT, { terminal: false });
+    expect(forRecord.map((b) => b.restart)).toEqual([`COLLIE_INSTANCE=next ${ROOT}/bin/collie restart`, `COLLIE_INSTANCE=tree ${ROOT}/bin/collie restart`]);
+    // The terminal that ran the command may lean on its PATH.
+    const forTerminal = await findSiblingBridges(deps, ROOT, { terminal: true });
+    expect(forTerminal.map((b) => b.restart)).toEqual(["COLLIE_INSTANCE=next collie restart", "COLLIE_INSTANCE=tree collie restart"]);
   });
 
   test("the member `crew add --instance hc` made is named by its folder, with a restart that finds that folder", async () => {
@@ -193,5 +215,70 @@ describe("serviceRunsInstall", () => {
     // Windows compares paths without case.
     expect(serviceRunsInstall(at(task("c:\\users\\OP\\.collie\\current\\bin\\collie.exe")), who, winRoot)).toBe(true);
     expect(serviceRunsInstall(at(task("C:\\Tools\\collie\\current\\bin\\collie.exe")), who, winRoot)).toBe(false);
+  });
+});
+
+describe("serviceRunsInstall is exact: only the places this install's layout puts its binary", () => {
+  const spec = (root: string, binary: string): ServiceSpec => ({
+    root,
+    instance: "next",
+    binary,
+    configDir: `${CFG}/herdr.collie-next`,
+    socket: `${HOME}/.config/herdr/herdr.sock`,
+    port: 8788,
+    tailscaleHosts: "",
+    core: null,
+  });
+  const next = { instance: "next", configDir: `${CFG}/herdr.collie-next` };
+  const on = (supervisor: string, file: string, text: string) => ({
+    ctx: { home: HOME, configDir: `${CFG}/herdr.collie`, env: { COLLIE_SUPERVISOR: supervisor } },
+    files: fakeFiles({ [file]: text }),
+    exec: fakeExec(),
+    host: hostFor("linux"),
+  });
+  const unitFor = (root: string, binary: string) => on("systemd", unitFilePath(HOME, "next"), systemdUnit(spec(root, binary)));
+  const agentFor = (root: string, binary: string) => on("launchd", agentFilePath(HOME, "next"), launchAgentPlist(spec(root, binary)));
+
+  test("each real layout's unit and agent text, as Collie writes them, reads as this install", () => {
+    for (const make of [unitFor, agentFor]) {
+      // A checkout, a staged or binary install through `current`, and one pinned to a version folder.
+      expect(serviceRunsInstall(make(ROOT, `${ROOT}/bin/collie`), next, ROOT)).toBe(true);
+      expect(serviceRunsInstall(make(`${ROOT}/current`, `${ROOT}/current/bin/collie`), next, ROOT)).toBe(true);
+      expect(serviceRunsInstall(make(`${ROOT}/versions/1.32.0`, `${ROOT}/versions/1.32.0/bin/collie`), next, `${ROOT}/`)).toBe(true);
+    }
+  });
+
+  test("a checkout nested in this one, and a sibling root that shares a prefix, are another install", () => {
+    for (const make of [unitFor, agentFor]) {
+      expect(serviceRunsInstall(make(`${ROOT}/worktrees/x`, `${ROOT}/worktrees/x/bin/collie`), next, ROOT)).toBe(false);
+      expect(serviceRunsInstall(make(`${ROOT}-old`, `${ROOT}-old/bin/collie`), next, ROOT)).toBe(false);
+      expect(serviceRunsInstall(make(`${ROOT}/versions/1.32.0/x`, `${ROOT}/versions/1.32.0/x/bin/collie`), next, ROOT)).toBe(false);
+    }
+  });
+
+  test("Windows: the task Collie registers names the exact launcher, compared without case; a nested or prefixed root is another install", () => {
+    const winRoot = "C:\\Users\\op\\.collie";
+    const folder = "C:\\Users\\op\\AppData\\Roaming\\herdr\\plugins\\config\\herdr.collie-next";
+    const who = { instance: "next", configDir: folder };
+    const host = hostFor("win32");
+    const task = (root: string) =>
+      taskXml({ ...spec(root, `${root}\\bin\\collie.exe`), configDir: folder, socket: "\\\\.\\pipe\\herdr" }, { user: "desk\\op", runLevel: "LeastPrivilege", conhost: "C:\\WINDOWS\\system32\\conhost.exe" });
+    const at = (root: string) => ({
+      ctx: { home: "C:\\Users\\op", configDir: folder, env: { COLLIE_SUPERVISOR: "taskscheduler" } },
+      files: fakeFiles({ [taskFilePath(folder, "next", host)]: task(root) }),
+      exec: fakeExec(),
+      host,
+    });
+    expect(serviceRunsInstall(at(`${winRoot}\\current`), who, "c:\\users\\OP\\.collie")).toBe(true);
+    expect(serviceRunsInstall(at(`${winRoot}\\worktrees\\x`), who, winRoot)).toBe(false);
+    expect(serviceRunsInstall(at(`${winRoot}-old`), who, winRoot)).toBe(false);
+  });
+
+  test("isInstallBinary names the three places and nothing else", () => {
+    const linux = hostFor("linux");
+    expect(isInstallBinary(`${ROOT}/versions/1.32.0/bin/collie`, ROOT, linux)).toBe(true);
+    expect(isInstallBinary(`${ROOT}/versions//bin/collie`, ROOT, linux)).toBe(false);
+    expect(isInstallBinary(`${ROOT}/bin/collie-old`, ROOT, linux)).toBe(false);
+    expect(isInstallBinary(`${ROOT}/current/bin/collie.exe`, ROOT, linux)).toBe(false);
   });
 });

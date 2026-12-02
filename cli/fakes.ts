@@ -408,6 +408,13 @@ export function fakeFiles(seed: SeededFiles = {}): FakeFiles {
     },
     stat: (p) => stats.get(p) ?? (under(p).length > 0 ? { inode: 1, mtimeMs: 0 } : null),
     readlink: (p) => links.get(p) ?? null,
+    link: (existing, at) => {
+      const value = entries.get(existing);
+      if (value === undefined) throw new Error(`ENOENT: no such file ${existing}`);
+      if (entries.has(at)) return false;
+      entries.set(at, { ...value });
+      return true;
+    },
     rename: (from, to) => {
       ops.push(`mv ${from} ${to}`);
       if (unrenamable.has(from) || unrenamable.has(to)) throw new Error("EACCES: rename refused");
@@ -451,6 +458,7 @@ export function fakeFiles(seed: SeededFiles = {}): FakeFiles {
     stat: one(raw.stat),
     readlink: one(raw.readlink),
     rename: (from, to) => raw.rename(posixKey(from), posixKey(to)),
+    link: (existing, at) => raw.link(posixKey(existing), posixKey(at)),
   };
 }
 
