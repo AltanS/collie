@@ -30,7 +30,10 @@ an order Collie kept beside it would disagree with the desk.
    multiplexer's own screen agrees. A multiplexer that predates the verb answers `keep`, and the bridge keeps
    the order itself. Everywhere else (groups, tmux sessions, Herdr core, zellij, Rex, Tern, tuios, durable
    agents, and every pane) the bridge keeps the order in `order.json` in its state folder and applies it once
-   after each snapshot (`applyOrder`). A pane moves among the panes of its tab in Collie's order only; a
+   after each snapshot (`applyOrder`). Such a move is also applied to the rows of the last poll before its
+   receipt goes out (`StateEngine.applyOrderNow`), so the next answer of that machine shows it (2026-12-02,
+   found by the terminal client: the answer held the old place for the length of one poll). A tab keeps the
+   multiplexer's own `number` after a move (Herdr keeps it); only a space is renumbered by its place. A pane moves among the panes of its tab in Collie's order only; a
    multiplexer's pane swap changes the split layout on the desk, which is a different act.
 3. **One route, `POST /api/order`.** The body names the level, the row and the row it goes in front of
    (`before`, `null` for the end), never an index, so a filtered client and a poll between read and tap move

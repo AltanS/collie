@@ -2572,6 +2572,7 @@ export function startServer(opts: {
         store,
         lane: orderLane,
         poke: () => rt.engine.pokeNow(),
+        placeNow: () => rt.engine.applyOrderNow(),
         audit: (detail) => caller.audit.record({ action: "order.move", session: rt.name, device, detail: { ...detail } }),
       });
       return orderAnswer(result);

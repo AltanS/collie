@@ -1,5 +1,5 @@
 import type { AgentSessionRef, ForegroundProcess } from "./journal/types.ts";
-import type { MuxAdapter, MuxAttention, MuxPane } from "./mux/types.ts";
+import type { MuxAdapter, MuxAttention, MuxPane, MuxSnapshot } from "./mux/types.ts";
 import { SCREEN_NAME_READERS } from "./harness-name-sources.ts";
 import { settleSuggestions, tagSuggestions } from "./suggestions.ts";
 import { normalizeTerminalTitle, normalizeTitle, type SessionTitles } from "./session-title.ts";
@@ -256,6 +256,28 @@ function rankOf(order: ReadonlyMap<string, number>, key: string): number {
 }
 
 /**
+ * The place order of the views: space, then tab, then pane, each by its index in the ordered listing.
+ * Shared by the poll and by {@link StateEngine.applyOrderNow}, so both place a row the same way.
+ */
+function byPlaceIn(tabs: readonly { readonly tabId: string }[], panes: readonly { readonly paneId: string }[]): (a: AgentView, b: AgentView) => number {
+  const tabRank = new Map(tabs.map((t, i) => [t.tabId, i]));
+  const paneRank = new Map(panes.map((p, i) => [p.paneId, i]));
+  return (a, b) => a.workspaceNumber - b.workspaceNumber || rankOf(tabRank, a.tabId) - rankOf(tabRank, b.tabId) || rankOf(paneRank, a.paneId) - rankOf(paneRank, b.paneId);
+}
+
+/** Each pane's 0-based index among the panes of its tab, in listing order: the view's `tabPosition`. */
+function positionsInTab(panes: readonly MuxPane[]): Map<string, number> {
+  const position = new Map<string, number>();
+  const perTab = new Map<string, number>();
+  for (const p of panes) {
+    const i = perTab.get(p.tabId) ?? 0;
+    perTab.set(p.tabId, i + 1);
+    position.set(p.paneId, i);
+  }
+  return position;
+}
+
+/**
  * One pane the multiplexer reported, as the view Collie's clients read.
  *
  * Almost a rename, and that is the point: the port already carries everything a pane IS, so this
@@ -465,6 +487,10 @@ export class StateEngine {
   // older of two panes that claim one tag id owns it, and a cycle is cut at its youngest pane. In memory
   // only: a restart makes every pane equally new, and the smaller pane id then decides.
   private readonly firstSeen = new Map<string, number>();
+  // The multiplexer's last snapshot BEFORE Collie's order, and the order the views were placed by: a move
+  // Collie keeps itself is drawn at once from these (applyOrderNow), not after the next poll.
+  private lastMux: MuxSnapshot | null = null;
+  private placedBy: SessionOrder | undefined = undefined;
   constructor(
     private readonly mux: MuxAdapter,
     private readonly pollMs: number,
@@ -590,6 +616,55 @@ export class StateEngine {
     return snap;
   }
 
+  /**
+   * Draw Collie's own order (ADR 0202) at once, over the rows of the last poll: called right after a move
+   * that Collie keeps itself (`via: "collie"`), so the next answer already shows it and a client that drew
+   * the receipt does not see the old place for the length of a poll. No multiplexer call: the last poll's
+   * snapshot is placed again by the stored order, and only the place fields change (the order of the lists,
+   * a space's `number` and a pane's `workspaceNumber`, a pane's `tabPosition`). Tells the update listeners
+   * when anything moved. A no-op before the first poll that reached the multiplexer.
+   */
+  applyOrderNow(): void {
+    if (this.lastMux === null || this.bridge !== "connected") return;
+    if (!this.placeByOrder()) return;
+    const snap = this.current();
+    for (const fn of this.updateListeners) fn(snap);
+  }
+
+  /** Place the views of the last poll by the stored order; true when a list or a place field changed. */
+  private placeByOrder(): boolean {
+    const raw = this.lastMux;
+    if (raw === null) return false;
+    const order = this.order?.();
+    if (order === this.placedBy) return false;
+    this.placedBy = order;
+    const { panes, spaces, tabs } = applyOrder(raw, order);
+    const numberOf = new Map(spaces.map((sp) => [sp.spaceId, sp.number]));
+    const position = positionsInTab(panes);
+    const byPlace = byPlaceIn(tabs, panes);
+    const place = (v: AgentView): AgentView => {
+      const workspaceNumber = numberOf.get(v.workspaceId) ?? v.workspaceNumber;
+      const tabPosition = position.get(v.paneId) ?? v.tabPosition;
+      return workspaceNumber === v.workspaceNumber && tabPosition === v.tabPosition ? v : { ...v, workspaceNumber, tabPosition };
+    };
+    const before = [this.agents, this.shellPanes, this.workspaces, this.tabs] as const;
+    this.agents = this.agents.map(place).toSorted(byPlace);
+    this.shellPanes = this.shellPanes.map(place).toSorted(byPlace);
+    this.workspaces = this.workspaces
+      .map((w) => {
+        const number = numberOf.get(w.workspaceId);
+        return number === undefined || number === w.number ? w : { ...w, number };
+      })
+      .toSorted((a, b) => a.number - b.number);
+    const tabRank = new Map(tabs.map((t, i) => [t.tabId, i]));
+    this.tabs = this.tabs.toSorted((a, b) => rankOf(tabRank, a.tabId) - rankOf(tabRank, b.tabId));
+    const after = [this.agents, this.shellPanes, this.workspaces, this.tabs] as const;
+    return after.some((list, i) => {
+      const old: readonly object[] = before[i] ?? [];
+      return list.length !== old.length || list.some((row, j) => row !== old[j]);
+    });
+  }
+
   start(): void {
     if (this.started) return;
     this.started = true;
@@ -703,7 +778,9 @@ export class StateEngine {
       // Collie's own order (ADR 0202, bridge/order-store.ts), applied once, here, before the place order
       // below reads it: a moved space is renumbered, a moved tab or pane takes its new index. Absent (every
       // test that passes none, and a list nobody moved): the multiplexer's order, exactly as before.
-      const { panes, spaces, tabs } = applyOrder(await this.mux.snapshot(), this.order?.());
+      const listed = await this.mux.snapshot();
+      const placedBy = this.order?.();
+      const { panes, spaces, tabs } = applyOrder(listed, placedBy);
 
       // ── ONE STABLE ORDER, AND IT IS THE MULTIPLEXER'S ─────────────────────
       // Space, then tab, then pane, each read off the arrangement the mux reported: the tab's own
@@ -712,12 +789,7 @@ export class StateEngine {
       // order nobody can see — `%10` before `%2`, `pN` before `pC` — so two panes side by side on
       // the desk arrived at the phone in an order the desk never showed. Position is what the
       // operator arranged, and position is what the phone now reads back.
-      const tabRank = new Map(tabs.map((t, i) => [t.tabId, i]));
-      const paneRank = new Map(panes.map((p, i) => [p.paneId, i]));
-      const byPlace = (a: AgentView, b: AgentView) =>
-        a.workspaceNumber - b.workspaceNumber ||
-        rankOf(tabRank, a.tabId) - rankOf(tabRank, b.tabId) ||
-        rankOf(paneRank, a.paneId) - rankOf(paneRank, b.paneId);
+      const byPlace = byPlaceIn(tabs, panes);
 
       // PLACE ONLY, NEVER STATUS (ADR 0063). This list used to lead with STATUS_RANK, so every
       // status flip re-sorted it and a pane jumped to the top when it blocked and back when it
@@ -772,15 +844,9 @@ export class StateEngine {
       // panes of its tab, the same arrangement `byPlace` reads.
       const tabPanes = new Map(tabs.map((t) => [t.tabId, t.paneCount]));
       const source = new Map(panes.map((p) => [p.paneId, p]));
-      const position = new Map<string, number>();
-      const perTab = new Map<string, number>();
+      const position = positionsInTab(panes);
       const unpanedInTab = new Map<string, number>();
-      for (const p of panes) {
-        if (p.unpaned) unpanedInTab.set(p.tabId, (unpanedInTab.get(p.tabId) ?? 0) + 1);
-        const i = perTab.get(p.tabId) ?? 0;
-        perTab.set(p.tabId, i + 1);
-        position.set(p.paneId, i);
-      }
+      for (const p of panes) if (p.unpaned) unpanedInTab.set(p.tabId, (unpanedInTab.get(p.tabId) ?? 0) + 1);
       for (const v of [...agents, ...shellPanes]) {
         const pos = position.get(v.paneId);
         if (pos !== undefined) v.tabPosition = pos;
@@ -865,6 +931,10 @@ export class StateEngine {
       this.shellPanes = shellPanes;
       this.workspaces = workspaceViews;
       this.tabs = tabViews;
+      this.lastMux = listed;
+      this.placedBy = placedBy;
+      // A move Collie keeps itself that landed while this poll ran: its views place by the newer order.
+      if (this.order?.() !== placedBy) this.placeByOrder();
       this.bridge = "connected";
       this.muxFault = undefined;
       this.pollFailureLogged = false;

@@ -13,7 +13,11 @@
 // Where the multiplexer can move the row itself (the adapter's `moveSpace` and `moveTab`: Herdr spaces and
 // tabs, tmux tabs), the move is made there and Collie's own list for that parent is dropped, so the
 // multiplexer's own interface agrees (`via: "mux"`). Everywhere else the bridge keeps its own list in
-// `order.json` (`via: "collie"`), applied on every poll (bridge/order-store.ts `applyOrder`).
+// `order.json` (`via: "collie"`), applied on every poll (bridge/order-store.ts `applyOrder`) and, right after
+// such a move and before its receipt goes out, to the rows of the last poll (`placeNow`), so the next answer
+// already shows it. A group is always Collie's list, and so is a pane: a pane "move" in a multiplexer is a swap
+// in the split layout. The `via` of an `unchanged` answer names who would have moved the row: `mux` where the
+// adapter has the move for that level, else `collie`.
 //
 // THE ANSWER is HTTP 200 `{ ok: true, receipt: { requestId, outcome, via, order } }`: `outcome` is `moved` or
 // `unchanged` (the row already stood there), `order` the ids of the parent's rows in their new order. A
@@ -187,6 +191,11 @@ export interface OrderDeps {
   readonly lane: OrderLane;
   /** Called after a move, so the next poll comes at once. */
   readonly poke: () => void;
+  /**
+   * Called after a move Collie keeps itself (`via: "collie"`), before the receipt goes out: the engine
+   * places its rows by the stored order at once, so the next answer shows the move (`StateEngine.applyOrderNow`).
+   */
+  readonly placeNow?: () => void;
   /** The audit line of a move that happened. */
   readonly audit: (detail: { level: OrderLevel; id: string; before: string | null; via: "mux" | "collie" }) => void;
 }
@@ -222,6 +231,7 @@ async function moveNow(request: OrderRequest, deps: OrderDeps): Promise<OrderRes
   await deps.store.set(drawn.target, via === "mux" ? null : next);
   deps.lane.note(key, drawn.ids, via === "mux" ? next : null);
   deps.audit({ level: request.level, id: request.id, before: request.before, via });
+  if (via === "collie") deps.placeNow?.();
   deps.poke();
   return answer("moved", via);
 }
