@@ -5,6 +5,7 @@ import { memberPaneRelation, memberRelationClaim, PANE_RELATION_VERSION, resolve
 import type { RelationClaim } from "./types.ts";
 
 type Row = RelationRow & { readonly label?: string };
+type Body = { agents: Row[]; shellPanes: Row[] };
 
 function row(paneId: string, claim?: Partial<RelationClaim>, where: { host?: string; session?: string } = {}): Row {
   return claim === undefined ? { paneId, ...where } : { paneId, ...where, relationClaim: { ageMs: 0, ...claim } };
@@ -123,9 +124,10 @@ describe("a member's claim, read again on the lead", () => {
 
 describe("what leaves for a client", () => {
   test("the raw claim is stripped; the resolved relation stays", () => {
-    const body = { agents: [{ paneId: "p1", relationClaim: { ageMs: 1, tag: { id: "x" } }, relation: { parent: { paneId: "p0" }, source: "tag" as const } }], shellPanes: [] };
-    expect(withoutRelationClaims(body).agents[0]).toEqual({ paneId: "p1", relation: { parent: { paneId: "p0" }, source: "tag" } });
-    const none = { agents: [{ paneId: "p1" }], shellPanes: [] };
+    const body: Body = { agents: [{ paneId: "p1", relationClaim: { ageMs: 1, tag: { id: "x" } }, relation: { parent: { paneId: "p0" }, source: "tag" } }], shellPanes: [] };
+    const kept: Row = { paneId: "p1", relation: { parent: { paneId: "p0" }, source: "tag" } };
+    expect(withoutRelationClaims(body).agents[0]).toEqual(kept);
+    const none: Body = { agents: [{ paneId: "p1" }], shellPanes: [] };
     expect(withoutRelationClaims(none)).toBe(none);
   });
 
