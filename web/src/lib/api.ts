@@ -56,6 +56,8 @@ import type { ColumnRange } from "./column-range";
 import type {
   ActionResponse,
   SeenResult,
+  OrderLevel,
+  OrderResult,
   AddedLauncherResponse,
   BridgeConfig,
   ChatAfter,
@@ -2212,6 +2214,31 @@ export async function setPaneSeen(paneId: string, seen: boolean, scope?: Scope):
   );
   if (seen && res.ok) void closePaneNotifications(paneId, scope);
   return res;
+}
+
+// The order route's refusals are real statuses with a coded body (ADR 0202): 400, 404, 409 and 502.
+const recoverOrderRefusal: Recover<OrderResult> = (status, detail) => {
+  if (status !== 400 && status !== 404 && status !== 409 && status !== 502) return null;
+  const fields = parseApiErrorFields(detail);
+  if (fields === undefined || !isApiErrorCode(fields.code)) return null;
+  const response: OrderResult = { ok: false, error: fields.error ?? "", code: fields.code };
+  if (fields.detail !== undefined) response.detail = fields.detail;
+  return response;
+};
+
+/**
+ * Move one row in front of another (`before`), or to the end (`null`), with `POST /api/order` (ADR 0202). One fresh
+ * request id per move: the bridge answers a retry of the same id with the first receipt and moves nothing again.
+ */
+export function moveRow(
+  move: { level: OrderLevel; id: string; before: string | null },
+  scope?: Scope,
+): Promise<OrderResult> {
+  return req<OrderResult>(
+    withScope("/api/order", scope),
+    { method: "POST", body: JSON.stringify({ requestId: mintRequestId(), ...move }) },
+    recoverOrderRefusal,
+  );
 }
 
 /** Set (or clear) a pane's label. An empty/blank `label` clears it (the bridge sends `null` on). */

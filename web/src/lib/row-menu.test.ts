@@ -82,3 +82,33 @@ describe("rowMenu: the seen mark", () => {
     expect(rowMenu({ kind: "list-pane", paneSeen: 1 })).not.toContain("mark_seen");
   });
 });
+
+// ADR 0202 (pull request 708): every row's menu moves its row, so a phone never needs a drag.
+describe("rowMenu: the Move entries", () => {
+  const MIDDLE = { atStart: false, atEnd: false } as const;
+
+  it("are offered to every list row, above Close, where the door says where the row stands", () => {
+    for (const kind of ["list-pane", "sidebar-pane", "pane-pill", "tab"] as const) {
+      const entries = rowMenu(base(kind, { move: MIDDLE }));
+      expect(entries.slice(-5)).toEqual(["move_back", "move_forward", "move_start", "move_end", "close"]);
+    }
+    expect(rowMenu({ kind: "space", move: MIDDLE })).toEqual(["rename", "move_back", "move_forward", "move_start", "move_end"]);
+    expect(rowMenu({ kind: "group", move: MIDDLE })).toEqual(["move_back", "move_forward", "move_start", "move_end"]);
+  });
+
+  it("are absent with no place: an older bridge, the activity or cache view, the open pane's header menu", () => {
+    expect(rowMenu(base("list-pane"))).not.toContain("move_back");
+    expect(rowMenu(base("open-pane"))).not.toContain("move_back");
+    expect(rowMenu({ kind: "group" })).toEqual([]);
+  });
+
+  it("are offered on the open pane's pill, which stands in the pane row", () => {
+    expect(rowMenu(base("open-pane", { move: MIDDLE })).slice(-2)).toEqual(["move_end", "close"]);
+  });
+
+  it("drop the steps past an edge", () => {
+    expect(rowMenu({ kind: "group", move: { atStart: true, atEnd: false } })).toEqual(["move_forward", "move_end"]);
+    expect(rowMenu({ kind: "group", move: { atStart: false, atEnd: true } })).toEqual(["move_back", "move_start"]);
+    expect(rowMenu({ kind: "group", move: { atStart: true, atEnd: true } })).toEqual([]);
+  });
+});

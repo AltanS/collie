@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Icon } from "@/components/icons/icon";
 
 import { BottomSheet } from "@/components/ui/sheet";
+import { MoveRows, type MoveAxis } from "@/components/move-rows";
+import { useOrder } from "@/hooks/use-order";
+import { moveEdges } from "@/lib/order-move";
 import { UnseenMark } from "@/components/ui/unseen-mark";
 import { WalkyIcon, WalkyOffIcon } from "@/components/walky-icon";
 import { ActionRow, DestructiveActionRow, RenameView } from "@/components/action-sheet-rows";
@@ -214,6 +217,11 @@ interface PaneActionsSheetProps {
   anchor?: RefObject<HTMLElement | null>;
   /** The menu was opened by the Pane menu key: beside its button, the first row takes the focus (ui/sheet.tsx `focusFirstRow`). */
   focusFirstRow?: boolean;
+  /**
+   * The ids of the panes drawn beside this one in the list the menu was opened from, in their order, and the way
+   * that list runs, for the Move entries (ADR 0202). Absent: no Move (the header menu, a list not in place order).
+   */
+  move?: { readonly ids: readonly string[]; readonly axis: MoveAxis };
 }
 
 const NO_HERD: readonly AgentView[] = [];
@@ -294,6 +302,7 @@ export function PaneActionsSheet({
   tricksStore: trickStore,
   anchor,
   focusFirstRow,
+  move,
 }: PaneActionsSheetProps) {
   useLocale();
   // Whether this pane is pinned on this device, read live from the store so the row's word is right
@@ -342,6 +351,9 @@ export function PaneActionsSheet({
   const canWorktree = useMuxCapability("createWorktree", paneHost);
   // The seen route's number of the pane's own machine: the Mark seen row stays out until a bridge says it has it.
   const paneSeen = usePaneSeen(pane?.host);
+  // The order route's number of the pane's own machine (ADR 0202): no Move entry until a bridge says it has it.
+  const order = useOrder(pane?.host);
+  const edges = move !== undefined && pane !== null && (order ?? 0) >= 1 ? moveEdges(move.ids, pane.paneId) : undefined;
   // THE ROW MENU TABLE (lib/row-menu.ts): which entries this row has. The capability reads above stay the
   // truth about what the machine can do; the table takes them as facts and says which rows to draw.
   const facts: RowFacts = {
@@ -352,6 +364,7 @@ export function PaneActionsSheet({
     open: paneOpen,
     branchOff: onBranchOff !== undefined,
   };
+  if (edges !== undefined) facts.move = edges;
   if (currentPane != null) facts.pane = { kind: currentPane.kind, status: currentPane.status, lastActiveAt: currentPane.lastActiveAt, trick: isTrickPane(currentPane) };
   const menu = rowMenu(facts);
   const canToggleSeen = menu.includes("mark_seen");
@@ -793,6 +806,10 @@ export function PaneActionsSheet({
               onClick={() => void toggleSeen(paneUnseen)}
             />
           )}
+          {/* Move (ADR 0202), by the table: above Close, so the destructive row stays last. */}
+          {pane && move !== undefined && (
+            <MoveRows menu={menu} level="pane" id={pane.paneId} ids={move.ids} axis={move.axis} scope={scope} onClose={onClose} onMoved={onRenamed} />
+          )}
           {menu.includes("close") && (
             <DestructiveActionRow
               icon={<Icon name="close-pane" className="size-4 shrink-0" />}
@@ -809,7 +826,7 @@ export function PaneActionsSheet({
           {/* An EMPTY sheet is the one case that must speak. Long-pressing a pane and being handed
               a blank box says nothing at all, so when every row is gone the adapter's own reason
               takes their place — hide the meaningless, explain the expected. */}
-          {!menu.includes("rename") && !menu.includes("close") && !menu.includes("focus") && !menu.includes("branch_off") && !canToggleSeen && (
+          {!menu.includes("rename") && !menu.includes("close") && !menu.includes("focus") && !menu.includes("branch_off") && !canToggleSeen && edges === undefined && (
             <p className="py-2 text-sm leading-snug text-muted-foreground">
               {canRename.note || canClose.note || canFocus.note || t("paneActions.empty.fallback")}
             </p>

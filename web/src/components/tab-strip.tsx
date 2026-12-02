@@ -7,6 +7,9 @@ import {
   TAB_ROW_ADD_TAP_TARGET_MEDIUM,
 } from "@/components/ui/labelled-strip";
 import { TabActionsSheet } from "@/components/tab-actions-sheet";
+import { sendMove } from "@/components/move-rows";
+import { useOrder } from "@/hooks/use-order";
+import { useReorderDrag } from "@/hooks/use-reorder-drag";
 import { StatusDot } from "@/components/status-badge";
 import { UnseenMark } from "@/components/ui/unseen-mark";
 import { useLongPress } from "@/hooks/use-long-press";
@@ -320,6 +323,18 @@ export function TabStrip({
   const canCloseTab = useMuxCapability("closeTab", scope).capable;
   useShortcutHandler("rename_tab", openTab !== undefined && tabWrites && canRenameTab ? () => openSheet(openTab, "rename") : undefined);
   useShortcutHandler("close_tab", openTab !== undefined && tabWrites && canCloseTab ? () => openSheet(openTab, "close") : undefined);
+  // HOLD, THEN DRAG a tab to another place in the row (ADR 0202): where the tab's machine takes `POST /api/order`,
+  // and where this device may write. The Move entries of the tab's menu do the same without a drag.
+  const order = useOrder(tabHost);
+  const tabIds = wsTabs.map((tab) => tab.tabId);
+  const reorder = useReorderDrag({
+    axis: "x",
+    enabled: tabWrites && (order ?? 0) >= 1 && wsTabs.length > 1,
+    scroller: () => scrollerRef.current,
+    onMove: (id, before) => {
+      void sendMove({ level: "tab", id, before }, scope, onRenamed);
+    },
+  });
 
   if (wsTabs.length === 0) return null;
 
@@ -387,7 +402,7 @@ export function TabStrip({
               scroller's own `gap-3` from the group: the "+" reaches 10px sideways, and 12px of gap
               keeps that reach off the last tab's label (TAB_ROW_ADD_TAP_TARGET has the numbers). */}
           {leading}
-          <div className={cn("flex shrink-0 items-stretch", look === "folder" ? step.folderGroup : step.group, look === "folder" && step.folderTop === "group" && "self-stretch pt-1.5")}>
+          <div {...reorder} data-order-axis="x" className={cn("flex shrink-0 items-stretch", look === "folder" ? step.folderGroup : step.group, look === "folder" && step.folderTop === "group" && "self-stretch pt-1.5")}>
             {allowAll && (
               <Tab
                 look={look}
@@ -409,6 +424,7 @@ export function TabStrip({
                 clear={clear}
                 step={step}
                 label={t.label}
+                orderKey={t.tabId}
                 // The tab's number is its key (`prefix+1..9`): the tabs past the ninth have none.
                 target={wsTabs.indexOf(t) < 9 ? shortcutTarget("switch_tab", { index: wsTabs.indexOf(t) + 1 }) : undefined}
                 title={tabCellTitle(t.label, inTab)}
@@ -481,6 +497,7 @@ export function TabStrip({
           openInRename={sheetDoor === "rename"}
           armCloseOnOpen={sheetDoor === "close"}
           anchor={sheetAnchor}
+          siblings={tabIds}
         />
       )}
     </>
@@ -519,6 +536,8 @@ interface TabProps {
   onTapActive?: (trigger: HTMLElement) => void;
   /** The menu {@link onTapActive} opens is open: `aria-expanded` and the shared open look (`TRIGGER_OPEN`). */
   menuOpen?: boolean;
+  /** The tab's id for the drag that moves it (hooks/use-reorder-drag.ts); absent on the "All" cell. */
+  orderKey?: string;
 }
 
 // One plain tab cell.
@@ -537,6 +556,7 @@ function Tab({
   onLongPress,
   onTapActive,
   menuOpen = false,
+  orderKey,
 }: TabProps) {
   // The open tab opens a menu when it is wired for one: it alone answers hover and the open look.
   const opensMenu = active && onTapActive !== undefined;
@@ -567,6 +587,7 @@ function Tab({
       onClick={handleClick}
       {...target}
       {...longPress}
+      data-order-key={orderKey}
       // Not role="tab". These do not swap a panel in place — they navigate: on the space route the
       // selection is the route's own tab filter, and in the pane view a tap goes to another pane's
       // URL. `role="tablist"` would promise arrow-key roving over panels that are not there and

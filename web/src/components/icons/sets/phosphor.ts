@@ -194,6 +194,14 @@ export const PHOSPHOR = {
   "modifier-lock": "lock", // a modifier key is locked · lucide Lock
   "mods": "plug", // the Mods settings section · lucide Plug
   "more-actions": "dots-three", // open the actions menu of a block · lucide Ellipsis
+  "move-down": "arrow-down", // move a row one step down in its list · lucide ArrowDown
+  "move-left": "arrow-left", // move a row one step left in its strip · lucide ArrowLeft
+  "move-right": "arrow-right", // move a row one step right in its strip · lucide ArrowRight
+  "move-to-bottom": "arrow-line-down", // move a row to the end of its list · lucide ArrowDownToLine
+  "move-to-end": "arrow-line-right", // move a row to the end of its strip · lucide ArrowRightToLine
+  "move-to-start": "arrow-line-left", // move a row to the start of its strip · lucide ArrowLeftToLine
+  "move-to-top": "arrow-line-up", // move a row to the top of its list · lucide ArrowUpToLine
+  "move-up": "arrow-up", // move a row one step up in its list · lucide ArrowUp
   "needs-you": "radio-button", // only panes that need me · lucide CircleDot
   "new-agent": "plus", // start a new agent · lucide Plus
   "new-shell": "terminal-window", // open a new shell · lucide SquareTerminal

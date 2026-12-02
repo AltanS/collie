@@ -4,19 +4,22 @@ import { Icon } from "@/components/icons/icon";
 import { BottomSheet } from "@/components/ui/sheet";
 import { ActionRow, DestructiveActionRow, RenameView } from "@/components/action-sheet-rows";
 import { HostChip } from "@/components/host-chip";
+import { MoveRows } from "@/components/move-rows";
 import { useAmbientHost, useHostWriteBlock } from "@/components/crew-provider";
 import { useActionEcho } from "@/hooks/use-action-echo";
 import { usePendingConfirm } from "@/hooks/use-pending-confirm";
 import * as api from "@/lib/api";
 import { describeApiError, describeThrownError } from "@/lib/api-error-message";
 import { useMuxCapability } from "@/lib/mux-capability";
-import { rowMenu } from "@/lib/row-menu";
+import { MOVE_ENTRIES, rowMenu, type RowFacts } from "@/lib/row-menu";
 import { setStatus } from "@/lib/status";
 import { stampTopology } from "@/lib/poll-intent";
 import type { TabView } from "@/lib/types";
 import type { Scope } from "@/lib/scope";
 import { t, tn } from "@/lib/i18n";
 import { useLocale } from "@/hooks/use-locale";
+import { useOrder } from "@/hooks/use-order";
+import { moveEdges } from "@/lib/order-move";
 
 interface TabActionsSheetProps {
   open: boolean;
@@ -41,6 +44,8 @@ interface TabActionsSheetProps {
   /** The button the sheet was opened from, when a tap on it opened it: on a wide window the sheet is then
    *  a menu beside it (ui/sheet.tsx `anchor`). Absent for a hold, the Actions palette or a shortcut. */
   anchor?: RefObject<HTMLElement | null>;
+  /** The ids of the tabs drawn beside this one, in their order, for the Move entries (ADR 0202). Absent: no Move. */
+  siblings?: readonly string[];
 }
 
 type Mode = "actions" | "rename";
@@ -65,6 +70,7 @@ export function TabActionsSheet({
   openInRename = false,
   armCloseOnOpen = false,
   anchor,
+  siblings,
 }: TabActionsSheetProps) {
   useLocale();
   const [mode, setMode] = useState<Mode>("actions");
@@ -82,10 +88,20 @@ export function TabActionsSheet({
   // the machine the write will land on (M22/03), which is the same scope `hostBlock` reads.
   const canRename = useMuxCapability("renameTab", scope);
   const canClose = useMuxCapability("closeTab", scope);
+  // A tab has no host of its own — the tab list is the LEAD's, and both writes here are addressed by
+  // the ambient scope. So the chip names the machine the write will land on: `?h=` when set,
+  // otherwise the lead. Nothing renders on a single-host install.
+  const host = useAmbientHost(scope?.host);
+  // Move (ADR 0202): only where that machine says it takes `POST /api/order`, and the strip passed the tabs beside it.
+  const order = useOrder(host);
+  const edges = siblings !== undefined && tab !== null && (order ?? 0) >= 1 ? moveEdges(siblings, tab.tabId) : undefined;
   // The entries of a tab chip's menu, by the row menu table (lib/row-menu.ts): the same table the pane sheets read.
-  const menu = rowMenu({ kind: "tab", can: { rename: canRename.capable, close: canClose.capable } });
+  const facts: RowFacts = { kind: "tab", can: { rename: canRename.capable, close: canClose.capable } };
+  if (edges !== undefined) facts.move = edges;
+  const menu = rowMenu(facts);
   const hasRename = menu.includes("rename");
   const hasClose = menu.includes("close");
+  const hasMove = MOVE_ENTRIES.some((entry) => menu.includes(entry));
 
   // Reset to the action list — and reprefill the label — whenever the sheet opens on a (new) tab, AND
   // whenever it closes, so reopening never lands you mid-rename. Intentionally NOT keyed on the live
@@ -160,10 +176,6 @@ export function TabActionsSheet({
   }
 
   const confirming = !!tab && pending === tab.tabId;
-  // A tab has no host of its own — the tab list is the LEAD's, and both writes here are addressed by
-  // the ambient scope. So the chip names the machine the write will land on: `?h=` when set,
-  // otherwise the lead. Nothing renders on a single-host install.
-  const host = useAmbientHost(scope?.host);
   // …and the same host is what decides whether either write may be attempted at all (§10.3). Same
   // gate as the pane sheet, one dimension up: undefined on a solo install and on a reachable host.
   const hostBlock = useHostWriteBlock(host);
@@ -202,10 +214,14 @@ export function TabActionsSheet({
               onClick={() => setMode("rename")}
             />
           )}
+          {/* Move (ADR 0202): left, right, to the start, to the end, by the table. Above the divider, away from Close. */}
+          {tab !== null && siblings !== undefined && (
+            <MoveRows menu={menu} level="tab" id={tab.tabId} ids={siblings} axis="x" scope={scope} onClose={onClose} onMoved={onRenamed} />
+          )}
           {/* Rename and Close tab are never neighbours: Close ends every pane in the tab, so it sits
               last, behind a divider and a gap of its own (a thumb aiming at Rename must not reach it).
               The divider only draws when both rows do. */}
-          {hasRename && hasClose && (
+          {(hasRename || hasMove) && hasClose && (
             <hr data-slot="tab-actions-divider" className="my-2 border-border" />
           )}
           {hasClose && (
@@ -221,7 +237,7 @@ export function TabActionsSheet({
               onClick={() => void requestClose()}
             />
           )}
-          {!hasRename && !hasClose && (
+          {!hasRename && !hasClose && !hasMove && (
             <p className="py-2 text-sm leading-snug text-muted-foreground">
               {canRename.note || canClose.note || t("space.tab.empty.fallback")}
             </p>

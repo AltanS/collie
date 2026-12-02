@@ -6,7 +6,7 @@ Every glyph the app draws is named by what it means. A theme's `glyphs` picks th
 them (ADR 0137). A family with no fitting glyph for a key draws the lucide one, shown as `(lucide)`.
 Phosphor's three sets share one map; the fill and duotone files add `-fill` and `-duotone`.
 
-346 keys.
+354 keys.
 
 Phosphor Fill draws these keys in the regular weight, so a cross stays a cross and an empty or
 not-started state stays empty: `action-check`, `action-x`, `answered`, `clear`, `close`, `confirm`, `copied`, `copy-failed`, `decision-dismissed`, `dismiss`, `done`, `mod-icon-check`, `mod-icon-x`, `mod-step-done`, `mod-step-failed`, `mod-step-todo`, `ok`, `plan-done`, `plan-pending`, `remove`, `selected`, `sent-ok`, `update-step-done`, `update-step-failed`, `update-step-skipped`, `voice-setup`, `zoom-out`.
@@ -161,6 +161,14 @@ These keys are solid in every set: `Icon` fills the lucide and iconoir glyph, an
 | `edit` | edit or rename | `Pencil` | `pencil-simple` | `edit-pencil` |
 | `focus-on-machine` | focus the pane on the machine's own screen | `Monitor` | `monitor` | `computer` |
 | `install-app` | install the app | `MonitorDown` | `tray-arrow-down` | `download-data-window` |
+| `move-down` | move a row one step down in its list | `ArrowDown` | `arrow-down` | `arrow-down` |
+| `move-left` | move a row one step left in its strip | `ArrowLeft` | `arrow-left` | `arrow-left` |
+| `move-right` | move a row one step right in its strip | `ArrowRight` | `arrow-right` | `arrow-right` |
+| `move-to-bottom` | move a row to the end of its list | `ArrowDownToLine` | `arrow-line-down` | `fast-arrow-down` |
+| `move-to-end` | move a row to the end of its strip | `ArrowRightToLine` | `arrow-line-right` | `fast-arrow-right` |
+| `move-to-start` | move a row to the start of its strip | `ArrowLeftToLine` | `arrow-line-left` | `fast-arrow-left` |
+| `move-to-top` | move a row to the top of its list | `ArrowUpToLine` | `arrow-line-up` | `fast-arrow-up` |
+| `move-up` | move a row one step up in its list | `ArrowUp` | `arrow-up` | `arrow-up` |
 | `new-space` | new space | `FolderPlus` | `folder-plus` | `folder-plus` |
 | `notifications` | push notifications | `Bell` | `bell` | `bell` |
 | `open-external` | open in another place | `ExternalLink` | `arrow-square-out` | `open-new-window` |

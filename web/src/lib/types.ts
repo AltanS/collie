@@ -2093,6 +2093,18 @@ export interface SeenAnswer {
 /** The seen route's answer, or its coded refusal (`seen.bad_body`, `seen.not_found`, `seen.not_settled`). */
 export type SeenResult = SeenAnswer | Extract<ActionResponse, { ok: false }>;
 
+/** The four levels of `POST /api/order` (ADR 0202). */
+export type OrderLevel = "group" | "space" | "tab" | "pane";
+
+/** What `POST /api/order` answers: the receipt of one move, `order` the parent's ids in their new order. */
+export interface OrderAnswer {
+  ok: true;
+  receipt: { requestId: string; outcome: "moved" | "unchanged"; via: "mux" | "collie"; order: string[] };
+}
+
+/** The order route's answer, or its coded refusal (`order.bad_body`, `order.unknown_row`, `order.mux_failed`, ...). */
+export type OrderResult = OrderAnswer | Extract<ActionResponse, { ok: false }>;
+
 export type UploadResponse =
   | { ok: true; path: string }
   | { ok: false; error: string; code?: ApiErrorCode; detail?: ApiErrorDetail };
