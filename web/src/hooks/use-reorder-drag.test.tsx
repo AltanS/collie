@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { gapAt, useReorderDrag } from "./use-reorder-drag";
-import { TOUCH_ARM_MS } from "./use-row-drag";
+import { LONG_PRESS_MS } from "./use-long-press";
 
 // HOLD, THEN DRAG (ADR 0202). The drag lessons of pull request 708 (`6bcd47d42`, `d04eb3cc2`), as cases of the one
 // module every list uses: a press that does not move moves nothing, a poll that removes the row mid-drag ends the
@@ -114,7 +114,7 @@ describe("useReorderDrag", () => {
       expect(onMove).not.toHaveBeenCalled();
 
       fireEvent.pointerDown(a, { ...touch, clientX: 10, clientY: 20 });
-      act(() => vi.advanceTimersByTime(TOUCH_ARM_MS));
+      act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
       fireEvent.pointerMove(a, { ...touch, clientX: 10, clientY: 90 });
       fireEvent.pointerUp(a, { ...touch, clientX: 10, clientY: 90 });
       expect(onMove).toHaveBeenCalledWith("a", "c", undefined);

@@ -29,7 +29,7 @@ import { useRowDrag, useVerticalSwipe, type DropTarget } from "@/hooks/use-row-d
 import { gapAt } from "@/hooks/use-reorder-drag";
 import { useOrder } from "@/hooks/use-order";
 import { sendMove } from "@/components/move-rows";
-import { beforeForDrop } from "@/lib/order-move";
+import { beforeForDrop, canReorder } from "@/lib/order-move";
 import { useShortcutHandler } from "@/hooks/use-shortcut-handler";
 import { tabCreateKey, useSpaceActions } from "@/hooks/use-spaces";
 import { useStripSnap } from "@/hooks/use-strip-snap";
@@ -447,7 +447,7 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
   const sidebarList = useRef<HTMLDivElement>(null);
   const dashPrefs = useDashPrefs();
   const orderRoute = useOrder(undefined);
-  const canMoveRows = !readOnly && !root.error && (orderRoute ?? 0) >= 1 && dashPrefs.prefs.paneOrder === "place";
+  const canMoveRows = canReorder({ route: orderRoute, writable: !readOnly && !root.error, placeOrder: dashPrefs.prefs.paneOrder === "place" });
   const moveInList = (rowKey: string, x: number, y: number) => {
     const list = sidebarList.current;
     const pane = byRow.get(rowKey);

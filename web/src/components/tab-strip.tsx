@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/labelled-strip";
 import { TabActionsSheet } from "@/components/tab-actions-sheet";
 import { sendMove } from "@/components/move-rows";
+import { canReorder } from "@/lib/order-move";
 import { useOrder } from "@/hooks/use-order";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
 import { StatusDot } from "@/components/status-badge";
@@ -329,10 +330,15 @@ export function TabStrip({
   const tabIds = wsTabs.map((tab) => tab.tabId);
   const reorder = useReorderDrag({
     axis: "x",
-    enabled: tabWrites && (order ?? 0) >= 1 && wsTabs.length > 1,
+    enabled: canReorder({ route: order, writable: tabWrites }) && wsTabs.length > 1,
     scroller: () => scrollerRef.current,
     onMove: (id, before) => {
       void sendMove({ level: "tab", id, before }, scope, onRenamed);
+    },
+    // The tab's menu opens at the lift of a still hold (hooks/use-row-hold.ts), the sheet a hold has always opened.
+    onMenu: (id) => {
+      const tab = wsTabs.find((x) => x.tabId === id);
+      if (tab !== undefined && actionsEnabled) openSheet(tab, "list");
     },
   });
 

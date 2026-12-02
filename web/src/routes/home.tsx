@@ -8,6 +8,7 @@ import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { AgentList } from "@/components/agent-list";
 import { DurableHome } from "@/components/durable-home";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
+import { canReorder } from "@/lib/order-move";
 import { treeMoveIds } from "@/lib/pane-tree";
 import { sendMove } from "@/components/move-rows";
 import { useOrder } from "@/hooks/use-order";
@@ -285,6 +286,13 @@ export function HomeRoute() {
   // itself, scrolled into view and focused in its new place (`reveal`), not a toast.
   const pins = usePins();
   const [held, setHeld] = useState<AgentView | null>(null);
+  // Whether the held row can move (lib/order-move.ts `canReorder`), as the list that drew it answered: its Move
+  // entries follow the same answer its drag did.
+  const [heldMovable, setHeldMovable] = useState(false);
+  const holdRow = useCallback((pane: AgentView, movable: boolean) => {
+    setHeld(pane);
+    setHeldMovable(movable);
+  }, []);
   const [reveal, setReveal] = useState<{ rowKey: string } | null>(null);
   const revalidator = useRevalidator();
   const { refused: notPaired } = usePairing();
@@ -292,7 +300,7 @@ export function HomeRoute() {
   // A drag in the list moves a pane among the panes of its tab (ADR 0202): where the front machine takes
   // `POST /api/order` and this device may write. A member that does not answers `order.member_too_old` in a toast.
   const orderRoute = useOrder(undefined);
-  const canMoveRows = !readOnly && data.stale !== true && (orderRoute ?? 0) >= 1;
+  const canMoveRows = canReorder({ route: orderRoute, writable: !readOnly && data.stale !== true });
 
   // THE FLOATING NEW BUTTON (DESIGN.md §1, M48 spec 01), on the Dashboard tab only: Crew and Files
   // are other lists, and a create entry over them would read as theirs. Drawn when this machine can
@@ -749,7 +757,7 @@ export function HomeRoute() {
         onSeenChange={() => revalidator.revalidate()}
         // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only. The list nests
         // by space, so only the roots of the tab take part, and a child drawn under its parent has none (ADR 0204).
-        {...(held !== null && canMoveRows && prefs.paneOrder === "place" ? { move: { ids: treeMoveIds(herd, held, workspaceGroupKey), axis: "y" as const } } : {})}
+        {...(held !== null && heldMovable ? { move: { ids: treeMoveIds(herd, held, workspaceGroupKey), axis: "y" as const } } : {})}
       />
 
       {fabFloat && !sheetOpen && !keyboardOpen && (

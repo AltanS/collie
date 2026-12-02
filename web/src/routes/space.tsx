@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRevalidator } from "react-router";
 
 import { RouteHeader, SettingsGear } from "@/components/app-header";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
+import { canReorder } from "@/lib/order-move";
 import { tabNestKey, treeMoveIds } from "@/lib/pane-tree";
 import { sendMove } from "@/components/move-rows";
 import { useOrder } from "@/hooks/use-order";
@@ -56,8 +57,15 @@ export function SpaceRoute() {
   const readOnly = isReadOnly(data.device) || notPaired;
   // Moving a pane in its tab (ADR 0202): where the front machine takes `POST /api/order` and this device may write.
   const orderRoute = useOrder(undefined);
-  const canMoveRows = !readOnly && data.stale !== true && (orderRoute ?? 0) >= 1;
+  const canMoveRows = canReorder({ route: orderRoute, writable: !readOnly && data.stale !== true });
   const [held, setHeld] = useState<AgentView | null>(null);
+  // Whether the held row can move (lib/order-move.ts `canReorder`), as the list that drew it answered: its Move
+  // entries follow the same answer its drag did.
+  const [heldMovable, setHeldMovable] = useState(false);
+  const holdRow = useCallback((pane: AgentView, movable: boolean) => {
+    setHeld(pane);
+    setHeldMovable(movable);
+  }, []);
   const herd = useMemo(() => [...data.agents, ...data.shellPanes], [data.agents, data.shellPanes]);
 
   // Tab selection is ephemeral view state (no deep-link need). Reset it when the space changes:
@@ -244,7 +252,7 @@ export function SpaceRoute() {
         onSeenChange={() => revalidator.revalidate()}
         // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only. A space's view
         // nests by tab, so only the tab's roots take part, and a child drawn under its parent has none (ADR 0204).
-        {...(held !== null && canMoveRows ? { move: { ids: treeMoveIds(herd, held, tabNestKey), axis: "y" as const } } : {})}
+        {...(held !== null && heldMovable ? { move: { ids: treeMoveIds(herd, held, tabNestKey), axis: "y" as const } } : {})}
       />
     </div>
   );

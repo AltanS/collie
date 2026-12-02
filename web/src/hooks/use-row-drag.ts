@@ -1,37 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 
-import { buzz } from "@/lib/haptics";
+import { useRowHold } from "@/hooks/use-row-hold";
 
-// The gestures a pane row takes on a large screen (ADR 0120): a long-press, or a right-click for a
-// mouse, opens the row's menu ("Open here", "Open beside"), and a drag carries the row into the strip
-// of columns. Pointer Events only, so touch and mouse share one path.
+// The gestures a pane row takes on a large screen (ADR 0120): the row's menu ("Open here", "Open beside" and the
+// rest), and a drag that carries the row into the strip of columns or, released in the list, moves it there
+// (ADR 0202). Pointer Events only, so touch and mouse share one path.
 //
-// DELEGATED. The rows belong to the real `ThreadSidebar` and to the rail, which take only a tap, so
-// the handlers go on a host element around the list and read the row off the event target: any
-// element carrying `data-pane-key`. Nothing in the list knows about the gestures.
+// DELEGATED. The rows belong to the real `ThreadSidebar` and to the rail, which take only a tap, so the handlers go
+// on a host element around the list and read the row off the event target: any element carrying `data-pane-key`.
+// Nothing in the list knows about the gestures.
 //
-// WHY A TOUCH DRAG NEEDS A SHORT HOLD FIRST. The list scrolls vertically, and a finger that moves at
-// once is a scroll. So on touch a row arms for a drag only after a short hold; a finger that moves
-// earlier is left to the browser. The armed hold turns `touchmove` into a preventDefault, which is
-// what stops the list scrolling under the drag. A mouse has no such conflict and drags after a few
-// pixels. A hold that never moves reaches the long-press mark and opens the menu instead.
-
-/** Same mark as hooks/use-long-press.ts. */
-const LONG_PRESS_MS = 500;
-/** A touch row is armed for a drag after this hold, before the long-press mark. */
-export const TOUCH_ARM_MS = 220;
-/**
- * The hold look on a wide-layout row starts this long after the finger lands. Its OWN time: `use-long-press.ts` moved
- * its look to 250ms (a slow tap is no hold there), but this gesture arms a drag at 220ms, and a look that came after
- * the arm would show a drag that had already begun with nothing to say it was coming. So it stays where it was, before
- * the arm.
- */
-export const ROW_LOOK_MS = 150;
-const MOUSE_DRAG_PX = 6;
-const TOUCH_SCROLL_PX = 10;
-/** How often the strip scrolls at its edge while a drag holds there. */
-const EDGE_TICK_MS = 16;
+// WHICH GESTURE A PRESS IS comes from hooks/use-row-hold.ts, the rule every list that moves rows shares: on touch a
+// still hold arms the row, a move after it drags, and a lift without a move opens the menu; a finger that moves
+// before the hold is a scroll. A mouse drags after a few pixels, and a right click opens the menu at once. Every row
+// here can drag (into the columns), so every row takes that rule.
 
 /** Where a drop would land, in the strip's own scroll coordinates. */
 export interface DropTarget {
@@ -63,60 +46,14 @@ interface Options {
   onRelease?: (rowKey: string, clientX: number, clientY: number) => void;
 }
 
-interface Gesture {
-  pointerId: number;
-  key: string;
-  row: HTMLElement;
-  touch: boolean;
-  startX: number;
-  startY: number;
-  armed: boolean;
-  dragging: boolean;
-  longTimer: ReturnType<typeof setTimeout> | null;
-  armTimer: ReturnType<typeof setTimeout> | null;
-  shownTimer: ReturnType<typeof setTimeout> | null;
-}
-
-/** The row a pointer target stands for: the nearest element with `data-pane-key`. */
-function rowOf(target: EventTarget | null): HTMLElement | null {
-  if (!(target instanceof Element)) return null;
-  return target.closest<HTMLElement>("[data-pane-key]");
-}
+/** How often the strip scrolls at its edge while a drag holds there. */
+const EDGE_TICK_MS = 16;
 
 export function useRowDrag(options: Options) {
   const opts = useRef(options);
   opts.current = options;
-  const gesture = useRef<Gesture | null>(null);
-  const armedRef = useRef(false);
-  const suppressClick = useRef(false);
   const lastPoint = useRef({ x: 0, y: 0 });
   const [drag, setDrag] = useState<RowDrag | null>(null);
-
-  const stop = useCallback(() => {
-    const g = gesture.current;
-    if (g === null) return;
-    if (g.longTimer !== null) clearTimeout(g.longTimer);
-    if (g.armTimer !== null) clearTimeout(g.armTimer);
-    if (g.shownTimer !== null) clearTimeout(g.shownTimer);
-    delete g.row.dataset.holding;
-    g.row.style.removeProperty("animation-duration");
-    if (g.row.hasPointerCapture?.(g.pointerId) === true) g.row.releasePointerCapture(g.pointerId);
-    gesture.current = null;
-    armedRef.current = false;
-    setDrag(null);
-  }, []);
-
-  useEffect(() => stop, [stop]);
-
-  // A touchmove must be non-passive to be allowed to stop the list scrolling, and React registers
-  // its own touch listeners passive, so this one is attached by hand. It acts only while armed.
-  useEffect(() => {
-    const onTouchMove = (e: TouchEvent) => {
-      if (armedRef.current && e.cancelable) e.preventDefault();
-    };
-    document.addEventListener("touchmove", onTouchMove, { passive: false });
-    return () => document.removeEventListener("touchmove", onTouchMove);
-  }, []);
 
   // While dragging, the strip scrolls at its edges even if the pointer holds still.
   const dragging = drag !== null;
@@ -126,129 +63,31 @@ export function useRowDrag(options: Options) {
     return () => window.clearInterval(id);
   }, [dragging]);
 
-  const onPointerDown = useCallback(
-    (e: ReactPointerEvent<HTMLElement>) => {
-      if (e.button !== 0) return;
-      const row = rowOf(e.target);
-      const key = row?.dataset.paneKey;
-      if (row === null || key === undefined) return;
-      stop();
-      suppressClick.current = false;
-      const touch = e.pointerType !== "mouse";
-      const g: Gesture = {
-        pointerId: e.pointerId,
-        key,
-        row,
-        touch,
-        startX: e.clientX,
-        startY: e.clientY,
-        armed: !touch,
-        dragging: false,
-        longTimer: null,
-        armTimer: null,
-        shownTimer: null,
-      };
-      lastPoint.current = { x: e.clientX, y: e.clientY };
-      // The hold shows itself from one place (DESIGN.md §2, "A hold shows itself in paint").
-      g.shownTimer = setTimeout(() => {
-        row.dataset.holding = "";
-        row.style.animationDuration = `${LONG_PRESS_MS - ROW_LOOK_MS}ms`;
-      }, ROW_LOOK_MS);
-      g.longTimer = setTimeout(() => {
-        suppressClick.current = true;
-        stop();
-        buzz();
-        opts.current.onMenu(key);
-      }, LONG_PRESS_MS);
-      if (touch) {
-        g.armTimer = setTimeout(() => {
-          g.armed = true;
-          armedRef.current = true;
-        }, TOUCH_ARM_MS);
-      }
-      gesture.current = g;
+  const hostProps = useRowHold({
+    enabled: true,
+    selector: "[data-pane-key]",
+    onMenu: (row) => {
+      const key = row.dataset.paneKey;
+      if (key !== undefined) opts.current.onMenu(key);
     },
-    [stop],
-  );
-
-  const onPointerMove = useCallback(
-    (e: ReactPointerEvent<HTMLElement>) => {
-      const g = gesture.current;
-      if (g === null || e.pointerId !== g.pointerId) return;
-      lastPoint.current = { x: e.clientX, y: e.clientY };
-      const dist = Math.hypot(e.clientX - g.startX, e.clientY - g.startY);
-      if (!g.dragging) {
-        // A touch that moves before it is armed is a scroll. Leave it to the browser.
-        if (g.touch && !g.armed && dist > TOUCH_SCROLL_PX) {
-          suppressClick.current = false;
-          stop();
-          return;
-        }
-        if (!g.armed || dist <= MOUSE_DRAG_PX) return;
-        g.dragging = true;
-        suppressClick.current = true;
-        if (g.longTimer !== null) clearTimeout(g.longTimer);
-        g.longTimer = null;
-        if (g.shownTimer !== null) clearTimeout(g.shownTimer);
-        delete g.row.dataset.holding;
-        g.row.setPointerCapture?.(g.pointerId);
-      }
-      setDrag({ key: g.key, x: e.clientX, y: e.clientY, drop: opts.current.locate(e.clientX, e.clientY) });
-    },
-    [stop],
-  );
-
-  const onPointerUp = useCallback(
-    (e: ReactPointerEvent<HTMLElement>) => {
-      const g = gesture.current;
-      if (g === null || e.pointerId !== g.pointerId) return;
-      if (!g.dragging) {
-        stop();
-        return;
-      }
-      const drop = opts.current.locate(e.clientX, e.clientY);
-      const key = g.key;
-      stop();
-      if (drop !== null) opts.current.onDrop(key, drop.index);
-      else opts.current.onRelease?.(key, e.clientX, e.clientY);
-    },
-    [stop],
-  );
-
-  const onPointerCancel = useCallback(() => {
-    suppressClick.current = false;
-    stop();
-  }, [stop]);
-
-  // A completed hold or a drag must not also tap the row.
-  const onClickCapture = useCallback((e: ReactMouseEvent<HTMLElement>) => {
-    if (!suppressClick.current) return;
-    suppressClick.current = false;
-    e.stopPropagation();
-    e.preventDefault();
-  }, []);
-
-  // Right-click, and Android's long-press, raise contextmenu. Same menu.
-  const onContextMenu = useCallback(
-    (e: ReactMouseEvent<HTMLElement>) => {
-      const key = rowOf(e.target)?.dataset.paneKey;
+    onDragStart: () => {},
+    onDragMove: (press, x, y) => {
+      const key = press.row.dataset.paneKey;
       if (key === undefined) return;
-      e.preventDefault();
-      // Android raises contextmenu on its own long-press, after our timer may already have opened
-      // the menu; a second open is the same menu, so it is harmless. Only a press still held then
-      // owes its release no tap. A right-click is no press here (the button is not 0) and is
-      // followed by no click, so it must leave the next real tap alone.
-      if (gesture.current !== null) suppressClick.current = true;
-      stop();
-      opts.current.onMenu(key);
+      lastPoint.current = { x, y };
+      setDrag({ key, x, y, drop: opts.current.locate(x, y) });
     },
-    [stop],
-  );
+    onDrop: (press, x, y) => {
+      const key = press.row.dataset.paneKey;
+      if (key === undefined) return;
+      const drop = opts.current.locate(x, y);
+      if (drop !== null) opts.current.onDrop(key, drop.index);
+      else opts.current.onRelease?.(key, x, y);
+    },
+    onDragEnd: () => setDrag(null),
+  });
 
-  return {
-    drag,
-    hostProps: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture, onContextMenu },
-  };
+  return { drag, hostProps };
 }
 
 /**

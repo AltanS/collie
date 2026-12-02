@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/labelled-strip";
 import { SpaceActionsSheet } from "@/components/space-actions-sheet";
 import { sendMove } from "@/components/move-rows";
+import { canReorder } from "@/lib/order-move";
 import { useAmbientHost, useHostWriteBlock } from "@/components/crew-provider";
 import { useOrder } from "@/hooks/use-order";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
@@ -94,7 +95,9 @@ export function SpaceStrip({
   const spaceHost = useAmbientHost(scope?.host);
   const spaceHostBlock = useHostWriteBlock(spaceHost);
   const order = useOrder(spaceHost);
-  const moveOpen = (order ?? 0) >= 1 && workspaces.length > 1 && onRenamed !== undefined && readOnly !== true && savedCopy !== true && spaceHostBlock === undefined;
+  const moveOpen =
+    canReorder({ route: order, writable: onRenamed !== undefined && readOnly !== true && savedCopy !== true && spaceHostBlock === undefined }) &&
+    workspaces.length > 1;
   const actionsEnabled = (renameOpen || moveOpen) && onRenamed !== undefined;
   const spaceIds = workspaces.map((w) => w.workspaceId);
   // The space open here, renamed from the Actions palette (ADR 0165): only where this strip offers the
@@ -123,6 +126,14 @@ export function SpaceStrip({
     scroller: () => scrollerRef.current,
     onMove: (id, before) => {
       void sendMove({ level: "space", id, before }, scope, onRenamed);
+    },
+    // The chip's menu opens at the lift of a still hold (hooks/use-row-hold.ts), the sheet a hold has always opened.
+    onMenu: (id) => {
+      const space = workspaces.find((w) => w.workspaceId === id);
+      if (space === undefined || !actionsEnabled) return;
+      setRenameDoor(false);
+      sheetAnchor.current = null;
+      setSheetSpace(space);
     },
   });
   // Keyed on `selected`; the drill-in (`onBack` set) has no active chip at all — "Back" isn't one —

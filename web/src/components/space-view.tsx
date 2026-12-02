@@ -8,6 +8,7 @@ import type { Scope } from "@/lib/scope";
 import { AgentCard } from "./agent-card";
 import { PlaceTreeRows } from "./place-tree";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
+import { canReorder } from "@/lib/order-move";
 import { t, tn } from "@/lib/i18n";
 import { useLocale } from "@/hooks/use-locale";
 
@@ -70,6 +71,11 @@ export function SpaceView({
       const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && p.tabId === group);
       if (pane !== undefined) onMove?.(pane, before);
     },
+    // A row that can move opens its menu from the list's hold (hooks/use-row-hold.ts): at the lift of a still hold.
+    onMenu: (key, group) => {
+      const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && p.tabId === group);
+      if (pane !== undefined) onHold?.(pane, true);
+    },
   });
   // Host-qualified: another machine's `w1` is not this space, however identically it is numbered.
   const allGroups = groupPanesByTab(workspace.workspaceId, tabs, agents, shellPanes, host);
@@ -131,8 +137,11 @@ export function SpaceView({
                   key={p.paneId}
                   agent={p}
                   tree={tree}
-                  // A child drawn under its parent moves with it: no order key (ADR 0204, lib/pane-tree.ts `treeMoveIds`).
-                  {...(onMove === undefined || tree?.nested === true ? {} : { order: { key: p.paneId, group: p.tabId } })}
+                  // THE ROW CAN MOVE (lib/order-move.ts `canReorder`), read where `onMove` was given (routes/space.tsx). A
+                  // child drawn under its parent moves with it: no order key (ADR 0204, lib/pane-tree.ts `treeMoveIds`).
+                  {...(canReorder({ route: onMove === undefined ? undefined : 1, writable: onMove !== undefined, nested: tree?.nested === true })
+                    ? { order: { key: p.paneId, group: p.tabId } }
+                    : {})}
                   onClick={(el) => onOpen(p, el)}
                   glideKey={glideKeyOf?.(p)}
                   onPress={onPress && (() => onPress(p))}

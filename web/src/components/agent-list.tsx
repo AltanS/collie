@@ -21,6 +21,7 @@ import { peekSpaceLanding } from "@/lib/space-landing";
 import type { AgentView, BridgeStatus, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
 import { hostKey, paneRowKey, paneScope } from "@/lib/hosts";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
+import { canReorder } from "@/lib/order-move";
 import { machinesHiddenFrom } from "@/lib/hidden-machines";
 import { pinMatcher, type Pin } from "@/lib/pins";
 import { inRankOrder, type PaneOrder } from "@/lib/pane-order";
@@ -189,8 +190,11 @@ interface AgentListProps {
    * Dashboard; withheld, it is not, and the list keeps whatever `order` says.
    */
   onOrderChange?: (order: PaneOrder) => void;
-  /** A hold on a pane row: open that pane's actions sheet. Omit and the rows have no hold. */
-  onHold?: (pane: AgentView) => void;
+  /**
+   * A hold on a pane row: open that pane's actions sheet. Omit and the rows have no hold. `movable` is the row's own
+   * answer to `canReorder` (lib/order-move.ts), the one the drag read: the sheet offers Move entries only then.
+   */
+  onHold?: (pane: AgentView, movable: boolean) => void;
   /**
    * A drop that moves a pane among the panes of its tab (ADR 0202): in front of `before`, or to the end. Given only
    * where the device may write and the machine takes `POST /api/order`; the rows take the drag only in place order.
@@ -556,14 +560,21 @@ export function AgentList({
   // HOLD, THEN DRAG a row among the panes of its own tab (ADR 0202), in place order only: a row's list is its tab on
   // its machine and in its session, so a drop never crosses a tab (`data-order-group`). Within one group a pane id is
   // unique, so the row's key is the pane id the route names.
+  // `onMove` is given only where the machine takes the route and this device may write (routes/home.tsx, `canReorder`).
   const movable = onMove !== undefined && order === "place";
+  const paneOfKey = (key: string, group: string | undefined) => [...agents, ...shellPanes].find((p) => p.paneId === key && orderGroupOf(p) === group);
   const reorder = useReorderDrag({
     axis: "y",
     enabled: movable,
     scroller: () => (document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null),
     onMove: (key, before, group) => {
-      const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && orderGroupOf(p) === group);
+      const pane = paneOfKey(key, group);
       if (pane !== undefined) onMove?.(pane, before);
+    },
+    // A row that can move opens its menu from the list's hold (hooks/use-row-hold.ts): at the lift of a still hold.
+    onMenu: (key, group) => {
+      const pane = paneOfKey(key, group);
+      if (pane !== undefined) onHold?.(pane, true);
     },
   });
   const all = triage(agents);
@@ -757,17 +768,31 @@ export function AgentList({
   // same hold.
   // `band` is the large screen's card in the band above the grid (ADR 0158): the same row's session, so it
   // carries no DOM id (the row in its Space has it) and draws the card density, with the question.
-  const row = (a: AgentView, scope: "place" | "herd" = "place", band = false, tree?: TreeMarks) => (
+  const row = (a: AgentView, scope: "place" | "herd" = "place", band = false, tree?: TreeMarks) => {
+    // THE ROW CAN MOVE (lib/order-move.ts `canReorder`): its order key and its menu's Move entries both follow this. A
+    // child drawn under its parent moves with it, so the drag's gaps count the roots only (ADR 0204); a search leaves
+    // rows the person cannot see between the ones drawn; a pinned row or the band's card is not in its tab's list.
+    const canMove =
+      scope === "place" &&
+      !band &&
+      canReorder({
+        // The route and the right to write were read where `onMove` was given (routes/home.tsx).
+        route: onMove === undefined ? undefined : 1,
+        writable: onMove !== undefined,
+        placeOrder: order === "place",
+        filtered: hits !== null,
+        nested: tree?.nested === true,
+      });
+    return (
     <AgentCard
       key={paneRowKey(a)}
-      // A child drawn under its parent moves with it: no order key, so the drag's gaps count the roots only (ADR 0204).
-      {...(movable && scope === "place" && !band && tree?.nested !== true ? { order: { key: a.paneId, group: orderGroupOf(a) } } : {})}
+      {...(canMove ? { order: { key: a.paneId, group: orderGroupOf(a) } } : {})}
       id={band ? undefined : rowDomId(paneRowKey(a))}
       agent={a}
       onClick={(el) => onOpen(a, el)}
       glideKey={glideKeyOf?.(a)}
       onPress={onPress && (() => onPress(a))}
-      onHold={onHold && (() => onHold(a))}
+      onHold={onHold && (() => onHold(a, false))}
       scope={scope}
       statusStyle="dot"
       density={band ? "card" : "row"}

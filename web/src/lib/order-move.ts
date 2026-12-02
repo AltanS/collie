@@ -72,3 +72,26 @@ export function paneSiblings(panes: readonly PanePlace[], pane: PanePlace): stri
     .toSorted((a, b) => (a.tabPosition ?? Number.MAX_SAFE_INTEGER) - (b.tabPosition ?? Number.MAX_SAFE_INTEGER) || a.paneId.localeCompare(b.paneId))
     .map((p) => p.paneId);
 }
+
+/**
+ * What decides whether a row can be moved by hand (ADR 0202, addendum of 2026-12-02). The drag and the menu's Move
+ * entries both read {@link canReorder}, so a row that drags has Move entries and a row that has none does not drag;
+ * such a row's hold opens its menu at the hold's mark, as before.
+ */
+export interface ReorderFacts {
+  /** `order` of `/api/config` for the machine the list moves rows on; absent: no route (an older bridge or member). */
+  readonly route: number | undefined;
+  /** This device may write there: paired, not read only, not a saved copy, no write block for that machine. */
+  readonly writable: boolean;
+  /** The list draws in place order. The activity and cache views are a view choice, not an order. Default true. */
+  readonly placeOrder?: boolean;
+  /** A search narrows the list: a drop among the rows left would name a place the person cannot see. */
+  readonly filtered?: boolean;
+  /** The row draws under its parent (ADR 0204): it moves with its parent, never alone. */
+  readonly nested?: boolean;
+}
+
+/** Whether a row can be moved by hand: by a hold then a drag, and by its menu's Move entries. */
+export function canReorder(facts: ReorderFacts): boolean {
+  return (facts.route ?? 0) >= 1 && facts.writable && facts.placeOrder !== false && facts.filtered !== true && facts.nested !== true;
+}

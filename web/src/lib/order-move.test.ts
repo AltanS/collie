@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { beforeForDrop, beforeForStep, moveEdges, paneSiblings } from "./order-move";
+import { beforeForDrop, beforeForStep, canReorder, moveEdges, paneSiblings } from "./order-move";
 
 // ADR 0202: a Move entry and a drop both turn into the `before` of `POST /api/order`, from the rows on screen.
 const ROWS = ["a", "b", "c", "d"];
@@ -70,5 +70,18 @@ describe("paneSiblings", () => {
       { paneId: "p4", tabId: "t1", tabPosition: 1 },
     ];
     expect(paneSiblings(panes, { paneId: "p1", tabId: "t1" })).toEqual(["p1", "p4", "p3"]);
+  });
+});
+
+describe("canReorder", () => {
+  it("a row moves by hand only where the route is, the device may write, the list is in place order, unfiltered, and the row is no nested child", () => {
+    const base = { route: 1, writable: true } as const;
+    expect(canReorder(base)).toBe(true);
+    expect(canReorder({ ...base, route: undefined })).toBe(false);
+    expect(canReorder({ ...base, route: 0 })).toBe(false);
+    expect(canReorder({ ...base, writable: false })).toBe(false);
+    expect(canReorder({ ...base, placeOrder: false })).toBe(false);
+    expect(canReorder({ ...base, filtered: true })).toBe(false);
+    expect(canReorder({ ...base, nested: true })).toBe(false);
   });
 });

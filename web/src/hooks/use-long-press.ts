@@ -2,14 +2,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import { buzz } from "@/lib/haptics";
+import { rowHoldOwns } from "@/lib/row-hold-dom";
 
 // Hold a pill this long before the press counts as a long-press. Long enough that a tap or a scroll
 // fling never trips it, short enough to feel intentional rather than sluggish. 500, since the hitbox
 // investigation: a press of 440ms or more used to open the sheet and no pane, and a slow tap is a
 // tap. The hold now has to be meant, and the look below says it is coming from 250ms.
-// Exported: the one hold mark. The drag that reorders rows (hooks/use-row-drag.ts) reads this number and
-// {@link MOVE_CANCEL_PX} and {@link HOLD_FEEDBACK_DELAY_MS} instead of keeping its own copy, so a hold
-// that starts a menu on one row and a drag on another means the same press.
+// Exported: the one hold mark. The hold of a row that can move (hooks/use-row-hold.ts) reads this number and
+// {@link MOVE_CANCEL_PX} and {@link HOLD_FEEDBACK_DELAY_MS} instead of keeping its own copy, so a hold that opens
+// a menu on one row and arms a drag on another means the same press. Such a row's own long press stands down
+// (lib/row-hold-dom.ts `rowHoldOwns`): there the hold arms the row, and the menu opens at the lift.
 export const LONG_PRESS_MS = 500;
 // Movement past this (px, from the press origin) cancels the pending long-press — that's a scroll or
 // a drag, not a hold. Keeps the strip's horizontal scroll working: a sideways pan cancels the timer.
@@ -155,6 +157,9 @@ export function useLongPress(
   const onPointerDown = useCallback(
     (e: ReactPointerEvent) => {
       if (!onLongPress) return;
+      // A row that can move gives its hold to the list's host (hooks/use-row-hold.ts): there the hold arms the row,
+      // and the menu waits for the lift. This press is not ours.
+      if (e.currentTarget instanceof Element && rowHoldOwns(e.currentTarget)) return;
       // A primary pointer has no other finger down (the browser says so), whatever this set kept.
       if (e.isPrimary) down.current.clear();
       // The pointer's id; a hand-built event with none counts as pointer 0, one finger.
@@ -235,6 +240,8 @@ export function useLongPress(
   const onContextMenu = useCallback(
     (e: ReactMouseEvent) => {
       if (!onLongPress) return;
+      // The host of a row that can move answers its `contextmenu` (an arm under a finger, a menu for a mouse).
+      if (e.currentTarget instanceof Element && rowHoldOwns(e.currentTarget)) return;
       e.preventDefault();
       fire();
       finish();

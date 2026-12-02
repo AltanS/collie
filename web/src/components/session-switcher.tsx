@@ -18,7 +18,7 @@ import { useOrder } from "@/hooks/use-order";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
 import { shieldFromSheetPull } from "@/hooks/use-board-drag";
 import { MoveRows, sendMove } from "@/components/move-rows";
-import { moveEdges } from "@/lib/order-move";
+import { canReorder, moveEdges } from "@/lib/order-move";
 import { rowMenu, type RowFacts } from "@/lib/row-menu";
 
 interface SessionSwitcherProps {
@@ -50,13 +50,15 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
   const nav = useNav();
   // MOVE A GROUP (ADR 0202): a hold on a row opens its Move entries, and a hold then a drag moves it in the list.
   const order = useOrder(scope.host);
-  const movable = canWrite && (order ?? 0) >= 1 && sessions.length > 1;
+  const movable = canReorder({ route: order, writable: canWrite }) && sessions.length > 1;
   const names = sessions.map((s) => s.name);
   const [held, setHeld] = useState<string | null>(null);
   const reorder = useReorderDrag({
     axis: "y",
     enabled: movable,
     onMove: (id, before) => void sendMove({ level: "group", id, before }, scope.host === undefined ? undefined : { host: scope.host }, onMoved),
+    // The row's menu (its Move entries) opens at the lift of a still hold (hooks/use-row-hold.ts).
+    onMenu: (name) => setHeld(name),
   });
   const heldEdges = held === null ? undefined : moveEdges(names, held);
   const heldFacts: RowFacts = { kind: "group" };

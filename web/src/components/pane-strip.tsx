@@ -7,6 +7,7 @@ import { LabelledStrip, STRIP_TAP_TARGET } from "@/components/ui/labelled-strip"
 import { StatusDot } from "@/components/status-badge";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
 import { sendMove } from "@/components/move-rows";
+import { canReorder } from "@/lib/order-move";
 import { useHostWriteBlock } from "@/components/crew-provider";
 import { useOrder } from "@/hooks/use-order";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
@@ -96,7 +97,7 @@ export function PaneStrip({
   const paneHost = panes[0]?.host;
   const order = useOrder(paneHost);
   const hostBlock = useHostWriteBlock(paneHost);
-  const canMove = actionsEnabled && (order ?? 0) >= 1 && readOnly !== true && savedCopy !== true && hostBlock === undefined;
+  const canMove = canReorder({ route: order, writable: actionsEnabled && readOnly !== true && savedCopy !== true && hostBlock === undefined });
   const paneIds = panes.map((p) => p.paneId);
   const reorder = useReorderDrag({
     axis: "x",
@@ -104,6 +105,11 @@ export function PaneStrip({
     scroller: () => scrollerRef.current,
     onMove: (id, before) => {
       void sendMove({ level: "pane", id, before }, scope, onRenamed);
+    },
+    // The pill's menu opens at the lift of a still hold (hooks/use-row-hold.ts), the sheet a hold has always opened.
+    onMenu: (id) => {
+      const pane = panes.find((p) => p.paneId === id);
+      if (pane !== undefined && actionsEnabled) setSheetPane(pane);
     },
   });
   // The pane screen remounts for every pane it opens: the memory key keeps this row where it stood.
