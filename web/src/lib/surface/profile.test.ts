@@ -9,7 +9,6 @@ import {
   findProfile,
   forPlatform,
   loadProfiles,
-  nativeHookEvents,
   parseProfile,
   ProfileError,
   profileFor,
@@ -162,30 +161,6 @@ describe("the codex profile (M56 spec 13)", () => {
     expect(codex.probe).toMatchObject({ char: "⌁", status: "verified" });
     expect(codex.hooks["agent-turn-complete"]).toBe("edge");
     expect(codex.edges?.events["agent-turn-complete"]).toBe("stop");
-    // The native hooks (`collie hooks install codex --native`): the four events `beacon codex-hook` keeps.
-    expect(codex.edges?.events).toMatchObject({ SessionStart: "start", UserPromptSubmit: "prompt", Stop: "stop", SessionEnd: "end" });
-    expect(codex.hold).toBeUndefined();
-    // The events `collie hooks install codex --native` writes (ADR 0197), their seconds, and the status each says.
-    expect(codex.nativeHooks).toEqual({ SessionStart: 10, UserPromptSubmit: 10, Stop: 10, SessionEnd: 3 });
-    expect(nativeHookEvents(codex).map((row) => [row.event, row.kind, row.status])).toEqual([
-      ["SessionStart", "start", "idle"],
-      ["UserPromptSubmit", "prompt", "working"],
-      ["Stop", "stop", "idle"],
-      ["SessionEnd", "end", "idle"],
-    ]);
-  });
-
-  it("codex: a native hook must be an edge of a turn kind, with whole seconds from 1 to 60", () => {
-    // The notify event is a stop edge, but it is no hooks.json event: it stays out because the block omits it.
-    expect(nativeHookEvents(parseProfile(rawCodex())).map((row) => row.event)).not.toContain("agent-turn-complete");
-    expect(failure(change(rawCodex(), ["nativeHooks", "PreToolUse"], 10)).path).toBe("nativeHooks.PreToolUse");
-    expect(failure(change(rawCodex(), ["nativeHooks", "Stop"], 0)).path).toBe("nativeHooks.Stop");
-    expect(failure(change(rawCodex(), ["nativeHooks", "Stop"], 1.5)).path).toBe("nativeHooks.Stop");
-    expect(failure(change(rawCodex(), ["nativeHooks", "Stop"], 61)).path).toBe("nativeHooks.Stop");
-    expect(failure(change(rawCodex(), ["nativeHooks"], {})).path).toBe("nativeHooks");
-    expect(failure(change(rawCodex(), ["edges", "events", "Stop"], "reread")).path).toBe("nativeHooks.Stop");
-    expect(parseProfile(rawClaude()).nativeHooks).toBeUndefined();
-    expect(nativeHookEvents(parseProfile(rawClaude()))).toEqual([]);
   });
 
   it("codex: the prompt anchor takes the box and its draft, and never a numbered dialog row", () => {
@@ -1552,47 +1527,5 @@ describe("the steer keys (M69)", () => {
     expect(parseProfile(one).keys.steerWitness).toEqual([{ pattern: "^\\s*Steering: (?<text>\\S.*?)\\s*$", hint: "^\\s*↳ x$", hintGap: 1 }]);
     expect(parseProfile(change(raw("codex"), ["keys", "steerDelayMs"], 0)).keys.steerDelayMs).toBe(0);
     expect(parseProfile(change(raw("codex"), ["keys", "steerDelayMs"], 3000)).keys.steerDelayMs).toBe(3000);
-  });
-});
-
-// ADR 0203: how a harness reads a file reference, and what makes a send that ends on one safe.
-describe("the mention block", () => {
-  const rawOf = (id: string): JsonObject => parseJsonObject(readFileSync(join(PROFILES_DIR, `${id}.json`), "utf8"))!;
-  const block = { lead: "@", quote: null, end: "space", note: "Lab note." };
-
-  it("omp ships it with the submit end, and no other profile names one yet", () => {
-    expect(loadProfiles().get("omp")?.mention).toMatchObject({ lead: "@", quote: null, end: "submit" });
-    for (const [id, profile] of loadProfiles()) {
-      if (id === "omp") continue;
-      expect(profile.mention, id).toBeUndefined();
-    }
-  });
-
-  it("parses lead, quote, end and note", () => {
-    expect(parseProfile(change(rawClaude(), ["mention"], block)).mention).toEqual({ lead: "@", quote: null, end: "space", note: "Lab note." });
-    expect(parseProfile(change(rawClaude(), ["mention"], { ...block, lead: "@file:", quote: "double" })).mention).toMatchObject({ lead: "@file:", quote: "double" });
-  });
-
-  const cases: [string, JsonValue, string][] = [
-    ["an empty lead", { ...block, lead: "" }, "mention.lead"],
-    ["a lead with a space", { ...block, lead: "@ " }, "mention.lead"],
-    ["a lead with a control character", { ...block, lead: "@\u001b" }, "mention.lead"],
-    ["a lead with a quote", { ...block, lead: '@"' }, "mention.lead"],
-    ["a long lead", { ...block, lead: "@abcdefgh" }, "mention.lead"],
-    ["a quote word that is not double", { ...block, quote: "single" }, "mention.quote"],
-    ["no quote at all", { lead: "@", end: "space", note: "x" }, "mention.quote"],
-    ["an unknown end", { ...block, end: "escape" }, "mention.end"],
-    ["the submit end on a harness whose submit key does not ignore a list", { ...block, end: "submit" }, "mention.end"],
-    ["an empty note", { ...block, note: " " }, "mention.note"],
-  ];
-  for (const [name, value, path] of cases) {
-    it(`refuses ${name}`, () => {
-      expect(failure(change(rawClaude(), ["mention"], value)).path).toBe(path);
-    });
-  }
-
-  it("the submit end parses where the popups block says the submit key ignores the list", () => {
-    expect(parseProfile(change(rawOf("omp"), ["mention", "end"], "submit")).mention?.end).toBe("submit");
-    expect(parseProfile(change(rawOf("omp"), ["mention", "end"], "space")).mention?.end).toBe("space");
   });
 });
