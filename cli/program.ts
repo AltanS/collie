@@ -1105,6 +1105,7 @@ export const COMMANDS: readonly Command[] = [
       },
       {
         name: "codex-hook",
+        instanceFlag: "words",
         summary: "internal: a native Codex hook (`hooks install codex --native`): name this pane's Codex session from the payload on stdin",
         run: () => runCodexHook(codexHookDeps),
       },
