@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { AuditLog } from "../audit.ts";
-import { leadReadsRelations, RELATION_LEAD_MINIMUM } from "../pane-relation.ts";
 import type { AgentView, SnapshotResponse } from "../types.ts";
-import { LEAD_RELEASE_HEADER } from "./follow.ts";
+import { LEAD_READS_HEADER, leadReadsHeader, parseLeadReads } from "./lead-reads.ts";
 import { CREW, peerStore, T0 } from "./fixtures.ts";
 import { createCrewRouter, CREW_SNAPSHOT_PATH, type SnapshotSource } from "./router.ts";
 import { serializeTrustStore, TrustStore, type TrustStoreIo } from "./trust-store.ts";
@@ -11,8 +10,8 @@ import { serializeTrustStore, TrustStore, type TrustStoreIo } from "./trust-stor
 // A MEMBER SENDS ITS RAW RELATION CLAIMS ONLY TO A LEAD THAT READS THEM (ADR 0204). An older lead passes a
 // member's pane fields through untouched, so the raw claim (tag ids, `ageMs`, a role) and the member's own
 // `relation` and `quietWhenDone` would reach its phone and a read token unmasked. The member knows the
-// lead by the release its sweep states (`X-Crew-Lead-Release`); no release, or an older one, gets the rows
-// with no trace of the feature.
+// lead by the capability numbers its sweep states (`X-Crew-Lead-Reads`); no header, or garbage, gets the
+// rows with no trace of the feature.
 
 const authed = { authorization: `Bearer ${CREW.secret}`, "x-crew-protocol": "2" };
 
@@ -30,9 +29,9 @@ function router(body: SnapshotResponse) {
   return createCrewRouter({ store, audit, transportPinned: true, snapshot: source });
 }
 
-async function snapshotFor(body: SnapshotResponse, leadRelease: string | null): Promise<SnapshotResponse> {
+async function snapshotFor(body: SnapshotResponse, reads: string | null): Promise<SnapshotResponse> {
   const handler = router(body);
-  const headers: Record<string, string> = leadRelease === null ? { ...authed } : { ...authed, [LEAD_RELEASE_HEADER]: leadRelease };
+  const headers: Record<string, string> = reads === null ? { ...authed } : { ...authed, [LEAD_READS_HEADER]: reads };
   const url = new URL(`https://peer.example${CREW_SNAPSHOT_PATH}`);
   const res = await handler(new Request(url, { headers }), url);
   expect(res?.status).toBe(200);
@@ -79,9 +78,9 @@ const RELATION_KEYS = ["relationClaim", "relation", "quietWhenDone"] as const;
 const traces = (snap: SnapshotResponse): string[] =>
   [...snap.agents, ...snap.shellPanes].flatMap((p) => RELATION_KEYS.filter((k) => k in p).map((k) => `${p.paneId}:${k}`));
 
-describe("the member's crew snapshot and the lead's release", () => {
-  test("an old lead (1.31.0) gets rows with no claim, no relation and no quiet mark; the rest stays", async () => {
-    const snap = await snapshotFor(memberBody(), "1.31.0");
+describe("the member's crew snapshot and the lead's capability numbers", () => {
+  test("an old lead (no header) gets rows with no claim, no relation and no quiet mark; the rest stays", async () => {
+    const snap = await snapshotFor(memberBody(), null);
     expect(traces(snap)).toEqual([]);
     expect(JSON.stringify(snap)).not.toContain("lead-a");
     expect(JSON.stringify(snap)).not.toContain("planner");
@@ -90,26 +89,26 @@ describe("the member's crew snapshot and the lead's release", () => {
     expect(snap.agents[1]?.status).toBe("done");
   });
 
-  test("a lead that states no release (a dev build, or one mid-update) is treated as an old one", async () => {
-    expect(traces(await snapshotFor(memberBody(), null))).toEqual([]);
-    expect(traces(await snapshotFor(memberBody(), "1.31.0-edge.2"))).toEqual([]);
-    expect(traces(await snapshotFor(memberBody(), "not a release"))).toEqual([]);
-  });
-
-  test("a new lead gets the member's body as it is, claims and its own resolution included", async () => {
-    for (const release of [RELATION_LEAD_MINIMUM, "1.32.0", "1.33.1"]) {
+  test("a lead whose header says paneRelation=1 gets the body as it is, a dev build too (no release header)", async () => {
+    for (const reads of ["paneRelation=1", "paneRelation=2", "suggestions=1, paneRelation=1, future9=3"]) {
       const body = memberBody();
-      expect(await snapshotFor(body, release)).toEqual(body);
+      expect(await snapshotFor(body, reads)).toEqual(body);
     }
   });
 
-  test("the release rule: at or above the minimum, a strict or Edge release, never garbage", () => {
-    expect(leadReadsRelations(null)).toBe(false);
-    expect(leadReadsRelations("1.31.9")).toBe(false);
-    expect(leadReadsRelations("1.32.0-edge.0")).toBe(false);
-    expect(leadReadsRelations(RELATION_LEAD_MINIMUM)).toBe(true);
-    expect(leadReadsRelations(" 1.32.0 ")).toBe(true);
-    expect(leadReadsRelations("2.0.0")).toBe(true);
-    expect(leadReadsRelations("v1.32.0")).toBe(false);
+  test("a garbage header, or one without paneRelation, reads as absent: stripped", async () => {
+    for (const reads of ["", "paneRelation=", "paneRelation=1,suggestions=1", "paneRelation = 1", "paneRelation=one", "paneRelation=0", "suggestions=1", "paneRelation=1, paneRelation=1"]) {
+      expect(traces(await snapshotFor(memberBody(), reads))).toEqual([]);
+    }
+  });
+
+  test("the strict parse: pairs joined by `, `, unknown names kept apart, any bad pair is no header", () => {
+    expect(parseLeadReads(null)).toBeNull();
+    expect(parseLeadReads("paneRelation=1")).toEqual(new Map([["paneRelation", 1]]));
+    expect(parseLeadReads("a=1, b2=30")).toEqual(new Map([["a", 1], ["b2", 30]]));
+    expect(parseLeadReads("a=1, =2")).toBeNull();
+    expect(parseLeadReads("a=12345")).toBeNull();
+    expect(parseLeadReads("1a=1")).toBeNull();
+    expect(leadReadsHeader()).toBe("paneRelation=1");
   });
 });

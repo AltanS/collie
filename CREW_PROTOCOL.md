@@ -953,9 +953,13 @@ updated machines, so build skew is the steady state (§7), and this section is t
   rows draw flat, exactly as before the field. A member's `hello` carries `paneRelation` (§5) and the
   lead publishes it per host on `/api/config?host=`. An older member omits all of it; an older lead gets
   no field of it: the member sends `relationClaim`, `relation` and `quietWhenDone` only when the sweep's
-  `X-Crew-Lead-Release` (§20) states a release at or above `RELATION_LEAD_MINIMUM`
-  (`bridge/pane-relation.ts`), and strips all three for an older lead and for one that states no release.
-  `CREW_PROTOCOL_VERSION` stays `2`, no new route, no new verb and no new header.
+  `X-Crew-Lead-Reads` request header says `paneRelation=1` or more, and strips all three otherwise.
+  `X-Crew-Lead-Reads` is the lead's own capability numbers, sent on every `snapshot` sweep whatever its
+  build (a dev build too): `name=number` pairs joined by `, `, a name of letters and digits that starts with
+  a letter, a number of 1 to 4 digits (`bridge/crew/lead-reads.ts`). The parse is strict: a malformed
+  header reads as absent as a whole, and an unknown name is ignored. An older member ignores the header; an
+  older lead sends none and gets clean rows. `CREW_PROTOCOL_VERSION` stays `2`, no new route and no new
+  verb; the one new header is this request header.
 
 - **An addition a lead has no reader for is INERT, not merely tolerated — measured, not assumed**
   (2026-09-08, §16's version-skew leg). This section's promise used to rest on a unit test with a

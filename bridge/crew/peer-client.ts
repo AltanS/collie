@@ -31,6 +31,7 @@ import { CREW_PANE_SEEN_FIELD } from "../pane-seen.ts";
 import { CREW_ORDER_FIELD } from "../order-store.ts";
 import { CREW_PANE_RELATION_FIELD } from "../pane-relation.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
+import { LEAD_READS_HEADER, leadReadsHeader } from "./lead-reads.ts";
 import { DIAL_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, type DialParts } from "./signing.ts";
 import type { CrewRequestInit, CrewTlsOptions } from "./transport.ts";
 import type { Warrant } from "./trust-store.ts";
@@ -1002,7 +1003,10 @@ export class PeerClient {
     // No params at all is `undefined`, not an empty object: a narrow ask must put the same bytes on
     // the wire it has always put.
     const params = Object.keys(query).length === 0 ? undefined : query;
+    // ADR 0204: the lead's own capability numbers, on every sweep, so a member holds back what this lead
+    // cannot read (bridge/crew/lead-reads.ts). Not a release: a dev build states it too.
     const headers: Record<string, string> = {};
+    headers[LEAD_READS_HEADER] = leadReadsHeader();
     if (freshPreflight) headers[PREFLIGHT_HEADER] = PREFLIGHT_FRESH;
     // §20's two, both additive-optional and both absent-means-closed. They are set on the sweep the
     // lead already makes because a running peer never dials its lead — there is no peer-side poll to
@@ -1015,7 +1019,6 @@ export class PeerClient {
     if (follow.turn !== undefined && follow.turn !== null) headers[UPDATE_TURN_HEADER] = follow.turn;
     // §21's ack, on the same dial and for the same reason: the member drops what this lead has read.
     if (follow.walkyAck !== undefined && follow.walkyAck !== null) headers[WALKY_ACK_HEADER] = follow.walkyAck;
-    if (Object.keys(headers).length === 0) return this.json(link, "snapshot", params);
     return this.json(
       link,
       "snapshot",

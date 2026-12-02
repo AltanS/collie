@@ -29,7 +29,6 @@
 import { asJsonNumber, asJsonObject, asJsonString } from "../web/src/lib/json.ts";
 import type { JsonValue } from "./json.ts";
 import { memberPaneTree } from "./mux/pane-tree.ts";
-import { compareSemver } from "./update.ts";
 import type { PaneRelation, PaneRelationParent, RelationClaim } from "./types.ts";
 
 type MutableParent = { -readonly [K in keyof PaneRelationParent]: PaneRelationParent[K] };
@@ -233,23 +232,13 @@ export function memberPaneRelation(announced: number | null): number | undefined
 // ── What a member sends a lead that does not read the contract (ADR 0204) ────
 // A lead older than the contract passes a member's pane fields through untouched: the raw claim (tag ids,
 // `ageMs`, a role) and the member's own `relation` and `quietWhenDone` would reach its phone and a read
-// token with no mask and no judgement. So the member sends the three only to a lead that reads them. The
-// crew wire carries no capability number of the lead toward a member; it carries the lead's settled
-// release on each sweep (`X-Crew-Lead-Release`, bridge/crew/follow.ts), and that is what decides. A lead
-// that states no release (a dev or prerelease build, or one mid-update) gets the rows without them: no
-// trace of the feature is the closed reading, and its rows draw flat for that sweep.
+// token with no mask and no judgement. So the member sends the three only to a lead that reads them, and
+// the lead says so on each sweep with its own capability numbers (`X-Crew-Lead-Reads`,
+// bridge/crew/lead-reads.ts). An older lead sends no such header and gets rows with no trace of the feature.
 
-/** The first release whose lead reads `relationClaim` by its own rule. It moves with the release that carries ADR 0204. */
-export const RELATION_LEAD_MINIMUM = "1.32.0-edge.1";
-
-/** A dotted release as the header states it; anything else states nothing. */
-const STATED_RELEASE = /^\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?$/u;
-
-/** Whether the lead that dialled states a release at or above {@link RELATION_LEAD_MINIMUM}. No header is no. */
-export function leadReadsRelations(leadRelease: string | null): boolean {
-  if (leadRelease === null) return false;
-  const stated = leadRelease.trim();
-  return STATED_RELEASE.test(stated) && compareSemver(stated, RELATION_LEAD_MINIMUM) >= 0;
+/** Whether the lead's `X-Crew-Lead-Reads` numbers include the relation contract. Absent or garbage is no. */
+export function leadReadsRelations(reads: ReadonlyMap<string, number> | null): boolean {
+  return (reads?.get(CREW_PANE_RELATION_FIELD) ?? 0) >= 1;
 }
 
 /** The pane fields of the contract that a member keeps from a lead that does not read them. */

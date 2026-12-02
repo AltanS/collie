@@ -22,6 +22,7 @@ import {
 import { CREW_MACHINE_FIELD } from "../machine-stats.ts";
 import type { MachineSample } from "../types.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
+import { LEAD_READS_HEADER, parseLeadReads } from "./lead-reads.ts";
 import type { ClientRecord } from "../client-mark.ts";
 import { LAUNCH_PLACE_VERSION } from "../launch-place.ts";
 import { SUGGESTIONS_VERSION } from "../suggestions.ts";
@@ -1613,9 +1614,10 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
         });
       }
       // ADR 0204: the raw relation claims and this member's own resolution go only to a lead that reads
-      // them, known by the release its sweep states (`X-Crew-Lead-Release`). An older lead would pass
-      // them through to its phone and a read token unmasked; it gets rows with no trace of the feature.
-      const body = leadReadsRelations(headerValue(req, LEAD_RELEASE_HEADER)) ? answer : withoutRelationFields(answer);
+      // them, known by the numbers its sweep states (`X-Crew-Lead-Reads`). An older lead would pass them
+      // through to its phone and a read token unmasked; it sends no such header and gets rows with no
+      // trace of the feature.
+      const body = leadReadsRelations(parseLeadReads(headerValue(req, LEAD_READS_HEADER))) ? answer : withoutRelationFields(answer);
       // No `etag` and no conditional handling: the lead re-serialises this body into its merged
       // snapshot, so a 304 here would save a transfer the lead cannot pass on and would leave it
       // with nothing to merge. Proxied reads (§9.1, M4/05) are the opposite case and keep theirs.
