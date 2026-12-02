@@ -940,8 +940,8 @@ updated machines, so build skew is the steady state (§7), and this section is t
   of the same machine and session. `ageMs` is how long the member has seen the pane: a duration, never a
   clock reading, so §10.2's rule that a peer's clock is never read holds.
 
-  The member also sends its own resolved `relation` and `quietWhenDone`, which a phone of an older lead
-  reads; **a lead of this build never believes them**: `untagPane` drops both, reads the claim again field
+  The member also sends its own resolved `relation` and `quietWhenDone`; **a lead of this build never
+  believes them**: `untagPane` drops both, reads the claim again field
   by field by its own grammar (`memberRelationClaim`), resolves the member alone (so its push for the
   member's panes reads its own `quietWhenDone`, `bridge/crew/notify.ts`), and resolves the whole crew
   again in `mergeSnapshot`, where a tag on one machine may name a parent on another. The answer a client
@@ -951,10 +951,11 @@ updated machines, so build skew is the steady state (§7), and this section is t
 
   Additive-optional with the closed reading this section requires: **absent means no claim**, and the
   rows draw flat, exactly as before the field. A member's `hello` carries `paneRelation` (§5) and the
-  lead publishes it per host on `/api/config?host=`. An older member omits all of it; an older lead passes
-  the member's fields through untouched, where a new phone draws the member's own `relation` (its parent
-  names no host, which reads as "the same host as this row"). `CREW_PROTOCOL_VERSION` stays `2`, no new
-  route, no new verb and no new header.
+  lead publishes it per host on `/api/config?host=`. An older member omits all of it; an older lead gets
+  no field of it: the member sends `relationClaim`, `relation` and `quietWhenDone` only when the sweep's
+  `X-Crew-Lead-Release` (§20) states a release at or above `RELATION_LEAD_MINIMUM`
+  (`bridge/pane-relation.ts`), and strips all three for an older lead and for one that states no release.
+  `CREW_PROTOCOL_VERSION` stays `2`, no new route, no new verb and no new header.
 
 - **An addition a lead has no reader for is INERT, not merely tolerated — measured, not assumed**
   (2026-09-08, §16's version-skew leg). This section's promise used to rest on a unit test with a

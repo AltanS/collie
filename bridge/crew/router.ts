@@ -28,7 +28,7 @@ import { SUGGESTIONS_VERSION } from "../suggestions.ts";
 import { MENTION_VERSION } from "../mention.ts";
 import { PANE_SEEN_VERSION } from "../pane-seen.ts";
 import { ORDER_VERSION } from "../order-store.ts";
-import { PANE_RELATION_VERSION } from "../pane-relation.ts";
+import { leadReadsRelations, PANE_RELATION_VERSION, withoutRelationFields } from "../pane-relation.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -1605,13 +1605,17 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       // **WIDENING NEVER TRAVELS AS A HOST.** It is a second dimension of one machine, so a widened
       // ask says `sessions=all` and never a `host=`, and the refusal below still stands for the
       // dispatched routes.
-      const body = deps.snapshot(selectView(url));
-      if (body === undefined) {
+      const answer = deps.snapshot(selectView(url));
+      if (answer === undefined) {
         return new Response(JSON.stringify({ error: "unknown session" }), {
           status: 404,
           headers: crewResponseHeaders(verdict.self),
         });
       }
+      // ADR 0204: the raw relation claims and this member's own resolution go only to a lead that reads
+      // them, known by the release its sweep states (`X-Crew-Lead-Release`). An older lead would pass
+      // them through to its phone and a read token unmasked; it gets rows with no trace of the feature.
+      const body = leadReadsRelations(headerValue(req, LEAD_RELEASE_HEADER)) ? answer : withoutRelationFields(answer);
       // No `etag` and no conditional handling: the lead re-serialises this body into its merged
       // snapshot, so a 304 here would save a transfer the lead cannot pass on and would leave it
       // with nothing to merge. Proxied reads (§9.1, M4/05) are the opposite case and keep theirs.

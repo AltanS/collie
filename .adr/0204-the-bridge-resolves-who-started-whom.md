@@ -67,5 +67,10 @@ three unseen marks while each worker only waits for the parent to read its resul
   children from finding an old parent.
 - `ageMs` starts again when a bridge restarts, so after a restart the smaller row id decides a duplicate.
 - A crew member on an older Collie sends no claims, so its rows nest under nothing until it updates.
+- A member sends `relationClaim`, `relation` and `quietWhenDone` only to a lead whose sweep states a release at or
+  above `RELATION_LEAD_MINIMUM` (`X-Crew-Lead-Release`; the wire carries no capability number of the lead toward a
+  member). An older lead, and a lead that states no release (a dev build, one mid-update), gets rows with no trace
+  of the feature, so it cannot pass a raw claim on to its phone or a read token. The minimum moves with the release
+  that carries this ADR.
 - 860's Tree order (one list of trees across spaces) is not built: the place order holds the nesting.
 - A child whose parent exits loses its `relation` on the next answer and alerts on its own again.

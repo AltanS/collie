@@ -29,6 +29,7 @@
 import { asJsonNumber, asJsonObject, asJsonString } from "../web/src/lib/json.ts";
 import type { JsonValue } from "./json.ts";
 import { memberPaneTree } from "./mux/pane-tree.ts";
+import { compareSemver } from "./update.ts";
 import type { PaneRelation, PaneRelationParent, RelationClaim } from "./types.ts";
 
 type MutableParent = { -readonly [K in keyof PaneRelationParent]: PaneRelationParent[K] };
@@ -227,4 +228,56 @@ export const CREW_PANE_RELATION_FIELD = "paneRelation";
 /** A member's `paneRelation` as the lead publishes it: the lower of the member's and the lead's own, or none. */
 export function memberPaneRelation(announced: number | null): number | undefined {
   return announced === null ? undefined : Math.min(announced, PANE_RELATION_VERSION);
+}
+
+// ── What a member sends a lead that does not read the contract (ADR 0204) ────
+// A lead older than the contract passes a member's pane fields through untouched: the raw claim (tag ids,
+// `ageMs`, a role) and the member's own `relation` and `quietWhenDone` would reach its phone and a read
+// token with no mask and no judgement. So the member sends the three only to a lead that reads them. The
+// crew wire carries no capability number of the lead toward a member; it carries the lead's settled
+// release on each sweep (`X-Crew-Lead-Release`, bridge/crew/follow.ts), and that is what decides. A lead
+// that states no release (a dev or prerelease build, or one mid-update) gets the rows without them: no
+// trace of the feature is the closed reading, and its rows draw flat for that sweep.
+
+/** The first release whose lead reads `relationClaim` by its own rule. It moves with the release that carries ADR 0204. */
+export const RELATION_LEAD_MINIMUM = "1.32.0-edge.1";
+
+/** A dotted release as the header states it; anything else states nothing. */
+const STATED_RELEASE = /^\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?$/u;
+
+/** Whether the lead that dialled states a release at or above {@link RELATION_LEAD_MINIMUM}. No header is no. */
+export function leadReadsRelations(leadRelease: string | null): boolean {
+  if (leadRelease === null) return false;
+  const stated = leadRelease.trim();
+  return STATED_RELEASE.test(stated) && compareSemver(stated, RELATION_LEAD_MINIMUM) >= 0;
+}
+
+/** The pane fields of the contract that a member keeps from a lead that does not read them. */
+interface RelationFields {
+  relationClaim?: RelationClaim;
+  relation?: PaneRelation;
+  quietWhenDone?: true;
+}
+
+/** A row without the three fields, or the same object when it carries none. */
+function withoutRelationFieldsOf<T extends RelationFields>(row: T): T {
+  if (row.relationClaim === undefined && row.relation === undefined && row.quietWhenDone === undefined) return row;
+  const { relationClaim: _claim, relation: _relation, quietWhenDone: _quiet, ...rest } = row;
+  // SAFETY: `rest` is `row` minus three optional fields of T, which is still a T.
+  return rest as T;
+}
+
+/** Whether any row of the list carries one of the three fields. */
+function touched(list: readonly RelationFields[]): boolean {
+  return list.some((p) => p.relationClaim !== undefined || p.relation !== undefined || p.quietWhenDone !== undefined);
+}
+
+/**
+ * A member's crew snapshot as it leaves for a lead that does not read the contract: no pane of either
+ * list carries `relationClaim`, `relation` or `quietWhenDone`. `unpaned` stays: it is a fact of the
+ * member's own layout, which an older lead's phone already reads.
+ */
+export function withoutRelationFields<B extends { agents: readonly RelationFields[]; shellPanes: readonly RelationFields[] }>(body: B): B {
+  if (!touched(body.agents) && !touched(body.shellPanes)) return body;
+  return { ...body, agents: body.agents.map(withoutRelationFieldsOf), shellPanes: body.shellPanes.map(withoutRelationFieldsOf) };
 }
