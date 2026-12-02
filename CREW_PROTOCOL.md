@@ -946,7 +946,10 @@ updated machines, so build skew is the steady state (§7), and this section is t
   member's panes reads its own `quietWhenDone`, `bridge/crew/notify.ts`), and resolves the whole crew
   again in `mergeSnapshot`, where a tag on one machine may name a parent on another. The answer a client
   reads carries `relation: { parent: { paneId, host?, session? }, source, role? }`, whose parent is a row
-  of that answer, and never the raw claim. `unpaned` (a child terminal in its ancestor's tab with no split
+  of that answer, and never the raw claim. `host` and `session` name the parent where they differ from the
+  child's own; a parent on another machine names both, always, also when the request widened only one
+  machine and the parent's row carries no `session` (the lead names the session that machine's rows live
+  in, 2026-12-02). Nothing on the member's wire changes for it. `unpaned` (a child terminal in its ancestor's tab with no split
   pane of its own) is kept only as `true`.
 
   Additive-optional with the closed reading this section requires: **absent means no claim**, and the

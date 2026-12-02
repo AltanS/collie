@@ -128,7 +128,9 @@ describe("seenPane — manual seen / unseen mark", () => {
     expect(badSeen.status).toBe(400);
     expect(await badSeen.json()).toMatchObject({ ok: false, code: "seen.bad_body" });
 
-    for (const invalidId of ["w1:missing", "w1:sh", "trick:t1"]) {
+    // A pane this machine does not have is 404 `seen.not_found`; a shell and a trick's page are rows that
+    // never take the mark, 409 `seen.not_agent`. Neither writes, audits or pokes.
+    for (const [invalidId, status, code] of [["w1:missing", 404, "seen.not_found"], ["w1:sh", 409, "seen.not_agent"], ["trick:t1", 409, "seen.not_agent"]] as const) {
       const res = await seenPane(
         activity,
         engine,
@@ -138,9 +140,12 @@ describe("seenPane — manual seen / unseen mark", () => {
         "iphone",
         "default",
       );
-      expect(res.status).toBe(404);
-      expect(await res.json()).toMatchObject({ ok: false, code: "seen.not_found" });
+      expect(res.status).toBe(status);
+      expect(await res.json()).toMatchObject({ ok: false, code });
     }
+    expect(recordedSeen.length).toBe(1);
+    expect(audits.length).toBe(1);
+    expect(pokes).toBe(1);
   });
 
   test("echoes a valid requestId, ignores a malformed one, and says `changed: false` when the ledger changed nothing", async () => {

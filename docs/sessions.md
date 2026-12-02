@@ -105,6 +105,10 @@ herdr pane report-metadata "$PANE" --source my-orchestrator \
 A value that breaks these rules is dropped, never repaired. A pane needs `collie_id` to be a parent,
 and `collie_parent` to be a child; a pane can carry both. `--source` is any name of your own.
 
+Herdr sends no event when a pane's tokens change, so a new tag shows at Collie's next read of the panes:
+at once when another Herdr event comes (a pane opens or closes, an agent's status changes), and else
+within 12 seconds (`COLLIE_POLL_IDLE_MS`), or 1.5 seconds while Collie has no event stream from Herdr.
+
 **Put a part that is new for each run into `collie_id`**, such as `r42-worker1`, or the first 12
 characters of the agent's own session id. Words like `lead` or `worker-1` come back in the next run,
 and the next run's children would then find the wrong parent. When two panes claim one id, the pane

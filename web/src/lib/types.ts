@@ -19,7 +19,7 @@ export interface Suggestion {
   source: SuggestionSource;
 }
 
-/** The parent row of a pane by the parent's own address fields (ADR 0204). `host` and `session` only when they differ from the child's. Mirrors bridge/types.ts. */
+/** The parent row of a pane by the parent's own address fields (ADR 0204). On the child's machine, `host` and `session` only when they differ from the child's; a parent on another machine names both. Mirrors bridge/types.ts. */
 export interface PaneRelationParent {
   paneId: string;
   host?: string;
@@ -2156,7 +2156,7 @@ export interface SeenAnswer {
   requestId?: string;
 }
 
-/** The seen route's answer, or its coded refusal (`seen.bad_body`, `seen.not_found`, `seen.not_settled`). */
+/** The seen route's answer, or its coded refusal (`seen.bad_body`, `seen.not_found`, `seen.not_agent`, `seen.not_settled`). */
 export type SeenResult = SeenAnswer | Extract<ActionResponse, { ok: false }>;
 
 /** The four levels of `POST /api/order` (ADR 0202). */

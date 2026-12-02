@@ -103,9 +103,12 @@ export interface RelationClaim {
 }
 
 /**
- * The parent row of a pane, by the parent row's own address fields. `host` and `session` are present
- * only when they differ from the child row's own, so a solo body names a bare pane id and an older lead
- * that passes a member's relation through still points at the right row.
+ * The parent row of a pane, by the parent row's own address fields. On the child's own machine, `host`
+ * and `session` are present only when they differ from the child row's own, so a solo body names a bare
+ * pane id and an older lead that passes a member's relation through still points at the right row. A
+ * parent on ANOTHER machine names both, always, in every answer that carries the child (the lead's
+ * merged answer, one scoped with `?host=`, the local door's view): the child's session names nothing on
+ * the parent's machine, and the parent's row carries no `session` key in a body that was not widened.
  */
 export interface PaneRelationParent {
   readonly paneId: string;

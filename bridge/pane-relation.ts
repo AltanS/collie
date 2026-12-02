@@ -68,10 +68,33 @@ function olderFirst(a: RelationRow, b: RelationRow): number {
   return ka < kb ? -1 : 1;
 }
 
-/** The parent named by its own address fields, each only when it differs from the child's (types.ts). */
-function parentOf(child: RelationRow, parent: RelationRow): PaneRelationParent {
+/**
+ * The session a row lives in when the row itself carries no `session` key: an unwidened body names none
+ * (types.ts `PaneWire.session`), yet its rows all live in one known session of their host. The crew merge
+ * knows it per host; a solo answer needs none.
+ */
+export type SessionOfRow = (row: RelationRow) => string | undefined;
+
+/** How the resolver addresses a parent. */
+export interface ResolveOptions {
+  /** The session of a row that carries no `session` key ({@link SessionOfRow}); none by default. */
+  readonly sessionOf?: SessionOfRow;
+}
+
+/**
+ * The parent named by its own address fields (types.ts). On the child's own host, `host` and `session`
+ * only when they differ from the child's. On ANOTHER host, `host` and `session` always: the child's
+ * session names nothing there, and a scoped answer (`?host=`) widens one host only, so the parent's row
+ * may carry no `session` key while the child's does. The session then comes from `sessionOf`.
+ */
+function parentOf(child: RelationRow, parent: RelationRow, sessionOf: SessionOfRow): PaneRelationParent {
   const out: MutableParent = { paneId: parent.paneId };
-  if (parent.host !== undefined && parent.host !== child.host) out.host = parent.host;
+  if (parent.host !== undefined && parent.host !== child.host) {
+    out.host = parent.host;
+    const session = parent.session ?? sessionOf(parent);
+    if (session !== undefined) out.session = session;
+    return out;
+  }
   if (parent.session !== undefined && parent.session !== child.session) out.session = parent.session;
   return out;
 }
@@ -143,7 +166,8 @@ function bare<T extends RelationRow>(row: T): T {
  * may start an agent). Returns the lists in the same shape and order; each row loses any relation it
  * carried and gains the one this answer supports.
  */
-export function resolveRelations<T extends RelationRow>(lists: readonly (readonly T[])[]): T[][] {
+export function resolveRelations<T extends RelationRow>(lists: readonly (readonly T[])[], options: ResolveOptions = {}): T[][] {
+  const sessionOf = options.sessionOf ?? (() => undefined);
   const rows: T[] = lists.flat();
   const edges = claimedEdges(rows);
   cutCycles(rows, edges);
@@ -153,7 +177,7 @@ export function resolveRelations<T extends RelationRow>(lists: readonly (readonl
     const parent = edge === undefined ? undefined : rows[edge.parent];
     if (edge === undefined || parent === undefined) return plain;
     const role = row.relationClaim?.tag?.role;
-    const relation: MutableRelation = { parent: parentOf(row, parent), source: edge.source };
+    const relation: MutableRelation = { parent: parentOf(row, parent, sessionOf), source: edge.source };
     if (role !== undefined) relation.role = role;
     // `quietWhenDone` only on a child the multiplexer recorded (rule 6).
     const quiet = edge.source === "mux" ? { quietWhenDone: true as const } : {};

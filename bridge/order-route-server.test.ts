@@ -45,6 +45,7 @@ function parts(): SessionParts {
       noteAttention: () => undefined,
       onUpdate: () => () => undefined,
       pokeNow: () => undefined,
+      applyOrderNow: () => undefined,
       stop: () => undefined,
     }),
     poker: stubPart<SessionParts["poker"]>({ stop: () => undefined }),

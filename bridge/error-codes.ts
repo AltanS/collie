@@ -96,6 +96,8 @@ export const ERROR_CODES = {
   "seen.bad_body": "the body must be JSON with `seen` set to true or false",
   /** No agent pane has this id on this machine (404). Refresh the pane list. */
   "seen.not_found": "no agent session has this pane id",
+  /** The pane is a shell or a trick's page (409): only an agent session has a seen mark. Do not offer the mark there. */
+  "seen.not_agent": "this pane is a shell or a trick's page; only an agent session has a seen mark",
   /** The agent is not done or idle (409), so it has no finished turn to mark seen or unseen. */
   "seen.not_settled": "the agent has not finished a turn yet; only a done or idle session can be marked",
 
@@ -517,11 +519,12 @@ export function launchStatusOf(code: string | undefined): number | undefined {
 /**
  * THE STATUS OF THE SEEN ROUTE'S REFUSAL (ADR 0201, X2 of the 1.32 set): one status per code, read by
  * `seenPane` and by nothing that writes a status by hand. 400 is "fix the request", 404 "refresh the pane
- * list", 409 "this session has no finished turn". The body is `{ ok: false, code, error }`.
+ * list", 409 "this row cannot take the mark now" (no finished turn) or ever (a shell, a trick's page). The body is `{ ok: false, code, error }`.
  */
 export const SEEN_STATUS = {
   "seen.bad_body": 400,
   "seen.not_found": 404,
+  "seen.not_agent": 409,
   "seen.not_settled": 409,
 } as const satisfies Partial<Record<ErrorCode, number>>;
 

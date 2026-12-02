@@ -47,11 +47,30 @@ function flat(pane: AgentView): TreeEntry {
   return { pane, depth: 0, guides: [], branch: false, folded: false, hidden: 0, waiting: 0 };
 }
 
-/** The row key of the pane's parent, by the address the bridge named; `null` for a row with no relation. */
-export function parentRowKey(pane: AgentView): string | null {
+/** The address of the pane's parent row, as the bridge named it; `null` for a row with no relation. */
+function parentAddress(pane: AgentView): { host?: string; session?: string; paneId: string } | null {
   const parent = pane.relation?.parent;
   if (parent === undefined) return null;
-  return paneRowKey({ host: parent.host ?? pane.host, session: parent.session ?? pane.session, paneId: parent.paneId });
+  // On ANOTHER machine the bridge names the parent's host and session itself, and the child's own session
+  // names nothing there; on the child's machine an absent field is the child's own (ADR 0204).
+  if (parent.host !== undefined && parent.host !== pane.host) return { host: parent.host, session: parent.session, paneId: parent.paneId };
+  return { host: pane.host, session: parent.session ?? pane.session, paneId: parent.paneId };
+}
+
+/** The row key of the pane's parent, by the address the bridge named; `null` for a row with no relation. */
+export function parentRowKey(pane: AgentView): string | null {
+  const address = parentAddress(pane);
+  return address === null ? null : paneRowKey(address);
+}
+
+/**
+ * Whether `row` is the parent the address names. A row with no `session` key matches the address on its
+ * host and pane id alone: that machine's part of the answer was not widened, so it shows one session, the
+ * one the bridge named (a parent on another machine always carries its session, its row may not).
+ */
+function isAddressed(row: AgentView, address: { host?: string; session?: string; paneId: string }): boolean {
+  if (paneRowKey(row) === paneRowKey(address)) return true;
+  return row.session === undefined && paneRowKey(row) === paneRowKey({ host: address.host, paneId: address.paneId });
 }
 
 /** The row keys among `rows` that draw under a parent that is also among `rows`: the rule {@link nestInPlace} nests by. */
@@ -155,9 +174,9 @@ export function nestInPlace(rows: readonly AgentView[], folded: ReadonlySet<stri
  * not in the answer.
  */
 export function startedByOf(pane: AgentView, all: readonly AgentView[]): AgentView | undefined {
-  const parent = parentRowKey(pane);
-  if (parent === null) return undefined;
-  const found = all.find((p) => paneRowKey(p) === parent);
+  const address = parentAddress(pane);
+  if (address === null) return undefined;
+  const found = all.find((p) => isAddressed(p, address));
   if (found === undefined || workspaceGroupKey(found) === workspaceGroupKey(pane)) return undefined;
   return found;
 }

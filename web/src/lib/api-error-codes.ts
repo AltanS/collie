@@ -55,6 +55,7 @@ export const API_ERROR_CODES = [
   // The seen mark — POST /api/pane/:id/seen
   "seen.bad_body",
   "seen.not_found",
+  "seen.not_agent",
   "seen.not_settled",
 
   // The order of the rows — POST /api/order

@@ -8,6 +8,7 @@ import type { MachineSample, MuxConfig, SessionCard, SnapshotResponse } from "..
 import { CLIENT_FORWARD_MESSAGE, CLIENT_FORWARD_WRITES, forwardToPeer, MemberPaneReads, type ForwardDeps, type ForwardTransport } from "./forward.ts";
 import {
   mergeSnapshot,
+  narrowedSessionOf,
   narrowPeerBody,
   parsePeerSnapshot,
   SWEEP_VIEW,
@@ -1652,15 +1653,21 @@ export class CrewLead {
    */
   merge(local: SnapshotResponse, plan: SnapshotPlan): SnapshotResponse {
     const now = this.now();
-    return mergeSnapshot(local, {
+    // The session each machine's untagged panes live in, so a parent on another machine is addressed in
+    // full whichever machine the request widened (ADR 0204, `PaneRelationParent`).
+    const ctx: MergeContext = {
       self: this.selfWithMux(),
       peers: this.contributions().map((c) => {
         const view = plan.peer(c.state.memberId);
         const topology = this.sessionTopology(c.state.memberId, c.body, view, now);
-        return Object.assign({}, c, { body: withSessionTopology(narrowPeerBody(c.body, view), topology) });
+        const narrowed: PeerContribution = Object.assign({}, c, { body: withSessionTopology(narrowPeerBody(c.body, view), topology) });
+        const session = c.body === null ? undefined : narrowedSessionOf(c.body.sessions, view);
+        return session === undefined ? narrowed : Object.assign(narrowed, { session });
       }),
       now,
-    });
+    };
+    const selfSession = narrowedSessionOf(local.sessions, plan.local);
+    return mergeSnapshot(local, selfSession === undefined ? ctx : Object.assign(ctx, { selfSession }));
   }
 
   /**
