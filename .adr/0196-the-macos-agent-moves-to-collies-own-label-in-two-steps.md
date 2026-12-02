@@ -71,7 +71,13 @@ back target reads the new form.
   own beside it. When the other label's plist is a symlink, `start`, `restart` and the update's restart
   print one line that names the label and says Collie does not manage that agent, and they end with
   nothing to do: nothing is stopped, nothing is written, and the bridge keeps running under the
-  person's own manager (`foreignOtherAgent`). Two agents never hold one port.
+  person's own manager (`foreignOtherAgent`). Two agents never hold one port. An update under such an
+  agent does its file work, restarts nothing and waits for nothing: it ends as the heal ends when a
+  restart is not Collie's to make, with an `idle` record, exit 0 and one line that tells the person to
+  restart the instance through their own manager, so the phone and a crew leg read no failed update.
+- Not decided: Collie's own label as a symlink. A plist under the label this build writes is written
+  over as before, also when it is a symlink, and no rule for another manager's agent under that label
+  exists yet.
 - None of this was run on a Mac. Before step 2 ships, a real Mac proves: a bootout of a running agent
   and a bootstrap of the other label in one `start`; `launchctl enable` on a label whose plist is
   gone; that two labels with `KeepAlive` crash loop as described; that a disable record survives a

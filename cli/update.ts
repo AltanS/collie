@@ -45,7 +45,7 @@ import { readReleaseTag, stampPackageJson, stampToml } from "../scripts/release-
 import { STAGING_LOG_LINES, STAGING_LOG_PREFIX, stagingLogPath } from "../bridge/staging-log.ts";
 import { collieVersionBare, manifestVersionFrom, readBuildInfo, versionCore } from "../bridge/version.ts";
 import { type BuildDeps, cmdBuild } from "./build.ts";
-import { logFilePath, supervisionTier, systemdUserSession } from "./lifecycle.ts";
+import { foreignOtherAgent, logFilePath, supervisionTier, systemdUserSession } from "./lifecycle.ts";
 import {
   binaryLayout,
   type BinaryLayout,
@@ -1378,6 +1378,15 @@ export async function cmdApplyUpdate(deps: UpdateDeps, args: readonly string[] =
     deps.io.err(`       \`${herdrActionCommand("update", deps.ctx.instance)}\`.`);
     return built;
   }
+  // Another manager's agent runs this instance (ADR 0196): the files are new, the restart is the
+  // person's. The parent says so and writes the record; this child only finishes the file work.
+  if (foreignOtherAgent(deps) !== null) {
+    refreshRegistry(deps);
+    nudgeHooks(deps, collieBinary(deps.ctx.root, deps.host));
+    syncSkill(deps, collieBinary(deps.ctx.root, deps.host));
+    syncLinks(deps, collieBinary(deps.ctx.root, deps.host));
+    return EXIT.OK;
+  }
   const restartedAt = deps.now();
   const restarted = await deps.restart();
   if (restarted !== EXIT.OK) return restarted;
@@ -1679,6 +1688,42 @@ function beat(deps: UpdateDeps, installRoot: string = installRootOfCode(deps.ctx
 }
 
 /**
+ * The words of a run whose new build is on disk while this instance's bridge runs under a launchd agent
+ * Collie does not manage (ADR 0196, `foreignOtherAgent`): the sentence the heal says when nothing was
+ * restarted, and one line that hands the restart to the person's own manager.
+ */
+function foreignAgentLines(a: { readonly label: string; readonly runs: string; readonly onDisk: string }): readonly [string, string] {
+  return [
+    `note: this instance's bridge still runs ${a.runs}, and its service is the launchd agent ${a.label}, which Collie does not manage, so nothing was restarted.`,
+    `Restart the instance through your own manager (Home Manager, nix-darwin or launchctl) to run ${a.onDisk}.`,
+  ];
+}
+
+/**
+ * End an update whose files moved while another manager's agent runs this instance (ADR 0196). It ends
+ * as the heal ends when nothing may be restarted: the record goes `idle` with the reason (the phone's
+ * route and a crew leg read it), the two lines go out, and the verb ends on "nothing to take". No wait
+ * for the new version: nothing here restarted the bridge, so it would only time out.
+ */
+function leftToOwnManager(
+  deps: UpdateDeps,
+  a: { readonly label: string; readonly runs: string; readonly from: string | null; readonly onDisk: string; readonly runId: string | null },
+): number {
+  const [sentence, next] = foreignAgentLines(a);
+  const reason = `${sentence.replace(/^note: /, "")} ${next}`;
+  try {
+    const now = deps.now();
+    const begun = reduce(idleRun(now), { kind: "begin", from: a.from, to: a.onDisk, pid: deps.pid, runId: a.runId }, now);
+    writeRun(deps.files, deps.ctx.stateDir, reduce(begun, { kind: "abort", reason }, now));
+  } catch {
+    /* a record nobody could write is a record the phone reads as absent; the files still moved */
+  }
+  deps.io.out(sentence);
+  deps.io.out(next);
+  return nothingTaken(deps);
+}
+
+/**
  * End this instance's run record with `reason`, for a refusal the phone must be able to read: the
  * bridge already answered 202 and the phone follows the record. A staging record this process wrote,
  * or the one it inherits from `adopt` (the runner's staging process), ends `idle` with the reason under
@@ -1951,6 +1996,15 @@ async function settleRunningBridge(
   // ONLY ITS OWN INSTALL'S SERVICE. A binary of another install asked (PATH found it first): a restart
   // from here would put this instance's service onto that binary's install. Restart nothing, and name
   // the line that restarts the service with the install it runs.
+  // Another manager's agent runs this instance (ADR 0196): the restart is the person's, as below.
+  const foreign = foreignOtherAgent(deps);
+  if (foreign !== null) {
+    const [sentence, next] = foreignAgentLines({ label: foreign, runs, onDisk });
+    endRecordRefused(deps, `${sentence.replace(/^note: /, "")} ${next}`, null);
+    deps.io.out(sentence);
+    deps.io.out(next);
+    return nothingTaken(deps);
+  }
   const runsHere = serviceRunsInstall(deps, deps.ctx, installRoot);
   // `null` is no definition at all (a bridge started by hand, the unsupervised tier, a task file not
   // written yet): no restart either, and the phone reads the same line in the run's record.
@@ -2150,10 +2204,17 @@ async function updateInPlace(deps: UpdateDeps, args: readonly string[]): Promise
     dirname(bun.path),
   );
   if (!r.found || (r.code !== 0 && r.code !== APPLY_UNHEALTHY)) return EXIT.FAIL;
+  const runId = wantsRunId(args);
+  // Another manager's agent runs this instance (ADR 0196): no wait for a bridge nothing restarted.
+  const foreign = foreignOtherAgent(deps);
+  if (foreign !== null && advanced.to !== null) {
+    const left = leftToOwnManager(deps, { label: foreign, runs: from ?? "the build it ran before", from, onDisk: advanced.to, runId });
+    closeWithMajor(deps, advanced.higher);
+    return left;
+  }
   // A step DOWN to a lower release is the switch back to Stable, or a member following its lead
   // down; the record says so, so a lead's crew levels down after it (`crewTurnStart`).
   const down = from !== null && advanced.to !== null && compareSemver(advanced.to, from) < 0;
-  const runId = wantsRunId(args);
   // The child waited for health itself, from the code just fetched. An older child did not (the target
   // of a step down, say), so a clean exit is checked once more here: an answering bridge passes at once.
   if (advanced.to !== null) {
@@ -4108,6 +4169,33 @@ async function driveRunner(deps: UpdateDeps, a: ApplyArgs, layout: BinaryLayout)
     a.kind === "binary"
       ? flipCurrent(deps, layout, dir)
       : flipToStaged(deps, layout, { dir, version: dir.replace(/^v/, ""), complete: true }).ok;
+
+  // Another manager's agent runs this instance (ADR 0196): flip, then end as the heal ends when nothing
+  // may be restarted. No restart, no health wait, so no roll back of a flip nothing tested; no prune,
+  // because the old version is the one still running.
+  const foreign = foreignOtherAgent(deps);
+  if (foreign !== null && start.state === "staging" && flipTo(a.to)) {
+    const onDiskVersion = a.version === "" ? a.to.replace(/^v/, "") : a.version;
+    const [sentence, next] = foreignAgentLines({ label: foreign, runs: a.from ?? "the build it ran before", onDisk: onDiskVersion });
+    try {
+      writeRun(deps.files, stateDir, reduce(start, { kind: "abort", reason: `${sentence.replace(/^note: /, "")} ${next}` }, deps.now()));
+    } catch {
+      /* a record nobody could write is a record the phone reads as absent; the flip stands */
+    }
+    releaseLock(deps.files, stateDir);
+    if (a.kind === "checkout") {
+      if (!underVersions(deps.ctx.root, deps.host)) {
+        republishName(deps, deps.host.path.join(layout.versionsDir, a.to), collieBinary(deps.ctx.root, deps.host));
+      }
+      refreshRegistry(deps, layout.currentLink);
+    }
+    nudgeHooks(deps, collieBinary(layout.currentLink, deps.host));
+    syncSkill(deps, collieBinary(layout.currentLink, deps.host));
+    syncLinks(deps, collieBinary(layout.currentLink, deps.host));
+    deps.io.out(sentence);
+    deps.io.out(next);
+    return nothingTaken(deps);
+  }
 
   // The wall-clock moment of the latest restart, for the peer-listener check: the bridge stamps its
   // runtime marker with `Date.now()` at boot, and only a marker from after this moment is the

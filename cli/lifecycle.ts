@@ -220,7 +220,7 @@ const hasOtherAgent = (deps: LifecycleDeps): boolean =>
  * under the person's own manager. The platform and the link are read first, so a host with no such link
  * makes no extra call.
  */
-function foreignOtherAgent(deps: Pick<LifecycleDeps, "ctx" | "files" | "exec" | "host">): string | null {
+export function foreignOtherAgent(deps: Pick<LifecycleDeps, "ctx" | "files" | "exec" | "host">): string | null {
   if (deps.host.platform !== "darwin") return null;
   if (deps.files.entryType(otherAgentFilePath(deps.ctx.home, deps.ctx.instance)) !== "symlink") return null;
   if (supervisionTier(deps.exec, deps.host, deps.ctx.env) !== "launchd") return null;

@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { basename } from "node:path";
 
-import { CONFIG, HOME, ROOT, type Scripted } from "./fakes.ts";
+import { CONFIG, HOME, ROOT, STATE, type Scripted } from "./fakes.ts";
 import { hostFor } from "../bridge/host.ts";
 import { EXIT } from "./io.ts";
 import {
@@ -23,6 +23,9 @@ import {
 } from "./lifecycle.ts";
 import { harness, type Harness, type HarnessOptions } from "./lifecycle.rig.ts";
 import { agentFileInUse, agentFilePaths, instanceTraces, OTHER_AGENT_LABEL } from "../bridge/instance-files.ts";
+import { parseUpdateRun } from "../bridge/update-run.ts";
+import { cmdApplyUpdate, cmdUpdate } from "./update.ts";
+import { GIT, harness as updateHarness, LS_REMOTE, MANAGED, SHALLOW, STAGED_TARGET, TAG_REMOTE } from "./update.rig.ts";
 
 const AGENTS = `${HOME}/Library/LaunchAgents`;
 /** The label every Collie up to this build writes, and the one a later build writes. */
@@ -352,5 +355,68 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
       },
     });
     expect(otherInstalledInstances(h.deps)).toEqual(["collie-next"]);
+  });
+});
+
+// AN UPDATE UNDER ANOTHER MANAGER'S AGENT IS NOT A FAILED ONE (ADR 0196). The agent under the other label
+// is a symlink (Home Manager links its agents in from the store), so Collie restarts nothing: the update
+// does its file work and ends as the heal ends when nothing may be restarted, with no wait for a bridge
+// nothing restarted, the `idle` record the phone and a crew leg read, and one line for the person.
+describe("an update while another manager's agent runs this instance", () => {
+  const FOREIGN = `${AGENTS}/${NEW}.plist`;
+  const MOVES: NonNullable<Scripted["answers"]> = [
+    ...MANAGED,
+    [`${GIT} ls-remote --tags ${TAG_REMOTE}`, { stdout: LS_REMOTE }],
+    [`${GIT} rev-parse HEAD`, { stdout: "a1a1a1a1\n" }],
+    ...SHALLOW,
+  ];
+  /** An update harness on a Mac under launchd, the other label's agent a symlink; health never answers. */
+  const foreignMac = () => {
+    const h = updateHarness({
+      installed: "0.31.1",
+      answers: MOVES,
+      health: [{ down: true }],
+      env: { COLLIE_SUPERVISOR: "launchd", COLLIE_UPDATE_HEALTH_TIMEOUT_MS: "3000" },
+    });
+    h.files.entryTypes.set(FOREIGN, "symlink");
+    return { ...h, deps: { ...h.deps, host: hostFor("darwin") } };
+  };
+  const launchctl = (calls: readonly string[]): string[] => calls.filter((c) => c.startsWith("launchctl"));
+
+  test("the shell update does its file work, restarts nothing, waits for nothing and ends with the hand-off line", async () => {
+    const h = foreignMac();
+    expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
+    const out = h.io.stdout.join("\n");
+    expect(out).toContain(`this instance's bridge still runs 0.31.1, and its service is the launchd agent ${NEW}, which Collie does not manage, so nothing was restarted.`);
+    expect(out).toContain(`Restart the instance through your own manager (Home Manager, nix-darwin or launchctl) to run ${STAGED_TARGET}.`);
+    expect(h.io.stderr.join("\n")).not.toContain("did not come up");
+    expect(h.restarts).toBe(0);
+    expect(launchctl(h.exec.calls)).toEqual([]);
+  });
+
+  test("the `--run-id` record ends idle with the reason, under its run id, never stuck", async () => {
+    const h = foreignMac();
+    expect(await cmdUpdate(h.deps, ["--run-id", "r-hm"])).toBe(EXIT.OK);
+    const run = parseUpdateRun(h.files.read(`${STATE}/update.json`));
+    expect(run).toMatchObject({ state: "idle", runId: "r-hm", from: "0.31.1", to: STAGED_TARGET });
+    expect(run?.reason).toContain(`the launchd agent ${NEW}, which Collie does not manage, so nothing was restarted.`);
+    expect(run?.reason).toContain("Restart the instance through your own manager");
+  });
+
+  test("the in-place child under such an agent restarts nothing and still runs the three file steps", async () => {
+    const h = foreignMac();
+    expect(await cmdApplyUpdate(h.deps)).toBe(EXIT.OK);
+    expect(h.restarts).toBe(0);
+    const calls = h.exec.calls.join("\n");
+    expect(calls).toContain("hooks status --check");
+    expect(calls).toContain("skill sync --json");
+    expect(h.io.stdout.join("\n")).not.toContain("update complete");
+  });
+
+  test("the other label's agent as Collie's own regular file: the update restarts and waits as before", async () => {
+    const h = foreignMac();
+    h.files.entryTypes.delete(FOREIGN);
+    expect(await cmdUpdate(h.deps, ["--run-id", "r-own"])).toBe(EXIT.BRIDGE_DOWN);
+    expect(parseUpdateRun(h.files.read(`${STATE}/update.json`))?.state).toBe("stuck");
   });
 });
