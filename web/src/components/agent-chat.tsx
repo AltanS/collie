@@ -125,7 +125,7 @@ import { CompactStripLabels, LabelledStrip, STRIP_TAP_TARGET, TAB_ROW_SQUARE_TAP
 import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { HostStaleBanner } from "@/components/host-stale-banner";
 import { MaskedHint } from "@/components/masked-hint";
-import { hasFigure, MODEL_TAG_ROOM, ModelTag, modelTagShows } from "@/components/model-tag";
+import { drawnModel, drawnUsage, hasFigure, MODEL_TAG_ROOM, ModelTag, modelTagShows } from "@/components/model-tag";
 import { useModelOnScreen } from "@/hooks/use-model-on-screen";
 import { modelLabel } from "@/lib/model-label";
 import { useMaskedHintRetired } from "@/lib/masked-hint";
@@ -1487,9 +1487,10 @@ export function AgentChat({
   // THE MODEL TAG'S PROPS, one set for the tag and for the room the scrollers keep clear of it (#759):
   // a model ALONE stands down while the screen names it, and the tag draws nothing at all without
   // figures, so the scrollers reserve its height only while it shows.
+  const tagUsage = drawnUsage(agent?.usage, dash.prefs.usageRow);
   const tagProps = {
-    model: modelOnScreen && !hasFigure(agent?.usage) ? undefined : agent?.model,
-    usage: agent?.usage,
+    model: modelOnScreen && !hasFigure(tagUsage) ? undefined : drawnModel(agent?.model, dash.prefs.usageRow),
+    usage: tagUsage,
     trailing: statusItems,
   };
   const tagShown = modelTagShows(tagProps);

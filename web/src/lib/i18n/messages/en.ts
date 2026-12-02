@@ -3529,6 +3529,7 @@ export const en = {
   "settings.floatingThings.description": "Small moving pictures over the app. They never cover a question and never block a tap. Off hides all of them.",
   "settings.usageRow.option.percent": "Percent",
   "settings.usageRow.option.dots": "Dots",
+  "settings.usageRow.option.off": "Off",
 
   // --- pins (M90: pinned messages): the block actions, the mark, the refusals ---
   "pins.action.pin": "Pin",
@@ -4491,7 +4492,7 @@ export const en = {
   "settings.zoomButton.title": "Zoom button on the Belt",
   "settings.zoomButton.option.screen": "In the Screen view",
   "settings.contextLimits.title": "Context and limits",
-  "settings.contextLimits.hint": "How the line under a pane shows how full the context is and how much of your limits is used: as a percent, or as five dots.",
+  "settings.contextLimits.hint": "How the line under a pane shows how full the context is and how much of your limits is used: as a percent, as five dots, or not at all. Off hides the whole line, the model name and the cost too.",
   "settings.zen.turn.label": "Zen when you turn the phone",
   "settings.notify.newVersion.label": "A new Collie version",
   "settings.voice.phoneSpeech.label": "Speech on this phone",
@@ -4649,6 +4650,7 @@ export const PENDING_TRANSLATION = [
   "report.sheet.back",
   "report.sheet.done",
   "tree.startedBy",
+  "settings.usageRow.option.off",
 ] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */
