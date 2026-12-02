@@ -2547,14 +2547,24 @@ export function startServer(opts: {
   /**
    * THE RECEIPTS OF A MOVE (ADR 0202, X3: once per request id). A move names a `requestId`; the first answer
    * is kept for ten minutes and answers a retry with the same id and the same request without moving again.
-   * The same id with another request is `409 order.id_reused`. One store for every caller, keyed on the
-   * device (an owner token's call also passes the owner client's own store first, bridge/owner-client.ts). In
+   * The same id with another request is `409 order.id_reused`. One list per caller (the token's id, the
+   * paired device's id, else the device name; an owner token's call also passes the owner client's own store first, bridge/owner-client.ts). In
    * memory: a restart forgets them, and a retry after it moves to the same place again, which changes nothing.
    */
   const orderAnswer = (result: OrderResult): Response => json(result.body, null, result.status);
   const orderReceipts = new DoorKeyReceipts(Date.now, KEY_RECEIPT_MAX, () => orderAnswer(orderRefusal("order.id_reused")));
   // One lane for every move of this bridge: one at a time, each over the order the moves before it left.
   const orderLane = new OrderLane();
+  // The list a caller's receipts live in: the token's id for a client token, the pairing's id for a paired device, else the
+  // device name the audit line records. Two callers never share a list, so two clients that count their request ids from 1
+  // never meet `409 order.id_reused` for each other's ids.
+  const orderCallerKey = (req: Request, device: string | null): string => {
+    const client = clientOf(req, pairingGate);
+    if (client !== null) return `order:ct:${client.id}`;
+    const paired = pairedDeviceId(req, pairingGate);
+    if (paired !== null) return `order:dev:${paired}`;
+    return `order:device:${device ?? ""}`;
+  };
   const orderRoute = async (rt: SessionRuntime, req: Request, url: URL, caller: RouteCaller): Promise<Response> => {
     const store = opts.order;
     // A bridge built without a store (a test harness) has no order: the route is not there, as on 1.31.
@@ -2563,7 +2573,7 @@ export function startServer(opts: {
     const parsed = parseOrderBody(parseJson(raw));
     if ("status" in parsed) return orderAnswer(parsed);
     const device = caller.device();
-    return orderReceipts.once({ uid: `order:${device ?? ""}`, paneId: rt.name, id: parsed.requestId, body: `${url.search}\n${raw}` }, async () => {
+    return orderReceipts.once({ uid: orderCallerKey(req, device), paneId: rt.name, id: parsed.requestId, body: `${url.search}\n${raw}` }, async () => {
       const result = await orderMove(parsed, {
         session: rt.name,
         rows: () => rt.engine.current(),
