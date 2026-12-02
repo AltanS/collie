@@ -959,8 +959,10 @@ updated machines, so build skew is the steady state (§7), and this section is t
   `X-Crew-Lead-Reads` request header says `paneRelation=1` or more, and strips all three otherwise.
   `X-Crew-Lead-Reads` is the lead's own capability numbers, sent on every `snapshot` sweep whatever its
   build (a dev build too): `name=number` pairs joined by `, `, a name of letters and digits that starts with
-  a letter, a number of 1 to 4 digits (`bridge/crew/lead-reads.ts`). The parse is strict: a malformed
-  header reads as absent as a whole, and an unknown name is ignored. An older member ignores the header; an
+  a letter, a number of 1 to 4 digits (`bridge/crew/lead-reads.ts`). The parse reads pair by pair: a
+  malformed pair (a name or a number over its cap) is skipped alone and the other pairs count, a name that
+  appears twice is absent, pairs beyond the 64th are ignored, and a name this build does not read is ignored.
+  A name not read is a feature not sent. An older member ignores the header; an
   older lead sends none and gets clean rows. `CREW_PROTOCOL_VERSION` stays `2`, no new route and no new
   verb; the one new header is this request header.
 
