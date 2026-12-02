@@ -275,7 +275,8 @@
 //
 // The agent's own word (M102 spec 13): a receipt opens for a prompt edge when the submit key goes out
 // (`openSend`), on the data road when the text is handed to the part. An `unknown` that ends with it open,
-// on a harness whose profile maps an edge event to `prompt` (profile data), says until when it waits
+// on a harness whose profile maps an edge event to `prompt` (profile data) and on a pane whose hooks send
+// prompt edges (`promptEdges`, the edge router's word), says until when it waits
 // (`awaitingEventUntil`, the open receipt's window: 30 s, 10 minutes when queued behind a turn). A prompt
 // edge with the same salted text hash inside that window settles it `effective` (`promptEdge`). The hash
 // misses when the agent took a changed text (a folded paste it did not unwrap, an image path, queued
@@ -780,6 +781,13 @@ export interface SendDeps {
    * same words in the same colour as empty until it shows anything else. Called inside a try.
    */
   readonly suggestion?: (paneId: string, ghost: { readonly text: string; readonly ink: string }) => void;
+  /**
+   * Whether prompt edges reach the bridge from this pane's agent (M102 spec 13): its live hook source
+   * sent a prompt or a start edge (`EdgeRouter.promptEdgesOf`). The profile says which harness CAN send
+   * one; this says that this pane's hooks DO. Absent, or false: an `unknown` carries no wait, and the
+   * person may send again at once (ADR 0197: a harness whose prompt hook is opt in, never installed).
+   */
+  readonly promptEdges?: (paneId: string) => boolean;
   /** Whether an upload path still names a file the harness can attach (`wholePaste`). Absent: a regular file on this disk. */
   readonly imageFile?: (path: string) => boolean;
   readonly now?: () => number;
@@ -4757,11 +4765,13 @@ export class SendProtocol {
 
   /**
    * Until when a prompt event may settle this run's `unknown` (M102 spec 13), or null: only when its
-   * text went out with the submit key (the receipt is open, {@link openSend}) and the profile names a
-   * prompt event (profile data, `edges.events`). Which harness has one is never decided here.
+   * text went out with the submit key (the receipt is open, {@link openSend}), the profile names a
+   * prompt event (profile data, `edges.events`), and this pane's hooks send prompt edges
+   * ({@link SendDeps.promptEdges}). Which harness has one is never decided here.
    */
   private awaitingEventUntil(state: RunState): number | null {
     if (!namesPromptEvent(state.match?.profile ?? null)) return null;
+    if (this.deps.promptEdges?.(state.target.paneId) !== true) return null;
     const entry = this.openSends.find((open) => open.id === state.record.id);
     return entry === undefined ? null : entry.at + receiptWindowMs(entry);
   }

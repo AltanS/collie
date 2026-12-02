@@ -16,7 +16,7 @@ import { muxOk, type MuxGrid, type MuxGridRequest, type MuxOutcome } from "../mu
 import type { JsonValue } from "../json.ts";
 import type { AgentView } from "../types.ts";
 import { isFree, modalWord } from "../../web/src/lib/surface/surface.ts";
-import { deliverEdge, EDGE_MAX_AGE_MS, EDGE_TAG, EdgeRouter, HOOK_LIVENESS_MS, kindOfEdge, modelAfter, placeEdge, promptStateAfter, promptStateOf, type EdgeHoldInfo, type EdgeSinks, type EdgeTarget, type PlacedEdge, type SavedSource, type SourceStore } from "./edges.ts";
+import { deliverEdge, EDGE_MAX_AGE_MS, EDGE_TAG, EdgeRouter, HOOK_LIVENESS_MS, kindOfEdge, modelAfter, placeEdge, promptsAfter, promptStateAfter, promptStateOf, type EdgeHoldInfo, type EdgeSinks, type EdgeTarget, type PlacedEdge, type SavedSource, type SourceStore } from "./edges.ts";
 import { SurfaceShadow } from "./shadow.ts";
 
 const PANES = join(import.meta.dir, "..", "..", "web", "src", "fixtures", "panes");
@@ -780,5 +780,55 @@ describe("a subagent's edge is not the pane's (2026-10-17 field case)", () => {
     deliverEdge(sinks, "w1:p9", { kind: "prompt", record: record({ event: "UserPromptSubmit", promptHash: "h1" }), at: 0 });
     expect(unfolded).toEqual(["prompt"]);
     expect(prompts).toEqual(["h1"]);
+  });
+});
+
+// ADR 0197: a send's `unknown` waits for the agent's prompt edge only where the pane's hooks send one. A Codex
+// pane with only the turn-end notifier (the bare `hooks install codex`) has a live source that never will.
+describe("whether a pane's hooks send prompt edges", () => {
+  const codex = (over: Partial<EdgeRecord>) => JSON.stringify(record({ harness: "codex", ...over }));
+  const feed = async (r: EdgeRouter, spool: FakeSpool, ...files: string[]) => {
+    for (const file of files) {
+      spool.files.push(file);
+      await r.tick();
+    }
+  };
+
+  test("no source, or a source of stops only, says no; a prompt or a start of the same process says yes", async () => {
+    const { r, spool } = router([target()]);
+    expect(r.promptEdgesOf("main", "w1:p1")).toBe(false);
+    await feed(r, spool, codex({ event: "agent-turn-complete" }), codex({ event: "agent-turn-complete", at: 1_000_100 }));
+    expect(r.hooksOf("main", "w1:p1")).toBe("live");
+    expect(r.promptEdgesOf("main", "w1:p1")).toBe(false);
+    await feed(r, spool, codex({ event: "UserPromptSubmit", at: 1_000_200 }), codex({ event: "Stop", at: 1_000_300 }));
+    expect(r.promptEdgesOf("main", "w1:p1")).toBe(true);
+    expect(r.promptEdgesOf("main", "w1:p2")).toBe(false);
+    const started = router([target()]);
+    await feed(started.r, started.spool, codex({ event: "SessionStart", source: "startup" }));
+    expect(started.r.promptEdgesOf("main", "w1:p1")).toBe(true);
+  });
+
+  test("another process of the pane does not inherit it", () => {
+    const known = { pid: PID, pidStartTime: START, prompts: true };
+    expect(promptsAfter(known, record({ event: "Stop" }), "stop")).toBe(true);
+    expect(promptsAfter(known, record({ event: "Stop", pid: PID + 1 }), "stop")).toBe(false);
+    expect(promptsAfter(known, record({ event: "Stop", pidStartTime: START + 1 }), "stop")).toBe(false);
+    expect(promptsAfter(undefined, record({ event: "UserPromptSubmit" }), "prompt")).toBe(true);
+  });
+
+  test("a restarted bridge reads it back from the saved latch or record, and not from a source of stops", async () => {
+    const saved: SavedSource[][] = [];
+    const store: SourceStore = { load: () => saved.at(-1) ?? [], save: (sources) => void saved.push([...sources]) };
+    const spool = new FakeSpool();
+    const first = new EdgeRouter({ spool, store, liveness: alive, targets: () => [target()], log: () => undefined, now: () => 1_000_500 });
+    await feed(first, spool, codex({ event: "agent-turn-complete" }));
+    const quiet = new EdgeRouter({ spool: new FakeSpool(), store, liveness: alive, targets: () => [target()], log: () => undefined, now: () => 2_000_000 });
+    await quiet.tick();
+    expect(quiet.hooksOf("main", "w1:p1")).toBe("live");
+    expect(quiet.promptEdgesOf("main", "w1:p1")).toBe(false);
+    await feed(first, spool, codex({ event: "UserPromptSubmit", at: 1_000_100 }), codex({ event: "Stop", at: 1_000_200 }));
+    const later = new EdgeRouter({ spool: new FakeSpool(), store, liveness: alive, targets: () => [target()], log: () => undefined, now: () => 2_000_000 });
+    await later.tick();
+    expect(later.promptEdgesOf("main", "w1:p1")).toBe(true);
   });
 });
