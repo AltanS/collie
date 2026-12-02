@@ -7,7 +7,10 @@ import { buzz } from "@/lib/haptics";
 // fling never trips it, short enough to feel intentional rather than sluggish. 500, since the hitbox
 // investigation: a press of 440ms or more used to open the sheet and no pane, and a slow tap is a
 // tap. The hold now has to be meant, and the look below says it is coming from 250ms.
-const LONG_PRESS_MS = 500;
+// Exported: the one hold mark. The drag that reorders rows (hooks/use-row-drag.ts) reads this number and
+// {@link MOVE_CANCEL_PX} and {@link HOLD_FEEDBACK_DELAY_MS} instead of keeping its own copy, so a hold
+// that starts a menu on one row and a drag on another means the same press.
+export const LONG_PRESS_MS = 500;
 // Movement past this (px, from the press origin) cancels the pending long-press — that's a scroll or
 // a drag, not a hold. Keeps the strip's horizontal scroll working: a sideways pan cancels the timer.
 // Sized for a thumb: finger jitter during a deliberate hold is easily 10–15px, so a stricter bound
@@ -102,6 +105,11 @@ export function useLongPress(
   // A long-press fired on the in-progress gesture → suppress the ensuing click so it doesn't navigate.
   const fired = useRef(false);
   const releaseHandled = useRef(false);
+  // THE SECOND-POINTER RULE. The pointers that are down on this element now. A second finger is a pinch or a
+  // two-finger scroll, never a hold: it cancels the hold in the making, and the press cannot end as a tap or
+  // start a new hold until every finger is up. `spoiled` is that state.
+  const down = useRef<Set<number>>(new Set());
+  const spoiled = useRef(false);
   // The hold's look (`data-holding`): armed by its own shorter timer, dropped by `clear`.
   const [holding, setHolding] = useState(false);
   const feedback = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -143,6 +151,15 @@ export function useLongPress(
   const onPointerDown = useCallback(
     (e: ReactPointerEvent) => {
       if (!onLongPress) return;
+      // The pointer's id; a hand-built event with none counts as pointer 0, one finger.
+      down.current.add(e.pointerId ?? 0);
+      if (down.current.size > 1) {
+        spoiled.current = true;
+        tapFrom.current = null;
+        clear();
+        return;
+      }
+      spoiled.current = false;
       // A fresh press starts a fresh gesture: clear the one-shot flag FIRST, before the button check,
       // so a repeat that reaches us via `contextmenu` (desktop right-click's pointerdown is button 2)
       // can open again rather than being blocked by the previous gesture's still-set flag.
@@ -163,7 +180,7 @@ export function useLongPress(
         else feedback.current = setTimeout(() => setHolding(true), feedbackDelayMs);
       }
     },
-    [onLongPress, delayMs, fire, showHold, onTap, feedbackDelayMs],
+    [onLongPress, delayMs, fire, showHold, onTap, feedbackDelayMs, clear],
   );
 
   // THE ONE MOVEMENT GATE. A press that wanders past a bound is a scroll or a drag: past the hold's bound it is no
@@ -189,14 +206,29 @@ export function useLongPress(
     [clear, finish],
   );
 
+  // A finger that lifted or was taken over by the browser is no longer down.
+  const lift = useCallback((e?: ReactPointerEvent) => {
+    down.current.delete(e?.pointerId ?? 0);
+    if (down.current.size === 0) spoiled.current = false;
+  }, []);
+
   // The lift that ends a press: a tap when the press is still a candidate and no hold fired on it.
   const onPointerUp = useCallback(
     (e?: ReactPointerEvent) => {
-      const tapped = tapFrom.current !== null && !fired.current;
+      const tapped = tapFrom.current !== null && !fired.current && !spoiled.current;
+      lift(e);
       finishPointerGesture(e);
       if (tapped && e !== undefined) onTap?.(e);
     },
-    [finishPointerGesture, onTap],
+    [finishPointerGesture, lift, onTap],
+  );
+
+  const onPointerCancel = useCallback(
+    (e?: ReactPointerEvent) => {
+      lift(e);
+      finishPointerGesture(e);
+    },
+    [finishPointerGesture, lift],
   );
 
   // Android Chrome raises `contextmenu` at the end of a long-press (desktop does on right-click). When
@@ -232,7 +264,7 @@ export function useLongPress(
     onPointerMove,
     onPointerUp,
     onPointerLeave: finishPointerGesture,
-    onPointerCancel: finishPointerGesture,
+    onPointerCancel,
     onContextMenu,
     onClickCapture,
     // Present (as `""`) only while held, so a resting element carries neither attribute nor style.

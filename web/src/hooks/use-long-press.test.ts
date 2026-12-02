@@ -3,7 +3,7 @@ import { stubPart } from "@/test/stub";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import { __resetHaptics } from "@/lib/haptics";
-import { HOLD_FEEDBACK_DELAY_MS, useLongPress } from "./use-long-press";
+import { HOLD_FEEDBACK_DELAY_MS, LONG_PRESS_MS, MOVE_CANCEL_PX, useLongPress } from "./use-long-press";
 
 // The pointer-based long-press behind the pane-pill actions sheet. Fake timers pin the 500ms hold;
 // the handlers are called directly with minimal synthetic events (only the fields the hook reads).
@@ -215,6 +215,66 @@ describe("useLongPress", () => {
     const e = contextMenuEvent();
     act(() => result.current.onContextMenu(e));
     expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+
+  // THE SECOND-POINTER RULE (ADR 0201). A second finger is a pinch or a two-finger scroll, never a hold: it ends
+  // the hold in the making and the press cannot become a hold or a tap until every finger is up.
+  describe("a second pointer", () => {
+    const finger = (id: number, x = 0, y = 0) => stubPart<ReactPointerEvent>({ button: 0, clientX: x, clientY: y, pointerId: id, preventDefault: vi.fn() });
+    const lift = (id: number) => stubPart<ReactPointerEvent>({ clientX: 0, clientY: 0, pointerId: id, preventDefault: vi.fn() });
+
+    it("cancels the hold in the making, whichever finger lands second", () => {
+      const onLongPress = vi.fn();
+      const { result } = renderHook(() => useLongPress(onLongPress));
+      act(() => result.current.onPointerDown(finger(1)));
+      act(() => vi.advanceTimersByTime(DELAY - 100));
+      act(() => result.current.onPointerDown(finger(2)));
+      act(() => vi.advanceTimersByTime(1000));
+      expect(onLongPress).not.toHaveBeenCalled();
+    });
+
+    it("does not start a hold from the finger that stays when the first one lifts", () => {
+      const onLongPress = vi.fn();
+      const { result } = renderHook(() => useLongPress(onLongPress));
+      act(() => result.current.onPointerDown(finger(1)));
+      act(() => result.current.onPointerDown(finger(2)));
+      act(() => result.current.onPointerUp(lift(1)));
+      act(() => vi.advanceTimersByTime(1000));
+      expect(onLongPress).not.toHaveBeenCalled();
+    });
+
+    it("makes no tap of the two-finger press, and holds again from a fresh single press", () => {
+      const onLongPress = vi.fn();
+      const onTap = vi.fn();
+      const { result } = renderHook(() => useLongPress(onLongPress, { onTap }));
+      act(() => result.current.onPointerDown(finger(1)));
+      act(() => result.current.onPointerDown(finger(2)));
+      act(() => result.current.onPointerUp(lift(2)));
+      act(() => result.current.onPointerUp(lift(1)));
+      expect(onTap).not.toHaveBeenCalled();
+      // Every finger is up: the next press is a press like any other.
+      act(() => result.current.onPointerDown(finger(3)));
+      act(() => vi.advanceTimersByTime(DELAY));
+      expect(onLongPress).toHaveBeenCalledOnce();
+    });
+
+    it("still takes a plain tap and a press that moves, as before", () => {
+      const onLongPress = vi.fn();
+      const onTap = vi.fn();
+      const { result } = renderHook(() => useLongPress(onLongPress, { onTap }));
+      act(() => result.current.onPointerDown(finger(1)));
+      act(() => result.current.onPointerUp(lift(1)));
+      expect(onTap).toHaveBeenCalledOnce();
+      // Press and move (a scroll): past the bound the hold is gone.
+      act(() => result.current.onPointerDown(finger(2)));
+      act(() => result.current.onPointerMove(stubPart<ReactPointerEvent>({ clientX: MOVE_CANCEL_PX + 1, clientY: 0, pointerId: 2 })));
+      act(() => vi.advanceTimersByTime(DELAY));
+      expect(onLongPress).not.toHaveBeenCalled();
+    });
+
+    it("shares its hold mark with the drag that reorders rows", () => {
+      expect(LONG_PRESS_MS).toBe(DELAY);
+    });
   });
 
   // THE HOLD, SHOWN (M38/02): the returned props carry `data-holding` (and the fill's duration) from a
