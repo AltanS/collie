@@ -608,7 +608,7 @@ Behavior details for Claude configuration changes:
   runs the hooks read the token count from the end of the session transcript and divide it by that
   stated size. Without the wrap (no statusLine, `--no-statusline`, or Windows) the figure is the
   token count itself, `ctx 222k`, never a guessed percent; with Context and limits on Dots there is no
-  context dot then. `collie update` does not change your settings; `collie doctor` says in its
+  context dot then, and on Off there is no figure at all. `collie update` does not change your settings; `collie doctor` says in its
   `statusline-claude` row when a statusLine could be wrapped and is not.
 - **The wrap is the one road for Claude's limits.** Usually that is the 5-hour and 7-day windows,
   and a weekly window for one model when the plan has it. Claude Code hands them to the statusLine

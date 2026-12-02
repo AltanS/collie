@@ -8,12 +8,13 @@ import { cn } from "@/lib/utils";
 import { USAGE_ROWS, type UsageRow } from "@/lib/usage-row";
 
 // How the usage row above the belt draws context and limits (lib/usage-row.ts holds the choice):
-// a percentage, or five dots. A per-device choice in Appearance, in BeltSizeControl's segmented
+// a percentage, five dots, or nothing. A per-device choice in Settings, in BeltSizeControl's segmented
 // form. Percent is the default, so a device that never opened this shows it.
 
 const LABELS = {
   percent: "settings.usageRow.option.percent",
   dots: "settings.usageRow.option.dots",
+  off: "settings.usageRow.option.off",
 } as const satisfies Record<UsageRow, MessageKey>;
 
 export function UsageRowControl() {

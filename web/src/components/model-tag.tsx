@@ -11,7 +11,7 @@ import { USAGE_FIGURE, USAGE_TYPE } from "@/components/usage-type";
 import { formatTokens } from "@/lib/token-count";
 import { fitStatusRow } from "@/lib/tricks/status";
 import type { PaneUsage, UsageLimit } from "@/lib/types";
-import type { UsageRow } from "@/lib/usage-row";
+import type { GaugeForm, UsageRow } from "@/lib/usage-row";
 import { cn } from "@/lib/utils";
 
 // THE PANE'S MODEL, SMALL, ABOVE THE BELT. Altan asked for the selected model "somewhere subtle and
@@ -109,7 +109,7 @@ const BETWEEN = 8;
  * row (`Opus 5.5 · medium`, ctx, 5h, 7d and a cost) fits a 360px phone's 70% share by 1px with dots, so
  * the percentages take their 8px back here and the model name is cut no sooner than it was.
  */
-const ITEM_GAPS = { dots: { px: 6, className: "gap-1.5" }, percent: { px: 4, className: "gap-1" } } as const satisfies Record<UsageRow, { px: number; className: string }>;
+const ITEM_GAPS = { dots: { px: 6, className: "gap-1.5" }, percent: { px: 4, className: "gap-1" }, off: { px: 4, className: "gap-1" } } as const satisfies Record<UsageRow, { px: number; className: string }>;
 
 /** The natural width of an element: what it would take unshrunk, which a truncating label reports as `scrollWidth`. */
 function naturalWidth(el: HTMLElement): number {
@@ -161,6 +161,16 @@ function useStatusFit(key: string, gap: number, count: number, tagRef: RefObject
     // `key` is the items' identity: a new set of items has new elements to observe.
   }, [key, count, measure, tagRef, ownRef, itemsRef]);
   return { shown: Math.min(fit.shown, count), form: count === 0 ? 0 : fit.form };
+}
+
+/**
+ * THE USAGE A ROW CHOICE LEAVES TO DRAW. Off takes the context, its token count and every window out and
+ * keeps the session cost, which is no gauge; Percent and Dots keep it all. The one place that cuts, so the
+ * tag, the room the scrollers keep clear for it and the caller's model-name test (agent-chat.tsx) agree.
+ */
+export function drawnUsage(usage: PaneUsage | undefined, row: UsageRow): PaneUsage | undefined {
+  if (row !== "off" || usage === undefined) return usage;
+  return usage.cost === undefined ? undefined : { cost: usage.cost };
 }
 
 /** The short label and the spoken sentence of the two windows this build words itself. */
@@ -323,7 +333,7 @@ function Percent({ used }: { used: number }) {
 }
 
 /** One gauge's figure, drawn the way the device chose (lib/usage-row.ts). The only place that decides. */
-export function Meter({ used, mode }: { used: number; mode: UsageRow }) {
+export function Meter({ used, mode }: { used: number; mode: GaugeForm }) {
   return mode === "dots" ? <Dots used={used} /> : <Percent used={used} />;
 }
 
@@ -346,7 +356,7 @@ export function modelTagShows({
 export function ModelTag({
   model,
   effort,
-  usage,
+  usage: reported,
   trailing,
   usageRow: forced,
 }: {
@@ -355,12 +365,14 @@ export function ModelTag({
   usage?: PaneUsage | undefined;
   /** The tricks' status items, in manifest order, drawn after Collie's own and hidden first when the row overflows. */
   trailing?: readonly StatusItem[] | undefined;
-  /** Draws the gauges this way whatever the device chose. For the playground, which shows both modes side by side; the app passes none. */
+  /** Draws the row this way whatever the device chose. For the playground, which shows the modes side by side; the app passes none. */
   usageRow?: UsageRow | undefined;
 }) {
   useLocale();
   const chosen = useDashPrefs().prefs.usageRow;
   const usageRow = forced ?? chosen;
+  const gaugeForm: GaugeForm = usageRow === "off" ? "percent" : usageRow;
+  const usage = drawnUsage(reported, usageRow);
   const tagRef = useRef<HTMLDivElement>(null);
   const ownRef = useRef<HTMLSpanElement>(null);
   const itemsRef = useRef<HTMLSpanElement>(null);
@@ -428,9 +440,9 @@ export function ModelTag({
               </span>
             )}
             {gauges.map((g) => (
-              <span key={g.id} data-gauge={g.id} className={cn("flex shrink-0 items-center", usageRow === "percent" ? "gap-0.5" : "gap-[3px]")}>
+              <span key={g.id} data-gauge={g.id} className={cn("flex shrink-0 items-center", gaugeForm === "percent" ? "gap-0.5" : "gap-[3px]")}>
                 <span>{g.short}</span>
-                <Meter used={g.used} mode={usageRow} />
+                <Meter used={g.used} mode={gaugeForm} />
               </span>
             ))}
             {more > 0 && (

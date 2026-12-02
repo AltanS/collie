@@ -126,6 +126,8 @@ describe("coerceDashPrefs", () => {
     expect(coerceDashPrefs({ usageRow: "bars" }).usageRow).toBe("percent");
     expect(coerceDashPrefs({ usageRow: 3 }).usageRow).toBe("percent");
     expect(coerceDashPrefs({ usageRow: "dots" }).usageRow).toBe("dots");
+    expect(coerceDashPrefs({ usageRow: "off" }).usageRow).toBe("off");
+    expect(coerceDashPrefs({ usageRow: "OFF" }).usageRow).toBe("percent");
   });
 
   it("reads an unknown stored zoomPill as never chosen", () => {

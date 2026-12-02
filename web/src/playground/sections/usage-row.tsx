@@ -33,7 +33,7 @@ export const DEF: SectionDef = {
   id: "usage-row",
   title: "Usage row",
   intent:
-    "The model tag above the belt, with the session's context use and the subscription windows the agent reports beside it. The real tag as a percentage (the default) and as dots, the Usage row setting. Each card shows the same six states: a working session, one near every limit, a plan that reports one window, a weekly window scoped to a model, an API-key session with no subscription windows, and a pane whose own statusline already names the model.",
+    "The model tag above the belt, with the session's context use and the subscription windows the agent reports beside it. The real tag as a percentage (the default), as dots and with the gauges off, the Context and limits setting. Each card shows the same six states: a working session, one near every limit, a plan that reports one window, a weekly window scoped to a model, an API-key session with no subscription windows, and a pane whose own statusline already names the model.",
 };
 
 /** One reading, as Claude Code's statusLine input reports it. A gauge it did not send is absent. */
@@ -80,6 +80,13 @@ function PercentTag({ usage }: { usage: Usage }) {
   return <RealTag usage={usage} mode="percent" />;
 }
 
+/** The same real tag with the context and limits turned off: the model name stays, no gauge is drawn. */
+function OffTag({ usage }: { usage: Usage }) {
+  return <RealTag usage={usage} mode="off" />;
+}
+
+const TAGS = { percent: PercentTag, dots: DotsTag, off: OffTag } as const satisfies Record<UsageRow, (props: { usage: Usage }) => ReactNode>;
+
 /** The real tag drawing one mode, whatever the device chose (the setting is Settings, Chat and terminal, Context and limits). */
 function RealTag({ usage, mode }: { usage: Usage; mode: UsageRow }) {
   const named = usage.model === undefined ? undefined : MODEL_IDS.get(usage.model);
@@ -93,6 +100,9 @@ function RealTag({ usage, mode }: { usage: Usage; mode: UsageRow }) {
   if (limits.length > 0) pane.limits = limits;
   return <ModelTag model={named?.model} effort={named?.effort} usage={pane} usageRow={mode} />;
 }
+
+/** A distinct composer id per card, so the three belts do not share a draft. */
+const BELT_KEYS = { percent: 4, dots: 5, off: 6 } as const satisfies Record<UsageRow, number>;
 
 const FREE_SURFACE: Surface = { revision: 1, turn: "idle", modal: "none", composer: "empty" };
 
@@ -168,7 +178,7 @@ function WithBelt({ n, children }: { n: number; children: ReactNode }) {
 /** One card of the shipped row: the real tag in one mode, over the same four states. */
 function ModeCard({ state, mode, title, line }: { state: string; mode: UsageRow; title: string; line: string }) {
   const [first, ...rest] = STATES;
-  const Tag = mode === "percent" ? PercentTag : DotsTag;
+  const Tag = TAGS[mode];
   return (
     <Card state={state} label={title} reach="Settings, Chat and terminal, Context and limits. Percent is the default." note={line}>
       <CardControls className="flex items-center gap-3">
@@ -178,7 +188,7 @@ function ModeCard({ state, mode, title, line }: { state: string; mode: UsageRow;
         {first !== undefined && (
           <div>
             <p className="mb-1 text-xs text-muted-foreground">{first.title}, over the real belt</p>
-            <WithBelt n={mode === "percent" ? 4 : 5}>
+            <WithBelt n={BELT_KEYS[mode]}>
               <Mirror>
                 <Tag usage={first.usage} />
               </Mirror>
@@ -203,7 +213,7 @@ function ModeCard({ state, mode, title, line }: { state: string; mode: UsageRow;
 export function UsageRowSection() {
   return (
     <Section def={DEF}>
-      <Group title="The shipped row, both modes (the Usage row setting)">
+      <Group title="The shipped row, all three choices (the Context and limits setting)">
         <ModeCard
           state="usage-row-percent"
           mode="percent"
@@ -215,6 +225,12 @@ export function UsageRowSection() {
           mode="dots"
           title="Dots"
           line="The same share as five dots, one per full fifth, red from 80%. Chosen in Settings, Chat and terminal, Context and limits."
+        />
+        <ModeCard
+          state="usage-row-off"
+          mode="off"
+          title="Off"
+          line="No context and no limits. The model name stays where the screen does not name it, with the cost and the tricks' items, and a row with nothing left to say is not drawn."
         />
       </Group>
     </Section>
