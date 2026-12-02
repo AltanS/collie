@@ -1,5 +1,4 @@
-import { realpathSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 
 import { instanceSuffixOf, PLUGIN_ID } from "./front-door.ts";
 import { collieBinary, type Host } from "./host.ts";
@@ -23,8 +22,23 @@ export interface CommandLane {
   readonly home: string;
   /** This install's own binary, absolute (`collieBinary(root)`). */
   readonly binary: string;
-  /** Whether the `collie` on PATH is that binary ({@link pathCollieIs}). */
+  /**
+   * Whether the bare `collie` reaches that binary. True only for a line printed to the terminal that
+   * ran the command, when the `collie` on that process's PATH is it ({@link pathCollieIs}). The bridge
+   * and a run with `--run-id` print for a person whose shell PATH they cannot see: false there.
+   */
   readonly onPath: boolean;
+  /**
+   * A packaged install: the package owns PATH and its versioned folder goes with the next upgrade, so
+   * the line says `collie`, never a path under the package root.
+   */
+  readonly packaged?: boolean;
+  /**
+   * What Herdr answered when the context resolved its folder (`askHerdr`): its folder, or null for no
+   * answer. Absent when Herdr was not asked (the bridge, a context with the folder injected): then
+   * nothing proves what a plain run would resolve, and the line names the folder.
+   */
+  readonly herdrFolder?: string | null | undefined;
   /** `win32` spells the line for PowerShell; every other platform for a POSIX shell. */
   readonly platform: string;
 }
@@ -35,8 +49,11 @@ export function posixWord(word: string): string {
   return `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
-/** A PowerShell single-quoted string (a quote inside is doubled). */
-const psString = (word: string): string => `'${word.replaceAll("'", "''")}'`;
+/**
+ * A PowerShell single-quoted string. Every character PowerShell reads as a single quote (the ASCII one
+ * and the typographic U+2018, U+2019, U+201A and U+201B) is doubled, which is how it escapes one.
+ */
+export const psString = (word: string): string => `'${word.replaceAll(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
 
 /**
  * The variable that picks the instance, or null when a plain run reaches it.
@@ -46,7 +63,8 @@ const psString = (word: string): string => `'${word.replaceAll("'", "''")}'`;
  *
  *  - a named instance in its own `herdr.collie-<name>`: `COLLIE_INSTANCE=<name>`;
  *  - the first instance in Herdr's conventional `herdr.collie`: nothing;
- *  - the legacy `~/.config/collie`, when no `herdr.collie` folder exists to out-rank it: nothing;
+ *  - the legacy `~/.config/collie`, when no `herdr.collie` folder exists to out-rank it and Herdr's
+ *    answer (as the context resolved it) names no third folder: nothing;
  *  - anything else, where a plain run cannot be PROVEN to land here (the legacy folder beside a
  *    `herdr.collie` folder; the member `crew add --instance hc` made, which keeps `herdr.collie` and
  *    says `COLLIE_INSTANCE=hc` in its `.env`, where `COLLIE_INSTANCE=hc` would look for
@@ -57,7 +75,9 @@ export function instanceSelector(lane: CommandLane, exists: (path: string) => bo
   const conventional = join(root, `${PLUGIN_ID}${instanceSuffixOf(lane.instance)}`);
   if (lane.configDir === conventional) return lane.instance === null ? null : { name: "COLLIE_INSTANCE", value: lane.instance };
   const legacy = join(lane.home, ".config", "collie");
-  if (lane.instance === null && lane.configDir === legacy && !exists(join(root, PLUGIN_ID))) return null;
+  const herdr = lane.herdrFolder;
+  const herdrCannotOutrank = herdr !== undefined && (herdr === null || herdr === legacy || herdr === conventional);
+  if (lane.instance === null && lane.configDir === legacy && herdrCannotOutrank && !exists(join(root, PLUGIN_ID))) return null;
   return { name: "HERDR_PLUGIN_CONFIG_DIR", value: lane.configDir };
 }
 
@@ -70,11 +90,12 @@ export function instanceSelector(lane: CommandLane, exists: (path: string) => bo
  */
 export function instanceCommand(lane: CommandLane, exists: (path: string) => boolean, verb: string): string {
   const selector = instanceSelector(lane, exists);
+  const bare = lane.onPath || lane.packaged === true;
   if (lane.platform === "win32") {
-    const run = lane.onPath ? `collie ${verb}` : `& ${psString(lane.binary)} ${verb}`;
+    const run = bare ? `collie ${verb}` : `& ${psString(lane.binary)} ${verb}`;
     return selector === null ? run : `$env:${selector.name}=${psString(selector.value)}; ${run}`;
   }
-  const run = `${lane.onPath ? "collie" : posixWord(lane.binary)} ${verb}`;
+  const run = `${bare ? "collie" : posixWord(lane.binary)} ${verb}`;
   return selector === null ? run : `${selector.name}=${posixWord(selector.value)} ${run}`;
 }
 
@@ -91,29 +112,25 @@ export function stableBinaryOf(root: string, host: Host): string {
 }
 
 /**
- * Whether the first `collie` on `PATH` is `binary` itself, compared by real path. A miss, an error or
- * another file is `false`, and the line then names the binary by its path.
+ * Whether the first `collie` on `PATH` is `binary` itself, compared by real path. Only ABSOLUTE entries
+ * count: a relative or an empty entry depends on the folder a shell stands in, so it is "not this
+ * install". A miss, an unreadable path or another file is `false`, and the line then names the binary
+ * by its path.
  */
 export function pathCollieIs(
   binary: string,
-  a: { readonly path: string | undefined; readonly platform: string; readonly realpath?: (path: string) => string },
+  a: { readonly path: string | undefined; readonly platform: string; readonly realpath: (path: string) => string | null },
 ): boolean {
-  const realpath = a.realpath ?? ((p: string) => realpathSync(p));
-  const real = (p: string): string | null => {
-    try {
-      return realpath(p);
-    } catch {
-      return null;
-    }
-  };
-  const own = real(binary);
+  const own = a.realpath(binary);
   if (own === null) return false;
-  const names = a.platform === "win32" ? ["collie.exe", "collie.cmd", "collie"] : ["collie"];
-  const sep = a.platform === "win32" ? ";" : delimiter;
-  for (const dir of (a.path ?? "").split(sep)) {
-    if (dir === "") continue;
+  const win = a.platform === "win32";
+  const names = win ? ["collie.exe", "collie.cmd", "collie"] : ["collie"];
+  // A drive letter or a UNC share on Windows, a leading slash elsewhere.
+  const absolute = win ? /^(?:[A-Za-z]:[\\/]|\\\\)/ : /^\//;
+  for (const dir of (a.path ?? "").split(win ? ";" : ":")) {
+    if (!absolute.test(dir)) continue;
     for (const name of names) {
-      const found = real(join(dir, name));
+      const found = a.realpath(win ? `${dir.replace(/[\\/]+$/, "")}\\${name}` : `${dir.replace(/\/+$/, "")}/${name}`);
       if (found !== null) return found === own;
     }
   }

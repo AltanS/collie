@@ -247,6 +247,16 @@ describe("POST api/update — the update write gate's verdict", () => {
     });
   });
 
+  test("another instance of this install holding the install lock refuses the start and the roll back, naming it", () => {
+    const holder = "the instance next of this install is updating";
+    expect(updateStartVerdict(ask(), state({ run: runAt("done"), lockHolder: holder }))).toMatchObject({
+      kind: "refuse",
+      status: 409,
+      body: { code: "update.in_progress", detail: { state: holder } },
+    });
+    expect(updateStartVerdict(ask(), state({ run: null, lockHolder: null })).kind).toBe("start");
+  });
+
   test("a double tap is refused by the LOCK even before a record exists", () => {
     const v = updateStartVerdict(ask(), state({ run: null, lockHeld: true }));
     expect(v).toMatchObject({ kind: "refuse", status: 409, body: { code: "update.in_progress" } });
@@ -1197,6 +1207,10 @@ describe("POST api/update/rollback — the rollback verdict (M60 spec 01)", () =
 
   test("a run going, a lock held or a crew run open refuses a new id: the double tap", () => {
     expect(rollbackVerdict(rollback(), back({ run: runAt("restarting") }))).toMatchObject({ status: 409, body: { code: "update.in_progress", detail: { state: "restarting" } } });
+    expect(rollbackVerdict(rollback(), back({ run: null, lockHolder: "the instance next of this install is updating" }))).toMatchObject({
+      status: 409,
+      body: { code: "update.in_progress", detail: { state: "the instance next of this install is updating" } },
+    });
     expect(rollbackVerdict(rollback(), back({ lockHeld: true }))).toMatchObject({ status: 409, body: { code: "update.in_progress" } });
     expect(rollbackVerdict(rollback(), back({ crewRunOpen: true }))).toMatchObject({ status: 409, body: { detail: { state: "levelling the crew" } } });
     // A finished run of ANOTHER id does not stand in the way.

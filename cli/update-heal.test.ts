@@ -155,6 +155,21 @@ describe("a checkout whose files are current under a bridge that is not", () => 
     );
   });
 
+  test("systemd with no unit file on disk is no definition either: nothing restarted, and a phone run reads the line in its record", async () => {
+    const h = stale(says("0.31.1"), [{ version: "0.32.0" }]);
+    h.files.remove(unitFilePath(h.deps.ctx.home, null));
+    expect(await cmdUpdate(h.deps, ["--run-id", "run-9"])).toBe(EXIT.OK);
+    expect(h.restarts).toBe(0);
+    const out = h.io.stdout.join("\n");
+    expect(out).toContain(`nothing on disk shows that its service runs this install (${ROOT}), so nothing was restarted.`);
+    // Printed for the phone: the binary by its full path, never a bare `collie`.
+    expect(out).toContain(`HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie restart`);
+    expect(out).not.toContain("service runs another install");
+    const run = parseUpdateRun(h.files.read(RUN_FILE));
+    expect(run).toMatchObject({ state: "idle", runId: "run-9" });
+    expect(run?.reason).toContain("nothing on disk shows that its service runs this install");
+  });
+
   test("while another instance of this install holds the install lock, the update stops before it starts and names the holder", async () => {
     const h = stale(says("0.31.1"), [{ version: "0.32.0" }]);
     const dir = installLockDir(h.deps.ctx.home, ROOT, (p) => h.files.realpath(p));
@@ -175,7 +190,7 @@ describe("a checkout whose files are current under a bridge that is not", () => 
     };
     expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
     expect(h.restarts).toBe(0);
-    expect(h.io.stdout.join("\n")).toContain("note: another instance of this install is updating; run this again when it is done.");
+    expect(h.io.stdout.join("\n")).toContain("note: the instance next of this install is updating; run this again when it is done.");
     expect(h.files.read(RUN_FILE)).toBeNull();
     // Its lock is left as it was.
     expect(JSON.parse(h.files.read(`${dir}/update.lock`) ?? "{}")).toMatchObject({ pid: 999, instance: "next" });

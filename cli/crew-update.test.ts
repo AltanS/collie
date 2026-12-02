@@ -755,6 +755,15 @@ describe("the lead goes first", () => {
     expect(text(h.io)).toContain("this lead's own update would not start");
     expect(legs(h)).toEqual(["nas.example:probe"]);
   });
+
+  test("a lead whose update ran and whose bridge did not come up says that, not 'would not start'", async () => {
+    const h = harness({ leadVersion: OLD_VERSION, lead: { start: EXIT.BRIDGE_DOWN } });
+    expect(await cmdCrewUpdate(h.deps, ["nas"])).toBe(EXIT.FAIL);
+    const rendered = text(h.io);
+    expect(rendered).toContain("this lead's own update ran, and the bridge did not come up. No peer was touched.");
+    expect(rendered).not.toContain("would not start");
+    expect(legs(h)).toEqual(["nas.example:probe"]);
+  });
 });
 
 // ── The one consent ──────────────────────────────────────────────────────────

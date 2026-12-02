@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { fakeExec, fakeFiles, HOME } from "./fakes.ts";
+import { parseUpdateRun } from "../bridge/update-run.ts";
+import { fakeExec, fakeFiles, HOME, STATE } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import { installLockDir, installLockHolder, readInstallLock, takeInstallLock } from "./install-lock.ts";
+import { idleRun, reduce, writeRun } from "./update-run.ts";
 import { applyArgv, cmdApplyUpdate, cmdUpdate } from "./update.ts";
 import { BINARY_APPLY, binaryHarness, FAKE_PID, INST } from "./update.rig.ts";
 
@@ -16,7 +18,6 @@ describe("the per-install lock", () => {
     exec: fakeExec({ ps }),
     now: () => now,
     pid,
-    staleAfterMs: TEN_MIN,
   });
 
   test("lives in the home state folder, keyed by the install root's real path, never inside the install", () => {
@@ -58,6 +59,19 @@ describe("the per-install lock", () => {
     expect(takeInstallLock({ ...at(TEN_MIN, 200), files }, dir, "next").ok).toBe(true);
   });
 
+  test("atomic: of two takers that both passed the check, the one whose create loses is refused with the winner", () => {
+    const dir = "/locks/d";
+    const loser = at(1_000, 200, { 100: "collie update" });
+    const create = loser.files.create.bind(loser.files);
+    // The other taker creates the file between this one's check and its create.
+    loser.files.create = (p, text, mode) => {
+      create(p, `${JSON.stringify({ pid: 100, at: 1_000, instance: "default" })}\n`, mode);
+      return create(p, text, mode);
+    };
+    expect(takeInstallLock(loser, dir, "next")).toEqual({ ok: false, held: { pid: 100, at: 1_000, instance: "default" } });
+    expect(readInstallLock(loser.files, dir)?.pid).toBe(100);
+  });
+
   test("a runner adopts the lock of the process that handed off to it", () => {
     const dir = "/locks/c";
     const stager = at(1_000, 100, { 100: "collie update" });
@@ -88,5 +102,75 @@ describe("the update paths take it", () => {
     const free = binaryHarness({ others: ["0.9.0"] });
     expect(await cmdApplyUpdate(free.deps, applyArgv({ ...BINARY_APPLY, handoff: FAKE_PID }))).toBe(EXIT.OK);
     expect(free.files.read(lockOf(free))).toBeNull();
+  });
+
+  /** Another instance's process, alive, asking for the lock while this run is under way. */
+  const otherTaker = (h: ReturnType<typeof binaryHarness>) => takeInstallLock({ files: h.files, exec: fakeExec({ ps: { [FAKE_PID]: "collie update" } }), now: h.deps.now, pid: 999 }, installLockDir(h.deps.ctx.home, INST, (p) => h.files.realpath(p)), "next");
+
+  test("staging holds it from before the fetch: a second taker during staging is refused with this instance's name", async () => {
+    const h = binaryHarness();
+    const during: ReturnType<typeof otherTaker>[] = [];
+    const download = h.deps.net.download;
+    h.deps.net = {
+      ...h.deps.net,
+      download: (url, dest, opts) => {
+        during.push(otherTaker(h));
+        return download(url, dest, opts);
+      },
+    };
+    expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
+    expect(during).toEqual([{ ok: false, held: expect.objectContaining({ pid: FAKE_PID, instance: "default" }) }]);
+  });
+
+  test("a staging that ends without a handoff lets the lock go", async () => {
+    const h = binaryHarness({ manifest: null });
+    expect(await cmdUpdate(h.deps)).not.toBe(EXIT.OK);
+    expect(h.files.read(lockOf(h))).toBeNull();
+  });
+
+  test("the terminal roll back holds it: a second taker during the roll back is refused, and it is free after", async () => {
+    const h = binaryHarness({ others: ["0.9.0"], currentSays: "0.9.0" });
+    const during: ReturnType<typeof otherTaker>[] = [];
+    h.deps.restart = () => {
+      during.push(otherTaker(h));
+      return Promise.resolve(EXIT.OK);
+    };
+    expect(await cmdUpdate(h.deps, ["--rollback"])).toBe(EXIT.OK);
+    expect(during).toEqual([{ ok: false, held: expect.objectContaining({ pid: FAKE_PID }) }]);
+    expect(h.files.read(lockOf(h))).toBeNull();
+  });
+
+  test("a roll back is refused while another instance holds it, and the refusal says when a gone holder's lock clears", async () => {
+    const h = binaryHarness({ others: ["0.9.0"], currentSays: "0.9.0" });
+    h.files.write(lockOf(h), JSON.stringify({ pid: 999, at: h.deps.now(), instance: "next" }));
+    expect(await cmdUpdate(h.deps, ["--rollback"])).toBe(EXIT.FAIL);
+    const err = h.io.stderr.join("\n");
+    expect(err).toContain("error: the instance next of this install is updating it (pid 999). Nothing was changed.");
+    expect(err).toMatch(/If that update is gone, the lock clears at \d\d:\d\d/);
+    expect(h.link.ops).toEqual([]);
+  });
+
+  test("a runner refused after the bridge said 202 ends its run's record with the reason, under its run id", async () => {
+    const h = binaryHarness({ others: ["0.9.0"] });
+    h.files.write(lockOf(h), JSON.stringify({ pid: 999, at: h.deps.now(), instance: "next" }));
+    const now = h.deps.now();
+    const begun = reduce(idleRun(now), { kind: "begin", from: "1.0.0", to: "1.1.0", pid: FAKE_PID, runId: "run-7" }, now);
+    writeRun(h.files, STATE, reduce(begun, { kind: "stage" }, now));
+    h.files.write(`${STATE}/update.lock`, JSON.stringify({ pid: FAKE_PID, at: now }));
+    expect(await cmdApplyUpdate(h.deps, applyArgv({ ...BINARY_APPLY, handoff: FAKE_PID }))).toBe(EXIT.FAIL);
+    const run = parseUpdateRun(h.files.read(`${STATE}/update.json`));
+    expect(run).toMatchObject({ state: "idle", runId: "run-7" });
+    expect(run?.reason).toContain("the instance next of this install is updating");
+    // The state lock it inherited is let go, so the next tap is not refused on it.
+    expect(h.files.read(`${STATE}/update.lock`)).toBeNull();
+  });
+
+  test("a run the phone started (`--run-id`) and the lock refuses says why in its record", async () => {
+    const h = binaryHarness();
+    h.files.write(lockOf(h), JSON.stringify({ pid: 999, at: h.deps.now(), instance: "next" }));
+    expect(await cmdUpdate(h.deps, ["--run-id", "run-8"])).toBe(EXIT.FAIL);
+    const run = parseUpdateRun(h.files.read(`${STATE}/update.json`));
+    expect(run).toMatchObject({ state: "idle", runId: "run-8" });
+    expect(run?.reason).toBe("the instance next of this install is updating; nothing was changed");
   });
 });

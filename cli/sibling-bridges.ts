@@ -6,7 +6,8 @@ import { supervisionTier } from "./lifecycle.ts";
 import type { SnapshotRead } from "./history.ts";
 import { restartVerdictOf } from "./snapshot-read.ts";
 import type { Exec, Files } from "./sys.ts";
-import { agentFilePath, unitFilePath } from "./unit.ts";
+import { parseTaskXml, windowsPathKey } from "./task-scheduler.ts";
+import { agentFilePath, taskFilePath, unitFilePath } from "./unit.ts";
 
 // THE OTHER INSTANCES OF ONE INSTALL. Two instances can run out of one checkout (`collie` and
 // `collie-next`): they share `bin/collie` and `web/dist`, and an update started on one swaps those
@@ -63,35 +64,49 @@ export interface SiblingDeps {
   readonly snapshot: (sibling: SiblingContext) => Promise<SnapshotRead>;
 }
 
-/**
- * Whether the service definition of `instance` (its systemd unit, its launchd agent) runs the install
- * at `installRoot`. `null` where the supervisor keeps no definition on disk to read (Task Scheduler,
- * unsupervised): nothing can prove it there.
- */
-export function serviceRunsInstall(
-  deps: Pick<SiblingDeps, "ctx" | "files" | "exec" | "host">,
-  instance: string | null,
-  installRoot: string,
-): boolean | null {
-  const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
-  if (tier !== "systemd" && tier !== "launchd") return null;
-  const definition = deps.files.read(tier === "systemd" ? unitFilePath(deps.ctx.home, instance) : agentFilePath(deps.ctx.home, instance));
-  return definition !== null && definition.includes(`${installRoot.replace(/\/+$/, "")}/`);
-}
+/** The instance a service definition is read for: its name, and the folder its Task Scheduler file sits in. */
+export type ServiceOwner = Pick<CliContext, "instance" | "configDir">;
 
 /**
- * The binary the service definition of `instance` starts (the first word of a unit's `ExecStart=`,
- * the first `ProgramArguments` string of an agent), or null when there is none to read.
+ * Whether the service definition of `who` runs the install at `installRoot`. `true` or `false` only
+ * when there IS a definition on disk to read; `null` when there is none (no unit, agent or task file
+ * written yet, a bridge started by hand) or the host keeps none (the unsupervised tier): nothing on
+ * disk can prove which install the service runs, and the caller restarts nothing.
+ *
+ * The definitions, and what in each names the install:
+ *  - systemd: the unit file (`ExecStart=` and `WorkingDirectory=` name paths under the root);
+ *  - launchd: the agent plist (`ProgramArguments` names the binary under the root);
+ *  - Task Scheduler: the task file Collie registers the task from (`taskFilePath`, beside `.env`),
+ *    whose `<Exec><Command>` is the launcher binary under the root. Compared without case and with
+ *    either slash, as Windows compares paths.
  */
-export function serviceBinary(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" | "host">, instance: string | null): string | null {
+export function serviceRunsInstall(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" | "host">, who: ServiceOwner, installRoot: string): boolean | null {
+  const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
+  if (tier === "taskscheduler") {
+    const program = serviceBinary(deps, who);
+    if (program === null) return null;
+    return windowsPathKey(program).startsWith(`${windowsPathKey(installRoot).replace(/\/+$/, "")}/`);
+  }
+  if (tier !== "systemd" && tier !== "launchd") return null;
+  const definition = deps.files.read(tier === "systemd" ? unitFilePath(deps.ctx.home, who.instance) : agentFilePath(deps.ctx.home, who.instance));
+  if (definition === null) return null;
+  return definition.includes(`${installRoot.replace(/\/+$/, "")}/`);
+}
+
+/** The binary the service definition of `who` starts, or null when there is none to read ({@link serviceRunsInstall}). */
+export function serviceBinary(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" | "host">, who: ServiceOwner): string | null {
   const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
   if (tier === "systemd") {
-    const unit = deps.files.read(unitFilePath(deps.ctx.home, instance)) ?? "";
+    const unit = deps.files.read(unitFilePath(deps.ctx.home, who.instance)) ?? "";
     return /^ExecStart=(\S+)/m.exec(unit)?.[1] ?? null;
   }
   if (tier === "launchd") {
-    const agent = deps.files.read(agentFilePath(deps.ctx.home, instance)) ?? "";
+    const agent = deps.files.read(agentFilePath(deps.ctx.home, who.instance)) ?? "";
     return /<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]+)<\/string>/.exec(agent)?.[1] ?? null;
+  }
+  if (tier === "taskscheduler") {
+    const xml = deps.files.read(taskFilePath(who.configDir, who.instance, deps.host));
+    return xml === null ? null : (parseTaskXml(xml, deps.host)?.program ?? null);
   }
   return null;
 }
@@ -112,7 +127,7 @@ export async function findSiblingBridges(deps: SiblingDeps, installRoot: string)
   for (const name of listInstances(deps.ctx.home, (path) => deps.files.exists(path), (path) => deps.files.list(path))) {
     const sibling = deps.load(name);
     if (sibling === null || sibling.configDir === deps.ctx.configDir) continue;
-    if (serviceRunsInstall(deps, sibling.instance, installRoot) !== true) continue;
+    if (serviceRunsInstall(deps, sibling, installRoot) !== true) continue;
     const verdict = restartVerdictOf(await deps.snapshot(sibling));
     found.push({
       name: name === DEFAULT_INSTANCE ? (sibling.instance ?? DEFAULT_INSTANCE) : name,

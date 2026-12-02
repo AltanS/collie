@@ -65,8 +65,8 @@ describe("the run of an in-place update whose bridge did not come up", () => {
     expect(await cmdUpdate(h.deps, ["--run-id", "r-6"])).toBe(EXIT.BRIDGE_DOWN);
     const run = parseUpdateRun(h.files.read(RUN_FILE));
     expect(run).toMatchObject({ state: "stuck", runId: "r-6", from: "0.31.1", to: STAGED_TARGET });
-    // The budget the child waited, in the reason.
-    expect(run?.reason).toBe("the bridge did not come up on 0.32.0 after the update: the bridge did not answer in 30 s");
+    // The child saw what its wait answered and printed it; this process did not, so the reason points there.
+    expect(run?.reason).toBe("the bridge did not come up on 0.32.0 after the update: the update's own lines above say what it answered");
     // The fixture's folder is not a conventional one, so the command names it, with this install's binary.
     expect(run?.recovery).toBe(`HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie update --to-tag v0.31.1 --downgrade`);
     const err = h.io.stderr.join("\n");

@@ -11,7 +11,8 @@ import { packageCommand } from "../cli/package-command.ts";
 import { sendsReportRows } from "../cli/send-findings.ts";
 import { realExec, realFiles } from "../cli/sys.ts";
 import { collieBinary as collieBinaryOf, HOST, surfacePlatform } from "./host.ts";
-import { pathCollieIs, stableBinaryOf } from "./instance-command.ts";
+import { type CommandLane, stableBinaryOf } from "./instance-command.ts";
+import { installLockHolderOnDisk, installLockSentence, installRootOf } from "./install-lock-file.ts";
 import { ActivityLedger } from "./activity.ts";
 import { trackActivity } from "./activity-tracking.ts";
 import { CacheTracker } from "./cache/tracker.ts";
@@ -57,7 +58,6 @@ import { GitHeads, nodeGitHeadDisk } from "./git-head.ts";
 import { ProjectPictures, projectPictureDenied } from "./project-picture.ts";
 import { exePathOf, exeReplaced } from "./exe-replaced.ts";
 import {
-  herdrActionCommand,
   instanceSuffixOf,
   managedHandlerPath,
   realFrontDoorExec,
@@ -271,6 +271,7 @@ import {
   githubReleaseUrl,
   mirrorValue,
   releaseFetchers,
+  restartCommandFor,
   UpdateMonitor,
   UpdateStateStore,
   updateDigestBody,
@@ -1229,6 +1230,19 @@ function inodeOrNull(p: string): number | null {
   }
 }
 
+// The restart command's facts (`bridge/instance-command.ts`), built once: the update card and the
+// takeover log line print from the same lane. The bridge prints for a person whose shell it cannot see,
+// so its line never leans on PATH (`onPath: false`); a packaged install says `collie`, its package owns PATH.
+const restartLane: CommandLane = {
+  instance: collieInstance,
+  configDir: dirname(cfg.commandsFile),
+  home: process.env.HOME?.trim() || homedir(),
+  binary: stableBinaryOf(rootDir, HOST),
+  onPath: false,
+  platform: HOST.platform,
+  packaged: installKind === "packaged",
+};
+
 const updateMonitor = new UpdateMonitor({
   repo: updateRepo,
   current: currentVersion,
@@ -1236,16 +1250,7 @@ const updateMonitor = new UpdateMonitor({
   // Only while a trust store exists: a solo instance's snapshot gains no field (§11).
   build: () => (trustStore.current() === null ? null : crewVersion),
   installKind,
-  // The restart command's facts (`bridge/instance-command.ts`). PATH is this process's own: the shell a
-  // person types in may differ, and a miss only spells the binary by its path, which runs anywhere.
-  restartLane: {
-    instance: collieInstance,
-    configDir: dirname(cfg.commandsFile),
-    home: process.env.HOME?.trim() || homedir(),
-    binary: stableBinaryOf(rootDir, HOST),
-    onPath: pathCollieIs(stableBinaryOf(rootDir, HOST), { path: process.env.PATH, platform: HOST.platform }),
-    platform: HOST.platform,
-  },
+  restartLane,
   // Named only where it is true: a packaged install under a prefix we recognise. Every other kind
   // takes Collie's own updater, and printing a package manager's command there would be a command
   // that does not apply. Resolved here, at boot, for the reason `installKind` is.
@@ -1566,6 +1571,11 @@ const updateAction = canRunUpdate
   ? {
       preflight: (force?: boolean) => preflightCache.get(force),
       lockHeld: () => updateLockHeld(cfg.stateDir),
+      // The per-install lock another instance of this install holds (`bridge/install-lock-file.ts`).
+      lockHolder: () => {
+        const held = installLockHolderOnDisk(restartLane.home, installRootOf(rootDir, HOST), { self: process.pid });
+        return held === null ? null : installLockSentence(held);
+      },
       newRunId,
       start: startDetachedUpdate,
       // The phone's rollback (M60 spec 01): the same spawn, verb `update --rollback --run-id`.
@@ -4112,7 +4122,7 @@ async function performTakeoverHeld(deviceLabel: string): Promise<{ ok: boolean; 
       `${outcome.repinned.length} peer(s). Exiting ${TAKEOVER_RESTART_EXIT} so the supervisor brings ` +
       "this machine back up in LEAD mode — that status is non-zero on purpose, because `Restart=" +
       "on-failure` does not revive a clean exit. If nothing restarts this process, its supervision is " +
-      `unmanaged: run \`${herdrActionCommand("restart", collieInstance)}\` here.`,
+      `unmanaged: run \`${restartCommandFor(installKind, restartLane)}\` here.`,
   );
   // Long enough for the answer above to reach the phone, short enough that the failover proxy's next
   // health check finds a lead. Not unref'd: this timer is the whole remaining purpose of the process.

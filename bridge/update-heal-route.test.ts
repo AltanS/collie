@@ -57,6 +57,8 @@ describe("a sibling left on the old bridge heals through the Updates card's own 
   let phone = "";
   let stop: () => void = () => undefined;
   let monitor: UpdateMonitor;
+  // The per-install lock another instance of this install holds, as the bridge reads it.
+  let holder: string | null = null;
 
   beforeAll(async () => {
     const cfg = { ...loadConfig({ HOME: stateDir, COLLIE_STATE_DIR: stateDir }), host: "127.0.0.1", port: 0 };
@@ -117,6 +119,7 @@ describe("a sibling left on the old bridge heals through the Updates card's own 
       updateAction: {
         preflight: async () => GREEN,
         lockHeld: () => false,
+        lockHolder: () => holder,
         newRunId: () => "run-heal-1",
         // What `bridge/index.ts` does, minus the spawn: build the command from this bridge's folder.
         start: ({ major, runId }) => {
@@ -175,5 +178,22 @@ describe("a sibling left on the old bridge heals through the Updates card's own 
     expect(command).toContain(`--setenv=HERDR_PLUGIN_CONFIG_DIR=${FOLDER}`);
     expect(command).toContain("--setenv=COLLIE_INSTANCE=hc");
     expect(command.slice(-3)).toEqual(["update", "--run-id", "run-heal-1"]);
+  });
+
+  test("while another instance of this install holds the install lock, the button is refused with 409 and the phone reads who", async () => {
+    holder = "the instance next of this install is updating";
+    const res = await fetch(`${base}/api/update`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${phone}`, "content-type": "application/json" },
+      body: JSON.stringify({ confirm: true, target: "1.32.0" }),
+    });
+    holder = null;
+    expect(res.status).toBe(409);
+    expect(asJsonObject(parseJsonObject(await res.text()))).toMatchObject({
+      code: "update.in_progress",
+      detail: { state: "the instance next of this install is updating" },
+    });
+    // Nothing was started.
+    expect(started).toHaveLength(1);
   });
 });

@@ -4,7 +4,7 @@ import { hostFor } from "../bridge/host.ts";
 import { commandLaneOf, commandOf } from "./context.ts";
 import { fakeExec, fakeFiles } from "./fakes.ts";
 import type { SnapshotRead } from "./history.ts";
-import { findSiblingBridges, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
+import { findSiblingBridges, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
 
 // The other instances of one checkout, named after an update (VM lab 2026-12-01, finding 1). Read
 // only: these tests also hold that nothing here restarts or writes anything.
@@ -137,20 +137,61 @@ describe("findSiblingBridges", () => {
 });
 
 describe("commandLaneOf", () => {
-  const seams = (pathCollie: string | null, real: Record<string, string>) => ({
+  const seams = (real: Record<string, string>) => ({
     exists: () => false,
     realpath: (p: string) => real[p] ?? null,
-    which: () => pathCollie,
   });
+  const own = `${ROOT}/current/bin/collie`;
+  const real = { [own]: `${ROOT}/versions/1.32.0/bin/collie`, "/home/op/.local/bin/collie": `${ROOT}/versions/1.32.0/bin/collie`, "/usr/bin/collie": "/usr/lib/collie/collie" };
+  const ctxWith = (PATH: string | undefined) => ({ instance: "next", configDir: `${CFG}/herdr.collie-next`, home: HOME, root: `${ROOT}/versions/1.32.0`, env: { PATH } });
 
   test("PATH's collie counts only when it resolves to this install's binary; a version folder names `current`", () => {
-    const ctx = { instance: "next", configDir: `${CFG}/herdr.collie-next`, home: HOME, root: `${ROOT}/versions/1.32.0` };
-    const own = `${ROOT}/current/bin/collie`;
-    const real = { [own]: `${ROOT}/versions/1.32.0/bin/collie`, "/home/op/.local/bin/collie": `${ROOT}/versions/1.32.0/bin/collie`, "/usr/bin/collie": "/usr/lib/collie/collie" };
-    expect(commandOf(ctx, hostFor("linux"), seams("/home/op/.local/bin/collie", real), "restart")).toBe("COLLIE_INSTANCE=next collie restart");
+    expect(commandOf(ctxWith("/home/op/.local/bin:/usr/bin"), hostFor("linux"), seams(real), "restart")).toBe("COLLIE_INSTANCE=next collie restart");
     // Another install first on PATH, and no collie on PATH at all.
-    expect(commandOf(ctx, hostFor("linux"), seams("/usr/bin/collie", real), "restart")).toBe(`COLLIE_INSTANCE=next ${own} restart`);
-    expect(commandOf(ctx, hostFor("linux"), seams(null, real), "restart")).toBe(`COLLIE_INSTANCE=next ${own} restart`);
-    expect(commandLaneOf(ctx, hostFor("linux"), seams(null, real))).toMatchObject({ binary: own, onPath: false, platform: "linux" });
+    expect(commandOf(ctxWith("/usr/bin:/home/op/.local/bin"), hostFor("linux"), seams(real), "restart")).toBe(`COLLIE_INSTANCE=next ${own} restart`);
+    expect(commandOf(ctxWith(undefined), hostFor("linux"), seams(real), "restart")).toBe(`COLLIE_INSTANCE=next ${own} restart`);
+    expect(commandLaneOf(ctxWith(undefined), hostFor("linux"), seams(real))).toMatchObject({ binary: own, onPath: false, platform: "linux" });
+  });
+
+  test("a line for the run's record (`--run-id`) names the full path even when PATH's collie is this install", () => {
+    const ctx = ctxWith("/home/op/.local/bin");
+    expect(commandOf(ctx, hostFor("linux"), seams(real), "restart", { terminal: false })).toBe(`COLLIE_INSTANCE=next ${own} restart`);
+  });
+
+  test("a packaged install keeps `collie restart`, with the selector for a named instance, never a path under the package", () => {
+    const ctx = { ...ctxWith(undefined), root: "/usr/lib/collie" };
+    expect(commandOf(ctx, hostFor("linux"), seams({}), "restart", { packaged: true })).toBe("COLLIE_INSTANCE=next collie restart");
+    expect(commandOf({ ...ctx, instance: null, configDir: `${CFG}/herdr.collie` }, hostFor("linux"), seams({}), "restart", { packaged: true })).toBe("collie restart");
+  });
+});
+
+describe("serviceRunsInstall", () => {
+  const deps = (supervisor: string, files: ReturnType<typeof fakeFiles>, platform: "linux" | "win32" = "linux") => ({
+    ctx: { home: HOME, configDir: `${CFG}/herdr.collie`, env: { COLLIE_SUPERVISOR: supervisor } },
+    files,
+    exec: fakeExec(),
+    host: hostFor(platform),
+  });
+  const next = { instance: "next", configDir: `${CFG}/herdr.collie-next` };
+
+  test("null when there is no definition on disk; true or false only when one names a root", () => {
+    expect(serviceRunsInstall(deps("systemd", fakeFiles()), next, ROOT)).toBeNull();
+    expect(serviceRunsInstall(deps("unsupervised", fakeFiles({ [`${UNITS}/collie-next.service`]: unit(ROOT, "next") })), next, ROOT)).toBeNull();
+    expect(serviceRunsInstall(deps("systemd", fakeFiles({ [`${UNITS}/collie-next.service`]: unit(ROOT, "next") })), next, ROOT)).toBe(true);
+    expect(serviceRunsInstall(deps("systemd", fakeFiles({ [`${UNITS}/collie-next.service`]: unit("/opt/other", "next") })), next, ROOT)).toBe(false);
+  });
+
+  test("Windows: the task file beside `.env` is the definition, and its <Command> names the install root", () => {
+    const winRoot = "C:\\Users\\op\\.collie";
+    const folder = "C:\\Users\\op\\AppData\\Roaming\\herdr\\plugins\\config\\herdr.collie-next";
+    const who = { instance: "next", configDir: folder };
+    const task = (binary: string): string =>
+      `<Task version="1.2"><Actions Context="Author"><Exec><Command>${binary}</Command><Arguments>_supervise --instance next</Arguments></Exec></Actions><Settings><Enabled>true</Enabled></Settings></Task>`;
+    const file = `${folder}\\herdr.collie-next.task.xml`;
+    const at = (xml: string | null) => deps("taskscheduler", fakeFiles(xml === null ? {} : { [file]: xml }), "win32");
+    expect(serviceRunsInstall(at(null), who, winRoot)).toBeNull();
+    // Windows compares paths without case.
+    expect(serviceRunsInstall(at(task("c:\\users\\OP\\.collie\\current\\bin\\collie.exe")), who, winRoot)).toBe(true);
+    expect(serviceRunsInstall(at(task("C:\\Tools\\collie\\current\\bin\\collie.exe")), who, winRoot)).toBe(false);
   });
 });

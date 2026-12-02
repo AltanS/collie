@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { DEFAULT_PORT, defaultSocketPath, normaliseBasePath, resolveStateDir } from "../bridge/config.ts";
 import { HOST, type Host } from "../bridge/host.ts";
-import { type CommandLane, instanceCommand, stableBinaryOf } from "../bridge/instance-command.ts";
+import { type CommandLane, instanceCommand, pathCollieIs, stableBinaryOf } from "../bridge/instance-command.ts";
 import { drivesHerdrCore } from "../bridge/mux/herdr-core/pick.ts";
 import {
   configFilePaths,
@@ -50,6 +50,12 @@ export interface CliContext {
   configDir: string;
   /** Resolved home dir — `$HOME` when set, the passwd entry otherwise (there may be no env). */
   home: string;
+  /**
+   * What Herdr answered when the config folder was resolved (`askHerdr`): its folder, or null for no
+   * answer. Absent when Herdr was not asked. Read by the command builder: a plain run for the legacy
+   * folder is proven only when Herdr was asked and its answer cannot out-rank that folder.
+   */
+  herdrFolder?: string | null | undefined;
   /** `.env`-merged environment. The one env any verb should consult. */
   env: Environment;
   /**
@@ -237,6 +243,11 @@ export interface ConfigDirResult {
   dir: string;
   /** Diagnostic for stderr — a legacy `.env` that is now being ignored. */
   note: string | null;
+  /**
+   * What Herdr answered when it was asked (the unsuffixed instance with nothing injected): its folder,
+   * or null for no answer. Absent when it was not asked.
+   */
+  herdrFolder?: string | null | undefined;
 }
 
 /**
@@ -263,6 +274,7 @@ export function resolveConfigDir(deps: ConfigDirDeps): ConfigDirResult {
   // that `resolveInstance` stays the single source of the "not a usable instance name" refusal.
   const raw = deps.env.COLLIE_INSTANCE?.trim();
   const instance = raw !== undefined && INSTANCE_PATTERN.test(raw) ? raw : null;
+  let herdrFolder: string | null | undefined;
   const dir = pick();
   const note =
     // Silent for a named instance: the legacy `.env` belongs to the host's first Collie, and telling
@@ -270,7 +282,7 @@ export function resolveConfigDir(deps: ConfigDirDeps): ConfigDirResult {
     instance === null && dir !== legacy && deps.fileExists(join(legacy, ".env"))
       ? `note: ignoring legacy ${join(legacy, ".env")} — config now lives in ${join(dir, ".env")} (move it there).`
       : null;
-  return { dir, note };
+  return { dir, note, herdrFolder };
 
   function pick(): string {
     const injected = deps.env.HERDR_PLUGIN_CONFIG_DIR?.trim();
@@ -289,6 +301,7 @@ export function resolveConfigDir(deps: ConfigDirDeps): ConfigDirResult {
     // unconditionally made a binary install ignore the `~/.config/collie/.env` its own installer
     // had just told the operator to write, under a note that called that file legacy.
     const asked = deps.askHerdr()?.trim();
+    herdrFolder = asked === undefined || asked === "" ? null : asked;
     if (asked && deps.fileExists(join(asked, ".env"))) return asked;
     const conventional = conventionalFor("");
     if (deps.fileExists(join(conventional, ".env"))) return conventional;
@@ -473,38 +486,50 @@ export function resolveInstance(env: Environment): string | null {
   return raw;
 }
 
-/** What {@link commandOf} reads off the machine: a file test, a real path, and PATH's `collie`. */
+/** What {@link commandOf} reads off the machine: a file test and a real path. */
 export interface CommandSeams {
   exists(path: string): boolean;
   realpath(path: string): string | null;
-  which(tool: string): string | null;
 }
 
-/** {@link CommandSeams} off the CLI's own file and process seams. */
-export const commandSeamsOf = (deps: {
-  readonly files: { exists(path: string): boolean; realpath(path: string): string | null };
-  readonly exec: { which(tool: string): string | null };
-}): CommandSeams => ({
+/** {@link CommandSeams} off the CLI's own file seam. */
+export const commandSeamsOf = (deps: { readonly files: { exists(path: string): boolean; realpath(path: string): string | null } }): CommandSeams => ({
   exists: (path) => deps.files.exists(path),
   realpath: (path) => deps.files.realpath(path),
-  which: (tool) => deps.exec.which(tool),
 });
+
+/** The context facts a command line is spelled from. `herdrFolder` is what the folder resolution saw. */
+export type CommandContext = Pick<CliContext, "instance" | "configDir" | "home" | "root" | "env"> & { readonly herdrFolder?: string | null | undefined };
+
+/**
+ * How a line is printed. `terminal`: it is printed to the terminal that ran this command, so PATH's
+ * `collie` may stand for the binary (false for a run with `--run-id`, whose lines the phone shows).
+ * `packaged`: the install is a package, which owns PATH.
+ */
+export interface CommandAudience {
+  readonly terminal?: boolean;
+  readonly packaged?: boolean;
+}
 
 /**
  * The lane `bridge/instance-command.ts` spells a line from, for ONE instance of THIS install: its
- * resolved name and folder, this install's own binary at the path that survives an update
- * ({@link stableBinaryOf}), and whether PATH's `collie` is that binary (compared by real path).
+ * resolved name and folder, what Herdr answered when that folder was resolved, this install's own
+ * binary at the path that survives an update ({@link stableBinaryOf}), and whether this process's
+ * PATH reaches it as `collie` (compared by real path, absolute entries only).
  */
-export function commandLaneOf(
-  ctx: Pick<CliContext, "instance" | "configDir" | "home" | "root">,
-  host: Host,
-  seams: Pick<CommandSeams, "realpath" | "which">,
-): CommandLane {
+export function commandLaneOf(ctx: CommandContext, host: Host, seams: Pick<CommandSeams, "realpath">, audience: CommandAudience = {}): CommandLane {
   const binary = stableBinaryOf(ctx.root, host);
-  const found = seams.which("collie");
-  const own = seams.realpath(binary);
-  const onPath = found !== null && own !== null && seams.realpath(found) === own;
-  return { instance: ctx.instance, configDir: ctx.configDir, home: ctx.home, binary, onPath, platform: host.platform };
+  const onPath = audience.terminal !== false && pathCollieIs(binary, { path: ctx.env.PATH, platform: host.platform, realpath: (p) => seams.realpath(p) });
+  return {
+    instance: ctx.instance,
+    configDir: ctx.configDir,
+    home: ctx.home,
+    binary,
+    onPath,
+    platform: host.platform,
+    packaged: audience.packaged === true,
+    herdrFolder: ctx.herdrFolder,
+  };
 }
 
 /**
@@ -512,16 +537,12 @@ export function commandLaneOf(
  * ({@link instanceCommand}: the binary, the quoting and the instance selector are decided there).
  * `verb` is everything after the binary, such as `restart` or `update --to-tag v1.31.0 --downgrade`.
  */
-export const commandOf = (
-  ctx: Pick<CliContext, "instance" | "configDir" | "home" | "root">,
-  host: Host,
-  seams: CommandSeams,
-  verb: string,
-): string => instanceCommand(commandLaneOf(ctx, host, seams), (p) => seams.exists(p), verb);
+export const commandOf = (ctx: CommandContext, host: Host, seams: CommandSeams, verb: string, audience: CommandAudience = {}): string =>
+  instanceCommand(commandLaneOf(ctx, host, seams, audience), (p) => seams.exists(p), verb);
 
 /** {@link commandOf} for `restart`: the line that restarts ONE instance from a shell. */
-export const restartCommandOf = (ctx: Pick<CliContext, "instance" | "configDir" | "home" | "root">, host: Host, seams: CommandSeams): string =>
-  commandOf(ctx, host, seams, "restart");
+export const restartCommandOf = (ctx: CommandContext, host: Host, seams: CommandSeams, audience: CommandAudience = {}): string =>
+  commandOf(ctx, host, seams, "restart", audience);
 
 /**
  * The word for the unsuffixed instance. `collie doctor` prints it on its first line, and
@@ -659,7 +680,7 @@ export function loadContext(
   const ambient = opts.instance === undefined ? base : instanceAmbient(base, opts.instance);
   const root = pluginRoot();
   const home = resolveHome(ambient);
-  const { dir: configDir, note } = resolveConfigDir({
+  const { dir: configDir, note, herdrFolder } = resolveConfigDir({
     env: ambient,
     home,
     fileExists: existsSync,
@@ -705,6 +726,7 @@ export function loadContext(
     configLayer,
     // Suffixed, so a second instance can never tear down the first's `tailscale serve` mapping —
     // even if the operator points both at one config dir (ADR 0001: we touch only what we recorded).
+    herdrFolder,
     handlerFile: managedHandlerPath(configDir, instanceSuffix(instance)),
     stateDir: resolveStateDir(env, home),
     ...deriveSettings(env, home),

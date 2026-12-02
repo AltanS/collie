@@ -566,6 +566,11 @@ describe("restart needed — the files moved under a running process", () => {
       expect(restartCommandFor(kind, lane("next", "herdr.collie-next", true))).toBe("COLLIE_INSTANCE=next collie restart");
     }
     expect(restartCommandFor("packaged", lane(null, "herdr.collie"))).not.toContain("sudo");
+    // The bridge's lane says `packaged`: its line keeps `collie restart`, with the selector for a named
+    // instance, and never names a path under the package root (the next upgrade removes it).
+    const pkg = (instance: string | null, folder: string) => ({ ...lane(instance, folder), binary: "/usr/lib/collie/bin/collie", packaged: true });
+    expect(restartCommandFor("packaged", pkg(null, "herdr.collie"))).toBe("collie restart");
+    expect(restartCommandFor("packaged", pkg("next", "herdr.collie-next"))).toBe("COLLIE_INSTANCE=next collie restart");
 
     // And the snapshot names the one this machine takes, off the same function.
     const swapped = { bootVersion: "1.5.0", liveVersion: () => "1.6.0" };

@@ -35,6 +35,7 @@ import {
   taskRestartPath,
 } from "./task-scheduler.ts";
 import { healthTimeoutMs } from "./update-run.ts";
+import { classifyInstall, probeInstall } from "./install-kind.ts";
 import {
   bridgeUrl,
   configuredPublicUrl,
@@ -1541,7 +1542,12 @@ async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
     // every healthy bridge (`update.current` carries no build stamp, `version` does).
     bridgeVersion: verdict?.restartNeeded === true ? verdict.running : null,
     restartNeeded: verdict?.restartNeeded === true,
-    restartCommand: restartCommandOf(deps.ctx, deps.host, commandSeamsOf(deps)),
+    // Printed to this terminal: PATH's `collie` may stand for this install's binary. A packaged install
+    // says `collie` always (its package owns PATH); asked only when the row will show.
+    restartCommand: restartCommandOf(deps.ctx, deps.host, commandSeamsOf(deps), {
+      terminal: true,
+      packaged: verdict?.restartNeeded === true && isPackaged(deps),
+    }),
     instance: deps.ctx.instance,
     port: deps.ctx.port,
     probedAddress,
@@ -1554,6 +1560,12 @@ async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
     pairedDevices: crew === "peer" ? 0 : pairedRegistryOf(deps.files, deps.ctx.stateDir).devices.length,
     ...statusMux(deps),
   };
+}
+
+/** Is this a packaged install ({@link classifyInstall})? False when there is no link seam to probe with. */
+function isPackaged(deps: LifecycleDeps): boolean {
+  if (deps.link === undefined) return false;
+  return classifyInstall(probeInstall({ ctx: deps.ctx, exec: deps.exec, files: deps.files, link: deps.link, host: deps.host }, deps.ctx.root)).kind === "packaged";
 }
 
 /**

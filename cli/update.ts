@@ -63,6 +63,7 @@ import {
 import { packageCommand } from "./package-command.ts";
 import { commandLaneOf, commandOf, commandSeamsOf, DEFAULT_INSTANCE, herdrActionCommand, type Environment, type EnvVars } from "./context.ts";
 import { type InstallLock, type InstallLockDeps, installLockDir, installLockHolder, takeInstallLock } from "./install-lock.ts";
+import { installLockSentence } from "../bridge/install-lock-file.ts";
 import { serviceBinary, serviceRunsInstall, type SiblingBridge, staleSiblingLines } from "./sibling-bridges.ts";
 import { instanceCommand } from "../bridge/instance-command.ts";
 import type { RestartVerdict } from "./snapshot-read.ts";
@@ -125,6 +126,14 @@ import {
 // staged checkout path" at the foot of this file.
 
 export interface UpdateDeps extends BuildDeps {
+  /**
+   * Who reads the lines this run prints: the terminal that ran it (absent), or the run's record, which
+   * the phone shows (`"record"`: a run with `--run-id`, and every detached runner). A line for the
+   * record names this install's binary by its path, because the reader's PATH is not this process's.
+   */
+  readonly printsTo?: "terminal" | "record";
+  /** The run id of a run the phone started (`--run-id`), set with `printsTo: "record"`. */
+  readonly recordRunId?: string;
   /** `restart` over the same context — injected because `update`'s own tests must never start a service. */
   restart: () => Promise<number>;
   /**
@@ -1395,7 +1404,9 @@ function recordInPlaceRun(
  * already requires and which is therefore not a new dependency. That build compiles the new
  * `bin/collie` and swaps it in; the restart that follows is what puts it into service.
  */
-export async function cmdUpdate(deps: UpdateDeps, args: readonly string[] = []): Promise<number> {
+export async function cmdUpdate(given: UpdateDeps, args: readonly string[] = []): Promise<number> {
+  const phoneRunId = wantsRunId(args);
+  const deps: UpdateDeps = phoneRunId === null ? given : { ...given, printsTo: "record", recordRunId: phoneRunId };
   // The fork on install kind, and the ONLY one. Every path below it is the path that kind's shape
   // supports: a git checkout advances and rebuilds; a binary install fetches, verifies and flips a
   // symlink; an install we cannot name does neither, and says so rather than guessing (M14/01 §3.1).
@@ -1421,7 +1432,7 @@ export async function cmdUpdate(deps: UpdateDeps, args: readonly string[] = []):
   // instance of this install holds the files for stops here, with nothing changed.
   const installRoot = installRootOf(deps, install.kind);
   const installHolder = installLockHolder(installLockDeps(deps), installLockAt(deps, installRoot));
-  if (installHolder !== null) return refuseOnInstallLock(deps, installHolder);
+  if (installHolder !== null) return refuseOnInstallLock(deps, installHolder, installRoot);
   if (args.includes("--rollback")) {
     // FROM THE PHONE (M60 spec 01): `--run-id` is what `POST /api/update/rollback` adds, and it turns
     // the rollback into a RUN, handed to the same detached runner an update takes, so the phone
@@ -1431,7 +1442,7 @@ export async function cmdUpdate(deps: UpdateDeps, args: readonly string[] = []):
     if (rollbackRunId !== null && (install.kind === "binary" || (staged && layout !== null))) {
       return rollbackDetached(deps, install.kind, rollbackRunId);
     }
-    if (install.kind === "binary") return await rollbackBinary(deps);
+    if (install.kind === "binary") return await underInstallLock(deps, installRoot, () => rollbackBinary(deps));
     if (install.kind === "packaged") {
       // Above the checkout branch on purpose: the message below it is three sentences about
       // `versions/` layouts and `git checkout`, none of which exist here, and the real answer is the
@@ -1444,7 +1455,7 @@ export async function cmdUpdate(deps: UpdateDeps, args: readonly string[] = []):
       deps.io.err("       your package manager.");
       return EXIT.FAIL;
     }
-    if (staged && layout !== null) return await rollbackCheckout(deps, layout);
+    if (staged && layout !== null) return await underInstallLock(deps, installRoot, () => rollbackCheckout(deps, layout));
     deps.io.err("error: `--rollback` flips the `current` symlink back to the previous version, and this");
     deps.io.err("       install has no `versions/` layout to flip inside — a Herdr-managed checkout");
     deps.io.err("       advances in place (ADR 0006), so there is no previous version on disk.");
@@ -1486,8 +1497,10 @@ export async function cmdUpdate(deps: UpdateDeps, args: readonly string[] = []):
     const kept = keptStepDown(deps, install.kind === "binary" ? "binary" : "checkout", downTag, wantsRunId(args));
     if (kept !== null) return kept;
   }
-  if (install.kind === "binary") return await withStagingRecord(deps, () => updateBinary(deps, args));
-  if (staged && layout !== null) return await withStagingRecord(deps, () => updateStagedCheckout(deps, layout, args));
+  // The staging writes `versions/<v>` of the shared install: the per-install lock from before it begins,
+  // handed to the runner with the state lock when the staging ends in a handoff.
+  if (install.kind === "binary") return await underInstallLock(deps, installRoot, () => withStagingRecord(deps, () => updateBinary(deps, args)));
+  if (staged && layout !== null) return await underInstallLock(deps, installRoot, () => withStagingRecord(deps, () => updateStagedCheckout(deps, layout, args)));
   // The in-place path holds the lock for its whole run, because nothing else on this path writes
   // a record until the end. The `_apply-update` child is a separate process and neither checks nor
   // takes it.
@@ -1502,7 +1515,7 @@ export async function cmdUpdate(deps: UpdateDeps, args: readonly string[] = []):
   // The in-place build and swap rewrite the install's files: the per-install lock for the whole run.
   const installLock = takeInstallLock(installLockDeps(deps), installLockAt(deps, installRoot), instanceLabel(deps));
   try {
-    if (!installLock.ok) return refuseOnInstallLock(deps, installLock.held);
+    if (!installLock.ok) return refuseOnInstallLock(deps, installLock.held, installRoot);
     return await updateInPlace(deps, args);
   } finally {
     if (installLock.ok) installLock.release();
@@ -1543,7 +1556,7 @@ function refuseOnLock(deps: UpdateDeps, held: UpdateLock, reason: string): numbe
 }
 
 /** The seams of the per-install lock (`cli/install-lock.ts`), off this run's. */
-const installLockDeps = (deps: UpdateDeps): InstallLockDeps => ({ files: deps.files, exec: deps.exec, now: deps.now, pid: deps.pid, staleAfterMs: STALE_AFTER_MS });
+const installLockDeps = (deps: UpdateDeps): InstallLockDeps => ({ files: deps.files, exec: deps.exec, now: deps.now, pid: deps.pid });
 
 /** The folder of the lock of the install at `installRoot`. */
 const installLockAt = (deps: UpdateDeps, installRoot: string): string => installLockDir(deps.ctx.home, installRoot, (p) => deps.files.realpath(p));
@@ -1551,11 +1564,64 @@ const installLockAt = (deps: UpdateDeps, installRoot: string): string => install
 /** The name this instance is known by in another instance's refusal. */
 const instanceLabel = (deps: UpdateDeps): string => deps.ctx.instance ?? DEFAULT_INSTANCE;
 
-/** Refuse a write to the install while another instance of it holds the per-install lock. */
-function refuseOnInstallLock(deps: UpdateDeps, held: InstallLock): number {
-  deps.io.err(`error: the instance ${held.instance} of this install is updating it (pid ${String(held.pid)}). Nothing was changed.`);
-  deps.io.err("       Run this again when it is done.");
+/**
+ * Refuse a write to the install while another instance of it holds the per-install lock, and say when
+ * a holder that is gone stops blocking, as {@link refuseOnLock} does for the state lock.
+ */
+function refuseOnInstallLock(deps: UpdateDeps, held: InstallLock, installRoot: string, adopt: number | null = null): number {
+  endRecordRefused(deps, `${installLockSentence(held)}; nothing was changed`, adopt);
+  deps.io.err(`error: ${installLockSentence(held)} it (pid ${String(held.pid)}). Nothing was changed.`);
+  deps.io.err(`       ${installLockNext(deps, held, installRoot)}`);
   return EXIT.FAIL;
+}
+
+
+/** What to do about a held install lock: wait for a live holder, or the time a gone one's lock clears. */
+function installLockNext(deps: UpdateDeps, held: InstallLock, installRoot: string): string {
+  if (deps.exec.processCommand(held.pid) !== null) return "Run this again when it is done.";
+  return `If that update is gone, the lock clears at ${clockTime(held.at + STALE_AFTER_MS)}, or remove ${installLockAt(deps, installRoot)}/update.lock.`;
+}
+
+/**
+ * End this instance's run record with `reason`, for a refusal the phone must be able to read: the
+ * bridge already answered 202 and the phone follows the record. A staging record this process wrote,
+ * or the one it inherits from `adopt` (the runner's staging process), ends `idle` with the reason under
+ * its own run id; with none, a run the phone started (`recordRunId`) gets a record that says why. A
+ * terminal run with no record of its own leaves the record alone.
+ */
+function endRecordRefused(deps: UpdateDeps, reason: string, adopt: number | null): void {
+  try {
+    const run = currentRun(deps);
+    const now = deps.now();
+    if (run !== null && run.state === "staging" && (run.pid === deps.pid || run.pid === adopt)) {
+      writeRun(deps.files, deps.ctx.stateDir, reduce(run, { kind: "abort", reason }, now));
+      return;
+    }
+    if (deps.recordRunId === undefined) return;
+    if (run !== null && inFlight(run.state) && run.pid !== deps.pid) return;
+    const begun = reduce(idleRun(now), { kind: "begin", from: null, to: null, pid: deps.pid, runId: deps.recordRunId }, now);
+    writeRun(deps.files, deps.ctx.stateDir, reduce(begun, { kind: "abort", reason }, now));
+  } catch {
+    /* a record nobody could write is a record the phone reads as absent; the refusal still stands */
+  }
+}
+
+/**
+ * Run `arm` under the per-install lock: refused with the holder's name when another instance holds it.
+ * Released at the end, unless `arm` ended in a handoff: the detached runner adopts the lock as it adopts
+ * the state lock (`--handoff <pid>`), and this process still holding the state lock is that sign.
+ */
+async function underInstallLock(deps: UpdateDeps, installRoot: string, arm: () => Promise<number>): Promise<number> {
+  const lock = takeInstallLock(installLockDeps(deps), installLockAt(deps, installRoot), instanceLabel(deps));
+  if (!lock.ok) return refuseOnInstallLock(deps, lock.held, installRoot);
+  let handedOff = false;
+  try {
+    const code = await arm();
+    handedOff = code === EXIT.OK && readLock(deps.files, deps.ctx.stateDir)?.pid === deps.pid;
+    return code;
+  } finally {
+    if (!handedOff) lock.release();
+  }
 }
 
 /** The install root an update of this process rewrites: the folder above `versions/`, else the checkout. */
@@ -1619,7 +1685,8 @@ async function siblingLines(deps: UpdateDeps, installRoot: string, version: stri
 }
 
 /** A line that runs `collie <verb>` at THIS instance, with this install's own binary ({@link commandOf}). */
-const ownCommand = (deps: UpdateDeps, verb: string): string => commandOf(deps.ctx, deps.host, commandSeamsOf(deps), verb);
+const ownCommand = (deps: UpdateDeps, verb: string): string =>
+  commandOf(deps.ctx, deps.host, commandSeamsOf(deps), verb, { terminal: deps.printsTo !== "record" });
 
 /** The shell command that restarts THIS instance. */
 const ownRestartCommand = (deps: UpdateDeps): string => ownCommand(deps, "restart");
@@ -1687,6 +1754,13 @@ function waitedFor(deps: UpdateDeps, last: string, budgetMs: number): string {
   return word === null ? waited : `${waited} (the service is ${word})`;
 }
 
+/** What the record says for a child that ended with the bridge-down code: it saw it, this process did not. */
+function childSawLine(deps: UpdateDeps): string {
+  const word = serviceStateWord(deps);
+  const said = "the update's own lines above say what it answered";
+  return word === null ? said : `${said} (the service is ${word})`;
+}
+
 /**
  * `systemctl --user is-active <unit>`'s word for this instance's unit (`active`, `activating`,
  * `failed`, `inactive`), or null where there is no such word: another supervisor, no answer.
@@ -1751,15 +1825,20 @@ async function settleRunningBridge(deps: UpdateDeps, args: readonly string[], fi
   // ONLY ITS OWN INSTALL'S SERVICE. A binary of another install asked (PATH found it first): a restart
   // from here would put this instance's service onto that binary's install. Restart nothing, and name
   // the line that restarts the service with the install it runs.
-  const runsHere = serviceRunsInstall(deps, deps.ctx.instance, installRoot);
+  const runsHere = serviceRunsInstall(deps, deps.ctx, installRoot);
+  // `null` is no definition at all (a bridge started by hand, the unsupervised tier, a task file not
+  // written yet): no restart either, and the phone reads the same line in the run's record.
   if (runsHere !== true) {
-    deps.io.out(otherInstallLine(deps, { runs, onDisk, installRoot, known: runsHere === false }));
+    const line = otherInstallLine(deps, { runs, onDisk, installRoot, known: runsHere === false });
+    endRecordRefused(deps, line.replace(/^note: /, ""), null);
+    deps.io.out(line);
     return nothingTaken(deps);
   }
   // ONE WRITER PER INSTALL: not while another instance of this install swaps the files under it.
   const installLock = takeInstallLock(installLockDeps(deps), installLockAt(deps, installRoot), instanceLabel(deps));
   if (!installLock.ok) {
-    deps.io.out("note: another instance of this install is updating; run this again when it is done.");
+    endRecordRefused(deps, `${installLockSentence(installLock.held)}; nothing was restarted`, null);
+    deps.io.out(`note: ${installLockSentence(installLock.held)}; run this again when it is done.`);
     return nothingTaken(deps);
   }
   // One writer at a time: the in-place path holds the lock already, the other two take it here.
@@ -1782,8 +1861,8 @@ function otherInstallLine(deps: UpdateDeps, a: { readonly runs: string; readonly
   if (!a.known) {
     return `note: this instance's bridge still runs ${a.runs}, and nothing on disk shows that its service runs this install (${a.installRoot}), so nothing was restarted. Restart it onto ${a.onDisk}: ${ownRestartCommand(deps)}`;
   }
-  const other = serviceBinary(deps, deps.ctx.instance);
-  const lane = commandLaneOf(deps.ctx, deps.host, commandSeamsOf(deps));
+  const other = serviceBinary(deps, deps.ctx);
+  const lane = commandLaneOf(deps.ctx, deps.host, commandSeamsOf(deps), { terminal: deps.printsTo !== "record" });
   const restart = other === null ? null : instanceCommand({ ...lane, binary: other, onPath: false }, (p) => deps.files.exists(p), "restart");
   const tail = restart === null ? "Restart it with the collie of the install its service runs." : `Its bridge asks for a restart: ${restart}`;
   return `note: this instance's service runs another install, not this one (${a.installRoot}), so nothing was restarted. ${tail}`;
@@ -1935,9 +2014,11 @@ async function updateInPlace(deps: UpdateDeps, args: readonly string[]): Promise
   // The child waited for health itself, from the code just fetched. An older child did not (the target
   // of a step down, say), so a clean exit is checked once more here: an answering bridge passes at once.
   if (advanced.to !== null) {
-    // The child's own line says what its wait saw; the record gets the budget and the unit's word.
+    // The child's own line says what its wait saw (the wrong version, a deposed member, no answer).
+    // Its output went straight to the terminal, so this process cannot know which: the record says the
+    // bridge did not come up, points at those lines, and adds the unit's word where there is one.
     const settled =
-      r.code === APPLY_UNHEALTHY ? { ok: false as const, last: waitedFor(deps, NO_ANSWER, healthTimeoutMs(deps.ctx.env)) } : await awaitOwnHealth(deps, startedAt, advanced.to);
+      r.code === APPLY_UNHEALTHY ? { ok: false as const, last: childSawLine(deps) } : await awaitOwnHealth(deps, startedAt, advanced.to);
     if (!settled.ok) return failInPlace(deps, { runId, from, to: advanced.to, startedAt, last: settled.last, down });
   }
   // The `_apply-update` child printed the sibling lines on the terminal. A run the phone started gets
@@ -3668,7 +3749,7 @@ function handOff(
   const installLock = takeInstallLock(installLockDeps(deps), installLockAt(deps, layout.installRoot), instanceLabel(deps));
   if (!installLock.ok) {
     releaseLock(deps.files, deps.ctx.stateDir);
-    return refuseOnInstallLock(deps, installLock.held);
+    return refuseOnInstallLock(deps, installLock.held, layout.installRoot);
   }
   // The run id rides the RECORD, not the runner's argv: `runApply` picks the staging record up off
   // disk and keeps driving it, so the id reaches every later state without `--to` growing a sibling.
@@ -3809,7 +3890,9 @@ export const wantsStatus = (args: readonly string[]): boolean => args.includes("
  * The runner proper: flip, restart, verify, roll back once. Everything impure is an effect handed to
  * {@link driveApply}, which is where the machine lives.
  */
-async function runApply(deps: UpdateDeps, a: ApplyArgs): Promise<number> {
+async function runApply(given: UpdateDeps, a: ApplyArgs): Promise<number> {
+  // Detached: nobody's terminal reads these lines, only its log and the run's record.
+  const deps: UpdateDeps = { ...given, printsTo: "record" };
   const layout = a.kind === "binary" ? binaryLayout(deps.ctx.root, deps.host) : layoutForCheckout(deps.ctx.root, deps.host);
   const stateDir = deps.ctx.stateDir;
   // The lock this run inherits is the one the staging process took (`--handoff <pid>`). Any other
@@ -3825,9 +3908,24 @@ async function runApply(deps: UpdateDeps, a: ApplyArgs): Promise<number> {
   // The per-install lock the staging process took, adopted the same way; another instance's refuses.
   const installLock = takeInstallLock(installLockDeps(deps), installLockAt(deps, layout.installRoot), instanceLabel(deps), a.handoff);
   if (!installLock.ok) {
-    deps.io.err(`error: the instance ${installLock.held.instance} of this install is updating it — this runner will not touch \`current\`.`);
+    // The bridge said 202 and the phone follows the record: it ends with the reason, under its run id,
+    // and the state lock the staging process handed on is let go, so the next tap is not refused too.
+    endRecordRefused(deps, `${installLockSentence(installLock.held)}; this run did not touch current`, a.handoff);
+    if (readLock(deps.files, stateDir)?.pid === a.handoff) releaseLock(deps.files, stateDir);
+    deps.io.err(`error: ${installLockSentence(installLock.held)} it — this runner will not touch \`current\`.`);
+    deps.io.err(`       ${installLockNext(deps, installLock.held, layout.installRoot)}`);
     return EXIT.FAIL;
   }
+  try {
+    return await driveRunner(deps, a, layout);
+  } finally {
+    installLock.release();
+  }
+}
+
+/** {@link runApply} once both locks are this runner's. */
+async function driveRunner(deps: UpdateDeps, a: ApplyArgs, layout: BinaryLayout): Promise<number> {
+  const stateDir = deps.ctx.stateDir;
   takeLock(deps.files, stateDir, deps.pid, deps.now());
 
   const onDisk = currentRun(deps);
@@ -3899,7 +3997,6 @@ async function runApply(deps: UpdateDeps, a: ApplyArgs): Promise<number> {
     start,
   );
   releaseLock(deps.files, stateDir);
-  installLock.release();
 
   if (run.state === "done") {
     // The two names that must follow a flip, and the nudge and the skill sync that must be asked of

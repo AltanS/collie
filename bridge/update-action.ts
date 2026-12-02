@@ -786,6 +786,12 @@ export interface UpdateStartState {
   readonly run: UpdateRun | null;
   /** Whether the updater's lock is held by a live process. */
   readonly lockHeld: boolean;
+  /**
+   * The sentence that names another instance of this install holding the per-install lock ("the
+   * instance next of this install is updating"), or absent. It holds the start as `lockHeld` does and
+   * rides the 409's `state`, so the phone says who holds it.
+   */
+  readonly lockHolder?: string | null;
   /** The freshly-run preflight, or null when it could not be run at all. */
   readonly preflight: PreflightReport | null;
   /**
@@ -824,6 +830,12 @@ export interface UpdateStartState {
   readonly crewRunOpen?: boolean;
 }
 
+/** The other instance holding the per-install lock, as its sentence, or null. */
+const heldBy = (state: { readonly lockHolder?: string | null }): string | null => {
+  const holder = (state.lockHolder ?? "").trim();
+  return holder === "" ? null : holder;
+};
+
 /**
  * Whether this request starts an update, and if not, exactly why not.
  *
@@ -846,8 +858,8 @@ export function updateStartVerdict(req: UpdateStartRequest, state: UpdateStartSt
   if (!req.confirm) return refuse(400, "update.confirm_required");
 
   const running = state.run !== null && inFlight(state.run.state);
-  if (running || state.lockHeld) {
-    return refuse(409, "update.in_progress", { state: state.run?.state ?? "staging" });
+  if (running || state.lockHeld || heldBy(state) !== null) {
+    return refuse(409, "update.in_progress", { state: running ? (state.run?.state ?? "staging") : (heldBy(state) ?? state.run?.state ?? "staging") });
   }
   // One confirm at a time for the CREW too (A5). The same code and sentence an older phone already
   // renders: "An update is already running (levelling the crew). Nothing was started." The run is
@@ -994,6 +1006,8 @@ export function parseRollbackRequest(body: JsonValue): RollbackRequest | null {
 export interface RollbackState {
   readonly run: UpdateRun | null;
   readonly lockHeld: boolean;
+  /** As {@link UpdateStartState.lockHolder}. */
+  readonly lockHolder?: string | null;
   readonly preflight: PreflightReport | null;
   readonly installKind?: UpdateStatus["installKind"];
   /** Whether this lead's crew run is still open. A rollback while members level to this build waits. */
@@ -1018,8 +1032,8 @@ export function rollbackVerdict(req: RollbackRequest, state: RollbackState): Rol
   if (run !== null && run.runId === req.requestId) {
     return { kind: "replay", from: run.from, to: run.to, runId: req.requestId };
   }
-  if ((run !== null && inFlight(run.state)) || state.lockHeld) {
-    return refused(409, "update.in_progress", { state: run?.state ?? "staging" });
+  if ((run !== null && inFlight(run.state)) || state.lockHeld || heldBy(state) !== null) {
+    return refused(409, "update.in_progress", { state: run !== null && inFlight(run.state) ? run.state : (heldBy(state) ?? run?.state ?? "staging") });
   }
   if (state.crewRunOpen === true) return refused(409, "update.in_progress", { state: "levelling the crew" });
   if (state.installKind === "packaged") return refused(409, "update.packaged");
@@ -1062,8 +1076,8 @@ export function backVerdict(req: RollbackRequest, state: BackState): RollbackVer
   if (run !== null && run.runId === req.requestId) {
     return { kind: "replay", from: run.from, to: run.to, runId: req.requestId };
   }
-  if ((run !== null && inFlight(run.state)) || state.lockHeld) {
-    return refused(409, "update.in_progress", { state: run?.state ?? "staging" });
+  if ((run !== null && inFlight(run.state)) || state.lockHeld || heldBy(state) !== null) {
+    return refused(409, "update.in_progress", { state: run !== null && inFlight(run.state) ? run.state : (heldBy(state) ?? run?.state ?? "staging") });
   }
   if (state.crewRunOpen === true) return refused(409, "update.in_progress", { state: "levelling the crew" });
   if (state.installKind === "packaged") return refused(409, "update.packaged");
