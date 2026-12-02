@@ -135,6 +135,7 @@ A token of kind `owner` (`collie token mint <name> --owner`) is your own client,
 | POST | `/api/pane/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a pane; an owner token names a `requestId` |
 | POST | `/api/pane/<id>/abort` | `control` | `requestId`, required; a repeat acts once | stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId` |
 | POST | `/api/tab/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a tab and its panes; an owner token names a `requestId` |
+| POST | `/api/order` | `control` | `requestId`, required; a repeat acts once | move a group, a space, a tab or a pane to another place in its list; names a `requestId`, kept once per id for ten minutes |
 | POST | `/api/pane/<id>/seen` | `control` | none: it sets a value and a repeat is harmless; a `requestId` is echoed | mark a finished session seen or unseen for every device; sets a value, so a repeat is harmless; an owner token may name a `requestId`, which the answer echoes |
 | GET | `/api/pane/<id>/files` | `device` | none: it changes nothing | the Files view of a pane: one folder or one file |
 | GET | `/api/pane/<id>/files/image` | `device` | none: it changes nothing | one picture under a pane's Files root |
@@ -222,7 +223,7 @@ curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: appl
 # {"ok":true,"seen":false,"changed":true,"requestId":"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c"}
 ```
 
-- **It sets a value.** A repeat leaves the same state and is harmless, so a token needs no `requestId`. When one is named, the answer echoes it. `changed` is `false` when the session already had that state. A session Collie never saw move has no mark to set: marked unseen, it changes nothing, and the answer still says `seen: false`.
+- **It sets a value.** A repeat leaves the same state and is harmless, so a token needs no `requestId`. When one is named, the answer echoes it. `changed` is `false` when the session already had that state.
 - **Who may call it.** The owner's client and a paired device. A `read`, `send` or `control` token never reaches it. On a crew lead, `?host=` reaches that member, as for a close.
 - **What it changes.** A session marked unseen carries `manualUnseen: true` in the sessions and the snapshot, so a client can tell it from a turn that ended while nobody looked. A manual mark does not raise a push and does not count in the app icon badge.
 
@@ -234,7 +235,40 @@ curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: appl
 
 The body of a refusal is `{"ok":false,"code":"...","error":"..."}`.
 
-**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `paneSeen`: the version of this route that machine reads. `1` is the first. No `paneSeen` means an older Collie with no route: do not offer the mark there. A request to such a machine answers `404` to a paired device and `403` to an owner token.
+**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `paneSeen`: the version of this route that machine reads. `1` is the first. No `paneSeen` means an older Collie with no route: do not offer the mark there. A request to such a machine answers `404`.
+
+## Move a row to another place in its list
+
+> **Experimental.** The route may change in a minor release.
+
+Every answer lists its rows in the one order every client draws: `sessions`, `workspaces`, `tabs`, `agents` and `shellPanes` come in that order, `workspaceNumber` on a pane and `number` on a space are the 1-based position of the space, and `tabPosition` is the pane's place in its tab. A client draws the arrays as they come and sorts nothing itself.
+
+`POST /api/order` moves one row in front of another row of the same list, or to the end. `level` is `group` (a session this machine fronts, by its `name`), `space` (a `workspaceId`), `tab` (a `tabId`) or `pane` (a `paneId`). A space moves among the spaces of its session, a tab among the tabs of its space, a pane among the panes of its tab. The machines of a crew do not move: the lead stays first.
+
+```sh
+curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: application/json' \
+  -d '{"requestId":"mv-0b9e6a1c3f2d","level":"tab","id":"w1:t3","before":"w1:t1"}' \
+  http://127.0.0.1:8787/api/order
+# {"ok":true,"receipt":{"requestId":"mv-0b9e6a1c3f2d","outcome":"moved","via":"mux","order":["w1:t3","w1:t1","w1:t2"]}}
+```
+
+- **`before`** is the id of the row the moved row goes in front of, or `null` for the end. It is an id and not an index, so a row that came or went between the read and the move changes nothing, and the same move twice gives the same order.
+- **The receipt.** `outcome` is `moved`, or `unchanged` when the row already stood there. `via` is `mux` when the multiplexer moved it in its own list (Herdr spaces and tabs, tmux tabs), so its own interface shows the new order too, and `collie` when Collie keeps the order itself. `order` holds the ids of that list in the new order. The next read of the sessions shows it.
+- **Once per request id.** `requestId` is required, 8 to 64 of `A-Z a-z 0-9 _ -`. The same id with the same request in the next ten minutes answers the first receipt and moves nothing again.
+- **Who may call it.** The owner's client and a paired device. A `see`, `read`, `send` or `control` token never reaches it. On a crew lead, `?host=` reaches that member, and `?session=` names the session.
+- **What Collie keeps.** Where the multiplexer cannot move the row, Collie keeps its own list per session in its state folder. A row with no place follows the placed rows. A session or a space that is away keeps its place and comes back to it. A pane never moves in the multiplexer: its place is Collie's list, and the split layout on the desk stays as it is.
+
+| Status | Code | When | What to do next |
+| --- | --- | --- | --- |
+| `400` | `order.bad_body` | the body is not JSON, or a field is missing or of the wrong kind | fix the request |
+| `404` | `order.unknown_row` | the row, or the row named in `before`, is not in that list now | read the sessions again |
+| `409` | `order.id_reused` | this request id came with another request in the last ten minutes | use a new id |
+| `409` | `order.member_too_old` | the crew member runs an older Collie with no order route | update Collie on that member |
+| `502` | `order.mux_failed` | the multiplexer refused the move; nothing moved | read the sessions again |
+
+The body of a refusal is `{"ok":false,"code":"...","error":"..."}`.
+
+**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `order`: the version of this route that machine reads. `1` is the first. No `order` means an older Collie: it lists its rows in the multiplexer's order and moves nothing, so do not offer a move there. A request to such a machine answers `404`.
 
 ## What this page does not say
 

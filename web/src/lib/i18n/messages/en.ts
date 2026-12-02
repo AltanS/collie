@@ -2180,6 +2180,11 @@ export const en = {
   "apiError.seen.bad_body": "That mark was not understood. Try again.",
   "apiError.seen.not_found": "That session is gone. Refresh the list.",
   "apiError.seen.not_settled": "That session has not finished a turn, so it cannot be marked.",
+  "apiError.order.bad_body": "That move was not understood. Try again.",
+  "apiError.order.unknown_row": "The list changed. Look at it again and move once more.",
+  "apiError.order.id_reused": "That move was already sent with other details. Try again.",
+  "apiError.order.mux_failed": "That couldn't be moved: {reason}",
+  "apiError.order.member_too_old": "That machine runs an older Collie that cannot move rows. Update Collie there.",
   "apiError.tab.create_failed": "The tab couldn't be created: {reason}",
   "apiError.tab.rename_failed": "The tab couldn't be renamed: {reason}",
   "apiError.tab.close_failed": "The tab couldn't be closed: {reason}",
@@ -4586,6 +4591,11 @@ export const PENDING_TRANSLATION = [
   "apiError.seen.bad_body",
   "apiError.seen.not_found",
   "apiError.seen.not_settled",
+  "apiError.order.bad_body",
+  "apiError.order.unknown_row",
+  "apiError.order.id_reused",
+  "apiError.order.mux_failed",
+  "apiError.order.member_too_old",
 ] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */

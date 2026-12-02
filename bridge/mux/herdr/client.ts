@@ -251,6 +251,8 @@ export type HerdrRpc = Pick<
   | "paneLayout"
   | "renameTab"
   | "closeTab"
+  | "moveWorkspace"
+  | "moveTab"
   | "createWorkspace"
   | "openWorktree"
   | "subscribeEvents"
@@ -740,6 +742,26 @@ export class HerdrClient {
    */
   closeTab(tabId: string): Promise<void> {
     return this.request<void>("tab.close", { tab_id: tabId });
+  }
+
+  /**
+   * Move a workspace to a gap of the workspace list (`workspace.move`, ADR 0202). `insertIndex` is a GAP index
+   * counted BEFORE the workspace is taken out (0 is in front of the first, the list's length is the end), as
+   * herdr's own `move_workspace` reads it (src/app/actions.rs, herdr 0.9.5). A workspace's id stays; its
+   * `number` is its new position. Herdr emits `workspace_moved`. Bad id: `workspace_not_found`; an index past
+   * the end: `workspace_move_failed`. A Herdr that predates the verb answers "unknown variant".
+   */
+  moveWorkspace(workspaceId: string, insertIndex: number): Promise<void> {
+    return this.request<void>("workspace.move", { workspace_id: workspaceId, insert_index: insertIndex });
+  }
+
+  /**
+   * Move a tab to a gap of its workspace's tab list (`tab.move`, ADR 0202), the gap counted as for
+   * {@link moveWorkspace} (src/workspace.rs `move_tab`, herdr 0.9.5). The tab keeps its id and its number;
+   * the person's active tab stays the active tab. Bad id: `tab_not_found`.
+   */
+  moveTab(tabId: string, insertIndex: number): Promise<void> {
+    return this.request<void>("tab.move", { tab_id: tabId, insert_index: insertIndex });
   }
 
   /** Reachability check for the connected/disconnected banner. */

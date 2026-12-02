@@ -2590,6 +2590,12 @@ export interface BridgeConfig {
    * its "Mark seen" row from that, never from a failed tap.
    */
   paneSeen?: number;
+  /**
+   * The version of the order route (`POST /api/order`, ADR 0202) this host reads; `1` is the first. Per host on a
+   * `?host=<member>` answer. **Absent means an older bridge or member**: the app draws no Move entry and no drag
+   * for that machine's rows.
+   */
+  order?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

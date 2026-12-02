@@ -65,6 +65,7 @@ import {
   type MuxCreatedPane,
   type MuxGrid,
   type MuxGridRequest,
+  type MuxMoved,
   type MuxOutcome,
   type MuxPane,
   type MuxRefusalOutcome,
@@ -564,6 +565,35 @@ export class TmuxMux implements MuxAdapter {
   async closeTab(tabId: string): Promise<MuxAck> {
     const result = await this.attemptRun(["kill-window", "-t", tabId]);
     return result.ok ? muxAck() : result;
+  }
+
+  /**
+   * A tab (a tmux window) moved inside its session (ADR 0202), so tmux's status line shows the new order too:
+   * `move-window -d -b` in front of the other window, or `-a` after the session's last one for the end. `-d`
+   * keeps the person's current window. The window keeps its id; tmux shifts the indexes of the windows after
+   * it. The session's windows are read from tmux just before, never from the bridge's list. A tmux that does
+   * not know `-a` or `-b` answers `keep`, so the bridge keeps its own list. A session (a space) has no place
+   * of its own in tmux (`list-sessions` sorts by name), so a space's place is always the bridge's list.
+   */
+  async moveTab(tabId: string, beforeTabId: string | null): Promise<MuxOutcome<MuxMoved>> {
+    let listing: TmuxListing;
+    try {
+      listing = await this.listing();
+    } catch (err) {
+      return muxUnreachable(err instanceof Error ? err.message : String(err));
+    }
+    const session = listing.windows.find((window) => window.id === tabId)?.sessionId;
+    const ids = listing.windows.filter((window) => window.sessionId === session).map((window) => window.id);
+    if (session === undefined || (beforeTabId !== null && !ids.includes(beforeTabId))) {
+      return muxGone(`no window ${tabId}${beforeTabId === null ? "" : ` or ${beforeTabId}`} in one tmux session`);
+    }
+    const last = ids.at(-1);
+    if (beforeTabId === null && last === tabId) return muxOk("moved");
+    const args = beforeTabId === null ? ["move-window", "-d", "-a", "-s", tabId, "-t", last ?? tabId] : ["move-window", "-d", "-b", "-s", tabId, "-t", beforeTabId];
+    const result = await this.attemptRun(args);
+    if (result.ok) return muxOk("moved");
+    if (result.reason === "refused" && /unknown flag|invalid option/iu.test(result.detail)) return muxOk("keep");
+    return result;
   }
 
   /**

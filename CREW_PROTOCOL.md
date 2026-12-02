@@ -295,6 +295,7 @@ the same handlers. There is no second handler set, no second semantic, and no He
 | `POST` | `/crew/v1/pane/:id/walky` | none: the lead's own call, beside `GET /api/pane/:id/walky` (`WALKY_PANE_ROUTE`) | forwarded, additive-optional (§7.1), added 2026-10-17 (M62). A walky talky message the LEAD routes to the member that owns the pane, `:id` the pane id or `all` for every agent pane there, with the lead's attestation in the body (§21). A WRITE on the write budget, refused before it is attempted when the member is not taking writes (§10.3). Never a phone's: the browser path answers only the GET on this path, and the member answers the POST only from its lead, through walky's own handler and never through the reply handler. It is not behind the member's device gate, because no phone stands behind it and the attestation is what admits it. Audited `walky.deliver` on both sides (§12). A peer that predates it answers 404, which the lead writes as `refused: older member` in the receipt |
 | `POST` | `/crew/v1/tab` | `POST /api/tab` (`:218`) | forwarded |
 | `POST` | `/crew/v1/tab/:id/rename\|close` | `TAB_ACTION_ROUTE` (`:102`, matched `:234`) | forwarded |
+| `POST` | `/crew/v1/order` | `POST /api/order` | forwarded, additive-optional (§7.1), added 2026-12-02 (ADR 0202). Moves a group, a space, a tab or a pane of **the peer machine** in front of another row of the same list (`{ requestId, level, id, before }`), in its multiplexer where it can and in its own `order.json` elsewhere, and answers a receipt `{ requestId, outcome, via, order }`. A WRITE: refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12), audited `order.move` on both sides. The receipt lives on the member, once per request id for ten minutes. A member that does not announce `order` in its `hello` is refused by the lead before any dial with `409 order.member_too_old`. |
 | `POST` | `/crew/v1/space/:id/rename` | `POST /api/space/:id/rename` (`SPACE_ACTION_ROUTE`) | forwarded, additive-optional (§7.1), added 2026-10-13 (M53 spec 05). Renames a space on a durable agent that declares `renameSpace`; a member that predates it answers 404. |
 | `GET` | `/crew/v1/durable/conversations` | `GET /api/durable/conversations` (`DURABLE_CONVERSATIONS_ROUTE`) | proxied byte-for-byte, additive-optional (§7.1), added 2026-10-13 (M53 spec 11). The conversation list of the durable agent **the member runs**, open and closed, with the phone's `after` and `limit` riding through. A READ: attempted against a stale member, read budget, audited on neither side. A member whose adapter has no durable agent history answers `{ available: false, reason: "unsupported" }`, and a peer that predates it answers 404, which the phone shows as a list it could not load |
 | `GET` | `/crew/v1/durable/conversation/:id/items` | `GET /api/durable/conversation/:id/items` (`DURABLE_CONVERSATION_ROUTE`) | proxied, additive-optional (§7.1), added 2026-10-13 (M53 spec 11). One conversation's items, read from the member's durable agent and never from its log, as History `entries`. A READ like the row above, and the lead masks it again as a History answer (§9.1) |
@@ -513,6 +514,14 @@ answering build:
   row. A request that reaches such a member anyway answers its `404`. A value that is not a positive whole
   number reads as absent. The lead replaces it on every successful hello and publishes the member's number
   capped at its own. The crew protocol's own version does not move for it.
+
+- `order` is **OPTIONAL**, added 2026-12-02 (ADR 0202): one positive integer, the version of the order route
+  this member serves (`ORDER_VERSION`, `1`: `POST /api/order`, and its rows answered in that order, with
+  `workspaceNumber` the position after the order). Sent by every build that serves the 1:1 routes. **Absent
+  means "an older build"** (§7.1): the lead publishes no `order` for it on `/api/config?host=`, so a client
+  offers no move there, and the lead refuses a move to it before any dial (`409 order.member_too_old`). A
+  value that is not a positive whole number reads as absent. The lead replaces it on every successful hello
+  and publishes the member's number capped at its own. The crew protocol's own version does not move for it.
 
 `hello` gains nothing else. It is what an *admitted* member uses to confirm a link, so it must not
 become a place to learn something an unadmitted caller wants; a version is admissible there for the

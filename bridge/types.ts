@@ -2550,6 +2550,13 @@ export interface BridgeConfig {
    * which has no route: a client hides its "Mark seen" row from that.
    */
   paneSeen?: number;
+  /**
+   * The version of the order route (`POST /api/order`, ADR 0202) this host reads; `1` is the first. With it the
+   * rows of every answer come in the order every client draws (arrays in display order, `workspaceNumber` the
+   * position after the order). Per host on a `?host=<member>` answer, as {@link launchPlace} is. Absent from an
+   * older bridge or member: a client shows no Move entry and no drag for its rows.
+   */
+  order?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

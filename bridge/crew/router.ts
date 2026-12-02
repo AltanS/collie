@@ -25,6 +25,7 @@ import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./fol
 import type { ClientRecord } from "../client-mark.ts";
 import { LAUNCH_PLACE_VERSION } from "../launch-place.ts";
 import { PANE_SEEN_VERSION } from "../pane-seen.ts";
+import { ORDER_VERSION } from "../order-store.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -979,6 +980,8 @@ type HelloBody = {
   launchPlace?: number;
   /** The seen route's number this peer reads (ADR 0201, `bridge/pane-seen.ts`). */
   paneSeen?: number;
+  /** The order route's number this peer reads (ADR 0202, `bridge/order-store.ts`). */
+  order?: number;
 };
 
 /**
@@ -1437,6 +1440,8 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       if (deps.dispatch !== undefined) hello.launchPlace = LAUNCH_PLACE_VERSION;
       // ADR 0201: the seen route's number, on the same terms. One integer, no secret.
       if (deps.dispatch !== undefined) hello.paneSeen = PANE_SEEN_VERSION;
+      // ADR 0202: the order route's number, on the same terms. One integer, no secret.
+      if (deps.dispatch !== undefined) hello.order = ORDER_VERSION;
       return new Response(JSON.stringify(hello), {
         status: 200,
         headers: crewResponseHeaders(verdict.self),
