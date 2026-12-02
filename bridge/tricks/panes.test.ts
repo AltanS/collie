@@ -158,7 +158,8 @@ describe("placing the Tricks Space in a body", () => {
     const src = readFileSync(join(import.meta.dir, "..", "server.ts"), "utf8");
     const snapshot = src.slice(src.indexOf("const localSnapshot = ("), src.indexOf("const watchedPaneIds = ()"));
     // `registry.list(...)` takes an argument and the call spans lines, so the position comes from a pattern.
-    const counts = snapshot.search(/sessions: withSessionLabels\(\s*registry\.list\(/u);
+    // The person's order of the groups (ADR 0202) wraps the labelled list.
+    const counts = snapshot.search(/sessions: orderedGroups\(\s*withSessionLabels\(\s*registry\.list\(/u);
     const added = snapshot.indexOf("const trickSessions = opts.tricks?.sessionPanes();");
     expect(counts).toBeGreaterThan(0);
     expect(added).toBeGreaterThan(counts);

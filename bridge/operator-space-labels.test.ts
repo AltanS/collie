@@ -191,7 +191,8 @@ describe("server.ts wiring", () => {
     expect(builder).toContain("void sessionLabels.refresh();");
     // The call may take arguments and span lines (`registry.list(...)` takes the seen rule), so the check
     // is its shape: the registry's list wrapped by `withSessionLabels` with `sessionLabels.labelOf`.
-    expect(builder).toMatch(/sessions: withSessionLabels\(\s*registry\.list\([\s\S]*?\),\s*sessionLabels\.labelOf,?\s*\),/u);
+    // The person's own order of the groups (ADR 0202) wraps it, after the labels.
+    expect(builder).toMatch(/sessions: orderedGroups\(\s*withSessionLabels\(\s*registry\.list\([\s\S]*?\),\s*sessionLabels\.labelOf,?\s*\),/u);
     expect(src).toContain("createSessionLabels(cfg.spacesFile ?? null)");
   });
 });
