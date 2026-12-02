@@ -6,7 +6,7 @@ import { type CliContext, loadContext } from "./context.ts";
 import type { Ui } from "./render.ts";
 import { cmdServe } from "./serve.ts";
 import { realLinkFs } from "./link.ts";
-import { realExec, realFiles, realNet, waitReady } from "./sys.ts";
+import { contextExec, realFiles, realNet, waitReady } from "./sys.ts";
 import type { UpdateDeps } from "./update.ts";
 import { githubCredential } from "../bridge/update.ts";
 import { CrewOpsStore } from "../bridge/crew/ops-store.ts";
@@ -30,7 +30,7 @@ export function lifecycleDeps(io: Io, ui: Ui | null = null, opts: { readonly rep
     ctx,
     io,
     ui,
-    exec: realExec(ctx.env, ctx.home),
+    exec: contextExec(ctx),
     files: realFiles,
     ready: (port, host) => waitReady(port, host),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -54,8 +54,11 @@ export function lifecycleDeps(io: Io, ui: Ui | null = null, opts: { readonly rep
     // restart banner read it. Imported on first use, for the bootstrap path's sake.
     bridgeVerdict: async () => {
       const { identityHeader, readOwnSnapshot, restartVerdictOf } = await import("./snapshot-read.ts");
-      const read = await readOwnSnapshot({ ctx, files: realFiles, fetch: (url, init) => fetch(url, init) }, { extraHeaders: identityHeader({ ctx }) });
-      return restartVerdictOf(read);
+      const reader = { ctx, files: realFiles, fetch: (url: string, init?: RequestInit) => fetch(url, init) };
+      const read = await readOwnSnapshot(reader, { extraHeaders: identityHeader({ ctx }) });
+      // The running version off `/api/health`: the local view of the snapshot carries none.
+      const health = await readOwnSnapshot(reader, { extraHeaders: identityHeader({ ctx }), path: "/api/health" });
+      return restartVerdictOf(read, health);
     },
   };
   return deps;
@@ -90,14 +93,14 @@ export function updateDeps(io: Io): UpdateDeps {
     net,
     // The other instances of this install, read only, for the lines an update ends on. Imported on
     // first use: the bootstrap path (`cli/main.ts`) must not load the update modules.
-    siblings: async (installRoot, audience) => {
+    siblings: async (installRoot, a) => {
       const { findSiblingBridges } = await import("./sibling-bridges.ts");
       const { identityHeader, readOwnSnapshot } = await import("./snapshot-read.ts");
-      // Its own snapshot, read exactly as `bridgeVerdict` reads this instance's: its address, its port,
-      // its local read credential (its state folder), the same budget.
-      const snapshot = (sibling: SiblingContext) =>
-        readOwnSnapshot({ ctx: sibling, files: realFiles, fetch: (url, init) => fetch(url, init) }, { extraHeaders: identityHeader({ ctx: sibling }) });
-      return findSiblingBridges({ ...deps, load: loadSibling, snapshot }, installRoot, audience);
+      // Its own `/api/health`, read exactly as `bridgeVerdict` reads this instance's: its address, its
+      // port, its local read credential (its state folder), the same budget.
+      const health = (sibling: SiblingContext) =>
+        readOwnSnapshot({ ctx: sibling, files: realFiles, fetch: (url, init) => fetch(url, init) }, { extraHeaders: identityHeader({ ctx: sibling }), path: "/api/health" });
+      return findSiblingBridges({ ...deps, load: loadSibling, health }, installRoot, a);
     },
     arch: process.arch,
     // The detached updater's clock, wait and identity (M15/04). Real here; `cli/update.test.ts`
@@ -105,6 +108,7 @@ export function updateDeps(io: Io): UpdateDeps {
     now: () => Date.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     pid: process.pid,
+    ppid: process.ppid,
     execPath: process.execPath,
   };
 }

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { githubHeaders, type GithubCredential } from "../bridge/update.ts";
+import { childEnvOf, githubHeaders, type GithubCredential } from "../bridge/update.ts";
 import {
   accessSync,
   closeSync,
@@ -664,6 +664,14 @@ const GIT_RELOCATORS = [
   "GIT_NAMESPACE",
   "GIT_PREFIX",
 ] as const;
+
+/**
+ * The real {@link Exec} of a resolved run: its env with the folder rule of {@link childEnvOf}, so every
+ * child it starts that inherits `COLLIE_INSTANCE` also inherits the folder this run resolved.
+ */
+export function contextExec(ctx: { readonly env: Environment; readonly home: string; readonly configDir: string }): Exec {
+  return realExec(childEnvOf(ctx.env, ctx.configDir), ctx.home);
+}
 
 /**
  * `env` without the variables in {@link GIT_RELOCATORS}, or `env` itself when it carries none —

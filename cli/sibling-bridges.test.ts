@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { hostFor } from "../bridge/host.ts";
+import { healthBody } from "../bridge/server.ts";
 import { commandLaneOf, commandOf } from "./context.ts";
 import { fakeExec, fakeFiles } from "./fakes.ts";
 import type { SnapshotRead } from "./history.ts";
-import { findSiblingBridges, isInstallBinary, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
+import { healthVersionOf } from "./snapshot-read.ts";
+import { findSiblingBridges, isInstallBinary, runsBehind, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
 import { agentFilePath, launchAgentPlist, type ServiceSpec, systemdUnit, taskFilePath, taskXml, unitFilePath } from "./unit.ts";
 
 // The other instances of one checkout, named after an update (VM lab 2026-12-01, finding 1). Read
@@ -16,19 +18,22 @@ const UNITS = `${HOME}/.config/systemd/user`;
 const ROOT = "/home/op/.collie";
 
 /**
- * Each sibling's own `/api/snapshot`, by port: its `update.current` and its restart verdict. A port with
- * no entry does not answer. Every read is recorded with the sibling it was for.
+ * Each sibling's own `/api/health`, by port, built by the REAL builder the bridge answers with
+ * (`healthBody` in `bridge/server.ts`). A port with no entry does not answer. Every read is recorded.
  */
-function snapshotsOf(bridges: Record<number, { current: string; restartNeeded: boolean }>) {
+function healthsOf(bridges: Record<number, string>) {
   const asked: SiblingContext[] = [];
-  const snapshot = (sibling: SiblingContext): Promise<SnapshotRead> => {
+  const health = (sibling: SiblingContext): Promise<SnapshotRead> => {
     asked.push(sibling);
-    const b = bridges[sibling.port];
-    if (b === undefined) return Promise.resolve({ kind: "silent" });
-    return Promise.resolve({ kind: "body", text: JSON.stringify({ update: { current: b.current, restartNeeded: b.restartNeeded, restartCommand: "whatever the bridge spells" } }) });
+    const version = bridges[sibling.port];
+    if (version === undefined) return Promise.resolve({ kind: "silent" });
+    return Promise.resolve({ kind: "body", text: JSON.stringify(healthBody(version, "solo")) });
   };
-  return { snapshot, asked };
+  return { health, asked };
 }
+
+/** The files' version in these tests: a release build of 1.32.0 with its stamp. */
+const FILES = "1.32.0+0315867f38";
 
 const unit = (root: string, instance: string | null): string =>
   `[Service]\nExecStart=${root}/bin/collie _exec-bridge${instance === null ? "" : `\nEnvironment=COLLIE_INSTANCE=${instance}`}\n`;
@@ -46,6 +51,28 @@ const sib = (instance: string | null, folder: string, port: number, stateDir = `
 
 /** The loader seam: a name with no entry does not load (it throws in the real one), so it is skipped. */
 const loads = (by: Record<string, SiblingContext>) => (name: string): SiblingContext | null => by[name] ?? null;
+
+describe("the running version comes from /api/health, which every bridge serves", () => {
+  test("the real builder's body and a 1.31.0 bridge's body both name it; the rule never calls a release behind itself", () => {
+    // A 1.31.0 bridge's `/api/health`, from that release's `healthBody` (`{ ok, version, deposed, mode }`,
+    // `version` = `collieVersionBare`, the build stamp included).
+    const v131 = '{"ok":true,"version":"1.31.0+22999341e","deposed":false,"mode":"solo"}';
+    expect(healthVersionOf({ kind: "body", text: v131 })).toBe("1.31.0+22999341e");
+    expect(healthVersionOf({ kind: "body", text: JSON.stringify(healthBody("1.33.0+0315867f38", "lead")) })).toBe("1.33.0+0315867f38");
+    expect(healthVersionOf({ kind: "silent" })).toBeNull();
+    expect(runsBehind("1.31.0+22999341e", FILES)).toBe(true);
+    // A release build against its own files, and either side with no stamp: not behind.
+    expect(runsBehind(FILES, FILES)).toBe(false);
+    expect(runsBehind("1.32.0", FILES)).toBe(false);
+    expect(runsBehind(FILES, "1.32.0")).toBe(false);
+    // A rebuild of the same version (`-dev+<sha>`): behind only when both stamps exist and differ.
+    expect(runsBehind("1.32.0-dev+aaa", "1.32.0-dev+bbb")).toBe(true);
+    expect(runsBehind("1.32.0-dev+aaa", "1.32.0+aaa")).toBe(false);
+    // Newer than the files, or unknown: not behind.
+    expect(runsBehind("1.33.0", FILES)).toBe(false);
+    expect(runsBehind("unknown", FILES)).toBe(false);
+  });
+});
 
 describe("staleSiblingLines", () => {
   test("one line per sibling still on an older bridge; an up to date, newer or silent one gets none", () => {
@@ -89,9 +116,9 @@ describe("findSiblingBridges", () => {
       next: sib("next", `${CFG}/herdr.collie-next`, 8788, `${HOME}/.local/state/collie-next`),
       other: sib("other", `${CFG}/herdr.collie-other`, 8789),
     });
-    const { snapshot, asked } = snapshotsOf({ 8788: { current: "1.31.0+22999341e", restartNeeded: true }, 8789: { current: "1.31.0", restartNeeded: true } });
+    const { health, asked } = healthsOf({ 8788: "1.31.0+22999341e", 8789: "1.31.0" });
     const before = new Map(files.entries);
-    const found = await findSiblingBridges({ ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, snapshot }, ROOT);
+    const found = await findSiblingBridges({ ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, health }, ROOT, { installed: FILES });
     // The bridge's own spelling is not the one named: the line carries this install's own binary.
     expect(found).toEqual([{ name: "next", running: "1.31.0+22999341e", restartNeeded: true, restart: `COLLIE_INSTANCE=next ${ROOT}/bin/collie restart` }]);
     expect(asked.map((t) => [t.port, t.stateDir])).toEqual([[8788, `${HOME}/.local/state/collie-next`]]);
@@ -110,12 +137,12 @@ describe("findSiblingBridges", () => {
     files.realPaths.set(`${HOME}/.local/bin/collie`, `${ROOT}/bin/collie`);
     const onPath = (s: SiblingContext): SiblingContext => ({ ...s, env: { PATH: `${HOME}/.local/bin:/usr/bin` } });
     const load = loads({ next: onPath(sib("next", `${CFG}/herdr.collie-next`, 8788)), tree: onPath(sib("tree", `${CFG}/herdr.collie-tree`, 8793)) });
-    const { snapshot } = snapshotsOf({ 8788: { current: "1.31.0", restartNeeded: true }, 8793: { current: "1.31.0", restartNeeded: true } });
-    const deps = { ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, snapshot };
-    const forRecord = await findSiblingBridges(deps, ROOT, { terminal: false });
+    const { health } = healthsOf({ 8788: "1.31.0", 8793: "1.31.0" });
+    const deps = { ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, health };
+    const forRecord = await findSiblingBridges(deps, ROOT, { audience: { terminal: false }, installed: FILES });
     expect(forRecord.map((b) => b.restart)).toEqual([`COLLIE_INSTANCE=next ${ROOT}/bin/collie restart`, `COLLIE_INSTANCE=tree ${ROOT}/bin/collie restart`]);
     // The terminal that ran the command may lean on its PATH.
-    const forTerminal = await findSiblingBridges(deps, ROOT, { terminal: true });
+    const forTerminal = await findSiblingBridges(deps, ROOT, { audience: { terminal: true }, installed: FILES });
     expect(forTerminal.map((b) => b.restart)).toEqual(["COLLIE_INSTANCE=next collie restart", "COLLIE_INSTANCE=tree collie restart"]);
   });
 
@@ -127,8 +154,8 @@ describe("findSiblingBridges", () => {
       [`${UNITS}/collie-next.service`]: unit(ROOT, "next"),
     });
     const load = loads({ default: sib("hc", `${CFG}/herdr.collie`, 8787), next: sib("next", `${CFG}/herdr.collie-next`, 8788) });
-    const { snapshot } = snapshotsOf({ 8787: { current: "1.31.0", restartNeeded: true } });
-    const found = await findSiblingBridges({ ctx: ctx(`${CFG}/herdr.collie-next`), files, exec: fakeExec(), host: hostFor("linux"), load, snapshot }, `${ROOT}/`);
+    const { health } = healthsOf({ 8787: "1.31.0" });
+    const found = await findSiblingBridges({ ctx: ctx(`${CFG}/herdr.collie-next`), files, exec: fakeExec(), host: hostFor("linux"), load, health }, `${ROOT}/`, { installed: FILES });
     expect(found).toEqual([{ name: "hc", running: "1.31.0", restartNeeded: true, restart: `HERDR_PLUGIN_CONFIG_DIR=${CFG}/herdr.collie ${ROOT}/bin/collie restart` }]);
   });
 
@@ -141,18 +168,18 @@ describe("findSiblingBridges", () => {
       [`${UNITS}/collie-broken.service`]: unit(ROOT, "broken"),
     });
     const load = loads({ default: sib(null, `${CFG}/herdr.collie`, 8787), next: sib("next", `${CFG}/herdr.collie-next`, 8788) });
-    const found = await findSiblingBridges({ ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, snapshot: snapshotsOf({}).snapshot }, ROOT);
+    const found = await findSiblingBridges({ ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, health: healthsOf({}).health }, ROOT, { installed: FILES });
     expect(found).toEqual([{ name: "next", running: null, restartNeeded: false, restart: `COLLIE_INSTANCE=next ${ROOT}/bin/collie restart` }]);
     expect(staleSiblingLines(found, "1.32.0")).toEqual([]);
   });
 
   test("with no service definition on disk to prove the checkout (Task Scheduler, unsupervised), nobody is named", async () => {
     const files = fakeFiles({ [`${CFG}/herdr.collie-next/.env`]: "COLLIE_INSTANCE=next\n" });
-    const { snapshot, asked } = snapshotsOf({ 8788: { current: "1.31.0", restartNeeded: true } });
+    const { health, asked } = healthsOf({ 8788: "1.31.0" });
     const load = loads({ next: sib("next", `${CFG}/herdr.collie-next`, 8788) });
     for (const [platform, supervisor] of [["win32", "taskscheduler"], ["linux", "unsupervised"]] as const) {
       const c = { home: HOME, configDir: `${CFG}/herdr.collie`, env: { COLLIE_SUPERVISOR: supervisor } };
-      expect(await findSiblingBridges({ ctx: c, files, exec: fakeExec(), host: hostFor(platform), load, snapshot }, ROOT)).toEqual([]);
+      expect(await findSiblingBridges({ ctx: c, files, exec: fakeExec(), host: hostFor(platform), load, health }, ROOT, { installed: FILES })).toEqual([]);
     }
     expect(asked).toEqual([]);
   });

@@ -44,6 +44,8 @@ import { PART_MARKER } from "./harness-link.ts";
 import { ensureMuxChosen } from "./mux.ts";
 import { cmdServe } from "./serve.ts";
 import { restartVerdictOf } from "./snapshot-read.ts";
+import { localSnapshotView } from "../bridge/local-key.ts";
+import { healthBody } from "../bridge/server.ts";
 import { formatTaskRecord, taskRecordPath, taskRestartPath } from "./task-scheduler.ts";
 import { binaryOn, BINARY, Harness, HarnessOptions, harness } from "./lifecycle.rig.ts";
 
@@ -2265,6 +2267,21 @@ describe("status --json", () => {
     };
     await cmdStatus(down.deps);
     expect(asked).toBe(0);
+  });
+
+  test("the bridge row through the REAL local view and health body: the view carries no version, health names it, the row names both", async () => {
+    const files = { [`${ROOT}/herdr-plugin.toml`]: 'version = "1.32.0"\n' };
+    // What the CLI receives with its local credential: the local view of a full snapshot (no `current`).
+    const full = { version: "1.31.0+22999341e", agents: [], shellPanes: [], sessions: [], update: { current: "1.31.0", latest: "1.32.0", restartNeeded: true, restartCommand: "x" } };
+    const view = JSON.stringify(localSnapshotView(full));
+    expect(view).not.toContain("1.31.0");
+    const health = JSON.stringify(healthBody("1.31.0+22999341e", "solo"));
+    const h = harness({ ready: true, answers: NAMED, files });
+    h.deps.bridgeVerdict = () => Promise.resolve(restartVerdictOf({ kind: "body", text: view }, { kind: "body", text: health }));
+    expect(await cmdStatus(h.deps)).toBe(EXIT.OK);
+    expect(h.io.stdout).toContain(`    bridge    runs v1.31.0, the files are v1.32.0. Restart it: HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie restart`);
+    // Without the health read (the branch before this fix) the view alone names no version.
+    expect(restartVerdictOf({ kind: "body", text: view })?.running).toBeNull();
   });
 
   test("staleBridge names both versions, or the rebuild, and main's form for a named instance in its own folder", () => {

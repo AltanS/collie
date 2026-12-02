@@ -3,7 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Host } from "./host.ts";
-import { LOCK_MAX_HOLD_MS, parseUpdateLock, pidIsAlive, STALE_AFTER_MS } from "./update-run.ts";
+import { LOCK_MAX_HOLD_MS, lockHolderAlive, parseUpdateLock, pidIsAlive, STALE_AFTER_MS } from "./update-run.ts";
 
 // THE PER-INSTALL LOCK'S FILE: where it lives, how it reads, and whether it holds. The bridge reads
 // it before it answers an update or a roll back (so the phone hears who holds it), and the CLI takes
@@ -17,11 +17,16 @@ import { LOCK_MAX_HOLD_MS, parseUpdateLock, pidIsAlive, STALE_AFTER_MS } from ".
 // every install kind that updates itself, and is the same folder for every instance of the user,
 // whatever `COLLIE_STATE_DIR` each one sets.
 
-/** The lock on disk: who holds it, since when, and for which instance (the name a person knows). */
+/**
+ * The lock on disk: who holds it (`pid`), since its last beat (`at`, ms since the epoch), for which
+ * instance (`instance`, the name a person knows), and the `_apply-update` child working for it
+ * (`child`, optional; see `UpdateLock.child`). The holder lives while `pid` or `child` lives.
+ */
 export interface InstallLock {
   readonly pid: number;
   readonly at: number;
   readonly instance: string;
+  readonly child?: number;
 }
 
 /** The folder of the lock of the install at `installRoot` (see the comment at the top). */
@@ -91,7 +96,7 @@ export function installLockHolderOnDisk(
   }
   const held = parseInstallLock(text);
   if (held === null || held.pid === a.self) return null;
-  return installLockHolds(held, (a.now ?? Date.now)(), (a.alive ?? pidIsAlive)(held.pid)) ? held : null;
+  return installLockHolds(held, (a.now ?? Date.now)(), lockHolderAlive(held, a.alive ?? pidIsAlive)) ? held : null;
 }
 
 /** "the instance next of this install is updating": what the phone and the terminal are told. */

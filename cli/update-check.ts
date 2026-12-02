@@ -44,7 +44,7 @@ import {
   shqPath,
   sshRunner,
 } from "./remote.ts";
-import { realExec, realFiles, realNet, resolveRunnableBun, type Exec, type Files, type Net } from "./sys.ts";
+import { contextExec, realFiles, realNet, resolveRunnableBun, type Exec, type Files, type Net } from "./sys.ts";
 import { tagRemote } from "./update-remote.ts";
 import {
   majorAction,
@@ -1149,7 +1149,7 @@ export async function cmdUpdateCheck(deps: UpdateCheckDeps, args: readonly strin
 /** The real seams, resolved once per invocation — the mirror of `cli/deps.ts` for this one verb. */
 export function updateCheckDeps(io: Io): UpdateCheckDeps {
   const ctx = loadContext(io.err);
-  const exec = realExec(ctx.env, ctx.home);
+  const exec = contextExec(ctx);
   return {
     ctx,
     io,

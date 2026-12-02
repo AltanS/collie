@@ -25,6 +25,7 @@ import {
 import {
   STALE_AFTER_MS,
   inFlight,
+  lockHolderAlive,
   type RunAction,
   updateLockPath,
   type UpdateLock,
@@ -42,7 +43,7 @@ import {
 } from "../bridge/update-line.ts";
 import { readReleaseTag, stampPackageJson, stampToml } from "../scripts/release-tag.ts";
 import { STAGING_LOG_LINES, STAGING_LOG_PREFIX, stagingLogPath } from "../bridge/staging-log.ts";
-import { manifestVersionFrom, readBuildInfo, versionCore } from "../bridge/version.ts";
+import { collieVersionBare, manifestVersionFrom, readBuildInfo, versionCore } from "../bridge/version.ts";
 import { type BuildDeps, cmdBuild } from "./build.ts";
 import { logFilePath, supervisionTier, systemdUserSession } from "./lifecycle.ts";
 import {
@@ -62,9 +63,17 @@ import {
 } from "./install-kind.ts";
 import { packageCommand } from "./package-command.ts";
 import { type CommandAudience, commandLaneOf, commandOf, commandSeamsOf, DEFAULT_INSTANCE, herdrActionCommand, type Environment, type EnvVars } from "./context.ts";
-import { beatInstallLock, type InstallLock, type InstallLockDeps, installLockDir, installLockHolder, takeInstallLock } from "./install-lock.ts";
+import {
+  beatInstallLock,
+  type InstallLock,
+  type InstallLockDeps,
+  installLockDir,
+  installLockHolder,
+  markInstallLockChild,
+  takeInstallLock,
+} from "./install-lock.ts";
 import { installLockSentence, installRootOf as installRootOfCode } from "../bridge/install-lock-file.ts";
-import { serviceBinary, serviceRunsInstall, type SiblingBridge, staleSiblingLines } from "./sibling-bridges.ts";
+import { runsBehind, serviceBinary, serviceRunsInstall, type SiblingBridge, staleSiblingLines } from "./sibling-bridges.ts";
 import { instanceCommand } from "../bridge/instance-command.ts";
 import type { RestartVerdict } from "./snapshot-read.ts";
 import { EXIT } from "./io.ts";
@@ -97,6 +106,7 @@ import {
   idleRun,
   launchPlan,
   lockVerdict,
+  markLockChild,
   readLock,
   readRun,
   reduce,
@@ -153,6 +163,11 @@ export interface UpdateDeps extends BuildDeps {
   sleep: (ms: number) => Promise<void>;
   /** This process's pid — what the update lock records and the staleness rule asks about. */
   pid: number;
+  /**
+   * The parent's pid (`process.ppid`). The in-place `_apply-update` child marks the locks its parent
+   * holds with its own pid as `child` (`markInstallLockChild`). Absent: no mark.
+   */
+  ppid?: number;
   /** `process.execPath` — the binary THIS process is executing, and the one the detached runner is
    *  launched as. See {@link runnerBinary} for why it is not simply `<root>/bin/collie`. */
   execPath: string;
@@ -175,7 +190,11 @@ export interface UpdateDeps extends BuildDeps {
    * which is 1.31.0's behaviour.
    */
   bridgeVerdict?: () => Promise<RestartVerdict | null>;
-  siblings?: (installRoot: string, audience: CommandAudience) => Promise<readonly SiblingBridge[]>;
+  /**
+   * The other instances of this install. `installed` is what the files name (`collieVersionBare`): a
+   * sibling whose bridge answers an older build is behind (`runsBehind`).
+   */
+  siblings?: (installRoot: string, a: { readonly audience: CommandAudience; readonly installed: string }) => Promise<readonly SiblingBridge[]>;
 }
 
 /** End the verb on a nothing-to-take verdict, and tell whoever asked ({@link UpdateDeps.nothingToTake}). */
@@ -563,11 +582,26 @@ export function pinPlan(
     line?: ReleaseLine;
     rejected?: readonly string[];
     downgrade?: boolean;
+    /**
+     * Is the build on disk the installed version's (`installIsIntact`)? Absent reads as yes. When it is
+     * not, `--to-tag` of the installed version is the repair, not "nothing to take": the half state
+     * after a checkout moved and its build never ran (the VM lab, 2026-12-02, U3) names the target as
+     * installed while the build and the bridge are another version.
+     */
+    intact?: boolean;
   },
 ): { readonly ok: true; readonly plan: UpdatePlan } | { readonly ok: false; readonly reason: string } {
   if (a.wanted === null) return { ok: true, plan };
   const pinned = planToTag({ ...a, wanted: a.wanted });
-  if (pinned.kind === "refused") return { ok: false, reason: pinned.reason };
+  if (pinned.kind === "refused") {
+    const bare = a.wanted.trim().replace(/^v/, "");
+    const same = a.tags.find((t) => t.tag === a.wanted?.trim() || t.version === bare);
+    // `current` at the target: the caller's own intact check then rebuilds it, as for a plain update.
+    if (a.intact === false && same !== undefined && a.installed !== null && compareSemver(same.version, a.installed) === 0) {
+      return { ok: true, plan: { kind: "current", at: same, higher: null } };
+    }
+    return { ok: false, reason: pinned.reason };
+  }
   return { ok: true, plan: advanceTo(pinned.target) };
 }
 
@@ -912,7 +946,7 @@ function updateManaged(
   const managedTags = parseRemoteTags(ls.stdout);
   const asked = pinPlan(
     planUpdate({ tags: managedTags, installed, head, crossMajor, line: choice.line, rejected: choice.rejected }),
-    { tags: managedTags, installed, wanted: toTag, ...choice },
+    { tags: managedTags, installed, wanted: toTag, ...choice, intact: installIsIntact(deps) },
   );
   if (!asked.ok) {
     deps.io.err(`error: ${asked.reason}.`);
@@ -1271,6 +1305,24 @@ export function syncLinks(deps: Pick<UpdateDeps, "ctx" | "files" | "exec" | "io"
 export const APPLY_UNHEALTHY = EXIT.BRIDGE_DOWN;
 
 /**
+ * The in-place `_apply-update` child's first step: its own pid as `child` in both locks its parent
+ * holds (this instance's update lock and the install's), so a killed parent does not free them while
+ * this child still builds, swaps and restarts (the VM lab, 2026-12-02, U4). The parent is blocked in
+ * the one call that started this child, so the child writes the mark. A lock its parent does not hold
+ * is left alone.
+ */
+function markParentLocks(deps: UpdateDeps): void {
+  const parent = deps.ppid;
+  if (parent === undefined || parent <= 0) return;
+  try {
+    markLockChild(deps.files, deps.ctx.stateDir, { parent, child: deps.pid, now: deps.now() });
+  } catch {
+    /* a mark that cannot be written leaves the lock as the parent wrote it */
+  }
+  markInstallLockChild(installLockDeps(deps), installLockAt(deps, installRootOfCode(deps.ctx.root, deps.host)), parent);
+}
+
+/**
  * The second half of `update`, run FROM THE CODE THAT WAS JUST FETCHED. `build` re-runs the version
  * gate (a half-bumped release can't go live) and recompiles both the binary and `web/dist`;
  * `restart` picks up the new bridge AND the new binary (the swap gave `bin/collie` a fresh inode,
@@ -1284,6 +1336,7 @@ export async function cmdApplyUpdate(deps: UpdateDeps, args: readonly string[] =
   // still takes (ADR 0006), which builds in the tree it is standing in and has nothing to flip.
   const apply = parseApplyArgs(args);
   if (apply !== null) return await runApply(deps, apply);
+  markParentLocks(deps);
   const built = cmdBuild(deps);
   if (built !== EXIT.OK) {
     // The checkout has already advanced, so this is the skew shape ADR 0006 exists to prevent: new
@@ -1547,7 +1600,7 @@ function refuseIfUpdateRunning(deps: UpdateDeps): number | null {
 
 /** The refusal for a lock another process holds. A dead holder says when the lock clears. */
 function refuseOnLock(deps: UpdateDeps, held: UpdateLock, reason: string): number {
-  const alive = deps.exec.processCommand(held.pid) !== null;
+  const alive = lockHolderAlive(held, (pid) => deps.exec.processCommand(pid) !== null);
   const next = alive
     ? "Wait for it to finish."
     : `If that update is gone, the lock clears at ${clockTime(held.at + STALE_AFTER_MS)}, or remove ${updateLockPath(deps.ctx.stateDir)}.`;
@@ -1578,7 +1631,7 @@ function refuseOnInstallLock(deps: UpdateDeps, held: InstallLock, installRoot: s
 
 /** What to do about a held install lock: wait for a live holder, or the time a gone one's lock clears. */
 function installLockNext(deps: UpdateDeps, held: InstallLock, installRoot: string): string {
-  if (deps.exec.processCommand(held.pid) !== null) return "Run this again when it is done.";
+  if (lockHolderAlive(held, (pid) => deps.exec.processCommand(pid) !== null)) return "Run this again when it is done.";
   return `If that update is gone, the lock clears at ${clockTime(held.at + STALE_AFTER_MS)}, or remove ${installLockAt(deps, installRoot)}/update.lock.`;
 }
 
@@ -1637,9 +1690,13 @@ function installRootOf(deps: UpdateDeps, kind: string): string {
   return kind === "binary" ? binaryLayout(deps.ctx.root, deps.host).installRoot : layoutForCheckout(deps.ctx.root, deps.host).installRoot;
 }
 
-/** HH:MM on this machine's clock. */
-function clockTime(ms: number): string {
-  const d = new Date(ms);
+/**
+ * HH:MM on this machine's clock, ROUNDED UP to the next full minute: the time printed is never before
+ * the time meant, so a retry at that minute works (the VM lab, 2026-12-02, U5: "clears at 08:03" was
+ * refused at 08:03:12). A time on the full minute stays.
+ */
+export function clockTime(ms: number): string {
+  const d = new Date(Math.ceil(ms / 60_000) * 60_000);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
@@ -1679,6 +1736,17 @@ function refuseInsideOwnUnit(deps: UpdateDeps, runId: string | null, from: strin
 }
 
 /**
+ * What the install's files name now (`collieVersionBare`, stamp included): through `current` for a
+ * staged or binary install, else the root itself. Null when they name nothing readable.
+ */
+function filesVersionOf(deps: UpdateDeps, installRoot: string): string | null {
+  const probe = deps.link.probe(deps.host.path.join(installRoot, "current"));
+  const root = probe.kind === "symlink" ? deps.host.path.resolve(installRoot, probe.target) : installRoot;
+  const version = collieVersionBare(root, (p) => deps.files.read(p));
+  return version === "unknown" ? null : version;
+}
+
+/**
  * The lines that name the other instances of this install still on an older bridge than `version`
  * ({@link staleSiblingLines}). Text only: no instance restarts another one's service. Never fails the
  * update: a reader that throws is no lines.
@@ -1686,7 +1754,8 @@ function refuseInsideOwnUnit(deps: UpdateDeps, runId: string | null, from: strin
 async function siblingLines(deps: UpdateDeps, installRoot: string, version: string): Promise<string[]> {
   if (deps.siblings === undefined || version === "") return [];
   try {
-    return staleSiblingLines(await deps.siblings(installRoot, audienceOf(deps)), version);
+    const installed = filesVersionOf(deps, installRoot) ?? version;
+    return staleSiblingLines(await deps.siblings(installRoot, { audience: audienceOf(deps), installed }), version);
   } catch {
     return [];
   }
@@ -1810,7 +1879,13 @@ const SERVICE_STATE_TIMEOUT_MS = 5_000;
  *
  * `files` is the version on disk the verdict was decided from.
  */
-async function settleRunningBridge(deps: UpdateDeps, args: readonly string[], files: string, installRoot: string): Promise<number> {
+async function settleRunningBridge(
+  deps: UpdateDeps,
+  args: readonly string[],
+  files: string,
+  installRoot: string,
+  layout: BinaryLayout | null = null,
+): Promise<number> {
   if (files === "" || deps.bridgeVerdict === undefined) return nothingTaken(deps);
   let verdict: RestartVerdict | null;
   try {
@@ -1818,7 +1893,13 @@ async function settleRunningBridge(deps: UpdateDeps, args: readonly string[], fi
   } catch {
     verdict = null;
   }
-  if (verdict === null || !verdict.restartNeeded) return nothingTaken(deps);
+  // TWO WITNESSES. The bridge's own signal (its files changed under it), and its running version
+  // (`/api/health`) against what the install's files name now. A bridge that runs from a version folder
+  // (`versions/<v>`, a staged or binary install) sees no change under it when `current` moves to
+  // another folder, so only the second one tells there (the VM lab, 2026-12-02, U2).
+  const filesNow = filesVersionOf(deps, installRoot);
+  const behind = verdict !== null && verdict.running !== null && filesNow !== null && runsBehind(verdict.running, filesNow);
+  if (verdict === null || (!verdict.restartNeeded && !behind)) return nothingTaken(deps);
   const onDisk = versionCore(files);
   const running = verdict.running === null ? null : versionCore(verdict.running);
   if (running !== null && compareSemver(running, onDisk) > 0) {
@@ -1855,7 +1936,7 @@ async function settleRunningBridge(deps: UpdateDeps, args: readonly string[], fi
   const ours = readLock(deps.files, deps.ctx.stateDir)?.pid === deps.pid;
   if (!ours) takeLock(deps.files, deps.ctx.stateDir, deps.pid, deps.now());
   try {
-    const healed = await restartOntoFiles(deps, { runId: wantsRunId(args), from: running ?? onDisk, runs, onDisk, installRoot });
+    const healed = await restartOntoFiles(deps, { runId: wantsRunId(args), from: running ?? onDisk, runs, onDisk, installRoot, layout });
     return healed === EXIT.OK ? nothingTaken(deps) : healed;
   } finally {
     installLock.release();
@@ -1889,7 +1970,19 @@ export const restartedOntoFiles = (version: string): string =>
  */
 async function restartOntoFiles(
   deps: UpdateDeps,
-  a: { readonly runId: string | null; readonly from: string; readonly runs: string; readonly onDisk: string; readonly installRoot: string },
+  a: {
+    readonly runId: string | null;
+    readonly from: string;
+    readonly runs: string;
+    readonly onDisk: string;
+    readonly installRoot: string;
+    /**
+     * A staged install: restart through `current` (`restartThroughCurrent`), as a staged update does.
+     * This process may run from the old version folder (the bridge's runner does), and its own
+     * `restart` would write that folder back into the unit (#283).
+     */
+    readonly layout: BinaryLayout | null;
+  },
 ): Promise<number> {
   const { runId, onDisk, installRoot } = a;
   const record = (run: UpdateRun): void => {
@@ -1905,7 +1998,7 @@ async function restartOntoFiles(
   record(restarting);
   beat(deps); // phase: restart and health wait
   const restartedAt = deps.now();
-  const restarted = await deps.restart();
+  const restarted = a.layout === null ? await deps.restart() : restartThroughCurrent(deps, a.layout) ? EXIT.OK : EXIT.FAIL;
   const verifying = reduce(restarting, { kind: "verify" }, deps.now());
   record(verifying);
   const settled = restarted === EXIT.OK ? await awaitOwnHealth(deps, restartedAt, onDisk) : { ok: false as const, last: `the restart exited ${restarted}` };
@@ -2523,7 +2616,7 @@ async function updateBinary(deps: UpdateDeps, args: readonly string[]): Promise<
   if (plan.kind === "current") {
     printCurrent(deps, plan.at);
     announceMajor(deps, plan.higher);
-    return await settleRunningBridge(deps, args, plan.at.version, layout.installRoot);
+    return await settleRunningBridge(deps, args, plan.at.version, layout.installRoot, layout);
   }
   const target = plan.kind === "unknown-version" ? plan.newest : plan.target;
   if (target === null) {
@@ -3299,7 +3392,7 @@ async function updateStagedCheckout(
   if (plan.kind === "current" && whole) {
     printCurrent(deps, plan.at);
     announceMajor(deps, plan.higher);
-    return await settleRunningBridge(deps, args, plan.at.version, layout.installRoot);
+    return await settleRunningBridge(deps, args, plan.at.version, layout.installRoot, layout);
   }
   const target = plan.kind === "current" ? plan.at : plan.kind === "unknown-version" ? plan.newest : plan.target;
   if (target === null) {
@@ -3325,7 +3418,7 @@ async function updateStagedCheckout(
     if (stagedCurrent(deps, layout)?.complete === true) {
       deps.io.out(`already current — ${dir} is staged and \`current\` points at it.`);
       announceMajor(deps, higher);
-      return await settleRunningBridge(deps, args, target.version, layout.installRoot);
+      return await settleRunningBridge(deps, args, target.version, layout.installRoot, layout);
     }
     deps.io.err(`error: ${dir} is what \`current\` points at, and it is incomplete — re-staging it`);
     deps.io.err("       would remove the running install. Roll back first, or remove it by hand.");
@@ -3588,7 +3681,7 @@ export function runnerEnv(env: Environment, configDir: string | null): EnvVars {
 /** The lock's verdict for this install, with the pid liveness question answered by the process table. */
 function updateLockVerdict(deps: UpdateDeps): ReturnType<typeof lockVerdict> {
   const held = readLock(deps.files, deps.ctx.stateDir);
-  const alive = held !== null && deps.exec.processCommand(held.pid) !== null;
+  const alive = held !== null && lockHolderAlive(held, (pid) => deps.exec.processCommand(pid) !== null);
   return lockVerdict(held, deps.now(), alive, STALE_AFTER_MS);
 }
 
@@ -3889,7 +3982,7 @@ export function cmdUpdateStatus(deps: UpdateDeps, args: readonly string[]): numb
       : run.state === "rolled-back"
         ? `rolled back to ${run.from ?? "the previous version"} — ${target} did not come up`
         : run.state === "stuck"
-          ? `STUCK — ${target} did not come up and neither did the rollback`
+          ? stuckHeading(run, target)
           : run.state === "interrupted"
             ? `interrupted — the updater is gone and ${target} was mid-flight`
             : `${run.state} — ${run.from ?? "?"} → ${target}`;
@@ -3902,6 +3995,16 @@ export function cmdUpdateStatus(deps: UpdateDeps, args: readonly string[]): numb
     for (const line of run.logTail.split("\n")) deps.io.out(`    ${line}`);
   }
   return run.state === "stuck" ? EXIT.FAIL : EXIT.OK;
+}
+
+/**
+ * The heading of a `stuck` record. With no roll back attempt (`attempt` 0: a failed in-place update, a
+ * heal whose restart failed, a swap that never happened) nothing was rolled back, and the heading says
+ * so; the record's `recovery`, printed below it, is the command back (the VM lab, 2026-12-02, U6). A
+ * staged run whose roll back ran and failed keeps its sentence.
+ */
+function stuckHeading(run: { readonly attempt: number }, target: string): string {
+  return run.attempt === 0 ? `FAILED — ${target} did not come up; nothing was rolled back` : `STUCK — ${target} did not come up and neither did the rollback`;
 }
 
 /** `--status` anywhere in the verb's argv. */
