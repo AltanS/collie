@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { installLockInstance, installLockSentence, parseInstallLock } from "../bridge/install-lock-file.ts";
 import { parseUpdateRun } from "../bridge/update-run.ts";
 import { fakeExec, fakeFiles, HOME, STATE } from "./fakes.ts";
 import { EXIT } from "./io.ts";
@@ -260,5 +261,53 @@ describe("the update paths take it", () => {
     const run = parseUpdateRun(h.files.read(`${STATE}/update.json`));
     expect(run).toMatchObject({ state: "idle", runId: "run-8" });
     expect(run?.reason).toBe("the instance collie-next of this install is updating; nothing was changed");
+  });
+});
+
+// THE LOCK FILE KEEPS THE 1.31-LINE FORM (the merge onto the instance full name, decision 4). The update
+// fixes may ship on the 1.31 line, which knows only the short word, before the full name ships; the two
+// builds must read each other's lock during an update and a roll back. So the file stores what the
+// 1.31-line build stores, `{"pid":N,"at":MS,"instance":"<short word>"}` with `default` for the first
+// instance, and the full name a person reads is made at print time.
+describe("the lock file between this build and a 1.31-line build", () => {
+  const lockOf = (h: ReturnType<typeof binaryHarness>): string => `${installLockDir(h.deps.ctx.home, INST, (p) => h.files.realpath(p))}/update.lock`;
+
+  /** The lock file's text while staging runs, for the instance with the full name `name`. */
+  async function textDuringStaging(name: string): Promise<string | null> {
+    const h = binaryHarness();
+    h.deps.ctx = { ...h.deps.ctx, instance: name };
+    let seen: string | null = null;
+    const download = h.deps.net.download;
+    h.deps.net = {
+      ...h.deps.net,
+      download: (url, dest, opts) => {
+        seen = h.files.read(lockOf(h));
+        return download(url, dest, opts);
+      },
+    };
+    expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
+    return seen;
+  }
+
+  test("this build writes the 1.31-line bytes: the short word for a named instance, `default` for the first", async () => {
+    expect(await textDuringStaging("collie-next")).toMatch(new RegExp(`^\\{"pid":${String(FAKE_PID)},"at":\\d+,"instance":"next"\\}\\n$`));
+    expect(await textDuringStaging("collie")).toMatch(new RegExp(`^\\{"pid":${String(FAKE_PID)},"at":\\d+,"instance":"default"\\}\\n$`));
+    // The same bytes the 1.31-line build's writer gives (`JSON.stringify({ pid, at, instance })` and a newline).
+    expect(installLockInstance("collie-next")).toBe("next");
+    expect(installLockInstance("collie")).toBe("default");
+  });
+
+  test("a lock a 1.31-line build wrote is read here, and named by its full name", () => {
+    const named = parseInstallLock(`{"pid":999,"at":1000,"instance":"next"}\n`);
+    expect(named).toEqual({ pid: 999, at: 1000, instance: "next" });
+    expect(installLockSentence(named ?? { pid: 0, at: 0, instance: "" })).toBe("the instance collie-next of this install is updating");
+    const first = parseInstallLock(`{"pid":999,"at":1000,"instance":"default"}\n`);
+    expect(installLockSentence(first ?? { pid: 0, at: 0, instance: "" })).toBe("the instance collie of this install is updating");
+  });
+
+  test("a lock this build wrote is the form a 1.31-line build reads: its parser gives the short word back", async () => {
+    const text = await textDuringStaging("collie-next");
+    // `parseInstallLock` is the 1.31-line build's parser, unchanged by the merge.
+    expect(parseInstallLock(text)).toMatchObject({ pid: FAKE_PID, instance: "next" });
   });
 });

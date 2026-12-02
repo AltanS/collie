@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { runnerEnvVars } from "../bridge/update.ts";
 import { type CliContext, type Environment, loadContext } from "./context.ts";
 import { isolateTestProcess } from "./test-isolation.ts";
-import { unitName } from "./unit.ts";
+import { HOST } from "../bridge/host.ts";
+import { bridgeProcessEnvironment, execBridgeEnvironment } from "./lifecycle.ts";
+import { bridgeEnvironment, serviceSpec, unitName } from "./unit.ts";
 
 // THE RUNNER RESOLVES WHAT THE PROCESS THAT ASKED RESOLVED (VM lab 2026-12-01, finding 2).
 //
@@ -157,5 +159,50 @@ describe("the update runner resolves the instance that asked, in every layout", 
     expect(shell).toMatchObject({ configDir: h.at(`${HERDR}/herdr.collie`), instance: "collie-hc", unit: "collie-hc", port: 8787 });
     // With both variables named, the same answer.
     expect(resolve({ HOME: h.home, PATH: h.path, COLLIE_INSTANCE: "hc", HERDR_PLUGIN_CONFIG_DIR: h.at(`${HERDR}/herdr.collie`) })).toEqual(shell);
+  });
+});
+
+// THE BRIDGE'S ENVIRONMENT AND THE RUNNER'S VALUES AGREE (the merge onto the instance full name,
+// decision 4). The runner's `--setenv` values are the fix branch's (`runnerEnvVars`), the short word in
+// `COLLIE_INSTANCE`; the environment the bridge inherits is staging's rule (`bridgeEnvironment` in the
+// unit, then `bridgeProcessEnvironment` in `_exec-bridge`). Per layout: the unit `collie start` writes
+// for the instance, the bridge's process environment after `_exec-bridge`, the runner's values from it
+// and the bridge's folder, and the runner's resolution through this build's `loadContext`.
+describe("the runner started by the bridge resolves the bridge's own instance, in every layout", () => {
+  function chain(asker: CliContext, base: { readonly HOME: string; readonly PATH: string }) {
+    const unit: Environment = { ...base, ...bridgeEnvironment(serviceSpec(asker, "", HOST)) };
+    const bridgeCtx = loadContext(() => undefined, { ambient: unit, followSlip: true });
+    const bridgeEnv = bridgeProcessEnvironment(unit, execBridgeEnvironment(bridgeCtx, "", HOST));
+    const values = runnerEnvVars({ env: bridgeEnv, configDir: bridgeCtx.configDir });
+    return { values, runner: resolve({ ...base, ...values }) };
+  }
+  const want = (ctx: CliContext): Resolved => ({ configDir: ctx.configDir, instance: ctx.instance, unit: unitName(ctx.instance), stateDir: ctx.stateDir, port: ctx.port, legacyNote: false });
+
+  test("first instance, named instance, binary install, legacy leftover, `crew add --instance` member", () => {
+    const layouts: { readonly envs: Record<string, string>; readonly ambient: (h: ReturnType<typeof home>) => Environment; readonly short: string | undefined; readonly legacyNote?: boolean }[] = [
+      { envs: { [`${HERDR}/herdr.collie/.env`]: "COLLIE_PORT=8787\nCOLLIE_MUX=tmux\n" }, ambient: () => ({}), short: undefined },
+      {
+        envs: { [`${HERDR}/herdr.collie/.env`]: "COLLIE_PORT=8787\n", [`${HERDR}/herdr.collie-next/.env`]: `COLLIE_INSTANCE=next\nCOLLIE_PORT=8788\nCOLLIE_STATE_DIR=${join(scratch, "state-next-2")}\n` },
+        ambient: () => ({ COLLIE_INSTANCE: "next" }),
+        short: "next",
+      },
+      { envs: { ".config/collie/.env": "COLLIE_PORT=8790\n" }, ambient: () => ({}), short: undefined },
+      { envs: { [`${HERDR}/herdr.collie/.env`]: "COLLIE_PORT=8787\n", ".config/collie/.env": "COLLIE_PORT=9999\n" }, ambient: () => ({}), short: undefined, legacyNote: true },
+      {
+        envs: { [`${HERDR}/herdr.collie/.env`]: "COLLIE_HOST=0.0.0.0\nCOLLIE_PORT=8787\nCOLLIE_MUX=tmux\nCOLLIE_INSTANCE=hc\n" },
+        ambient: () => ({}),
+        short: "hc",
+      },
+    ];
+    for (const layout of layouts) {
+      const h = home(layout.envs);
+      const base = { HOME: h.home, PATH: h.path };
+      const asker = loadContext(() => undefined, { ambient: { ...base, ...layout.ambient(h) } });
+      const { values, runner } = chain(asker, base);
+      // Stored and passed forms: the short word, or none for the first instance; the folder as a path.
+      expect(values.COLLIE_INSTANCE).toBe(layout.short);
+      expect(values.HERDR_PLUGIN_CONFIG_DIR).toBe(asker.configDir);
+      expect(runner).toEqual({ ...want(asker), legacyNote: layout.legacyNote === true });
+    }
   });
 });
