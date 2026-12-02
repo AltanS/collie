@@ -209,12 +209,12 @@ describe("a checkout whose files are current under a bridge that is not", () => 
     const siblings = (root: string, audience: CommandAudience) => {
       asked.push(root);
       audiences.push(audience);
-      return Promise.resolve([{ name: "collie-next", running: "0.31.1+a1a1a1a", restartNeeded: true, restart: "COLLIE_INSTANCE=next collie restart" }]);
+      return Promise.resolve([{ name: "collie-next", running: "0.31.1+a1a1a1a", restartNeeded: true, restart: "collie restart --instance collie-next" }]);
     };
     const phone = harness({ installed: "0.31.1", answers });
     expect(await cmdUpdate({ ...phone.deps, siblings }, ["--run-id", "r-5"])).toBe(EXIT.OK);
     expect(parseUpdateRun(phone.files.read(`${STATE}/update.json`))?.logTail).toBe(
-      `note: the instance collie-next of this install still runs 0.31.1. Restart it onto ${STAGED_TARGET}: COLLIE_INSTANCE=next collie restart`,
+      `note: the instance collie-next of this install still runs 0.31.1. Restart it onto ${STAGED_TARGET}: collie restart --instance collie-next`,
     );
     expect(asked).toEqual([ROOT]);
     // The `--run-id` run asks for the siblings' lines as the record's reader reads them: full paths.
@@ -237,16 +237,16 @@ describe("the binary install's no-op and its done run", () => {
     const siblings = (root: string) => {
       asked.push(root);
       return Promise.resolve([
-        { name: "collie-next", running: "0.9.0+abc", restartNeeded: true, restart: "COLLIE_INSTANCE=next collie restart" },
-        { name: "lab", running: null, restartNeeded: false, restart: "COLLIE_INSTANCE=lab collie restart" },
-        { name: "tree", running: "1.0.0", restartNeeded: false, restart: "COLLIE_INSTANCE=tree collie restart" },
+        { name: "collie-next", running: "0.9.0+abc", restartNeeded: true, restart: "collie restart --instance collie-next" },
+        { name: "collie-lab", running: null, restartNeeded: false, restart: "collie restart --instance collie-lab" },
+        { name: "collie-tree", running: "1.0.0", restartNeeded: false, restart: "collie restart --instance collie-tree" },
       ]);
     };
     expect(await cmdUpdate({ ...h.deps, siblings }, ["--run-id", "run-3"])).toBe(EXIT.OK);
     // One restart, this instance's own: `deps.restart` is `collie restart` over this context.
     expect(h.restarts).toBe(1);
     expect(asked).toEqual([INST]);
-    const line = "note: the instance collie-next of this install still runs 0.9.0. Restart it onto 1.0.0: COLLIE_INSTANCE=next collie restart";
+    const line = "note: the instance collie-next of this install still runs 0.9.0. Restart it onto 1.0.0: collie restart --instance collie-next";
     expect(h.io.stdout.filter((l) => l === line)).toHaveLength(1);
     expect(h.io.stdout.join("\n")).not.toContain("instance lab");
     expect(h.io.stdout.join("\n")).not.toContain("instance tree");
@@ -266,9 +266,9 @@ describe("the binary install's no-op and its done run", () => {
 
   test("a done update names the siblings still on the old bridge, in its output and its record, and restarts none", async () => {
     const h = binaryHarness({ others: ["0.9.0"] });
-    const siblings = () => Promise.resolve([{ name: "collie-next", running: "1.0.0+abc", restartNeeded: true, restart: "COLLIE_INSTANCE=next collie restart" }]);
+    const siblings = () => Promise.resolve([{ name: "collie-next", running: "1.0.0+abc", restartNeeded: true, restart: "collie restart --instance collie-next" }]);
     expect(await cmdApplyUpdate({ ...h.deps, siblings }, applyArgv({ ...BINARY_APPLY, handoff: FAKE_PID }))).toBe(EXIT.OK);
-    const line = `note: the instance collie-next of this install still runs 1.0.0. Restart it onto ${NEW}: COLLIE_INSTANCE=next collie restart`;
+    const line = `note: the instance collie-next of this install still runs 1.0.0. Restart it onto ${NEW}: collie restart --instance collie-next`;
     expect(h.io.stdout).toContain(line);
     const run = parseUpdateRun(h.files.read(RUN_FILE));
     expect(run?.state).toBe("done");

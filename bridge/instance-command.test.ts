@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { join } from "node:path";
+
 import { hostFor } from "./host.ts";
 import { type CommandLane, instanceCommand, pathCollieIs, posixWord, psString, stableBinaryOf } from "./instance-command.ts";
 
@@ -21,9 +23,13 @@ const lane = (over: Partial<CommandLane> = {}): CommandLane => ({
 const none = (): boolean => false;
 
 describe("instanceCommand", () => {
-  test("today's typed form is a variable prefix; this test pins it until the `--instance` branch moves it", () => {
-    expect(instanceCommand(lane({ instance: "collie-next", configDir: `${CFG}/herdr.collie-next` }), none, "restart")).toBe("COLLIE_INSTANCE=next collie restart");
+  test("the typed form is the flag with the full name, after the verb and its arguments; the folder only where the flag is not proven", () => {
+    expect(instanceCommand(lane({ instance: "collie-next", configDir: `${CFG}/herdr.collie-next` }), none, "restart")).toBe("collie restart --instance collie-next");
     expect(instanceCommand(lane(), none, "restart")).toBe("collie restart");
+    expect(instanceCommand(lane({ instance: "collie-next", configDir: `${CFG}/herdr.collie-next` }), none, "update --to-tag v1.31.0 --downgrade")).toBe(
+      "collie update --to-tag v1.31.0 --downgrade --instance collie-next",
+    );
+    // The member `crew add --instance` made (`herdr.collie`, `.env` with `COLLIE_INSTANCE=hc`) keeps the folder.
     expect(instanceCommand(lane({ instance: "collie-hc" }), none, "update --to-tag v1.31.0 --downgrade")).toBe(
       `HERDR_PLUGIN_CONFIG_DIR=${CFG}/herdr.collie collie update --to-tag v1.31.0 --downgrade`,
     );
@@ -31,7 +37,7 @@ describe("instanceCommand", () => {
 
   test("another install first on PATH: the line names this install's binary by its path", () => {
     expect(instanceCommand(lane({ instance: "collie-next", configDir: `${CFG}/herdr.collie-next`, onPath: false }), none, "restart")).toBe(
-      `COLLIE_INSTANCE=next ${OWN} restart`,
+      `${OWN} restart --instance collie-next`,
     );
     expect(instanceCommand(lane({ onPath: false }), none, "restart")).toBe(`${OWN} restart`);
   });
@@ -50,6 +56,12 @@ describe("instanceCommand", () => {
       `$env:HERDR_PLUGIN_CONFIG_DIR='C:\\Users\\op\\it''s'; & 'C:\\Users\\op\\.collie\\current\\bin\\collie.exe' restart`,
     );
     expect(instanceCommand(lane({ ...win, instance: "collie-hc", configDir: winCfg, onPath: true }), none, "restart")).toBe(`$env:HERDR_PLUGIN_CONFIG_DIR='C:\\Users\\op\\it''s'; collie restart`);
+    // A named instance in its own folder: the flag, and no `$env:` line.
+    const named = join(win.home, ".config", "herdr", "plugins", "config", "herdr.collie-next");
+    expect(instanceCommand(lane({ ...win, instance: "collie-next", configDir: named, onPath: false }), none, "restart")).toBe(
+      "& 'C:\\Users\\op\\.collie\\current\\bin\\collie.exe' restart --instance collie-next",
+    );
+    expect(instanceCommand(lane({ ...win, instance: "collie-next", configDir: named, onPath: true }), none, "restart")).toBe("collie restart --instance collie-next");
   });
 
   test("the legacy folder is plain only when Herdr was asked, its answer cannot out-rank it, and no `herdr.collie` folder exists", () => {
@@ -71,7 +83,7 @@ describe("instanceCommand", () => {
 
   test("a packaged install says `collie`, with the selector, never the package's path", () => {
     expect(instanceCommand(lane({ instance: "collie-next", configDir: `${CFG}/herdr.collie-next`, onPath: false, packaged: true, binary: "/usr/lib/collie/bin/collie" }), none, "restart")).toBe(
-      "COLLIE_INSTANCE=next collie restart",
+      "collie restart --instance collie-next",
     );
   });
 });

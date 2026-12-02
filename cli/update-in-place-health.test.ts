@@ -96,7 +96,7 @@ describe("the run of an in-place update whose bridge did not come up", () => {
     const run = parseUpdateRun(h.files.read(RUN_FILE));
     expect(run?.state).toBe("stuck");
     // Main's form for a named instance in its own folder.
-    expect(run?.recovery).toBe(`COLLIE_INSTANCE=next ${ROOT}/bin/collie update --to-tag v0.31.1 --downgrade`);
+    expect(run?.recovery).toBe(`${ROOT}/bin/collie update --to-tag v0.31.1 --downgrade --instance collie-next`);
   });
 
   test("the way back it names runs: `--to-tag v<from> --downgrade` moves the checkout down and builds", async () => {

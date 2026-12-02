@@ -2268,12 +2268,12 @@ describe("status --json", () => {
   });
 
   test("staleBridge names both versions, or the rebuild, and main's form for a named instance in its own folder", () => {
-    const next = "COLLIE_INSTANCE=next collie restart";
+    const next = "collie restart --instance collie-next";
     expect(staleBridge({ version: "1.32.0 (manifest; web not built)", bridgeVersion: "1.31.0", restartNeeded: true, restartCommand: next })).toBe(
-      "runs v1.31.0, the files are v1.32.0. Restart it: COLLIE_INSTANCE=next collie restart",
+      "runs v1.31.0, the files are v1.32.0. Restart it: collie restart --instance collie-next",
     );
     expect(staleBridge({ version: "1.32.0+abc", bridgeVersion: "1.32.0+def", restartNeeded: true, restartCommand: next })).toBe(
-      "runs v1.32.0, built before the files here. Restart it: COLLIE_INSTANCE=next collie restart",
+      "runs v1.32.0, built before the files here. Restart it: collie restart --instance collie-next",
     );
     expect(staleBridge({ version: "unknown", bridgeVersion: "1.31.0", restartNeeded: true, restartCommand: "collie restart" })).toBe(
       "runs a build older than the files here. Restart it: collie restart",

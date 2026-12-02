@@ -552,8 +552,8 @@ describe("restart needed — the files moved under a running process", () => {
     expect(restartCommandFor("detached-checkout", lane("collie", "herdr.collie"))).toBe("herdr plugin action invoke restart --plugin herdr.collie");
     // A NAMED instance of the same checkout: Herdr registers one plugin id per checkout, so the old
     // `--plugin herdr.collie-next` named a plugin that does not exist (the VM lab, 2026-12-01).
-    expect(restartCommandFor("detached-checkout", lane("collie-next", "herdr.collie-next"))).toBe("COLLIE_INSTANCE=next /home/op/.collie/bin/collie restart");
-    expect(restartCommandFor("detached-checkout", lane("collie-next", "herdr.collie-next", true))).toBe("COLLIE_INSTANCE=next collie restart");
+    expect(restartCommandFor("detached-checkout", lane("collie-next", "herdr.collie-next"))).toBe("/home/op/.collie/bin/collie restart --instance collie-next");
+    expect(restartCommandFor("detached-checkout", lane("collie-next", "herdr.collie-next", true))).toBe("collie restart --instance collie-next");
     // The member `crew add --instance hc` made keeps `herdr.collie`: only its folder reaches it.
     expect(restartCommandFor("detached-checkout", lane("collie-hc", "herdr.collie"))).toBe(`HERDR_PLUGIN_CONFIG_DIR=${CFG}/herdr.collie /home/op/.collie/bin/collie restart`);
     // A PACKAGED install takes the `collie` verb like any other non-Herdr kind. Our package ships no
@@ -563,14 +563,14 @@ describe("restart needed — the files moved under a running process", () => {
       expect(restartCommandFor(kind, lane("collie", "herdr.collie", true))).toBe("collie restart");
       expect(restartCommandFor(kind, lane("collie", "herdr.collie"))).toBe("/home/op/.collie/bin/collie restart");
       // A named one names itself: a bare `collie restart` resolved the FIRST instance.
-      expect(restartCommandFor(kind, lane("collie-next", "herdr.collie-next", true))).toBe("COLLIE_INSTANCE=next collie restart");
+      expect(restartCommandFor(kind, lane("collie-next", "herdr.collie-next", true))).toBe("collie restart --instance collie-next");
     }
     expect(restartCommandFor("packaged", lane("collie", "herdr.collie"))).not.toContain("sudo");
     // The bridge's lane says `packaged`: its line keeps `collie restart`, with the selector for a named
     // instance, and never names a path under the package root (the next upgrade removes it).
     const pkg = (instance: string, folder: string) => ({ ...lane(instance, folder), binary: "/usr/lib/collie/bin/collie", packaged: true });
     expect(restartCommandFor("packaged", pkg("collie", "herdr.collie"))).toBe("collie restart");
-    expect(restartCommandFor("packaged", pkg("collie-next", "herdr.collie-next"))).toBe("COLLIE_INSTANCE=next collie restart");
+    expect(restartCommandFor("packaged", pkg("collie-next", "herdr.collie-next"))).toBe("collie restart --instance collie-next");
 
     // And the snapshot names the one this machine takes, off the same function.
     const swapped = { bootVersion: "1.5.0", liveVersion: () => "1.6.0" };

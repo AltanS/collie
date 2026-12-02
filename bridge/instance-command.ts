@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { instanceSuffixOf, PLUGIN_ID } from "./front-door.ts";
 import { collieBinary, type Host } from "./host.ts";
-import { DEFAULT_INSTANCE, storedInstanceValue } from "./instance-name.ts";
+import { DEFAULT_INSTANCE } from "./instance-name.ts";
 
 // THE ONE PLACE THAT SPELLS A COMMAND FOR ONE INSTANCE. Every line this install prints for a person to
 // type at ONE instance (the restart line of `collie status`, the lines an update ends on, the way back
@@ -57,50 +57,53 @@ export function posixWord(word: string): string {
 export const psString = (word: string): string => `'${word.replaceAll(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
 
 /**
- * The variable that picks the instance, or null when a plain run reaches it.
+ * How a line picks the instance, or null when a plain run reaches it.
  *
- * TODAY'S TYPED FORM IS A VARIABLE PREFIX (`COLLIE_INSTANCE=<name>`, `HERDR_PLUGIN_CONFIG_DIR=<folder>`).
- * Another branch moves it to `--instance <full name>`; that change belongs here and nowhere else.
+ * THE ONE PLACE THAT DECIDES HOW AN INSTANCE IS NAMED ON A COMMAND LINE. The typed form is the flag
+ * with the full name (ADR 0194, `docs/commands.md`): `<binary> <verb> --instance collie-<name>`, the
+ * flag after the verb and its own arguments. The folder (`HERDR_PLUGIN_CONFIG_DIR=<folder>`) is printed
+ * only where the flag cannot be PROVEN to reach this instance.
  *
- *  - a named instance in its own `herdr.collie-<name>`: `COLLIE_INSTANCE=<name>`;
+ *  - a named instance in its own `herdr.collie-<name>`: the flag, `--instance collie-<name>`;
  *  - the first instance in Herdr's conventional `herdr.collie`: nothing;
  *  - the legacy `~/.config/collie`, when no `herdr.collie` folder exists to out-rank it and Herdr's
  *    answer (as the context resolved it) names no third folder: nothing;
- *  - anything else, where a plain run cannot be PROVEN to land here (the legacy folder beside a
- *    `herdr.collie` folder; the member `crew add --instance hc` made, which keeps `herdr.collie` and
- *    says `COLLIE_INSTANCE=hc` in its `.env`, where `COLLIE_INSTANCE=hc` would look for
- *    `herdr.collie-hc`): `HERDR_PLUGIN_CONFIG_DIR=<folder>`.
+ *  - anything else (the legacy folder beside a `herdr.collie` folder; the member `crew add --instance`
+ *    made, which keeps `herdr.collie` and says `COLLIE_INSTANCE=hc` in its `.env`; a folder Herdr
+ *    answered that is neither conventional nor legacy): the folder.
  */
-export function instanceSelector(lane: CommandLane, exists: (path: string) => boolean): { readonly name: string; readonly value: string } | null {
+export type InstanceSelector = { readonly kind: "flag"; readonly name: string } | { readonly kind: "folder"; readonly value: string };
+
+export function instanceSelector(lane: CommandLane, exists: (path: string) => boolean): InstanceSelector | null {
   const root = join(lane.home, ".config", "herdr", "plugins", "config");
   const conventional = join(root, `${PLUGIN_ID}${instanceSuffixOf(lane.instance)}`);
-  if (lane.configDir === conventional) {
-    const short = storedInstanceValue(lane.instance);
-    return short === null ? null : { name: "COLLIE_INSTANCE", value: short };
-  }
+  if (lane.configDir === conventional) return lane.instance === DEFAULT_INSTANCE ? null : { kind: "flag", name: lane.instance };
   const legacy = join(lane.home, ".config", "collie");
   const herdr = lane.herdrFolder;
   const herdrCannotOutrank = herdr !== undefined && (herdr === null || herdr === legacy || herdr === conventional);
   if (lane.instance === DEFAULT_INSTANCE && lane.configDir === legacy && herdrCannotOutrank && !exists(join(root, PLUGIN_ID))) return null;
-  return { name: "HERDR_PLUGIN_CONFIG_DIR", value: lane.configDir };
+  return { kind: "folder", value: lane.configDir };
 }
 
 /**
  * The line a person types to run `collie <verb>` at ONE instance of this install. `verb` is
  * everything after the binary, already shell-safe (`restart`, `update --to-tag v1.31.0 --downgrade`).
  *
- * POSIX: `COLLIE_INSTANCE=next collie restart`, or `HERDR_PLUGIN_CONFIG_DIR='/a b' /opt/collie/bin/collie restart`
- * when PATH's `collie` is another file. PowerShell: `$env:COLLIE_INSTANCE='next'; & 'C:\…\collie.exe' restart`.
+ * POSIX: `collie restart --instance collie-next`, or `HERDR_PLUGIN_CONFIG_DIR='/a b' /opt/collie/bin/collie restart`
+ * when only the folder reaches it and PATH's `collie` is another file. PowerShell:
+ * `& 'C:\…\collie.exe' restart --instance collie-next`, and `$env:HERDR_PLUGIN_CONFIG_DIR='…'; & '…' restart`
+ * for the folder.
  */
 export function instanceCommand(lane: CommandLane, exists: (path: string) => boolean, verb: string): string {
   const selector = instanceSelector(lane, exists);
   const bare = lane.onPath || lane.packaged === true;
+  const words = selector?.kind === "flag" ? `${verb} --instance ${selector.name}` : verb;
   if (lane.platform === "win32") {
-    const run = bare ? `collie ${verb}` : `& ${psString(lane.binary)} ${verb}`;
-    return selector === null ? run : `$env:${selector.name}=${psString(selector.value)}; ${run}`;
+    const run = bare ? `collie ${words}` : `& ${psString(lane.binary)} ${words}`;
+    return selector?.kind === "folder" ? `$env:HERDR_PLUGIN_CONFIG_DIR=${psString(selector.value)}; ${run}` : run;
   }
-  const run = `${bare ? "collie" : posixWord(lane.binary)} ${verb}`;
-  return selector === null ? run : `${selector.name}=${posixWord(selector.value)} ${run}`;
+  const run = `${bare ? "collie" : posixWord(lane.binary)} ${words}`;
+  return selector?.kind === "folder" ? `HERDR_PLUGIN_CONFIG_DIR=${posixWord(selector.value)} ${run}` : run;
 }
 
 /**

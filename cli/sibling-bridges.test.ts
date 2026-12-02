@@ -53,21 +53,21 @@ describe("staleSiblingLines", () => {
   test("one line per sibling still on an older bridge; an up to date, newer or silent one gets none", () => {
     const lines = staleSiblingLines(
       [
-        { name: "collie-next", running: "1.31.0+22999341e", restartNeeded: true, restart: "COLLIE_INSTANCE=next collie restart" },
+        { name: "collie-next", running: "1.31.0+22999341e", restartNeeded: true, restart: "collie restart --instance collie-next" },
         // Its verdict is recomputed at most every 5 s: an older version names it even before the flag.
-        { name: "collie-slow", running: "1.31.0", restartNeeded: false, restart: "COLLIE_INSTANCE=slow collie restart" },
-        { name: "collie-tree", running: "1.32.0", restartNeeded: false, restart: "COLLIE_INSTANCE=tree collie restart" },
-        { name: "collie-lab", running: "1.33.0-edge.1", restartNeeded: true, restart: "COLLIE_INSTANCE=lab collie restart" },
-        { name: "collie-off", running: null, restartNeeded: false, restart: "COLLIE_INSTANCE=off collie restart" },
+        { name: "collie-slow", running: "1.31.0", restartNeeded: false, restart: "collie restart --instance collie-slow" },
+        { name: "collie-tree", running: "1.32.0", restartNeeded: false, restart: "collie restart --instance collie-tree" },
+        { name: "collie-lab", running: "1.33.0-edge.1", restartNeeded: true, restart: "collie restart --instance collie-lab" },
+        { name: "collie-off", running: null, restartNeeded: false, restart: "collie restart --instance collie-off" },
         // The same version, rebuilt: the bridge's own verdict is what tells.
-        { name: "collie-same", running: "1.32.0", restartNeeded: true, restart: "COLLIE_INSTANCE=same collie restart" },
+        { name: "collie-same", running: "1.32.0", restartNeeded: true, restart: "collie restart --instance collie-same" },
       ],
       "1.32.0+abc",
     );
     expect(lines).toEqual([
-      "note: the instance collie-next of this install still runs 1.31.0. Restart it onto 1.32.0: COLLIE_INSTANCE=next collie restart",
-      "note: the instance collie-slow of this install still runs 1.31.0. Restart it onto 1.32.0: COLLIE_INSTANCE=slow collie restart",
-      "note: the instance collie-same of this install still runs a build of 1.32.0 from before this update. Restart it onto 1.32.0: COLLIE_INSTANCE=same collie restart",
+      "note: the instance collie-next of this install still runs 1.31.0. Restart it onto 1.32.0: collie restart --instance collie-next",
+      "note: the instance collie-slow of this install still runs 1.31.0. Restart it onto 1.32.0: collie restart --instance collie-slow",
+      "note: the instance collie-same of this install still runs a build of 1.32.0 from before this update. Restart it onto 1.32.0: collie restart --instance collie-same",
     ]);
   });
 });
@@ -95,7 +95,7 @@ describe("findSiblingBridges", () => {
     const before = new Map(files.entries);
     const found = await findSiblingBridges({ ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, snapshot }, ROOT);
     // The bridge's own spelling is not the one named: the line carries this install's own binary.
-    expect(found).toEqual([{ name: "collie-next", running: "1.31.0+22999341e", restartNeeded: true, restart: `COLLIE_INSTANCE=next ${ROOT}/bin/collie restart` }]);
+    expect(found).toEqual([{ name: "collie-next", running: "1.31.0+22999341e", restartNeeded: true, restart: `${ROOT}/bin/collie restart --instance collie-next` }]);
     expect(asked.map((t) => [t.port, t.stateDir])).toEqual([[8788, `${HOME}/.local/state/collie-next`]]);
     expect(files.entries).toEqual(before);
   });
@@ -115,10 +115,10 @@ describe("findSiblingBridges", () => {
     const { snapshot } = snapshotsOf({ 8788: { current: "1.31.0", restartNeeded: true }, 8793: { current: "1.31.0", restartNeeded: true } });
     const deps = { ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, snapshot };
     const forRecord = await findSiblingBridges(deps, ROOT, { terminal: false });
-    expect(forRecord.map((b) => b.restart)).toEqual([`COLLIE_INSTANCE=next ${ROOT}/bin/collie restart`, `COLLIE_INSTANCE=tree ${ROOT}/bin/collie restart`]);
+    expect(forRecord.map((b) => b.restart)).toEqual([`${ROOT}/bin/collie restart --instance collie-next`, `${ROOT}/bin/collie restart --instance collie-tree`]);
     // The terminal that ran the command may lean on its PATH.
     const forTerminal = await findSiblingBridges(deps, ROOT, { terminal: true });
-    expect(forTerminal.map((b) => b.restart)).toEqual(["COLLIE_INSTANCE=next collie restart", "COLLIE_INSTANCE=tree collie restart"]);
+    expect(forTerminal.map((b) => b.restart)).toEqual(["collie restart --instance collie-next", "collie restart --instance collie-tree"]);
   });
 
   test("the member `crew add --instance hc` made is named by its folder, with a restart that finds that folder", async () => {
@@ -144,7 +144,7 @@ describe("findSiblingBridges", () => {
     });
     const load = loads({ collie: sib("collie", `${CFG}/herdr.collie`, 8787), "collie-next": sib("collie-next", `${CFG}/herdr.collie-next`, 8788) });
     const found = await findSiblingBridges({ ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, snapshot: snapshotsOf({}).snapshot }, ROOT);
-    expect(found).toEqual([{ name: "collie-next", running: null, restartNeeded: false, restart: `COLLIE_INSTANCE=next ${ROOT}/bin/collie restart` }]);
+    expect(found).toEqual([{ name: "collie-next", running: null, restartNeeded: false, restart: `${ROOT}/bin/collie restart --instance collie-next` }]);
     expect(staleSiblingLines(found, "1.32.0")).toEqual([]);
   });
 
@@ -170,21 +170,21 @@ describe("commandLaneOf", () => {
   const ctxWith = (PATH: string | undefined) => ({ instance: "collie-next", configDir: `${CFG}/herdr.collie-next`, home: HOME, root: `${ROOT}/versions/1.32.0`, env: { PATH } });
 
   test("PATH's collie counts only when it resolves to this install's binary; a version folder names `current`", () => {
-    expect(commandOf(ctxWith("/home/op/.local/bin:/usr/bin"), hostFor("linux"), seams(real), "restart")).toBe("COLLIE_INSTANCE=next collie restart");
+    expect(commandOf(ctxWith("/home/op/.local/bin:/usr/bin"), hostFor("linux"), seams(real), "restart")).toBe("collie restart --instance collie-next");
     // Another install first on PATH, and no collie on PATH at all.
-    expect(commandOf(ctxWith("/usr/bin:/home/op/.local/bin"), hostFor("linux"), seams(real), "restart")).toBe(`COLLIE_INSTANCE=next ${own} restart`);
-    expect(commandOf(ctxWith(undefined), hostFor("linux"), seams(real), "restart")).toBe(`COLLIE_INSTANCE=next ${own} restart`);
+    expect(commandOf(ctxWith("/usr/bin:/home/op/.local/bin"), hostFor("linux"), seams(real), "restart")).toBe(`${own} restart --instance collie-next`);
+    expect(commandOf(ctxWith(undefined), hostFor("linux"), seams(real), "restart")).toBe(`${own} restart --instance collie-next`);
     expect(commandLaneOf(ctxWith(undefined), hostFor("linux"), seams(real))).toMatchObject({ binary: own, onPath: false, platform: "linux" });
   });
 
   test("a line for the run's record (`--run-id`) names the full path even when PATH's collie is this install", () => {
     const ctx = ctxWith("/home/op/.local/bin");
-    expect(commandOf(ctx, hostFor("linux"), seams(real), "restart", { terminal: false })).toBe(`COLLIE_INSTANCE=next ${own} restart`);
+    expect(commandOf(ctx, hostFor("linux"), seams(real), "restart", { terminal: false })).toBe(`${own} restart --instance collie-next`);
   });
 
   test("a packaged install keeps `collie restart`, with the selector for a named instance, never a path under the package", () => {
     const ctx = { ...ctxWith(undefined), root: "/usr/lib/collie" };
-    expect(commandOf(ctx, hostFor("linux"), seams({}), "restart", { packaged: true })).toBe("COLLIE_INSTANCE=next collie restart");
+    expect(commandOf(ctx, hostFor("linux"), seams({}), "restart", { packaged: true })).toBe("collie restart --instance collie-next");
     expect(commandOf({ ...ctx, instance: "collie", configDir: `${CFG}/herdr.collie` }, hostFor("linux"), seams({}), "restart", { packaged: true })).toBe("collie restart");
   });
 });
