@@ -34,7 +34,7 @@
 //     a wrap can fall mid-token (`…+3 li` / `nes]`). Every match here therefore runs on a
 //     whitespace-STRIPPED normalisation — never on the space-joined raw, which would miss the wrap.
 
-import { isUploadImagePath, pastePieces } from "../../upload-path";
+import { everyImage, isUploadImagePath, liftPieces, type LiftedPieces } from "../../upload-path";
 
 /** The token as it appears AFTER all whitespace is stripped — the only form we ever match against. */
 const PLACEHOLDER = /\[Pastedtext#\d+(?:\+(\d+)lines)?\]/g;
@@ -60,14 +60,24 @@ const IMAGE_TOKEN = /\[Image#\d+\]/g;
  *   `P <text>`, `P P <text>` → no image, or one: the piece `P <text>` is not a path
  *   `<text> P word`, `<300 chars> P <rest>` → no image
  *
- * Only Collie's own upload paths count. Claude also takes other image files it finds on disk, and
- * a token for one of those makes the send unprovable, which stalls it rather than guessing.
+ * Once an image is taken, the blank pieces and the other image paths leave the kept text too (2.1.306,
+ * #694). The rule is {@link liftPieces}, shared with the bridge's Send Protocol. Here only Collie's own
+ * upload paths count; {@link liftForms} adds the form where every image path a person typed was taken.
  */
-export function liftedPaste(sent: string): { images: number; text: string } {
-  const pieces = pastePieces(sent);
-  const kept = pieces.filter((piece) => !isUploadImagePath(piece));
-  const images = pieces.length - kept.length;
-  return images === 0 ? { images, text: sent } : { images, text: kept.join("\n") };
+export function liftedPaste(sent: string): LiftedPieces {
+  return liftPieces(sent, isUploadImagePath);
+}
+
+/**
+ * The forms Claude may make of a paste that names images: Collie's uploads taken ({@link liftedPaste}),
+ * and, when the text names other image paths, every image path taken (Claude takes any existing image
+ * file at an absolute path; the web cannot ask the disk which exist, and the bridge does not). A text
+ * where some of them exist and some do not matches neither, and stays unproven.
+ */
+export function liftForms(sent: string): readonly LiftedPieces[] {
+  const own = liftedPaste(sent);
+  const every = liftPieces(sent, everyImage);
+  return every.images > own.images ? [own, every] : [own];
 }
 
 /** Claude's image token as its journal writes it, white space kept: `[Image #24]`. */
@@ -83,15 +93,15 @@ function foldSpace(text: string): string {
  * prompt it delivers), is Claude's spelling of `sent` with its image paths lifted ({@link liftedPaste}): the
  * journal writes `[Image #N]` where the box showed the token, so a screenshot queued while the agent works
  * reads `[Image #24]` there, and the words around it stay. STRICT, because a wrong yes hides a message that
- * waits: as many tokens as {@link liftedPaste} finds upload paths (at least one), and the rest of `written`,
- * tokens out, equal to the paste Claude kept, white space folded. Where the tokens sit is not compared: a
+ * waits: as many tokens as one of {@link liftForms} takes images (at least one), and the rest of `written`,
+ * tokens out, equal to the paste Claude kept in that form, white space folded. Where the tokens sit is not compared: a
  * token carries no content, and the count is the check. A send Claude keeps as text (2.1.312 does, for a path
  * inside a paragraph) equals its journal text and never reaches this.
  */
 export function liftedSpelling(sent: string, written: string): boolean {
-  const lift = liftedPaste(sent);
-  if (lift.images === 0) return false;
-  if ((written.match(JOURNAL_IMAGE_TOKEN)?.length ?? 0) !== lift.images) return false;
+  const tokens = written.match(JOURNAL_IMAGE_TOKEN)?.length ?? 0;
+  const lift = liftForms(sent).find((form) => form.images === tokens);
+  if (lift === undefined || lift.images === 0) return false;
   return foldSpace(written.replace(JOURNAL_IMAGE_TOKEN, " ")) === foldSpace(lift.text);
 }
 
@@ -216,7 +226,7 @@ function scan(stripped: string): Scan {
  * worse failure of the two.
  *
  * An `[Image #N]` token beside the paste is Claude having lifted an image path out of it. The tokens
- * must then match {@link liftedPaste} exactly: as many images as it finds, and every rule above runs
+ * must then match one of {@link liftForms} exactly: as many images as it takes, and every rule above runs
  * against the paste it says Claude kept, not against the send.
  *
  * Anything inconsistent returns false and the caller keeps today's behaviour: no submit key, draft
@@ -224,12 +234,14 @@ function scan(stripped: string): Scan {
  */
 export function pasteCarriesSend(sent: string, draft: string): boolean {
   const { draft: d, images } = liftImages(stripWhitespace(draft));
-  const lift = liftedPaste(sent);
-  if (images > 0 && images !== lift.images) return false;
+  const own = liftedPaste(sent);
+  // With image tokens on screen, the form that took as many images says what Claude kept ({@link liftForms}).
+  const lift = images === 0 ? own : liftForms(sent).find((form) => form.images === images);
+  if (lift === undefined) return false;
   // A send that goes as one bracketed paste and carries upload paths Claude will lift is not proven
   // until the image tokens are on screen: read before them, the token alone would let Enter go before
   // the photos are attached. Wait for the next read rather than judge the paste as sent.
-  if (images === 0 && lift.images > 0 && collapsesAsPaste(sent)) return false;
+  if (images === 0 && own.images > 0 && collapsesAsPaste(sent)) return false;
   const pasted = images === 0 ? sent : lift.text;
   const s = stripWhitespace(pasted);
   const { tokens, lines, fragments, trailing } = scan(d);

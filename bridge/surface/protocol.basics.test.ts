@@ -192,24 +192,40 @@ describe("a send that goes through", () => {
     expect(pane.transcript.at(-1)).toBe("> [Image #1][Pasted text #2 +9 lines]");
   });
 
-  test("an image the harness took that the protocol did not expect leaves the send typed_not_submitted", async () => {
+  test("an upload the disk check calls gone but the harness took still proves the send: every image path became a token (ADR 0010, 2026-12-02)", async () => {
     const shot = "/home/me/.local/state/collie/uploads/w1_p1-mf3x9q-0a1b2c3d.jpg";
     const pane = new FakePane("claude");
     pane.imageFiles = [shot];
-    // The disk check says no file: the protocol expects the path as text, the harness attached it.
+    // The disk check says no file; the box shows the one image path of the text as one token, then the fold.
     const { send } = rig({ block: true, pane });
-    expect((await send(`${"слово ".repeat(300).trim()} ${shot}`)).receipt?.outcome).toBe("typed_not_submitted");
+    expect((await send(`${"слово ".repeat(300).trim()} ${shot}`)).receipt).toMatchObject({ outcome: "sent", keys: ["Enter"] });
+    expect(pane.transcript.at(-1)).toBe("> [Image #1][Pasted text #2]");
+  });
+
+  test("an image the harness took beyond the image paths of the text leaves the send typed_not_submitted", async () => {
+    const shot = "/home/me/.local/state/collie/uploads/w1_p1-mf3x9q-0a1b2c3d.jpg";
+    const pane = new FakePane("claude");
+    pane.imageFiles = [shot];
+    pane.afterInput = (p, what) => {
+      if (what.startsWith("block:")) p.box = `[Image #9]${p.box}`;
+    };
+    const { send } = rig({ block: true, pane, imageFiles: [shot] });
+    expect((await send(`${"слово ".repeat(300).trim()} ${shot}`)).receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "mismatch" });
     expect(pane.keysSeen).not.toContain("Enter");
   });
 
-  test("an image path outside Collie's uploads stays text: the harness takes it, the box does not match, and nothing is submitted", async () => {
+  test("an image path outside Collie's uploads that the harness takes is sent, and the bridge never asks the disk about it (#694)", async () => {
     const shot = "/home/me/screenshots/phone-1.jpg";
     const pane = new FakePane("claude");
     pane.imageFiles = [shot];
-    // The file exists on this disk, but only Collie's own upload shape is taken off the paste.
-    const { send } = rig({ block: true, pane, imageFiles: [shot] });
-    expect((await send(`${"слово ".repeat(300).trim()} ${shot}`)).receipt?.outcome).toBe("typed_not_submitted");
-    expect(pane.keysSeen).not.toContain("Enter");
+    const asked: string[] = [];
+    const built = rig({ block: true, pane });
+    const protocol = new SendProtocol({ ...built.deps, imageFile: (path) => (asked.push(path), false) });
+    const text = `${"слово ".repeat(300).trim()} ${shot}`;
+    const answer = await protocol.handle({ id: nextId(), text, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(answer.receipt).toMatchObject({ outcome: "sent", keys: ["Enter"] });
+    expect(pane.transcript.at(-1)).toBe("> [Image #1][Pasted text #2]");
+    expect(asked).toEqual([]);
   });
 
   test("Submit finds a box that holds the image token and the folded paste", async () => {
