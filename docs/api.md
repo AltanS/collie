@@ -212,7 +212,7 @@ A `409` can still come when the config said yes: the multiplexer can refuse one 
 
 Two fields of a pane row in `GET /api/snapshot` say whether the pane's Chat and History can be read. Both are facts the bridge works out, so every client reads the same answer.
 
-- `hasSession`: `true` when the agent in the pane named its session and Collie reads that agent's log. Then `GET /api/pane/<id>/chat` and `/history` can answer. Absent means no named session: those routes answer that no session is known. A log that is missing still answers `available: false`.
+- `hasSession`: `true` when the agent in the pane named its session and Collie reads that agent's log. Then `GET /api/pane/<id>/chat` and `/history` can answer. Absent means no named session: those routes answer `available: false` with the reason `no-session`. A named session whose log is missing answers the reason `no-log`.
 - `noPromptYet`: `true` only when the bridge knows that no prompt has reached the session yet. An empty Chat is then a new conversation, not a past Collie cannot read. Absent in every other state, also when the bridge cannot say.
 
 Some multiplexers know that a pane runs an agent but not which conversation. There the session comes from Collie's hooks, installed on the machine that runs the agent: `collie hooks install claude` for Claude Code, and `collie hooks install codex --native` for Codex ([Codex native hooks](multiplexers.md#codex-native-hooks)). No route installs them; `collie doctor` says which are installed. On a crew lead a member's pane carries the member's own answer. A bridge older than a field never sends it, so read a missing field as "no".
