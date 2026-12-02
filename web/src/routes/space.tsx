@@ -3,6 +3,9 @@ import { useParams, useRevalidator } from "react-router";
 
 import { RouteHeader, SettingsGear } from "@/components/app-header";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
+import { paneSiblings } from "@/lib/order-move";
+import { sendMove } from "@/components/move-rows";
+import { useOrder } from "@/hooks/use-order";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { SpaceStrip } from "@/components/space-strip";
 import { SpaceView } from "@/components/space-view";
@@ -51,6 +54,9 @@ export function SpaceRoute() {
   // Either write gate refusing locks the tab strip's rename/close the same way (see ReadOnlyBanner).
   const { refused: notPaired } = usePairing();
   const readOnly = isReadOnly(data.device) || notPaired;
+  // Moving a pane in its tab (ADR 0202): where the front machine takes `POST /api/order` and this device may write.
+  const orderRoute = useOrder(undefined);
+  const canMoveRows = !readOnly && data.stale !== true && (orderRoute ?? 0) >= 1;
   const [held, setHeld] = useState<AgentView | null>(null);
   const herd = useMemo(() => [...data.agents, ...data.shellPanes], [data.agents, data.shellPanes]);
 
@@ -201,6 +207,7 @@ export function SpaceRoute() {
                 glideKeyOf={paneOpen.glideKeyOf}
                 onPress={paneOpen.press}
                 onHold={setHeld}
+                {...(canMoveRows ? { onMove: (pane: AgentView, before: string | null) => void sendMove({ level: "pane", id: pane.paneId, before }, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
                 host={navHost}
                 scope={data.scope}
                 servers={data.servers}
@@ -235,6 +242,8 @@ export function SpaceRoute() {
         onClosed={() => revalidator.revalidate()}
         herd={herd}
         onSeenChange={() => revalidator.revalidate()}
+        // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only.
+        {...(held !== null && canMoveRows ? { move: { ids: paneSiblings(herd, held), axis: "y" as const } } : {})}
       />
     </div>
   );

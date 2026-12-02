@@ -19,7 +19,8 @@ import { groupHost, pinnedRows, shownGroups, stripEntries } from "@/lib/dash-vie
 import { SpaceLanding } from "@/components/space-landing";
 import { peekSpaceLanding } from "@/lib/space-landing";
 import type { AgentView, BridgeStatus, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
-import { paneRowKey, paneScope } from "@/lib/hosts";
+import { hostKey, paneRowKey, paneScope } from "@/lib/hosts";
+import { useReorderDrag } from "@/hooks/use-reorder-drag";
 import { machinesHiddenFrom } from "@/lib/hidden-machines";
 import { pinMatcher, type Pin } from "@/lib/pins";
 import { inRankOrder, type PaneOrder } from "@/lib/pane-order";
@@ -190,6 +191,11 @@ interface AgentListProps {
   /** A hold on a pane row: open that pane's actions sheet. Omit and the rows have no hold. */
   onHold?: (pane: AgentView) => void;
   /**
+   * A drop that moves a pane among the panes of its tab (ADR 0202): in front of `before`, or to the end. Given only
+   * where the device may write and the machine takes `POST /api/order`; the rows take the drag only in place order.
+   */
+  onMove?: (pane: AgentView, before: string | null) => void;
+  /**
    * After a pin or unpin moved a row: scroll that row into view and focus it in its new place, once
    * per new object. A row the act took off the list (an idle pane unpinned with the needs-you switch on) hands focus to
    * the summary line instead, never to `body`.
@@ -331,6 +337,11 @@ function revealElement(el: HTMLElement): void {
 // A PIN IS ONE MORE PLACE, THE ONE THE OPERATOR CHOSE (ADR 0070). A pinned pane leads every tab in a
 // Pinned group under the summary line, and leaves its workspace group, so it is still listed once.
 // It moves when the operator pins or unpins it, and never because of a state.
+/** The list a pane row moves in (ADR 0202): its tab, on its machine, in its session. */
+function orderGroupOf(pane: AgentView): string {
+  return `${hostKey(pane)}|${pane.session ?? ""}|${pane.tabId}`;
+}
+
 export function AgentList({
   agents,
   shellPanes = NO_PANES,
@@ -365,6 +376,7 @@ export function AgentList({
   order = "place",
   onOrderChange,
   onHold,
+  onMove,
   reveal = null,
   filterEntry = DASH_FILTER_ENTRY,
   filterLevel = PANE_FILTER.level,
@@ -540,6 +552,19 @@ export function AgentList({
   // change never moves a row or a group, because the operator finds a pane by where it sits, and the urgent sections that used to pull a pane to the top broke exactly
   // that. Urgency is a MARK now, never a position: a full-row wash, a lit heading, a lit chip, and
   // the one summary line. Push and the badge carry the alarm; this screen answers "where".
+  // HOLD, THEN DRAG a row among the panes of its own tab (ADR 0202), in place order only: a row's list is its tab on
+  // its machine and in its session, so a drop never crosses a tab (`data-order-group`). Within one group a pane id is
+  // unique, so the row's key is the pane id the route names.
+  const movable = onMove !== undefined && order === "place";
+  const reorder = useReorderDrag({
+    axis: "y",
+    enabled: movable,
+    scroller: () => (document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null),
+    onMove: (key, before, group) => {
+      const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && orderGroupOf(p) === group);
+      if (pane !== undefined) onMove?.(pane, before);
+    },
+  });
   const all = triage(agents);
   const attention = all.filter((s) => ATTENTION.has(s.key) && s.agents.length > 0);
   const groupScope = {
@@ -733,6 +758,7 @@ export function AgentList({
   const row = (a: AgentView, scope: "place" | "herd" = "place", band = false) => (
     <AgentCard
       key={paneRowKey(a)}
+      {...(movable && scope === "place" && !band ? { order: { key: a.paneId, group: orderGroupOf(a) } } : {})}
       id={band ? undefined : rowDomId(paneRowKey(a))}
       agent={a}
       onClick={(el) => onOpen(a, el)}
@@ -936,9 +962,11 @@ export function AgentList({
               {machineRuns(drawnShown).map((run) => (
                 <MachineRun key={run.host} host={run.host} spaces={run.items.length} columns={columns}>
                   {run.items.map(({ group: g, rows }) => (
-                    <WideSpace key={g.key} group={g} id={groupDomId(g.key)} trailing={headingNewTab(g)}>
-                      {rows.map((a) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd"))}
-                    </WideSpace>
+                    <div key={g.key} {...reorder} className="contents">
+                      <WideSpace group={g} id={groupDomId(g.key)} trailing={headingNewTab(g)}>
+                        {rows.map((a) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd"))}
+                      </WideSpace>
+                    </div>
                   ))}
                 </MachineRun>
               ))}
@@ -1083,7 +1111,7 @@ export function AgentList({
               </>
             }
           />
-          <ListGroup>{rows.map((a) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd"))}</ListGroup>
+          <ListGroup {...reorder}>{rows.map((a) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd"))}</ListGroup>
         </section>
       ))}
 

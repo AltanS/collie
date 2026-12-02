@@ -52,3 +52,23 @@ export function beforeForDrop(ids: readonly string[], id: string, gap: number): 
   if (gap === at || gap === at + 1) return undefined;
   return ids[gap] ?? null;
 }
+
+/** What {@link paneSiblings} reads of a pane: its address and its place in its tab. */
+export interface PanePlace {
+  readonly paneId: string;
+  readonly tabId: string;
+  readonly host?: string | undefined;
+  readonly session?: string | undefined;
+  readonly tabPosition?: number | undefined;
+}
+
+/**
+ * The ids of the panes that share a pane's tab on its machine and in its session, in their place order: the list a
+ * pane moves in (ADR 0202, a pane moves among the panes of its tab). The same order `byPlaceInTab` gives the list.
+ */
+export function paneSiblings(panes: readonly PanePlace[], pane: PanePlace): string[] {
+  return panes
+    .filter((p) => p.tabId === pane.tabId && (p.host ?? "") === (pane.host ?? "") && (p.session ?? "") === (pane.session ?? ""))
+    .toSorted((a, b) => (a.tabPosition ?? Number.MAX_SAFE_INTEGER) - (b.tabPosition ?? Number.MAX_SAFE_INTEGER) || a.paneId.localeCompare(b.paneId))
+    .map((p) => p.paneId);
+}

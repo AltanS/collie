@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { beforeForDrop, beforeForStep, moveEdges } from "./order-move";
+import { beforeForDrop, beforeForStep, moveEdges, paneSiblings } from "./order-move";
 
 // ADR 0202: a Move entry and a drop both turn into the `before` of `POST /api/order`, from the rows on screen.
 const ROWS = ["a", "b", "c", "d"];
@@ -57,5 +57,18 @@ describe("moveEdges", () => {
     expect(moveEdges(ROWS, "d")).toEqual({ atStart: false, atEnd: true });
     expect(moveEdges(["a"], "a")).toEqual({ atStart: true, atEnd: true });
     expect(moveEdges(ROWS, "x")).toBeUndefined();
+  });
+});
+
+describe("paneSiblings", () => {
+  it("lists the panes of the pane's own tab, machine and session, in place order", () => {
+    const panes = [
+      { paneId: "p3", tabId: "t1", tabPosition: 2 },
+      { paneId: "p1", tabId: "t1", tabPosition: 0 },
+      { paneId: "p9", tabId: "t2", tabPosition: 0 },
+      { paneId: "p2", tabId: "t1", tabPosition: 1, host: "other" },
+      { paneId: "p4", tabId: "t1", tabPosition: 1 },
+    ];
+    expect(paneSiblings(panes, { paneId: "p1", tabId: "t1" })).toEqual(["p1", "p4", "p3"]);
   });
 });

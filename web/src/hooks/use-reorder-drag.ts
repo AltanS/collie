@@ -18,6 +18,8 @@ import { TOUCH_ARM_MS } from "@/hooks/use-row-drag";
 //
 // DELEGATED, like use-row-drag: the handlers go on a host element around the list, and a row is any element inside
 // it that carries `data-order-key`. The rows' document order is the list's order. Nothing in a row knows about it.
+// A host that holds rows of several lists (the phone's list draws a space's panes of every tab under one heading)
+// marks each row's list with `data-order-group`: a drag sees only the rows of its own row's group.
 //
 // THE LOOK is set on the elements, not in React state, so a drag renders nothing per move: the dragged row carries
 // `data-reordering`, and the row the drop would land in front of carries `data-drop-before` (or the last row
@@ -46,8 +48,11 @@ export interface ReorderDragOptions {
   axis: ReorderAxis;
   /** Off: the handlers are inert (an older bridge with no `order`, a view that is not in place order, read only). */
   enabled: boolean;
-  /** A drop that moves the row: in front of `before`, or to the end (`null`). Never called for a drop that moves nothing. */
-  onMove: (key: string, before: string | null) => void;
+  /**
+   * A drop that moves the row: in front of `before`, or to the end (`null`), with the row's `data-order-group`.
+   * Never called for a drop that moves nothing.
+   */
+  onMove: (key: string, before: string | null, group: string | undefined) => void;
   /** The element that scrolls; absent: the host itself. */
   scroller?: () => HTMLElement | null;
 }
@@ -66,6 +71,8 @@ interface Gesture {
   dragging: boolean;
   armTimer: ReturnType<typeof setTimeout> | null;
   gap: number | null;
+  /** The row's `data-order-group`: only the rows of the same group take part. */
+  group: string | undefined;
 }
 
 const KEY_SELECTOR = "[data-order-key]";
@@ -76,8 +83,22 @@ function rowOf(target: EventTarget | null, host: HTMLElement): HTMLElement | nul
   return row !== null && host.contains(row) ? row : null;
 }
 
-function rowsIn(host: HTMLElement): HTMLElement[] {
-  return Array.from(host.querySelectorAll<HTMLElement>(KEY_SELECTOR));
+function rowsIn(g: Gesture): HTMLElement[] {
+  return Array.from(g.host.querySelectorAll<HTMLElement>(KEY_SELECTOR)).filter((el) => el.dataset.orderGroup === g.group);
+}
+
+/** The edges of a scroller's box, in client px. */
+interface Edges {
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+}
+
+/** The scroller's box on the axis; the page's own scroller is the viewport. */
+function boxOf(el: HTMLElement): Edges {
+  if (el === document.scrollingElement) return { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth };
+  return el.getBoundingClientRect();
 }
 
 /** The gap a point stands at among the rows: how many rows have their middle before it, on the axis. */
@@ -141,7 +162,7 @@ export function useReorderDrag(options: ReorderDragOptions) {
   /** Mark where a drop at this point would land, and remember the gap. */
   const mark = useCallback((g: Gesture, x: number, y: number) => {
     const down = opts.current.axis === "y";
-    const rows = rowsIn(g.host);
+    const rows = rowsIn(g);
     const rects = rows.map((el) => {
       const r = el.getBoundingClientRect();
       return down ? { start: r.top, size: r.height } : { start: r.left, size: r.width };
@@ -164,7 +185,7 @@ export function useReorderDrag(options: ReorderDragOptions) {
     const g = gesture.current;
     if (g === null) return;
     const box = scrollerOf(g);
-    const r = box.getBoundingClientRect();
+    const r = boxOf(box);
     const down = opts.current.axis === "y";
     const at = down ? lastPoint.current.y : lastPoint.current.x;
     const start = down ? r.top : r.left;
@@ -189,7 +210,7 @@ export function useReorderDrag(options: ReorderDragOptions) {
       suppressClick.current = false;
       const touch = e.pointerType !== "mouse";
       const origin = e.target instanceof Element ? e.target : row;
-      const g: Gesture = { pointerId: e.pointerId, key, row, origin, host, touch, startX: e.clientX, startY: e.clientY, armed: !touch, dragging: false, armTimer: null, gap: null };
+      const g: Gesture = { pointerId: e.pointerId, key, row, origin, host, touch, startX: e.clientX, startY: e.clientY, armed: !touch, dragging: false, armTimer: null, gap: null, group: row.dataset.orderGroup };
       if (touch) {
         g.armTimer = setTimeout(() => {
           g.armed = true;
@@ -238,13 +259,14 @@ export function useReorderDrag(options: ReorderDragOptions) {
     (e: ReactPointerEvent<HTMLElement>) => {
       const g = gesture.current;
       if (g === null || e.pointerId !== g.pointerId) return;
-      const keys = g.dragging && g.row.isConnected ? rowsIn(g.host).map((el) => el.dataset.orderKey ?? "") : [];
+      const keys = g.dragging && g.row.isConnected ? rowsIn(g).map((el) => el.dataset.orderKey ?? "") : [];
       const gap = g.gap;
       const key = g.key;
+      const group = g.group;
       stop();
       if (gap === null) return;
       const before = beforeForDrop(keys, key, gap);
-      if (before !== undefined) opts.current.onMove(key, before);
+      if (before !== undefined) opts.current.onMove(key, before, group);
     },
     [stop],
   );

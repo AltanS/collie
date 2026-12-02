@@ -6,6 +6,7 @@ import { bucketOf } from "@/lib/triage";
 import type { AgentView, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
 import type { Scope } from "@/lib/scope";
 import { AgentCard } from "./agent-card";
+import { useReorderDrag } from "@/hooks/use-reorder-drag";
 import { t, tn } from "@/lib/i18n";
 import { useLocale } from "@/hooks/use-locale";
 
@@ -24,6 +25,8 @@ interface SpaceViewProps {
   onPress?: (pane: AgentView) => void;
   /** Hold on a row opens the pane actions sheet. */
   onHold?: (pane: AgentView) => void;
+  /** A drop that moves a pane among the panes of its tab (ADR 0202). Given only where the device may write. */
+  onMove?: (pane: AgentView, before: string | null) => void;
   /** The machine this space is on — the WORKSPACE's host, not the crew's lead. Undefined when solo. */
   host?: string;
   /**
@@ -50,12 +53,23 @@ export function SpaceView({
   glideKeyOf,
   onPress,
   onHold,
+  onMove,
   host,
   scope,
   servers,
   sessions,
 }: SpaceViewProps) {
   useLocale();
+  // HOLD, THEN DRAG a row among the panes of its own tab (ADR 0202). Each tab's section is its own list.
+  const reorder = useReorderDrag({
+    axis: "y",
+    enabled: onMove !== undefined,
+    scroller: () => (document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null),
+    onMove: (key, before, group) => {
+      const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && p.tabId === group);
+      if (pane !== undefined) onMove?.(pane, before);
+    },
+  });
   // Host-qualified: another machine's `w1` is not this space, however identically it is numbered.
   const allGroups = groupPanesByTab(workspace.workspaceId, tabs, agents, shellPanes, host);
   const groups = selectedTab ? allGroups.filter((g) => g.tabId === selectedTab) : allGroups;
@@ -103,13 +117,14 @@ export function SpaceView({
           {g.panes.length === 0 ? (
             <p className="text-xs text-muted-foreground">{t("space.view.emptyTab")}</p>
           ) : (
-            <div className="flex flex-col gap-2">
+            <div {...reorder} className="flex flex-col gap-2">
               {/* scope="tab": this list already sits under its space heading and per-tab section,
                   so the cards lead with each pane's own name rather than repeating both. */}
               {g.panes.map((p) => (
                 <AgentCard
                   key={p.paneId}
                   agent={p}
+                  {...(onMove === undefined ? {} : { order: { key: p.paneId, group: p.tabId } })}
                   onClick={(el) => onOpen(p, el)}
                   glideKey={glideKeyOf?.(p)}
                   onPress={onPress && (() => onPress(p))}

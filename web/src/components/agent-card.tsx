@@ -32,6 +32,8 @@ import { Icon } from "@/components/icons/icon";
 
 interface AgentCardProps {
   agent: AgentView;
+  /** The pane's id and its list, for the drag that moves it among the panes of its tab (hooks/use-reorder-drag.ts). */
+  order?: { readonly key: string; readonly group: string };
   /** The tap. Handed the row's own button, which is the glide's origin when `glideKey` is set. */
   onClick: (row: HTMLButtonElement) => void;
   /**
@@ -147,6 +149,7 @@ interface RowLines {
 // characters of its space. The space gives up width first and the tab takes what is left.
 export function AgentCard({
   agent,
+  order,
   onClick,
   glideKey,
   onPress,
@@ -290,6 +293,8 @@ export function AgentCard({
         else if (route !== "swallow") route();
       }}
       {...hold}
+      data-order-key={order?.key}
+      data-order-group={order?.group}
       // Both halves of a press: the pane's read starts on the finger landing, and the hold's timer
       // arms on the same event. The same event remembers the row, for the click that may land elsewhere.
       onPointerDown={(e) => {
