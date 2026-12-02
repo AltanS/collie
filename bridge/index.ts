@@ -32,7 +32,7 @@ import { AuditLog, fileAuditAppender } from "./audit.ts";
 import { statusRunner } from "./account-identity.ts";
 import { createLoginPath } from "./login-path.ts";
 import { findTool } from "./tools.ts";
-import { beaconReader, fileEdgeSpool, fileSourceStore, hooksInstalledProbe, procBeaconLiveness, registerHookTarget, type HookTargetRegistration } from "./beacon-io.ts";
+import { beaconReader, fileEdgeSpool, fileSourceStore, hooksInstalledProbe, procBeaconLiveness, procProcessTable, registerHookTarget, type HookTargetRegistration } from "./beacon-io.ts";
 import { withAgentBeacons } from "./beacon/decorate.ts";
 import { withAgentHints } from "./beacon/hint.ts";
 import { repoFactsOf } from "./repo-facts.ts";
@@ -1891,6 +1891,8 @@ const edgeRouter =
         store: fileSourceStore(cfg.stateDir),
         keep: () => hookTarget?.keep(),
         liveness: procBeaconLiveness(),
+        // An agent a viewer in the pane's foreground hosts (surface/relay.ts) is placed through its parents.
+        table: procProcessTable(),
         targets: () => {
           const live = new Set(registry.ordered().map((runtime) => runtime.name));
           return [...edgeTargets].filter(([name]) => live.has(name)).map(([, target]) => target);

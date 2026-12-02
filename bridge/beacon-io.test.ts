@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { COMMAND_PROBE_CACHE_MS, documentCarriesOurHooks, hooksInstalledProbe, HOOKS_PROBE_TTL_MS, procBeaconLiveness, readStartTimeSync } from "./beacon-io.ts";
+import { COMMAND_PROBE_CACHE_MS, documentCarriesOurHooks, hooksInstalledProbe, HOOKS_PROBE_TTL_MS, procBeaconLiveness, procProcessTable, readStartTimeSync } from "./beacon-io.ts";
 import { HOOK_MARKER } from "../cli/hooks.ts";
 import { identityFields, parseHookTarget } from "./beacon/hook-targets.ts";
 import { parseLstart, type StartTimeCommand } from "./beacon/liveness.ts";
@@ -276,5 +276,40 @@ describe("procBeaconLiveness", () => {
       expect(await liveness.startTimeOf(pid)).toBe(STORED);
     }
     expect(ps.runs.length - afterFirstPass).toBe(0);
+  });
+});
+
+describe("procProcessTable (a viewer in front, surface/relay.ts)", () => {
+  const PID = 4242;
+  const LINE = "  4100 Mon Nov  2 10:15:33 2026     /Users/pat/.local/bin/claude\n";
+
+  test("macOS: one ps run per pid per cache window, its start in the pid probe's unit; a gone pid runs nothing", async () => {
+    let clock = 1000;
+    const runs: number[] = [];
+    const table = procProcessTable({ platform: "darwin", ps: (pid) => (runs.push(pid), Promise.resolve(LINE)), isAlive: (pid) => pid === PID, now: () => clock });
+    const row = await table.row(PID);
+    expect(row).toEqual({ ppid: 4100, start: parseLstart("Mon Nov  2 10:15:33 2026")!, argv0: "/Users/pat/.local/bin/claude" });
+    clock += COMMAND_PROBE_CACHE_MS - 1;
+    await table.row(PID);
+    expect(runs).toEqual([PID]);
+    clock += 1;
+    await table.row(PID);
+    expect(runs).toEqual([PID, PID]);
+    expect(await table.row(PID + 1)).toBeNull();
+    expect(runs).toEqual([PID, PID]);
+  });
+
+  test("Linux: the stat file and the command line, and never ps; other hosts read nothing", async () => {
+    const stat = `${String(PID)} (2.1.334) S 4100 ${Array.from({ length: 17 }, (_v, i) => i).join(" ")} 987654 0 0`;
+    const files = new Map([
+      [`/proc/${String(PID)}/stat`, stat],
+      [`/proc/${String(PID)}/cmdline`, "/home/pat/.local/bin/claude\0--resume\0"],
+    ]);
+    const ps = () => Promise.reject(new Error("ps must not run"));
+    const linux = procProcessTable({ platform: "linux", readText: (path) => files.get(path) ?? null, ps });
+    expect(await linux.row(PID)).toEqual({ ppid: 4100, start: 987_654, argv0: "/home/pat/.local/bin/claude" });
+    expect(await linux.row(PID + 1)).toBeNull();
+    expect(await procProcessTable({ platform: "win32", ps }).row(PID)).toBeNull();
+    expect(await linux.row(0)).toBeNull();
   });
 });

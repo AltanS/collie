@@ -26,6 +26,7 @@ import { HOST } from "./host.ts";
 import { win32StartTime } from "./win32-process.ts";
 import { parseEdge } from "./beacon/parse.ts";
 import { promptStateOf, type SavedSource, type SourceStore } from "./surface/edges.ts";
+import { parseProcRelayRow, parsePsRow, type ProcessRow, type ProcessTable } from "./surface/relay.ts";
 import { asJsonNumber, asJsonObject, asJsonString, parseJson } from "../web/src/lib/json.ts";
 import { beaconsDir, BEACON_FILE_SUFFIX, EDGE_FILE, edgesDir } from "./beacon/paths.ts";
 import type { BeaconDirectory, BeaconLiveness, BeaconSweepDeps } from "./beacon/reader.ts";
@@ -182,6 +183,78 @@ export function procBeaconLiveness(deps: ProcLivenessDeps = {}): BeaconLiveness 
       }
       cache.set(pid, { at, start });
       return start;
+    },
+  };
+}
+
+/** The `ps` run that reads one process's parent, start and name on macOS: the pid probe's locale and zone. */
+const PS_ROW_COMMAND = { file: "/bin/ps", env: { LC_ALL: "C", TZ: "UTC0" }, timeoutMs: 1000 } as const;
+
+/** The seams of the real process table. Production leaves all of them; a test pins the platform and the reads. */
+export interface ProcTableDeps {
+  readonly platform?: NodeJS.Platform;
+  /** One file's text, or null. Defaults to a real read. */
+  readonly readText?: (path: string) => string | null;
+  /** The stdout of `ps -o ppid=,lstart=,comm= -p <pid>`, or null when it failed. Defaults to a real `execFile`. */
+  readonly ps?: (pid: number) => Promise<string | null>;
+  /** Fast in-process existence check run before forking `ps` on macOS. Defaults to `process.kill(pid, 0)`. */
+  readonly isAlive?: (pid: number) => boolean;
+  readonly now?: () => number;
+}
+
+async function runPsRow(pid: number): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync(PS_ROW_COMMAND.file, ["-o", "ppid=,lstart=,comm=", "-p", String(pid)], {
+      encoding: "utf8",
+      env: { ...PS_ROW_COMMAND.env },
+      timeout: PS_ROW_COMMAND.timeoutMs,
+      windowsHide: true,
+    });
+    return stdout;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The process table the edge router walks for a viewer in front (surface/relay.ts): `/proc/<pid>/stat` and
+ * `/proc/<pid>/cmdline` on Linux, one `ps` run on macOS (kept for {@link COMMAND_PROBE_CACHE_MS}, like the
+ * pid probe's, and never run for a pid that is gone), nothing elsewhere. The start time is the pid probe's
+ * unit on both, so it compares with `EdgeRecord.pidStartTime`. Every failure is null. It reads and never writes.
+ */
+export function procProcessTable(deps: ProcTableDeps = {}): ProcessTable {
+  const platform = deps.platform ?? HOST.platform;
+  const readText = deps.readText ?? readTextOrNull;
+  const ps = deps.ps ?? runPsRow;
+  const isAlive = deps.isAlive ?? defaultPidAlive;
+  const now = deps.now ?? Date.now;
+  const cache = new Map<number, { at: number; row: Promise<ProcessRow | null> }>();
+  return {
+    row(pid: number): Promise<ProcessRow | null> {
+      if (!Number.isSafeInteger(pid) || pid <= 0) return Promise.resolve(null);
+      if (platform === "linux") {
+        const stat = readText(`/proc/${String(pid)}/stat`);
+        const cmdline = readText(`/proc/${String(pid)}/cmdline`);
+        return Promise.resolve(stat === null || cmdline === null ? null : parseProcRelayRow(stat, cmdline));
+      }
+      if (platform !== "darwin") return Promise.resolve(null);
+      if (!isAlive(pid)) {
+        cache.delete(pid);
+        return Promise.resolve(null);
+      }
+      const at = now();
+      const hit = cache.get(pid);
+      if (hit !== undefined && at - hit.at < COMMAND_PROBE_CACHE_MS) return hit.row;
+      const row = ps(pid)
+        .then((text) => (text === null ? null : parsePsRow(text)))
+        .catch(() => null);
+      if (hit === undefined && cache.size >= COMMAND_PROBE_CACHE_MAX) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
+      cache.delete(pid);
+      cache.set(pid, { at, row });
+      return row;
     },
   };
 }
