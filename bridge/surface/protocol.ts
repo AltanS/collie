@@ -2555,6 +2555,22 @@ export function withMentionEnd(request: SendRequest, match: PaneProfileMatch | n
   return endsOnMention(request.text, mention.lead) ? { ...request, text: `${request.text} ` } : request;
 }
 
+/**
+ * A `command` whose text starts with the harness's mention lead, on a harness whose profile does not reserve
+ * that lead (ADR 0203): the same request as a plain `send`. A client that cannot see the profile (the web's
+ * `COMMAND_LEADS` holds `@` for every harness) marks `@README.md` a command; on such a harness the lead only
+ * opens the harness's file list and the text is a message, so it commits with the submit key, which ignores
+ * that list where `mention.end` is `submit`. The bridge decides it from profile data, so every client gets
+ * one answer. The stored record keeps the mode the client sent.
+ */
+export function mentionAsMessage(request: SendRequest, match: PaneProfileMatch | null): SendRequest {
+  const profile = match?.profile;
+  const lead = profile?.mention?.lead;
+  if (request.mode !== "command" || profile === undefined || lead === undefined) return request;
+  if (reservedLead(request.text, profile.reservedLeads) !== null || !request.text.trimStart().startsWith(lead)) return request;
+  return { ...request, mode: "send" };
+}
+
 const HOLDABLE: ReadonlySet<SendMode> = new Set<SendMode>(["send", "command", "replace"]);
 /** The modes that join the end of a pane's queue: a new message or command the person typed. */
 const JOINS: ReadonlySet<SendMode> = new Set<SendMode>(["send", "command"]);
@@ -4830,8 +4846,9 @@ export class SendProtocol {
     const expected = own !== null || starting === null ? null : await this.deps.profile(starting, target.paneId);
     const match = own ?? expected;
     const state: RunState = {
-      // ADR 0203: a text that ends on a file mention gets the space its profile's `mention.end` asks for.
-      ...this.bareState(withMentionEnd(request, match), record, target, match),
+      // ADR 0203: a text that starts with an unreserved mention lead is a message, and a text that ends on a
+      // file mention gets the space its profile's `mention.end` asks for.
+      ...this.bareState(withMentionEnd(mentionAsMessage(request, match), match), record, target, match),
       released: release,
       overDraft,
       starting: own === null ? expected !== null : starting !== null,

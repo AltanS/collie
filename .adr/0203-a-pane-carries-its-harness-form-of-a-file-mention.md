@@ -7,7 +7,7 @@
   `web/src/lib/surface/profiles/omp.json`, `bridge/mention.ts` (the pane field, the member read, the
   contract number), `bridge/surface/shadow.ts` (`mentionOf`), `bridge/server.ts` (`withSurface`, the
   config route, `cwdDir` on the pane Files listing), `bridge/changes-root.ts` (`cwdUnderRoot`),
-  `bridge/surface/protocol.ts` (`withMentionEnd`), `bridge/crew/*` (the hello number, the merge),
+  `bridge/surface/protocol.ts` (`withMentionEnd`, `mentionAsMessage`), `bridge/crew/*` (the hello number, the merge),
   `web/src/lib/file-suggest.ts`, `web/src/hooks/use-file-suggestions.ts`, `web/src/components/composer.tsx`,
   `web/src/components/agent-chat.tsx`. Tests: `web/src/lib/surface/profile.test.ts`, `bridge/mention.test.ts`,
   `bridge/changes-root.test.ts`, `bridge/files-view.test.ts`, `bridge/surface/protocol.mention-end.test.ts`,
@@ -34,6 +34,10 @@ from strings that differ by host (Windows drives, symlinks).
    for omp. `end: "space"` makes the Send Protocol type one space after a text that ends on a mention before
    Enter, which closes the list; the stored record keeps the text the client sent. No shipped profile uses
    `space` yet: Claude Code, Codex, pi, kiro and hermes get a block when a recording proves it.
+   A text that STARTS with the lead, on a profile whose `reservedLeads` do not hold it, is a message: the
+   Send Protocol runs a `command` request for it as a `send` (`mentionAsMessage`), because a client that
+   cannot see the profile (the web app's `COMMAND_LEADS` holds `@` for every harness) marks it a command,
+   and on omp the command key Enter would act on the open list. The stored record keeps the client's mode.
 3. **The pane row carries the form.** `mention: {lead, quote}` on the pane wire, from `read` level up, never
    in the `see` view. A crew lead reads a member's field again and keeps only that shape.
 4. **The bridge names the folder.** The pane Files listing carries `cwdDir`: the pane's folder as a path

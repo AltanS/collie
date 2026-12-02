@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { Profile } from "../../web/src/lib/surface/profile.ts";
-import { endsOnMention, withMentionEnd, type SendRequest } from "./protocol.ts";
+import { endsOnMention, mentionAsMessage, withMentionEnd, type SendRequest } from "./protocol.ts";
 import { FakePane, neverEscape, omp, rig, useScratchDir } from "./protocol.rig.ts";
 
 useScratchDir();
@@ -67,6 +67,27 @@ describe("withMentionEnd", () => {
   });
 });
 
+describe("mentionAsMessage", () => {
+  const request = (over: Partial<SendRequest> = {}): SendRequest => ({ id: "req-mention-0002", text: "@README.md", mode: "command", ...over });
+
+  test("a command that starts with the mention lead runs as a send where the profile does not reserve the lead", async () => {
+    const match = await omp().deps.profile("omp");
+    expect(mentionAsMessage(request(), match).mode).toBe("send");
+    expect(mentionAsMessage(request({ text: "  @a.ts @b.ts" }), match).mode).toBe("send");
+    expect(mentionAsMessage(request({ text: "/model" }), match).mode).toBe("command");
+    expect(mentionAsMessage(request({ text: "!ls" }), match).mode).toBe("command");
+    expect(mentionAsMessage(request({ mode: "replace" }), match).mode).toBe("replace");
+    expect(mentionAsMessage(request(), null).mode).toBe("command");
+  });
+
+  test("a profile that reserves the lead, or names no mention, keeps the command", async () => {
+    const reserved = await omp({ edit: (profile) => ({ ...profile, reservedLeads: [...profile.reservedLeads, "@"] }) }).deps.profile("omp");
+    expect(mentionAsMessage(request(), reserved).mode).toBe("command");
+    const claude = await rig().deps.profile("claude");
+    expect(mentionAsMessage(request(), claude).mode).toBe("command");
+  });
+});
+
 describe("a send that ends on a mention", () => {
   test("space end: one space goes in after the text, the list closes, Enter sends; the record keeps the text sent", async () => {
     const { send, pane, deps } = rig({ pane: pickerPane(), edit: spaceEnd });
@@ -108,5 +129,14 @@ describe("a send that ends on a mention", () => {
     expect(answer.receipt).toMatchObject({ outcome: "sent" });
     expect(answer.receipt?.keys.at(-1)).toBe("ctrl+q");
     expect(pane.transcript.at(-1)).toBe(" > please read @README.md");
+  });
+
+  test("submit end (omp): a text that starts and ends on a mention, sent as a command by the web, goes out with Ctrl+Q", async () => {
+    const { send, pane, deps } = omp();
+    const answer = await send("@README.md", { id: "mention-omp-0002", mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("ctrl+q");
+    expect(pane.transcript.at(-1)).toBe(" > @README.md");
+    expect(deps.store.get("mention-omp-0002")?.mode).toBe("command");
   });
 });
