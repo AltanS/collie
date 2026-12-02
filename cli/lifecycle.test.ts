@@ -2703,7 +2703,9 @@ describe("restart off Windows, golden", () => {
     expect(await cmdRestart(h.deps)).toBe(EXIT.OK);
     expect(fold(h.exec.calls)).toEqual([
       ENV, ENV, ENV, ENV, "launchctl disable gui/501/herdr.collie", "launchctl bootout gui/501/herdr.collie", ...BUILD,
-      ENV, ENV, "tailscale status --json", "launchctl bootout gui/501/herdr.collie", "launchctl enable gui/501/herdr.collie",
+      // ADR 0196: one probe for an agent under the other label whose plist is gone; it shows nothing here.
+      ENV, ENV, "tailscale status --json", "launchctl print gui/501/dev.colliepwa.collie",
+      "launchctl bootout gui/501/herdr.collie", "launchctl enable gui/501/herdr.collie",
       "launchctl bootstrap gui/501 /home/pat/Library/LaunchAgents/herdr.collie.plist",
       "launchctl kickstart gui/501/herdr.collie", "launchctl print gui/501/herdr.collie", ENV, ENV,
       "launchctl print gui/501/herdr.collie", "launchctl print user/501/herdr.collie", "tailscale status --json",

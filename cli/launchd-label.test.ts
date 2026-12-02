@@ -148,8 +148,9 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     expect([...after.loaded]).toEqual([OLD]);
     expect(after.doubled).toEqual([]);
     expect(atLogin(h, after)).toEqual([OLD]);
-    // The other label is never named: a Mac that never ran a later build sees no new call.
-    expect(h.exec.calls.filter((call) => call.includes(NEW))).toEqual([]);
+    // The other label is named once, by the probe for a loaded agent whose file is gone; it shows
+    // nothing here, so nothing is booted out, removed or enabled under it.
+    expect(h.exec.calls.filter((call) => call.includes(NEW))).toEqual([`launchctl print gui/501/${NEW}`]);
     // What a roll back to 1.31 finds on disk is what 1.31 wrote: one plist, its own label. Its start
     // boots out and bootstraps that label only, so it still runs one agent.
     expect(plists(h)).toEqual([plistOf(OLD)]);
@@ -295,6 +296,40 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     expect(h.exec.calls.filter((call) => call.startsWith("launchctl "))).toEqual([]);
     expect(h.exec.killed).toEqual([]);
     expect(plists(h)).toEqual([plistOf(NEW)]);
+  });
+
+  test("a loaded agent under the other label whose plist is gone: start asks launchctl once and boots it out", async () => {
+    // A later Collie loaded dev.colliepwa.collie, then someone deleted its plist by hand: launchd still runs it.
+    const h = mac({ files: { [plistOf(OLD)]: literalPlist(OLD, BIN) } }, [OLD, NEW]);
+    const before: Launchd = { loaded: new Set([OLD, NEW]), disabled: new Set() };
+    expect(await cmdStart(h.deps)).toBe(EXIT.OK);
+    const launchctl = h.exec.calls.filter((call) => call.startsWith("launchctl "));
+    expect(launchctl.filter((call) => call === `launchctl print gui/501/${NEW}`)).toHaveLength(1);
+    const probed = launchctl.indexOf(`launchctl print gui/501/${NEW}`);
+    const retired = launchctl.indexOf(`launchctl bootout gui/501/${NEW}`);
+    const loaded = launchctl.indexOf(`launchctl bootstrap gui/501 ${plistOf(OLD)}`);
+    expect(retired).toBeGreaterThan(probed);
+    expect(loaded).toBeGreaterThan(retired);
+    expect(launchctl).toContain(`launchctl enable gui/501/${NEW}`);
+    const after = replay(h.exec.calls, before);
+    expect(agentsFor(after.loaded, "")).toEqual([OLD]);
+    expect(after.doubled).toEqual([]);
+    expect(atLogin(h, after)).toEqual([OLD]);
+    expect(h.io.stdout).toContain(`retired the launchd agent ${NEW}; Collie now runs as ${OLD}`);
+  });
+
+  test("no agent under the other label: the one probe shows nothing, and nothing else names that label", async () => {
+    const h = mac({ files: { [plistOf(OLD)]: literalPlist(OLD, BIN) } }, [OLD]);
+    expect(await cmdStart(h.deps)).toBe(EXIT.OK);
+    expect(h.exec.calls.filter((call) => call.includes(NEW))).toEqual([`launchctl print gui/501/${NEW}`]);
+    expect(h.io.stdout.join("\n")).not.toContain("retired the launchd agent");
+  });
+
+  test("the other label's plist on disk: the file retire runs and the probe for a gone file does not", async () => {
+    const h = mac({ files: { [plistOf(NEW)]: literalPlist(NEW, BIN) } }, [NEW]);
+    expect(await cmdStart(h.deps)).toBe(EXIT.OK);
+    expect(h.exec.calls).not.toContain(`launchctl print gui/501/${NEW}`);
+    expect(h.exec.calls).toContain(`launchctl bootout gui/501/${NEW}`);
   });
 
   test("uninstall removes the agent under either label and clears both records", async () => {

@@ -62,8 +62,11 @@ back target reads the new form.
 - A death between the retire and the new bootstrap leaves no agent running, as a crash inside any
   restart does. The plist this build writes is on disk before the retire, so the next login or the
   next `start` of either build loads one agent.
-- An agent under the other label that is loaded while its plist was deleted by hand is not retired:
-  the retire keys on the file, as launchd's own login load does.
+- An agent under the other label that is loaded while its plist was deleted by hand is retired too.
+  Before `start` loads its own agent, and only when no entry sits at the other label's path, it asks
+  `launchctl print gui/<uid>/<other label>` once; when that agent is loaded, it boots it out and runs
+  `enable`, as the retire does for a file (`retireLoadedOtherAgent`). A start whose retire found the
+  file makes no probe. Every `start` on a Mac makes this one extra call.
 - A Home Manager agent declared under the other label is left alone, and Collie loads no agent of its
   own beside it. When the other label's plist is a symlink, `start`, `restart` and the update's restart
   print one line that names the label and says Collie does not manage that agent, and they end with

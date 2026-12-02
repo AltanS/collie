@@ -244,11 +244,29 @@ function leaveForeignAgent(deps: LifecycleDeps): boolean {
  * `disable` record a `stop` left. Death between the removal and this build's bootstrap leaves no
  * agent, as a crash inside any restart does; the next `start` of either build loads one.
  */
-function retireOtherAgent(deps: LifecycleDeps): void {
-  if (!hasOtherAgent(deps)) return;
+function retireOtherAgent(deps: LifecycleDeps): boolean {
+  if (!hasOtherAgent(deps)) return false;
   const target = otherLaunchdTarget(deps.uid(), deps.ctx.instance);
   deps.exec.capture("launchctl", ["bootout", target]);
   deps.files.remove(otherAgentFilePath(deps.ctx.home, deps.ctx.instance));
+  deps.exec.capture("launchctl", ["enable", target]);
+  deps.io.out(`retired the launchd agent ${otherAgentLabel(deps.ctx.instance)}; Collie now runs as ${agentLabel(deps.ctx.instance)}`);
+  return true;
+}
+
+/**
+ * Retire an agent under the other label that launchd still holds while its plist is gone (deleted by
+ * hand after a later Collie loaded it), before `start` loads this build's own (ADR 0196). One `launchctl
+ * print` of the other label in the `gui` domain; when it shows the job, the same bootout and `enable` as
+ * {@link retireOtherAgent}, with no file to remove. Only when no entry of any kind sits at the other
+ * label's path: a regular file is {@link retireOtherAgent}'s, and a symlink is another manager's.
+ */
+function retireLoadedOtherAgent(deps: LifecycleDeps): void {
+  if (deps.files.entryType(otherAgentFilePath(deps.ctx.home, deps.ctx.instance)) !== null) return;
+  const target = otherLaunchdTarget(deps.uid(), deps.ctx.instance);
+  const shown = deps.exec.capture("launchctl", ["print", target]);
+  if (!shown.found || shown.code !== 0 || shown.stdout.trim() === "") return;
+  deps.exec.capture("launchctl", ["bootout", target]);
   deps.exec.capture("launchctl", ["enable", target]);
   deps.io.out(`retired the launchd agent ${otherAgentLabel(deps.ctx.instance)}; Collie now runs as ${agentLabel(deps.ctx.instance)}`);
 }
@@ -511,7 +529,8 @@ async function startLaunchd(deps: LifecycleDeps): Promise<number> {
   // new one can still lose a race for the port — it exits nonzero and KeepAlive brings it back
   // after ThrottleInterval, so the migration self-heals; `start` may just warn once on the way.
   stopPidfileProcess(deps);
-  retireOtherAgent(deps);
+  // The file's retire, else one probe for an agent whose file is gone: never both for one start.
+  if (!retireOtherAgent(deps)) retireLoadedOtherAgent(deps);
   // Bootout first so `start` is idempotent: bootstrap on a loaded label errors, and quietly running
   // a second bridge is the failure this branch removes. `enable` undoes a previous `stop`.
   deps.exec.capture("launchctl", ["bootout", target]);
