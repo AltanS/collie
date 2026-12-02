@@ -54,3 +54,17 @@ bridge, so a rule that only the web app computes is a gap for them.
 - A new row kind or entry is one edit of the table and one test, not a hunt through four sheets.
 - The terminal client can offer Mark seen with no web code once it reads `paneSeen` and `manualUnseen`.
 - ADR 0003 holds the seen mark itself; this record holds how a person and a client reach it.
+
+## Addendum (2026-12-02): the unseen mark is a control
+
+The frequent act on a finished session nobody looked at is to clear its mark without opening it; the rare
+act is to set one. So on a row that shows the unseen mark (the phone's list, a space's list, the
+large-screen sidebar), a tap on the mark marks the session seen through the route of point 4, with a fresh
+`requestId`, and the row does not open; a refusal shows its text in the status line. The mark keeps its
+place and its look. A row is a `<button>`, which cannot hold another, so the mark's reach is a transparent
+44 by 44 px button over the row, in a wrapper marked `data-row-box`, centred on the mark by measurement;
+no text moves (`web/src/components/seen-mark-target.tsx`). It is drawn only where the machine says
+`paneSeen` and `canMarkSeen` holds, on a device that may write; elsewhere the mark is the picture it was.
+It is named "Mark as seen" and takes Enter and Space. A press on it belongs to the row in the same box, so
+a hold that starts on the mark arms the row (ADR 0202's addendum) or, where the row cannot move, opens its
+menu at the mark. Mark as seen and Mark as unseen stay in the row's menu.

@@ -61,3 +61,24 @@ an order Collie kept beside it would disagree with the desk.
 - A move made in Herdr's own interface reaches Collie on the next poll; Collie does not subscribe to Herdr's
   move events, because one unknown event type rejects the whole subscription on an older Herdr.
 - The terminal client reads the same order with no code of its own: it ranks tabs by their place in `tabs`.
+
+## Addendum (2026-12-02): a still hold arms the row; the menu waits for the lift
+
+On a phone the hold-then-drag of point 5 never started. The row's menu opened at the end of the same
+hold (the long press's timer at 500 ms, or Android's `contextmenu`), with the finger still down; a finger
+waits for the hold to show before it moves, so by then the sheet stood over the list. The Chromium tier
+missed it because its drag cases used a mouse. Now one module, `web/src/hooks/use-row-hold.ts`, decides
+every press on a row that can move, in every list: on touch a press held still to the shared hold mark
+(`LONG_PRESS_MS`) arms the row (one haptic tick, the hold's look stays pressed) and opens nothing; a move
+past `MOVE_CANCEL_PX` after that is a drag and never a menu; a lift without that move opens the row's menu
+at the lift; a move before the mark is a scroll; Android's `contextmenu` is the arm; a second finger
+cancels. An armed move does not scroll, because a non-passive `touchmove` listener on the document
+prevents it while a touch row is armed (a `touch-action` set after the press would come too late). A mouse
+keeps its old gesture: a right click and the Menu key open the menu at once, a left press drags after 6 px
+with no hold. The touch arm moves from 220 ms to the shared 500 ms mark, so a slow tap stays a tap. While a
+host's drag is on it carries `data-row-hold`, and a row's own long press stands down for its rows
+(`web/src/lib/row-hold-dom.ts`); a row that cannot move (`canReorder` in `web/src/lib/order-move.ts`: no
+route, no right to write, not place order, under a search, a child drawn under its parent) keeps its own
+long press and opens its menu at the mark, as before. `useReorderDrag` and the sidebar's `useRowDrag` keep
+only the drop. Proof: `web/e2e/row-touch.spec.ts`, through Chromium's own touch pipeline; a real Android
+finger and iOS are not proven.

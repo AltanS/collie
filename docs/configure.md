@@ -1549,9 +1549,9 @@ The layout has three parts.
   field, and a row with the count of what needs you and the three list views. While you filter, the
   field shows how many rows match, such as `3 of 14`. **New space** and **Settings** sit at its foot.
 - **The row of panes.** Each space keeps its own row, and the row scrolls sideways. Tap a pane in
-  the sidebar to show it. Hold it (right-click with a mouse) for **Open here**, which replaces the
+  the sidebar to show it. Hold it and lift (right-click with a mouse) for **Open here**, which replaces the
   pane you are in, or **Open beside**, which adds it next to that pane. You can also drag a pane
-  into the row. **Remove from view** takes a pane out of the row. The agent keeps running.
+  into the row: hold it until it presses in, then move it (with a mouse, just drag it). **Remove from view** takes a pane out of the row. The agent keeps running.
 - **The space header.** It holds the space's name, its tabs and a **+** for a new tab. A long name
   takes at most a third of the bar and ends in an ellipsis, and the tabs start a small gap after it;
   point at it to read the whole name. Hold a tab
