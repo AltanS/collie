@@ -51,8 +51,11 @@ import {
   bridgeEnvironment,
   collieBinary,
   launchAgentPlist,
+  legacyAgentFilePath,
+  legacyAgentLabel,
   logFileName,
   pidFileName,
+  scheduledTaskName,
   type ServiceSpec,
   serviceSpec,
   systemdUnit,
@@ -184,6 +187,32 @@ export function supervisionTier(
 const launchdDomain = (uid: number): string => `gui/${uid}`;
 const launchdTarget = (uid: number, instance: string | null): string =>
   `gui/${uid}/${agentLabel(instance)}`;
+const legacyLaunchdTarget = (uid: number, instance: string | null): string =>
+  `gui/${uid}/${legacyAgentLabel(instance)}`;
+
+/**
+ * Whether this instance still has the agent an older Collie wrote under the legacy label
+ * (`herdr.collie`). Only a regular file counts: Collie writes its plist in place, so a symlink
+ * there is another manager's (Home Manager links its agents in from the store), and not Collie's to
+ * stop or remove.
+ */
+const hasLegacyAgent = (deps: LifecycleDeps): boolean =>
+  deps.files.entryType(legacyAgentFilePath(deps.ctx.home, deps.ctx.instance)) === "file";
+
+/**
+ * Retire the agent an older Collie installed under the legacy label, before the current one is
+ * bootstrapped: both would run a bridge on the same port, and the loser would crash-loop under
+ * KeepAlive. The same three steps as `stop` then `uninstall`: bootout, remove the plist so the
+ * next login does not load it again, and `enable` to clear a `disable` record `stop` left.
+ */
+function retireLegacyAgent(deps: LifecycleDeps): void {
+  if (!hasLegacyAgent(deps)) return;
+  const target = legacyLaunchdTarget(deps.uid(), deps.ctx.instance);
+  deps.exec.capture("launchctl", ["bootout", target]);
+  deps.files.remove(legacyAgentFilePath(deps.ctx.home, deps.ctx.instance));
+  deps.exec.capture("launchctl", ["enable", target]);
+  deps.io.out(`retired the launchd agent ${legacyAgentLabel(deps.ctx.instance)}; Collie now runs as ${agentLabel(deps.ctx.instance)}`);
+}
 
 // Both are per-instance, and both default to today's names. Two instances may legitimately share one
 // config dir (the knob invents no dirs), so an unsuffixed `collie.pid` shared between them would have
@@ -305,7 +334,8 @@ export function resolveTailscaleHosts(deps: LifecycleDeps): string {
   if (found.length > 0) return found.join(",");
   const kept = bakedTailscaleHosts(
     deps.files.read(unitFilePath(deps.ctx.home, deps.ctx.instance)) ??
-      deps.files.read(agentFilePath(deps.ctx.home, deps.ctx.instance)),
+      deps.files.read(agentFilePath(deps.ctx.home, deps.ctx.instance)) ??
+      deps.files.read(legacyAgentFilePath(deps.ctx.home, deps.ctx.instance)),
   );
   deps.io.err(
     "error: 'tailscale status' named no host for this node — the allowlist was not discovered.",
@@ -434,6 +464,7 @@ async function startLaunchd(deps: LifecycleDeps): Promise<number> {
   // new one can still lose a race for the port — it exits nonzero and KeepAlive brings it back
   // after ThrottleInterval, so the migration self-heals; `start` may just warn once on the way.
   stopPidfileProcess(deps);
+  retireLegacyAgent(deps);
   // Bootout first so `start` is idempotent: bootstrap on a loaded label errors, and quietly running
   // a second bridge is the failure this branch removes. `enable` undoes a previous `stop`.
   deps.exec.capture("launchctl", ["bootout", target]);
@@ -473,7 +504,7 @@ async function startLaunchd(deps: LifecycleDeps): Promise<number> {
 // find the launcher and the bridge through the record, and kill each only when the process table
 // says it is still this checkout's.
 
-const taskName = (deps: LifecycleDeps): string => agentLabel(deps.ctx.instance);
+const taskName = (deps: LifecycleDeps): string => scheduledTaskName(deps.ctx.instance);
 
 /** The record's path, its text, and what that text says (null when it says nothing usable). */
 interface TaskRecordRead {
@@ -1035,6 +1066,12 @@ const BACKENDS = {
       const target = launchdTarget(deps.uid(), deps.ctx.instance);
       deps.exec.capture("launchctl", ["disable", target]);
       deps.exec.capture("launchctl", ["bootout", target]);
+      // An install not yet started since the label changed still runs under the legacy one.
+      if (hasLegacyAgent(deps)) {
+        const legacy = legacyLaunchdTarget(deps.uid(), deps.ctx.instance);
+        deps.exec.capture("launchctl", ["disable", legacy]);
+        deps.exec.capture("launchctl", ["bootout", legacy]);
+      }
       stopPidfileProcess(deps);
     },
     remove(deps) {
@@ -1043,6 +1080,7 @@ const BACKENDS = {
       // `stop`'s `disable` is a record in launchd's per-user database and outlives the plist, so clear
       // it or a reinstall inherits a disabled label. `enable` resets that state; it can't delete the row.
       deps.exec.capture("launchctl", ["enable", launchdTarget(deps.uid(), deps.ctx.instance)]);
+      retireLegacyAgent(deps);
     },
     describe(deps) {
       const pid = pidfileDescription(deps);
@@ -1219,11 +1257,14 @@ export function otherInstalledInstances(deps: Pick<LifecycleDeps, "ctx" | "files
     if (tier === "launchd") return agentFilePath(deps.ctx.home, instance);
     return null;
   };
+  const legacy = (name: string): string | null =>
+    tier === "launchd" ? legacyAgentFilePath(deps.ctx.home, name === DEFAULT_INSTANCE ? null : name) : null;
   return listInstances(deps.ctx.home, (path) => deps.files.exists(path), (path) => deps.files.list(path))
     .filter((name) => name !== own)
     .filter((name) => {
       const path = definition(name);
-      return path === null || deps.files.exists(path);
+      const old = legacy(name);
+      return path === null || deps.files.exists(path) || (old !== null && deps.files.exists(old));
     });
 }
 
@@ -1360,9 +1401,11 @@ export async function cmdExecBridge(deps: LifecycleDeps): Promise<number> {
 /** Discover both domains without adopting an agent another service manager owns. */
 function launchdServiceDescriptions(deps: LifecycleDeps): string[] {
   const uid = deps.uid();
-  const label = agentLabel(deps.ctx.instance);
   const descriptions: string[] = [];
-  for (const domain of ["gui", "user"]) {
+  // The legacy label too: an install not yet started since the label changed, or a Home Manager
+  // agent still declared under it, is the bridge that serves until then.
+  const labels = [agentLabel(deps.ctx.instance), legacyAgentLabel(deps.ctx.instance)];
+  for (const [label, domain] of labels.flatMap((l) => ["gui", "user"].map((d) => [l, d] as const))) {
     const target = `${domain}/${uid}/${label}`;
     const result = deps.exec.capture("launchctl", ["print", target]);
     if (!result.found || result.code !== 0 || result.stdout.trim() === "") continue;

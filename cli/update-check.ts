@@ -34,7 +34,7 @@ import {
 import { packageCommand } from "./package-command.ts";
 import { EXIT, type Io } from "./io.ts";
 import { type LinkReader, realLinkFs } from "./link.ts";
-import { agentFilePath, agentLabel, unitFilePath, unitName } from "./unit.ts";
+import { agentFilePath, legacyAgentFilePath, scheduledTaskName, unitFilePath, unitName } from "./unit.ts";
 import { supervisionTier } from "./lifecycle.ts";
 import { queryTask, TASK_QUERY_PATIENT_MS } from "./task-scheduler.ts";
 import {
@@ -687,7 +687,11 @@ async function listTags(deps: UpdateCheckDeps, install: InstallKind, repo: strin
 export function serviceCheck(deps: UpdateCheckDeps): PreflightCheck {
   const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
   if (tier === "launchd") {
-    const plist = agentFilePath(deps.ctx.home, deps.ctx.instance);
+    // An agent an older Collie wrote under the legacy label counts: the restart retires it and
+    // installs the agent under the current label.
+    const current = agentFilePath(deps.ctx.home, deps.ctx.instance);
+    const legacy = legacyAgentFilePath(deps.ctx.home, deps.ctx.instance);
+    const plist = !deps.files.exists(current) && deps.files.exists(legacy) ? legacy : current;
     return deps.files.exists(plist)
       ? green("service", `the LaunchAgent at ${plist} is in place — the update can restart it`)
       : red(
@@ -700,7 +704,7 @@ export function serviceCheck(deps: UpdateCheckDeps): PreflightCheck {
     // Windows. The update restarts the bridge through the task's launcher, so the task is what must
     // be there. This branch was missing, and the systemd one below refused every update from the
     // phone with "no systemd user unit" (M43 spec 08 rehearsal, 2026-10-02).
-    const name = agentLabel(deps.ctx.instance);
+    const name = scheduledTaskName(deps.ctx.instance);
     const task = queryTask(deps.exec, name, deps.host, TASK_QUERY_PATIENT_MS);
     // Amber, never red: a query that timed out is not a missing task, and a red here would block the
     // phone's Update button on a machine whose task is fine (#762).

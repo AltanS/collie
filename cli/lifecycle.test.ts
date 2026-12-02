@@ -462,7 +462,7 @@ describe("start, on systemd", () => {
 });
 
 describe("start, on launchd", () => {
-  const JOB = "launchctl print gui/501/herdr.collie";
+  const JOB = "launchctl print gui/501/dev.colliepwa.collie";
   const RUNNING: NonNullable<Scripted["answers"]>[number] = [JOB, { stdout: "gui/501/herdr.collie = {\n\tstate = running\n\tpid = 4242\n}\n" }];
   const LOADED: NonNullable<Scripted["answers"]>[number] = [JOB, { stdout: "gui/501/herdr.collie = {\n\tstate = not running\n}\n" }];
   // A job that came up is the default, so a test names only how it differs. The first matching
@@ -473,17 +473,17 @@ describe("start, on launchd", () => {
   test("installs the plist mode 644 and bootstraps it, idempotently", async () => {
     const h = darwin();
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
-    const plist = h.files.entries.get(`${HOME}/Library/LaunchAgents/herdr.collie.plist`);
+    const plist = h.files.entries.get(`${HOME}/Library/LaunchAgents/dev.colliepwa.collie.plist`);
     expect(plist?.mode).toBe(0o644);
     expect(plist?.text).toContain("<string>_exec-bridge</string>");
     // Bootout first: bootstrap on a loaded label errors, and a second bridge running quietly is the
     // failure this branch removes.
-    expect(h.exec.calls).toContain("launchctl bootout gui/501/herdr.collie");
-    expect(h.exec.calls).toContain("launchctl enable gui/501/herdr.collie");
+    expect(h.exec.calls).toContain("launchctl bootout gui/501/dev.colliepwa.collie");
+    expect(h.exec.calls).toContain("launchctl enable gui/501/dev.colliepwa.collie");
     expect(h.exec.calls).toContain(
-      `launchctl bootstrap gui/501 ${join(HOME, "Library", "LaunchAgents", "herdr.collie.plist")}`,
+      `launchctl bootstrap gui/501 ${join(HOME, "Library", "LaunchAgents", "dev.colliepwa.collie.plist")}`,
     );
-    expect(h.io.stdout).toContain("bridge started (launchd: herdr.collie)");
+    expect(h.io.stdout).toContain("bridge started (launchd: dev.colliepwa.collie)");
   });
 
   test("kickstarts the job after bootstrap, and says started once a pid shows", async () => {
@@ -492,9 +492,9 @@ describe("start, on launchd", () => {
     const launchctl = h.exec.calls.filter((c) => c.startsWith("launchctl "));
     const boot = launchctl.findIndex((c) => c.startsWith("launchctl bootstrap"));
     // No `-k`: a job that is already running is left alone.
-    expect(launchctl[boot + 1]).toBe("launchctl kickstart gui/501/herdr.collie");
+    expect(launchctl[boot + 1]).toBe("launchctl kickstart gui/501/dev.colliepwa.collie");
     expect(launchctl[boot + 2]).toBe(JOB);
-    expect(h.io.stdout).toContain("bridge started (launchd: herdr.collie)");
+    expect(h.io.stdout).toContain("bridge started (launchd: dev.colliepwa.collie)");
     expect(h.io.stderr.join("\n")).not.toContain("no process is running");
   });
 
@@ -503,8 +503,8 @@ describe("start, on launchd", () => {
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
     expect(h.io.stdout.join("\n")).not.toContain("bridge started");
     const err = h.io.stderr.join("\n");
-    expect(err).toContain("warn: launchd loaded herdr.collie but no process is running");
-    expect(err).toContain("launchctl kickstart gui/501/herdr.collie");
+    expect(err).toContain("warn: launchd loaded dev.colliepwa.collie but no process is running");
+    expect(err).toContain("launchctl kickstart gui/501/dev.colliepwa.collie");
     expect(err).toContain(join(CONFIG, "collie.log"));
     // Five reads of the job, one more than the waits between them.
     expect(h.exec.calls.filter((c) => c === JOB).length).toBeGreaterThanOrEqual(5);
@@ -528,7 +528,7 @@ describe("start, on launchd", () => {
       answers: [[JOB, { perCall: (n) => (n < 3 ? { stdout: "state = not running\n" } : { stdout: "\tpid = 4242\n" }) }]],
     });
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
-    expect(h.io.stdout).toContain("bridge started (launchd: herdr.collie)");
+    expect(h.io.stdout).toContain("bridge started (launchd: dev.colliepwa.collie)");
     expect(h.io.stderr.join("\n")).not.toContain("no process is running");
   });
 
@@ -536,7 +536,7 @@ describe("start, on launchd", () => {
     // RunAtLoad already started it, so kickstart may refuse; the pid is what decides.
     const h = darwin({ answers: [["launchctl kickstart", { code: 113, stderr: "Could not find service" }]] });
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
-    expect(h.io.stdout).toContain("bridge started (launchd: herdr.collie)");
+    expect(h.io.stdout).toContain("bridge started (launchd: dev.colliepwa.collie)");
     expect(h.io.stderr.join("\n")).not.toContain("no process is running");
   });
 
@@ -570,7 +570,7 @@ describe("start, on launchd", () => {
     });
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
     expect(h.exec.calls.filter((c) => c.startsWith("launchctl bootstrap")).length).toBe(2);
-    expect(h.io.stdout).toContain("bridge started (launchd: herdr.collie)");
+    expect(h.io.stdout).toContain("bridge started (launchd: dev.colliepwa.collie)");
   });
 
   test("degrades to unsupervised after three failures instead of leaving no bridge at all", async () => {
@@ -1846,8 +1846,8 @@ describe("stop", () => {
   test("launchd: disable AND bootout — together they are `disable --now`", async () => {
     const h = harness({ host: hostFor("darwin"), answers: NO_SYSTEMD });
     expect(await cmdStop(h.deps)).toBe(EXIT.OK);
-    expect(h.exec.calls).toContain("launchctl disable gui/501/herdr.collie");
-    expect(h.exec.calls).toContain("launchctl bootout gui/501/herdr.collie");
+    expect(h.exec.calls).toContain("launchctl disable gui/501/dev.colliepwa.collie");
+    expect(h.exec.calls).toContain("launchctl bootout gui/501/dev.colliepwa.collie");
   });
 
   test("unsupervised: the pidfile process, and nothing else", async () => {
@@ -1976,14 +1976,14 @@ describe("the status banner", () => {
 
     expect(
       serviceDescription(
-        darwin([["launchctl print gui/501/herdr.collie", { stdout: "\tstate = running\n\tpid = 4242\n" }]]),
+        darwin([["launchctl print gui/501/dev.colliepwa.collie", { stdout: "\tstate = running\n\tpid = 4242\n" }]]),
       ),
-    ).toBe("launchd (gui/501/herdr.collie) · active (pid 4242)");
+    ).toBe("launchd (gui/501/dev.colliepwa.collie) · active (pid 4242)");
     expect(
-      serviceDescription(darwin([["launchctl print gui/501/herdr.collie", { stdout: "\tstate = waiting\n" }]])),
-    ).toBe("launchd (gui/501/herdr.collie) · loaded, not running");
+      serviceDescription(darwin([["launchctl print gui/501/dev.colliepwa.collie", { stdout: "\tstate = waiting\n" }]])),
+    ).toBe("launchd (gui/501/dev.colliepwa.collie) · loaded, not running");
     expect(serviceDescription(darwin([["launchctl print", { code: 1 }]]))).toBe(
-      "launchd (herdr.collie) · not loaded",
+      "launchd (dev.colliepwa.collie) · not loaded",
     );
     // Not loaded, but a pidfile: bootstrap was refused and a bridge IS serving. Saying "not loaded"
     // there reads as "nothing is up" while the phone is being answered.
@@ -2002,13 +2002,13 @@ describe("the status banner", () => {
       host: hostFor("darwin"),
       answers: [
         ...NO_SYSTEMD,
-        ["launchctl print gui/501/herdr.collie", { code: 1 }],
-        ["launchctl print user/501/herdr.collie", { stdout }],
+        ["launchctl print gui/501/dev.colliepwa.collie", { code: 1 }],
+        ["launchctl print user/501/dev.colliepwa.collie", { stdout }],
       ],
       // An old fallback pidfile must not hide the now-supervised agent.
       files: { [`${CONFIG}/collie.pid`]: "9999\n" },
     });
-    expect(serviceDescription(h.deps)).toBe(`launchd (user/501/herdr.collie) · ${state}`);
+    expect(serviceDescription(h.deps)).toBe(`launchd (user/501/dev.colliepwa.collie) · ${state}`);
   });
 
   test("reports both domains instead of hiding a running user agent behind a stopped GUI agent", () => {
@@ -2016,13 +2016,13 @@ describe("the status banner", () => {
       host: hostFor("darwin"),
       answers: [
         ...NO_SYSTEMD,
-        ["launchctl print gui/501/herdr.collie", { stdout: "\tstate = waiting\n" }],
-        ["launchctl print user/501/herdr.collie", { stdout: "\tpid = 4242\n" }],
+        ["launchctl print gui/501/dev.colliepwa.collie", { stdout: "\tstate = waiting\n" }],
+        ["launchctl print user/501/dev.colliepwa.collie", { stdout: "\tpid = 4242\n" }],
       ],
     });
     expect(serviceDescription(h.deps)).toBe(
-      "launchd (gui/501/herdr.collie) · loaded, not running; " +
-      "launchd (user/501/herdr.collie) · active (pid 4242)",
+      "launchd (gui/501/dev.colliepwa.collie) · loaded, not running; " +
+      "launchd (user/501/dev.colliepwa.collie) · active (pid 4242)",
     );
   });
 
@@ -2031,31 +2031,33 @@ describe("the status banner", () => {
       host: hostFor("darwin"),
       answers: [
         ...NO_SYSTEMD,
-        ["launchctl print gui/501/herdr.collie", { code: 1, stdout: "\tpid = 9999\n" }],
-        ["launchctl print user/501/herdr.collie", { stdout: "\tpid = 4242\n" }],
+        ["launchctl print gui/501/dev.colliepwa.collie", { code: 1, stdout: "\tpid = 9999\n" }],
+        ["launchctl print user/501/dev.colliepwa.collie", { stdout: "\tpid = 4242\n" }],
       ],
     });
-    expect(serviceDescription(h.deps)).toBe("launchd (user/501/herdr.collie) · active (pid 4242)");
+    expect(serviceDescription(h.deps)).toBe("launchd (user/501/dev.colliepwa.collie) · active (pid 4242)");
   });
 
   test("status of a Home Manager agent is read-only and targets only the selected instance", async () => {
-    const plist = `${HOME}/Library/LaunchAgents/herdr.collie-next.plist`;
+    const plist = `${HOME}/Library/LaunchAgents/dev.colliepwa.collie-next.plist`;
     const h = harness({
       instance: "next",
       host: hostFor("darwin"),
       env: { COLLIE_SKIP_SERVE: "1" },
       answers: [
         ...NO_SYSTEMD,
-        ["launchctl print gui/501/herdr.collie-next", { code: 1 }],
-        ["launchctl print user/501/herdr.collie-next", { stdout: "\tpid = 4242\n" }],
+        ["launchctl print gui/501/dev.colliepwa.collie-next", { code: 1 }],
+        ["launchctl print user/501/dev.colliepwa.collie-next", { stdout: "\tpid = 4242\n" }],
       ],
       files: { [plist]: "Home Manager owns this agent" },
     });
     h.files.readOnly.add(plist);
     const before = new Map(h.files.entries);
     expect(await cmdStatus(h.deps)).toBe(EXIT.OK);
-    expect(h.io.stdout.join("\n")).toContain("launchd (user/501/herdr.collie-next) · active (pid 4242)");
+    expect(h.io.stdout.join("\n")).toContain("launchd (user/501/dev.colliepwa.collie-next) · active (pid 4242)");
     expect(h.exec.calls.filter((call) => call.startsWith("launchctl "))).toEqual([
+      "launchctl print gui/501/dev.colliepwa.collie-next",
+      "launchctl print user/501/dev.colliepwa.collie-next",
       "launchctl print gui/501/herdr.collie-next",
       "launchctl print user/501/herdr.collie-next",
     ]);
@@ -2332,7 +2334,7 @@ describe("logs", () => {
 describe("uninstall", () => {
   const RECORD = `${CONFIG}/tailscale-managed-handler`;
   const UNIT_FILE = `${HOME}/.config/systemd/user/collie.service`;
-  const PLIST = `${HOME}/Library/LaunchAgents/herdr.collie.plist`;
+  const PLIST = `${HOME}/Library/LaunchAgents/dev.colliepwa.collie.plist`;
   const OWNED = '{"TCP":{"443":{"HTTPS":true}},"Web":{"host.example:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8787"}}}}}';
 
   test("on systemd: stops, unpublishes, removes the unit, and keeps .env and the checkout", async () => {
@@ -2436,8 +2438,8 @@ describe("uninstall", () => {
     expect(await cmdUninstall(h.deps)).toBe(EXIT.OK);
     expect(h.files.exists(PLIST)).toBe(false);
     // `stop`'s disable outlives the plist; `enable` resets it. Order matters: plist first.
-    const disable = h.exec.calls.indexOf("launchctl disable gui/501/herdr.collie");
-    const enable = h.exec.calls.indexOf("launchctl enable gui/501/herdr.collie");
+    const disable = h.exec.calls.indexOf("launchctl disable gui/501/dev.colliepwa.collie");
+    const enable = h.exec.calls.indexOf("launchctl enable gui/501/dev.colliepwa.collie");
     expect(disable).toBeGreaterThanOrEqual(0);
     expect(enable).toBeGreaterThan(disable);
   });
@@ -2495,8 +2497,8 @@ describe("the COLLIE_INSTANCE knob", () => {
   test("the launchd label, plist and target are the instance's own", async () => {
     const h = harness({ instance: "v1", answers: NO_SYSTEMD, host: hostFor("darwin") });
     expect(await cmdStop(h.deps)).toBe(EXIT.OK);
-    expect(h.exec.calls).toContain("launchctl bootout gui/501/herdr.collie-v1");
-    expect(h.exec.calls).not.toContain("launchctl bootout gui/501/herdr.collie");
+    expect(h.exec.calls).toContain("launchctl bootout gui/501/dev.colliepwa.collie-v1");
+    expect(h.exec.calls).not.toContain("launchctl bootout gui/501/dev.colliepwa.collie");
   });
 
   test("`logs` reads the instance's own journal unit and its own log file", () => {
@@ -2619,17 +2621,18 @@ describe("restart off Windows, golden", () => {
   test("launchd: bootout, build, bootstrap, kickstart, read the pid back, the banner", async () => {
     const h = harness({
       host: hostFor("darwin"),
-      answers: [...NO_SYSTEMD, ["launchctl print gui/501/herdr.collie", { stdout: "\tpid = 4242\n" }]],
+      answers: [...NO_SYSTEMD, ["launchctl print gui/501/dev.colliepwa.collie", { stdout: "\tpid = 4242\n" }]],
     });
     expect(await cmdRestart(h.deps)).toBe(EXIT.OK);
     expect(fold(h.exec.calls)).toEqual([
-      ENV, ENV, ENV, ENV, "launchctl disable gui/501/herdr.collie", "launchctl bootout gui/501/herdr.collie", ...BUILD,
-      ENV, ENV, "tailscale status --json", "launchctl bootout gui/501/herdr.collie", "launchctl enable gui/501/herdr.collie",
-      "launchctl bootstrap gui/501 /home/pat/Library/LaunchAgents/herdr.collie.plist",
-      "launchctl kickstart gui/501/herdr.collie", "launchctl print gui/501/herdr.collie", ENV, ENV,
+      ENV, ENV, ENV, ENV, "launchctl disable gui/501/dev.colliepwa.collie", "launchctl bootout gui/501/dev.colliepwa.collie", ...BUILD,
+      ENV, ENV, "tailscale status --json", "launchctl bootout gui/501/dev.colliepwa.collie", "launchctl enable gui/501/dev.colliepwa.collie",
+      "launchctl bootstrap gui/501 /home/pat/Library/LaunchAgents/dev.colliepwa.collie.plist",
+      "launchctl kickstart gui/501/dev.colliepwa.collie", "launchctl print gui/501/dev.colliepwa.collie", ENV, ENV,
+      "launchctl print gui/501/dev.colliepwa.collie", "launchctl print user/501/dev.colliepwa.collie",
       "launchctl print gui/501/herdr.collie", "launchctl print user/501/herdr.collie", "tailscale status --json",
     ]);
-    expect(fold(h.io.stdout)).toEqual([...head, "bridge started (launchd: herdr.collie)", ...banner("launchd (gui/501/herdr.collie) · active (pid 4242)")]);
+    expect(fold(h.io.stdout)).toEqual([...head, "bridge started (launchd: dev.colliepwa.collie)", ...banner("launchd (gui/501/dev.colliepwa.collie) · active (pid 4242)")]);
     expect(fold(h.io.stderr)).toEqual(noTailnet);
   });
 
@@ -2639,5 +2642,86 @@ describe("restart off Windows, golden", () => {
     expect(fold(h.exec.calls)).toEqual([ENV, ENV, ENV, ENV, ...BUILD, ENV, ENV, "tailscale status --json", ENV, ENV, "tailscale status --json"]);
     expect(fold(h.io.stdout)).toEqual([...head, "bridge started (pid 4242, unsupervised)", ...banner("pid 4242 (unsupervised)")]);
     expect(h.exec.spawned.map((x) => fold(x.command))).toEqual([["/opt/collie/bin/collie", "_exec-bridge"]]);
+  });
+});
+
+describe("launchd: the agent leaves the legacy herdr.collie label", () => {
+  const AGENTS = join(HOME, "Library", "LaunchAgents");
+  const LEGACY = join(AGENTS, "herdr.collie.plist");
+  const CURRENT = join(AGENTS, "dev.colliepwa.collie.plist");
+  const RUNNING: NonNullable<Scripted["answers"]>[number] = ["launchctl print gui/501/dev.colliepwa.collie", { stdout: "\tpid = 4242\n" }];
+  const darwin = (over: HarnessOptions = {}): Harness =>
+    harness({ ...over, host: hostFor("darwin"), answers: [...NO_SYSTEMD, ...(over.answers ?? []), RUNNING] });
+  const launchctl = (h: Harness): string[] => h.exec.calls.filter((c) => c.startsWith("launchctl "));
+
+  test("start boots out and removes the legacy agent before it bootstraps the new label", async () => {
+    const h = darwin({ files: { [LEGACY]: "<plist/>" } });
+    expect(await cmdStart(h.deps)).toBe(EXIT.OK);
+    const calls = launchctl(h);
+    const retired = calls.indexOf("launchctl bootout gui/501/herdr.collie");
+    const cleared = calls.indexOf("launchctl enable gui/501/herdr.collie");
+    const booted = calls.findIndex((c) => c.startsWith("launchctl bootstrap"));
+    expect(retired).toBeGreaterThanOrEqual(0);
+    expect(cleared).toBeGreaterThan(retired);
+    expect(booted).toBeGreaterThan(cleared);
+    expect(calls[booted]).toBe(`launchctl bootstrap gui/501 ${CURRENT}`);
+    expect(h.files.exists(LEGACY)).toBe(false);
+    expect(h.files.exists(CURRENT)).toBe(true);
+    expect(h.io.stdout).toContain("retired the launchd agent herdr.collie; Collie now runs as dev.colliepwa.collie");
+  });
+
+  test("a fresh install has no legacy agent, so start touches no legacy label", async () => {
+    const h = darwin();
+    expect(await cmdStart(h.deps)).toBe(EXIT.OK);
+    expect(launchctl(h).some((c) => /\/herdr\.collie\b/.test(c) && !c.startsWith("launchctl print"))).toBe(false);
+  });
+
+  test("a legacy plist that is a symlink belongs to another manager and is left alone", async () => {
+    const h = darwin();
+    h.files.entryTypes.set(LEGACY, "symlink");
+    expect(await cmdStart(h.deps)).toBe(EXIT.OK);
+    expect(h.files.entryTypes.get(LEGACY)).toBe("symlink");
+    expect(launchctl(h).some((c) => /\/herdr\.collie\b/.test(c) && !c.startsWith("launchctl print"))).toBe(false);
+  });
+
+  test("a named instance retires its own legacy agent and no other", async () => {
+    const own = join(AGENTS, "herdr.collie-v1.plist");
+    const h = harness({
+      instance: "v1",
+      host: hostFor("darwin"),
+      answers: [...NO_SYSTEMD, ["launchctl print gui/501/dev.colliepwa.collie-v1", { stdout: "\tpid = 4242\n" }]],
+      files: { [own]: "<plist/>", [LEGACY]: "<plist/>" },
+    });
+    expect(await cmdStart(h.deps)).toBe(EXIT.OK);
+    expect(h.exec.calls).toContain("launchctl bootout gui/501/herdr.collie-v1");
+    expect(h.exec.calls).not.toContain("launchctl bootout gui/501/herdr.collie");
+    expect(h.files.exists(own)).toBe(false);
+    expect(h.files.exists(LEGACY)).toBe(true);
+  });
+
+  test("stop stops a bridge still running under the legacy label", async () => {
+    const h = darwin({ files: { [LEGACY]: "<plist/>" } });
+    expect(await cmdStop(h.deps)).toBe(EXIT.OK);
+    expect(h.exec.calls).toContain("launchctl disable gui/501/herdr.collie");
+    expect(h.exec.calls).toContain("launchctl bootout gui/501/herdr.collie");
+    expect(h.exec.calls).toContain("launchctl bootout gui/501/dev.colliepwa.collie");
+  });
+
+  test("uninstall removes the legacy plist and clears its disabled record", async () => {
+    const h = darwin({ files: { [LEGACY]: "<plist/>" } });
+    expect(await cmdUninstall(h.deps)).toBe(EXIT.OK);
+    expect(h.files.exists(LEGACY)).toBe(false);
+    const calls = launchctl(h);
+    expect(calls.lastIndexOf("launchctl enable gui/501/herdr.collie")).toBeGreaterThan(
+      calls.indexOf("launchctl disable gui/501/herdr.collie"),
+    );
+  });
+
+  test("status reports an agent still loaded under the legacy label", () => {
+    const h = harness({
+      host: hostFor("darwin"),
+      answers: [...NO_SYSTEMD, ["launchctl print gui/501/herdr.collie", { stdout: "\tpid = 4242\n" }]],
+    });
+    expect(serviceDescription(h.deps)).toBe("launchd (gui/501/herdr.collie) · active (pid 4242)");
   });
 });

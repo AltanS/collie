@@ -734,6 +734,15 @@ describe("preflight — the service check", () => {
     expect(check.reason).toContain(join("Library", "LaunchAgents"));
   });
 
+  test("on macOS an agent under the legacy label still counts: the restart moves it to the new label", async () => {
+    const h = harness({ answers: [["systemctl --user show-environment", { code: 1 }]] });
+    const legacy = join(HOME, "Library", "LaunchAgents", "herdr.collie.plist");
+    h.files.entries.set(legacy, { text: "<plist/>" });
+    const check = byId(await preflight({ ...h.deps, host: hostFor("darwin") }), "service");
+    expect(check.verdict).toBe("green");
+    expect(check.reason).toContain(legacy);
+  });
+
   test("on Windows the Task Scheduler task is what is asked about, never a systemd unit", () => {
     // The rehearsal found the phone's Update refused on Windows with "no systemd user unit".
     const QUERY = "powershell -NoProfile -NonInteractive -Command";

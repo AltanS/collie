@@ -18,9 +18,20 @@ import { instanceSuffix, PLUGIN_ID } from "./context.ts";
 // PrivateTmp — the agent is simply less confined. No ProcessType either: Background throttles CPU
 // and I/O, and the bridge answers a phone. The Windows task is the third, further down.
 
-/** The systemd `--user` unit name, and the launchd label (the plugin id, so `launchctl print` names the job as `herdr plugin list` names the plugin). */
+/** The systemd `--user` unit name. */
 export const UNIT_NAME = "collie";
-export const AGENT_LABEL = PLUGIN_ID;
+
+/**
+ * The launchd label: reverse DNS of Collie's own domain, colliepwa.dev. It used to be the Herdr
+ * plugin id, and Herdr is one multiplexer among three, so the job now carries Collie's name.
+ */
+export const AGENT_LABEL = "dev.colliepwa.collie";
+
+/**
+ * The label launchd agents carried before {@link AGENT_LABEL}: the Herdr plugin id. Read only to
+ * find and retire an agent an older Collie installed (`cli/lifecycle.ts`), so two bridges never run.
+ */
+export const LEGACY_AGENT_LABEL = PLUGIN_ID;
 
 // Every name below is a function of the instance suffix, and every one of them returns the constant
 // above when there is none — a host that never sets `COLLIE_INSTANCE` sees the same unit, the same
@@ -29,9 +40,16 @@ export const AGENT_LABEL = PLUGIN_ID;
 /** The systemd `--user` unit name for this instance: `collie`, or `collie-v1`. */
 export const unitName = (instance: string | null): string => `${UNIT_NAME}${instanceSuffix(instance)}`;
 
-/** The launchd label for this instance: `herdr.collie`, or `herdr.collie-v1`. */
+/** The launchd label for this instance: `dev.colliepwa.collie`, or `dev.colliepwa.collie-v1`. */
 export const agentLabel = (instance: string | null): string =>
   `${AGENT_LABEL}${instanceSuffix(instance)}`;
+
+/** The label an older Collie gave this instance's agent: `herdr.collie`, or `herdr.collie-v1`. */
+export const legacyAgentLabel = (instance: string | null): string =>
+  `${LEGACY_AGENT_LABEL}${instanceSuffix(instance)}`;
+
+/** The Windows Task Scheduler task name for this instance: the plugin id, `herdr.collie` or `herdr.collie-v1`. */
+export const scheduledTaskName = (instance: string | null): string => `${PLUGIN_ID}${instanceSuffix(instance)}`;
 
 /** The pidfile's basename — the unsupervised tier's record of its own bridge. */
 export const pidFileName = (instance: string | null): string => `collie${instanceSuffix(instance)}.pid`;
@@ -113,6 +131,11 @@ export function unitFilePath(home: string, instance: string | null = null): stri
 
 export function agentFilePath(home: string, instance: string | null = null): string {
   return join(home, "Library", "LaunchAgents", `${agentLabel(instance)}.plist`);
+}
+
+/** Where an older Collie wrote this instance's agent, under {@link legacyAgentLabel}. */
+export function legacyAgentFilePath(home: string, instance: string | null = null): string {
+  return join(home, "Library", "LaunchAgents", `${legacyAgentLabel(instance)}.plist`);
 }
 
 /**
@@ -334,7 +357,7 @@ export interface TaskOptions {
 
 /** The task file Collie registers from, kept beside `.env` like the unit beside the user units. */
 export function taskFilePath(configDir: string, instance: string | null, host: Host = HOST): string {
-  return host.path.join(configDir, `${agentLabel(instance)}.task.xml`);
+  return host.path.join(configDir, `${scheduledTaskName(instance)}.task.xml`);
 }
 
 /**

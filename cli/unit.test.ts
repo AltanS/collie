@@ -180,7 +180,7 @@ describe("the launchd agent", () => {
   const plist = launchAgentPlist(SPEC);
 
   test("mirrors the unit field for field", () => {
-    expect(plist).toContain("<string>herdr.collie</string>");
+    expect(plist).toContain("<string>dev.colliepwa.collie</string>");
     // WantedBy=default.target → RunAtLoad; Restart=on-failure → KeepAlive/SuccessfulExit;
     // RestartSec=5 → ThrottleInterval.
     expect(plist).toContain("<key>RunAtLoad</key>");
@@ -245,7 +245,7 @@ describe("paths and escaping", () => {
 
   test("unit and agent land where the supervisors look", () => {
     expect(unitFilePath("/home/pat")).toBe(join("/home/pat", ".config", "systemd", "user", "collie.service"));
-    expect(agentFilePath("/home/pat")).toBe(join("/home/pat", "Library", "LaunchAgents", "herdr.collie.plist"));
+    expect(agentFilePath("/home/pat")).toBe(join("/home/pat", "Library", "LaunchAgents", "dev.colliepwa.collie.plist"));
   });
 
   test("xmlEscape does ampersands first", () => {
@@ -267,9 +267,9 @@ describe("a suffixed instance", () => {
     );
     expect(unitFilePath("/home/pat")).toBe(join("/home/pat", ".config", "systemd", "user", "collie.service"));
     expect(agentFilePath("/home/pat", "v1")).toBe(
-      join("/home/pat", "Library", "LaunchAgents", "herdr.collie-v1.plist"),
+      join("/home/pat", "Library", "LaunchAgents", "dev.colliepwa.collie-v1.plist"),
     );
-    expect(agentFilePath("/home/pat")).toBe(join("/home/pat", "Library", "LaunchAgents", "herdr.collie.plist"));
+    expect(agentFilePath("/home/pat")).toBe(join("/home/pat", "Library", "LaunchAgents", "dev.colliepwa.collie.plist"));
   });
 
   test("carries the instance in argv and in the environment, and the solo spec carries neither", () => {
@@ -298,7 +298,7 @@ describe("a suffixed instance", () => {
 
   test("the plist's label and log path are the instance's own", () => {
     const plist = launchAgentPlist(V1);
-    expect(plist).toContain("<string>herdr.collie-v1</string>");
+    expect(plist).toContain("<string>dev.colliepwa.collie-v1</string>");
     expect(plist).toContain(`<string>${V1_LOG_FILE}</string>`);
     expect(launchAgentPlist(SPEC)).toContain(`<string>${LOG_FILE}</string>`);
   });
