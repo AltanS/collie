@@ -88,6 +88,10 @@ let currentUpload: UploadCapability | null = null;
 // Unlike the rest of this store it moves at runtime: the setup tap starts a download and the poll
 // reports it, so `noteWhistleStatus` (below) writes the newest answer back.
 let currentWhistle: WhistleStatus | null = null;
+// The seen route's number (`paneSeen`, ADR 0201) of the front machine, and of each member below. `undefined` until
+// a read succeeds AND on a bridge older than the field: both mean "no route that a client can name yet", so
+// the Mark seen row stays out of a menu until a bridge has said it takes it.
+let currentPaneSeen: number | undefined;
 let inflight: Promise<void> | null = null;
 // Bumped by the test reset. A read that started before a reset and answers after it must not write
 // into the fresh state: its answer is the previous case's `/api/config`, and it would land on top of
@@ -139,6 +143,7 @@ export function loadOperatorCommands(): Promise<void> {
       rememberStt(cfg.stt);
       currentUpload = cfg.upload ?? null;
       currentWhistle = cfg.whistle ?? null;
+      currentPaneSeen = cfg.paneSeen;
       loaded = true;
       everLoaded = true;
       emit();
@@ -218,6 +223,8 @@ export function getMuxConfig(): MuxConfig | null {
 //    tries again.
 
 const hostMux = new Map<string, MuxConfig | null>();
+// The same read's `paneSeen`: a member's own number, as the lead publishes it (the lower of the two).
+const hostPaneSeen = new Map<string, number | undefined>();
 const hostMuxInflight = new Map<string, Promise<void>>();
 
 /**
@@ -234,6 +241,7 @@ export function loadHostMuxConfig(host: string): Promise<void> {
       // member's machine-wide answer is never filed under one of its sessions.
       const cfg = await fetchConfig({ host });
       hostMux.set(host, cfg.mux ?? null);
+      hostPaneSeen.set(host, cfg.paneSeen);
       emit();
     } catch {
       // Additive feature — see the header. Nothing is cached, so a later mount asks again.
@@ -252,6 +260,15 @@ export function loadHostMuxConfig(host: string): Promise<void> {
  */
 export function getHostMuxConfig(host: string): MuxConfig | null {
   return hostMux.get(host) ?? null;
+}
+
+/**
+ * The version of the seen route a machine reads (`paneSeen` of `/api/config`, ADR 0201): the front machine's
+ * when no host is named, a member's own otherwise. `undefined` means no route to offer: an older bridge or
+ * member, or a read that has not landed yet. A client hides its Mark seen row from that, never from a failed tap.
+ */
+export function getPaneSeen(host?: string): number | undefined {
+  return host === undefined ? currentPaneSeen : hostPaneSeen.get(host);
 }
 
 // ── ONE SESSION's OWN BLOCK (M55) ───────────────────────────────────────────────────────────────
@@ -419,6 +436,7 @@ export function useOperatorQuickReplies(): readonly OperatorQuickReplyRow[] {
 /** Test helper — reset module state between cases. */
 export function __resetOperatorCommands(): void {
   hostMux.clear();
+  hostPaneSeen.clear();
   hostMuxInflight.clear();
   sessionMux.clear();
   sessionMuxInflight.clear();
@@ -431,6 +449,7 @@ export function __resetOperatorCommands(): void {
   currentStt = null;
   seededStt = false;
   currentWhistle = null;
+  currentPaneSeen = undefined;
   currentUpload = null;
   inflight = null;
   generation++;

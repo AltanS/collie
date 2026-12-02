@@ -123,6 +123,8 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/close$`, "u"), level: "device", owner: true, op: "control", reason: "close a pane; an owner token names a `requestId`" },
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/abort$`, "u"), level: "device", owner: true, op: "control", reason: "stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId`" },
   { methods: ["POST"], path: new RegExp(`^/api/tab/${ID}/close$`, "u"), level: "device", owner: true, op: "control", reason: "close a tab and its panes; an owner token names a `requestId`" },
+  // The seen mark (ADR 0201): sets a value, so a repeat is harmless and no request id is required; one may be named and is echoed.
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/seen$`, "u"), level: "device", owner: true, op: "control", reason: "mark a finished session seen or unseen for every device; sets a value, so a repeat is harmless; an owner token may name a `requestId`, which the answer echoes" },
   // A pane's Files view: a folder or a file, a picture, and which named paths exist.
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files$`, "u"), level: "device", owner: true, op: "device", reason: "the Files view of a pane: one folder or one file" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files/image$`, "u"), level: "device", owner: true, op: "device", reason: "one picture under a pane's Files root" },

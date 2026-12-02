@@ -281,6 +281,7 @@ the same handlers. There is no second handler set, no second semantic, and no He
 | `POST` | `/crew/v1/pane/:id/close` | `POST …/close` (`:282`) | forwarded |
 | `POST` | `/crew/v1/pane/:id/rename` | `POST …/rename` (`:283`) | forwarded |
 | `POST` | `/crew/v1/pane/:id/focus` | `POST …/focus` | forwarded — additive-optional (§7.1). Shows the pane on **the peer machine's** terminal; a lead that predates it never calls it, and a peer that predates it answers 404 to a lead that does |
+| `POST` | `/crew/v1/pane/:id/seen` | `POST …/seen` | forwarded — additive-optional (§7.1). Sets or clears **the peer machine's** shared seen mark (`{ seen: boolean }`, ADR 0003) in its own `activity.json` without moving `activeAt`; a WRITE refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12), audited `pane.seen` on both sides. A peer that predates it answers 404 and announces no `paneSeen` in its `hello`, so a client hides the row from `/api/config?host=` instead of from a failed tap; the answer is `{ ok, seen, changed }` and a refusal has the codes `seen.*` |
 | `POST` | `/crew/v1/pane/:id/answer` | `POST …/answer` | forwarded, additive-optional (§7.1), added 2026-10-12 (ADR 0100). A person's tap answers one open ask of a pane that carries asks as data, by `requestId`, `askId` and `revision`. A WRITE: refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12). The answer receipt lives on **the member that owns the pane**, so a retry with the same request id replays there; the lead keeps no copy. A lead that predates it never calls it, and a peer that predates it answers 404, which the phone reads as "this answer did not land", never as taken |
 | `POST` | `/crew/v1/pane/:id/send\|abort` | `POST …/send`, `POST …/abort` | forwarded, additive-optional (§7.1), added 2026-10-12 (ADR 0101). A send or a stop on a pane that takes guarded controls, by `requestId` and exactly one of `turnId` and `askId`: the turn the phone last showed, or an open ask. A stale name is refused with 409 and the current `turnId` and `askIds`, before anything reaches the durable agent. A WRITE: refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12). The control receipt lives on **the member that owns the pane**, so a retry with the same request id replays there; the lead keeps no copy. A lead that predates them never calls them, and a peer that predates them answers 404, which the phone reads as stale, never as done |
 | `POST` | `/crew/v1/pane/:id/clear` | `POST …/clear` | forwarded, additive-optional (§7.1), added 2026-10-24 (ADR 0116, the Clear paragraph). A Clear of the harness's input box on a pane with a screen, by `requestId` alone; the member that owns the pane reads the Surface, presses the profile's clear key as a person's tap, reads back, and answers `{ requestId, outcome: "cleared" \| "refused", reason? }`. A WRITE, dialled once on the forwarded-write budget: a timeout is `write_outcome_unknown`, never a second dial. The receipt lives on **the member that owns the pane**, so a retry with the same request id replays there. A lead that predates it never calls it, and a peer that predates it answers a bare 404, which the phone reads as `unsupported_build`, never as cleared |
@@ -518,6 +519,15 @@ answering build:
   that member sends neither, and the lead publishes no `mention` for it in `/api/config?host=`. A value that is
   not a positive whole number reads as absent. The lead replaces it on every successful hello, as it does
   `suggestions`. The crew protocol's own version does not move for it.
+
+- `paneSeen` is **OPTIONAL**, added 2026-12-02 (ADR 0201): one positive integer, the version of the seen
+  route this member serves (`PANE_SEEN_VERSION`, `1`: `POST /api/pane/:id/seen`, answering
+  `{ok, seen, changed, requestId?}` and the refusals `seen.bad_body` 400, `seen.not_found` 404,
+  `seen.not_settled` 409). Sent by every build that serves the 1:1 routes. **Absent means "an older build"**
+  (§7.1): the lead publishes no `paneSeen` for it on `/api/config?host=`, so a phone hides its Mark seen
+  row. A request that reaches such a member anyway answers its `404`. A value that is not a positive whole
+  number reads as absent. The lead replaces it on every successful hello and publishes the member's number
+  capped at its own. The crew protocol's own version does not move for it.
 
 `hello` gains nothing else. It is what an *admitted* member uses to confirm a link, so it must not
 become a place to learn something an unadmitted caller wants; a version is admissible there for the
@@ -1703,6 +1713,11 @@ prevents (`web/src/lib/api.ts:201-203`).
   its own. One gap is accepted: a lead that predates the field does not mask it, so a member with redact
   off reaches that lead's phone with the text in clear, as program-set titles did one release behind.
   `CREW_PROTOCOL_VERSION` stays `2`.
+- **A pane may carry `manualUnseen: true`** (additive-optional, §7.1, added 2026-11-15, ADR 0003):
+  true when the pane's unseen state came from a manual **Mark as unseen** (`POST /api/pane/:id/seen`)
+  rather than an observed turn completion. Absent otherwise, including on every older member. The
+  lead keeps it only when strictly `true` and drops anything else; the phone renders it as unseen in
+  lists while excluding it from the app icon badge count and notification sweep.
 - **A session may carry `label`** (additive-optional, §7.1, added 2026-10-19): the display label
   the member's own operator wrote in its `spaces.toml`. It is display-only: `name` stays the
   session's identity on the link and in every address. The lead keeps it only as a string and runs

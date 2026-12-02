@@ -259,6 +259,11 @@ export interface AgentView {
    */
   lastSeenAt?: number;
   /**
+   * Present (and `true`) when this pane was manually marked unseen (`POST /api/pane/:id/seen`), so
+   * the app icon badge and notification sweep can count genuine alerts only. Absent otherwise.
+   */
+  manualUnseen?: true;
+  /**
    * How long this pane's prompt cache stays warm, read from the harness's own transcript
    * (bridge/cache/tracker.ts). Attached at serialise time exactly as {@link lastActiveAt} is, so it
    * rides `toPaneWire`'s rest spread onto the wire.
@@ -2601,6 +2606,12 @@ export interface BridgeConfig {
    * announced, capped at the lead's own. Absent from an older bridge or member, whose panes carry none.
    */
   mention?: number;
+  /**
+   * The version of the seen route (`POST /api/pane/:id/seen`, ADR 0201) this host reads; `1` is the first.
+   * Per host on a `?host=<member>` answer, as {@link launchPlace} is. Absent from an older bridge or member,
+   * which has no route: a client hides its "Mark seen" row from that.
+   */
+  paneSeen?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

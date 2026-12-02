@@ -5,6 +5,7 @@ import { Icon } from "@/components/icons/icon";
 
 import { ActionRow } from "@/components/action-sheet-rows";
 import { ThreadSidebar } from "@/components/agent-sidebar";
+import { PaneActionsSheet } from "@/components/pane-actions-sheet";
 import { NAV_MARK_PX, SettingsGear, useHeaderDock } from "@/components/app-header";
 import { ActionsButton } from "@/components/actions-palette";
 import { useHostHealth } from "@/components/crew-provider";
@@ -31,7 +32,7 @@ import { useStripSnap } from "@/hooks/use-strip-snap";
 import { useViewGlide } from "@/hooks/use-view-glide";
 import { queueBeltIntent, type BeltIntent } from "@/lib/belt-intent";
 import { writeRefusal } from "@/lib/host-health";
-import { landingAfterTabClose, useCloseOrder } from "@/lib/close-neighbour";
+import { landingAfterPaneClose, landingAfterTabClose, useCloseOrder } from "@/lib/close-neighbour";
 import { hostName, isMultiHost, paneRowKey } from "@/lib/hosts";
 import { t } from "@/lib/i18n";
 import { useLaunchers } from "@/lib/launchers";
@@ -325,6 +326,23 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
     if (target !== undefined) return goTo(target);
     nav.up(homePath({ host: scope.host, session: scope.session }));
   };
+  // A pane closed from its sidebar row (ADR 0201). Another pane only revalidates. The route's own pane lands on
+  // the column still on screen, when there is one: that is where the person is looking. With no other column it
+  // lands where the pane view's own close lands (lib/close-neighbour.ts `landingAfterPaneClose`, the walk agent-chat.tsx
+  // `closeCurrentPane` takes), and only a space with nothing left to land on goes up to Home. The answer can arrive
+  // after the person has moved on, so it runs against the render that is current then, through this ref.
+  const closedRow = useRef<(closed: AgentView) => void>(() => undefined);
+  closedRow.current = (closed: AgentView) => {
+    const key = columnKeyOf(closed, places);
+    if (key !== routeKey) return revalidate();
+    const next = removeColumn(strip, key);
+    if (spaceKey !== null && next !== strip) setSpaceStrip(spaceKey, next);
+    const column = next !== strip && next.focus !== null ? byColumn.get(next.focus) : undefined;
+    if (column !== undefined) return goTo(column);
+    const target = agent === undefined ? undefined : landingAfterPaneClose(agent, { tabs: root.tabs, agents: root.agents, shellPanes: root.shellPanes }, closeOrderFor(agent));
+    if (target !== undefined) return goTo(target);
+    nav.up(homePath({ host: scope.host, session: scope.session }));
+  };
   const toTab = (tabId: string) => {
     if (agent === undefined || tabId === agent.tabId) return;
     const target = pickTabPane(
@@ -574,7 +592,7 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
             containing block was the page: a word far down a long list escaped this scroller and the
             app's root and made the document taller than the screen, so a drag on the header scrolled
             the whole app up under the status bar (1.27.1). */}
-        <div {...hostProps} data-slot="sidebar-list" className="relative min-h-0 flex-1 overflow-y-auto [-webkit-touch-callout:none]">
+        <div {...hostProps} data-slot="sidebar-list" className="relative min-h-0 flex-1 select-none overflow-y-auto [-webkit-touch-callout:none]">
           {sidebarShown ? (
             <SidebarList agent={agent} paneId={paneId} scope={scope} onSelect={goTo} />
           ) : (
@@ -875,26 +893,31 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
         </div>
       </BottomSheet>
 
-      <BottomSheet open={menuPane !== undefined} onClose={() => setMenuRow(null)} title={menuPane ? paneName(menuPane) : undefined}>
-        <div className="flex flex-col py-1">
-          <ActionRow
-            icon={<Icon name="open-here" className="size-5" />}
-            label={t("wide.openHere")}
-            onClick={() => {
-              setMenuRow(null);
-              if (menuPane) write(menuPane, openHere);
-            }}
-          />
-          <ActionRow
-            icon={<Icon name="open-beside" className="size-5" />}
-            label={t("wide.openBeside")}
-            onClick={() => {
-              setMenuRow(null);
-              if (menuPane) write(menuPane, openBeside);
-            }}
-          />
-        </div>
-      </BottomSheet>
+      {/* THE WHOLE PANE SHEET, as every other door to a pane opens it (the row menu table, lib/row-menu.ts): Open here and
+          Open beside lead, then the rows of the pane, and Close last with its two taps and its write gates. A hold,
+          a right click and the Menu key open it, on the host around the list (hooks/use-row-drag.ts). */}
+      <PaneActionsSheet
+        open={menuPane !== undefined}
+        onClose={() => setMenuRow(null)}
+        pane={menuPane ?? null}
+        scope={menuPane ? scopeOfPane(menuPane, places) : scope}
+        readOnly={readOnly}
+        savedCopy={root.error}
+        row="sidebar-pane"
+        paneOpen={menuPane !== undefined && shown.some((c) => c.key === columnKeyOf(menuPane, places))}
+        onOpenHere={() => {
+          if (menuPane) write(menuPane, openHere);
+        }}
+        onOpenBeside={() => {
+          if (menuPane) write(menuPane, openBeside);
+        }}
+        onRenamed={revalidate}
+        onClosed={() => {
+          if (menuPane) closedRow.current(menuPane);
+        }}
+        onSeenChange={revalidate}
+        herd={herd}
+      />
       <SpaceActionsSheet
         open={renamingSpace !== null}
         onClose={() => setRenamingSpace(null)}

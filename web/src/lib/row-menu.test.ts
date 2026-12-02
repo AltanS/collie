@@ -1,0 +1,84 @@
+import { canMarkSeen, rowMenu, type RowFacts, type RowKind } from "./row-menu";
+
+const KINDS: readonly RowKind[] = ["list-pane", "sidebar-pane", "pane-pill", "open-pane", "tab"];
+
+// The row menu table (ADR 0201): which entries each kind of row has. Pure, so every rule is asserted here and
+// not through a rendered sheet; the sheets' own tests check that they draw what this says.
+
+const SETTLED = { status: "idle", lastActiveAt: 100 } as const;
+const base = (kind: RowKind, more: Partial<RowFacts> = {}): RowFacts => ({ kind, pane: SETTLED, paneSeen: 1, branchOff: true, ...more });
+
+describe("rowMenu: the entries of each row kind", () => {
+  it("gives the phone's list every pane entry, with Close last", () => {
+    expect(rowMenu(base("list-pane"))).toEqual(["pin", "rename", "focus", "branch_off", "mark_seen", "close"]);
+  });
+
+  it("gives the sidebar row the whole pane menu, led by Open here and Open beside", () => {
+    expect(rowMenu(base("sidebar-pane"))).toEqual(["open_here", "open_beside", "pin", "rename", "focus", "branch_off", "mark_seen", "close"]);
+  });
+
+  it("gives a pill the list's entries, and the pane you have open no Mark as unseen", () => {
+    expect(rowMenu(base("pane-pill"))).toEqual(rowMenu(base("list-pane")));
+    expect(rowMenu(base("open-pane"))).toEqual(["pin", "rename", "focus", "branch_off", "close"]);
+    expect(rowMenu(base("pane-pill", { open: true }))).not.toContain("mark_seen");
+    expect(rowMenu(base("sidebar-pane", { open: true }))).not.toContain("mark_seen");
+  });
+
+  it("gives a tab chip Rename and Close", () => {
+    expect(rowMenu({ kind: "tab" })).toEqual(["rename", "close"]);
+  });
+
+  it("always ends on Close when Close is there, for every kind", () => {
+    for (const kind of KINDS) {
+      const entries = rowMenu(base(kind));
+      expect({ kind, last: entries.at(-1) }).toEqual({ kind, last: "close" });
+    }
+  });
+});
+
+describe("rowMenu: a fact takes an entry away, and none adds one", () => {
+  it("drops a row the machine cannot do, and keeps one it said nothing about", () => {
+    expect(rowMenu(base("list-pane", { can: { rename: false, close: false } }))).toEqual(["pin", "focus", "branch_off", "mark_seen"]);
+    expect(rowMenu(base("list-pane", { can: {} }))).toEqual(rowMenu(base("list-pane")));
+  });
+
+  it("offers a worktree only when the caller can open one and the machine can make one", () => {
+    expect(rowMenu(base("list-pane", { branchOff: false }))).not.toContain("branch_off");
+    expect(rowMenu(base("list-pane", { can: { worktree: false } }))).not.toContain("branch_off");
+  });
+
+  it("offers no pin and no mark for a durable agent's conversation", () => {
+    const entries = rowMenu(base("list-pane", { conversation: true }));
+    expect(entries).not.toContain("pin");
+    expect(entries).not.toContain("mark_seen");
+    expect(entries).toContain("close");
+  });
+});
+
+describe("rowMenu: the seen mark", () => {
+  it("is offered only where the machine says it has the route", () => {
+    expect(rowMenu(base("list-pane", { paneSeen: undefined }))).not.toContain("mark_seen");
+    expect(rowMenu(base("list-pane", { paneSeen: 0 }))).not.toContain("mark_seen");
+    expect(rowMenu(base("list-pane", { paneSeen: 1 }))).toContain("mark_seen");
+    expect(rowMenu(base("list-pane", { paneSeen: 2 }))).toContain("mark_seen");
+  });
+
+  it("needs a finished session the bridge has seen move", () => {
+    expect(canMarkSeen({ status: "done", lastActiveAt: 5 })).toBe(true);
+    expect(canMarkSeen({ status: "idle", lastActiveAt: 5 })).toBe(true);
+    for (const pane of [
+      { status: "working", lastActiveAt: 5 },
+      { status: "blocked", lastActiveAt: 5 },
+      { status: "idle", lastActiveAt: 0 },
+      { status: "idle" },
+      { status: "idle", lastActiveAt: 5, kind: "shell" },
+      { status: "idle", lastActiveAt: 5, trick: true },
+    ]) {
+      expect({ pane, ok: canMarkSeen(pane) }).toEqual({ pane, ok: false });
+    }
+  });
+
+  it("is offered to a row with no pane facts never", () => {
+    expect(rowMenu({ kind: "list-pane", paneSeen: 1 })).not.toContain("mark_seen");
+  });
+});

@@ -26,6 +26,7 @@ import type { ClientRecord } from "../client-mark.ts";
 import { LAUNCH_PLACE_VERSION } from "../launch-place.ts";
 import { SUGGESTIONS_VERSION } from "../suggestions.ts";
 import { MENTION_VERSION } from "../mention.ts";
+import { PANE_SEEN_VERSION } from "../pane-seen.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -996,6 +997,8 @@ type HelloBody = {
   suggestions?: number;
   /** The file mention this peer serves (ADR 0203). See {@link CREW_MENTION_FIELD}. */
   mention?: number;
+  /** The seen route's number this peer reads (ADR 0201, `bridge/pane-seen.ts`). */
+  paneSeen?: number;
 };
 
 /**
@@ -1457,6 +1460,8 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       if (deps.dispatch !== undefined) hello.suggestions = SUGGESTIONS_VERSION;
       // ADR 0203: this build sends `mention` on its panes, by the same rule. One integer, no secret.
       if (deps.dispatch !== undefined) hello.mention = MENTION_VERSION;
+      // ADR 0201: the seen route's number, on the same terms. One integer, no secret.
+      if (deps.dispatch !== undefined) hello.paneSeen = PANE_SEEN_VERSION;
       return new Response(JSON.stringify(hello), {
         status: 200,
         headers: crewResponseHeaders(verdict.self),

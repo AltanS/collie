@@ -50,6 +50,7 @@ function sampleOf(row: HttpRoute): string {
 export function ownerIdRule(row: HttpRoute, method: string): string {
   const rule = ownerWriteOf(sampleOf(row), method);
   if (rule === "once") return "`requestId`, required; a repeat acts once";
+  if (sampleOf(row).endsWith("/seen")) return "none: it sets a value and a repeat is harmless; a `requestId` is echoed";
   if (rule === null) return "none: it changes nothing";
   return /\/(?:reply|keys)$/u.test(sampleOf(row)) ? "`id`, required; a repeat acts once" : "the route's own id, as from the phone";
 }
@@ -276,6 +277,41 @@ function sendSection(): string[] {
   ];
 }
 
+/** Mark a session seen or unseen (ADR 0201): `POST /api/pane/<id>/seen`, its answer, its refusals and its capability. */
+function seenSection(): string[] {
+  return [
+    "## Mark a session seen or unseen",
+    "",
+    "> **Experimental.** The route may change in a minor release.",
+    "",
+    "`POST /api/pane/<id>/seen` takes JSON `{\"seen\": true}` or `{\"seen\": false}`, and an optional `requestId`. It sets the shared seen mark of one finished session (`done` or `idle`), for every device and every client. A session that is working or blocked has no finished turn to mark.",
+    "",
+    "```sh",
+    "curl -X POST -H \"Authorization: Bearer $COLLIE_API_TOKEN\" -H 'content-type: application/json' \\",
+    "  -d '{\"seen\":false,\"requestId\":\"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c\"}' \\",
+    "  http://127.0.0.1:8787/api/pane/w3:p1/seen",
+    "# {\"ok\":true,\"seen\":false,\"changed\":true,\"requestId\":\"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c\"}",
+    "```",
+    "",
+    "- **It sets a value.** A repeat leaves the same state and is harmless, so a token needs no `requestId`. When one is named, the answer echoes it. `changed` is `false` when the session already had that state.",
+    "- **Who may call it.** The owner's client and a paired device. A `read`, `send` or `control` token never reaches it. On a crew lead, `?host=` reaches that member, as for a close.",
+    "- **What it changes.** A session marked unseen carries `manualUnseen: true` in the sessions and the snapshot, so a client can tell it from a turn that ended while nobody looked. A manual mark does not raise a push and does not count in the app icon badge.",
+    "",
+    ...table(
+      ["Status", "Code", "When", "What to do next"],
+      [
+        ["`400`", "`seen.bad_body`", "the body is not JSON, or `seen` is not true or false", "fix the request"],
+        ["`404`", "`seen.not_found`", "no agent session has this pane id on this machine", "read the sessions again"],
+        ["`409`", "`seen.not_settled`", "the agent is not `done` or `idle`", "wait for the turn to end"],
+      ],
+    ),
+    "",
+    "The body of a refusal is `{\"ok\":false,\"code\":\"...\",\"error\":\"...\"}`.",
+    "",
+    "**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `paneSeen`: the version of this route that machine reads. `1` is the first. No `paneSeen` means an older Collie with no route: do not offer the mark there. A request to such a machine answers `404`.",
+  ];
+}
+
 /** The whole page. */
 export function renderReference(): string {
   const lines: string[] = [
@@ -330,6 +366,8 @@ export function renderReference(): string {
     ...placeSection(),
     "",
     ...sendSection(),
+    "",
+    ...seenSection(),
     "",
     "## What this page does not say",
     "",

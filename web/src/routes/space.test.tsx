@@ -1,11 +1,12 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router";
 
 import { CrewProvider } from "@/components/crew-provider";
 import { ROOT_ROUTE_ID, type HomeData } from "@/lib/loaders";
-import type { AgentView, TabView, WorkspaceView } from "@/lib/types";
+import type { AgentView, BridgeConfig, TabView, WorkspaceView } from "@/lib/types";
+import { __resetOperatorCommands } from "@/lib/operator-config";
 import { fixtureServers } from "@/test/handlers";
 import { withHeaderHost } from "@/test/header-host";
 import { server } from "@/test/msw";
@@ -174,5 +175,67 @@ describe("SpaceRoute, the tab row's '+'", () => {
     expect(launches).toHaveLength(1);
     expect(launches[0]!.host).toBe(PEER);
     expect(launches[0]!.body).toMatchObject({ harness: "codex", paneId: "wA:p2" });
+  });
+});
+
+describe("SpaceRoute — pane actions sheet and unseen mark", () => {
+  it("shows the unseen mark on a ready pane and opens PaneActionsSheet on row hold with Mark as seen", async () => {
+    // A member's own answer is read once per page load: an earlier case in this file may have cached it without `paneSeen`.
+    __resetOperatorCommands();
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(/\/api\/pane\/[^/]+\/seen$/, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ ok: true, seen: true, changed: true });
+      }),
+      // The member's own answer: it says it has the seen route (`paneSeen`, ADR 0201), which draws the row.
+      http.get("/api/config", ({ request }) => {
+        const config: BridgeConfig = { push: false, vapidPublicKey: "" };
+        if (new URL(request.url).searchParams.get("host") !== null) config.paneSeen = 1;
+        return HttpResponse.json(config);
+      }),
+    );
+
+    const unseenPeer: AgentView = {
+      ...peerAgent,
+      status: "done",
+      lastActiveAt: 500,
+      lastSeenAt: 100,
+    };
+    const data: HomeData = {
+      ...dataFor(PEER),
+      agents: [unseenPeer],
+    };
+    const router = createMemoryRouter(
+      [
+        {
+          id: ROOT_ROUTE_ID,
+          path: "/",
+          loader: () => data,
+          children: [
+            {
+              path: "space/:spaceId",
+              element: withHeaderHost(
+                <CrewProvider servers={data.servers} sessions={data.sessions} ts={data.ts} pollMs={1500}>
+                  <SpaceRoute />
+                </CrewProvider>,
+              ),
+            },
+          ],
+        },
+      ],
+      { initialEntries: [`/space/wA?h=${PEER}`] },
+    );
+    render(<RouterProvider router={router} />);
+
+    const main = await screen.findByRole("main");
+    const row = within(main).getByRole("button", { name: /peer pane/ });
+    expect(within(row).getByRole("img", { name: "unseen" })).toBeInTheDocument();
+
+    fireEvent.contextMenu(row);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByRole("button", { name: "Mark as seen" }));
+    await waitFor(() => expect(bodies).toEqual([{ seen: true }]));
   });
 });

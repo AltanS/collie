@@ -447,7 +447,7 @@ function untagSession(s: SessionSummary): SessionSummary {
  * is then a plain `blocked`, what an older member sends.
  */
 function untagPane(p: PaneWire): PaneWire {
-  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, suggestions, mention, ...rest } = p;
+  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, suggestions, mention, manualUnseen, ...rest } = p;
   // The program's own words (`programStatus`) are the member's text and reach the phone: cleaned again by
   // the lead's own rule (mux/program-status.ts), and dropped when they are not a record.
   const record = memberProgramStatus(programStatus);
@@ -463,7 +463,8 @@ function untagPane(p: PaneWire): PaneWire {
   const tokened = typeof instance === "string" && INSTANCE_TOKEN.test(instance) ? { ...errored, instance } : errored;
   // M98: the space's "named" fact is kept only as a boolean; anything else reads as absent, which is the default.
   const named = typeof workspaceNamed === "boolean" ? { ...tokened, workspaceNamed } : tokened;
-  return Number.isSafeInteger(pins) && pins !== undefined && pins > 0 ? { ...named, pins } : named;
+  const manual = manualUnseen === true ? { ...named, manualUnseen: true as const } : named;
+  return Number.isSafeInteger(pins) && pins !== undefined && pins > 0 ? { ...manual, pins } : manual;
 }
 
 /**

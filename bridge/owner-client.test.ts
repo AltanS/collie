@@ -276,6 +276,26 @@ describe("the owner's client on the real front door", () => {
     expect(mux.paneCloses).toEqual(["w1:p2", "w1:p1"]);
   });
 
+  test("an owner token marks a finished session seen or unseen: it sets a value, so no request id is needed", async () => {
+    // A session that is working has no finished turn: 409 and its own code, nothing set.
+    const working = await call("POST", "/api/pane/w1%3Ap1/seen", owner, { seen: true });
+    expect(working.status).toBe(409);
+    expect(await working.json()).toMatchObject({ ok: false, code: "seen.not_settled" });
+    // A finished one takes the mark with no request id, and says what it came to.
+    const first = await call("POST", "/api/pane/w1%3Ap2/seen", owner, { seen: true });
+    expect(first.status).toBe(200);
+    expect(asJsonObject(parseJsonObject(await first.text()))).toEqual({ ok: true, seen: true, changed: false });
+    // A request id that is named comes back; a repeat leaves the same state.
+    const named = await call("POST", "/api/pane/w1%3Ap2/seen", owner, { seen: true, requestId: RID(50) });
+    expect(asJsonObject(parseJsonObject(await named.text()))).toEqual({ ok: true, seen: true, changed: false, requestId: RID(50) });
+    expect(await codeOf(await call("POST", "/api/pane/w1%3Ap2/seen", owner, { seen: "yes" }))).toBe("seen.bad_body");
+    expect(await codeOf(await call("POST", "/api/pane/w9%3Ap9/seen", owner, { seen: true }))).toBe("seen.not_found");
+    // No other token level reaches it, and a paired phone does.
+    const readToken = await call("POST", "/api/pane/w1%3Ap2/seen", reader, { seen: true });
+    expect(readToken.status).toBe(403);
+    expect((await call("POST", "/api/pane/w1%3Ap2/seen", phone, { seen: true })).status).toBe(200);
+  });
+
   test("an owner token reads a pane's files", async () => {
     const folder = await call("GET", "/api/pane/w1%3Ap2/files", owner);
     expect(folder.status).toBe(200);

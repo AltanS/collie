@@ -215,6 +215,11 @@ export interface AgentView {
    */
   lastSeenAt?: number;
   /**
+   * Mirrors `PaneWire.manualUnseen` in bridge/types.ts: true when manually marked unseen from a list
+   * sheet, so the app icon badge and notification sweep count genuine alerts only.
+   */
+  manualUnseen?: boolean;
+  /**
    * Which member of the crew this pane lives on — the `?h=` value (CREW_PROTOCOL.md §4). Mirrors
    * `PaneWire.host` in bridge/types.ts.
    *
@@ -2116,6 +2121,17 @@ export type ActionResponse =
       reason?: string;
     };
 
+/** What `POST /api/pane/:id/seen` answers (ADR 0201): the state the pane has now, and whether this call changed it. */
+export interface SeenAnswer {
+  ok: true;
+  seen: boolean;
+  changed: boolean;
+  requestId?: string;
+}
+
+/** The seen route's answer, or its coded refusal (`seen.bad_body`, `seen.not_found`, `seen.not_settled`). */
+export type SeenResult = SeenAnswer | Extract<ActionResponse, { ok: false }>;
+
 export type UploadResponse =
   | { ok: true; path: string }
   | { ok: false; error: string; code?: ApiErrorCode; detail?: ApiErrorDetail };
@@ -2617,6 +2633,12 @@ export interface BridgeConfig {
    * Files listing `cwdDir`. Absent from an older bridge or crew member.
    */
   mention?: number;
+  /**
+   * The version of the seen route (`POST /api/pane/:id/seen`, ADR 0201) this host reads; `1` is the first. Per
+   * host on a `?host=<member>` answer. **Absent means an older bridge or member with no route**: the app hides
+   * its "Mark seen" row from that, never from a failed tap.
+   */
+  paneSeen?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

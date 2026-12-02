@@ -34,6 +34,8 @@ interface PaneStripProps {
   onRenamed?: () => void;
   /** Navigate/refresh after a close (Home if it's the open pane). Enables long-press with onRenamed. */
   onClosed?: (paneId: string) => void;
+  /** Revalidate after a pane of the row is marked seen or unseen. */
+  onSeenChange?: (paneId: string, seen: boolean) => void;
   /** Every pane of the herd, for the sheet's Pin to top row (lib/pins.ts reads it on a pin). */
   herd?: readonly AgentView[];
 }
@@ -74,6 +76,7 @@ export function PaneStrip({
   savedCopy,
   onRenamed,
   onClosed,
+  onSeenChange,
   herd,
 }: PaneStripProps) {
   useLocale();
@@ -167,6 +170,10 @@ export function PaneStrip({
           savedCopy={savedCopy}
           onRenamed={onRenamed}
           onClosed={onClosed}
+          // The open pane's pill opens the open pane's menu (no Mark as unseen: opening a pane marks it seen).
+          row={sheetPane?.paneId === currentPaneId ? "open-pane" : "pane-pill"}
+          paneOpen={sheetPane?.paneId === currentPaneId}
+          onSeenChange={onSeenChange}
           herd={herd}
         />
       )}

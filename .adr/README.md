@@ -263,6 +263,7 @@ The rule today: [0147](./0147-a-pane-list-keeps-its-place-and-the-footer-holds-v
 | [0173](./0173-files-new-and-the-space-address-take-the-large-screen.md) | On a large screen Files and Changes are two columns under one header, New is a dialog over the screen it was called from, and the space address opens the pane view; a phone, a tablet and Off keep the pages. | Accepted |
 | [0163](./0163-settings-goes-back-to-the-page-that-opened-it.md) | Settings' parents are every screen that can open it; its arrow steps back onto the page it came from. | Accepted |
 | [0003](./0003-one-shared-seen.md) | "Seen" is one shared bridge-side fact, and only reads inside Collie count. | Accepted |
+| [0201](./0201-a-row-has-one-menu-and-the-seen-mark-is-a-route-a-client-can-name.md) | A row has one menu, read from one table (`row-menu.ts`); the sidebar row opens the whole pane sheet, a second finger is no hold, and the seen mark is a route (`paneSeen`, `seen.*` codes) a client can name. | Accepted |
 | [0051](./0051-the-phone-app-runs-react-router-in-library-mode.md) | The phone app stays on React Router in library mode, and Collie owns its Vite build. | Accepted |
 | [0153](./0153-the-first-frame-paints-from-a-remembered-shape.md) | The first frame paints from a remembered shape (flag, count or fixed word); a real read wins; a late part never enters mid-page. | Proposed |
 | [0063](./0063-a-pane-keeps-its-place-when-its-state-changes.md) | No pane list is ordered by status; a pane's place is machine, space, tab and position. | Superseded by 0147 |

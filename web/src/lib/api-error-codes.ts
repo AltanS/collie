@@ -52,6 +52,11 @@ export const API_ERROR_CODES = [
   "pane.focus_failed",
   "pane.create_failed",
 
+  // The seen mark — POST /api/pane/:id/seen
+  "seen.bad_body",
+  "seen.not_found",
+  "seen.not_settled",
+
   // Tab & space structure — POST /api/tab[/:id/…], /api/workspace
   "tab.create_failed",
   "tab.rename_failed",
