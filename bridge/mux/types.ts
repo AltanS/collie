@@ -299,9 +299,22 @@ export interface MuxPane extends MuxIdentity {
   /**
    * Where this pane sits in a tree of agents that start agents, when whoever started it said so. Only
    * an adapter whose multiplexer keeps per-pane metadata fills it (Herdr's pane tokens). Validated by
-   * the adapter that read it: opaque ids, a short role word.
+   * the adapter that read it: opaque ids, a short role word. A claim, not a fact: the resolver
+   * (bridge/pane-relation.ts) judges it, and it never matches or overrides {@link muxParent}.
    */
   readonly tree?: PaneTree;
+  /**
+   * The pane that started this one, as the MULTIPLEXER recorded it at spawn (herdr-core `terminal.parent`):
+   * a pane id of the same snapshot. Omitted when the parent has exited, lives on another machine, or a
+   * cycle would form. Only an adapter whose multiplexer keeps such a record fills it.
+   */
+  readonly muxParent?: string;
+  /**
+   * Set when an unlabelled child terminal borrows an ancestor's space and tab without owning a split
+   * pane of its own (`hc run --bg --parent`), so single-pane tab naming and the in-pane strip ignore
+   * it unless it is the open pane.
+   */
+  readonly unpaned?: true;
   /**
    * The session the agent in this pane named, when it named one — the journal's key, and the reason
    * `agentSessionRef` is a capability rather than an assumption (bridge/journal/registry.ts).

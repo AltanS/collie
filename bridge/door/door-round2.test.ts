@@ -279,9 +279,10 @@ linuxDescribe("the routes as the door answers them", () => {
  * no token, no secret key and no trust record. `vapidPublicKey` is the public half of the push key pair,
  * which every subscribing browser gets anyway. `launchPlace` (M110, 2026-12-01) is the number of the `place`
  * grammar the launch route reads: a version, no secret. `paneSeen` (ADR 0201, 2026-12-02) is the number of the
- * seen route: a version, no secret.
+ * seen route: a version, no secret. `paneRelation` (ADR 0204, 2026-12-02) is the number of the relation
+ * contract: a version, no secret.
  */
-const CONFIG_KEYS: string[] = ["apiVersion", "build", "launchPlace", "mux", "paneSeen", "push", "redact", "upload", "vapidPublicKey", "whistle"];
+const CONFIG_KEYS: string[] = ["apiVersion", "build", "launchPlace", "mux", "paneRelation", "paneSeen", "push", "redact", "upload", "vapidPublicKey", "whistle"];
 
 linuxDescribe("the connection's life", () => {
   test("a refusal sent before the body is read closes the connection; bytes after it are never a request", async () => {

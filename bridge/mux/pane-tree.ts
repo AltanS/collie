@@ -15,6 +15,8 @@
 //
 // THE ROLE IS A SHORT WORD, and anything that is not one is dropped rather than repaired: letters,
 // digits, spaces, `-`, `_` and `.`, at most {@link TREE_ROLE_MAX} characters.
+import { asJsonObject, asJsonString } from "../../web/src/lib/json.ts";
+import type { JsonValue } from "../json.ts";
 import type { PaneTree } from "../types.ts";
 
 /** The pane metadata names Collie reads, in Herdr's token grammar (letters, digits and `_`). */
@@ -62,4 +64,22 @@ export function paneTreeOf(tokens: Readonly<Record<string, string>> | null | und
   if (parent !== undefined) tree.parent = parent;
   if (role !== undefined) tree.role = role;
   return tree;
+}
+
+/**
+ * A tree record that came from another machine (a crew member's claim), read again by the same rules a
+ * pane's own tokens take: each field checked for its kind, then {@link paneTreeOf}. Anything else reads
+ * as absent, which is what an older member sends.
+ */
+export function memberPaneTree(value: JsonValue | undefined): PaneTree | undefined {
+  const record = asJsonObject(value);
+  if (record === undefined) return undefined;
+  const tokens: Record<string, string> = {};
+  const id = asJsonString(record.id);
+  const parent = asJsonString(record.parent);
+  const role = asJsonString(record.role);
+  if (id !== undefined) tokens[TREE_TOKENS.id] = id;
+  if (parent !== undefined) tokens[TREE_TOKENS.parent] = parent;
+  if (role !== undefined) tokens[TREE_TOKENS.role] = role;
+  return paneTreeOf(tokens);
 }

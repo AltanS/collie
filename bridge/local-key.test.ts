@@ -76,6 +76,9 @@ const KEPT_PANE: JsonObject = {
   workspaceNumber: 3,
   lastActiveAt: 1_800_000_000_000,
   programStatus: { state: "error", msg: kept("programStatus.msg"), progress: 40, app: kept("programStatus.app") },
+  // ADR 0204: the parent and the source reach the key; the role is a program's word and never does.
+  relation: { parent: { paneId: kept("relation.paneId"), host: kept("relation.host") }, source: "tag", role: PLANTED[3] ?? "" },
+  quietWhenDone: true,
 };
 
 function world(): JsonObject {
@@ -131,8 +134,10 @@ describe("localSnapshotView: an allow-list of what the CLI reads", () => {
   test("the panes keep exactly the CLI's fields, and nothing else", () => {
     const view = localSnapshotView(world());
     expect(Object.keys(view).toSorted()).toEqual(["agents", "servers", "sessions", "shellPanes", "update"]);
-    expect(view.agents).toEqual([KEPT_PANE]);
-    expect(view.shellPanes).toEqual([{ ...KEPT_PANE, kind: "shell" }]);
+    // The relation comes back without its role (ADR 0204): program text never reaches this view.
+    const shown = { ...KEPT_PANE, relation: { parent: { paneId: kept("relation.paneId"), host: kept("relation.host") }, source: "tag" } };
+    expect(view.agents).toEqual([shown]);
+    expect(view.shellPanes).toEqual([{ ...shown, kind: "shell" }]);
     expect(view.sessions).toEqual([{ name: kept("session.name"), host: kept("session.host"), isPrimary: true, kind: "terminal", mux: kept("session.mux") }]);
     expect(view.servers).toEqual([{ id: kept("server.id"), name: kept("server.name"), isLead: true, reachable: true, mux: kept("server.mux") }]);
     expect(view.update).toEqual({ restartNeeded: false, restartCommand: kept("restartCommand") });
@@ -219,7 +224,7 @@ describe("the leak test: nothing planted reaches the local key", () => {
     const said = answers.flatMap((a) => stringsOf(a)).filter((s) => s.startsWith("KEPT-"));
     expect([...new Set(said)].toSorted()).toEqual(
       [
-        "agent", "crew.name", "crew.reason", "host", "lastRunAt", "model", "paneId", "path", "programStatus.app", "programStatus.msg", "restartCommand", "runsOn.lead", "server.id", "server.mux", "server.name",
+        "agent", "crew.name", "crew.reason", "host", "lastRunAt", "model", "paneId", "path", "programStatus.app", "programStatus.msg", "relation.host", "relation.paneId", "restartCommand", "runsOn.lead", "server.id", "server.mux", "server.name",
         "session", "session.host", "session.mux", "session.name", "trick.error", "trick.id", "workspaceLabel",
       ].map(kept).toSorted(),
     );

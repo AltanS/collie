@@ -300,7 +300,7 @@ export interface CrewLeadDeps {
   readonly hello?: (
     link: CrewLink,
   ) => Promise<
-    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number; readonly launchPlace?: number; readonly paneSeen?: number; readonly order?: number }>
+    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number; readonly launchPlace?: number; readonly paneSeen?: number; readonly order?: number; readonly paneRelation?: number }>
   >;
   /** This collie's member id and label — the `servers[0]` entry (§9.2). */
   readonly self: { readonly id: string; readonly name: string };
@@ -554,6 +554,8 @@ export class CrewLead {
   private readonly paneSeens = new Map<string, number>();
   /** The order route's number each member's last hello announced (ADR 0202). */
   private readonly orders = new Map<string, number>();
+  /** The relation contract's number each member's last hello announced (ADR 0204). */
+  private readonly paneRelations = new Map<string, number>();
   /**
    * Members whose CURRENT link has already answered a hello, so their block is as fresh as the link.
    *
@@ -697,6 +699,7 @@ export class CrewLead {
         this.launchPlaces.delete(id);
         this.paneSeens.delete(id);
         this.orders.delete(id);
+        this.paneRelations.delete(id);
         this.sweptVersions.delete(id);
         this.muxAsked.delete(id);
         this.loggedState.delete(id);
@@ -1260,6 +1263,8 @@ export class CrewLead {
         if (outcome.ok) this.setPaneSeen(link.memberId, outcome.value.paneSeen ?? null);
         // ADR 0202: ASSIGNED too. A member that stops sending it takes no move any more.
         if (outcome.ok) this.setOrder(link.memberId, outcome.value.order ?? null);
+        // ADR 0204: ASSIGNED too. A member that stops sending it answers flat rows.
+        if (outcome.ok) this.setPaneRelation(link.memberId, outcome.value.paneRelation ?? null);
       }
     } catch (err) {
       // Defensive, exactly as `sweep` is: failure is a value everywhere in the crew client, so a
@@ -1345,6 +1350,17 @@ export class CrewLead {
   /** The order route's number a member's last hello announced (ADR 0202), or `null` for an older build. It dials nobody. */
   orderFor(memberId: string): number | null {
     return this.orders.get(memberId) ?? null;
+  }
+
+  /** Record the relation contract's number one hello carried, or drop the entry when it carried none. */
+  private setPaneRelation(memberId: string, version: number | null): void {
+    if (version === null) this.paneRelations.delete(memberId);
+    else this.paneRelations.set(memberId, version);
+  }
+
+  /** The relation contract's number a member's last hello announced (ADR 0204), or `null` for an older build. It dials nobody. */
+  paneRelationFor(memberId: string): number | null {
+    return this.paneRelations.get(memberId) ?? null;
   }
 
   /** Whether a member's last hello announced the client path this build sends (M109 spec 04b). It dials nobody. */

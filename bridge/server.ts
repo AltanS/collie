@@ -67,6 +67,7 @@ import {
 import { apiError, launchStatus, launchStatusOf, SEEN_STATUS, type ApiErrorBody, type ApiErrorDetail, type ErrorCode, type LaunchStatusCode, type SeenStatusCode } from "./error-codes.ts";
 import { memberPaneSeen, PANE_SEEN_VERSION } from "./pane-seen.ts";
 import { memberOrder, ORDER_VERSION, type OrderStore } from "./order-store.ts";
+import { memberPaneRelation, PANE_RELATION_VERSION, resolveRelations, withoutRelationClaims } from "./pane-relation.ts";
 import { OrderLane, orderedGroups, orderMove, orderRefusal, parseOrderBody, type OrderResult } from "./order-route.ts";
 import { keysDeliverable, MUX_CAPABILITIES, supportsCapability, type MuxCapability, type MuxCapabilityDeclaration } from "./mux/capabilities.ts";
 import { muxOk, muxUnsupported } from "./mux/types.ts";
@@ -1303,6 +1304,11 @@ export function bridgeConfigBody(opts: {
    * is. Optional for the reason `upload` is; the real handler passes it.
    */
   order?: number;
+  /**
+   * The relation contract's number this host serves (ADR 0204, `bridge/pane-relation.ts`), per host as
+   * {@link launchPlace} is. Optional for the reason `upload` is; the real handler passes it.
+   */
+  paneRelation?: number;
 }): BridgeConfig {
   const mode = modeForWire(opts.mode);
   const mine = opts.operatorCommands ?? [];
@@ -1350,6 +1356,8 @@ export function bridgeConfigBody(opts: {
   // Appended last and omit-when-absent: no key is an older bridge or member, whose rows a client cannot move,
   // so it draws no Move entry and no drag there.
   if (opts.order !== undefined) wire.order = opts.order;
+  // Appended last and omit-when-absent: no key is an older bridge or member, whose rows a client draws flat.
+  if (opts.paneRelation !== undefined) wire.paneRelation = opts.paneRelation;
   return wire;
 }
 
@@ -2411,6 +2419,12 @@ export function startServer(opts: {
       update: updateStatusWithPeers(),
       ts: Date.now(),
     };
+    // Parents and children (ADR 0204): the one resolver over every pane of this answer, so a tag that
+    // names a parent in another session of a widened body joins it too. Each engine already resolved its
+    // own session; this is the same rule over the wider answer, and a no-op on a herd with no claim.
+    const [relAgents, relShells] = resolveRelations([body.agents, body.shellPanes]);
+    body.agents = relAgents ?? body.agents;
+    body.shellPanes = relShells ?? body.shellPanes;
     // Only report device state when the feature is on, so an off deployment sends nothing new.
     if (device !== null) body.device = device;
     // Only while the mux is down for a cause the phone words (a refused token), like `device`.
@@ -3889,7 +3903,8 @@ export function startServer(opts: {
         // titles are already masked, and the mask leaves a masked title as it is.
         // The merge does not carry a member's `hillRev` yet: the hill is not merged across the crew (M96),
         // and a member refuses posts (`not_on_lead`). The revision below is this bridge's own store.
-        const merged = crewLead ? crewLead.merge(body, plan) : body;
+        // The raw relation claims ride the crew wire only (ADR 0204): stripped here, after the merge resolved them.
+        const merged = withoutRelationClaims(crewLead ? crewLead.merge(body, plan) : body);
         const out = crewLead && cfg.redact ? maskSnapshotTitles(merged) : merged;
         // The bridge's own local key gets the CLI's fields and no screen or message text (bridge/local-key.ts).
         if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {
@@ -4625,6 +4640,8 @@ export function startServer(opts: {
             paneSeen: scoped?.kind === "peer" ? memberPaneSeen(crewLead?.paneSeenFor(scoped.link.memberId) ?? null) : PANE_SEEN_VERSION,
             // ADR 0202: the order route's number of THIS host, per host the same way. None without a store.
             order: scoped?.kind === "peer" ? memberOrder(crewLead?.orderFor(scoped.link.memberId) ?? null) : opts.order === undefined ? undefined : ORDER_VERSION,
+            // ADR 0204: the relation contract's number of THIS host, per host the same way.
+            paneRelation: scoped?.kind === "peer" ? memberPaneRelation(crewLead?.paneRelationFor(scoped.link.memberId) ?? null) : PANE_RELATION_VERSION,
           }),
           req.headers.get("accept-encoding"),
         );
