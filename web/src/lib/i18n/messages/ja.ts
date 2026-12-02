@@ -15,6 +15,8 @@ export const ja: Dictionary = {
   "settings.tools.description": "エージェントが実行した読み取り、検索、コマンド、編集を表示します。オフにすると発言だけが残ります。",
   "settings.compactions.title": "圧縮の要約",
   "settings.compactions.description": "エージェントがコンテキストを圧縮するときに書く要約を残します。オフにすると、その位置に印の1行だけが残ります。",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   // --- settings sections ---
   "settings.section.voice.title": "音声",
   "settings.section.voice.blurb": "音声がテキストになる場所と、ハンズフリー。",
@@ -890,6 +892,7 @@ export const ja: Dictionary = {
   "chat.stream.queued": "送信待ち",
   "chat.pin.label": "あなたのプロンプト",
   "chat.pin.earlier": "プロンプトはさらに前です · 過去のログを読み込む",
+  "chat.suggestions.label": "提案",
   "chat.stream.sendNow": "今すぐ送信",
   "chat.stream.sendNowAria": "今すぐ送信、待機中のメッセージ",
   "chat.stream.queuedWaits": "ターンの終了を待っています。",

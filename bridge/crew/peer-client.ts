@@ -19,6 +19,7 @@ import {
   CREW_SURFACE_FIELD,
   CREW_CLIENT_FORWARD_FIELD,
   CREW_LAUNCH_PLACE_FIELD,
+  CREW_SUGGESTIONS_FIELD,
   CREW_PREFIX,
   PAIRING_LABEL_COLLISION,
   PREFLIGHT_FRESH,
@@ -601,6 +602,11 @@ export interface HelloResult {
    * number. **Absent means "an older build"**: the lead then refuses a launch with `place` to it.
    */
   readonly launchPlace?: number;
+  /**
+   * The suggested-prompts list that member sends on its panes (ADR 0200, `suggestions`). Set only when it
+   * sent a whole number. **Absent means "an older build"**: no `suggestions` for it in `/api/config?host=`.
+   */
+  readonly suggestions?: number;
 }
 
 export interface PeerClientDeps {
@@ -804,6 +810,8 @@ export class PeerClient {
     const clientForward = parseClientForward(outcome.value);
     // M110's placement grammar, read the same absent-means-closed way.
     const launchPlace = parseLaunchPlace(outcome.value);
+    // ADR 0200's suggested prompts, read the same absent-means-closed way.
+    const suggestions = parseSuggestionsVersion(outcome.value);
     const value: HelloResult = {
       protocol,
       member,
@@ -818,7 +826,8 @@ export class PeerClient {
     const withCards = sessions === null ? value : { ...value, sessions };
     const withSurface = surfaceVersion === null ? withCards : { ...withCards, surfaceVersion };
     const withClient = clientForward === null ? withSurface : { ...withSurface, clientForward };
-    return { ...outcome, value: launchPlace === null ? withClient : { ...withClient, launchPlace } };
+    const withPlace = launchPlace === null ? withClient : { ...withClient, launchPlace };
+    return { ...outcome, value: suggestions === null ? withPlace : { ...withPlace, suggestions } };
   }
 
   /**
@@ -1736,6 +1745,15 @@ export function parseClientForward(value: JsonValue): number | null {
  */
 export function parseLaunchPlace(value: JsonValue): number | null {
   const version = asRecord(value)?.[CREW_LAUNCH_PLACE_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/**
+ * The suggested-prompts list's number off a `hello` answer (ADR 0200), or `null` when it sent none. Read
+ * like {@link parseSurfaceVersion}: only a positive safe integer counts.
+ */
+export function parseSuggestionsVersion(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_SUGGESTIONS_FIELD];
   return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
 }
 

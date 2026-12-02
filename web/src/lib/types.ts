@@ -10,6 +10,15 @@ import type { HoldNote } from "@/lib/surface/hold";
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "unknown";
 
+/** Where a suggested prompt came from: a pane token an agent published, or the harness's own grey suggestion in its input box. */
+export type SuggestionSource = "tag" | "ghost";
+
+/** One suggested next prompt of a pane (`AgentView.suggestions`): cleaned program text and where it came from. */
+export interface Suggestion {
+  text: string;
+  source: SuggestionSource;
+}
+
 export interface AgentView {
   paneId: string;
   /**
@@ -175,6 +184,18 @@ export interface AgentView {
    * never markup — the same XSS boundary as `paneLabel`.
    */
   hint?: string;
+  /**
+   * The next prompts this pane's agent suggests, in order: one to three, absent when none (ADR 0200). A
+   * `tag` is a text the agent published on its Herdr pane; a `ghost` is the grey suggestion the harness
+   * draws in its own empty input box. The bridge sends the list only while the agent is idle or done, so
+   * no client decides that, and under `COLLIE_REDACT` it drops a suggestion the mask would change.
+   * Untrusted text a program wrote.
+   *
+   * RENDER IT AS TEXT, NEVER INTERPRET IT. The Chat view draws each one as a chip; a tap puts its text in
+   * the composer as a draft and never sends it. Text only, never markup: the same XSS boundary as
+   * `paneLabel`.
+   */
+  suggestions?: Suggestion[];
   /**
    * Epoch ms of this agent's last status transition, as the bridge observed it. Absent on an older
    * bridge — which is exactly why triage degrades cleanly; see `triage()`.
@@ -2568,6 +2589,11 @@ export interface BridgeConfig {
   vapidPublicKey: string;
   /** The bridge's API number (M102 spec 14, lib/api-version.ts). Absent from an older bridge. */
   apiVersion?: number;
+  /**
+   * The suggested-prompts contract number (ADR 0200): `1` means this host's panes may carry `suggestions`.
+   * Absent from an older bridge or crew member, whose panes carry none.
+   */
+  suggestions?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

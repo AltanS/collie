@@ -15,6 +15,8 @@ export const es: Dictionary = {
   "settings.tools.description": "Muestra las lecturas, búsquedas, comandos y ediciones que ejecutó un agente. Desactivado, el hilo solo muestra lo que dijo.",
   "settings.compactions.title": "Resúmenes de compactación",
   "settings.compactions.description": "Conserva el resumen que escribe un agente al compactar su contexto. Desactivado, queda solo una línea marcadora donde ocurrió.",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   // --- settings sections ---
   "settings.section.voice.title": "Voz",
   "settings.section.voice.blurb": "Dónde tu voz se convierte en texto, y manos libres.",
@@ -905,6 +907,7 @@ export const es: Dictionary = {
   "chat.stream.queued": "En espera de envío",
   "chat.pin.label": "Tu mensaje",
   "chat.pin.earlier": "La pregunta está más atrás · Cargar anteriores",
+  "chat.suggestions.label": "Sugerencias",
   "chat.stream.sendNow": "Enviar ahora",
   "chat.stream.sendNowAria": "Enviar ahora, los mensajes en espera",
   "chat.stream.queuedWaits": "Espera a que termine el turno.",

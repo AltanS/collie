@@ -504,6 +504,14 @@ answering build:
   yet is not read as an older build: the lead answers its own `503 host_unreachable` ("try again"), and
   `/api/config?host=` publishes the member's number capped at the lead's own, or no key.
 
+- `suggestions` is **OPTIONAL**, added 2026-12-02 (ADR 0200): one positive integer, the version of the
+  suggested-prompts list this member sends on its panes (`SUGGESTIONS_VERSION`, `1`: a pane's `suggestions`
+  is a list of at most three `{ text, source }`, gated on the agent's status). Sent by every build that
+  serves the 1:1 routes. **Absent means "an older build"** (§7.1): that member sends no list, and the lead
+  publishes no `suggestions` for it in `/api/config?host=`. A value that is not a positive whole number
+  reads as absent. The lead replaces it on every successful hello, as it does `launchPlace`. The crew
+  protocol's own version does not move for it.
+
 `hello` gains nothing else. It is what an *admitted* member uses to confirm a link, so it must not
 become a place to learn something an unadmitted caller wants; a version is admissible there for the
 same reason `member` is — it is already knowable to anyone who has cleared both factors. A warrant
@@ -854,6 +862,26 @@ updated machines, so build skew is the steady state (§7), and this section is t
   this section requires: an older phone or an older peer shows an ask of a kind it does not know as not
   answerable, and nothing in `bridge/crew/merge.ts` changes, for the reason the `cache` bullet gives.
   `CREW_PROTOCOL_VERSION` stays `2`, no new route, no new verb and no new header.
+
+
+- **A pane gained an optional `suggestions`** (added 2026-10-14, issue #433; reworked 2026-12-02, ADR 0200).
+  It lists, in order, up to three `{ text, source }` the pane's agent suggests as its next prompt. `source`
+  is `tag` (a text the agent published as a Herdr pane token on the machine the pane lives on) or `ghost`
+  (the grey suggestion the harness draws in its own empty input box, read from the screen that machine
+  already reads). The member sends the list only while the agent is `idle` or `done`. Additive-optional with
+  the closed reading this section requires: **absent means no suggestions, and the phone draws no chips**,
+  exactly as before the field. The first 2026-10-14 build sent a plain list of strings; a lead of this
+  build reads only a list of objects, so it drops that older form whole, and an older lead passes either
+  form through untouched. The text is program-written, so a lead reads each member's list again
+  (`bridge/crew/merge.ts` `untagPane`, the one rule of `bridge/suggestions.ts`): only an array counts, an
+  entry needs a known `source` and a text that survives the cleaning, the same text counts once, at most
+  three stay, and a list on a pane whose status is not `idle` or `done` is dropped. A lead under
+  `COLLIE_REDACT` drops each suggestion the secret mask would change from every pane, its own and its
+  members', and keeps the rest; an older lead does not know the field, so it passes a newer member's
+  `suggestions` through as the member sent them, even when it redacts. `CREW_PROTOCOL_VERSION` stays `2`,
+  no new route, no new verb and no new header. The list is never in the `see` view of a token, and a lead's
+  `/api/config?host=<member>` publishes the member's `suggestions` number (the `hello` field below), capped
+  at the lead's own.
 
 - **An addition a lead has no reader for is INERT, not merely tolerated — measured, not assumed**
   (2026-09-08, §16's version-skew leg). This section's promise used to rest on a unit test with a

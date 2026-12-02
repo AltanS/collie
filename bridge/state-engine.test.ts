@@ -60,6 +60,7 @@ interface FakePane {
     max_offset_from_bottom: number;
     viewport_rows: number;
   } | null;
+  tokens?: Record<string, string> | null;
 }
 
 function pane(
@@ -454,6 +455,105 @@ describe("StateEngine — snapshot shaping", () => {
       expect(a.paneLabel).toBeUndefined();
       expect("paneLabel" in a).toBe(false);
     }
+  });
+
+  test("threads the agent's suggested prompts through to the view as tags, in order, without the token names", async () => {
+    const { herdr, engine, poll } = makeEngine();
+    herdr.panes = [
+      {
+        ...pane("w1:p1", "w1", "idle", "claude"),
+        tokens: { task: "setup-herdr", suggestion_2: "Rewrite it", suggestion_1: "run the tests" },
+      },
+    ];
+    await poll();
+    const view = engine.current().agents[0]!;
+    expect(view.suggestions).toEqual([
+      { text: "run the tests", source: "tag" },
+      { text: "Rewrite it", source: "tag" },
+    ]);
+    // The pane's other tokens stay behind the adapter: no field carries them.
+    expect(JSON.stringify(view)).not.toContain("setup-herdr");
+    expect(JSON.stringify(view)).not.toContain("suggestion_1");
+  });
+
+  test("leaves suggestions absent when the pane has no tokens, empty ones, or only others", async () => {
+    const { herdr, engine, poll } = makeEngine();
+    herdr.panes = [
+      pane("w1:p1", "w1", "idle", "claude"), // no tokens field at all
+      { ...pane("w1:p2", "w1", "idle", "claude"), tokens: null },
+      { ...pane("w1:p3", "w1", "idle", "claude"), tokens: {} },
+      { ...pane("w1:p4", "w1", "idle", "claude"), tokens: { task: "x", suggestion_1: "  " } },
+    ];
+    await poll();
+    const agents = engine.current().agents;
+    expect(agents).toHaveLength(4);
+    for (const a of agents) expect("suggestions" in a).toBe(false);
+  });
+
+  // The gate lives in the bridge (ADR 0200): a list belongs to the turn that ended, so a client never
+  // needs the status to know it is stale.
+  test("drops the list unless the agent is idle or done", async () => {
+    const { herdr, engine, poll } = makeEngine();
+    const tokens = { suggestion_1: "run the tests" };
+    herdr.panes = [
+      { ...pane("w1:p1", "w1", "idle", "claude"), tokens },
+      { ...pane("w1:p2", "w1", "done", "claude"), tokens },
+      { ...pane("w1:p3", "w1", "working", "claude"), tokens },
+      { ...pane("w1:p4", "w1", "blocked", "claude"), tokens },
+      { ...pane("w1:p5", "w1", "unknown", "claude"), tokens },
+    ];
+    await poll();
+    const shown = new Map(engine.current().agents.map((a) => [a.paneId, a.suggestions !== undefined]));
+    expect(Object.fromEntries(shown)).toEqual({ "w1:p1": true, "w1:p2": true, "w1:p3": false, "w1:p4": false, "w1:p5": false });
+  });
+
+  test("a pane whose screen shows an ask is blocked, so its list goes", async () => {
+    const { herdr, engine, poll } = makeEngine();
+    herdr.panes = [{ ...pane("w1:p1", "w1", "idle", "claude"), tokens: { suggestion_1: "run the tests" } }];
+    engine.liftScreenAsks((paneId) => paneId === "w1:p1");
+    await poll();
+    const view = engine.current().agents[0]!;
+    expect(view.status).toBe("blocked");
+    expect("suggestions" in view).toBe(false);
+  });
+
+  test("adds the harness's own suggestion from the screen read, after the tags, and never twice", async () => {
+    const { herdr, engine, poll } = makeEngine();
+    herdr.panes = [
+      { ...pane("w1:p1", "w1", "idle", "claude"), tokens: { suggestion_1: "run the tests" } },
+      pane("w1:p2", "w1", "idle", "claude"),
+      { ...pane("w1:p3", "w1", "idle", "claude"), tokens: { suggestion_1: "fix it" } },
+      pane("w1:p4", "w1", "working", "claude"),
+    ];
+    engine.readScreenGhosts((paneId) => (paneId === "w1:p5" ? null : "fix it"));
+    await poll();
+    const byId = new Map(engine.current().agents.map((a) => [a.paneId, a.suggestions]));
+    expect(byId.get("w1:p1")).toEqual([
+      { text: "run the tests", source: "tag" },
+      { text: "fix it", source: "ghost" },
+    ]);
+    expect(byId.get("w1:p2")).toEqual([{ text: "fix it", source: "ghost" }]);
+    // The same words as a tag: one entry, and it keeps the tag's source.
+    expect(byId.get("w1:p3")).toEqual([{ text: "fix it", source: "tag" }]);
+    // A working agent shows no ghost of its last turn.
+    expect(byId.get("w1:p4")).toBeUndefined();
+  });
+
+  test("three tags leave no room for the ghost", async () => {
+    const { herdr, engine, poll } = makeEngine();
+    herdr.panes = [{ ...pane("w1:p1", "w1", "idle", "claude"), tokens: { suggestion_1: "a", suggestion_2: "b", suggestion_3: "c" } }];
+    engine.readScreenGhosts(() => "d");
+    await poll();
+    expect(engine.current().agents[0]!.suggestions?.map((s) => s.text)).toEqual(["a", "b", "c"]);
+  });
+
+  test("a bare shell pane carries no suggestions, tokens or not", async () => {
+    const { herdr, engine, poll } = makeEngine();
+    herdr.panes = [{ ...pane("w1:p1", "w1", "idle", null), tokens: { suggestion_1: "run the tests" } }];
+    engine.readScreenGhosts(() => "fix it");
+    await poll();
+    const snap = engine.current();
+    for (const p of [...snap.agents, ...snap.shellPanes]) expect("suggestions" in p).toBe(false);
   });
 
   test("sorts agents by workspace number, never by status (ADR 0063)", async () => {

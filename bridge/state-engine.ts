@@ -1,6 +1,7 @@
 import type { AgentSessionRef, ForegroundProcess } from "./journal/types.ts";
 import type { MuxAdapter, MuxAttention, MuxPane } from "./mux/types.ts";
 import { SCREEN_NAME_READERS } from "./harness-name-sources.ts";
+import { settleSuggestions, tagSuggestions } from "./suggestions.ts";
 import { normalizeTerminalTitle, normalizeTitle, type SessionTitles } from "./session-title.ts";
 import {
   type AgentStatus,
@@ -309,6 +310,10 @@ function toView(pane: MuxPane, kind: "agent" | "shell"): AgentView {
   // A finished sentence for the operator, composed server-side and carried through untouched. It is
   // presentation: nothing in this engine reads it, and it never reaches `agent` or `status` above.
   if (pane.hint) view.hint = pane.hint;
+  // The tags the agent published (a Herdr pane's `suggestion_N` tokens): carried here as raw claims and
+  // settled after the screen's ask is known (`settleSuggestions` in the poll), which adds the harness's
+  // ghost suggestion and drops the list unless the agent is idle or done. A bare shell has none.
+  if (kind === "agent" && pane.suggestions !== undefined && pane.suggestions.length > 0) view.suggestions = tagSuggestions(pane.suggestions);
   return view;
 }
 
@@ -359,6 +364,8 @@ type UpdateListener = (snap: EngineSnapshot) => void;
 type TickListener = () => void;
 /** Whether the newest read of a pane's screen shows an ask the person must answer. */
 export type ScreenAsk = (paneId: string) => boolean;
+/** The harness's own grey suggestion in a pane's empty input box, as the newest screen read showed it; null when none. */
+export type ScreenGhost = (paneId: string) => string | null;
 
 export class StateEngine {
   private agents: AgentView[] = [];
@@ -433,6 +440,9 @@ export class StateEngine {
   // The screen's ask, when the bridge reads screens (see liftScreenAsks). Absent: the mux's status
   // stands as reported.
   private screenAsk: ScreenAsk | undefined;
+  // The suggestion in a pane's empty box, when the bridge reads screens (see readScreenGhosts). Absent:
+  // only the tags an agent published count.
+  private screenGhost: ScreenGhost | undefined;
   constructor(
     private readonly mux: MuxAdapter,
     private readonly pollMs: number,
@@ -456,6 +466,16 @@ export class StateEngine {
    */
   liftScreenAsks(fn: ScreenAsk): void {
     this.screenAsk = fn;
+  }
+
+  /**
+   * The harness's own prompt suggestion rides on the pane (ADR 0200). The bridge's Surface already reads
+   * every agent pane's screen on its poll; this takes what that read found in the empty box, so the
+   * suggestion costs no screen read of its own and an idle pane nobody has open is read no more than
+   * before. Like {@link liftScreenAsks}, the read is the previous poll's.
+   */
+  readScreenGhosts(fn: ScreenGhost): void {
+    this.screenGhost = fn;
   }
 
   onTransition(fn: TransitionListener): () => void {
@@ -772,6 +792,15 @@ export class StateEngine {
           a.status = "blocked";
           delete a.blockedBy;
         }
+      }
+
+      // What each pane suggests next, once its status is final (the screen's ask above may have made it
+      // `blocked`): the agent's published tags and the harness's ghost suggestion, and nothing unless the
+      // agent has settled. The one rule for every client (bridge/suggestions.ts).
+      for (const a of agents) {
+        const settled = settleSuggestions({ status: a.status, tags: a.suggestions ?? [], ghost: this.screenGhost?.(a.paneId) });
+        if (settled.length > 0) a.suggestions = settled;
+        else delete a.suggestions;
       }
 
       // Detect transitions against the previous poll. First sighting of a pane never fires a

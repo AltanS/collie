@@ -34,6 +34,15 @@ export type { PaneJob } from "./jobs-journal.ts";
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "unknown";
 
+/** Where a suggested prompt came from: a pane token an agent published, or the harness's own grey suggestion in its input box. */
+export type SuggestionSource = "tag" | "ghost";
+
+/** One suggested next prompt of a pane (`AgentView.suggestions`). `text` is cleaned program text. */
+export interface Suggestion {
+  readonly text: string;
+  readonly source: SuggestionSource;
+}
+
 /**
  * Why a `blocked` pane needs a person when it is not a question (`AgentView.blockedBy`). One word today:
  * `"error"`, a turn that stopped on a failure (herdr-core's OSC 7501 `state=error`). The status stays
@@ -223,6 +232,21 @@ export interface AgentView {
    * module that composes it sits beside the mux decorator and is the only thing that writes one.
    */
   hint?: string;
+  /**
+   * The next prompts this pane's agent suggests, in order: one to three, absent when none (ADR 0200).
+   * A `tag` is a text the agent published on its Herdr pane (`suggestion_1..3`); a `ghost` is the grey
+   * suggestion the harness draws in its own empty input box, read from the screen the bridge already
+   * reads.
+   *
+   * ONLY WHILE THE AGENT HAS SETTLED. The bridge drops the list unless the status is `idle` or `done`
+   * (bridge/suggestions.ts `settleSuggestions`), so no client keeps a copy of that rule.
+   *
+   * UNTRUSTED PROGRAM TEXT, like {@link terminalTitle}: cleaned and capped by the one cleaner, masked
+   * under `COLLIE_REDACT` (a suggestion the mask would change is dropped, the rest stay), re-cleaned
+   * by a crew lead, and never in the `see` view, an event, a receipt, a log line or a push. A client
+   * renders it as text and never interprets it. A tap puts it in the client's own draft and never sends.
+   */
+  suggestions?: readonly Suggestion[];
   /**
    * Epoch ms of this agent's last observed status transition (bridge/activity.ts). The only thing
    * that can make a pane read as unseen. Absent until the ledger has an entry, and on the very
@@ -2539,6 +2563,13 @@ export interface BridgeConfig {
    * no `place` at all.
    */
   launchPlace?: number;
+  /**
+   * The contract number of the suggested-prompts list (ADR 0200, `SUGGESTIONS_VERSION`): `1` means this host's
+   * panes may carry `suggestions`, a list of at most three `{ text, source }`, already gated on the agent's
+   * status. On a `?host=<member>` answer, what that member announced, capped at the lead's own. Absent from an
+   * older bridge or member, whose panes carry none.
+   */
+  suggestions?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

@@ -2267,6 +2267,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // The screen wins for an ask (M78 spec 07): a pane whose last read shows an ask is `blocked` on the
   // phone and in the push, also where the multiplexer says `working` (herdr-core with pi's question).
   if (surface !== undefined) engine.liftScreenAsks((paneId) => surface.askOnScreen(paneId));
+  // The harness's own prompt suggestion in an empty box rides on the pane (ADR 0200), from the same read.
+  if (surface !== undefined) engine.readScreenGhosts((paneId) => surface.ghostOf(paneId));
   if (surface !== undefined) {
     engine.onUpdate((s) => {
       void surface.observe(s.agents).then(() => {

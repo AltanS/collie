@@ -10,6 +10,7 @@ import {
   IOS_NO_ZOOM_FONT_PX,
   mirrorFont,
   sentSuggestionsOf,
+  suggestedPromptsOf,
   useDisplayPrefs,
 } from "./use-display-prefs";
 
@@ -383,5 +384,37 @@ describe("useDisplayPrefs — Sent suggestions", () => {
   it("reads a stored value that is not a boolean as on", () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ sentSuggestions: "no" }));
     expect(sentSuggestionsOf(renderHook(() => useDisplayPrefs()).result.current.prefs)).toBe(true);
+  });
+});
+
+// ── "Suggested prompts" (Settings -> Chat): the agent's chips above the box (ADR 0200) ───────────
+describe("useDisplayPrefs — suggested prompts", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("is on by default, and a payload written before the setting existed reads on", () => {
+    expect(suggestedPromptsOf(renderHook(() => useDisplayPrefs()).result.current.prefs)).toBe(true);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ wrap: false }));
+    expect(suggestedPromptsOf(renderHook(() => useDisplayPrefs()).result.current.prefs)).toBe(true);
+  });
+
+  it("persists the choice under the display prefs, in the key that already exists", () => {
+    const { result } = renderHook(() => useDisplayPrefs());
+    act(() => result.current.setSuggestedPrompts(false));
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).suggestedPrompts).toBe(false);
+    expect(Object.keys(localStorage)).toEqual([STORAGE_KEY]);
+    expect(suggestedPromptsOf(renderHook(() => useDisplayPrefs()).result.current.prefs)).toBe(false);
+    act(() => result.current.setSuggestedPrompts(true));
+    expect(suggestedPromptsOf(renderHook(() => useDisplayPrefs()).result.current.prefs)).toBe(true);
+  });
+
+  it("reads a stored value that is not a boolean as on", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ suggestedPrompts: "no" }));
+    expect(suggestedPromptsOf(renderHook(() => useDisplayPrefs()).result.current.prefs)).toBe(true);
+  });
+
+  it("is independent of the Sent suggestions switch", () => {
+    const { result } = renderHook(() => useDisplayPrefs());
+    act(() => result.current.setSentSuggestions(false));
+    expect(suggestedPromptsOf(renderHook(() => useDisplayPrefs()).result.current.prefs)).toBe(true);
   });
 });

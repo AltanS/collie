@@ -946,6 +946,26 @@ export function wholeDraft(frame: Frame): string | null {
 }
 
 /**
+ * The harness's own prompt suggestion in an empty box (Claude Code's grey `cat hello.txt to verify`), or
+ * null. Only a profile that says its empty box may show one (`idle.placeholders.anyText`) has any, and only
+ * a frame read as a placeholder by the faint attribute or the placeholder colours can show it: on a read
+ * with no styling (herdr-core) the placeholder is told only by the profile's fixed hints, so nothing
+ * here can say. A fixed hint (`texts`, `prefixes`, `patterns`: `Try "fix lint errors"`, `Press up to
+ * edit queued messages`) is the harness talking about itself, not a suggestion, and is never one, on a
+ * styled read as well. A box at its scroll height shows a tail, never a suggestion. The words are the
+ * harness's text, so a caller cleans them before a person sees them.
+ */
+export function ghostSuggestion(frame: Frame | null, idle: IdleProfile): string | null {
+  if (frame === null || !frame.placeholder || frame.scrolled === true) return null;
+  if (idle.placeholders.anyText !== true) return null;
+  const text = frame.interior.text;
+  if (text.trim().length === 0) return null;
+  // The same fixed-hint test the placeholder read uses, with the patterns on for every read.
+  if (isPlaceholderText(text, idle, compile(idle).placeholderPatterns)) return null;
+  return text;
+}
+
+/**
  * The volatile band above a box whose top edge is `top`: up to `volatile.above.maxRows` rows, counted up
  * from the first row of a notice the profile names over the box (`idle.notices`) when one stands there,
  * so the notice's own rows never fill the band and a dialog drawn above it is still read.

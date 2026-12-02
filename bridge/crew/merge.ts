@@ -3,7 +3,8 @@ import { cleanProgramStatus, type ProgramStatus, type RawProgramStatus } from ".
 import { cleanSessionLabel } from "../operator-space-labels.ts";
 import { NARROW_VIEW, type SnapshotView } from "../sessions.ts";
 import { STATUS_RANK } from "../types.ts";
-import type { PaneWire, ServerSummary, SessionSummary, SnapshotResponse, TabView, WorkspaceView } from "../types.ts";
+import { cleanSuggestions, isSuggestionSource, settleSuggestions } from "../suggestions.ts";
+import type { PaneWire, ServerSummary, SessionSummary, SnapshotResponse, Suggestion, TabView, WorkspaceView } from "../types.ts";
 import { INSTANCE_TOKEN } from "../walky/address.ts";
 import type { PeerState } from "./registry.ts";
 
@@ -445,12 +446,16 @@ function untagSession(s: SessionSummary): SessionSummary {
  * is then a plain `blocked`, what an older member sends.
  */
 function untagPane(p: PaneWire): PaneWire {
-  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, ...rest } = p;
+  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, suggestions, ...rest } = p;
   // The program's own words (`programStatus`) are the member's text and reach the phone: cleaned again by
   // the lead's own rule (mux/program-status.ts), and dropped when they are not a record.
   const record = memberProgramStatus(programStatus);
   const said = record === undefined ? rest : { ...rest, programStatus: record };
-  const errored = p.status === "blocked" && blockedBy === "error" ? { ...said, blockedBy } : said;
+  // The agent's suggested prompts are program text too (ADR 0200): read again as the lead's own rule
+  // reads them (bridge/suggestions.ts), and dropped unless the member's agent has settled.
+  const suggested = settleSuggestions({ status: p.status, tags: memberSuggestions(suggestions) });
+  const worded = suggested.length === 0 ? said : { ...said, suggestions: suggested };
+  const errored = p.status === "blocked" && blockedBy === "error" ? { ...worded, blockedBy } : worded;
   const tokened = typeof instance === "string" && INSTANCE_TOKEN.test(instance) ? { ...errored, instance } : errored;
   // M98: the space's "named" fact is kept only as a boolean; anything else reads as absent, which is the default.
   const named = typeof workspaceNamed === "boolean" ? { ...tokened, workspaceNamed } : tokened;
@@ -473,6 +478,26 @@ function memberProgramStatus(value: ProgramStatus | undefined): ProgramStatus | 
   if (typeof app === "string") raw.app = app;
   if (typeof title === "string") raw.title = title;
   return cleanProgramStatus(raw);
+}
+
+/**
+ * A member's suggested prompts, read again entry by entry. The type says `Suggestion[]`, but the bytes came
+ * from another machine, so only an array counts, and an entry needs an object with a known `source` and a
+ * string `text` before the one rule cleans it (bridge/suggestions.ts); anything else reads as absent, which
+ * is what an older member sends.
+ */
+function memberSuggestions(value: readonly Suggestion[] | undefined): Suggestion[] {
+  if (!Array.isArray(value)) return [];
+  const claims: Suggestion[] = [];
+  // SAFETY: the type is only the wire's claim; each entry is checked below for an object with a string
+  // `text` and a known `source` before it is used, and a null entry is skipped.
+  for (const entry of value as readonly (Suggestion | null)[]) {
+    if (entry === null || typeof entry !== "object") continue;
+    const { text, source } = entry;
+    if (typeof text !== "string" || typeof source !== "string" || !isSuggestionSource(source)) continue;
+    claims.push({ text, source });
+  }
+  return cleanSuggestions(claims);
 }
 
 /** A member's record while {@link memberProgramStatus} reads it. */

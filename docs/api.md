@@ -231,6 +231,12 @@ A send with the owner's token (`POST /api/send`, or `POST /api/pane/<id>/reply` 
 
 **`agent_blocked`.** The multiplexer says the agent waits on the person, for example on a permission question, and Collie cannot read the screen, so an Enter there could answer it. Nothing was typed, the only offer is `keys`, and Collie does not keep the send for later. Answer the agent on the screen, then send again. A screen Collie can read decides by what it shows. An agent that stopped on an error waits on nothing, so it never gives this reason.
 
+## Suggested prompts
+
+A pane row of `GET /api/snapshot` at `read` level carries `suggestions` when the agent has settled and offered a next prompt: a list of at most three `{text, source}`, in the agent's order. `source` is `tag` (the text an agent published as a Herdr pane token, `suggestion_1` to `suggestion_3`) or `ghost` (the grey suggestion a harness draws in its own empty input box, read from the screen Collie reads for every agent pane on its poll, open or not, so no extra read; today Claude Code and mcode name that style in their profiles, and omp gives one after a send proved its suggestion). The field is absent unless the agent is `idle` or `done`, so a client never has to check the status itself. The text is program text: Collie strips escape sequences and control characters, folds blanks, cuts it at 200 characters, and under `COLLIE_REDACT` drops a suggestion the secret mask would change. It never appears at `see` level, in an event, a receipt, the audit log, a push or the install ping. Render it as plain text. A tap puts the whole text in the message box and never sends it: an empty box takes the text, and a box that holds a draft gets the text after one space. A second client does the same and sends only on the person's own Enter, through the normal send route.
+
+Ask `GET /api/config` first: `suggestions` is the version of this field that machine writes. `1` is the shape above. No `suggestions` means the machine does not write the field: do not look for it. On a crew lead the number is the lowest of the lead's own and the member's, and the lead cleans each member's list again.
+
 ## What this page does not say
 
 It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves. A client that talks to a durable agent finds the order of its calls in [For a client program](durable-agents.md#for-a-client-program).

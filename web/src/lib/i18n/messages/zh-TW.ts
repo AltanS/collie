@@ -16,6 +16,8 @@ export const zhTW: Dictionary = {
   "settings.tools.description": "顯示代理執行的讀取、搜尋、指令和編輯。關閉後只保留它說的話。",
   "settings.compactions.title": "壓縮摘要",
   "settings.compactions.description": "保留代理壓縮上下文時寫下的摘要。關閉後，該處只留下一行標記。",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   // --- settings sections ---
   "settings.section.voice.title": "語音",
   "settings.section.voice.blurb": "你的語音在哪裡轉成文字，以及語音直接傳送。",
@@ -878,6 +880,7 @@ export const zhTW: Dictionary = {
   "chat.stream.queued": "等待傳送",
   "chat.pin.label": "你的提問",
   "chat.pin.earlier": "提問在更早的紀錄裡 · 載入較早記錄",
+  "chat.suggestions.label": "建議",
   "chat.stream.sendNow": "立即傳送",
   "chat.stream.sendNowAria": "立即傳送，等待中的訊息",
   "chat.stream.queuedWaits": "等待本輪結束。",

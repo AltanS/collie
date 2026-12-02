@@ -226,6 +226,13 @@ export interface ComposerHandle {
    * goes onto the Put back notice instead, as `keepLine`'s does. Nothing sends it by itself.
    */
   takeIn: (text: string) => void;
+  /**
+   * Put `text` in the draft and focus the input, with the caret at the end: the agent's suggested prompts
+   * (ADR 0200). An empty draft becomes `text`; any other draft gets it appended after one space, so what the
+   * person had begun is kept. The rule every client follows (docs/api.md). It never sends, and it disarms
+   * "Type into terminal" rather than typing through it.
+   */
+  insertDraft: (text: string) => void;
 }
 
 /** A tap in an agent view: the screen's rev and the control path the bridge reads, and the words it names (display only). */
@@ -1674,6 +1681,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const lineCanStartRef = useRef<() => boolean>(() => false);
   const keepLineRef = useRef<(line: string) => void>(() => undefined);
   const takeInRef = useRef<(text: string) => void>(() => undefined);
+  const insertDraftRef = useRef<(text: string) => void>(() => undefined);
   useImperativeHandle(
     ref,
     () => ({
@@ -1692,6 +1700,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       lineCanStart: () => lineCanStartRef.current(),
       keepLine: (line) => keepLineRef.current(line),
       takeIn: (taken) => takeInRef.current(taken),
+      insertDraft: (draft) => insertDraftRef.current(draft),
     }),
     [startMessage],
   );
@@ -2374,6 +2383,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     return refusal === null;
   };
   keepLineRef.current = (line) => giveBack({ draft: line, chips: [], pane: paneId, scope, line });
+  // The suggestion chips' tap (ADR 0200): the slash-command rule, read from this render so the draft is saved
+  // under the CURRENT pane, as the other handle members are.
+  insertDraftRef.current = insertCommand;
   takeInRef.current = (taken) => {
     // A code field, a prompt that does not echo, or an Undo window: no box to merge into. The notice keeps it.
     if (noEchoRef.current !== null || secretFieldRef.current || clearedDraftRef.current !== null) {

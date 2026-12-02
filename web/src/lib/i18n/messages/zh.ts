@@ -16,6 +16,8 @@ export const zh: Dictionary = {
   "settings.tools.description": "显示代理执行的读取、搜索、命令和编辑。关闭后只保留它说的话。",
   "settings.compactions.title": "压缩摘要",
   "settings.compactions.description": "保留代理压缩上下文时写下的摘要。关闭后，该处只留下一行标记。",
+  "settings.suggestedPrompts.title": "Suggested prompts",
+  "settings.suggestedPrompts.description": "Show the prompts an agent suggests as chips above the box, once it has settled. A tap puts the text in the box and sends nothing.",
   // --- settings sections ---
   "settings.section.voice.title": "语音",
   "settings.section.voice.blurb": "你的语音在哪里转成文字，以及语音直接发送。",
@@ -879,6 +881,7 @@ export const zh: Dictionary = {
   "chat.stream.queued": "等待发送",
   "chat.pin.label": "你的提问",
   "chat.pin.earlier": "提问在更早的记录里 · 加载更早记录",
+  "chat.suggestions.label": "建议",
   "chat.stream.sendNow": "立即发送",
   "chat.stream.sendNowAria": "立即发送，等待中的消息",
   "chat.stream.queuedWaits": "等待本轮结束。",

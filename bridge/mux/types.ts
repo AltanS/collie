@@ -352,6 +352,16 @@ export interface MuxPane extends MuxIdentity {
    */
   readonly hint?: string;
   /**
+   * The next prompts the agent in this pane published, in its order: one to three texts, absent when
+   * none. Today only the Herdr adapter fills it, from the pane's `suggestion_1..3` tokens.
+   *
+   * Presentation, and only presentation: untrusted text a program wrote, cleaned by the adapter with the
+   * one cleaner of program text (bridge/suggestions.ts). The state engine turns it into the pane's
+   * `suggestions` (source `tag`) and drops it unless the agent has settled. Its presence or absence
+   * changes no capability, no grammar and no sort.
+   */
+  readonly suggestions?: readonly string[];
+  /**
    * Content revision from the multiplexer's snapshot — changes when the pane's screen changes.
    * Herdr provides this natively; tmux and zellij can only derive it per-read, so it is absent
    * from their snapshot and optional here.
