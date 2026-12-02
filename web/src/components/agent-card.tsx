@@ -6,6 +6,7 @@ import { LIST_ROW_CORNERS } from "@/components/ui/list-group";
 import { DraftMark } from "@/components/ui/draft-mark";
 import type { Scope } from "@/lib/scope";
 import { UnseenMark } from "@/components/ui/unseen-mark";
+import { SeenMarkTarget } from "@/components/seen-mark-target";
 import { Card } from "@/components/ui/card";
 import { ShellBadge, StatusBadge, StatusDot } from "@/components/status-badge";
 import { AgentTile } from "@/components/agent-tile";
@@ -118,6 +119,13 @@ interface AgentCardProps {
    * primary session, which is every pane of a solo install.
    */
   draftScope?: Scope | undefined;
+  /**
+   * The unseen mark is a control on this row (components/seen-mark-target.tsx, ADR 0201's addendum): where the row
+   * shows the mark and may be marked, a tap on the mark marks the session seen and the row does not open. Given, the
+   * row sits in a box (`data-row-box`) that holds the mark's reach; given or not, the row looks the same. Absent: the
+   * mark is only a picture (a device that may not write, a saved copy).
+   */
+  seenMark?: { readonly scope: Scope | undefined; readonly onSeen?: () => void } | undefined;
 }
 
 /** The row's text: line 1's name, and line 2's two runs. */
@@ -172,6 +180,7 @@ export function AgentCard({
   match,
   tree,
   draftScope,
+  seenMark,
 }: AgentCardProps) {
   useLocale();
   // The read for this row's pane is out and has taken longer than the glide waits (lib/pane-opening.ts).
@@ -291,7 +300,7 @@ export function AgentCard({
 
   const Shell = flat ? "div" : Card;
 
-  return (
+  const card = (
     <button
       id={id}
       type="button"
@@ -556,5 +565,29 @@ export function AgentCard({
         {opening && <span aria-hidden="true" className="row-opening pointer-events-none absolute inset-x-3.5 top-0" />}
       </Shell>
     </button>
+  );
+  if (seenMark === undefined) return card;
+  // THE MARK'S REACH sits over the row, in the row's box: a button cannot hold another button. A hold that starts on
+  // it is a hold on the row (the row's own long press is passed on; a list that moves rows owns the hold itself).
+  return (
+    <div data-row-box="" className="relative">
+      {card}
+      {unseen && (
+        <SeenMarkTarget
+          pane={agent}
+          scope={seenMark.scope}
+          onSeen={seenMark.onSeen}
+          hold={{
+            onPointerDown: hold.onPointerDown,
+            onPointerMove: hold.onPointerMove,
+            onPointerUp: hold.onPointerUp,
+            onPointerLeave: hold.onPointerLeave,
+            onPointerCancel: hold.onPointerCancel,
+            onContextMenu: hold.onContextMenu,
+            onClickCapture: hold.onClickCapture,
+          }}
+        />
+      )}
+    </div>
   );
 }

@@ -1040,6 +1040,7 @@ function SidebarList({ agent, paneId, scope, onSelect }: { agent: AgentView | un
   // A saved copy acts on nothing (M46 spec 11), so a launch from it is refused like every write.
   const canWrite = useCallback(() => !root.error, [root.error]);
   const { launch, launching } = useSpaceActions(canWrite);
+  const revalidator = useRevalidator();
   return (
     <>
       <ThreadSidebar
@@ -1047,6 +1048,8 @@ function SidebarList({ agent, paneId, scope, onSelect }: { agent: AgentView | un
         shellPanes={root.shellPanes}
         currentPaneKey={agent ? paneRowKey(agent) : ""}
         onSelect={onSelect}
+        // A tap on a row's unseen mark marks it seen (components/seen-mark-target.tsx), on a device that may write.
+        {...(!readOnly && !root.error ? { onSeen: () => void revalidator.revalidate() } : {})}
         // The Tricks Space's sessions (M94 slice 03), one level down from the pane.
         trickSessions={root.trickSessions}
         onSelectTrick={(pane) => nav.down(trickSessionPath(pane.paneId))}

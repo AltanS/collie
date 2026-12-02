@@ -36,6 +36,7 @@ import { PaneBadge } from "@/components/pane-badge";
 import { PaneGlyph } from "@/components/ui/pane-glyph";
 import { DraftMark } from "@/components/ui/draft-mark";
 import { UnseenMark } from "@/components/ui/unseen-mark";
+import { SeenMarkTarget } from "@/components/seen-mark-target";
 import { shortenHome } from "@/lib/shorten-home";
 import { bucketOf, isAttention, isUnseen, shownStatus, worstTriage, type TriageKey } from "@/lib/triage";
 import type { AgentStatus, AgentView, Launcher, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
@@ -64,6 +65,11 @@ interface ThreadSidebarProps {
    * pane id is unique only within one machine, so an id alone cannot say which row was tapped.
    */
   onSelect: (pane: AgentView) => void;
+  /**
+   * The unseen mark is a control (components/seen-mark-target.tsx): a tap on a row's mark marks that session seen,
+   * and this runs after the bridge took it. Given only where the device may write; absent, the mark is a picture.
+   */
+  onSeen?: () => void;
   /**
    * The trick sessions (M94 slice 03, `HomeData.trickSessions`), listed in a trailing Tricks section in the
    * Dashboard's own row, with no status mark. Absent or empty: no section. They never enter the
@@ -230,6 +236,7 @@ export function ThreadSidebar({
   shellPanes = NO_PANES,
   currentPaneKey,
   onSelect,
+  onSeen,
   trickSessions = NO_PANES,
   onSelectTrick,
   tabs,
@@ -430,6 +437,7 @@ export function ThreadSidebar({
         highlighted={highlightedKey !== null && paneRowKey(a) === highlightedKey}
         draftScope={paneScope(scope ?? {}, a, servers, sessions)}
         tree={tree}
+        seenMark={onSeen === undefined ? undefined : { scope: paneScope(scope ?? {}, a, servers, sessions), onSeen }}
       />
     );
   const row = (a: AgentView) => treeRow(a);
@@ -714,6 +722,7 @@ export function PaneRow({
   highlighted = false,
   draftScope,
   tree,
+  seenMark,
 }: {
   /** The row's DOM id, for the summary line's jump. Every row has one, shells too. */
   id?: string;
@@ -734,6 +743,11 @@ export function PaneRow({
   draftScope?: Scope | undefined;
   /** The row in a list that nests children (`place-tree.tsx`, ADR 0204): its role and what a fold hides. */
   tree?: TreeMarks | undefined;
+  /**
+   * The unseen mark is a control (components/seen-mark-target.tsx): given, the row sits in a box that holds the
+   * mark's reach, and a tap on the mark marks the session seen. The row looks the same either way.
+   */
+  seenMark?: { readonly scope: Scope | undefined; readonly onSeen?: () => void } | undefined;
 }) {
   const isShell = pane.kind === "shell";
   // ONE NAME, ONE PLACE (lib/pane-name.ts), the same way round as every other row in the app: the
@@ -750,7 +764,7 @@ export function PaneRow({
   // line box and the same ink, so the row keeps its height and the reason it is listed is on it.
   const via = match?.hit.via ?? null;
   const viaLabel = via === null ? null : viaLabelKey(via);
-  return (
+  const row = (
     <button
       id={id}
       type="button"
@@ -877,6 +891,15 @@ export function PaneRow({
         )}
       </div>
     </button>
+  );
+  if (seenMark === undefined) return row;
+  // THE MARK'S REACH sits over the row, in the row's box: a button cannot hold another button. The sidebar's host
+  // owns every row's hold (hooks/use-row-drag.ts), so a hold that starts on the mark is a hold on the row.
+  return (
+    <div data-row-box="" className="relative">
+      {row}
+      {!isShell && <SeenMarkTarget pane={pane} scope={seenMark.scope} onSeen={seenMark.onSeen} />}
+    </div>
   );
 }
 

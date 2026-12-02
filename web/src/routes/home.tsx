@@ -616,7 +616,8 @@ export function HomeRoute() {
               // The same per-device preference the pane switcher and Settings write (ADR 0071).
               order={prefs.paneOrder}
               onOrderChange={setPaneOrder}
-              onHold={setHeld}
+              onHold={holdRow}
+              {...(!readOnly && data.stale !== true ? { onSeen: () => void revalidator.revalidate() } : {})}
               {...(canMoveRows ? { onMove: (pane: AgentView, before: string | null) => void sendMove({ level: "pane", id: pane.paneId, before }, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
               // The empty dashboard's large "Start your first agent" card opens the same sheet.
               onFirstStart={fabOffered ? openNew : undefined}

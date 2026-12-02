@@ -214,7 +214,8 @@ export function SpaceRoute() {
                 onOpen={paneOpen.open}
                 glideKeyOf={paneOpen.glideKeyOf}
                 onPress={paneOpen.press}
-                onHold={setHeld}
+                onHold={holdRow}
+              {...(!readOnly && data.stale !== true ? { onSeen: () => void revalidator.revalidate() } : {})}
                 {...(canMoveRows ? { onMove: (pane: AgentView, before: string | null) => void sendMove({ level: "pane", id: pane.paneId, before }, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
                 host={navHost}
                 scope={data.scope}

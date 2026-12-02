@@ -2202,13 +2202,16 @@ const recoverSeenRefusal: Recover<SeenResult> = (status, detail) => {
   return response;
 };
 
-/** Set or clear a pane's shared seen mark (`true` = seen, `false` = unseen). Sets a value: a repeat is harmless. */
-export async function setPaneSeen(paneId: string, seen: boolean, scope?: Scope): Promise<SeenResult> {
+/**
+ * Set or clear a pane's shared seen mark (`true` = seen, `false` = unseen). Sets a value: a repeat is harmless. A
+ * `requestId` is optional on this route and only echoed; the unseen mark's tap sends one per tap.
+ */
+export async function setPaneSeen(paneId: string, seen: boolean, scope?: Scope, requestId?: string): Promise<SeenResult> {
   const res = await req<SeenResult>(
     withScope(`/api/pane/${encodeURIComponent(paneId)}/seen`, scope),
     {
       method: "POST",
-      body: JSON.stringify({ seen }),
+      body: JSON.stringify(requestId === undefined ? { seen } : { seen, requestId }),
     },
     recoverSeenRefusal,
   );

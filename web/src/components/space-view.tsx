@@ -25,10 +25,12 @@ interface SpaceViewProps {
   glideKeyOf?: (pane: AgentView) => string;
   /** The finger landed on a row (lib/pane-prefetch.ts). */
   onPress?: (pane: AgentView) => void;
-  /** Hold on a row opens the pane actions sheet. */
-  onHold?: (pane: AgentView) => void;
+  /** Hold on a row opens the pane actions sheet; `movable` is the row's `canReorder` answer, the one its drag read. */
+  onHold?: (pane: AgentView, movable: boolean) => void;
   /** A drop that moves a pane among the panes of its tab (ADR 0202). Given only where the device may write. */
   onMove?: (pane: AgentView, before: string | null) => void;
+  /** The unseen mark is a control (components/seen-mark-target.tsx); this runs after a mark. Given only where the device may write. */
+  onSeen?: () => void;
   /** The machine this space is on — the WORKSPACE's host, not the crew's lead. Undefined when solo. */
   host?: string;
   /**
@@ -56,6 +58,7 @@ export function SpaceView({
   onPress,
   onHold,
   onMove,
+  onSeen,
   host,
   scope,
   servers,
@@ -145,10 +148,11 @@ export function SpaceView({
                   onClick={(el) => onOpen(p, el)}
                   glideKey={glideKeyOf?.(p)}
                   onPress={onPress && (() => onPress(p))}
-                  onHold={onHold && (() => onHold(p))}
+                  onHold={onHold && (() => onHold(p, false))}
                   unseen={bucketOf(p) === "ready"}
                   scope="tab"
                   draftScope={paneScope(scope ?? {}, p, servers, sessions)}
+                  seenMark={onSeen === undefined ? undefined : { scope: paneScope(scope ?? {}, p, servers, sessions), onSeen }}
                 />
                 )}
               />

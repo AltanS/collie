@@ -38,6 +38,7 @@ export function UnseenMark({
   const labelled = on && !decorative;
   return (
     <svg
+      data-slot="unseen-mark"
       viewBox="0 0 12 12"
       role={labelled ? "img" : undefined}
       aria-label={labelled ? t("home.row.unseen") : undefined}

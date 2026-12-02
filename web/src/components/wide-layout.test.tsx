@@ -649,7 +649,8 @@ describe("the sidebar's structure", () => {
     expect(q(container, '[data-slot="sidebar-toggle"] svg')?.getAttribute("class")).toContain("size-5");
     // Rows: a hairline drawn once, between rows; a floor, never a fixed height; stated line boxes.
     const row = sidebarRow(container, A2)!;
-    expect(row.parentElement?.className).toContain("[&>*+*]:before:bg-rule");
+    // A row with the unseen mark's reach sits in its box (components/seen-mark-target.tsx); the box is the list's child.
+    expect((row.closest("[data-row-box]") ?? row).parentElement?.className).toContain("[&>*+*]:before:bg-rule");
     expect(row.className).toContain("min-h-11");
     expect(row.className).not.toMatch(/(?:^|\s)h-\d/);
     expect(q(row, ".leading-4")?.textContent).toContain("alpha");

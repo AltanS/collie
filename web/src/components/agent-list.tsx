@@ -201,6 +201,11 @@ interface AgentListProps {
    */
   onMove?: (pane: AgentView, before: string | null) => void;
   /**
+   * The unseen mark is a control (components/seen-mark-target.tsx): a tap on a row's mark marks that session seen,
+   * and this runs after the bridge took it. Given only where the device may write; absent, the mark is a picture.
+   */
+  onSeen?: () => void;
+  /**
    * After a pin or unpin moved a row: scroll that row into view and focus it in its new place, once
    * per new object. A row the act took off the list (an idle pane unpinned with the needs-you switch on) hands focus to
    * the summary line instead, never to `body`.
@@ -382,6 +387,7 @@ export function AgentList({
   onOrderChange,
   onHold,
   onMove,
+  onSeen,
   reveal = null,
   filterEntry = DASH_FILTER_ENTRY,
   filterLevel = PANE_FILTER.level,
@@ -802,8 +808,10 @@ export function AgentList({
       match={hitOf(a)}
       tree={tree}
       draftScope={paneScope(viewScope ?? newTab?.scope ?? NO_SCOPE, a, servers, registry ?? newTab?.sessions)}
+      seenMark={onSeen === undefined ? undefined : { scope: paneScope(viewScope ?? newTab?.scope ?? NO_SCOPE, a, servers, registry ?? newTab?.sessions), onSeen }}
     />
-  );
+    );
+  };
   // A space's rows in the place order, each child under its parent (ADR 0204). Under a query every row is drawn
   // bare, so a match is never folded away; a parent in another space gets a "Started by" line that opens it.
   const placeRows = (g: WorkspaceGroup, rows: readonly AgentView[]) => (
