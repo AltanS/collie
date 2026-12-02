@@ -258,6 +258,46 @@ function placeSection(): string[] {
   ];
 }
 
+/** Whether a pane has a conversation: `hasSession` and `noPromptYet` on a pane row (ADR 0197). */
+function conversationSection(): string[] {
+  return [
+    "## Whether a pane has a conversation",
+    "",
+    "Two fields of a pane row in `GET /api/snapshot` say whether the pane's Chat and History can be read. Both are facts the bridge works out, so every client reads the same answer.",
+    "",
+    "- `hasSession`: `true` when the agent in the pane named its session and Collie reads that agent's log. Then `GET /api/pane/<id>/chat` and `/history` can answer. Absent means no named session: those routes answer `available: false` with the reason `no-session`. A named session whose log is missing answers the reason `no-log`.",
+    "- `noPromptYet`: `true` only when the bridge knows that no prompt has reached the session yet. An empty Chat is then a new conversation, not a past Collie cannot read. Absent in every other state, also when the bridge cannot say.",
+    "",
+    "Some multiplexers know that a pane runs an agent but not which conversation. There the session comes from Collie's hooks, installed on the machine that runs the agent: `collie hooks install claude` for Claude Code, and `collie hooks install codex --native` for Codex ([Codex native hooks](multiplexers.md#codex-native-hooks)). No route installs them; `collie doctor` says which are installed. On a crew lead a member's pane carries the member's own answer. A bridge older than a field never sends it, so read a missing field as \"no\".",
+  ];
+}
+
+/** Suggested prompts on a pane row, and the `suggestions` capability (ADR 0200). */
+function suggestionsSection(): string[] {
+  return [
+    "## Suggested prompts",
+    "",
+    "A pane row of `GET /api/snapshot` at `read` level carries `suggestions` when the agent has settled and offered a next prompt: a list of at most three `{text, source}`, in the agent's order. `source` is `tag` (the text an agent published as a Herdr pane token, `suggestion_1` to `suggestion_3`) or `ghost` (the grey suggestion a harness draws in its own empty input box, read from the screen Collie reads for every agent pane on its poll, open or not, so no extra read; today Claude Code and mcode name that style in their profiles, and omp gives one after a send proved its suggestion). The field is absent unless the agent is `idle` or `done`, so a client never has to check the status itself. The text is program text: Collie strips escape sequences and control characters, folds blanks, cuts it at 200 characters, and under `COLLIE_REDACT` drops a suggestion the secret mask would change. It never appears at `see` level, in an event, a receipt, the audit log, a push or the install ping. Render it as plain text. A tap puts the whole text in the message box and never sends it: an empty box takes the text, and a box that holds a draft gets the text after one space. A second client does the same and sends only on the person's own Enter, through the normal send route.",
+    "",
+    "Ask `GET /api/config` first: `suggestions` is the version of this field that machine writes. `1` is the shape above. No `suggestions` means the machine does not write the field: do not look for it. On a crew lead the number is the lowest of the lead's own and the member's, and the lead cleans each member's list again.",
+  ];
+}
+
+/** File mentions on a pane row, `cwdDir` on the Files listing, and the `mention` capability (ADR 0203). */
+function mentionSection(): string[] {
+  return [
+    "## File mentions",
+    "",
+    "A pane row of `GET /api/snapshot` at `read` level carries `mention` when its harness reads a reference to a file in its folder and Collie has proven how a send that ends on one behaves: `{lead, quote}`. `lead` is the sign the harness wants in front of the path (one to eight characters, no space, no control character, no quote). `quote` is `\"double\"` when the harness reads a path with a space inside double quotes after the sign, and `null` when it takes no quotes, so a name with white space must not be offered there. In this release only omp carries it (`{\"lead\": \"@\", \"quote\": null}`). No `mention` means the client offers no files for that pane. The field never appears at `see` level.",
+    "",
+    "The folder to list comes from the pane Files listing: `GET /api/pane/<id>/files` (device level, see the table above) answers a folder with `cwdDir`, the pane's own folder as a path under `root` (`/` between the parts, `\"\"` at the root), or `null` when that folder lies outside the root. A client starts its list at `cwdDir` and lists one folder per tap; it does not work the folder out from `cwd` itself. A name that holds a control character is never offered, nor one with a quote, nor one with white space where `quote` is `null`. A tap writes `lead`, the path (in double quotes where `quote` says so) and one space into the message box, and never sends.",
+    "",
+    "A text that ends on a mention is safe to send as typed: the bridge knows from the profile whether the harness's own file list would take Enter, and closes it first where that is proven. A harness where it is not proven carries no `mention`. A text that starts with `lead` (`@README.md`) is a message on a harness that does not reserve that sign for its own commands: the bridge runs a Send Protocol request for it in mode `command` as a `send`, so a client may send it in either mode and gets the same receipt.",
+    "",
+    "Ask `GET /api/config` first: `mention` is the version of these two fields that machine writes. `1` is the shape above. No `mention` means the machine writes neither: offer no files. On a crew lead the number is the lowest of the lead's own and the member's, and the lead reads each member's `mention` again and drops any other shape.",
+  ];
+}
+
 /** What a send with the owner's token answers, and the two taps on a screen Collie cannot read (ADR 0199). */
 function sendSection(): string[] {
   return [
@@ -273,7 +313,7 @@ function sendSection(): string[] {
     "",
     "**Two taps on a screen Collie cannot read.** When Collie cannot read the input box, the first send is refused `unconfirmed`, with `rowsHash` and the offer `commit`. Show the person the screen (`GET /api/pane/<id>`). When they confirm, send the same text again, with a new id and that `rowsHash`. Collie types it only when the screen still shows the same rows. A clock that ticked in between, such as `42s` or `12:03` outside the input box, does not count as a change; any other change does, and the answer is `stale_surface` with the new `rowsHash`: show the screen again and let the person confirm again. After Collie restarts, only the exact rows pass. A `send` token's message never confirms a screen: only your own token can.",
     "",
-    "**`agent_blocked`.** The multiplexer says the agent waits on the person, for example on a permission question, and Collie cannot read the screen, so an Enter there could answer it. Nothing was typed, the only offer is `keys`, and Collie does not keep the send for later. Answer the agent on the screen, then send again. A screen Collie can read decides by what it shows.",
+    "**`agent_blocked`.** The multiplexer says the agent waits on the person, for example on a permission question, and Collie cannot read the screen, so an Enter there could answer it. Nothing was typed, the only offer is `keys`, and Collie does not keep the send for later. Answer the agent on the screen, then send again. A screen Collie can read decides by what it shows. An agent that stopped on an error waits on nothing, so it never gives this reason.",
   ];
 }
 
@@ -331,8 +371,9 @@ function orderSection(): string[] {
     "```",
     "",
     "- **`before`** is the id of the row the moved row goes in front of, or `null` for the end. It is an id and not an index, so a row that came or went between the read and the move changes nothing, and the same move twice gives the same order.",
-    "- **The receipt.** `outcome` is `moved`, or `unchanged` when the row already stood there. `via` is `mux` when the multiplexer moved it in its own list (Herdr spaces and tabs, tmux tabs), so its own interface shows the new order too, and `collie` when Collie keeps the order itself. `order` holds the ids of that list in the new order. The next read of the sessions shows it.",
-    "- **Once per request id.** `requestId` is required, 8 to 64 of `A-Z a-z 0-9 _ -`. The same id with the same request in the next ten minutes answers the first receipt and moves nothing again.",
+    "- **The receipt.** `outcome` is `moved`, or `unchanged` when the row already stood there. `via` is `mux` when the multiplexer moved it in its own list (Herdr spaces and tabs, tmux tabs), so its own interface shows the new order too, and `collie` when Collie keeps the order itself. `order` holds the ids of that list in the new order, as Collie computed it; after a multiplexer move it is not read back, so the next read of the sessions is the truth.",
+    "- **Once per request id.** `requestId` is required, 8 to 64 of `A-Z a-z 0-9 _ -`. The same id with the same request in the next ten minutes answers the first receipt and moves nothing again. The owner's client gets `409 owner.id_reused` for an id it used with another request.",
+    "- **One at a time.** A machine runs its moves one after the other, and each move starts from the order the moves before it left, also before the next read shows that order. Two quick moves from two devices both count.",
     "- **Who may call it.** The owner's client and a paired device. A `see`, `read`, `send` or `control` token never reaches it. On a crew lead, `?host=` reaches that member, and `?session=` names the session.",
     "- **What Collie keeps.** Where the multiplexer cannot move the row, Collie keeps its own list per session in its state folder. A row with no place follows the placed rows. A session or a space that is away keeps its place and comes back to it. A pane never moves in the multiplexer: its place is Collie's list, and the split layout on the desk stays as it is.",
     "",
@@ -349,7 +390,7 @@ function orderSection(): string[] {
     "",
     "The body of a refusal is `{\"ok\":false,\"code\":\"...\",\"error\":\"...\"}`.",
     "",
-    "**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `order`: the version of this route that machine reads. `1` is the first. No `order` means an older Collie: it lists its rows in the multiplexer's order and moves nothing, so do not offer a move there. A request to such a machine answers `404`.",
+    "**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `order`: the version of this route that machine reads. `1` is the first. No `order` means an older Collie: it lists its rows in the multiplexer's order and moves nothing, so do not offer a move there. Such a machine answers a paired device `404` and an owner token `403`.",
   ];
 }
 
@@ -406,7 +447,13 @@ export function renderReference(): string {
     "",
     ...placeSection(),
     "",
+    ...conversationSection(),
+    "",
     ...sendSection(),
+    "",
+    ...suggestionsSection(),
+    "",
+    ...mentionSection(),
     "",
     ...seenSection(),
     "",
