@@ -181,6 +181,9 @@ test("hold and lift without a move: the menu opens at the lift, and nothing move
   // The lift opened it; nothing closed it again, and no row moved.
   await expect(page.getByRole("dialog")).toBeVisible();
   expect(posted.order).toHaveLength(0);
+  // The row can move, and its menu says so with the answer its drag read (`canReorder`).
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Move up" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Move down" })).toBeVisible();
 });
 
 test("a move before the hold is a scroll: the list scrolls, nothing moves and no menu opens", async ({ page }) => {
