@@ -208,6 +208,20 @@ Ask `GET /api/config` (add `?host=<member>` for a crew member) before you send `
 
 A `409` can still come when the config said yes: the multiplexer can refuse one split, and a crew member can change between the two calls. On a crew lead the lead checks both before it reaches the member, and nothing happens there when one says no. A `control` token's start never names a place.
 
+## What a send answers
+
+A send with the owner's token (`POST /api/send`, or `POST /api/pane/<id>/reply` with `submit: true` and an `id`) runs the Send Protocol, as a send from the phone does. The answer's `send` (on `/api/send`, the answer itself) says what happened:
+
+- `receipt.outcome`: `sent`, `effective` or `steered` went in; `held` is kept and sent later under the same id; `typed_not_submitted` is in the box with no Enter; `refused` typed nothing; `unknown` may have typed, so never send it again under a new id.
+- `receipt.reason`: why, as a code. A refusal always has one.
+- `offers`: the next requests the answer allows, each a new request with a new id: `commit`, `submit`, `discard`, `append`, `replace`. `keys` and `cancel` send no text: the person uses the Keys pad, or cancels a held send.
+- `rowsHash`: an opaque token for the rows the screen showed. Send it back as it came; do not read its length or its form.
+- `detail`: one English sentence for the person, when there is more to say.
+
+**Two taps on a screen Collie cannot read.** When Collie cannot read the input box, the first send is refused `unconfirmed`, with `rowsHash` and the offer `commit`. Show the person the screen (`GET /api/pane/<id>`). When they confirm, send the same text again, with a new id and that `rowsHash`. Collie types it only when the screen still shows the same rows. A clock that ticked in between, such as `42s` or `12:03` outside the input box, does not count as a change; any other change does, and the answer is `stale_surface` with the new `rowsHash`: show the screen again and let the person confirm again. After Collie restarts, only the exact rows pass. A `send` token's message never confirms a screen: only your own token can.
+
+**`agent_blocked`.** The multiplexer says the agent waits on the person, for example on a permission question, and Collie cannot read the screen, so an Enter there could answer it. Nothing was typed, the only offer is `keys`, and Collie does not keep the send for later. Answer the agent on the screen, then send again. A screen Collie can read decides by what it shows.
+
 ## What this page does not say
 
 It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves. A client that talks to a durable agent finds the order of its calls in [For a client program](durable-agents.md#for-a-client-program).

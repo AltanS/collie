@@ -51,6 +51,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 ### Docs
 
 - **The Herdr actions page says that an action reaches only the first instance.** It shows the terminal command for a named instance.
+- **The API page says what a send answers.** A program with your owner's token, such as a terminal client, finds the outcomes, the offers and the two taps on a screen Collie cannot read in [What a send answers](docs/api.md#what-a-send-answers).
 
 ## [1.31.0] - 2026-12-01
 
