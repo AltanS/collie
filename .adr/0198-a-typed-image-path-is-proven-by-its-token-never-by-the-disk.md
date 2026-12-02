@@ -6,8 +6,9 @@
   addendum's rule that an image path outside Collie's uploads stays text to S1.
 - **Trail:** pull request #694 (@eseninik, 2026-11-05), which measured Claude Code 2.1.306 and proposed
   that the bridge check the disk for every absolute image path in a message. The owner chose the rule
-  below on 2026-12-02 instead. Files: `web/src/lib/upload-path.ts` (`liftPieces`, `isImagePath`,
-  `everyImage`), `bridge/surface/protocol.ts` (`wholePaste`, `WholePaste.everyImage`, `boxMatches`),
+  below on 2026-12-02 instead. Files: `web/src/lib/upload-path.ts` (`liftPieces`, `liftTakenOnly`,
+  `isImagePath`, `everyImage`), `bridge/surface/protocol.ts` (`wholePaste`, `WholePaste.everyImage`,
+  `WholePaste.keptAll`, `boxMatches`),
   `web/src/lib/harness/claude/paste.ts` (`liftedPaste`, `liftForms`, `liftedSpelling`,
   `pasteCarriesSend`), and the tests `bridge/surface/protocol.image-paths.test.ts`,
   `web/src/lib/harness/claude/paste.test.ts`.
@@ -35,11 +36,16 @@ person typed and did not upload, on the disk the pane runs on. Collie reads no s
 2. **One rule says what Claude keeps of a paste:** `liftPieces(text, taken)` in
    `web/src/lib/upload-path.ts`. The image pieces that `taken` names become tokens; once one does, the
    blank pieces and the other image-shaped pieces leave the kept text; with none, the paste stays as
-   sent. The Send Protocol (`wholePaste`), the journal matcher (`liftedSpelling`) and the web's
-   `draftCarriesSend` (`pasteCarriesSend`) all read it, so the three agree.
-3. **S1 proves a whole paste in one of three forms**, each by the exact image token count and the
-   exact fold count: Collie's uploads taken; every image path of the text taken (`everyImage`, new);
-   or none taken (`literal`). A box that holds none of them gets no Enter.
+   sent. Beside it, `liftTakenOnly(text, taken)` keeps every piece that was not taken, blank pieces
+   and missing image files too: Claude Code 2.1.305 keeps a missing file as text (lab, 2026-10-21),
+   and this is the form S1 accepted before #694. The Send Protocol (`wholePaste`), the journal
+   matcher (`liftedSpelling`) and the web's `draftCarriesSend` (`pasteCarriesSend`) all read both, so
+   the three agree.
+3. **S1 proves a whole paste in one of four forms**, each by the exact image token count and the
+   exact fold count: Collie's uploads taken, the rest kept as 2.1.306 keeps it; the same uploads taken
+   with every other piece kept (`keptAll`, the form before #694, for 2.1.305); every image path of
+   the text taken (`everyImage`, new); or none taken (`literal`). A box that holds none of them gets
+   no Enter. `keptAll` widens nothing: it gives back the form S1 took before.
 4. **The stated limit.** A message with one typed image that exists and one that does not matches no
    form, and stalls as before, with Discard and Replace offered. Collie does not guess which exists.
 
@@ -52,6 +58,7 @@ person typed and did not upload, on the disk the pane runs on. Collie reads no s
   kept text must still match exactly, as for an upload.
 - A 1.31 client sees `sent` where it saw `typed_not_submitted`. No route, field, code or capability
   changes; collie-tui needs nothing.
-- The blank-piece rule is 2.1.306's measure. 2.1.305 was not measured with blank lines; if it keeps
-  them, a message with paragraphs and an upload stalls there as before.
+- The blank-piece rule is 2.1.306's measure. 2.1.305 was not measured with blank lines; whether it
+  keeps or drops them, a message with paragraphs and an upload is sent there, by `keptAll` or by the
+  2.1.306 form. A missing typed path beside an upload is sent on both too.
 - A change to the Send Protocol needs the browser leg before a tag.

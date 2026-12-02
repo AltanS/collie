@@ -240,6 +240,19 @@ describe("pasteCarriesSend — an image path Claude lifted out of the paste", ()
     expect(pasteCarriesSend(`${long} ${shot}`, "[Image #7][Image #8][Pasted text #9]")).toBe(false);
   });
 
+  // Claude Code 2.1.305 keeps every piece it did not take: a missing file stays text, and the blank pieces
+  // stay (the form accepted before #694). The form with the upload taken and the rest kept proves the box.
+  it("takes the 2.1.305 box where the upload is taken and a missing typed path and blank lines stay", () => {
+    expect(pasteCarriesSend(`${multiline(3)} /tmp/gone.png ${shot}`, "[Image #1][Pasted text #2 +4 lines]")).toBe(true);
+    expect(pasteCarriesSend(`${multiline(1)}\n\n${multiline(1)}\n\n${shot}`, "[Image #1][Pasted text #2 +5 lines]")).toBe(true);
+    // The 2.1.306 box of the same sends still proves them.
+    expect(pasteCarriesSend(`${multiline(3)} /tmp/gone.png ${shot}`, "[Image #1][Pasted text #2 +3 lines]")).toBe(true);
+    expect(pasteCarriesSend(`${multiline(1)}\n\n${multiline(1)}\n\n${shot}`, "[Image #1][Pasted text #2 +3 lines]")).toBe(true);
+    // Neither form holds a count between or beyond them.
+    expect(pasteCarriesSend(`${multiline(1)}\n\n${multiline(1)}\n\n${shot}`, "[Image #1][Pasted text #2 +4 lines]")).toBe(false);
+    expect(pasteCarriesSend(`${multiline(1)}\n\n${multiline(1)}\n\n${shot}`, "[Image #1][Pasted text #2 +6 lines]")).toBe(false);
+  });
+
   it("still rejects a line count no lifted image explains", () => {
     expect(pasteCarriesSend(`${long}\n${long}\n${long}`, "[Image #10][Pasted text #11 +0 lines]")).toBe(false);
   });
@@ -308,8 +321,18 @@ describe("liftForms — the forms of a send that names images", () => {
     ]);
     expect(liftForms(`one /tmp/a.png ${p}`)).toEqual([
       { images: 1, text: "one" },
+      { images: 1, text: "one\n/tmp/a.png" },
       { images: 2, text: "one" },
     ]);
+  });
+
+  it("adds the form that keeps every piece not taken, blank pieces too, only beside a taken upload (2.1.305)", () => {
+    expect(liftForms(`one\n\ntwo\n\n${p}`)).toEqual([
+      { images: 1, text: "one\ntwo" },
+      { images: 1, text: "one\n\ntwo\n" },
+    ]);
+    expect(liftForms(`one\ntwo ${p}`)).toEqual([{ images: 1, text: "one\ntwo" }]);
+    expect(liftForms("one\n\ntwo")).toEqual([{ images: 0, text: "one\n\ntwo" }]);
   });
 });
 
@@ -375,5 +398,11 @@ describe("liftedSpelling — a queue row that wrote the picture as a token", () 
 
   it("takes a queued message with paragraphs and a picture, the blank lines gone (2.1.306)", () => {
     expect(liftedSpelling(`first\n\nsecond\n\n${shot}`, "first\nsecond\n[Image #4]")).toBe(true);
+  });
+
+  it("takes a queued message where 2.1.305 kept a missing typed path beside the picture", () => {
+    expect(liftedSpelling(`look at /tmp/gone.png ${shot}`, "look at\n/tmp/gone.png [Image #4]")).toBe(true);
+    expect(liftedSpelling(`look at /tmp/gone.png ${shot}`, "look at [Image #4]")).toBe(true);
+    expect(liftedSpelling(`look at /tmp/gone.png ${shot}`, "look at /tmp/other.png [Image #4]")).toBe(false);
   });
 });

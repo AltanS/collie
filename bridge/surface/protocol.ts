@@ -294,7 +294,7 @@ import type { MuxAck, MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.t
 import { parseAnsi } from "../../web/src/lib/ansi.ts";
 import { splitLines } from "../../web/src/lib/blocks.ts";
 import { noEchoPromptIn } from "../../web/src/lib/no-echo.ts";
-import { everyImage, isUploadImagePath, liftPieces, pastePieces } from "../../web/src/lib/upload-path.ts";
+import { everyImage, isUploadImagePath, liftPieces, liftTakenOnly, pastePieces } from "../../web/src/lib/upload-path.ts";
 import { BAD_HEAD, hasViewHead, VIEW_NO_PROFILE } from "../../web/src/lib/agent-view/wire.ts";
 import { pointsAt, staleListUnder } from "../../web/src/lib/surface/command-list.ts";
 import type { PopupRead } from "../../web/src/lib/surface/popup.ts";
@@ -2687,6 +2687,14 @@ export interface WholePaste {
    */
   readonly everyImage?: { readonly images: number; readonly lines: readonly string[] };
   /**
+   * The other kept text for the `images` form, as lines: only the taken uploads leave the paste, and
+   * the blank pieces and the other image-shaped pieces stay ({@link liftTakenOnly}). Claude Code
+   * 2.1.305 keeps a missing file as text (lab, 2026-10-21), and this is the form the protocol
+   * accepted before pull request #694, so a box in it proves the send with the same token count and
+   * the same exact fold count. Absent when it equals `lines` (no upload taken, or nothing else to keep).
+   */
+  readonly keptAll?: readonly string[];
+  /**
    * False for a paste the harness never folds into its collapse form: a lone upload path
    * ({@link uploadAlone}) is one short line, far under {@link WHOLE_PASTE_MIN_CHARS}, so a fold in
    * its box is not the typed text. Absent: the paste may fold.
@@ -2725,7 +2733,8 @@ function isImageFile(path: string): boolean {
  * and still a file on this disk come off the paste the way the harness takes them (lab, Claude Code
  * 2.1.305: `<text> /shot.jpg` shows `[Image #1][Pasted text #2]`), and the kept text is
  * {@link liftPieces}'s, the one rule in `web/src/lib/upload-path.ts`: without the blank pieces and
- * the other image paths once an image is taken (2.1.306). An image path a person typed elsewhere is
+ * the other image paths once an image is taken (2.1.306), or with them kept ({@link WholePaste.keptAll},
+ * 2.1.305 and the form before #694). An image path a person typed elsewhere is
  * never looked up on the disk; the box may show it taken ({@link WholePaste.everyImage}) or kept as
  * text (`literal`), and any other box stalls the send instead of guessing (ADR 0010, 2026-12-02).
  */
@@ -2741,10 +2750,15 @@ export function wholePaste(match: ProfileMatch | null, lines: readonly string[],
   if (paste.image === undefined) return { images: 0, image: null, lines, literal: lines, ...counted };
   const image = new RegExp(paste.image, "uy");
   // Only an upload path is checked on the disk: Collie wrote that file itself.
-  const own = liftPieces(text, (piece) => isUploadImagePath(piece) && imageFile(piece));
+  // Asked once per piece, though two forms read the answer.
+  const files = new Set(pastePieces(text).map((piece) => piece.trim()).filter((piece) => isUploadImagePath(piece) && imageFile(piece)));
+  const taken = (piece: string): boolean => files.has(piece);
+  const own = liftPieces(text, taken);
+  const rest = liftTakenOnly(text, taken);
   const every = liftPieces(text, everyImage);
   const typed: Pick<WholePaste, "everyImage"> = every.images > own.images ? { everyImage: { images: every.images, lines: every.text.split("\n") } } : {};
-  return { images: own.images, image, lines: own.images === 0 ? lines : own.text.split("\n"), literal: lines, ...typed, ...counted };
+  const older: Pick<WholePaste, "keptAll"> = own.images > 0 && rest.text !== own.text ? { keptAll: rest.text.split("\n") } : {};
+  return { images: own.images, image, lines: own.images === 0 ? lines : own.text.split("\n"), literal: lines, ...older, ...typed, ...counted };
 }
 
 /**
@@ -2815,6 +2829,10 @@ export function boxMatches(box: string, prefix: string, lines: readonly string[]
   // a box that holds neither still fails.
   if (whole === null) return false;
   if (whole.images > 0 && boxMatchesForm(box, prefix, whole.literal, collapse, { ...whole, images: 0, lines: whole.literal })) return true;
+  // The uploads taken and every other piece kept, blank pieces and missing image files too (2.1.305,
+  // the form staging accepted before #694): the same tokens, then exactly that kept text.
+  const kept = whole.keptAll;
+  if (kept !== undefined && boxMatchesForm(box, prefix, kept, collapse, { ...whole, lines: kept })) return true;
   // Every image path of the text taken, the ones a person typed outside the uploads too (#694): as
   // many image tokens as the text has image paths, then exactly the text the harness kept.
   const every = whole.everyImage;

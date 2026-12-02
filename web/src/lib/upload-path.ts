@@ -4,7 +4,8 @@
 // takes off as images, and so its `draftCarriesSend`), the journal's `liftedSpelling` (the same
 // question for a queued message) and the bridge's Send Protocol `wholePaste` (the same question for a
 // text written as one paste). All three must cut and keep the same pieces, so the cut and the kept
-// text ({@link liftPieces}) live here, in a module with no imports, and none keeps a copy.
+// text ({@link liftPieces}, and the older form {@link liftTakenOnly}) live here, in a module with no
+// imports, and none keeps a copy.
 
 /**
  * The shape of the path Collie's upload route hands back (`bridge/server.ts`): an absolute
@@ -64,6 +65,22 @@ export function liftPieces(text: string, taken: (piece: string) => boolean): Lif
   const images = pieces.filter((piece) => isImagePath(piece) && taken(piece.trim())).length;
   if (images === 0) return { images, text };
   return { images, text: pieces.filter((piece) => !isImagePath(piece) && piece.trim().length > 0).join("\n") };
+}
+
+/**
+ * The other form a paste may keep once the pieces that `taken` names are taken: only those pieces
+ * leave it, and every other piece stays, the blank pieces and the image-shaped pieces that were not
+ * taken too, joined by newlines. Claude Code 2.1.305 keeps a missing file as text (lab, 2026-10-21,
+ * `paste.imageNote` in `claude.json`), and this is the form the Send Protocol accepted before pull
+ * request #694; whether 2.1.305 also keeps the blank pieces beside an image is not measured, so the
+ * callers try this form beside {@link liftPieces}'s, never in its place. With none taken the paste
+ * stays as sent, as there.
+ */
+export function liftTakenOnly(text: string, taken: (piece: string) => boolean): LiftedPieces {
+  const pieces = pastePieces(text);
+  const kept = pieces.filter((piece) => !(isImagePath(piece) && taken(piece.trim())));
+  const images = pieces.length - kept.length;
+  return images === 0 ? { images, text } : { images, text: kept.join("\n") };
 }
 
 /** {@link liftPieces}'s `taken` for the form where every image-shaped piece became an image token. */

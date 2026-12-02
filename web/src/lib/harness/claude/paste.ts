@@ -34,7 +34,7 @@
 //     a wrap can fall mid-token (`…+3 li` / `nes]`). Every match here therefore runs on a
 //     whitespace-STRIPPED normalisation — never on the space-joined raw, which would miss the wrap.
 
-import { everyImage, isUploadImagePath, liftPieces, type LiftedPieces } from "../../upload-path";
+import { everyImage, isUploadImagePath, liftPieces, liftTakenOnly, type LiftedPieces } from "../../upload-path";
 
 /** The token as it appears AFTER all whitespace is stripped — the only form we ever match against. */
 const PLACEHOLDER = /\[Pastedtext#\d+(?:\+(\d+)lines)?\]/g;
@@ -70,14 +70,17 @@ export function liftedPaste(sent: string): LiftedPieces {
 
 /**
  * The forms Claude may make of a paste that names images: Collie's uploads taken ({@link liftedPaste}),
- * and, when the text names other image paths, every image path taken (Claude takes any existing image
- * file at an absolute path; the web cannot ask the disk which exist, and the bridge does not). A text
- * where some of them exist and some do not matches neither, and stays unproven.
+ * the same uploads taken with every other piece kept ({@link liftTakenOnly}: blank pieces and missing
+ * image files stay, Claude Code 2.1.305 and the form accepted before #694), and, when the text names
+ * other image paths, every image path taken (Claude takes any existing image file at an absolute path;
+ * the web cannot ask the disk which exist, and the bridge does not). The bridge's `wholePaste` carries
+ * the same forms. A text where some typed images exist and some do not matches none, and stays unproven.
  */
 export function liftForms(sent: string): readonly LiftedPieces[] {
   const own = liftedPaste(sent);
+  const rest = liftTakenOnly(sent, isUploadImagePath);
   const every = liftPieces(sent, everyImage);
-  return every.images > own.images ? [own, every] : [own];
+  return [own, ...(own.images > 0 && rest.text !== own.text ? [rest] : []), ...(every.images > own.images ? [every] : [])];
 }
 
 /** Claude's image token as its journal writes it, white space kept: `[Image #24]`. */
@@ -100,9 +103,9 @@ function foldSpace(text: string): string {
  */
 export function liftedSpelling(sent: string, written: string): boolean {
   const tokens = written.match(JOURNAL_IMAGE_TOKEN)?.length ?? 0;
-  const lift = liftForms(sent).find((form) => form.images === tokens);
-  if (lift === undefined || lift.images === 0) return false;
-  return foldSpace(written.replace(JOURNAL_IMAGE_TOKEN, " ")) === foldSpace(lift.text);
+  if (tokens === 0) return false;
+  const words = foldSpace(written.replace(JOURNAL_IMAGE_TOKEN, " "));
+  return liftForms(sent).some((form) => form.images === tokens && words === foldSpace(form.text));
 }
 
 /** How many upload image paths in a send Claude lifts into an {@link IMAGE_TOKEN}. */
@@ -234,15 +237,16 @@ function scan(stripped: string): Scan {
  */
 export function pasteCarriesSend(sent: string, draft: string): boolean {
   const { draft: d, images } = liftImages(stripWhitespace(draft));
-  const own = liftedPaste(sent);
-  // With image tokens on screen, the form that took as many images says what Claude kept ({@link liftForms}).
-  const lift = images === 0 ? own : liftForms(sent).find((form) => form.images === images);
-  if (lift === undefined) return false;
   // A send that goes as one bracketed paste and carries upload paths Claude will lift is not proven
   // until the image tokens are on screen: read before them, the token alone would let Enter go before
   // the photos are attached. Wait for the next read rather than judge the paste as sent.
-  if (images === 0 && own.images > 0 && collapsesAsPaste(sent)) return false;
-  const pasted = images === 0 ? sent : lift.text;
+  if (images === 0) return !(liftedPaste(sent).images > 0 && collapsesAsPaste(sent)) && keptCarries(sent, sent, d);
+  // With image tokens on screen, a form that took as many images says what Claude kept ({@link liftForms}).
+  return liftForms(sent).some((form) => form.images === images && keptCarries(sent, form.text, d));
+}
+
+/** {@link pasteCarriesSend}'s rules for one kept paste: `pasted`, what Claude kept of `sent`, against the token-free draft `d`. */
+function keptCarries(sent: string, pasted: string, d: string): boolean {
   const s = stripWhitespace(pasted);
   const { tokens, lines, fragments, trailing } = scan(d);
   if (tokens === 0) return false;
