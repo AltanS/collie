@@ -4,7 +4,9 @@ import { versionCore } from "../bridge/version.ts";
 import { type CliContext, type CommandAudience, commandSeamsOf, DEFAULT_INSTANCE, listInstances, restartCommandOf } from "./context.ts";
 import { supervisionTier } from "./lifecycle.ts";
 import type { SnapshotRead } from "./history.ts";
-import { healthVersionOf } from "./snapshot-read.ts";
+import { crewRuntimePath, parseMarker } from "../bridge/crew/staleness.ts";
+import { bridgeRunsBehind } from "./bridge-behind.ts";
+import { runningVersionOf } from "./snapshot-read.ts";
 import type { Exec, Files } from "./sys.ts";
 import { parseTaskXml, windowsPathKey } from "./task-scheduler.ts";
 import { agentFilePath, taskFilePath, unitFilePath } from "./unit.ts";
@@ -21,7 +23,7 @@ export interface SiblingBridge {
   readonly name: string;
   /** The version its bridge says it runs (its `/api/health` `version`), or null when it did not answer. */
   readonly running: string | null;
-  /** That version runs behind the files ({@link runsBehind}); false when it did not answer. */
+  /** That version runs behind the files (`bridgeRunsBehind`); false when it did not answer. */
   readonly restartNeeded: boolean;
   /** The shell command that restarts it ({@link restartCommandOf}). */
   readonly restart: string;
@@ -43,30 +45,6 @@ export function staleSiblingLines(siblings: readonly SiblingBridge[], version: s
     const runs = order === 0 ? `a build of ${target} from before this update` : versionCore(s.running);
     return [`note: the instance ${s.name} of this install still runs ${runs}. Restart it onto ${target}: ${s.restart}`];
   });
-}
-
-/**
- * Does a bridge that answers `running` (its `/api/health` `version`) run a build older than the files,
- * which name `installed` (`collieVersionBare` of the same files)?
- *  - the cores compare as releases (`versionCore`: the `+<sha>` stamp and the `-dev`/`-dirty` marks
- *    go): a lower core is behind, a higher one is not;
- *  - equal cores are behind only when BOTH carry a build stamp and the stamps differ (a rebuild of the
- *    same version: `1.33.0-dev+aaa` under files of `1.33.0-dev+bbb`).
- * So a release build never reads as behind itself: `1.33.0+abc` against `1.33.0+abc`, or either side
- * without a stamp (`1.33.0` against `1.33.0+abc`), is not behind. Unknown on either side: not behind.
- */
-export function runsBehind(running: string, installed: string): boolean {
-  const run = versionCore(running);
-  const files = versionCore(installed);
-  if (run === "" || files === "" || run === "unknown" || files === "unknown") return false;
-  const order = compareSemver(run, files);
-  if (order !== 0) return order < 0;
-  return buildStamp(running) !== "" && buildStamp(installed) !== "" && buildStamp(running) !== buildStamp(installed);
-}
-
-/** The build stamp of a version (`1.33.0+abc` gives `abc`), or "" for none. */
-function buildStamp(v: string): string {
-  return v.trim().split(/\s+/)[0]?.split("+")[1] ?? "";
 }
 
 /** One sibling as a plain run for it resolves it ({@link SiblingDeps.load}). */
@@ -182,12 +160,17 @@ export async function findSiblingBridges(
     const sibling = deps.load(name);
     if (sibling === null || sibling.configDir === deps.ctx.configDir) continue;
     if (serviceRunsInstall(deps, sibling, installRoot) !== true) continue;
-    // The health comparison IS the verdict for a sibling: its snapshot's local view carries no version.
-    const running = healthVersionOf(await deps.health(sibling));
+    // What it runs: its `/api/health`, else its runtime marker while the pid there lives (a crew
+    // member serves no plain health, R2). The one verdict decides (`bridgeRunsBehind`).
+    const running = runningVersionOf({
+      health: await deps.health(sibling),
+      marker: parseMarker(deps.files.read(crewRuntimePath(sibling.stateDir))),
+      alive: (pid) => deps.exec.processCommand(pid) !== null,
+    });
     found.push({
       name: name === DEFAULT_INSTANCE ? (sibling.instance ?? DEFAULT_INSTANCE) : name,
       running,
-      restartNeeded: running !== null && runsBehind(running, a.installed),
+      restartNeeded: bridgeRunsBehind({ running, files: a.installed }),
       // Spelled for whoever reads this run's lines: a run's record names the full path (`audience`).
       restart: restartCommandOf(sibling, deps.host, commandSeamsOf(deps), a.audience ?? {}),
     });

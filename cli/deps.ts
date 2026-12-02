@@ -53,12 +53,15 @@ export function lifecycleDeps(io: Io, ui: Ui | null = null, opts: { readonly rep
     // The running bridge's own restart verdict, off its snapshot, as `collie doctor` and the app's
     // restart banner read it. Imported on first use, for the bootstrap path's sake.
     bridgeVerdict: async () => {
-      const { identityHeader, readOwnSnapshot, restartVerdictOf } = await import("./snapshot-read.ts");
+      const { identityHeader, readOwnSnapshot, restartVerdictOf, runningVersionOf } = await import("./snapshot-read.ts");
+      const { crewRuntimePath, parseMarker } = await import("../bridge/crew/staleness.ts");
       const reader = { ctx, files: realFiles, fetch: (url: string, init?: RequestInit) => fetch(url, init) };
       const read = await readOwnSnapshot(reader, { extraHeaders: identityHeader({ ctx }) });
-      // The running version off `/api/health`: the local view of the snapshot carries none.
+      // What it runs: `/api/health` (the local view of the snapshot carries no version), else its
+      // runtime marker while that pid lives (a crew member's listener serves no plain health).
       const health = await readOwnSnapshot(reader, { extraHeaders: identityHeader({ ctx }), path: "/api/health" });
-      return restartVerdictOf(read, health);
+      const marker = parseMarker(realFiles.read(crewRuntimePath(ctx.stateDir)));
+      return restartVerdictOf(read, runningVersionOf({ health, marker, alive: (pid) => deps.exec.processCommand(pid) !== null }));
     },
   };
   return deps;

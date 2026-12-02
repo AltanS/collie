@@ -15,6 +15,8 @@ import { Snooze } from "./snooze.ts";
 import { type ApiTag, UpdateMonitor, type UpdateStore } from "./update.ts";
 import { type PreflightReport, updateStartCommand } from "./update-action.ts";
 import { restartVerdictOf } from "../cli/snapshot-read.ts";
+import { idleRun, reduce } from "../cli/update-run.ts";
+import type { UpdateRun } from "./update-run.ts";
 import { asJsonObject, parseJsonObject } from "../web/src/lib/json.ts";
 
 // THE STALE SIBLING'S WAY BACK, AT THE ROUTE (VM lab 2026-12-01, finding 1).
@@ -59,6 +61,8 @@ describe("a sibling left on the old bridge heals through the Updates card's own 
   let monitor: UpdateMonitor;
   // The per-install lock another instance of this install holds, as the bridge reads it.
   let holder: string | null = null;
+  // The run record on disk: the heal the start began writes its own at once (R4).
+  let record: UpdateRun | null = null;
 
   beforeAll(async () => {
     const cfg = { ...loadConfig({ HOME: stateDir, COLLIE_STATE_DIR: stateDir }), host: "127.0.0.1", port: 0 };
@@ -85,7 +89,7 @@ describe("a sibling left on the old bridge heals through the Updates card's own 
       fetchReleaseReading: async () => null,
       bridgeStamp: () => "S",
       store: quietStore,
-      runState: () => null,
+      runState: () => record,
       now: () => new Date(2026, 11, 1, 10).getTime(),
       updatesEnabled: () => false,
       notify: () => {},
@@ -135,6 +139,9 @@ describe("a sibling left on the old bridge heals through the Updates card's own 
             configDir: FOLDER,
           });
           started.push({ major, runId, command });
+          // The heal's record, as `restartOntoFiles` writes it under this run id, already done.
+          const begun = reduce(idleRun(1), { kind: "begin", from: "1.31.0", to: "1.32.0", pid: 7, runId }, 1);
+          record = reduce(reduce(reduce(reduce(begun, { kind: "stage" }, 2), { kind: "restart" }, 2), { kind: "verify" }, 3), { kind: "pass" }, 4);
           return { ok: true };
         },
       },
@@ -171,7 +178,10 @@ describe("a sibling left on the old bridge heals through the Updates card's own 
       body: JSON.stringify({ confirm: true, target: "1.32.0" }),
     });
     expect(res.status).toBe(202);
-    expect(asJsonObject(parseJsonObject(await res.text()))).toMatchObject({ ok: true, to: "1.32.0", runId: "run-heal-1" });
+    const answer = asJsonObject(parseJsonObject(await res.text()));
+    expect(answer).toMatchObject({ ok: true, to: "1.32.0", runId: "run-heal-1" });
+    // R4: the answer names the run this confirm began, which the heal's record carries; it was `null`.
+    expect(asJsonObject(answer?.run ?? null)).toMatchObject({ runId: "run-heal-1", state: "done" });
     expect(started).toHaveLength(1);
     expect(started[0]).toMatchObject({ major: false, runId: "run-heal-1" });
     const command = started[0]?.command ?? [];

@@ -1,5 +1,7 @@
 import { join } from "node:path";
 
+import { installRootOf } from "../bridge/install-lock-file.ts";
+import { bridgeRunsBehind, installedFilesVersion } from "./bridge-behind.ts";
 import type { Host } from "../bridge/host.ts";
 import {
   systemdUserSession as probeSystemdUser,
@@ -1481,7 +1483,9 @@ export interface StatusFacts {
   readonly version: string;
   /** The version the running bridge says it runs, only when its verdict says it is behind; else null. */
   readonly bridgeVersion: string | null;
-  /** The running bridge's own verdict that it no longer runs the files on disk. */
+  /** What the install's files name now, through `current` (`installedFilesVersion`); the row's "files". Not in `--json`. */
+  readonly filesNow: string | null;
+  /** The bridge runs behind the files (`bridgeRunsBehind`, the one verdict). */
   readonly restartNeeded: boolean;
   /** The shell command that restarts this instance (`restartCommandOf`). */
   readonly restartCommand: string;
@@ -1530,6 +1534,10 @@ async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
   // What the bridge RUNS, beside what the files say: another instance's update can swap the files of
   // a shared install under this one, and `version` above is the files'.
   const verdict = running && deps.bridgeVerdict !== undefined ? await deps.bridgeVerdict() : null;
+  // What the install's files name NOW, through `current` (R3): a bridge on an old version folder
+  // compares with `current`, not with the folder it runs from. The one verdict decides the row.
+  const filesNow = deps.link === undefined ? null : installedFilesVersion({ files: deps.files, link: deps.link, host: deps.host }, installRootOf(deps.ctx.root, deps.host));
+  const behind = verdict !== null && bridgeRunsBehind({ running: verdict.running, restartNeeded: verdict.restartNeeded, files: filesNow ?? version });
   const service = serviceDescription(deps);
   const crew = crewModeOnDisk(deps);
   const skipServe = deps.ctx.env.COLLIE_SKIP_SERVE === "1";
@@ -1540,13 +1548,14 @@ async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
     // Only when the bridge is behind the files (its own restart verdict, the one the row reads): a
     // bridge that runs the installed files is `version`, and a second spelling of it would differ on
     // every healthy bridge (`update.current` carries no build stamp, `version` does).
-    bridgeVersion: verdict?.restartNeeded === true ? verdict.running : null,
-    restartNeeded: verdict?.restartNeeded === true,
+    bridgeVersion: behind && verdict !== null ? verdict.running : null,
+    restartNeeded: behind,
+    filesNow,
     // Printed to this terminal: PATH's `collie` may stand for this install's binary. A packaged install
     // says `collie` always (its package owns PATH); asked only when the row will show.
     restartCommand: restartCommandOf(deps.ctx, deps.host, commandSeamsOf(deps), {
       terminal: true,
-      packaged: verdict?.restartNeeded === true && isPackaged(deps),
+      packaged: behind && isPackaged(deps),
     }),
     instance: deps.ctx.instance,
     port: deps.ctx.port,
@@ -1573,9 +1582,11 @@ function isPackaged(deps: LifecycleDeps): boolean {
  * not asked). Its own verdict decides, as for the app's restart banner; the row names both versions
  * and the command that restarts THIS instance from a shell.
  */
-export function staleBridge(facts: Pick<StatusFacts, "version" | "bridgeVersion" | "restartNeeded" | "restartCommand">): string | null {
+export function staleBridge(
+  facts: Pick<StatusFacts, "version" | "bridgeVersion" | "restartNeeded" | "restartCommand"> & { readonly filesNow?: string | null },
+): string | null {
   if (!facts.restartNeeded) return null;
-  const files = versionCore(facts.version);
+  const files = versionCore(facts.filesNow ?? facts.version);
   const running = facts.bridgeVersion === null ? "" : versionCore(facts.bridgeVersion);
   const known = files !== "" && files !== "unknown";
   // A rebuild of the same version replaces the files too: the bridge says so, and the versions match.

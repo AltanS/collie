@@ -1578,6 +1578,8 @@ const updateAction = canRunUpdate
       },
       newRunId,
       start: startDetachedUpdate,
+      // A heal's record lands within a second of the start; the answer names it (R4). Two seconds at most.
+      startedRunWaitMs: 2_000,
       // The phone's rollback (M60 spec 01): the same spawn, verb `update --rollback --run-id`.
       rollback: (a: { runId: string }) => startDetachedUpdate({ major: false, runId: a.runId, rollback: true }),
       // "Go back now" (M60 spec 01): the one person-started downgrade, to the monitor's Stable target.

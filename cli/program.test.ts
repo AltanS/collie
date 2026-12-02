@@ -152,6 +152,7 @@ describe("the verb table", () => {
       ...WALKY_VERBS,
       ...HILL_VERBS,
       ...DOOR_VERBS,
+      "_install-lock",
       ...API_VERBS,
       ...THEME_VERBS,
       ...CREW_VERBS,
@@ -173,6 +174,8 @@ describe("the verb table", () => {
       "hill",
       // The local door's self-check child: the bridge spawns it against its own socket (bridge/door/probe.ts).
       "_door-probe",
+      // A crew push's take and release of the member's install lock (cli/install-lock.ts).
+      "_install-lock",
       // The `crew` alias. Dispatchable, but never named in the usage line (ADR 0038).
       "pack",
     ]);
@@ -687,6 +690,8 @@ describe("exit codes", () => {
       ...DOOR_VERBS,
       // `sessions` dials this host's own running bridge for its snapshot. cli/sessions.test.ts drives it against a fake fetch.
       ...SESSIONS_VERBS,
+      // `_install-lock` writes this host's real install lock. cli/update-round6.test.ts drives it against fakes and a scratch HOME.
+      "_install-lock",
     ];
     // `skill` and `docs` print text compiled into this binary. They read nothing, resolve no state
     // dir and touch no machine, so the suite may run them for real. `theme` reads only the files it
