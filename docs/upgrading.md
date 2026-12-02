@@ -1017,8 +1017,13 @@ loginctl enable-linger $USER
 
 Verify status with `systemctl --user status collie`.
 
-On macOS, `start` manages `~/Library/LaunchAgents/herdr.collie.plist` automatically. It runs at user
-login. Check status with `launchctl print gui/$(id -u)/herdr.collie`.
+On macOS, `start` manages `~/Library/LaunchAgents/dev.colliepwa.collie.plist` automatically. It runs at
+user login. Check status with `launchctl print gui/$(id -u)/dev.colliepwa.collie`.
+
+Collie's launchd agent used to carry the Herdr plugin id, `herdr.collie`. The first `start`,
+`restart` or `update` after the change stops that agent, removes its plist and loads the agent under
+`dev.colliepwa.collie`, so only one bridge runs. Until then, `collie status` and `collie stop` find
+the agent under either label.
 
 ---
 

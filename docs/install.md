@@ -741,7 +741,7 @@ That drops the store path from your profile and nothing else. Your own files sta
 
 ```bash
 collie status
-launchctl print "user/$(id -u)/herdr.collie"
+launchctl print "user/$(id -u)/dev.colliepwa.collie"
 ```
 
 `collie status` discovers the instance's label in both `gui/<uid>` and `user/<uid>` and
@@ -754,7 +754,7 @@ For an existing Home Manager-managed Collie agent, these settings select the bac
 ```nix
 launchd.agents.collie = {
   domain = "user";
-  config.Label = "herdr.collie";
+  config.Label = "dev.colliepwa.collie";
 };
 ```
 
@@ -764,9 +764,13 @@ not `collie start`, so launchd supervises the bridge without Collie rewriting th
 Keep credentials and pairing state outside the Nix store. Configure the front door separately
 with `collie serve`, or use the [external-proxy setup](deployment.md#variant-c--reverse-proxy-as-the-only-front-door-no-tailscale).
 
-For a named instance, use the label `herdr.collie-<name>` and the same `COLLIE_INSTANCE`,
+For a named instance, use the label `dev.colliepwa.collie-<name>` and the same `COLLIE_INSTANCE`,
 `COLLIE_PORT`, and configuration directory in the agent and your CLI environment
 ([multiple instances](deployment.md#multiple-collie-instances-on-one-host)).
+
+An agent declared with the older label, `herdr.collie`, keeps working: `collie status` still finds it.
+Collie never stops or removes a Home Manager agent under either label, because its plist is a link
+into the store rather than a file Collie wrote.
 
 > **Note.** Home Manager owns the service lifecycle. Update or remove its declaration and
 > activate Home Manager rather than running `collie start`, `stop`, `restart`, or `uninstall`.

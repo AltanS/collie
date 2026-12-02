@@ -99,7 +99,7 @@ plain-HTTP origin, which is not a secure context — Settings flags it `insecure
 **Collie is gone after a reboot.** On Linux this is almost always lingering, so run
 `loginctl enable-linger $USER` ([Surviving reboots](upgrading.md#surviving-reboots)). On macOS the launchd agent starts at
 **login**, so check you're actually logged in (not sitting at the login window) and that the agent is
-loaded: `launchctl print gui/$(id -u)/herdr.collie`.
+loaded: `launchctl print gui/$(id -u)/dev.colliepwa.collie`.
 
 **A pane's terminal is stuck narrow, and a full-screen app inside it is squashed** (Copilot CLI,
 `top`, any TUI drawn into a strip while the rest of the mirror stays blank)**.** The pane's terminal
@@ -323,11 +323,11 @@ the same command and add a note to [#213](https://github.com/AltanS/collie/issue
 loaded and no process runs, so the log is empty. Start the job by hand:
 
 ```
-launchctl kickstart gui/$(id -u)/herdr.collie
+launchctl kickstart gui/$(id -u)/dev.colliepwa.collie
 collie status
 ```
 
-A suffixed instance has its own label, for example `herdr.collie-next`. From 1.17.0 on, `collie start`
+A suffixed instance has its own label, for example `dev.colliepwa.collie-next`. From 1.17.0 on, `collie start`
 and `collie restart` do this step for you and print a warning with this command when no process
 shows up. If the job stays "loaded, not running" after that, read the log with `collie logs`, then
 add a note to [#213](https://github.com/AltanS/collie/issues/213).
