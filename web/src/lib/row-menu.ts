@@ -45,7 +45,7 @@ export type RowEntry =
   | "move_end"
   | "close";
 
-/** The Move entries, in the order a menu draws them. They sit above Close, which stays last. */
+/** The Move entries, in the order a menu draws them. They sit above Mark seen, which stands right above Close (ADR 0201). */
 export const MOVE_ENTRIES = ["move_back", "move_forward", "move_start", "move_end"] as const satisfies readonly RowEntry[];
 const MOVE = MOVE_ENTRIES;
 
@@ -54,9 +54,9 @@ const MOVE = MOVE_ENTRIES;
  * the destructive row stays at the foot. A fact below can take an entry away; none adds one.
  */
 export const ROW_ENTRIES = {
-  "list-pane": ["pin", "rename", "focus", "branch_off", "mark_seen", ...MOVE, "close"],
-  "sidebar-pane": ["open_here", "open_beside", "pin", "rename", "focus", "branch_off", "mark_seen", ...MOVE, "close"],
-  "pane-pill": ["pin", "rename", "focus", "branch_off", "mark_seen", ...MOVE, "close"],
+  "list-pane": ["pin", "rename", "focus", "branch_off", ...MOVE, "mark_seen", "close"],
+  "sidebar-pane": ["open_here", "open_beside", "pin", "rename", "focus", "branch_off", ...MOVE, "mark_seen", "close"],
+  "pane-pill": ["pin", "rename", "focus", "branch_off", ...MOVE, "mark_seen", "close"],
   "open-pane": ["pin", "rename", "focus", "branch_off", ...MOVE, "close"],
   tab: ["rename", ...MOVE, "close"],
   space: ["rename", ...MOVE],

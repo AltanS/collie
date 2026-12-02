@@ -26,9 +26,10 @@ bridge, so a rule that only the web app computes is a gap for them.
    with Close last. A door holds only the gesture that opens the menu and the acts its entries run. The
    table is pure and takes plain facts (the machine's capabilities, `paneSeen`, the pane's status and
    `lastActiveAt`), so a second client can hold the same table written out in its own contract.
-2. **The sidebar row's menu is the whole pane sheet.** Open here, Open beside, Pin to top, Rename, the
-   multiplexer's own Focus, Mark seen or unseen, then Close last, with Close's two taps and its write gates
-   unchanged. It opens by a long press, a right click and the Menu key (all the browser's `contextmenu`),
+2. **The sidebar row's menu is the whole pane sheet, in the sheet's own order.** Open here, Open beside,
+   Pin to top, Rename, the multiplexer's own Focus, Branch off, the Move rows of ADR 0202, Mark seen or
+   unseen right above Close, then Close last, with Close's two taps and its write gates unchanged. Pin
+   stands before Rename because the pane sheet always drew it there; every pane row kind keeps that order. It opens by a long press, a right click and the Menu key (all the browser's `contextmenu`),
    through the host that already carried Open here and Open beside. There is no new button on the row.
    Closing the pane that is open lands where the pane view's own close lands (`landingAfterPaneClose`), so
    one close has one landing wherever it is tapped.

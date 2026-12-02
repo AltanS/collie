@@ -87,11 +87,13 @@ describe("rowMenu: the seen mark", () => {
 describe("rowMenu: the Move entries", () => {
   const MIDDLE = { atStart: false, atEnd: false } as const;
 
-  it("are offered to every list row, above Close, where the door says where the row stands", () => {
-    for (const kind of ["list-pane", "sidebar-pane", "pane-pill", "tab"] as const) {
+  it("are offered to every list row, above Mark seen and Close, where the door says where the row stands", () => {
+    // ADR 0201: Mark seen stands right above Close, so the Move entries sit above both.
+    for (const kind of ["list-pane", "sidebar-pane", "pane-pill"] as const) {
       const entries = rowMenu(base(kind, { move: MIDDLE }));
-      expect(entries.slice(-5)).toEqual(["move_back", "move_forward", "move_start", "move_end", "close"]);
+      expect(entries.slice(-6)).toEqual(["move_back", "move_forward", "move_start", "move_end", "mark_seen", "close"]);
     }
+    expect(rowMenu(base("tab", { move: MIDDLE })).slice(-5)).toEqual(["move_back", "move_forward", "move_start", "move_end", "close"]);
     expect(rowMenu({ kind: "space", move: MIDDLE })).toEqual(["rename", "move_back", "move_forward", "move_start", "move_end"]);
     expect(rowMenu({ kind: "group", move: MIDDLE })).toEqual(["move_back", "move_forward", "move_start", "move_end"]);
   });

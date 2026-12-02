@@ -788,7 +788,11 @@ export function PaneActionsSheet({
               }}
             />
           )}
-          {/* Above Close, so the destructive row stays last. A mark on a finished session (ADR 0003, 0201); the table
+          {/* Move (ADR 0202), by the table: above Mark seen and Close, so the destructive row stays last. */}
+          {pane && move !== undefined && (
+            <MoveRows menu={menu} level="pane" id={pane.paneId} ids={move.ids} axis={move.axis} scope={scope} onClose={onClose} onMoved={onRenamed} />
+          )}
+          {/* Right above Close, below the Move rows (ADR 0201). A mark on a finished session (ADR 0003, 0201); the table
               (`mark_seen`) decides that this row, this pane and this machine have it. */}
           {canToggleSeen && (
             <ActionRow
@@ -805,10 +809,6 @@ export function PaneActionsSheet({
               disabled={markingSeen}
               onClick={() => void toggleSeen(paneUnseen)}
             />
-          )}
-          {/* Move (ADR 0202), by the table: above Close, so the destructive row stays last. */}
-          {pane && move !== undefined && (
-            <MoveRows menu={menu} level="pane" id={pane.paneId} ids={move.ids} axis={move.axis} scope={scope} onClose={onClose} onMoved={onRenamed} />
           )}
           {menu.includes("close") && (
             <DestructiveActionRow
