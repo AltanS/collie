@@ -222,7 +222,7 @@ curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: appl
 # {"ok":true,"seen":false,"changed":true,"requestId":"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c"}
 ```
 
-- **It sets a value.** A repeat leaves the same state and is harmless, so a token needs no `requestId`. When one is named, the answer echoes it. `changed` is `false` when the session already had that state.
+- **It sets a value.** A repeat leaves the same state and is harmless, so a token needs no `requestId`. When one is named, the answer echoes it. `changed` is `false` when the session already had that state. A session Collie never saw move has no mark to set: marked unseen, it changes nothing, and the answer still says `seen: false`.
 - **Who may call it.** The owner's client and a paired device. A `read`, `send` or `control` token never reaches it. On a crew lead, `?host=` reaches that member, as for a close.
 - **What it changes.** A session marked unseen carries `manualUnseen: true` in the sessions and the snapshot, so a client can tell it from a turn that ended while nobody looked. A manual mark does not raise a push and does not count in the app icon badge.
 
@@ -234,7 +234,7 @@ curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: appl
 
 The body of a refusal is `{"ok":false,"code":"...","error":"..."}`.
 
-**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `paneSeen`: the version of this route that machine reads. `1` is the first. No `paneSeen` means an older Collie with no route: do not offer the mark there. A request to such a machine answers `404`.
+**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `paneSeen`: the version of this route that machine reads. `1` is the first. No `paneSeen` means an older Collie with no route: do not offer the mark there. A request to such a machine answers `404` to a paired device and `403` to an owner token.
 
 ## What this page does not say
 

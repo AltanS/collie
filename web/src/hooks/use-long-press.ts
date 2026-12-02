@@ -106,10 +106,12 @@ export function useLongPress(
   const fired = useRef(false);
   const releaseHandled = useRef(false);
   // THE SECOND-POINTER RULE. The pointers that are down on this element now. A second finger is a pinch or a
-  // two-finger scroll, never a hold: it cancels the hold in the making, and the press cannot end as a tap or
-  // start a new hold until every finger is up. `spoiled` is that state.
+  // two-finger scroll, never a hold: it cancels the hold in the making and the press is no tap. A touch screen
+  // gives every press a new id, so a finger whose lift never reached this hook (the hold to approve ends its own
+  // press and forwards a cancel with no event) must not stay in the set. Three things see to that: an end with
+  // no event, or the fire of a hold, empties the set; and a primary press, which the browser only reports with
+  // no other finger down, starts it again.
   const down = useRef<Set<number>>(new Set());
-  const spoiled = useRef(false);
   // The hold's look (`data-holding`): armed by its own shorter timer, dropped by `clear`.
   const [holding, setHolding] = useState(false);
   const feedback = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -136,6 +138,8 @@ export function useLongPress(
   const fire = useCallback(() => {
     if (!onLongPress || fired.current) return;
     fired.current = true;
+    // The hold is done: no finger of it is waited for any more, whether its lift comes here or not.
+    down.current.clear();
     // `clear` drops the look too: it ends the moment the hold counts, not when the finger lifts.
     clear();
     buzz();
@@ -151,15 +155,15 @@ export function useLongPress(
   const onPointerDown = useCallback(
     (e: ReactPointerEvent) => {
       if (!onLongPress) return;
+      // A primary pointer has no other finger down (the browser says so), whatever this set kept.
+      if (e.isPrimary) down.current.clear();
       // The pointer's id; a hand-built event with none counts as pointer 0, one finger.
       down.current.add(e.pointerId ?? 0);
       if (down.current.size > 1) {
-        spoiled.current = true;
         tapFrom.current = null;
         clear();
         return;
       }
-      spoiled.current = false;
       // A fresh press starts a fresh gesture: clear the one-shot flag FIRST, before the button check,
       // so a repeat that reaches us via `contextmenu` (desktop right-click's pointerdown is button 2)
       // can open again rather than being blocked by the previous gesture's still-set flag.
@@ -195,6 +199,10 @@ export function useLongPress(
 
   const finishPointerGesture = useCallback(
     (e?: ReactPointerEvent) => {
+      // A finger that lifted, left or was taken over by the browser is no longer down; an end with no event
+      // (a caller that cancels its own press) leaves none.
+      if (e === undefined) down.current.clear();
+      else down.current.delete(e.pointerId ?? 0);
       tapFrom.current = null;
       clear();
       if (!fired.current) return;
@@ -206,30 +214,18 @@ export function useLongPress(
     [clear, finish],
   );
 
-  // A finger that lifted or was taken over by the browser is no longer down.
-  const lift = useCallback((e?: ReactPointerEvent) => {
-    down.current.delete(e?.pointerId ?? 0);
-    if (down.current.size === 0) spoiled.current = false;
-  }, []);
-
-  // The lift that ends a press: a tap when the press is still a candidate and no hold fired on it.
+  // The lift that ends a press: a tap when the press is still a candidate and no hold fired on it. A second finger
+  // dropped `tapFrom` on its press, so a two-finger press is never a tap.
   const onPointerUp = useCallback(
     (e?: ReactPointerEvent) => {
-      const tapped = tapFrom.current !== null && !fired.current && !spoiled.current;
-      lift(e);
+      const tapped = tapFrom.current !== null && !fired.current;
       finishPointerGesture(e);
       if (tapped && e !== undefined) onTap?.(e);
     },
-    [finishPointerGesture, lift, onTap],
+    [finishPointerGesture, onTap],
   );
 
-  const onPointerCancel = useCallback(
-    (e?: ReactPointerEvent) => {
-      lift(e);
-      finishPointerGesture(e);
-    },
-    [finishPointerGesture, lift],
-  );
+  const onPointerCancel = finishPointerGesture;
 
   // Android Chrome raises `contextmenu` at the end of a long-press (desktop does on right-click). When
   // actions are enabled we (1) preventDefault so the native menu never hijacks the gesture, and (2)
