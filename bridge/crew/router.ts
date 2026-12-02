@@ -28,6 +28,7 @@ import { SUGGESTIONS_VERSION } from "../suggestions.ts";
 import { MENTION_VERSION } from "../mention.ts";
 import { PANE_SEEN_VERSION } from "../pane-seen.ts";
 import { ORDER_VERSION } from "../order-store.ts";
+import { PANE_RELATION_VERSION } from "../pane-relation.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -1002,6 +1003,8 @@ type HelloBody = {
   paneSeen?: number;
   /** The order route's number this peer reads (ADR 0202, `bridge/order-store.ts`). */
   order?: number;
+  /** The relation contract's number this peer serves (ADR 0204, `bridge/pane-relation.ts`). */
+  paneRelation?: number;
 };
 
 /**
@@ -1467,6 +1470,8 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       if (deps.dispatch !== undefined) hello.paneSeen = PANE_SEEN_VERSION;
       // ADR 0202: the order route's number, on the same terms. One integer, no secret.
       if (deps.dispatch !== undefined) hello.order = ORDER_VERSION;
+      // ADR 0204: the relation contract's number, on the same terms. One integer, no secret.
+      if (deps.dispatch !== undefined) hello.paneRelation = PANE_RELATION_VERSION;
       return new Response(JSON.stringify(hello), {
         status: 200,
         headers: crewResponseHeaders(verdict.self),

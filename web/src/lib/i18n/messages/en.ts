@@ -888,6 +888,13 @@ export const en = {
   "paneOrder.recent": "Newest first",
   "paneOrder.cache": "Cache",
   "paneOrder.coldest": "Going cold first",
+  "tree.collapse": "Collapse {name}",
+  "tree.expand": "Expand {name}",
+  "tree.waiting.one": "{count} inside waits on you",
+  "tree.waiting.other": "{count} inside wait on you",
+  "tree.hidden.one": "{count} more inside",
+  "tree.hidden.other": "{count} more inside",
+  "tree.startedBy": "Started by {name}",
   "settings.keepChat.title": "Keep chat on this phone",
   "settings.keepChat.description": "Keeps the newest Chat turns of each pane, so you can read them when the bridge is out of reach. Off keeps nothing and deletes what is kept.",
   "settings.keepChat.off": "Off",
@@ -4641,6 +4648,7 @@ export const PENDING_TRANSLATION = [
   "report.sheet.copyAgain",
   "report.sheet.back",
   "report.sheet.done",
+  "tree.startedBy",
 ] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */

@@ -282,8 +282,9 @@ linuxDescribe("the routes as the door answers them", () => {
  * suggested-prompts list a pane may carry: a version, no secret, and the way a terminal client learns that this
  * bridge has the feature. `mention` (ADR 0203, 2026-12-02) is the number of the file-mention contract, the same kind.
  * `paneSeen` (ADR 0201, 2026-12-02) is the number of the seen route: a version, no secret.
+ * `paneRelation` (ADR 0204, 2026-12-02) is the number of the relation contract: a version, no secret.
  */
-const CONFIG_KEYS: string[] = ["apiVersion", "build", "launchPlace", "mention", "mux", "paneSeen", "push", "redact", "suggestions", "upload", "vapidPublicKey", "whistle"];
+const CONFIG_KEYS: string[] = ["apiVersion", "build", "launchPlace", "mention", "mux", "paneRelation", "paneSeen", "push", "redact", "suggestions", "upload", "vapidPublicKey", "whistle"];
 
 linuxDescribe("the connection's life", () => {
   test("a refusal sent before the body is read closes the connection; bytes after it are never a request", async () => {

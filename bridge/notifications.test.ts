@@ -655,6 +655,26 @@ describe("NotificationCoordinator — type preferences", () => {
     expect(sink.last?.title).toBe("claude is done");
   });
 
+  test("a child the multiplexer recorded (quietWhenDone) pushes no done, retracts a prior blocked, and still pushes blocked (ADR 0204)", () => {
+    const { clock, sink, coord } = setup({ blocked: true, done: true });
+    const childDone = { ...agent("t2", "done"), quietWhenDone: true as const };
+    const childIdle = { ...agent("t2", "idle"), quietWhenDone: true as const };
+    const childBlocked = { ...agent("t2", "blocked"), quietWhenDone: true as const };
+
+    coord.onTransition(childDone, "working", "done");
+    coord.onTransition(childIdle, "working", "idle");
+    clock.fireAll();
+    expect(sink.events).toEqual([]);
+
+    coord.onTransition(childBlocked, "working", "blocked");
+    clock.fireAll();
+    expect(sink.last?.title).toBe("claude needs you");
+
+    coord.onTransition(childDone, "blocked", "done");
+    clock.fireAll();
+    expect(sink.events.at(-1)).toEqual({ kind: "clear" });
+  });
+
   test("with blocked disabled, a blocked transition doesn't push", () => {
     const { clock, sink, coord } = setup({ blocked: false, done: true });
     coord.onTransition(agent("p1", "blocked"), "working", "blocked");

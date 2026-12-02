@@ -75,6 +75,57 @@ export type PaneProgress =
   | { readonly kind: "percent"; readonly value: number; readonly label?: string };
 
 /**
+ * Where a pane sits in a tree of agents that start other agents: its own node id, the node id of the
+ * pane that started it, and a short role word. Set by whoever started the pane (an orchestrating agent
+ * or a script), never by Collie. The ids are opaque words, unique across the crew by the producer's
+ * promise, so a parent on another machine is found by id alone. At least one of `id` and `parent`.
+ */
+export interface PaneTree {
+  readonly id?: string;
+  readonly parent?: string;
+  readonly role?: string;
+}
+
+/**
+ * What the sources say about a pane's parent, BEFORE the resolver (bridge/pane-relation.ts) has judged
+ * it (ADR 0204). Two namespaces that never meet: `tag` is a program's claim on the pane ({@link PaneTree},
+ * crew-wide ids), `muxParent` is the multiplexer's own record of the pane that started this one, a pane
+ * id on the same machine and session. `ageMs` is how long this bridge has seen the pane, a duration and
+ * never a clock reading, so a lead compares two machines' panes without reading a member's clock.
+ *
+ * It rides the crew wire only (a member's body to its lead) and is stripped from every answer a client
+ * reads (`withoutRelationClaims`): clients draw the resolved {@link PaneRelation}, they never join.
+ */
+export interface RelationClaim {
+  readonly tag?: PaneTree;
+  readonly muxParent?: string;
+  readonly ageMs: number;
+}
+
+/**
+ * The parent row of a pane, by the parent row's own address fields. `host` and `session` are present
+ * only when they differ from the child row's own, so a solo body names a bare pane id and an older lead
+ * that passes a member's relation through still points at the right row.
+ */
+export interface PaneRelationParent {
+  readonly paneId: string;
+  readonly host?: string;
+  readonly session?: string;
+}
+
+/**
+ * The resolved relation of a pane (ADR 0204): its parent is a row IN THE SAME ANSWER, so a client
+ * follows it with no join rule of its own. `source` says who stated it: `mux` (the multiplexer's own
+ * record) or `tag` (a program's claim on the pane). `role` is the program's short word for this pane,
+ * program text: masked under COLLIE_REDACT and never in the local (`see`) view.
+ */
+export interface PaneRelation {
+  readonly parent: PaneRelationParent;
+  readonly source: "mux" | "tag";
+  readonly role?: string;
+}
+
+/**
  * A single pane the user might want to monitor or drive. Usually an agent-bearing pane (the
  * triage home), but also a bare **shell** pane (`kind:"shell"`, `agent:"shell"`) once we surface
  * those so a freshly-created tab/space is reachable and you can launch your own agent in it.
@@ -223,6 +274,29 @@ export interface AgentView {
    * {@link subtitle}. The phone draws it only while the pane works or waits.
    */
   progress?: PaneProgress;
+  /**
+   * The sources' word on this pane's parent ({@link RelationClaim}), before the resolver judged it. Crew
+   * wire only: stripped from every answer a client reads. Absent when no source names a parent or an id.
+   */
+  relationClaim?: RelationClaim;
+  /**
+   * The pane's parent, resolved by the bridge (ADR 0204, {@link PaneRelation}). Absent on every pane with
+   * no live parent in the same answer, and from every older bridge or crew member: a flat row.
+   */
+  relation?: PaneRelation;
+  /**
+   * True on a child whose parent the MULTIPLEXER recorded, while that parent is in the same answer: its
+   * finish reports to the parent, so its `done` and `idle` push nothing and draw no unseen mark. `blocked`
+   * still alerts. A tag never sets it. Present only as `true`. The web's triage and collie-tui read it;
+   * no client computes it.
+   */
+  quietWhenDone?: true;
+  /**
+   * True on a child terminal that sits in its ancestor's tab with no split pane of its own (herdr-core,
+   * `hc run --bg --parent`): it does not count toward the tab's sole name, and the in-pane strip leaves
+   * it out unless it is the open pane. Present only as `true`.
+   */
+  unpaned?: true;
   /**
    * A finished English sentence about this pane, composed in the bridge and rendered as text the
    * client does not interpret. Absent on almost every pane.
@@ -2619,6 +2693,12 @@ export interface BridgeConfig {
    * older bridge or member: a client shows no Move entry and no drag for its rows.
    */
   order?: number;
+  /**
+   * The version of the relation contract (ADR 0204) this host serves; `1` is the first: its rows carry the
+   * resolved `relation` and `quietWhenDone`. Per host on a `?host=<member>` answer, as {@link launchPlace} is.
+   * Absent from an older bridge or member: a client draws its rows flat.
+   */
+  paneRelation?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

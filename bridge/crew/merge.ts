@@ -2,6 +2,7 @@ import type { JsonObject, JsonValue } from "../json.ts";
 import { cleanProgramStatus, type ProgramStatus, type RawProgramStatus } from "../mux/program-status.ts";
 import { cleanSessionLabel } from "../operator-space-labels.ts";
 import { memberMention } from "../mention.ts";
+import { memberRelationClaim, resolveRelations } from "../pane-relation.ts";
 import { NARROW_VIEW, type SnapshotView } from "../sessions.ts";
 import { STATUS_RANK } from "../types.ts";
 import { cleanSuggestions, isSuggestionSource, settleSuggestions } from "../suggestions.ts";
@@ -112,10 +113,17 @@ export function parsePeerSnapshot(
   // a missing switcher row for a missing MACHINE, which is invariant 1 exactly backwards.
   const workspaces = Array.isArray(value.workspaces) ? value.workspaces : [];
   const tabs = Array.isArray(value.tabs) ? value.tabs : [];
+  // The member's relations are judged again HERE, from its raw claims and by the lead's own resolver
+  // (ADR 0204): over this one member first, so the push for its panes (crew/notify.ts) reads the lead's
+  // `quietWhenDone`, and over the whole crew again in mergeSnapshot, where a tag may name another machine.
+  const [peerAgents, peerShells] = resolveRelations([
+    agents.filter(isPaneWire).slice(0, MAX_PEER_PANES).map(untagPane),
+    shellPanes.filter(isPaneWire).slice(0, MAX_PEER_PANES).map(untagPane),
+  ]);
   return {
     sessions: sessions.filter(isSessionSummary).slice(0, MAX_PEER_SESSIONS).map(untagSession),
-    agents: agents.filter(isPaneWire).slice(0, MAX_PEER_PANES).map(untagPane),
-    shellPanes: shellPanes.filter(isPaneWire).slice(0, MAX_PEER_PANES).map(untagPane),
+    agents: peerAgents ?? [],
+    shellPanes: peerShells ?? [],
     workspaces: workspaces.filter(isWorkspaceView).slice(0, MAX_PEER_WORKSPACES).map(untagWorkspace),
     tabs: tabs.filter(isTabView).slice(0, MAX_PEER_TABS).map(untagTab),
   };
@@ -363,18 +371,24 @@ export function mergeSnapshot(local: SnapshotResponse, ctx: MergeContext): Snaps
     ...peers.flatMap((p) => (p.body?.tabs ?? []).map((t) => Object.assign({}, t, { host: p.state.memberId }))),
   ];
 
+  // Parents and children over the whole crew (ADR 0204): one resolver, after every row has its host, so a
+  // tag on one machine finds its parent on another and every `parent` names a row of this answer.
+  const [crewAgents, crewShells] = resolveRelations([
+    placeSorted([
+      ...local.agents.map((p) => tag(p, self)),
+      ...peers.flatMap((p) => (p.body?.agents ?? []).map((pane) => tag(pane, p.state.memberId))),
+    ], tabs, self),
+    placeSorted([
+      ...local.shellPanes.map((p) => tag(p, self)),
+      ...peers.flatMap((p) => (p.body?.shellPanes ?? []).map((pane) => tag(pane, p.state.memberId))),
+    ], tabs, self),
+  ]);
   return {
     ...local,
     workspaces,
     tabs,
-    agents: placeSorted([
-      ...local.agents.map((p) => tag(p, self)),
-      ...peers.flatMap((p) => (p.body?.agents ?? []).map((pane) => tag(pane, p.state.memberId))),
-    ], tabs, self),
-    shellPanes: placeSorted([
-      ...local.shellPanes.map((p) => tag(p, self)),
-      ...peers.flatMap((p) => (p.body?.shellPanes ?? []).map((pane) => tag(pane, p.state.memberId))),
-    ], tabs, self),
+    agents: crewAgents ?? [],
+    shellPanes: crewShells ?? [],
     sessions,
     servers,
   };
@@ -447,7 +461,14 @@ function untagSession(s: SessionSummary): SessionSummary {
  * is then a plain `blocked`, what an older member sends.
  */
 function untagPane(p: PaneWire): PaneWire {
-  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, suggestions, mention, manualUnseen, ...rest } = p;
+  // `relation` and `quietWhenDone` are the member's own verdict and are dropped: the lead resolves again from
+  // the raw `relationClaim`, read again by the lead's own rule (ADR 0204). `unpaned` is kept only as `true`.
+  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, suggestions, mention, manualUnseen, relationClaim, relation: _relation, quietWhenDone: _quiet, unpaned, ...base } = p;
+  // SAFETY: the claim arrived as JSON off the member's body (`parsePeerSnapshot`) and is read again field by
+  // field, by kind, before any of it is kept.
+  const claim = memberRelationClaim(relationClaim as JsonValue | undefined);
+  const claimed = claim === undefined ? base : { ...base, relationClaim: claim };
+  const rest = unpaned === true ? { ...claimed, unpaned: true as const } : claimed;
   // The program's own words (`programStatus`) are the member's text and reach the phone: cleaned again by
   // the lead's own rule (mux/program-status.ts), and dropped when they are not a record.
   const record = memberProgramStatus(programStatus);

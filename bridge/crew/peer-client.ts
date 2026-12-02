@@ -29,6 +29,7 @@ import {
 import { cleanHost } from "./machine-host.ts";
 import { CREW_PANE_SEEN_FIELD } from "../pane-seen.ts";
 import { CREW_ORDER_FIELD } from "../order-store.ts";
+import { CREW_PANE_RELATION_FIELD } from "../pane-relation.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
 import { DIAL_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, type DialParts } from "./signing.ts";
 import type { CrewRequestInit, CrewTlsOptions } from "./transport.ts";
@@ -625,6 +626,11 @@ export interface HelloResult {
    * **Absent means "an older build"**: the lead publishes no `order` for it and refuses a move to it.
    */
   readonly order?: number;
+  /**
+   * The relation contract's number that member serves (ADR 0204, `paneRelation`). Set only when it sent a whole
+   * number. **Absent means "an older build"**: the lead publishes no `paneRelation` for it.
+   */
+  readonly paneRelation?: number;
 }
 
 export interface PeerClientDeps {
@@ -836,6 +842,8 @@ export class PeerClient {
     const paneSeen = parsePaneSeen(outcome.value);
     // ADR 0202's order route number, read the same absent-means-closed way.
     const order = parseOrder(outcome.value);
+    // ADR 0204's relation contract number, read the same absent-means-closed way.
+    const paneRelation = parsePaneRelation(outcome.value);
     const value: HelloResult = {
       protocol,
       member,
@@ -854,7 +862,8 @@ export class PeerClient {
     const withSuggestions = suggestions === null ? withPlace : { ...withPlace, suggestions };
     const withMention = mention === null ? withSuggestions : { ...withSuggestions, mention };
     const withSeen = paneSeen === null ? withMention : { ...withMention, paneSeen };
-    return { ...outcome, value: order === null ? withSeen : { ...withSeen, order } };
+    const withOrder = order === null ? withSeen : { ...withSeen, order };
+    return { ...outcome, value: paneRelation === null ? withOrder : { ...withOrder, paneRelation } };
   }
 
   /**
@@ -1805,6 +1814,12 @@ export function parsePaneSeen(value: JsonValue): number | null {
 /** The order route's number off a `hello` answer (ADR 0202), or `null` when it sent none. Read like {@link parsePaneSeen}. */
 export function parseOrder(value: JsonValue): number | null {
   const version = asRecord(value)?.[CREW_ORDER_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/** The relation contract's number off a `hello` answer (ADR 0204), or `null` when it sent none. Read like {@link parsePaneSeen}. */
+export function parsePaneRelation(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_PANE_RELATION_FIELD];
   return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
 }
 

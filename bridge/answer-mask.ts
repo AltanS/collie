@@ -12,7 +12,7 @@
 //
 // Pure: no disk, no clock, no config. The `COLLIE_REDACT` switch is the caller's.
 
-import type { ChangeCommitDiff, ChangeDiff, FileReadAnswer, FilesListing, PaneReadResponse, Suggestion } from "./types.ts";
+import type { ChangeCommitDiff, ChangeDiff, FileReadAnswer, FilesListing, PaneReadResponse, PaneRelation, RelationClaim, Suggestion } from "./types.ts";
 import { redactEntry } from "./journal/text.ts";
 import type { TranscriptEntry } from "./journal/types.ts";
 import type { ProgramStatus } from "./mux/program-status.ts";
@@ -63,13 +63,36 @@ export function maskFileBody<TAnswer extends FilesListing | FileReadAnswer>(answ
  * mask characters into the draft: a suggestion the mask would change is dropped, the others stay in
  * order, and a pane left with none loses the key.
  */
-export function maskTerminalTitle<
-  P extends { terminalTitle?: string; agentTitle?: string; programStatus?: ProgramStatus; suggestions?: readonly Suggestion[] },
->(pane: P): P {
+export function maskTerminalTitle<P extends PaneTitles>(pane: P): P {
   const titled = pane.terminalTitle === undefined ? pane : { ...pane, terminalTitle: redactText(pane.terminalTitle) };
   const named = titled.agentTitle === undefined ? titled : { ...titled, agentTitle: redactText(titled.agentTitle) };
   const said = named.programStatus === undefined ? named : { ...named, programStatus: maskProgramStatus(named.programStatus) };
-  return said.suggestions === undefined ? said : withSuggestions(said, maskSuggestions(said.suggestions));
+  const worded = said.suggestions === undefined ? said : withSuggestions(said, maskSuggestions(said.suggestions));
+  return maskRelationRole(worded);
+}
+
+/** The pane fields {@link maskTerminalTitle} reaches. */
+interface PaneTitles {
+  terminalTitle?: string;
+  agentTitle?: string;
+  programStatus?: ProgramStatus;
+  relation?: PaneRelation;
+  relationClaim?: RelationClaim;
+  suggestions?: readonly Suggestion[];
+}
+
+/**
+ * The role a program wrote on its pane (ADR 0204) masked, in the resolved relation and in the raw claim
+ * that rides to a lead. The ids are the producer's opaque words and the grammar already keeps them short;
+ * the role is a free word, so it takes the title's mask.
+ */
+function maskRelationRole<P extends PaneTitles>(pane: P): P {
+  const role = pane.relation?.role;
+  const related = pane.relation === undefined || role === undefined ? pane : { ...pane, relation: { ...pane.relation, role: redactText(role) } };
+  const claim = related.relationClaim;
+  const tag = claim?.tag;
+  if (claim === undefined || tag?.role === undefined) return related;
+  return { ...related, relationClaim: { ...claim, tag: { ...tag, role: redactText(tag.role) } } };
 }
 
 /** The suggestions the mask leaves as they are; one it would change is dropped, not masked. */
@@ -129,11 +152,7 @@ export function maskJobList<T extends { id: string; label: string; command: stri
 }
 
 /** The pane fields an agent or a program wrote, which the mask reaches. */
-interface PaneWords {
-  terminalTitle?: string;
-  agentTitle?: string;
-  programStatus?: ProgramStatus;
-  suggestions?: readonly Suggestion[];
+interface PaneWords extends PaneTitles {
   todos?: readonly { text: string; activeForm?: string }[];
   subagents?: readonly { description: string }[];
   jobs?: readonly { id: string; label: string; command: string }[];
@@ -155,7 +174,7 @@ function maskPaneWords<P extends PaneWords>(pane: P): P {
 export function maskSnapshotTitles<
   S extends {
     agents: readonly PaneWords[];
-    shellPanes: readonly { terminalTitle?: string; agentTitle?: string; programStatus?: ProgramStatus }[];
+    shellPanes: readonly PaneTitles[];
   },
 >(snapshot: S): S {
   return { ...snapshot, agents: snapshot.agents.map(maskPaneWords), shellPanes: snapshot.shellPanes.map(maskTerminalTitle) };

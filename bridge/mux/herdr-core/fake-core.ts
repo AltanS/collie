@@ -147,6 +147,7 @@ interface FakeTerminal {
   title: string;
   status: WireStatus | null;
   foreground: WireForeground | null;
+  parent: string;
   screen: string[];
   history: string[];
   cols: number;
@@ -182,6 +183,7 @@ function record(terminal: FakeTerminal): WireTerminal {
     title: terminal.title,
     status: terminal.status === null ? null : { ...terminal.status },
     foreground: terminal.foreground === null ? null : { ...terminal.foreground },
+    parent: terminal.parent,
   };
 }
 
@@ -265,6 +267,7 @@ export class FakeHcCore implements HcRpc {
       title: partial.title ?? "",
       status: partial.status ?? null,
       foreground: partial.foreground === undefined ? { name: "bash", cwd: partial.cwd ?? "/home/dev" } : partial.foreground,
+      parent: partial.parent ?? "",
       screen: partial.screen ?? [`${address}$ `],
       history: partial.history ?? [],
       cols: partial.cols ?? COLS,

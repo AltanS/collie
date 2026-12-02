@@ -120,7 +120,8 @@ export interface WirePane {
    * Named strings a process reported on its pane (herdr 0.9.4, `herdr pane report-metadata --token
    * NAME=VALUE`). Herdr cuts each value to 80 code points. Absent or `{}` when none are set.
    *
-   * Collie reads only `suggestion_1..3` ({@link paneSuggestions}) and carries nothing else.
+   * Collie reads only `suggestion_1..3` ({@link paneSuggestions}) and the `collie_*` names (adapter.ts,
+   * `paneTreeOf`), and carries nothing else. Optional: older servers omit it.
    */
   tokens?: Record<string, string> | null;
 }

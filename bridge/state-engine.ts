@@ -9,6 +9,7 @@ import {
   type BridgeStatus,
   type MuxFault,
   muxFaultOf,
+  type RelationClaim,
   type TabView,
   type WorkspaceView,
 } from "./types.ts";
@@ -18,6 +19,7 @@ import {
 import { findInputFrame, plainRows } from "../web/src/lib/surface/frame.ts";
 import { requireProfile } from "../web/src/lib/surface/profile.ts";
 import { applyOrder, type SessionOrder } from "./order-store.ts";
+import { resolveRelations } from "./pane-relation.ts";
 
 // Polls the multiplexer on an interval, builds the snapshot (agents + shell panes + spaces/tabs),
 // and emits transition events. Polling (vs the per-pane event subscription) keeps this resync-free:
@@ -263,6 +265,8 @@ function rankOf(order: ReadonlyMap<string, number>, key: string): number {
  * afterwards from the pane's own text or its harness's journal (see
  * {@link StateEngine.enrichSessionNames}).
  */
+type MutableClaim = { -readonly [K in keyof RelationClaim]: RelationClaim[K] };
+
 function toView(pane: MuxPane, kind: "agent" | "shell"): AgentView {
   const view: AgentView = {
     paneId: pane.paneId,
@@ -298,6 +302,17 @@ function toView(pane: MuxPane, kind: "agent" | "shell"): AgentView {
   if (pane.subtitle) view.subtitle = pane.subtitle;
   if (pane.badge) view.badge = pane.badge;
   if (pane.progress) view.progress = pane.progress;
+  // What the sources say about the pane's parent (ADR 0204): a program's tag and the multiplexer's own
+  // record, kept apart. The age is stamped by the poll (it is this engine's own sighting), and the
+  // resolver there turns the claim into `relation`. Absent stays absent.
+  if (pane.tree !== undefined || pane.muxParent !== undefined) {
+    const claim: MutableClaim = { ageMs: 0 };
+    if (pane.tree !== undefined) claim.tag = pane.tree;
+    if (pane.muxParent !== undefined) claim.muxParent = pane.muxParent;
+    view.relationClaim = claim;
+  }
+  // A child terminal in its ancestor's tab with no split pane of its own (AgentView.unpaned).
+  if (pane.unpaned) view.unpaned = true;
   // The title is still on the wire; this only says the phone should read it quietly. Set only when
   // true, so every pane that was byte-identical before this field existed still is.
   if (terminalTitleIsStale(pane)) view.terminalTitleStale = true;
@@ -446,6 +461,10 @@ export class StateEngine {
   private screenGhost: ScreenGhost | undefined;
   // This session's lists of Collie's own order (ADR 0202), read on every poll. Absent: the mux's order.
   private readonly order: (() => SessionOrder | undefined) | undefined;
+  // When this engine first saw each pane (epoch ms), for the age a relation claim carries (ADR 0204): the
+  // older of two panes that claim one tag id owns it, and a cycle is cut at its youngest pane. In memory
+  // only: a restart makes every pane equally new, and the smaller pane id then decides.
+  private readonly firstSeen = new Map<string, number>();
   constructor(
     private readonly mux: MuxAdapter,
     private readonly pollMs: number,
@@ -755,7 +774,9 @@ export class StateEngine {
       const source = new Map(panes.map((p) => [p.paneId, p]));
       const position = new Map<string, number>();
       const perTab = new Map<string, number>();
+      const unpanedInTab = new Map<string, number>();
       for (const p of panes) {
+        if (p.unpaned) unpanedInTab.set(p.tabId, (unpanedInTab.get(p.tabId) ?? 0) + 1);
         const i = perTab.get(p.tabId) ?? 0;
         perTab.set(p.tabId, i + 1);
         position.set(p.paneId, i);
@@ -765,8 +786,25 @@ export class StateEngine {
         if (pos !== undefined) v.tabPosition = pos;
         const raw = source.get(v.paneId);
         const label = raw?.tabLabel?.trim();
-        if (tabPanes.get(v.tabId) === 1 && raw?.tabNamed === true && label) v.soleTabName = label;
+        // An unpaned child (AgentView.unpaned) has no split pane of its own, so it neither takes the tab's
+        // name nor counts toward "alone in the tab".
+        const unpanedHere = unpanedInTab.get(v.tabId) ?? 0;
+        if (!raw?.unpaned && (tabPanes.get(v.tabId) ?? 0) - unpanedHere === 1 && raw?.tabNamed === true && label) v.soleTabName = label;
       }
+
+      // Parents and children (ADR 0204): each claim takes this engine's age of the pane, then the one
+      // resolver judges them over every pane of the session. Before the transitions below, so the push
+      // coordinator reads `quietWhenDone` on the pane it is handed.
+      const seenAt = Date.now();
+      const present = new Set(panes.map((p) => p.paneId));
+      for (const id of this.firstSeen.keys()) if (!present.has(id)) this.firstSeen.delete(id);
+      for (const p of panes) if (!this.firstSeen.has(p.paneId)) this.firstSeen.set(p.paneId, seenAt);
+      for (const v of [...agents, ...shellPanes]) {
+        if (v.relationClaim !== undefined) v.relationClaim = { ...v.relationClaim, ageMs: seenAt - (this.firstSeen.get(v.paneId) ?? seenAt) };
+      }
+      const [resolvedAgents, resolvedShells] = resolveRelations([agents, shellPanes]);
+      agents.splice(0, agents.length, ...(resolvedAgents ?? []));
+      shellPanes.splice(0, shellPanes.length, ...(resolvedShells ?? []));
 
       const live = new Set(agents.map((a) => a.paneId));
       for (const id of this.prevStatus.keys()) {

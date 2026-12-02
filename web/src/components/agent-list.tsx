@@ -46,6 +46,7 @@ import { tabCreateKey } from "@/hooks/use-spaces";
 import { MachineRun, ListColumns, SpaceGrid, WaitingBand, WideSpace } from "@/components/wide-dashboard";
 import { machineRuns, SPACE_WIDTH, waitingPanes } from "@/lib/wide-dashboard";
 import { AgentCard } from "./agent-card";
+import { PlaceTreeRows, type TreeMarks } from "./place-tree";
 import { PinHint } from "./pin-hint";
 import { WorkspaceNewTab } from "./workspace-new-tab";
 import { t } from "@/lib/i18n";
@@ -634,6 +635,7 @@ export function AgentList({
   // Not on the Changes tab: its body lists workspaces, not session rows, and the controls stay as invisible
   // slots there so a change of tab moves nothing (DESIGN.md §2).
   const herdTotal = agents.length + shellPanes.length;
+  const allRows = [...agents, ...shellPanes];
   const offered = filterOffered(herdTotal);
   const filterActive = offered && renderBody === undefined;
   const baseRows = [...pinned, ...(ranked ? rankedRows : drawn.flatMap((d) => d.rows))];
@@ -755,10 +757,11 @@ export function AgentList({
   // same hold.
   // `band` is the large screen's card in the band above the grid (ADR 0158): the same row's session, so it
   // carries no DOM id (the row in its Space has it) and draws the card density, with the question.
-  const row = (a: AgentView, scope: "place" | "herd" = "place", band = false) => (
+  const row = (a: AgentView, scope: "place" | "herd" = "place", band = false, tree?: TreeMarks) => (
     <AgentCard
       key={paneRowKey(a)}
-      {...(movable && scope === "place" && !band ? { order: { key: a.paneId, group: orderGroupOf(a) } } : {})}
+      // A child drawn under its parent moves with it: no order key, so the drag's gaps count the roots only (ADR 0204).
+      {...(movable && scope === "place" && !band && tree?.nested !== true ? { order: { key: a.paneId, group: orderGroupOf(a) } } : {})}
       id={band ? undefined : rowDomId(paneRowKey(a))}
       agent={a}
       onClick={(el) => onOpen(a, el)}
@@ -772,7 +775,19 @@ export function AgentList({
       tint
       stale={stale}
       match={hitOf(a)}
+      tree={tree}
       draftScope={paneScope(viewScope ?? newTab?.scope ?? NO_SCOPE, a, servers, registry ?? newTab?.sessions)}
+    />
+  );
+  // A space's rows in the place order, each child under its parent (ADR 0204). Under a query every row is drawn
+  // bare, so a match is never folded away; a parent in another space gets a "Started by" line that opens it.
+  const placeRows = (g: WorkspaceGroup, rows: readonly AgentView[]) => (
+    <PlaceTreeRows
+      rows={rows}
+      all={allRows}
+      nest={hits === null}
+      onOpenParent={(parent) => onOpen(parent, document.getElementById(rowDomId(paneRowKey(parent))) ?? undefined)}
+      render={(a, tree) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd", false, tree)}
     />
   );
 
@@ -964,7 +979,7 @@ export function AgentList({
                   {run.items.map(({ group: g, rows }) => (
                     <div key={g.key} {...reorder} className="contents">
                       <WideSpace group={g} id={groupDomId(g.key)} trailing={headingNewTab(g)}>
-                        {rows.map((a) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd"))}
+                        {placeRows(g, rows)}
                       </WideSpace>
                     </div>
                   ))}
@@ -1111,7 +1126,7 @@ export function AgentList({
               </>
             }
           />
-          <ListGroup {...reorder}>{rows.map((a) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd"))}</ListGroup>
+          <ListGroup {...reorder}>{placeRows(g, rows)}</ListGroup>
         </section>
       ))}
 

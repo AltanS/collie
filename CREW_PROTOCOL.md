@@ -538,6 +538,14 @@ answering build:
   value that is not a positive whole number reads as absent. The lead replaces it on every successful hello
   and publishes the member's number capped at its own. The crew protocol's own version does not move for it.
 
+- `paneRelation` is **OPTIONAL**, added 2026-12-02 (ADR 0204): one positive integer, the version of the
+  relation contract this member serves (`PANE_RELATION_VERSION`, `1`: its snapshot rows carry the raw
+  `relationClaim` and their resolved `relation` and `quietWhenDone`, §7.1). Sent by every build that serves
+  the 1:1 routes. **Absent means "an older build"**: the lead publishes no `paneRelation` for it on
+  `/api/config?host=`, and its rows draw flat. A value that is not a positive whole number reads as absent.
+  The lead replaces it on every successful hello and publishes the member's number capped at its own. The
+  crew protocol's own version does not move for it.
+
 `hello` gains nothing else. It is what an *admitted* member uses to confirm a link, so it must not
 become a place to learn something an unadmitted caller wants; a version is admissible there for the
 same reason `member` is — it is already knowable to anyone who has cleared both factors. A warrant
@@ -921,6 +929,32 @@ updated machines, so build skew is the steady state (§7), and this section is t
   under the listing's root; an older member sends none. `CREW_PROTOCOL_VERSION` stays `2`, no new route, no new
   verb and no new header. A lead's `/api/config?host=<member>` publishes the member's `mention` number (the
   `hello` field above), capped at the lead's own.
+
+- **A pane gained an optional `relationClaim`, and the lead resolves it** (added 2026-12-02, ADR 0204,
+  from pull requests 860 and 781). It is what the member's sources say about the pane's parent, BEFORE
+  anybody judged it: `{ tag?, muxParent?, ageMs }`. `tag` is a program's claim on its pane,
+  `{ id?, parent?, role? }`: two opaque node ids of at most 64 characters from `[A-Za-z0-9_-]` and a role
+  word of at most 24 (letters, digits, space, `-`, `_`, `.`), read off the member's own multiplexer
+  (Herdr's `collie_*` pane tokens), so no Herdr word crosses the link. `muxParent` is the pane id of the
+  pane that started this one as the member's multiplexer recorded it (the Herdr core's `parent`), a pane
+  of the same machine and session. `ageMs` is how long the member has seen the pane: a duration, never a
+  clock reading, so §10.2's rule that a peer's clock is never read holds.
+
+  The member also sends its own resolved `relation` and `quietWhenDone`, which a phone of an older lead
+  reads; **a lead of this build never believes them**: `untagPane` drops both, reads the claim again field
+  by field by its own grammar (`memberRelationClaim`), resolves the member alone (so its push for the
+  member's panes reads its own `quietWhenDone`, `bridge/crew/notify.ts`), and resolves the whole crew
+  again in `mergeSnapshot`, where a tag on one machine may name a parent on another. The answer a client
+  reads carries `relation: { parent: { paneId, host?, session? }, source, role? }`, whose parent is a row
+  of that answer, and never the raw claim. `unpaned` (a child terminal in its ancestor's tab with no split
+  pane of its own) is kept only as `true`.
+
+  Additive-optional with the closed reading this section requires: **absent means no claim**, and the
+  rows draw flat, exactly as before the field. A member's `hello` carries `paneRelation` (§5) and the
+  lead publishes it per host on `/api/config?host=`. An older member omits all of it; an older lead passes
+  the member's fields through untouched, where a new phone draws the member's own `relation` (its parent
+  names no host, which reads as "the same host as this row"). `CREW_PROTOCOL_VERSION` stays `2`, no new
+  route, no new verb and no new header.
 
 - **An addition a lead has no reader for is INERT, not merely tolerated — measured, not assumed**
   (2026-09-08, §16's version-skew leg). This section's promise used to rest on a unit test with a

@@ -44,6 +44,8 @@ import { t } from "@/lib/i18n";
 import { useFrozenRanks } from "@/hooks/use-frozen-ranks";
 import { useLocale } from "@/hooks/use-locale";
 import { Icon } from "@/components/icons/icon";
+import { PlaceTreeRows, type TreeMarks } from "@/components/place-tree";
+import { FoldSummary } from "@/components/ui/tree-row";
 
 interface ThreadSidebarProps {
   agents: AgentView[];
@@ -413,7 +415,7 @@ export function ThreadSidebar({
     />
   );
   // A trick row reaches here only in best-first order, where every matched row shares one flat list.
-  const row = (a: AgentView) =>
+  const treeRow = (a: AgentView, tree?: TreeMarks) =>
     isTrickPane(a) ? (
       trickRow(a)
     ) : (
@@ -427,8 +429,10 @@ export function ThreadSidebar({
         match={hitOf(a)}
         highlighted={highlightedKey !== null && paneRowKey(a) === highlightedKey}
         draftScope={paneScope(scope ?? {}, a, servers, sessions)}
+        tree={tree}
       />
     );
+  const row = (a: AgentView) => treeRow(a);
 
   return (
     <div className={cn("flex flex-col px-2 py-3", roomy ? "gap-6" : "gap-4", className)}>
@@ -565,7 +569,8 @@ export function ThreadSidebar({
                   mark={worstTriage(g.panes) === "needs" ? "blocked" : undefined}
                   trailing={<StatusCounts panes={g.panes} className="shrink-0 text-[11px] text-muted-foreground" />}
                 >
-                  {rows.map(row)}
+                  {/* Each child under its parent, in the place order (ADR 0204); flat under a query. */}
+                  <PlaceTreeRows rows={rows} all={[...agents, ...shellPanes]} nest={hits === null} onOpenParent={onSelect} render={treeRow} />
                 </Section>
               ))}
 
@@ -708,6 +713,7 @@ export function PaneRow({
   match,
   highlighted = false,
   draftScope,
+  tree,
 }: {
   /** The row's DOM id, for the summary line's jump. Every row has one, shells too. */
   id?: string;
@@ -726,6 +732,8 @@ export function PaneRow({
    * (`active`) never draws it: its composer is on screen.
    */
   draftScope?: Scope | undefined;
+  /** The row in a list that nests children (`place-tree.tsx`, ADR 0204): its role and what a fold hides. */
+  tree?: TreeMarks | undefined;
 }) {
   const isShell = pane.kind === "shell";
   // ONE NAME, ONE PLACE (lib/pane-name.ts), the same way round as every other row in the app: the
@@ -796,6 +804,8 @@ export function PaneRow({
             <MatchText text={name} ranges={marks?.name} fade={paneRowKey(pane)} />
           </span>
           <PaneBadge pane={pane} className={cn("shrink-0 self-center", roomy && "text-muted-foreground")} />
+          {/* What a fold hides (ADR 0204). */}
+          {tree !== undefined && <FoldSummary hidden={tree.hidden} waiting={tree.waiting} className="self-center" />}
           {/* An unsent draft this device holds for the pane: the muted pencil, one slot on every row, so a name
               truncates at one width whether it is drawn or not. Never on the open pane's row. */}
           <DraftMark scope={draftScope} paneId={pane.paneId} off={active} reserve />
