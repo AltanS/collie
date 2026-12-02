@@ -39,7 +39,7 @@ const printed = (ctx: CliContext): string =>
  * `--instance <name>` after the verb goes through the early flag; nothing is the plain run. Returns the
  * context the stand-in verb loaded, or the refusal the run printed.
  */
-async function runLine(line: string): Promise<{ readonly ok: true; readonly ctx: CliContext } | { readonly ok: false; readonly message: string }> {
+async function runLine(line: string): Promise<{ readonly ok: true; readonly ctx: CliContext } | { readonly ok: false; readonly message: string; readonly ran: boolean }> {
   const words = line.split(" ");
   const folder = words[0]?.startsWith("HERDR_PLUGIN_CONFIG_DIR=") === true ? (words.shift() ?? "").slice("HERDR_PLUGIN_CONFIG_DIR=".length) : null;
   const argv = words.slice(1); // past the binary
@@ -59,7 +59,7 @@ async function runLine(line: string): Promise<{ readonly ok: true; readonly ctx:
     const io = capture();
     const code = await run(argv, io, [standIn]);
     const loaded: CliContext | null = got;
-    return code === EXIT.OK && loaded !== null ? { ok: true, ctx: loaded } : { ok: false, message: io.stderr.join("\n") };
+    return code === EXIT.OK && loaded !== null ? { ok: true, ctx: loaded } : { ok: false, message: io.stderr.join("\n"), ran: loaded !== null };
   } finally {
     if (before === undefined) delete process.env.HERDR_PLUGIN_CONFIG_DIR;
     else process.env.HERDR_PLUGIN_CONFIG_DIR = before;
@@ -127,6 +127,22 @@ describe("decision 2: each printed command reaches its instance", () => {
     const line = printed(ctx);
     expect(line).toBe(`HERDR_PLUGIN_CONFIG_DIR=${elsewhere} ${ctx.root}/bin/collie restart`);
     expect(landing(await runLineCtx(line))).toEqual(landing(ctx));
+  });
+});
+
+describe("decision 2: where the printed line is refused, nothing runs", () => {
+  test("two folders that claim one instance: the flag line ends in staging's refusal, and the verb never runs", async () => {
+    const first = write(join(configRoot(), "herdr.collie"), "COLLIE_PORT=18906\nCOLLIE_INSTANCE=next\n");
+    const dir = write(join(configRoot(), "herdr.collie-next"), "COLLIE_INSTANCE=next\nCOLLIE_PORT=18907\n");
+    const ctx = own({ COLLIE_INSTANCE: "next", COLLIE_PORT: "18907", HERDR_PLUGIN_CONFIG_DIR: dir });
+    const line = printed(ctx);
+    expect(line).toBe(`${ctx.root}/bin/collie restart --instance collie-next`);
+    const out = await runLine(line);
+    expect(out).toEqual({
+      ok: false,
+      ran: false,
+      message: `error: two config folders here are the instance collie-next: ${first} and ${dir}. Remove the COLLIE_INSTANCE line from the one that should not be.`,
+    });
   });
 });
 
