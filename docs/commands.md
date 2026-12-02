@@ -342,7 +342,7 @@ A Herdr action reaches only the first instance, because Herdr registers one plug
 named instance, run the verb in a shell instead:
 
 ```bash
-COLLIE_INSTANCE=next collie restart
+collie restart --instance collie-next
 ```
 
 **Herdr actions return Herdr's JSON envelope instead of the terminal banner.** View the action's

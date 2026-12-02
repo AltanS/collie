@@ -643,7 +643,7 @@ The CLI maintains a per-instance `tailscale serve` handler file, so running `uns
 instance does not delete the mapping for another.
 
 Instances that share one install also share its files, so an update started on one restarts only that
-one: the others keep running the old bridge until `COLLIE_INSTANCE=<name> collie restart`, and
+one: the others keep running the old bridge until `collie restart --instance collie-<name>`, and
 `collie status` on each names the restart while the two differ.
 
 ### Target a named instance from the CLI

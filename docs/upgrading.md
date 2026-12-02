@@ -248,7 +248,7 @@ either, it records `stuck` with the command to run by hand, and nothing restarts
 back once, never twice.
 
 An update restarts only the instance that ran it and ends with a line for each other instance of the
-same install that still runs the old bridge; `COLLIE_INSTANCE=<name> collie restart`, or
+same install that still runs the old bridge; `collie restart --instance collie-<name>`, or
 `collie update` on that instance, moves it onto the current files. That `collie update` restarts the
 service only when its unit runs this install, and never while another instance of the install is
 updating: one lock per install, in `~/.local/state/collie-install-locks/`, keeps two instances from
