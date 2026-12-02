@@ -4,11 +4,14 @@ import { parseUpdateRun } from "../bridge/update-run.ts";
 import { ROOT, STATE, type Scripted } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import type { RestartVerdict } from "./snapshot-read.ts";
+import { installLockDir } from "./install-lock.ts";
+import { unitFilePath } from "./unit.ts";
 import { applyArgv, cmdApplyUpdate, cmdUpdate } from "./update.ts";
 import {
   apiTags,
   BINARY_APPLY,
   binaryHarness,
+  CLONE,
   DIST,
   FAKE_PID,
   GIT,
@@ -33,6 +36,16 @@ import {
 // `bridge/update-heal-route.test.ts`; the status row is in `cli/lifecycle.test.ts`.
 
 const RUN_FILE = `${STATE}/update.json`;
+
+/**
+ * This instance's own unit, naming the install at `root`, under a pinned systemd supervisor: the heal
+ * restarts a service only when its unit runs this install. `execStart` names another install's binary.
+ */
+function ownUnit(h: Harness, root: string, execStart = `${root}/bin/collie`): Harness {
+  h.files.write(unitFilePath(h.deps.ctx.home, null), `[Service]\nExecStart=${execStart} _exec-bridge\n`);
+  h.deps.ctx = { ...h.deps.ctx, env: { ...h.deps.ctx.env, COLLIE_SUPERVISOR: "systemd" } };
+  return h;
+}
 const LOCK_FILE = `${STATE}/update.lock`;
 
 describe("a checkout whose files are current under a bridge that is not", () => {
@@ -60,7 +73,7 @@ describe("a checkout whose files are current under a bridge that is not", () => 
     });
     stamp(h, "0.32.0");
     h.deps.bridgeVerdict = verdict;
-    return h;
+    return ownUnit(h, ROOT);
   };
 
   test("the files are current and this instance's bridge runs an older build: it restarts onto the files and the run ends in success", async () => {
@@ -108,15 +121,64 @@ describe("a checkout whose files are current under a bridge that is not", () => 
 
   test("a restart onto the files that does not pass its health check is stuck, names the restart, and restarts once", async () => {
     const h = stale(says("0.31.1"), [{ version: "0.31.1" }], { COLLIE_UPDATE_HEALTH_TIMEOUT_MS: "1000" });
-    expect(await cmdUpdate(h.deps, ["--run-id", "run-9"])).toBe(EXIT.FAIL);
+    expect(await cmdUpdate(h.deps, ["--run-id", "run-9"])).toBe(EXIT.BRIDGE_DOWN);
     expect(h.restarts).toBe(1);
     const run = parseUpdateRun(h.files.read(RUN_FILE));
     expect(run).toMatchObject({ state: "stuck", runId: "run-9", to: "0.32.0" });
-    expect(run?.reason).toContain("the bridge answers 0.31.1, not 0.32.0");
-    // The fixture's folder is `/cfg`, not a conventional one, so the line names it.
-    expect(run?.recovery).toBe("HERDR_PLUGIN_CONFIG_DIR=/cfg collie restart");
+    // The budget and the unit's own word beside it (the fake `systemctl is-active` says nothing).
+    expect(run?.reason).toContain("the bridge answers 0.31.1, not 0.32.0, after 1 s");
+    // The fixture's folder is `/cfg`, not a conventional one, so the line names it, with this install's binary.
+    expect(run?.recovery).toBe(`HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie restart`);
     expect(h.io.stderr.join("\n")).toContain("The files are unchanged.");
     expect(h.files.read(LOCK_FILE)).toBeNull();
+  });
+
+  test("a service whose unit runs ANOTHER install is not restarted; the line names that install's binary", async () => {
+    // A `collie` of another install was first on PATH: the files here are current, the bridge is not
+    // this install's at all.
+    const h = ownUnit(stale(says("0.31.1"), [{ version: "0.32.0" }]), ROOT, "/home/pat/apps/other/bin/collie");
+    expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
+    expect(h.restarts).toBe(0);
+    expect(h.io.stdout.join("\n")).toContain(
+      `note: this instance's service runs another install, not this one (${ROOT}), so nothing was restarted. Its bridge asks for a restart: HERDR_PLUGIN_CONFIG_DIR=/cfg /home/pat/apps/other/bin/collie restart`,
+    );
+    expect(h.files.read(RUN_FILE)).toBeNull();
+  });
+
+  test("with no service definition to prove which install it runs, nothing is restarted and the line says so", async () => {
+    const h = stale(says("0.31.1"), [{ version: "0.32.0" }]);
+    h.deps.ctx = { ...h.deps.ctx, env: { ...h.deps.ctx.env, COLLIE_SUPERVISOR: "unsupervised" } };
+    expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
+    expect(h.restarts).toBe(0);
+    expect(h.io.stdout.join("\n")).toContain(
+      `note: this instance's bridge still runs 0.31.1, and nothing on disk shows that its service runs this install (${ROOT}), so nothing was restarted. Restart it onto 0.32.0: HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie restart`,
+    );
+  });
+
+  test("while another instance of this install holds the install lock, the update stops before it starts and names the holder", async () => {
+    const h = stale(says("0.31.1"), [{ version: "0.32.0" }]);
+    const dir = installLockDir(h.deps.ctx.home, ROOT, (p) => h.files.realpath(p));
+    h.files.write(`${dir}/update.lock`, JSON.stringify({ pid: 999, at: h.deps.now(), instance: "next" }));
+    expect(await cmdUpdate(h.deps)).toBe(EXIT.FAIL);
+    expect(h.restarts).toBe(0);
+    expect(h.exec.calls.join("\n")).not.toContain("fetch");
+    expect(h.io.stderr.join("\n")).toContain("error: the instance next of this install is updating it (pid 999). Nothing was changed.");
+  });
+
+  test("a lock another instance takes during the run stops the heal's restart: the no-op ends as 1.31.0's did", async () => {
+    const h = stale(undefined, [{ version: "0.32.0" }]);
+    const dir = installLockDir(h.deps.ctx.home, ROOT, (p) => h.files.realpath(p));
+    // The sibling's update starts between this run's check and its heal.
+    h.deps.bridgeVerdict = () => {
+      h.files.write(`${dir}/update.lock`, JSON.stringify({ pid: 999, at: h.deps.now(), instance: "next" }));
+      return Promise.resolve({ restartNeeded: true, running: "0.31.1", restartCommand: null });
+    };
+    expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
+    expect(h.restarts).toBe(0);
+    expect(h.io.stdout.join("\n")).toContain("note: another instance of this install is updating; run this again when it is done.");
+    expect(h.files.read(RUN_FILE)).toBeNull();
+    // Its lock is left as it was.
+    expect(JSON.parse(h.files.read(`${dir}/update.lock`) ?? "{}")).toMatchObject({ pid: 999, instance: "next" });
   });
 
   test("a phone's in-place run carries the stale siblings in its record's log; a terminal run does not ask", async () => {
@@ -149,7 +211,7 @@ describe("a checkout whose files are current under a bridge that is not", () => 
 
 describe("the binary install's no-op and its done run", () => {
   test("already current on a binary install with an older bridge restarts this instance only, and names the siblings", async () => {
-    const h = binaryHarness({ tags: apiTags("v1.0.0"), health: [{ version: "1.0.0" }] });
+    const h = ownUnit(binaryHarness({ tags: apiTags("v1.0.0"), health: [{ version: "1.0.0" }] }), INST, `${INST}/current/bin/collie`);
     h.deps.bridgeVerdict = () => Promise.resolve({ restartNeeded: true, running: "0.9.0", restartCommand: "collie restart" });
     const asked: string[] = [];
     const siblings = (root: string) => {
@@ -179,7 +241,7 @@ describe("the binary install's no-op and its done run", () => {
     h.files.write("/proc/self/cgroup", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/collie.service\n");
     expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
     expect(h.restarts).toBe(0);
-    expect(h.io.stdout.join("\n")).toContain("note: this instance's bridge still runs 0.9.0. Restart it onto 1.0.0: HERDR_PLUGIN_CONFIG_DIR=/cfg collie restart");
+    expect(h.io.stdout.join("\n")).toContain(`note: this instance's bridge still runs 0.9.0. Restart it onto 1.0.0: HERDR_PLUGIN_CONFIG_DIR=/cfg ${INST}/current/bin/collie restart`);
   });
 
   test("a done update names the siblings still on the old bridge, in its output and its record, and restarts none", async () => {
@@ -203,6 +265,7 @@ describe("the staged checkout's no-op", () => {
       answers: [[`git -C ${WT("v1.0.0")} ls-remote --tags ${TAG_REMOTE}`, { stdout: LS_REMOTE }]],
       health: [{ version: "1.0.0" }],
     });
+    ownUnit(h, CLONE);
     h.deps.bridgeVerdict = () => Promise.resolve({ restartNeeded: true, running: "0.32.0", restartCommand: null });
     expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
     expect(h.restarts).toBe(1);

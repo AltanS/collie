@@ -26,6 +26,24 @@ describe("_apply-update waits for health", () => {
     }
   });
 
+  test("its own exit code, the budget and the unit's word in the line, and the three file steps still run", async () => {
+    const h = harness({
+      installed: "0.32.0",
+      answers: [...LINKED, ...SHALLOW, ["systemctl --user is-active collie", { code: 3, stdout: "activating\n" }]],
+      health: [{ down: true }],
+      env: { COLLIE_UPDATE_HEALTH_TIMEOUT_MS: "3000", COLLIE_SUPERVISOR: "systemd" },
+    });
+    expect(APPLY_UNHEALTHY).toBe(EXIT.BRIDGE_DOWN);
+    expect(EXIT.BRIDGE_DOWN).not.toBe(EXIT.STATE);
+    expect(await cmdApplyUpdate(h.deps)).toBe(EXIT.BRIDGE_DOWN);
+    expect(h.io.stderr.join("\n")).toContain("error: the bridge did not come up on 0.32.0 after the restart: the bridge did not answer in 3 s (the service is activating).");
+    // The hooks nudge, the skill sync and the harness parts touch files only: a slow start reported as
+    // failed does not leave them undone. (No harness is linked here, so `harness sync` is not asked.)
+    const calls = h.exec.calls.join("\n");
+    expect(calls).toContain("hooks status --check");
+    expect(calls).toContain("skill sync --json");
+  });
+
   test("a bridge that answers the new version within the budget ends on the ✓, as before", async () => {
     const h = harness({ installed: "0.32.0", answers: [...LINKED, ...SHALLOW], health: [{ down: true }, { down: true }, { version: "0.32.0+ab12cd3" }] });
     expect(await cmdApplyUpdate(h.deps)).toBe(EXIT.OK);
@@ -44,16 +62,17 @@ describe("the run of an in-place update whose bridge did not come up", () => {
 
   test("a child whose bridge did not come up ends the run FAILED: exit, a stuck record, and the way back", async () => {
     const h = harness({ installed: "0.31.1", answers: [...MOVES, [CHILD, { code: APPLY_UNHEALTHY }]] });
-    expect(await cmdUpdate(h.deps, ["--run-id", "r-6"])).toBe(EXIT.FAIL);
+    expect(await cmdUpdate(h.deps, ["--run-id", "r-6"])).toBe(EXIT.BRIDGE_DOWN);
     const run = parseUpdateRun(h.files.read(RUN_FILE));
     expect(run).toMatchObject({ state: "stuck", runId: "r-6", from: "0.31.1", to: STAGED_TARGET });
-    expect(run?.reason).toBe("the bridge did not come up on 0.32.0 after the update: the bridge did not answer");
-    // The fixture's folder is not a conventional one, so the command names it.
-    expect(run?.recovery).toBe("HERDR_PLUGIN_CONFIG_DIR=/cfg collie update --to-tag v0.31.1 --downgrade");
+    // The budget the child waited, in the reason.
+    expect(run?.reason).toBe("the bridge did not come up on 0.32.0 after the update: the bridge did not answer in 30 s");
+    // The fixture's folder is not a conventional one, so the command names it, with this install's binary.
+    expect(run?.recovery).toBe(`HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie update --to-tag v0.31.1 --downgrade`);
     const err = h.io.stderr.join("\n");
     expect(err).toContain("error: the update failed: the bridge did not come up on 0.32.0 after the update");
     expect(h.io.stderr.at(-1)).toBe(
-      "       The checkout stays on 0.32.0; nothing was rolled back. To go back to 0.31.1: HERDR_PLUGIN_CONFIG_DIR=/cfg collie update --to-tag v0.31.1 --downgrade",
+      `       The checkout stays on 0.32.0; nothing was rolled back. To go back to 0.31.1: HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie update --to-tag v0.31.1 --downgrade`,
     );
     expect(h.io.stdout.join("\n")).not.toContain("Crew turn recorded");
     // No turn for a crew: the lead did not land.
@@ -62,22 +81,22 @@ describe("the run of an in-place update whose bridge did not come up", () => {
 
   test("an unversioned checkout has no tag to go back to: the way back is the restart, never `--to-tag vnot-a-version`", async () => {
     const h = harness({ installed: "not-a-version", answers: [...MOVES, [CHILD, { code: APPLY_UNHEALTHY }]] });
-    expect(await cmdUpdate(h.deps, ["--run-id", "r-7"])).toBe(EXIT.FAIL);
+    expect(await cmdUpdate(h.deps, ["--run-id", "r-7"])).toBe(EXIT.BRIDGE_DOWN);
     const run = parseUpdateRun(h.files.read(RUN_FILE));
     expect(run?.state).toBe("stuck");
-    expect(run?.recovery).toBe("HERDR_PLUGIN_CONFIG_DIR=/cfg collie restart");
+    expect(run?.recovery).toBe(`HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie restart`);
     expect(h.io.stderr.join("\n")).not.toContain("--to-tag");
-    expect(h.io.stderr.at(-1)).toContain("nothing was rolled back. Look with `collie logs`, then: HERDR_PLUGIN_CONFIG_DIR=/cfg collie restart");
+    expect(h.io.stderr.at(-1)).toContain(`nothing was rolled back. Look with \`collie logs\`, then: HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie restart`);
   });
 
   test("an older child that ended clean over a bridge that is not up is caught by the parent's own wait", async () => {
     const named = `${HOME}/.config/herdr/plugins/config/herdr.collie-next`;
     const h = harness({ installed: "0.31.1", answers: MOVES, health: [{ down: true }], env: { COLLIE_INSTANCE: "next", COLLIE_UPDATE_HEALTH_TIMEOUT_MS: "3000" } });
-    expect(await cmdUpdate({ ...h.deps, ctx: { ...h.deps.ctx, instance: "next", configDir: named } })).toBe(EXIT.FAIL);
+    expect(await cmdUpdate({ ...h.deps, ctx: { ...h.deps.ctx, instance: "next", configDir: named } })).toBe(EXIT.BRIDGE_DOWN);
     const run = parseUpdateRun(h.files.read(RUN_FILE));
     expect(run?.state).toBe("stuck");
     // Main's form for a named instance in its own folder.
-    expect(run?.recovery).toBe("COLLIE_INSTANCE=next collie update --to-tag v0.31.1 --downgrade");
+    expect(run?.recovery).toBe(`COLLIE_INSTANCE=next ${ROOT}/bin/collie update --to-tag v0.31.1 --downgrade`);
   });
 
   test("the way back it names runs: `--to-tag v<from> --downgrade` moves the checkout down and builds", async () => {

@@ -66,7 +66,8 @@ describe("a sibling left on the old bridge heals through the Updates card's own 
       repo: "AltanS/collie",
       current: "1.31.0",
       installKind: "detached-checkout",
-      instance: "hc",
+      // The member `crew add --instance hc` made: its folder is `herdr.collie`, its name `hc`.
+      restartLane: { instance: "hc", configDir: FOLDER, home: "/home/op", binary: "/home/op/.collie/bin/collie", onPath: false, platform: "linux" },
       packageCommand: null,
       bootVersion: "1.31.0",
       // The files under this process were swapped by the other instance's update.
@@ -149,13 +150,13 @@ describe("a sibling left on the old bridge heals through the Updates card's own 
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(asJsonObject(asJsonObject(parseJsonObject(text))?.update ?? null)).toMatchObject({ current: "1.31.0", latest: "1.32.0", releaseAvailable: true, restartNeeded: true });
-    // The bridge's own command for a detached checkout is a Herdr action. For this member it names a
-    // plugin id Herdr never registers (one plugin per checkout, `herdr.collie`): a known defect of
-    // `restartCommandFor`, left alone here because it is text the app shows. The CLI names its own.
+    // The banner's command reaches this member: its folder and this install's own binary. It used to
+    // be `herdr plugin action invoke restart --plugin herdr.collie-hc`, a plugin id Herdr never
+    // registers (one plugin per checkout).
     expect(restartVerdictOf({ kind: "body", text })).toEqual({
       restartNeeded: true,
       running: "1.31.0",
-      restartCommand: "herdr plugin action invoke restart --plugin herdr.collie-hc",
+      restartCommand: `HERDR_PLUGIN_CONFIG_DIR=${FOLDER} /home/op/.collie/bin/collie restart`,
     });
   });
 

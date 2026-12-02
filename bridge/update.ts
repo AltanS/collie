@@ -1,10 +1,11 @@
 import type { JsonValue } from "./json.ts";
 import { mkdir, rename, writeFile } from "node:fs/promises";
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "./config.ts";
 import type { Environment } from "./config-source.ts";
 import { herdrActionCommand } from "./front-door.ts";
+import { type CommandLane, instanceCommand } from "./instance-command.ts";
 import type { ReleaseNotes, ReleaseNotesGroup } from "./release-notes.ts";
 import type { CrewMode, UpdateLinkChange, UpdateStatus } from "./types.ts";
 import type { UpdateRun } from "./update-run.ts";
@@ -1146,14 +1147,18 @@ export class UpdateStateStore {
 }
 
 /**
- * The command that restarts THIS Collie, spelled for the install kind — the one place it is spelled.
+ * The command that restarts THIS Collie, spelled for the install kind.
  *
- * TWO spellings, and the split is Herdr-managed against everything else (M14/01 §5.3):
- *   • `detached-checkout` is Herdr-managed, and Herdr resolves the plugin's checkout, so its action
- *     runs from any directory where `bin/collie` would not.
- *   • Everything else — a linked clone, a binary install, an unknown layout and a PACKAGED install —
- *     takes the `collie` verb, which drives the `systemd --user` unit and works anywhere the CLI is
- *     on PATH.
+ * TWO spellings, and the split is Herdr's first instance against everything else (M14/01 §5.3):
+ *   • the FIRST instance of a `detached-checkout` is Herdr-managed, and Herdr resolves the plugin's
+ *     checkout, so its action (for the plugin `herdr.collie`) runs from any directory where
+ *     `bin/collie` would not.
+ *   • Everything else takes the `collie` verb, spelled by the one builder of a command for one
+ *     instance (`instance-command.ts`): this install's own binary unless PATH's `collie` is it, and the
+ *     instance's selector. That includes a NAMED instance of a Herdr checkout: Herdr registers one
+ *     plugin id per checkout, so an action for the plugin `herdr.collie-<name>` names a plugin that
+ *     does not exist (the VM lab, 2026-12-01), and the member `crew add --instance hc` made, whose
+ *     folder is `herdr.collie`.
  *
  * **A packaged install is not a system unit**, which is the mistake worth naming here because it is
  * the obvious guess. Our package ships NO unit file: `collie start` writes the operator's own
@@ -1164,8 +1169,9 @@ export class UpdateStateStore {
  *
  * Pure and exported: the phone renders what the host answered, so this is the only derivation.
  */
-export function restartCommandFor(kind: UpdateStatus["installKind"], instance: string | null): string {
-  return kind === "detached-checkout" ? herdrActionCommand("restart", instance) : "collie restart";
+export function restartCommandFor(kind: UpdateStatus["installKind"], lane: CommandLane, exists: (path: string) => boolean = existsSync): string {
+  if (kind === "detached-checkout" && lane.instance === null) return herdrActionCommand("restart", null);
+  return instanceCommand(lane, exists, "restart");
 }
 
 // ── The monitor ───────────────────────────────────────────────────────────────
@@ -1221,9 +1227,12 @@ export interface UpdateMonitorDeps {
   /** How this Collie is installed, probed once at startup — it cannot change under a running process
    *  (an update restarts the service), so the monitor just reports it. */
   installKind: UpdateStatus["installKind"];
-  /** `COLLIE_INSTANCE`, or `null` for the host's first Collie — it names the plugin id the restart
-   *  command prints. Injected, not read here: the monitor resolves nothing from the environment. */
-  instance: string | null;
+  /**
+   * This instance as the restart command spells it ({@link restartCommandFor}): its name, its folder,
+   * this install's own binary and whether PATH's `collie` is it. Injected, not read here: the monitor
+   * resolves nothing from the environment.
+   */
+  restartLane: CommandLane;
   /**
    * The BUILD this process answers the crew with (`collieVersionBare`: `<semver>` or
    * `<semver>+<sha>`), as against {@link current}, which is `package.json`'s plain version and never
@@ -1744,7 +1753,7 @@ export class UpdateMonitor {
     const line = this.lineNow();
     if (line !== null) status.line = line;
     if (this.back !== null) status.back = { to: this.back.to, exceptions: [...this.back.exceptions] };
-    if (status.restartNeeded) status.restartCommand = restartCommandFor(this.deps.installKind, this.deps.instance);
+    if (status.restartNeeded) status.restartCommand = restartCommandFor(this.deps.installKind, this.deps.restartLane);
     return status;
   }
 }

@@ -1,11 +1,7 @@
-import { join } from "node:path";
-
-import { resolveStateDir } from "../bridge/config.ts";
-import { PLUGIN_ID } from "../bridge/front-door.ts";
 import type { Host } from "../bridge/host.ts";
 import { compareSemver } from "../bridge/update.ts";
 import { versionCore } from "../bridge/version.ts";
-import { type CliContext, DEFAULT_INSTANCE, listInstances, parseEnvFile, restartCommandOf } from "./context.ts";
+import { type CliContext, commandSeamsOf, DEFAULT_INSTANCE, listInstances, restartCommandOf } from "./context.ts";
 import { supervisionTier } from "./lifecycle.ts";
 import type { SnapshotRead } from "./history.ts";
 import { restartVerdictOf } from "./snapshot-read.ts";
@@ -48,69 +44,82 @@ export function staleSiblingLines(siblings: readonly SiblingBridge[], version: s
   });
 }
 
-/** Where one sibling's bridge listens and keeps its local read credential. */
-export interface SiblingTarget {
-  readonly env: Record<string, string | undefined>;
-  readonly port: number;
-  readonly stateDir: string;
-}
+/** One sibling as a plain run for it resolves it ({@link SiblingDeps.load}). */
+export type SiblingContext = Pick<CliContext, "instance" | "configDir" | "home" | "root" | "env" | "port" | "stateDir">;
 
-/** What {@link findSiblingBridges} reads: the context, the file and process seams, a snapshot read. */
+/** What {@link findSiblingBridges} reads: the context, the file and process seams, a load and a read. */
 export interface SiblingDeps {
   readonly ctx: Pick<CliContext, "home" | "configDir" | "env">;
   readonly files: Files;
   readonly exec: Exec;
-  /** One read of a sibling's own `/api/snapshot` (`readOwnSnapshot` with that sibling's facts). */
-  readonly snapshot: (target: SiblingTarget) => Promise<SnapshotRead>;
   readonly host: Host;
+  /**
+   * The context a plain run for the instance `name` (`default` for the first one) resolves:
+   * `loadContext` over `instanceAmbient`, so its folder, state folder, host and port are the real
+   * ones, config files included. `null` when it does not load; that sibling is skipped without a word.
+   */
+  readonly load: (name: string) => SiblingContext | null;
+  /** One read of a sibling's own `/api/snapshot`, by the function and rules the CLI reads its own with. */
+  readonly snapshot: (sibling: SiblingContext) => Promise<SnapshotRead>;
+}
+
+/**
+ * Whether the service definition of `instance` (its systemd unit, its launchd agent) runs the install
+ * at `installRoot`. `null` where the supervisor keeps no definition on disk to read (Task Scheduler,
+ * unsupervised): nothing can prove it there.
+ */
+export function serviceRunsInstall(
+  deps: Pick<SiblingDeps, "ctx" | "files" | "exec" | "host">,
+  instance: string | null,
+  installRoot: string,
+): boolean | null {
+  const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
+  if (tier !== "systemd" && tier !== "launchd") return null;
+  const definition = deps.files.read(tier === "systemd" ? unitFilePath(deps.ctx.home, instance) : agentFilePath(deps.ctx.home, instance));
+  return definition !== null && definition.includes(`${installRoot.replace(/\/+$/, "")}/`);
+}
+
+/**
+ * The binary the service definition of `instance` starts (the first word of a unit's `ExecStart=`,
+ * the first `ProgramArguments` string of an agent), or null when there is none to read.
+ */
+export function serviceBinary(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" | "host">, instance: string | null): string | null {
+  const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
+  if (tier === "systemd") {
+    const unit = deps.files.read(unitFilePath(deps.ctx.home, instance)) ?? "";
+    return /^ExecStart=(\S+)/m.exec(unit)?.[1] ?? null;
+  }
+  if (tier === "launchd") {
+    const agent = deps.files.read(agentFilePath(deps.ctx.home, instance)) ?? "";
+    return /<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]+)<\/string>/.exec(agent)?.[1] ?? null;
+  }
+  return null;
 }
 
 /**
  * The other instances of the install at `installRoot`, each with what its bridge answered.
  *
- * The existing listing ({@link listInstances}) names them, and each one's own snapshot says what it
- * runs (the same restart verdict its app's banner reads). An instance counts as one of THIS install
- * only when its service definition (the systemd unit, the launchd agent) names `installRoot`: two
- * checkouts on one machine share the config root, and a line about another checkout's instance would
- * send a restart that changes nothing. Where the supervisor keeps no definition on disk (Task
- * Scheduler, unsupervised), nothing can prove that, so nothing is named. Read only: nothing here
- * restarts, writes or asks a person anything.
+ * The existing listing ({@link listInstances}) names them, each is resolved as a plain run for it
+ * resolves it, and each one's own snapshot says what it runs (the same restart verdict its app's banner
+ * reads). An instance counts as one of THIS install only when its service definition names
+ * `installRoot` ({@link serviceRunsInstall}): two checkouts on one machine share the config root, and a
+ * line about another checkout's instance would send a restart that changes nothing. Where the
+ * supervisor keeps no definition on disk, nothing is named. Nothing here restarts, writes a state file
+ * or asks a person anything.
  */
 export async function findSiblingBridges(deps: SiblingDeps, installRoot: string): Promise<SiblingBridge[]> {
-  const home = deps.ctx.home;
-  const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
-  if (tier !== "systemd" && tier !== "launchd") return [];
-  const exists = (path: string): boolean => deps.files.exists(path);
   const found: SiblingBridge[] = [];
-  for (const name of listInstances(home, exists, (path) => deps.files.list(path))) {
-    const configDir = folderOf(home, name, exists);
-    if (configDir === deps.ctx.configDir) continue;
-    const env = parseEnvFile(deps.files.read(join(configDir, ".env")) ?? "");
-    const raw = env.COLLIE_INSTANCE?.trim() ?? "";
-    // The folder's own `.env` names the instance when it names one (a member `crew add --instance`
-    // made keeps `herdr.collie` and says `COLLIE_INSTANCE=hc` there); else the folder's suffix does.
-    const instance = raw !== "" ? raw : name === DEFAULT_INSTANCE ? null : name;
-    const definition = deps.files.read(tier === "systemd" ? unitFilePath(home, instance) : agentFilePath(home, instance));
-    if (definition === null || !definition.includes(`${installRoot.replace(/\/+$/, "")}/`)) continue;
-    const port = portOf(env.COLLIE_PORT) ?? portOf(/COLLIE_PORT(?:=|<\/key>\s*<string>)(\d+)/.exec(definition)?.[1]) ?? 8787;
-    const stateDir = resolveStateDir(env, home);
-    const verdict = restartVerdictOf(await deps.snapshot({ env, port, stateDir }));
+  for (const name of listInstances(deps.ctx.home, (path) => deps.files.exists(path), (path) => deps.files.list(path))) {
+    const sibling = deps.load(name);
+    if (sibling === null || sibling.configDir === deps.ctx.configDir) continue;
+    if (serviceRunsInstall(deps, sibling.instance, installRoot) !== true) continue;
+    const verdict = restartVerdictOf(await deps.snapshot(sibling));
     found.push({
-      name: name === DEFAULT_INSTANCE ? (instance ?? DEFAULT_INSTANCE) : name,
+      name: name === DEFAULT_INSTANCE ? (sibling.instance ?? DEFAULT_INSTANCE) : name,
       running: verdict?.running ?? null,
       restartNeeded: verdict?.restartNeeded === true,
-      restart: restartCommandOf({ instance, configDir, home }, exists),
+      restart: restartCommandOf(sibling, deps.host, commandSeamsOf(deps)),
     });
   }
   return found;
 }
-
-/** The folder {@link listInstances} found `name` in: the suffixed one, or the first instance's. */
-function folderOf(home: string, name: string, exists: (path: string) => boolean): string {
-  const root = join(home, ".config", "herdr", "plugins", "config");
-  if (name !== DEFAULT_INSTANCE) return join(root, `${PLUGIN_ID}-${name}`);
-  const conventional = join(root, PLUGIN_ID);
-  return exists(join(conventional, ".env")) ? conventional : join(home, ".config", "collie");
-}
-
-const portOf = (raw: string | undefined): number | null => (raw !== undefined && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : null);

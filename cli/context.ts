@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { DEFAULT_PORT, defaultSocketPath, normaliseBasePath, resolveStateDir } from "../bridge/config.ts";
 import { HOST, type Host } from "../bridge/host.ts";
+import { type CommandLane, instanceCommand, stableBinaryOf } from "../bridge/instance-command.ts";
 import { drivesHerdrCore } from "../bridge/mux/herdr-core/pick.ts";
 import {
   configFilePaths,
@@ -472,38 +473,55 @@ export function resolveInstance(env: Environment): string | null {
   return raw;
 }
 
-/**
- * A `collie <verb>` a person types in a shell to reach ONE instance, spelled from the folder that
- * instance resolved, so the line works wherever {@link resolveConfigDir} would find it again:
- *
- *  - the first instance in Herdr's conventional folder (or the legacy `~/.config/collie` when that is
- *    the only one with a `.env`): `collie <verb>`;
- *  - a named instance in its own `herdr.collie-<name>`: `COLLIE_INSTANCE=<name> collie <verb>`;
- *  - anything else, such as a member that `crew add --instance hc` made (`herdr.collie` with
- *    `COLLIE_INSTANCE=hc` in its `.env`, where `COLLIE_INSTANCE=hc` would look for `herdr.collie-hc`):
- *    `HERDR_PLUGIN_CONFIG_DIR=<folder> collie <verb>`.
- *
- * `verb` is everything after `collie`, such as `restart` or `update --to-tag v1.31.0 --downgrade`.
- */
-export function commandOf(
-  lane: { readonly instance: string | null; readonly configDir: string; readonly home: string },
-  exists: (path: string) => boolean,
-  verb: string,
-): string {
-  const root = join(lane.home, ".config", "herdr", "plugins", "config");
-  const conventional = join(root, `${PLUGIN_ID}${instanceSuffix(lane.instance)}`);
-  if (lane.instance !== null && lane.configDir === conventional) return `COLLIE_INSTANCE=${lane.instance} collie ${verb}`;
-  if (lane.instance === null && lane.configDir === conventional) return `collie ${verb}`;
-  const legacy = join(lane.home, ".config", "collie");
-  if (lane.instance === null && lane.configDir === legacy && !exists(join(root, PLUGIN_ID, ".env"))) return `collie ${verb}`;
-  return `HERDR_PLUGIN_CONFIG_DIR=${lane.configDir} collie ${verb}`;
+/** What {@link commandOf} reads off the machine: a file test, a real path, and PATH's `collie`. */
+export interface CommandSeams {
+  exists(path: string): boolean;
+  realpath(path: string): string | null;
+  which(tool: string): string | null;
 }
 
+/** {@link CommandSeams} off the CLI's own file and process seams. */
+export const commandSeamsOf = (deps: {
+  readonly files: { exists(path: string): boolean; realpath(path: string): string | null };
+  readonly exec: { which(tool: string): string | null };
+}): CommandSeams => ({
+  exists: (path) => deps.files.exists(path),
+  realpath: (path) => deps.files.realpath(path),
+  which: (tool) => deps.exec.which(tool),
+});
+
+/**
+ * The lane `bridge/instance-command.ts` spells a line from, for ONE instance of THIS install: its
+ * resolved name and folder, this install's own binary at the path that survives an update
+ * ({@link stableBinaryOf}), and whether PATH's `collie` is that binary (compared by real path).
+ */
+export function commandLaneOf(
+  ctx: Pick<CliContext, "instance" | "configDir" | "home" | "root">,
+  host: Host,
+  seams: Pick<CommandSeams, "realpath" | "which">,
+): CommandLane {
+  const binary = stableBinaryOf(ctx.root, host);
+  const found = seams.which("collie");
+  const own = seams.realpath(binary);
+  const onPath = found !== null && own !== null && seams.realpath(found) === own;
+  return { instance: ctx.instance, configDir: ctx.configDir, home: ctx.home, binary, onPath, platform: host.platform };
+}
+
+/**
+ * The line a person types to run `collie <verb>` at ONE instance of this install
+ * ({@link instanceCommand}: the binary, the quoting and the instance selector are decided there).
+ * `verb` is everything after the binary, such as `restart` or `update --to-tag v1.31.0 --downgrade`.
+ */
+export const commandOf = (
+  ctx: Pick<CliContext, "instance" | "configDir" | "home" | "root">,
+  host: Host,
+  seams: CommandSeams,
+  verb: string,
+): string => instanceCommand(commandLaneOf(ctx, host, seams), (p) => seams.exists(p), verb);
+
 /** {@link commandOf} for `restart`: the line that restarts ONE instance from a shell. */
-export const restartCommandOf = (
-  lane: { readonly instance: string | null; readonly configDir: string; readonly home: string },
-  exists: (path: string) => boolean,
-): string => commandOf(lane, exists, "restart");
+export const restartCommandOf = (ctx: Pick<CliContext, "instance" | "configDir" | "home" | "root">, host: Host, seams: CommandSeams): string =>
+  commandOf(ctx, host, seams, "restart");
 
 /**
  * The word for the unsuffixed instance. `collie doctor` prints it on its first line, and

@@ -11,6 +11,7 @@ import { packageCommand } from "../cli/package-command.ts";
 import { sendsReportRows } from "../cli/send-findings.ts";
 import { realExec, realFiles } from "../cli/sys.ts";
 import { collieBinary as collieBinaryOf, HOST, surfacePlatform } from "./host.ts";
+import { pathCollieIs, stableBinaryOf } from "./instance-command.ts";
 import { ActivityLedger } from "./activity.ts";
 import { trackActivity } from "./activity-tracking.ts";
 import { CacheTracker } from "./cache/tracker.ts";
@@ -1235,7 +1236,16 @@ const updateMonitor = new UpdateMonitor({
   // Only while a trust store exists: a solo instance's snapshot gains no field (§11).
   build: () => (trustStore.current() === null ? null : crewVersion),
   installKind,
-  instance: collieInstance,
+  // The restart command's facts (`bridge/instance-command.ts`). PATH is this process's own: the shell a
+  // person types in may differ, and a miss only spells the binary by its path, which runs anywhere.
+  restartLane: {
+    instance: collieInstance,
+    configDir: dirname(cfg.commandsFile),
+    home: process.env.HOME?.trim() || homedir(),
+    binary: stableBinaryOf(rootDir, HOST),
+    onPath: pathCollieIs(stableBinaryOf(rootDir, HOST), { path: process.env.PATH, platform: HOST.platform }),
+    platform: HOST.platform,
+  },
   // Named only where it is true: a packaged install under a prefix we recognise. Every other kind
   // takes Collie's own updater, and printing a package manager's command there would be a command
   // that does not apply. Resolved here, at boot, for the reason `installKind` is.

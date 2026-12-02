@@ -249,7 +249,10 @@ back once, never twice.
 
 An update restarts only the instance that ran it and ends with a line for each other instance of the
 same install that still runs the old bridge; `COLLIE_INSTANCE=<name> collie restart`, or
-`collie update` on that instance, moves it onto the current files.
+`collie update` on that instance, moves it onto the current files. That `collie update` restarts the
+service only when its unit runs this install, and never while another instance of the install is
+updating: one lock per install, in `~/.local/state/collie-install-locks/`, keeps two instances from
+building, swapping or restarting over the same files at once.
 
 Set `COLLIE_UPDATE_HEALTH_TIMEOUT_MS` if 30 seconds is not enough on your machine. A slow cold start
 that runs past the budget is read as a failed update and rolled back.
@@ -299,7 +302,7 @@ beside it, nothing to hand off, and nothing to flip back to. `--rollback` is ref
 recovery path is a reinstall of a named tag
 (`herdr plugin install AltanS/collie --ref vX.Y.Z --yes`).
 After its restart it waits for the bridge for the same 30 seconds; when the bridge does not answer
-the new version, the run ends as failed, nothing rolls back, and the last line names
+the new version, the run ends as failed with exit code 6, nothing rolls back, and the last line names
 `collie update --to-tag v<old version> --downgrade`, which moves the checkout back and rebuilds it.
 
 **A rollback from 1.28 to 1.27 keeps the version 4 themes on each phone.** Adding or removing a theme

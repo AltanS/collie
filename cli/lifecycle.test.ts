@@ -43,6 +43,7 @@ import { linkRecordPath } from "../bridge/inside/links.ts";
 import { PART_MARKER } from "./harness-link.ts";
 import { ensureMuxChosen } from "./mux.ts";
 import { cmdServe } from "./serve.ts";
+import { restartVerdictOf } from "./snapshot-read.ts";
 import { formatTaskRecord, taskRecordPath, taskRestartPath } from "./task-scheduler.ts";
 import { binaryOn, BINARY, Harness, HarnessOptions, harness } from "./lifecycle.rig.ts";
 
@@ -2225,25 +2226,33 @@ describe("status --json", () => {
     expect(h.exec.calls).not.toContain("tailscale serve status");
   });
 
-  test("bridgeVersion: what the bridge says it runs, null with no verdict; the banner reads its restart verdict", async () => {
+  test("bridgeVersion: null when the bridge runs the installed files, its version when it is behind; read off the real wire", async () => {
     const files = { [`${ROOT}/herdr-plugin.toml`]: 'version = "1.32.0"\n' };
-    const at = (verdict: { restartNeeded: boolean; running: string | null } | null) => {
+    // What a bridge puts in its snapshot: `update.current` is `package.json`'s bare semver, the
+    // top-level `version` carries the build stamp. The verdict is read with the CLI's own reader.
+    const wire = (version: string, current: string, restartNeeded: boolean): string =>
+      JSON.stringify({ version, update: { current, restartNeeded, restartCommand: "herdr plugin action invoke restart --plugin herdr.collie" } });
+    const at = (body: string | null) => {
       const h = harness({ ready: true, answers: NAMED, files });
-      // The bridge's own command is a Herdr action; the row names the shell command for this instance.
-      h.deps.bridgeVerdict = () => Promise.resolve(verdict === null ? null : { ...verdict, restartCommand: "herdr plugin action invoke restart --plugin herdr.collie" });
+      h.deps.bridgeVerdict = () => Promise.resolve(body === null ? null : restartVerdictOf({ kind: "body", text: body }));
       return h;
     };
-    const stale = await json(at({ restartNeeded: true, running: "1.31.0+22999341e" }));
+    const behind = wire("1.31.0+22999341e", "1.31.0", true);
+    const healthy = wire("1.32.0+abc1234", "1.32.0", false);
+    const stale = await json(at(behind));
     expect(stale.version).toContain("1.32.0");
-    expect(stale.bridgeVersion).toBe("1.31.0+22999341e");
+    expect(stale.bridgeVersion).toBe("1.31.0");
+    // A healthy bridge: one version, `version`, and no second spelling of it.
+    expect((await json(at(healthy))).bridgeVersion).toBeNull();
     expect((await json(at(null))).bridgeVersion).toBeNull();
 
-    // The banner: one row, only while the bridge says a restart is due, with this instance's own restart.
-    const banner = at({ restartNeeded: true, running: "1.31.0+22999341e" });
+    // The banner: one row, only while the bridge says a restart is due, with this instance's own
+    // restart and this install's own binary (no `collie` of this install on the fake PATH).
+    const banner = at(behind);
     expect(await cmdStatus(banner.deps)).toBe(EXIT.OK);
-    expect(banner.io.stdout).toContain("    bridge    runs v1.31.0, the files are v1.32.0. Restart it: HERDR_PLUGIN_CONFIG_DIR=/cfg collie restart");
-    for (const verdict of [{ restartNeeded: false, running: "1.32.0+abc1234" }, { restartNeeded: false, running: "1.31.0" }, null]) {
-      const same = at(verdict);
+    expect(banner.io.stdout).toContain(`    bridge    runs v1.31.0, the files are v1.32.0. Restart it: HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie restart`);
+    for (const body of [healthy, wire("1.31.0", "1.31.0", false), null]) {
+      const same = at(body);
       await cmdStatus(same.deps);
       expect(same.io.stdout.join("\n")).not.toContain("  bridge ");
     }

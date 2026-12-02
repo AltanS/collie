@@ -7,7 +7,7 @@ import {
 } from "../bridge/systemd-user.ts";
 import type { CrewMode } from "../bridge/types.ts";
 import { ensureBuild } from "./build.ts";
-import { collieVersion, DEFAULT_INSTANCE, listInstances, restartCommandOf, type CliContext, type Environment, type EnvVars } from "./context.ts";
+import { collieVersion, commandSeamsOf, DEFAULT_INSTANCE, listInstances, restartCommandOf, type CliContext, type Environment, type EnvVars } from "./context.ts";
 import { versionCore } from "../bridge/version.ts";
 import type { RestartVerdict } from "./snapshot-read.ts";
 import { binaryLayout, publishedRoot } from "./install-kind.ts";
@@ -1478,7 +1478,7 @@ export interface StatusFacts {
   readonly running: boolean;
   /** The version the files on disk name (`collie version`). */
   readonly version: string;
-  /** The version the running bridge says it runs; null when it was not asked or gave no verdict. */
+  /** The version the running bridge says it runs, only when its verdict says it is behind; else null. */
   readonly bridgeVersion: string | null;
   /** The running bridge's own verdict that it no longer runs the files on disk. */
   readonly restartNeeded: boolean;
@@ -1536,9 +1536,12 @@ async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
   return {
     running,
     version,
-    bridgeVersion: verdict?.running ?? null,
+    // Only when the bridge is behind the files (its own restart verdict, the one the row reads): a
+    // bridge that runs the installed files is `version`, and a second spelling of it would differ on
+    // every healthy bridge (`update.current` carries no build stamp, `version` does).
+    bridgeVersion: verdict?.restartNeeded === true ? verdict.running : null,
     restartNeeded: verdict?.restartNeeded === true,
-    restartCommand: restartCommandOf(deps.ctx, (path) => deps.files.exists(path)),
+    restartCommand: restartCommandOf(deps.ctx, deps.host, commandSeamsOf(deps)),
     instance: deps.ctx.instance,
     port: deps.ctx.port,
     probedAddress,
@@ -1603,9 +1606,10 @@ export interface StatusJson {
   readonly running: boolean;
   readonly version: string;
   /**
-   * The version the running bridge answered health with, or null when it is not running or did not
-   * answer. Differs from {@link version} (the files') after an update of another instance of the same
-   * install swapped the shared files under this one.
+   * The version the running bridge runs (its snapshot's `update.current`, a bare semver) when its own
+   * restart verdict says it is behind the files, as after an update of another instance of the same
+   * install swapped the shared files under this one. `null` when the bridge runs the installed files,
+   * is not running, or gave no verdict.
    */
   readonly bridgeVersion: string | null;
   readonly instance: string | null;

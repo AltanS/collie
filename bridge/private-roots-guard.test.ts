@@ -39,6 +39,7 @@ interface Elsewhere {
 
 const ELSEWHERE: readonly Elsewhere[] = [
   { file: "bridge/surface/pane-lock.ts", count: 8, why: "the machine-wide pane locks (M102 spec 16, and the folder made again when it vanished) are shared by every bridge of the user, so they cannot sit in one bridge's state folder: the user's runtime folder, else the state home; a lock holds a pid, a start time and two times, nothing private, and its 0600 and 0700 only keep other users from blocking a pane" },
+  { file: "cli/install-lock.ts", count: 2, why: "the per-install update lock is shared by every instance of one install, so it cannot sit in one instance's state folder (that gap is what it closes): `<home>/.local/state/collie-install-locks/<key>/update.lock`, the folder at 0700 and the file at 0600; it holds a pid, a time and an instance name, nothing private, and its modes only keep other users from blocking an update" },
   { file: "bridge/door/listener.ts", count: 2, why: "the local door's socket and its folder: the path is `doorSocketPath(stateDir)`, `<stateDir>/door/sock`, handed in by index.ts; the door runs on Linux only (ADR 0181)" },
   { file: "bridge/activity.ts", count: 2, why: "`this.dir` is `cfg.stateDir`, set in the constructor" },
   { file: "bridge/audit.ts", count: 1, why: "the appender is handed `<stateDir>/audit.log` by index.ts and cli/crew.ts" },

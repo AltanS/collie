@@ -1,7 +1,8 @@
 import { HOST } from "../bridge/host.ts";
 import { cmdRestart, type LifecycleDeps } from "./lifecycle.ts";
 import type { Io } from "./io.ts";
-import { loadContext } from "./context.ts";
+import type { SiblingContext } from "./sibling-bridges.ts";
+import { type CliContext, loadContext } from "./context.ts";
 import type { Ui } from "./render.ts";
 import { cmdServe } from "./serve.ts";
 import { realLinkFs } from "./link.ts";
@@ -61,6 +62,18 @@ export function lifecycleDeps(io: Io, ui: Ui | null = null, opts: { readonly rep
 }
 
 /**
+ * One sibling instance as a plain run for it resolves it (`loadContext` over `instanceAmbient`), quiet:
+ * its notes belong to a run of its own. One that does not load is skipped (`null`).
+ */
+function loadSibling(name: string): CliContext | null {
+  try {
+    return loadContext(() => undefined, { instance: name });
+  } catch {
+    return null;
+  }
+}
+
+/**
  * `update`'s dependencies: the lifecycle set plus `restart`, injected so the update tests can drive
  * the whole post-pull half without a service manager anywhere near them.
  */
@@ -80,10 +93,11 @@ export function updateDeps(io: Io): UpdateDeps {
     siblings: async (installRoot) => {
       const { findSiblingBridges } = await import("./sibling-bridges.ts");
       const { identityHeader, readOwnSnapshot } = await import("./snapshot-read.ts");
-      // Each sibling's own snapshot, with its own local read credential (its state folder).
-      const snapshot = (target: { env: Record<string, string | undefined>; port: number; stateDir: string }) =>
-        readOwnSnapshot({ ctx: target, files: realFiles, fetch: (url, init) => fetch(url, init) }, { extraHeaders: identityHeader({ ctx: target }) });
-      return findSiblingBridges({ ...deps, snapshot }, installRoot);
+      // Its own snapshot, read exactly as `bridgeVerdict` reads this instance's: its address, its port,
+      // its local read credential (its state folder), the same budget.
+      const snapshot = (sibling: SiblingContext) =>
+        readOwnSnapshot({ ctx: sibling, files: realFiles, fetch: (url, init) => fetch(url, init) }, { extraHeaders: identityHeader({ ctx: sibling }) });
+      return findSiblingBridges({ ...deps, load: loadSibling, snapshot }, installRoot);
     },
     arch: process.arch,
     // The detached updater's clock, wait and identity (M15/04). Real here; `cli/update.test.ts`

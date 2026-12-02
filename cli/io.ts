@@ -14,7 +14,12 @@
 //   3  the local state says no — already in a crew, not in a crew, not the lead
 //   4  the far side refused — a spent/expired token, a rotated secret, an unpinned certificate
 //   5  the far side could not be reached at all
-export const EXIT = { OK: 0, FAIL: 1, USAGE: 2, STATE: 3, REFUSED: 4, UNREACHABLE: 5 } as const;
+/**
+ * The exit codes. `BRIDGE_DOWN` is an update that changed the files and restarted the service, and
+ * whose bridge did not pass its health check after it: the in-place `_apply-update` child and the run
+ * that started it end on it (`docs/upgrading.md`).
+ */
+export const EXIT = { OK: 0, FAIL: 1, USAGE: 2, STATE: 3, REFUSED: 4, UNREACHABLE: 5, BRIDGE_DOWN: 6 } as const;
 
 export interface Io {
   out(line: string): void;
