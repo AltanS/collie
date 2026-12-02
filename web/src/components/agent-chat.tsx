@@ -1512,6 +1512,9 @@ export function AgentChat({
   // dialog that owns the keyboard. The person's own switch (Settings, Chat) turns the row off. A tap puts the
   // text in the box and focuses it, and never sends.
   const suggestions = suggestedPromptsOf(prefs) ? (agent?.suggestions ?? []) : [];
+  // The strip over the box belongs to the token under the caret (ADR 0203): while it shows a typed `@`, `/` or
+  // `$` token's chips, the suggested-prompt row stands down, so the two never share the space over the box.
+  const [tokenStripOpen, setTokenStripOpen] = useState(false);
   const suggestionsShown =
     chatShown &&
     !gridless &&
@@ -3961,7 +3964,7 @@ export function AgentChat({
                     text lands in the draft. Stands down while the soft keyboard is up (`composing` above): the
                     row is 60px, and the keyboard is what took the pixels, so the keyboard may spend them. In and
                     out through `Collapse`, which unmounts at the end of its exit. */}
-                <Collapse open={suggestionsShown && !composing}>
+                <Collapse open={suggestionsShown && !composing && !tokenStripOpen}>
                   {suggestionsShown && (
                     <LabelledStrip label={t("chat.suggestions.label")}>
                       {suggestions.map((suggestion, i) => (
@@ -4040,6 +4043,9 @@ export function AgentChat({
                   isShell={isShell}
                   cwd={agent?.cwd || undefined}
                   filesDir={filesDir}
+                  // ADR 0203: the harness's own form of a file reference; without it the `@` strip offers nothing.
+                  mention={agent?.mention}
+                  onTokenStrip={setTokenStripOpen}
                   held={agent?.held}
                   // The screen a held row that waited two minutes shows under its label (M102 spec 12).
                   heldScreen={{ lines: screenLines, wrap: prefs.wrap }}

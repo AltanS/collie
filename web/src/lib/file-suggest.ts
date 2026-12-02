@@ -1,11 +1,13 @@
 import { SUGGEST_LIMIT, type Suggestion } from "./sent-suggest";
-import type { FileEntry } from "./types";
+import type { FileEntry, PaneMention } from "./types";
 
 /** Maximum displayed characters on a file chip before compacting leading folder segments. */
 const MAX_FILE_CHIP_CHARS = 28;
 
 const AT_BEFORE_CARET = /(?:^|\s)@(\S*)$/u;
 const HAS_WHITESPACE = /\s/u;
+/** The sign Collie's own composer opens the strip on, and the form of a folder while the person drills into it. */
+const TRIGGER = "@";
 
 export interface AtToken {
   /** Index of `@` in the draft. */
@@ -29,7 +31,11 @@ export interface FileSuggestion {
   key: string;
   ariaLabel: string;
   display: Suggestion;
-  /** `@`-prefixed path relative to `pane.cwd` (`/` suffix on folders, no trailing space). */
+  /**
+   * What a tap puts in the box, path relative to `pane.cwd`. A file: the harness's own form from the pane's
+   * `mention` (`@src/a.ts`, `@"my notes.md"`), no trailing space. A folder: Collie's `@folder/`, which keeps
+   * the strip open on the folder's entries.
+   */
   insert: string;
   isDir: boolean;
 }
@@ -137,12 +143,13 @@ function shiftMarks(
 
 function buildDisplay(
   ariaLabel: string,
+  sign: string,
   insertPrefix: string,
   nameSuffix: string,
   nameMarks: readonly (readonly [number, number])[],
 ): Suggestion {
   if (ariaLabel.length <= MAX_FILE_CHIP_CHARS) {
-    const offset = 1 + insertPrefix.length;
+    const offset = sign.length + insertPrefix.length;
     return {
       line: ariaLabel,
       marks: shiftMarks(nameMarks, offset, 0, ariaLabel.length),
@@ -152,11 +159,11 @@ function buildDisplay(
     const dirs = insertPrefix.slice(0, -1).split("/");
     const kept: string[] = [];
     for (let i = dirs.length - 1; i >= 0; i -= 1) {
-      const candidate = `@…/${[dirs[i]!, ...kept].join("/")}/${nameSuffix}`;
+      const candidate = `${sign}…/${[dirs[i]!, ...kept].join("/")}/${nameSuffix}`;
       if (candidate.length > MAX_FILE_CHIP_CHARS) break;
       kept.unshift(dirs[i]!);
     }
-    const head = kept.length > 0 ? `@…/${kept.join("/")}/` : "@…/";
+    const head = kept.length > 0 ? `${sign}…/${kept.join("/")}/` : `${sign}…/`;
     const candidate = `${head}${nameSuffix}`;
     if (candidate.length <= MAX_FILE_CHIP_CHARS) {
       return {
@@ -165,51 +172,81 @@ function buildDisplay(
       };
     }
   }
-  const keepCount = MAX_FILE_CHIP_CHARS - 2;
+  const head = `${sign}…`;
+  const keepCount = MAX_FILE_CHIP_CHARS - head.length;
   let cut = nameSuffix.length - keepCount;
   const code = nameSuffix.charCodeAt(cut);
   if (cut < nameSuffix.length && code >= 0xdc00 && code <= 0xdfff) cut += 1;
-  const line = `@…${nameSuffix.slice(cut)}`;
+  const line = `${head}${nameSuffix.slice(cut)}`;
   return {
     line,
-    marks: shiftMarks(nameMarks, 2 - cut, 2, line.length),
+    marks: shiftMarks(nameMarks, head.length - cut, head.length, line.length),
   };
+}
+
+/** Whether a name holds a control byte (C0, DEL, C1): the Send Protocol drops those from typed text, so the agent would get another path. */
+function hasControl(name: string): boolean {
+  for (const ch of name) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return true;
+  }
+  return false;
+}
+
+/** Whether a file's path needs the harness's quotes: it holds white space. */
+function needsQuotes(insertPrefix: string, name: string): boolean {
+  return HAS_WHITESPACE.test(insertPrefix) || HAS_WHITESPACE.test(name);
 }
 
 function toFileSuggestion(
   entry: FileEntry,
   insertPrefix: string,
   nameMarks: readonly (readonly [number, number])[],
+  mention: PaneMention,
 ): FileSuggestion {
   const isDir = entry.kind === "dir";
-  const nameSuffix = isDir ? `${entry.name}/` : entry.name;
-  const insert = `@${insertPrefix}${nameSuffix}`;
+  const quoted = !isDir && mention.quote === "double" && needsQuotes(insertPrefix, entry.name);
+  const sign = isDir ? TRIGGER : `${mention.lead}${quoted ? '"' : ""}`;
+  const nameSuffix = isDir ? `${entry.name}/` : `${entry.name}${quoted ? '"' : ""}`;
+  const insert = `${sign}${insertPrefix}${nameSuffix}`;
   return {
     key: insert,
     ariaLabel: insert,
-    display: buildDisplay(insert, insertPrefix, nameSuffix, nameMarks),
+    display: buildDisplay(insert, sign, insertPrefix, nameSuffix, nameMarks),
     insert,
     isDir,
   };
 }
 
 /**
- * Filters and ranks one folder's entries for `@<insertPrefix><query>`: hides git-ignored entries and
- * whitespace-containing names (which split an unquoted `@` token), puts folders first on an empty
- * query, and ranks exact → prefix → substring → fuzzy subsequence matches with shorter names preferred.
+ * Whether an entry may be offered for this harness (ADR 0203). Never a git-ignored entry or a name with a
+ * control byte. A folder is drilled into as Collie's own `@folder/` token, which white space or a quote
+ * would break. A file with white space only where the harness quotes, and then never with a quote of its own.
+ */
+function offered(entry: FileEntry, mention: PaneMention): boolean {
+  if (entry.ignored === true || hasControl(entry.name)) return false;
+  if (entry.kind === "dir" || mention.quote === null) return !HAS_WHITESPACE.test(entry.name) && !entry.name.includes('"');
+  return !entry.name.includes('"');
+}
+
+/**
+ * Filters and ranks one folder's entries for `@<insertPrefix><query>` on a harness whose file form is
+ * `mention` ({@link offered} says which names), puts folders first on an empty query, and ranks
+ * exact → prefix → substring → fuzzy subsequence matches with shorter names preferred.
  */
 export function suggestFiles(
   entries: readonly FileEntry[],
   insertPrefix: string,
   query: string,
+  mention: PaneMention,
   limit: number = SUGGEST_LIMIT,
 ): FileSuggestion[] {
-  const visible = entries.filter((entry) => entry.ignored !== true && !HAS_WHITESPACE.test(entry.name));
+  const visible = entries.filter((entry) => offered(entry, mention));
   if (query === "") {
     return visible
       .toSorted(compareEntries)
       .slice(0, limit)
-      .map((entry) => toFileSuggestion(entry, insertPrefix, []));
+      .map((entry) => toFileSuggestion(entry, insertPrefix, [], mention));
   }
 
   const q = query.toLowerCase();
@@ -244,7 +281,7 @@ export function suggestFiles(
         compareEntries(a.entry, b.entry),
     )
     .slice(0, limit)
-    .map(({ entry, marks }) => toFileSuggestion(entry, insertPrefix, marks));
+    .map(({ entry, marks }) => toFileSuggestion(entry, insertPrefix, marks, mention));
 }
 
 export interface AppliedFileSuggestion {

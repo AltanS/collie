@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { fetchFilesDir } from "@/lib/api";
-import { dirUnderRoot } from "@/lib/file-paths";
 import { resolveAtQuery, suggestFiles, type AtToken, type FileSuggestion } from "@/lib/file-suggest";
 import type { Scope } from "@/lib/scope";
-import type { FileEntry } from "@/lib/types";
+import type { FileEntry, PaneMention } from "@/lib/types";
 
 /** How long one folder's listing stays fresh in memory for `@` completion. */
 export const FILE_SUGGEST_TTL_MS = 30_000;
@@ -81,24 +80,13 @@ function freshPaneRoot(contextKey: string): ContextRootEntry | null {
 }
 
 /**
- * Computes `cwd` relative to the authoritative `root` returned by the bridge. When `cwd` lies outside
- * `root` or inside `.git`, marks the context unavailable rather than falling back to `""` (which would
- * suggest files from a root the pane is not actually inside).
+ * Records where the pane's folder sits under the bridge's `root`, as the listing's own `cwdDir` says (ADR 0203):
+ * the bridge works it out, so no client does. A folder outside the root (`null`), or an answer with no `cwdDir`
+ * at all, marks the context unavailable rather than suggesting files from a root the pane is not inside.
  */
-function recordRoot(contextKey: string, root: string, cwd: string | undefined): ContextRootEntry {
+function recordRoot(contextKey: string, root: string, cwdDir: string | null | undefined): ContextRootEntry {
   const at = Date.now();
-  if (cwd === undefined || cwd.trim() === "") {
-    const entry: ContextRootEntry = { kind: "known", root, baseDir: "", at };
-    setPaneRoot(contextKey, entry);
-    return entry;
-  }
-  const rel = dirUnderRoot(root, cwd);
-  if (rel === null) {
-    const entry: ContextRootEntry = { kind: "unavailable", at };
-    setPaneRoot(contextKey, entry);
-    return entry;
-  }
-  const entry: ContextRootEntry = { kind: "known", root, baseDir: rel, at };
+  const entry: ContextRootEntry = cwdDir === null || cwdDir === undefined ? { kind: "unavailable", at } : { kind: "known", root, baseDir: cwdDir, at };
   setPaneRoot(contextKey, entry);
   return entry;
 }
@@ -149,7 +137,6 @@ async function requestPlan(
   session: string,
   panePrefix: string,
   contextKey: string,
-  cwd: string | undefined,
   plan: RequestPlan,
 ): Promise<void> {
   if (inFlight.has(plan.inFlightKey)) return;
@@ -172,7 +159,7 @@ async function requestPlan(
       if (!answer.body.available) {
         setPaneRoot(contextKey, { kind: "unavailable", at: Date.now() });
       } else {
-        const recorded = recordRoot(contextKey, answer.body.root, cwd);
+        const recorded = recordRoot(contextKey, answer.body.root, answer.body.cwdDir);
         if (recorded.kind === "known") {
           rememberFolder(`${panePrefix}\0${answer.body.root}\0${plan.apiDir}`, answer.body.entries);
         }
@@ -188,7 +175,7 @@ async function requestPlan(
         const probe = await fetchFilesDir({ kind: "pane", paneId }, "", requestScope);
         if (epoch !== cacheEpoch) return;
         if (probe.outcome === "body" && probe.body.available) {
-          const recorded = recordRoot(contextKey, probe.body.root, cwd);
+          const recorded = recordRoot(contextKey, probe.body.root, probe.body.cwdDir);
           if (recorded.kind === "known") {
             rememberFolder(`${panePrefix}\0${probe.body.root}\0`, probe.body.entries);
             rememberFolder(`${panePrefix}\0${probe.body.root}\0${plan.apiDir}`, EMPTY_ENTRIES);
@@ -227,8 +214,10 @@ export interface FileSuggestionsInput {
   paneId: string;
   scope: Scope | undefined;
   cwd: string | undefined;
-  /** The pane's `cwd` relative to the Files root when already known on the pane view. */
+  /** The pane's `cwd` relative to the Files root when already known on the pane view: the first folder asked. */
   filesDir?: string | null;
+  /** The pane's harness form of a file reference (ADR 0203). Without it nothing is offered. */
+  mention: PaneMention | undefined;
 }
 
 export interface FileSuggestionsResult {
@@ -246,6 +235,7 @@ export function useFileSuggestions({
   scope,
   cwd,
   filesDir,
+  mention,
 }: FileSuggestionsInput): FileSuggestionsResult {
   const host = scope?.host ?? "";
   const session = scope?.session ?? "";
@@ -303,13 +293,13 @@ export function useFileSuggestions({
 
   useEffect(() => {
     if (plan === null || folder.state !== "missing") return;
-    void requestPlan(paneId, host, session, panePrefix, contextKey, cwd, plan);
-  }, [paneId, host, session, panePrefix, contextKey, cwd, plan, folder.state]);
+    void requestPlan(paneId, host, session, panePrefix, contextKey, plan);
+  }, [paneId, host, session, panePrefix, contextKey, plan, folder.state]);
 
   const suggestions = useMemo(() => {
-    if (resolved === null || folder.state !== "ready") return [];
-    return suggestFiles(folder.entries, resolved.insertPrefix, resolved.query);
-  }, [resolved, folder]);
+    if (resolved === null || folder.state !== "ready" || mention === undefined) return [];
+    return suggestFiles(folder.entries, resolved.insertPrefix, resolved.query, mention);
+  }, [resolved, folder, mention]);
 
   return {
     suggestions,

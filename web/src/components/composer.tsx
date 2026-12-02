@@ -119,7 +119,7 @@ import { textToKeySequence } from "@/lib/key-queue";
 import { isLead, paneScopeKey, scopeKey, type Scope } from "@/lib/scope";
 import { closeTrouble, noteSend, openReport, streakIds, useTroubleOffer } from "@/lib/report/store";
 import { takeBeltIntent } from "@/lib/belt-intent";
-import type { PaneJob, PaneSubagent, PaneTodo, PinRow } from "@/lib/types";
+import type { PaneJob, PaneMention, PaneSubagent, PaneTodo, PinRow } from "@/lib/types";
 import { AgentsSheet, subagentName } from "@/components/agents-sheet";
 import { JobsSheet } from "@/components/jobs-sheet";
 import { PinsSheet } from "@/components/pins-sheet";
@@ -324,6 +324,17 @@ interface ComposerProps {
   cwd?: string | undefined;
   /** The pane's folder relative to the Files root (ADR 0150), when known on the pane view. */
   filesDir?: string | null | undefined;
+  /**
+   * The pane's harness form of a file reference, off the pane row (ADR 0203). The `@` strip offers files only
+   * with it, and a tap writes the path in that form. Absent: no strip, whatever is typed.
+   */
+  mention?: PaneMention | undefined;
+  /**
+   * Called with true while the strip over the box shows a typed token's chips (files for `@`, commands for `/`
+   * or `$`), and with false when it closes (ADR 0203: the strip belongs to the token under the caret, and the
+   * suggested-prompt chips stand down while it shows).
+   */
+  onTokenStrip?: ((open: boolean) => void) | undefined;
   /* NO `status` AND NO `stale` HERE ANY MORE. The composer took the pane's state as a prop for one
      reason: the status band above the controls row drew it as a word. That band is gone (see the
      long note at the row below), the word went with it rather than moving, and the state is the
@@ -759,7 +770,7 @@ function lockWordsFor(slot: SendSlot, unreachableWords: string): string | null {
 }
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { paneId, instance, surface, starting = false, unreachableNote, scope, stopOffered = false, agent, canSteer, returnedDraft = false, isShell, cwd, filesDir, gone, readOnly, composing, onAnswerDialog, dialogCard = false, text, terminalDraft, rawTerminalDraft, prefs, display, onSent, onOpenMessages, walkyLinked = false, onDeliverNow, held: heldRows, chatEntries, pullHandle, draftNoticeSlot, expandArea, changesPill, zoomPill, stale, hand = "right", layout = "field", aboveBelt, beltMarks, floatingHint, screen, todos, subagents, jobs, pins, agentView, onViewRequest, unreadState = null, onScreenUnread, onAnswerUnseen, onCannotTell, onCannotTellRing, cannotTellInView, heldScreen, olderMember },
+  { paneId, instance, surface, starting = false, unreachableNote, scope, stopOffered = false, agent, canSteer, returnedDraft = false, isShell, cwd, filesDir, mention, onTokenStrip, gone, readOnly, composing, onAnswerDialog, dialogCard = false, text, terminalDraft, rawTerminalDraft, prefs, display, onSent, onOpenMessages, walkyLinked = false, onDeliverNow, held: heldRows, chatEntries, pullHandle, draftNoticeSlot, expandArea, changesPill, zoomPill, stale, hand = "right", layout = "field", aboveBelt, beltMarks, floatingHint, screen, todos, subagents, jobs, pins, agentView, onViewRequest, unreadState = null, onScreenUnread, onAnswerUnseen, onCannotTell, onCannotTellRing, cannotTellInView, heldScreen, olderMember },
   ref,
 ) {
   const revalidator = useRevalidator();
@@ -3850,18 +3861,28 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   }, [expandWanted, expandShown]);
   const expandedOpen = expanded && !direct.active && !locked && expandArea !== undefined && expandArea !== null;
   const atCaret = atCaretState.paneKey === reportKey ? atCaretState.caret : null;
+  // ADR 0203: only a pane whose harness form of a file reference the bridge named; absent offers nothing.
   const canSuggestFiles =
-    boxFocused && !isShell && !locked && !startHeld && !secretField && !confirmingSend && !direct.active && !dialogCard && !expandedOpen;
+    mention !== undefined && boxFocused && !isShell && !locked && !startHeld && !secretField && !confirmingSend && !direct.active && !dialogCard && !expandedOpen;
   const activeAt = useMemo(
     () => (canSuggestFiles ? findAtToken(input, atCaret) : null),
     [canSuggestFiles, input, atCaret],
   );
-  const fileSuggest = useFileSuggestions({ activeAt, paneId, scope, cwd, filesDir });
+  const fileSuggest = useFileSuggestions({ activeAt, paneId, scope, cwd, filesDir, mention });
   const holdFileStripOpen =
     drillingToken?.paneKey === reportKey &&
     activeAt !== null &&
     drillingToken.start === activeAt.start &&
     fileSuggest.loading;
+  // The strip over the box shows a typed token's chips: the same rule the branches below draw it by (ADR 0203).
+  const fileStripOpen = activeAt !== null && (fileSuggest.suggestions.length > 0 || holdFileStripOpen);
+  const tokenStripOpen = !isShell && (activeAt !== null ? fileStripOpen : commandSuggestions.length > 0);
+  const onTokenStripRef = useRef(onTokenStrip);
+  onTokenStripRef.current = onTokenStrip;
+  useEffect(() => {
+    onTokenStripRef.current?.(tokenStripOpen);
+  }, [tokenStripOpen]);
+  useEffect(() => () => onTokenStripRef.current?.(false), []);
   function selectFileSuggestion(file: FileSuggestion) {
     if (activeAt === null || startHeld) return;
     direct.deactivateSilently();
@@ -4675,7 +4696,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           )
         ) : activeAt !== null ? (
           <SuggestionStrip
-            open={fileSuggest.suggestions.length > 0 || holdFileStripOpen}
+            open={fileStripOpen}
             typed={input}
             containerRef={suggestionStripRef}
             onBlur={onSuggestionStripBlur}

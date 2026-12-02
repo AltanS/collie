@@ -16,6 +16,8 @@ import { server } from "@/test/setup";
 import { Composer } from "./composer";
 
 const ROOT = "/home/you/webapp";
+/** omp's form of a file reference (profiles/omp.json `mention`): the pane row carries it (ADR 0203). */
+const AT_MENTION = { lead: "@", quote: null } as const;
 const IDLE_SURFACE: Surface = { revision: 1, turn: "idle", modal: "none", composer: "empty" };
 
 beforeAll(() => {
@@ -59,6 +61,7 @@ function renderComposer(overrides: Partial<ComponentProps<typeof Composer>> = {}
     agent: "claude",
     isShell: false,
     cwd: ROOT,
+    mention: AT_MENTION,
     gone: false,
     readOnly: false,
     surface: IDLE_SURFACE,
@@ -190,7 +193,8 @@ describe("Composer @ file suggestions (#757)", () => {
       http.get(/\/api\/pane\/[^/]+\/files$/, ({ request }) => {
         const dir = new URL(request.url).searchParams.get("dir") ?? "";
         askedDirs.push(dir);
-        const answer = fixtureFilesDir(dir);
+        // The bridge says where the pane sits under the root (ADR 0203).
+        const answer = fixtureFilesDir(dir, "packages/api");
         return answer === null
           ? HttpResponse.json(FIXTURE_FILES_UNKNOWN, { status: 404 })
           : HttpResponse.json(answer);
@@ -226,7 +230,7 @@ describe("Composer @ file suggestions (#757)", () => {
     expect(askedDirs).toEqual(["packages/api", "packages", ""]);
 
     // When `filesDir` is omitted (before launchers `home` arrives or on a non-POSIX host), the first
-    // read's `root` resolves `cwd` to `packages/api` automatically.
+    // read's `cwdDir` says the pane sits at `packages/api` (ADR 0203).
     cleanup();
     clearDraft(undefined, "w1:p1");
     __resetFileSuggestionsCache();
@@ -283,7 +287,7 @@ describe("Composer @ file suggestions (#757)", () => {
       http.get(/\/api\/pane\/[^/]+\/files$/, ({ request }) => {
         fileRequests += 1;
         const dir = new URL(request.url).searchParams.get("dir") ?? "";
-        const answer = fixtureFilesDir(dir);
+        const answer = fixtureFilesDir(dir, "");
         return answer === null
           ? HttpResponse.json(FIXTURE_FILES_UNKNOWN, { status: 404 })
           : HttpResponse.json(answer);
@@ -362,6 +366,7 @@ describe("Composer @ file suggestions (#757)", () => {
                 dir: "",
                 entries: [{ name: "alpha.ts", kind: "file" }],
                 truncated: false,
+                cwdDir: "",
               }
             : {
                 paneId: "w1:p1",
@@ -370,6 +375,7 @@ describe("Composer @ file suggestions (#757)", () => {
                 dir: "",
                 entries: [{ name: "beta.ts", kind: "file" }],
                 truncated: false,
+                cwdDir: "",
               },
         ),
       ),
@@ -391,6 +397,7 @@ describe("Composer @ file suggestions (#757)", () => {
             agent="claude"
             isShell={false}
             cwd={cwd}
+            mention={AT_MENTION}
             gone={false}
             readOnly={false}
             surface={IDLE_SURFACE}
@@ -422,7 +429,7 @@ describe("Composer @ file suggestions (#757)", () => {
     expect(within(screen.getByRole("group", FILE_STRIP)).queryByRole("button", { name: "@alpha.ts" })).toBeNull();
   });
 
-  it("discovers a Windows subfolder's Files root before resolving `@../`, and offers nothing when `cwd` lies outside the returned root", async () => {
+  it("starts from the listing's `cwdDir` before resolving `@../`, and offers nothing when the bridge says the pane is outside the root", async () => {
     const askedDirs: string[] = [];
     server.use(
       http.get(/\/api\/pane\/[^/]+\/files$/, ({ request }) => {
@@ -436,6 +443,7 @@ describe("Composer @ file suggestions (#757)", () => {
             dir: "",
             entries: [{ name: "packages", kind: "dir" }],
             truncated: false,
+            cwdDir: "packages/api",
           });
         }
         if (dir === "packages") {
@@ -449,6 +457,7 @@ describe("Composer @ file suggestions (#757)", () => {
               { name: "README.md", kind: "file" },
             ],
             truncated: false,
+            cwdDir: "packages/api",
           });
         }
         return HttpResponse.json(FIXTURE_FILES_UNKNOWN, { status: 404 });
@@ -479,6 +488,7 @@ describe("Composer @ file suggestions (#757)", () => {
           dir: "",
           entries: [{ name: "README.md", kind: "file" }],
           truncated: false,
+          cwdDir: null,
         });
       }),
     );
@@ -534,6 +544,7 @@ describe("Composer @ file suggestions (#757)", () => {
               { name: "real.ts", kind: "file" },
             ],
             truncated: false,
+            cwdDir: "",
           });
         }
         if (dir === "sub") {
@@ -544,6 +555,7 @@ describe("Composer @ file suggestions (#757)", () => {
             dir: "sub",
             entries: [{ name: "leaf.ts", kind: "file" }],
             truncated: false,
+            cwdDir: "",
           });
         }
         return HttpResponse.json(FIXTURE_FILES_UNKNOWN, { status: 404 });
@@ -585,9 +597,10 @@ describe("Composer @ file suggestions (#757)", () => {
               { name: "checkout.tsx", kind: "file" },
             ],
             truncated: false,
+            cwdDir: "",
           });
         }
-        const answer = fixtureFilesDir(dir);
+        const answer = fixtureFilesDir(dir, "");
         return answer === null
           ? HttpResponse.json(FIXTURE_FILES_UNKNOWN, { status: 404 })
           : HttpResponse.json(answer);
@@ -624,7 +637,7 @@ describe("Composer @ file suggestions (#757)", () => {
         calls += 1;
         if (failNetwork) return HttpResponse.error();
         const dir = new URL(request.url).searchParams.get("dir") ?? "";
-        const answer = fixtureFilesDir(dir);
+        const answer = fixtureFilesDir(dir, "");
         return answer === null
           ? HttpResponse.json(FIXTURE_FILES_UNKNOWN, { status: 404 })
           : HttpResponse.json(answer);
@@ -663,6 +676,7 @@ describe("Composer @ file suggestions (#757)", () => {
             dir: "",
             entries: [{ name: `README-${ttlCalls}.md`, kind: "file" }],
             truncated: false,
+            cwdDir: "",
           });
         }),
       );
@@ -711,6 +725,7 @@ describe("Composer @ file suggestions (#757)", () => {
             dir: "",
             entries: [{ name: "stale-before-reset.ts", kind: "file" }],
             truncated: false,
+            cwdDir: "",
           });
         }
         return HttpResponse.json({
@@ -720,6 +735,7 @@ describe("Composer @ file suggestions (#757)", () => {
           dir: "",
           entries: [{ name: "fresh-after-reset.ts", kind: "file" }],
           truncated: false,
+          cwdDir: "",
         });
       }),
     );
@@ -750,7 +766,7 @@ describe("Composer @ file suggestions (#757)", () => {
     server.use(
       http.get(/\/api\/pane\/[^/]+\/files$/, () => {
         calls += 1;
-        return HttpResponse.json(fixtureFilesDir(""));
+        return HttpResponse.json(fixtureFilesDir("", ""));
       }),
     );
 
@@ -769,5 +785,73 @@ describe("Composer @ file suggestions (#757)", () => {
     expect(screen.queryByRole("group", FILE_STRIP)).toBeNull();
     expect(calls).toBe(0);
     expect(field).toHaveValue("@re");
+  });
+
+  it("offers nothing, and reads no folder, on a pane whose row names no mention form (ADR 0203)", async () => {
+    let calls = 0;
+    server.use(
+      http.get(/\/api\/pane\/[^/]+\/files$/, () => {
+        calls += 1;
+        return HttpResponse.json(fixtureFilesDir("", ""));
+      }),
+    );
+    const user = userEvent.setup();
+    renderComposer({ mention: undefined });
+    await user.type(box(), "look at @re");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(screen.queryByRole("group", FILE_STRIP)).toBeNull();
+    expect(calls).toBe(0);
+  });
+
+  it("writes the harness's own form, quotes a name with a space where it quotes, and never offers a control byte or a quote (ADR 0203)", async () => {
+    server.use(
+      http.get(/\/api\/pane\/[^/]+\/files$/, () =>
+        HttpResponse.json({
+          paneId: "w1:p1",
+          available: true,
+          root: ROOT,
+          dir: "",
+          entries: [
+            { name: "my dir", kind: "dir" },
+            { name: "src", kind: "dir" },
+            { name: "my notes.md", kind: "file" },
+            { name: "bad\u0007bell.ts", kind: "file" },
+            { name: "bad\u009bcsi.ts", kind: "file" },
+            { name: 'say"hi.ts', kind: "file" },
+            { name: "plain.ts", kind: "file" },
+          ],
+          truncated: false,
+          cwdDir: "",
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderComposer({ mention: { lead: "@file:", quote: "double" } });
+    await user.type(box(), "@");
+    const list = await screen.findByRole("group", FILE_STRIP);
+    expect(Array.from(list.querySelectorAll("button")).map((b) => b.getAttribute("aria-label"))).toEqual([
+      "@src/",
+      '@file:"my notes.md"',
+      "@file:plain.ts",
+    ]);
+    await user.click(within(list).getByRole("button", { name: '@file:"my notes.md"' }));
+    expect(box()).toHaveValue('@file:"my notes.md" ');
+    expect(recordedSends()).toEqual([]);
+  });
+
+  it("says when the strip over the box shows a token's chips, so the suggested-prompt row can stand down (ADR 0203)", async () => {
+    const onTokenStrip = vi.fn();
+    const user = userEvent.setup();
+    renderComposer({ onTokenStrip });
+    await waitFor(() => expect(onTokenStrip).toHaveBeenLastCalledWith(false));
+    await user.type(box(), "@re");
+    await screen.findByRole("group", FILE_STRIP);
+    await waitFor(() => expect(onTokenStrip).toHaveBeenLastCalledWith(true));
+    await user.click(within(screen.getByRole("group", FILE_STRIP)).getByRole("button", { name: "@README.md" }));
+    await waitFor(() => expect(onTokenStrip).toHaveBeenLastCalledWith(false));
+    await user.clear(box());
+    await user.type(box(), "/comp");
+    await screen.findByRole("group", { name: "Agent commands" });
+    await waitFor(() => expect(onTokenStrip).toHaveBeenLastCalledWith(true));
   });
 });

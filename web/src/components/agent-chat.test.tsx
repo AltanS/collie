@@ -4140,6 +4140,21 @@ describe("AgentChat — suggested prompts", () => {
     });
   });
 
+  it("stands the row down while the strip over the box shows a typed token's chips (ADR 0203), and brings it back", async () => {
+    const user = userEvent.setup();
+    renderChat({ agent: settled({ mention: { lead: "@", quote: null } }) });
+    await screen.findByRole("navigation", { name: "Suggested" });
+    const box = screen.getByPlaceholderText(/type a reply/i);
+    await user.type(box, "@re");
+    expect(await screen.findByRole("group", { name: "File suggestions" })).toBeInTheDocument();
+    await waitFor(() => expect(strip()).toBeNull());
+    await user.clear(box);
+    expect(await screen.findByRole("navigation", { name: "Suggested" })).toBeInTheDocument();
+    await user.type(box, "/comp");
+    expect(await screen.findByRole("group", { name: "Agent commands" })).toBeInTheDocument();
+    await waitFor(() => expect(strip()).toBeNull());
+  });
+
   // jsdom has no `visualViewport`, so `useKeyboardOpen` returns early and every other case here renders the
   // resting geometry; the stub is installed and removed inside the one test that wants it.
   it("stands the row down while the soft keyboard is up, and brings it back when the keyboard goes", async () => {

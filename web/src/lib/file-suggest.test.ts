@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { segmentsOf } from "./sent-suggest";
-import type { FileEntry } from "./types";
+import type { FileEntry, PaneMention } from "./types";
+
+/** omp's form (profiles/omp.json `mention`): `@path`, a name with white space not offered (ADR 0203). */
+const AT: PaneMention = { lead: "@", quote: null };
 import { applyFileSuggestion, findAtToken, resolveAtQuery, suggestFiles } from "./file-suggest";
 
 describe("findAtToken", () => {
@@ -96,7 +99,7 @@ describe("suggestFiles", () => {
   ];
 
   it("hides ignored entries and names with whitespace, and orders folders before files on empty query", () => {
-    const got = suggestFiles(entries, "", "");
+    const got = suggestFiles(entries, "", "", AT);
     expect(got.map((s) => s.ariaLabel)).toEqual([
       "@docs/",
       "@src/",
@@ -111,7 +114,7 @@ describe("suggestFiles", () => {
   });
 
   it("ranks prefix before substring before fuzzy subsequence, preferring shorter names, and marks matched spans", () => {
-    const got = suggestFiles(entries, "src/", "cart");
+    const got = suggestFiles(entries, "src/", "cart", AT);
     expect(got.map((s) => s.ariaLabel)).toEqual([
       "@src/cart.ts",
       "@src/cart-summary.ts",
@@ -123,7 +126,7 @@ describe("suggestFiles", () => {
       { text: ".ts", matched: false },
     ]);
 
-    const fuzzy = suggestFiles(entries, "", "cts");
+    const fuzzy = suggestFiles(entries, "", "cts", AT);
     expect(fuzzy.map((s) => s.ariaLabel)).toEqual([
       "@cart.ts",
       "@cart-summary.ts",
@@ -137,7 +140,7 @@ describe("suggestFiles", () => {
       { text: ".t", matched: false },
       { text: "s", matched: true },
     ]);
-    const contiguousFuzzy = suggestFiles(entries, "", "ca.ts");
+    const contiguousFuzzy = suggestFiles(entries, "", "ca.ts", AT);
     expect(segmentsOf(contiguousFuzzy[0]!.display)).toEqual([
       { text: "@", matched: false },
       { text: "ca", matched: true },
@@ -154,6 +157,7 @@ describe("suggestFiles", () => {
       ],
       "packages/api/server/handlers/",
       "ord",
+      AT,
     );
     expect(deep).toHaveLength(1);
     expect(deep[0]!.ariaLabel).toBe("@packages/api/server/handlers/orders.ts");
@@ -174,7 +178,7 @@ describe("suggestFiles", () => {
       name: `config-${String(i + 1).padStart(2, "0")}`,
       kind: "dir" as const,
     }));
-    const got = suggestFiles([...dirs, { name: "config", kind: "file" }], "", "config");
+    const got = suggestFiles([...dirs, { name: "config", kind: "file" }], "", "config", AT);
     expect(got).toHaveLength(12);
     expect(got[0]?.ariaLabel).toBe("@config");
     expect(got[0]?.isDir).toBe(false);
@@ -197,7 +201,7 @@ describe("suggestFiles", () => {
 
     for (const tail of [".ts", "a.ts", "ab.tsx"]) {
       const name = `${"😀".repeat(14)}${tail}`;
-      const got = suggestFiles([{ name, kind: "file" }], "", "ts");
+      const got = suggestFiles([{ name, kind: "file" }], "", "ts", AT);
       expect(got).toHaveLength(1);
       expect(got[0]!.display.line.startsWith("@…")).toBe(true);
       expect(got[0]!.display.line.length).toBeLessThanOrEqual(28);
@@ -221,6 +225,7 @@ describe("applyFileSuggestion", () => {
       ],
       "",
       "",
+      AT,
     );
 
     // At end of draft: file appends space, folder keeps trailing slash with no space.
@@ -248,5 +253,41 @@ describe("applyFileSuggestion", () => {
       text: "compare @src/ and @other",
       caret: 13,
     });
+  });
+});
+
+// ADR 0203: the insert is the harness's own form from the pane's `mention`, and a name the send would change is never offered.
+describe("suggestFiles: the harness form and the names it never offers", () => {
+  const entries: FileEntry[] = [
+    { name: "my dir", kind: "dir" },
+    { name: "src", kind: "dir" },
+    { name: 'q"dir', kind: "dir" },
+    { name: "my notes.md", kind: "file" },
+    { name: "tab\there.md", kind: "file" },
+    { name: "bell\u0007.ts", kind: "file" },
+    { name: "del\u007f.ts", kind: "file" },
+    { name: "csi\u009b.ts", kind: "file" },
+    { name: 'say"hi.ts', kind: "file" },
+    { name: "plain.ts", kind: "file" },
+  ];
+  const labels = (mention: PaneMention, prefix = "") => suggestFiles(entries, prefix, "", mention).map((f) => f.insert);
+
+  it("a harness that does not quote: no white space, no control byte; a quote in a bare name is no hazard there", () => {
+    expect(labels(AT)).toEqual(["@src/", "@plain.ts"]);
+  });
+
+  it("a harness that quotes: a file with white space is wrapped, never a quote or a control byte; folders stay Collie's own token", () => {
+    // A tab is a control byte too: the send would type it as a space, so that name is not offered either.
+    expect(labels({ lead: "@", quote: "double" })).toEqual(["@src/", '@"my notes.md"', "@plain.ts"]);
+  });
+
+  it("the lead is the harness's sign; a folder drill keeps Collie's `@` so the strip stays open", () => {
+    expect(labels({ lead: "@file:", quote: null }, "src/")).toEqual(["@src/src/", "@file:src/plain.ts"]);
+  });
+
+  it("the chip shows the harness's sign and still marks the match", () => {
+    const [chip] = suggestFiles([{ name: "my notes.md", kind: "file" }], "", "notes", { lead: "@", quote: "double" });
+    expect(chip?.display.line).toBe('@"my notes.md"');
+    expect(segmentsOf(chip!.display).filter((s) => s.matched).map((s) => s.text)).toEqual(["notes"]);
   });
 });
