@@ -37,7 +37,8 @@ function merge(lead: readonly PaneWire[], member: readonly PaneWire[]): Snapshot
   const body = parsePeerSnapshot(peerBody(member));
   return mergeSnapshot(local(lead), {
     self: { id: "lead", name: "lead" },
-    peers: [{ name: "box", body, state: { memberId: "box", health: "reachable", lastSeenAt: NOW, reason: null, version: null, conflict: null, preflight: null } }],
+    peers: [{ name: "box", body, session: "default", state: { memberId: "box", health: "reachable", lastSeenAt: NOW, reason: null, version: null, conflict: null, preflight: null } }],
+    selfSession: "main",
     now: NOW,
   });
 }
@@ -65,14 +66,33 @@ describe("the lead resolves a crew's relations (ADR 0204)", () => {
     expect(body?.agents[0]?.relationClaim).toBeUndefined();
   });
 
-  test("a tag on a member finds its parent on the lead, and the parent names its host", () => {
+  test("a tag on a member finds its parent on the lead, and the parent names its host and session", () => {
     const merged = merge(
       [pane({ paneId: "w1:p1", relationClaim: { tag: { id: "orchestrator" }, ageMs: 100 } })],
       [pane({ paneId: "w1:p1", relationClaim: { tag: { id: "worker-1", parent: "orchestrator", role: "worker" }, ageMs: 10 } })],
     );
     const child = merged.agents.find((p) => p.host === "box");
-    expect(child?.relation).toEqual({ parent: { paneId: "w1:p1", host: "lead" }, source: "tag", role: "worker" });
+    expect(child?.relation).toEqual({ parent: { paneId: "w1:p1", host: "lead", session: "main" }, source: "tag", role: "worker" });
     expect(child?.quietWhenDone).toBeUndefined();
+  });
+
+  test("a lead child of a member parent names the member's session, which the member's row does not carry", () => {
+    const merged = merge(
+      [pane({ paneId: "w1:p2", relationClaim: { tag: { id: "kid", parent: "planner" }, ageMs: 1 } })],
+      [pane({ paneId: "w1:p1", relationClaim: { tag: { id: "planner" }, ageMs: 100 } })],
+    );
+    expect(merged.agents.find((p) => p.host === "box")?.session).toBeUndefined();
+    expect(merged.agents.find((p) => p.host === "lead")?.relation?.parent).toEqual({ paneId: "w1:p1", host: "box", session: "default" });
+  });
+
+  test("with no known session for the parent's machine, the reference names its host alone", () => {
+    const body = parsePeerSnapshot(peerBody([pane({ paneId: "w1:p1", relationClaim: { tag: { id: "w", parent: "o" }, ageMs: 1 } })]));
+    const merged = mergeSnapshot(local([pane({ paneId: "w1:p1", relationClaim: { tag: { id: "o" }, ageMs: 9 } })]), {
+      self: { id: "lead", name: "lead" },
+      peers: [{ name: "box", body, state: { memberId: "box", health: "reachable", lastSeenAt: NOW, reason: null, version: null, conflict: null, preflight: null } }],
+      now: NOW,
+    });
+    expect(merged.agents.find((p) => p.host === "box")?.relation?.parent).toEqual({ paneId: "w1:p1", host: "lead" });
   });
 
   test("a member that sends no claim (an older build) draws flat", () => {

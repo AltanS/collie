@@ -152,6 +152,13 @@ export interface PeerContribution {
   readonly name: string;
   /** The most recent body that parsed, or `null` if none ever has. Never cleared by a failure. */
   readonly body: PeerSnapshotBody | null;
+  /**
+   * The session the body's untagged panes live in, once the merge narrowed it ({@link narrowedSessionOf}):
+   * an unwidened body names no `session` on its panes, so a parent on this member is addressed by this
+   * name in another machine's relation (ADR 0204). Absent for a widened body and for a member that
+   * publishes no sessions.
+   */
+  readonly session?: string;
 }
 
 /**
@@ -227,8 +234,8 @@ export const NARROW_PLAN: SnapshotPlan = snapshotPlan(null, NARROW_VIEW);
  * alone for the same reason.
  */
 export function narrowPeerBody(body: PeerSnapshotBody | null, view: SnapshotView): PeerSnapshotBody | null {
-  if (body === null || view.widen) return body;
-  const named = view.session !== undefined && view.session !== "" ? view.session : primarySessionOf(body);
+  if (body === null) return body;
+  const named = narrowedSessionOf(body.sessions, view);
   if (named === undefined) return body;
   return { ...body, agents: onlyFrom(body.agents, named), shellPanes: onlyFrom(body.shellPanes, named) };
 }
@@ -249,14 +256,17 @@ function onlyFrom(panes: readonly PaneWire[], named: string): PaneWire[] {
 }
 
 /**
- * A member's primary session name, from the list it publishes: the flagged one, else the first.
- *
- * The fallback is the registry's own order (primary first, then alphabetical —
- * `SessionRegistry.ordered`), so a member whose summaries predate `isPrimary` still narrows to the
- * session a narrow request would have been served.
+ * The one session an unwidened view of a machine shows: the session the request named, else the
+ * machine's primary from the `sessions` list it publishes: the flagged one, else the first. The fallback
+ * is the registry's own order (primary first, then alphabetical, `SessionRegistry.ordered`), so a member
+ * whose summaries predate `isPrimary` still narrows to the session a narrow request would have been
+ * served. `undefined` for a widened view (its panes carry their own `session`) and for a machine that
+ * publishes no sessions.
  */
-function primarySessionOf(body: PeerSnapshotBody): string | undefined {
-  return (body.sessions.find((s) => s.isPrimary === true) ?? body.sessions[0])?.name;
+export function narrowedSessionOf(sessions: readonly { readonly name: string; readonly isPrimary?: boolean }[], view: SnapshotView): string | undefined {
+  if (view.widen) return undefined;
+  if (view.session !== undefined && view.session !== "") return view.session;
+  return (sessions.find((s) => s.isPrimary === true) ?? sessions[0])?.name;
 }
 
 export interface MergeContext {
@@ -267,6 +277,12 @@ export interface MergeContext {
    */
   readonly self: { readonly id: string; readonly name: string; readonly mux?: string; readonly host?: string };
   readonly peers: readonly PeerContribution[];
+  /**
+   * The session the lead's own untagged panes live in (an unwidened `local` body names none on its panes):
+   * the session the request named, else the lead's primary. Read only to address a parent on the lead
+   * from a child on a member (ADR 0204). Absent for a widened `local` body.
+   */
+  readonly selfSession?: string;
   /** The lead's clock, for its own `lastSeenAt`. Peers' timestamps come from their `PeerState`. */
   readonly now: number;
 }
@@ -373,6 +389,11 @@ export function mergeSnapshot(local: SnapshotResponse, ctx: MergeContext): Snaps
 
   // Parents and children over the whole crew (ADR 0204): one resolver, after every row has its host, so a
   // tag on one machine finds its parent on another and every `parent` names a row of this answer.
+  // A row of an unwidened body names no session, yet a parent on another machine is addressed by its
+  // session too (types.ts `PaneRelationParent`): the session each host's untagged rows live in.
+  const homeSession = new Map<string, string>();
+  if (ctx.selfSession !== undefined) homeSession.set(self, ctx.selfSession);
+  for (const p of peers) if (p.session !== undefined) homeSession.set(p.state.memberId, p.session);
   const [crewAgents, crewShells] = resolveRelations([
     placeSorted([
       ...local.agents.map((p) => tag(p, self)),
@@ -382,7 +403,7 @@ export function mergeSnapshot(local: SnapshotResponse, ctx: MergeContext): Snaps
       ...local.shellPanes.map((p) => tag(p, self)),
       ...peers.flatMap((p) => (p.body?.shellPanes ?? []).map((pane) => tag(pane, p.state.memberId))),
     ], tabs, self),
-  ]);
+  ], { sessionOf: (row) => homeSession.get(row.host ?? self) });
   return {
     ...local,
     workspaces,

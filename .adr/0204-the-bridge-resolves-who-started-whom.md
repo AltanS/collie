@@ -33,7 +33,12 @@ three unseen marks while each worker only waits for the parent to read its resul
    how long the bridge has seen the pane. A lead, or a bridge alone, runs ONE resolver over every row of its
    answer (`resolveRelations`) and puts `relation: {parent, source, role?}` on each child. `parent` is a row of
    the same answer, `source` is `mux` or `tag`. The claims cross the crew wire and leave no client answer
-   (`withoutRelationClaims`). A client draws `relation` and joins nothing.
+   (`withoutRelationClaims`). A client draws `relation` and joins nothing. `parent` names the parent row's
+   `host` and `session` only where they differ from the child's own, except for a parent on another machine:
+   then it names both, always, in every answer (the lead's own, one scoped with `?host=`, the local door's
+   view). Only the machine a request widened carries `session` on its rows, so the lead fills in the session
+   each other machine's rows live in (`narrowedSessionOf`, 2026-12-02, found by the terminal client). A client
+   matches such a parent to a row of that host and pane id that carries no `session` key.
 2. **Two namespaces.** A `mux` parent joins only within the child's machine and session, by pane id, and wins
    over the row's tag parent. A tag parent joins by `collie_id` across the whole crew, and never matches a mux
    pane id.

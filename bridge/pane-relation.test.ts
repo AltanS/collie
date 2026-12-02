@@ -41,6 +41,15 @@ describe("resolveRelations (ADR 0204)", () => {
     expect(out.get("b//p1")?.relation).toEqual({ parent: { paneId: "p1", host: "a" }, source: "tag" });
   });
 
+  test("a parent on another machine names its session always: its own, else the one its machine's rows live in", () => {
+    const rows = [row("p1", { tag: { id: "lead" } }, { host: "a" }), row("p1", { tag: { id: "w", parent: "lead" } }, { host: "b", session: "main" })];
+    const [named] = resolveRelations([rows], { sessionOf: (r) => (r.host === "a" ? "main" : undefined) });
+    // The same session name as the child's, and still named: the child's session names nothing on `a`.
+    expect(named?.[1]?.relation?.parent).toEqual({ paneId: "p1", host: "a", session: "main" });
+    const tagged = [row("p1", { tag: { id: "lead" } }, { host: "a", session: "s1" }), row("p1", { tag: { id: "w", parent: "lead" } }, { host: "b", session: "s1" })];
+    expect(resolveRelations([tagged])[0]?.[1]?.relation?.parent).toEqual({ paneId: "p1", host: "a", session: "s1" });
+  });
+
   test("a mux parent wins over the row's tag parent, and a tag never matches a mux pane id", () => {
     const out = resolved([
       row("t1"),
