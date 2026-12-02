@@ -415,7 +415,7 @@ export function ThreadSidebar({
     />
   );
   // A trick row reaches here only in best-first order, where every matched row shares one flat list.
-  const row = (a: AgentView, tree?: TreeMarks) =>
+  const treeRow = (a: AgentView, tree?: TreeMarks) =>
     isTrickPane(a) ? (
       trickRow(a)
     ) : (
@@ -432,6 +432,7 @@ export function ThreadSidebar({
         tree={tree}
       />
     );
+  const row = (a: AgentView) => treeRow(a);
 
   return (
     <div className={cn("flex flex-col px-2 py-3", roomy ? "gap-6" : "gap-4", className)}>
@@ -569,7 +570,7 @@ export function ThreadSidebar({
                   trailing={<StatusCounts panes={g.panes} className="shrink-0 text-[11px] text-muted-foreground" />}
                 >
                   {/* Each child under its parent, in the place order (ADR 0204); flat under a query. */}
-                  <PlaceTreeRows rows={rows} all={[...agents, ...shellPanes]} nest={hits === null} onOpenParent={onSelect} render={(a, tree) => row(a, tree)} />
+                  <PlaceTreeRows rows={rows} all={[...agents, ...shellPanes]} nest={hits === null} onOpenParent={onSelect} render={treeRow} />
                 </Section>
               ))}
 
