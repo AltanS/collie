@@ -63,7 +63,7 @@ export const INTEGRATION_OK = [
   "grok: installed (/home/pat/.grok/hooks/herdr-agent-state.sh)",
 ].join("\n");
 
-export const HEALTHY_ANSWERS: Scripted["answers"] = [
+export const HEALTHY_ANSWERS: NonNullable<Scripted["answers"]> = [
   // At or above the Windows minimum (`HERDR_MIN_WINDOWS`), because this suite runs on the real host
   // and a Windows run would otherwise warn on a healthy fixture.
   ["herdr --version", { stdout: "herdr 0.9.3\n" }],
