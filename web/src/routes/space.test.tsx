@@ -5,7 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 
 import { CrewProvider } from "@/components/crew-provider";
 import { ROOT_ROUTE_ID, type HomeData } from "@/lib/loaders";
-import type { AgentView, TabView, WorkspaceView } from "@/lib/types";
+import type { AgentView, BridgeConfig, TabView, WorkspaceView } from "@/lib/types";
 import { fixtureServers } from "@/test/handlers";
 import { withHeaderHost } from "@/test/header-host";
 import { server } from "@/test/msw";
@@ -184,7 +184,13 @@ describe("SpaceRoute — pane actions sheet and unseen mark", () => {
     server.use(
       http.post(/\/api\/pane\/[^/]+\/seen$/, async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ ok: true });
+        return HttpResponse.json({ ok: true, seen: true, changed: true });
+      }),
+      // The member's own answer: it says it has the seen route (`paneSeen`, ADR 0201), which draws the row.
+      http.get("/api/config", ({ request }) => {
+        const config: BridgeConfig = { push: false, vapidPublicKey: "" };
+        if (new URL(request.url).searchParams.get("host") !== null) config.paneSeen = 1;
+        return HttpResponse.json(config);
       }),
     );
 
@@ -226,7 +232,7 @@ describe("SpaceRoute — pane actions sheet and unseen mark", () => {
 
     fireEvent.contextMenu(row);
     const dialog = await screen.findByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Mark as seen" }));
+    await user.click(await within(dialog).findByRole("button", { name: "Mark as seen" }));
     await waitFor(() => expect(bodies).toEqual([{ seen: true }]));
   });
 });

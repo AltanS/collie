@@ -10,6 +10,7 @@ import { usePendingConfirm } from "@/hooks/use-pending-confirm";
 import * as api from "@/lib/api";
 import { describeApiError, describeThrownError } from "@/lib/api-error-message";
 import { useMuxCapability } from "@/lib/mux-capability";
+import { rowMenu } from "@/lib/row-menu";
 import { setStatus } from "@/lib/status";
 import { stampTopology } from "@/lib/poll-intent";
 import type { TabView } from "@/lib/types";
@@ -81,6 +82,10 @@ export function TabActionsSheet({
   // the machine the write will land on (M22/03), which is the same scope `hostBlock` reads.
   const canRename = useMuxCapability("renameTab", scope);
   const canClose = useMuxCapability("closeTab", scope);
+  // The entries of a tab chip's menu, by the row menu table (lib/row-menu.ts): the same table the pane sheets read.
+  const menu = rowMenu({ kind: "tab", can: { rename: canRename.capable, close: canClose.capable } });
+  const hasRename = menu.includes("rename");
+  const hasClose = menu.includes("close");
 
   // Reset to the action list — and reprefill the label — whenever the sheet opens on a (new) tab, AND
   // whenever it closes, so reopening never lands you mid-rename. Intentionally NOT keyed on the live
@@ -190,7 +195,7 @@ export function TabActionsSheet({
           {/* Per-row capability gating, one dimension up from the pane sheet and for exactly the
               same reasons — see the note there. The two sheets must stay identical in shape, which
               is why the rows themselves are shared components. */}
-          {canRename.capable && (
+          {hasRename && (
             <ActionRow
               icon={<Icon name="edit" className="size-4 shrink-0 text-muted-foreground" />}
               label={t("space.tab.rename")}
@@ -200,10 +205,10 @@ export function TabActionsSheet({
           {/* Rename and Close tab are never neighbours: Close ends every pane in the tab, so it sits
               last, behind a divider and a gap of its own (a thumb aiming at Rename must not reach it).
               The divider only draws when both rows do. */}
-          {canRename.capable && canClose.capable && (
+          {hasRename && hasClose && (
             <hr data-slot="tab-actions-divider" className="my-2 border-border" />
           )}
-          {canClose.capable && (
+          {hasClose && (
             <DestructiveActionRow
               icon={<Icon name="close-pane" className="size-4 shrink-0" />}
               label={t("space.tab.close")}
@@ -216,7 +221,7 @@ export function TabActionsSheet({
               onClick={() => void requestClose()}
             />
           )}
-          {!canRename.capable && !canClose.capable && (
+          {!hasRename && !hasClose && (
             <p className="py-2 text-sm leading-snug text-muted-foreground">
               {canRename.note || canClose.note || t("space.tab.empty.fallback")}
             </p>

@@ -4299,6 +4299,9 @@ export function AgentChat({
           scope={scope}
           readOnly={readOnly}
           savedCopy={savedCopyWrites}
+          // The pane you have open: the table gives it no Mark as unseen, since opening a pane marks it seen.
+          row="open-pane"
+          paneOpen
           onRenamed={() => revalidator.revalidate()}
           onClosed={(id) => (id === paneId ? closeCurrentPane() : revalidator.revalidate())}
           // Find searches the MIRROR, and highlights its hits there. In chat mode the mirror is

@@ -6,8 +6,8 @@ import { server } from "@/test/setup";
 import { clearStatus, useStatus } from "@/lib/status";
 import { resetPollIntent, topologyBursting } from "@/lib/poll-intent";
 import { currentPins, pinMatcher, setPinned } from "@/lib/pins";
-import { __resetOperatorCommands } from "@/lib/operator-config";
-import type { AgentView, MuxConfig, ServerSummary } from "@/lib/types";
+import { __resetOperatorCommands, loadOperatorCommands } from "@/lib/operator-config";
+import type { AgentView, BridgeConfig, MuxConfig, ServerSummary } from "@/lib/types";
 import { CrewProvider } from "./crew-provider";
 import { PaneActionsSheet } from "./pane-actions-sheet";
 
@@ -745,7 +745,20 @@ describe("PaneActionsSheet — report a problem (ADR 0123)", () => {
 });
 
 describe("PaneActionsSheet — manual mark seen / unseen", () => {
-  it("marks a settled seen pane unseen at the end of the write rows, uses decorative UnseenMark, closes the sheet, stamps topology, and calls onSeenChange", async () => {
+  // The row is offered only where the machine says it has the route (`paneSeen` of /api/config, ADR 0201).
+  const configWith = (paneSeen: number | undefined) => {
+    const config: BridgeConfig = { push: false, vapidPublicKey: "" };
+    if (paneSeen !== undefined) config.paneSeen = paneSeen;
+    server.use(http.get("/api/config", () => HttpResponse.json(config)));
+  };
+  beforeEach(async () => {
+    __resetOperatorCommands();
+    configWith(1);
+    await loadOperatorCommands();
+  });
+  afterEach(() => __resetOperatorCommands());
+
+  it("marks a settled seen pane unseen above Close, uses decorative UnseenMark, closes the sheet, stamps topology, and calls onSeenChange", async () => {
     const user = userEvent.setup();
     const onSeenChange = vi.fn();
     const status = renderHook(() => useStatus());
@@ -753,7 +766,7 @@ describe("PaneActionsSheet — manual mark seen / unseen", () => {
     server.use(
       http.post(/\/api\/pane\/[^/]+\/seen$/, async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ ok: true });
+        return HttpResponse.json({ ok: true, seen: false, changed: true });
       }),
     );
 
@@ -763,7 +776,8 @@ describe("PaneActionsSheet — manual mark seen / unseen", () => {
 
     const closeBtn = screen.getByRole("button", { name: "Close pane" });
     const markBtn = screen.getByRole("button", { name: "Mark as unseen" });
-    expect(closeBtn.compareDocumentPosition(markBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Above Close, so the destructive row stays last.
+    expect(markBtn.compareDocumentPosition(closeBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(markBtn.querySelector("svg[role='img']")).toBeNull();
     expect(markBtn.querySelector("span[aria-hidden='true'] svg")).not.toBeNull();
 
@@ -835,6 +849,19 @@ describe("PaneActionsSheet — manual mark seen / unseen", () => {
     expect(onSeenChange).toHaveBeenCalledOnce();
   });
 
+  it("names a coded refusal in the person's words, from its code and not from its text", async () => {
+    const user = userEvent.setup();
+    const status = renderHook(() => useStatus());
+    server.use(
+      http.post(/\/api\/pane\/[^/]+\/seen$/, () =>
+        HttpResponse.json({ ok: false, code: "seen.not_settled", error: "the agent has not finished a turn yet" }, { status: 409 }),
+      ),
+    );
+    renderSheet({ pane: { ...agent, status: "done", lastActiveAt: 200, lastSeenAt: 100 }, onSeenChange: vi.fn() });
+    await user.click(screen.getByRole("button", { name: "Mark as seen" }));
+    await waitFor(() => expect(status.result.current).toMatchObject({ text: "That session has not finished a turn, so it cannot be marked.", tone: "error" }));
+  });
+
   it("hides the stale seen action when the refreshed pane is no longer settled after a 409", async () => {
     const user = userEvent.setup();
     server.use(http.post(/\/api\/pane\/[^/]+\/seen$/, () => new HttpResponse("pane is not settled", { status: 409 })));
@@ -851,11 +878,31 @@ describe("PaneActionsSheet — manual mark seen / unseen", () => {
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  it("hides the row when onSeenChange is omitted, lastActiveAt is absent/0, or on shells, tricks, working/blocked, conversations, read-only, and saved copies", () => {
+  it("hides the row where the machine has no seen route (an older bridge), and on the pane you have open", async () => {
     const settledSeen: AgentView = { ...agent, status: "idle", lastActiveAt: 100, lastSeenAt: 200 };
-    const { unmount: unmountNoCb } = render(<PaneActionsSheet {...renderProps({ pane: settledSeen })} />);
+    // The bridge says nothing: no `paneSeen`, no row. The callback does not matter: the table decides.
+    __resetOperatorCommands();
+    configWith(undefined);
+    await loadOperatorCommands();
+    const { unmount: unmountOld } = render(<PaneActionsSheet {...renderProps({ pane: settledSeen, onSeenChange: vi.fn() })} />);
     expect(screen.queryByRole("button", { name: /Mark as (un)?seen/ })).toBeNull();
+    unmountOld();
+
+    __resetOperatorCommands();
+    configWith(1);
+    await loadOperatorCommands();
+    // Offered with no callback at all: the row is drawn by the table, the callback only tells the list to read again.
+    const { unmount: unmountNoCb } = render(<PaneActionsSheet {...renderProps({ pane: settledSeen })} />);
+    expect(screen.getByRole("button", { name: "Mark as unseen" })).toBeInTheDocument();
     unmountNoCb();
+    // The pane on screen, from its header menu or its own pill: opening a pane marks it seen.
+    const { unmount: unmountOpen } = render(<PaneActionsSheet {...renderProps({ pane: settledSeen, row: "open-pane", paneOpen: true })} />);
+    expect(screen.queryByRole("button", { name: /Mark as (un)?seen/ })).toBeNull();
+    unmountOpen();
+  });
+
+  it("hides the row when lastActiveAt is absent/0, on shells, tricks, working/blocked, conversations, read-only, and saved copies", () => {
+    const settledSeen: AgentView = { ...agent, status: "idle", lastActiveAt: 100, lastSeenAt: 200 };
 
     for (const candidate of [
       { ...settledSeen, lastActiveAt: undefined },

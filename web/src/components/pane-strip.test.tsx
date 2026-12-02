@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { http, HttpResponse } from "msw";
+
+import { server } from "@/test/setup";
+import { __resetOperatorCommands, loadOperatorCommands } from "@/lib/operator-config";
 import { PaneStrip } from "./pane-strip";
 import type { AgentView } from "@/lib/types";
 import type { WidthClass } from "@/lib/wide-layout";
@@ -398,8 +402,11 @@ describe("PaneStrip under the folder look", () => {
   });
 });
 
-describe("PaneStrip — unseen mark and list-only seen toggle", () => {
-  it("renders UnseenMark on an unseen pill and offers Mark as seen/unseen only on sibling pills, never on the active pill", async () => {
+describe("PaneStrip — the seen toggle in a pill's menu", () => {
+  it("draws no mark on a pill, and offers Mark as seen only on the sibling pills, never on the pane that is open", async () => {
+    server.use(http.get("/api/config", () => HttpResponse.json({ push: false, vapidPublicKey: "", paneSeen: 1 })));
+    __resetOperatorCommands();
+    await loadOperatorCommands();
     const user = userEvent.setup();
     const onSeenChange = vi.fn();
     render(
@@ -416,8 +423,9 @@ describe("PaneStrip — unseen mark and list-only seen toggle", () => {
       />,
     );
 
+    // The pill keeps its status dot: an unseen square on it was not asked for (ADR 0201).
     const sibling = screen.getByRole("button", { name: /codex/ });
-    expect(sibling.querySelector("svg[aria-label='unseen']")).not.toBeNull();
+    expect(sibling.querySelector("svg[aria-label='unseen']")).toBeNull();
 
     // Tapping the active pill opens its sheet WITHOUT Mark as unseen / Mark as seen.
     await user.click(screen.getByRole("button", { name: "claude" }));
@@ -428,5 +436,6 @@ describe("PaneStrip — unseen mark and list-only seen toggle", () => {
     // Long-pressing a sibling unseen pill opens its sheet WITH Mark as seen.
     fireEvent.contextMenu(sibling);
     expect(screen.getByRole("button", { name: "Mark as seen" })).toBeInTheDocument();
+    __resetOperatorCommands();
   });
 });

@@ -95,3 +95,7 @@ Manual **Mark as unseen** and **Mark as seen** (`POST /api/pane/:id/seen`, `{ se
 ## Amendment 2026-11-19
 
 A pane that stopped on an error rests the same way (PR 787). On herdr-core a program reports `state=error` when its turn halted on a failure; the pane reads `blocked` with `blockedBy: "error"`. It counts as needing you while `activeAt > seenAt`, and once it is opened or driven in Collie every screen draws it as the resting `idle` ring, the session counts drop it, and the bridge retracts its push as it does a finished pane's. A `blocked` pane without that field is a question and stays until it is answered, as before.
+
+## Amendment 2026-12-02
+
+The route that sets the mark by hand now answers what it set and whether that changed anything, refuses with a status and a code (`seen.bad_body`, `seen.not_found`, `seen.not_settled`), takes the owner's client as well as a paired device, and is announced by `paneSeen` in `/api/config`, per machine on a crew. The mark is unchanged: still one shared fact, still not per device. How a person and a client reach it is [0201](./0201-a-row-has-one-menu-and-the-seen-mark-is-a-route-a-client-can-name.md).
