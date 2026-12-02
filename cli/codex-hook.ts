@@ -51,10 +51,12 @@ import { EXIT } from "./io.ts";
 //  - Plain `codex` runs its sessions in a shared `codex app-server` daemon, and the daemon runs the
 //    hooks with ITS environment: the markers of whichever pane started it, or none. Those markers are
 //    never used. The window is found the way the notify path finds it (`codexTuiFor`,
-//    cli/codex-notify.ts): the one Codex window on the daemon's CODEX_HOME whose working folder is the
-//    payload's `cwd`, with the markers of that window's own environment. It reads `/proc`, so it works
+//    cli/codex-notify.ts): the one Codex window on the daemon's CODEX_HOME whose thread folder is the
+//    payload's `cwd` (its working folder, moved by `-C`/`--cd`; a `resume` or `fork` window counts in
+//    every folder), with the markers of that window's own environment. It reads `/proc`, so it works
 //    on Linux only. No such window, or two in one folder, writes nothing; so does a daemon on macOS.
-//    There, and for two Codex windows in one folder, `codex --no-daemon` is the way (ADR 0197).
+//    There, for two Codex windows in one folder and beside a resumed one, `codex --no-daemon` is the
+//    way (ADR 0197).
 //  - Anything else (a `codex exec` run, an unreadable process) writes nothing at all, edge included.
 //
 // The climb past a shell is `agentPidOf`'s, shared with `beacon emit` (issue 689). The arguments come
@@ -122,7 +124,7 @@ function windowHostOf(deps: CodexHookDeps): CodexHost | null {
 }
 
 /**
- * A hook run by the shared daemon: the one Codex window on the daemon's CODEX_HOME whose working folder
+ * A hook run by the shared daemon: the one Codex window on the daemon's CODEX_HOME whose thread folder
  * is the payload's `cwd`, with the markers of THAT window's own environment, never the daemon's. The
  * lookup is `codexTuiFor`, the notify path's (cli/codex-notify.ts): `/proc`, so Linux only; none, or
  * two windows in one folder, is null, and null writes nothing.

@@ -1024,13 +1024,15 @@ Codex session, which gives the pane Chat and History. On Herdr it writes hook ed
 
 Plain `codex` runs its sessions in a shared background process (`codex app-server`), and runs the
 hooks there too. That process belongs to no pane. On Linux the hook then looks for the Codex window
-behind it: the one Codex on the same `CODEX_HOME` whose working folder is the session's folder. It
-names that window's pane, by that window's own environment. When it finds no such window, or two in
-one folder, it writes nothing, not even an edge. On macOS it cannot look, so it writes nothing.
+behind it: the one Codex on the same `CODEX_HOME` whose working folder is the session's folder. A
+window started with `-C <folder>` or `--cd <folder>` works in that folder. A window that runs
+`codex resume` or `codex fork` may work in any folder, so it counts in every folder. The hook names
+the window's pane, by that window's own environment. When it finds no such window, or two in one
+folder, it writes nothing, not even an edge. On macOS it cannot look, so it writes nothing.
 
-So on Linux plain `codex` works while one Codex runs in a folder. On macOS, or for two Codex windows
-in one folder, start Codex in the pane as `codex --no-daemon`. Codex then runs each hook in the
-window itself.
+So on Linux plain `codex` works while one Codex runs in a folder. On macOS, for two Codex windows in
+one folder, or beside a `codex resume` or `codex fork`, start Codex in the pane as
+`codex --no-daemon`. Codex then runs each hook in the window itself.
 
 | Codex event | Hook edge | Beacon status |
 | --- | --- | --- |

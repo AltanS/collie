@@ -17,7 +17,7 @@ import type { Files } from "./sys.ts";
  * window behind it by `/proc` (cli/codex-hook.ts), elsewhere it cannot (ADR 0197).
  */
 export const CODEX_DAEMON_RULE =
-  "on Linux plain `codex` works while one Codex runs in a folder; on macOS, or for two Codex windows in one folder, start it as `codex --no-daemon`";
+  "on Linux plain `codex` works while one Codex runs in a folder; on macOS, for two Codex windows in one folder, or beside a `codex resume` or `codex fork`, start it as `codex --no-daemon`";
 
 // `collie hooks install codex --native` / `uninstall codex` / `status`: Codex's own lifecycle hooks,
 // in `$CODEX_HOME/hooks.json` (`~/.codex/hooks.json` when CODEX_HOME is unset). Each one runs

@@ -376,6 +376,63 @@ describe("codex: a hook run by the shared daemon (Linux)", () => {
     expect(edges(d.files)).toEqual([]);
   });
 
+  // A window started in one folder with `-C`/`--cd` works in another: it is matched by that folder, never
+  // by the folder its process runs in, so another window that runs there cannot take its conversation.
+  test("codex: a window moved by -C or --cd into the payload's folder makes the window that runs there ambiguous: nothing written", async () => {
+    for (const moved of [["-C", "/work/other"], ["--cd", "../other"], ["--cd=/work/other"], ["-C/work/other"]]) {
+      const d = daemonRig(
+        {
+          [WIN_A]: { args: ["codex", ...moved], env: coreEnv("t1aa"), cwd: "/work/proj" },
+          [WIN_B]: { args: ["codex"], env: coreEnv("t1bb"), cwd: "/work/other" },
+          [DAEMON_PID]: { args: DAEMON_ARGS, env: coreEnv("t1aa"), cwd: "/work/proj" },
+        },
+        "/work/other",
+      );
+      expect(await cmdCodexHook(d)).toBe(EXIT.OK);
+      expect(beacons(d.files)).toEqual([]);
+      expect(edges(d.files)).toEqual([]);
+    }
+  });
+
+  test("codex: a window moved by -C is found by its thread folder, not by the folder its process runs in", async () => {
+    const d = daemonRig(
+      {
+        [WIN_A]: { args: ["codex", "-C", "/work/other"], env: coreEnv("t1aa"), cwd: "/work/proj" },
+        [WIN_B]: { args: ["codex"], env: coreEnv("t1bb"), cwd: "/work/third" },
+        [DAEMON_PID]: { args: DAEMON_ARGS, env: coreEnv("t1aa"), cwd: "/work/proj" },
+      },
+      "/work/other",
+    );
+    expect(await cmdCodexHook(d)).toBe(EXIT.OK);
+    expect(beacons(d.files).map((b) => [b.pid, b.markers[0]?.pane])).toEqual([[WIN_A, "t1aa"]]);
+    // The folder its process runs in is not its folder any more.
+    const there = daemonRig(
+      {
+        [WIN_A]: { args: ["codex", "-C", "/work/other"], env: coreEnv("t1aa"), cwd: "/work/proj" },
+        [DAEMON_PID]: { args: DAEMON_ARGS, env: coreEnv("t1aa"), cwd: "/work/proj" },
+      },
+      "/work/proj",
+    );
+    expect(await cmdCodexHook(there)).toBe(EXIT.OK);
+    expect(beacons(there.files)).toEqual([]);
+  });
+
+  test("codex: a window that resumed or forked a recorded conversation may work in any folder: nothing written beside it", async () => {
+    for (const opened of [["resume", "019a0000-0000-7000-8000-000000000001"], ["resume", "--last"], ["fork", "019a0000-0000-7000-8000-000000000001"]]) {
+      const d = daemonRig(
+        {
+          [WIN_A]: { args: ["codex", ...opened], env: coreEnv("t1aa"), cwd: "/work/proj" },
+          [WIN_B]: { args: ["codex"], env: coreEnv("t1bb"), cwd: "/work/other" },
+          [DAEMON_PID]: { args: DAEMON_ARGS, env: coreEnv("t1aa"), cwd: "/work/proj" },
+        },
+        "/work/other",
+      );
+      expect(await cmdCodexHook(d)).toBe(EXIT.OK);
+      expect(beacons(d.files)).toEqual([]);
+      expect(edges(d.files)).toEqual([]);
+    }
+  });
+
   test("codex: no window in the folder, or one on another CODEX_HOME, writes nothing", async () => {
     const d = daemonRig(
       {
