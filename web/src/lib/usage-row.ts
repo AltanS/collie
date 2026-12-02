@@ -6,8 +6,8 @@
 // both turn to the working colour from 80%. A device that never chose, and one whose stored value is
 // not a choice this build knows, gets Percent.
 //
-// OFF draws no context and no limit, and nothing else of the row goes with them: the model name, the
-// session cost and the tricks' status items keep their places and their own rules (model-tag.tsx).
+// OFF hides the whole line of Collie's own facts: no context, no limit, no model name, no cost
+// (model-tag.tsx). Only a trick's status items stay, because they follow the trick's own switch.
 
 import type { JsonValue } from "@/lib/json";
 

@@ -4492,7 +4492,7 @@ export const en = {
   "settings.zoomButton.title": "Zoom button on the Belt",
   "settings.zoomButton.option.screen": "In the Screen view",
   "settings.contextLimits.title": "Context and limits",
-  "settings.contextLimits.hint": "How the line under a pane shows how full the context is and how much of your limits is used: as a percent, as five dots, or not at all.",
+  "settings.contextLimits.hint": "How the line under a pane shows how full the context is and how much of your limits is used: as a percent, as five dots, or not at all. Off hides the whole line, the model name and the cost too.",
   "settings.zen.turn.label": "Zen when you turn the phone",
   "settings.notify.newVersion.label": "A new Collie version",
   "settings.voice.phoneSpeech.label": "Speech on this phone",

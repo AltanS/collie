@@ -164,13 +164,18 @@ function useStatusFit(key: string, gap: number, count: number, tagRef: RefObject
 }
 
 /**
- * THE USAGE A ROW CHOICE LEAVES TO DRAW. Off takes the context, its token count and every window out and
- * keeps the session cost, which is no gauge; Percent and Dots keep it all. The one place that cuts, so the
- * tag, the room the scrollers keep clear for it and the caller's model-name test (agent-chat.tsx) agree.
+ * WHAT A ROW CHOICE LEAVES OF COLLIE'S OWN FACTS. Off draws none of them: no model name, no context, no
+ * token count, no window, no cost. Only a trick's items stay, and they follow the trick's own switch.
+ * Percent and Dots keep it all. These two are the one place that cuts, so the tag, the room the
+ * scrollers keep clear for it and the caller's model-name test (agent-chat.tsx) agree.
  */
 export function drawnUsage(usage: PaneUsage | undefined, row: UsageRow): PaneUsage | undefined {
-  if (row !== "off" || usage === undefined) return usage;
-  return usage.cost === undefined ? undefined : { cost: usage.cost };
+  return row === "off" ? undefined : usage;
+}
+
+/** The model the row names under a choice: none under Off, whether or not the screen names it. */
+export function drawnModel(model: string | undefined, row: UsageRow): string | undefined {
+  return row === "off" ? undefined : model;
 }
 
 /** The short label and the spoken sentence of the two windows this build words itself. */
@@ -354,7 +359,7 @@ export function modelTagShows({
 }
 
 export function ModelTag({
-  model,
+  model: reportedModel,
   effort,
   usage: reported,
   trailing,
@@ -373,6 +378,7 @@ export function ModelTag({
   const usageRow = forced ?? chosen;
   const gaugeForm: GaugeForm = usageRow === "off" ? "percent" : usageRow;
   const usage = drawnUsage(reported, usageRow);
+  const model = drawnModel(reportedModel, usageRow);
   const tagRef = useRef<HTMLDivElement>(null);
   const ownRef = useRef<HTMLSpanElement>(null);
   const itemsRef = useRef<HTMLSpanElement>(null);

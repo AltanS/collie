@@ -19,6 +19,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 
 import { Composer } from "@/components/composer";
 import { ModelTag } from "@/components/model-tag";
+import type { StatusItem } from "@/components/trick-status-item";
 import { MIRROR_INVERT, MIRROR_SPACE } from "@/components/mirror-space";
 import type { Surface } from "@/lib/surface/surface";
 import type { PaneUsage } from "@/lib/types";
@@ -33,7 +34,7 @@ export const DEF: SectionDef = {
   id: "usage-row",
   title: "Usage row",
   intent:
-    "The model tag above the belt, with the session's context use and the subscription windows the agent reports beside it. The real tag as a percentage (the default), as dots and with the gauges off, the Context and limits setting. Each card shows the same six states: a working session, one near every limit, a plan that reports one window, a weekly window scoped to a model, an API-key session with no subscription windows, and a pane whose own statusline already names the model.",
+    "The model tag above the belt, with the session's context use and the subscription windows the agent reports beside it. The real tag as a percentage (the default), as dots and switched off, the Context and limits setting. Each card shows the same six states: a working session, one near every limit, a plan that reports one window, a weekly window scoped to a model, an API-key session with no subscription windows, and a pane whose own statusline already names the model.",
 };
 
 /** One reading, as Claude Code's statusLine input reports it. A gauge it did not send is absent. */
@@ -175,6 +176,9 @@ function WithBelt({ n, children }: { n: number; children: ReactNode }) {
   );
 }
 
+/** A trick's status item, as a trick would put one at the left end of the row. */
+const TRICK_ITEM: StatusItem = { id: "demo", trick: "demo", face: <span>build 3m</span> };
+
 /** One card of the shipped row: the real tag in one mode, over the same four states. */
 function ModeCard({ state, mode, title, line }: { state: string; mode: UsageRow; title: string; line: string }) {
   const [first, ...rest] = STATES;
@@ -195,7 +199,17 @@ function ModeCard({ state, mode, title, line }: { state: string; mode: UsageRow;
             </WithBelt>
           </div>
         )}
-        {rest.map((s) => (
+        {mode === "off" && (
+          <div>
+            <p className="mb-1 text-xs text-muted-foreground">A trick puts an item in the row: only that item is drawn</p>
+            <PhoneMock>
+              <Mirror rows={MIRROR_ROWS.slice(-3)}>
+                <ModelTag model="claude-opus-5-5" effort="high" usage={{ context: 42, cost: 0.11 }} trailing={[TRICK_ITEM]} usageRow="off" />
+              </Mirror>
+            </PhoneMock>
+          </div>
+        )}
+        {(mode === "off" ? [] : rest).map((s) => (
           <div key={s.key}>
             <p className="mb-1 text-xs text-muted-foreground">{s.title}</p>
             <PhoneMock>
@@ -230,7 +244,7 @@ export function UsageRowSection() {
           state="usage-row-off"
           mode="off"
           title="Off"
-          line="No context and no limits. The model name stays where the screen does not name it, with the cost and the tricks' items, and a row with nothing left to say is not drawn."
+          line="The whole line is hidden: no context, no limits, no model name, no cost. A row with nothing left to say is not drawn, and only a trick's own item can still stand in it."
         />
       </Group>
     </Section>
