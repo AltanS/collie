@@ -146,10 +146,30 @@ export function useRowHold(options: RowHoldOptions) {
       suppressClick.current = true;
       stop();
     };
+    // A second, independent net: the flag clears when no finger is left, or when the page is hidden or loses focus,
+    // so a lost pointer event can never leave the page unable to scroll. It clears the flag only: it opens no menu,
+    // starts no drag and leaves what the row's own pointer events decide to them.
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length === 0) holdsTouch.current = false;
+    };
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") holdsTouch.current = false;
+    };
+    const onBlur = () => {
+      holdsTouch.current = false;
+    };
     document.addEventListener("touchmove", onTouchMove, { passive: false });
+    document.addEventListener("touchend", onTouchEnd);
+    document.addEventListener("touchcancel", onTouchEnd);
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("blur", onBlur);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("touchmove", onTouchMove);
+      document.removeEventListener("touchend", onTouchEnd);
+      document.removeEventListener("touchcancel", onTouchEnd);
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("blur", onBlur);
       document.removeEventListener("keydown", onKey);
     };
   }, [stop]);
