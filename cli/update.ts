@@ -1607,7 +1607,7 @@ export async function cmdUpdate(given: UpdateDeps, args: readonly string[] = [])
     return verdict.ok ? refuseOnLock(deps, taken, "another update is in flight") : refuseOnLock(deps, verdict.held, verdict.reason);
   }
   // The in-place build and swap rewrite the install's files: the per-install lock for the whole run.
-  const installLock = takeInstallLock(installLockDeps(deps), installLockAt(deps, installRoot), instanceLabel(deps));
+  const installLock = takeInstallLockOrEnd(deps, installRoot, { holder: deps.pid });
   try {
     if (!installLock.ok) return refuseOnInstallLock(deps, installLock.held, installRoot);
     return await updateInPlace(deps, args);
@@ -1749,12 +1749,37 @@ function endRecordRefused(deps: UpdateDeps, reason: string, adopt: number | null
 }
 
 /**
+ * {@link takeInstallLock}, and when the take itself throws (a lock folder this user cannot write: EACCES, the
+ * VM lab's V1 of 2026-12-02) the run ends before the error goes on: the state lock `holder` holds is freed,
+ * so the next update is not refused by a lock nobody holds any more, and the record ends `idle` with the
+ * error under its run id (`endRecordRefused`), never `staging` until it reads as stuck. The error itself
+ * still reaches the terminal as before.
+ */
+function takeInstallLockOrEnd(
+  deps: UpdateDeps,
+  installRoot: string,
+  a: { readonly holder: number; readonly adopt?: number | null },
+): ReturnType<typeof takeInstallLock> {
+  try {
+    return takeInstallLock(installLockDeps(deps), installLockAt(deps, installRoot), instanceLabel(deps), a.adopt ?? null);
+  } catch (err) {
+    endRecordRefused(deps, `could not take the install lock: ${err instanceof Error ? err.message : String(err)}; nothing was changed`, a.adopt ?? null);
+    try {
+      if (readLock(deps.files, deps.ctx.stateDir)?.pid === a.holder) releaseLock(deps.files, deps.ctx.stateDir);
+    } catch {
+      /* a state lock that cannot be read or removed is the staleness rule's to clear */
+    }
+    throw err;
+  }
+}
+
+/**
  * Run `arm` under the per-install lock: refused with the holder's name when another instance holds it.
  * Released at the end, unless `arm` ended in a handoff: the detached runner adopts the lock as it adopts
  * the state lock (`--handoff <pid>`), and this process still holding the state lock is that sign.
  */
 async function underInstallLock(deps: UpdateDeps, installRoot: string, arm: () => Promise<number>): Promise<number> {
-  const lock = takeInstallLock(installLockDeps(deps), installLockAt(deps, installRoot), instanceLabel(deps));
+  const lock = takeInstallLockOrEnd(deps, installRoot, { holder: deps.pid });
   if (!lock.ok) return refuseOnInstallLock(deps, lock.held, installRoot);
   let handedOff = false;
   try {
@@ -1998,7 +2023,7 @@ async function settleRunningBridge(
     return nothingTaken(deps);
   }
   // ONE WRITER PER INSTALL: not while another instance of this install swaps the files under it.
-  const installLock = takeInstallLock(installLockDeps(deps), installLockAt(deps, installRoot), instanceLabel(deps));
+  const installLock = takeInstallLockOrEnd(deps, installRoot, { holder: deps.pid });
   if (!installLock.ok) {
     endRecordRefused(deps, `${installLockSentence(installLock.held)}; nothing was restarted`, null);
     deps.io.out(`note: ${installLockSentence(installLock.held)}; run this again when it is done.`);
@@ -3939,7 +3964,7 @@ function handOff(
   takeLock(deps.files, deps.ctx.stateDir, deps.pid, now);
   // The swap the runner makes rewrites the install's files: the per-install lock, taken here and
   // adopted by the runner (`--handoff <pid>`), as the state lock is.
-  const installLock = takeInstallLock(installLockDeps(deps), installLockAt(deps, layout.installRoot), instanceLabel(deps));
+  const installLock = takeInstallLockOrEnd(deps, layout.installRoot, { holder: deps.pid });
   if (!installLock.ok) {
     releaseLock(deps.files, deps.ctx.stateDir);
     return refuseOnInstallLock(deps, installLock.held, layout.installRoot);
@@ -4109,7 +4134,7 @@ async function runApply(given: UpdateDeps, a: ApplyArgs): Promise<number> {
     }
   }
   // The per-install lock the staging process took, adopted the same way; another instance's refuses.
-  const installLock = takeInstallLock(installLockDeps(deps), installLockAt(deps, layout.installRoot), instanceLabel(deps), a.handoff);
+  const installLock = takeInstallLockOrEnd(deps, layout.installRoot, { holder: a.handoff, adopt: a.handoff });
   if (!installLock.ok) {
     // The bridge said 202 and the phone follows the record: it ends with the reason, under its run id,
     // and the state lock the staging process handed on is let go, so the next tap is not refused too.
