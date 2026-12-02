@@ -2,7 +2,7 @@ import { render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BUILD } from "@/lib/build";
 import { fitLink, reportFields, reportText, FIELD_IDS, type ReportContext, type ReportInput } from "@/lib/report/body";
@@ -34,25 +34,57 @@ function preview(container: HTMLElement): string {
   return container.querySelector('[data-slot="report-preview"]')?.textContent ?? "";
 }
 
+// The browser can copy in every case unless a case takes the clipboard away.
+let writeText = vi.fn(async (_text: string) => {});
+beforeEach(() => {
+  writeText = vi.fn(async (_text: string) => {});
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+});
+afterEach(() => {
+  Reflect.deleteProperty(navigator, "clipboard");
+});
+
+// `userEvent.setup()` puts its own clipboard on `navigator`; the stub goes back after it.
+function startUser(): ReturnType<typeof userEvent.setup> {
+  const user = userEvent.setup();
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  return user;
+}
+
+/** Taps Copy report on step 1 and returns the link step 2 opens. */
+async function pasteHref(container: HTMLElement, user: ReturnType<typeof userEvent.setup>): Promise<string> {
+  await user.click(container.querySelector('[data-slot="report-copy"]')!);
+  const anchor = await waitFor(() => {
+    const found = container.querySelector<HTMLAnchorElement>('[data-slot="report-open"]');
+    if (found === null) throw new Error("step 2 not shown");
+    return found;
+  });
+  return anchor.getAttribute("href") ?? "";
+}
+
 function base(extra: Partial<ReportInput> = {}): ReportInput {
   return { context: CONTEXT, sends: SENDS, episodes: [], note: "", includeTyped: false, screen: null, app: BUILD.version, ...extra };
 }
 
 describe("ReportSheetView (ADR 0123)", () => {
-  it("the preview is the exact text the link carries, and Open on GitHub is that link", () => {
+  it("the preview is the exact text the link carries, and Open on GitHub, on step 2, is that link", async () => {
+    const user = startUser();
     const { container } = render(<ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={vi.fn()} />);
     const link = fitLink(reportFields(base()));
     expect(preview(container)).toBe(reportText(link.fields));
+    expect(preview(container)).not.toContain("ship it");
+    expect(container.querySelector('[data-slot="report-open"]')).toBeNull();
+    expect(container).toHaveTextContent("The issue is public on GitHub. Read it before you send.");
+    await pasteHref(container, user);
     const open = container.querySelector<HTMLAnchorElement>('[data-slot="report-open"]');
     expect(open?.getAttribute("href")).toBe(link.url);
     expect(open?.getAttribute("target")).toBe("_blank");
     expect(open?.getAttribute("rel")).toContain("noopener");
-    expect(preview(container)).not.toContain("ship it");
     expect(container).toHaveTextContent("The issue is public on GitHub. Read it before you send.");
   });
 
   it("the line and both switches change the body; both switches start off", async () => {
-    const user = userEvent.setup();
+    const user = startUser();
     const loadScreen = vi.fn(async () => "❯ hello\n• masked •");
     const { container, getByRole, getByPlaceholderText } = render(
       <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={loadScreen} />,
@@ -85,13 +117,10 @@ describe("ReportSheetView (ADR 0123)", () => {
     expect(queryByRole("switch", { name: "Include the screen" })).toBeNull();
   });
 
-  // The issue form says "If the fields below are empty, the report is still on your clipboard": the
-  // GitHub app opens the link with every field empty. So a link that fits copies the report too, and
-  // the tap still opens the link as it always did (#817, #833, #834, #835 arrived with only a title).
-  it("a link that fits: Open on GitHub also copies the whole report, and the link opens as before", async () => {
-    const user = userEvent.setup();
-    const writeText = vi.fn(async (_text: string) => {});
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  // The GitHub app opens the link with every field empty (#817, #833, #834, #835 arrived with only a title),
+  // so the copy is its own step: Copy report first, then step 2 tells the person to paste.
+  it("a link that fits: Copy report copies the whole report, step 2 opens the link, and that tap copies nothing more", async () => {
+    const user = startUser();
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const seen: boolean[] = [];
     const watch = (event: Event): void => {
@@ -102,51 +131,40 @@ describe("ReportSheetView (ADR 0123)", () => {
       const { container } = render(<ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={vi.fn()} />);
       const link = fitLink(reportFields(base()));
       expect(link.clipboard).toBe(false);
-      const anchor = container.querySelector<HTMLAnchorElement>('[data-slot="report-open"]')!;
-      expect(anchor.getAttribute("href")).toBe(link.url);
-      document.addEventListener("click", watch);
-      await user.click(anchor);
+      expect(await pasteHref(container, user)).toBe(link.url);
       expect(writeText).toHaveBeenCalledExactlyOnceWith(reportText(reportFields(base())));
+      document.addEventListener("click", watch);
+      await user.click(container.querySelector('[data-slot="report-open"]')!);
+      expect(writeText).toHaveBeenCalledTimes(1);
       expect(seen).toEqual([false]);
       expect(open).not.toHaveBeenCalled();
     } finally {
       document.removeEventListener("click", watch);
       open.mockRestore();
-      Reflect.deleteProperty(navigator, "clipboard");
     }
   });
 
-  it("a link that fits: a copy that fails still opens the link, because the link holds the report", async () => {
-    const user = userEvent.setup();
-    const writeText = vi.fn(async () => Promise.reject(new Error("denied")));
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    const seen: boolean[] = [];
-    const watch = (event: Event): void => {
-      seen.push(event.defaultPrevented);
-      event.preventDefault();
-    };
-    try {
-      const { container } = render(<ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={vi.fn()} />);
-      document.addEventListener("click", watch);
-      await user.click(container.querySelector<HTMLAnchorElement>('[data-slot="report-open"]')!);
-      expect(writeText).toHaveBeenCalledTimes(1);
-      expect(seen).toEqual([false]);
-      expect(container.querySelector('[data-slot="report-preview"]')).not.toBeNull();
-    } finally {
-      document.removeEventListener("click", watch);
-      Reflect.deleteProperty(navigator, "clipboard");
-    }
+  it("a link that fits: a copy that fails stays on step 1, and Open on GitHub is there, because the link holds the report", async () => {
+    const user = startUser();
+    writeText.mockImplementation(async () => Promise.reject(new Error("denied")));
+    const { container } = render(<ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={vi.fn()} />);
+    expect(container.querySelector('[data-slot="report-open"]')).toBeNull();
+    await user.click(container.querySelector('[data-slot="report-copy"]')!);
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-step="check"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="report-preview"]')).not.toBeNull();
+    expect(container.querySelector<HTMLAnchorElement>('[data-slot="report-open"]')?.getAttribute("href")).toBe(fitLink(reportFields(base())).url);
   });
 
   it("says what the link left out, when the screen does not fit", async () => {
-    const user = userEvent.setup();
+    const user = startUser();
     const long = Array.from({ length: 40 }, (_, i) => `row ${String(i)} ${"x".repeat(200)}`).join("\n");
     const { container, getByRole } = render(
       <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={async () => long} />,
     );
     await user.click(getByRole("switch", { name: "Include the screen" }));
     await waitFor(() => expect(container.querySelector('[data-slot="report-cut"]')).toHaveTextContent("The screen was cut to fit the link. Copy report has all of it."));
-    const href = container.querySelector<HTMLAnchorElement>('[data-slot="report-open"]')?.getAttribute("href") ?? "";
+    const href = await pasteHref(container, user);
     expect(href.length).toBeLessThanOrEqual(6000);
   });
 
@@ -170,47 +188,48 @@ describe("ReportSheetView (ADR 0123)", () => {
       <ReportSheetView context={hugeContext} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={vi.fn()} />
     );
 
-    it("budget: Open on GitHub copies the whole report first, then opens the one-line issue", async () => {
-      const user = userEvent.setup();
-      const writeText = vi.fn(async (_text: string) => {});
-      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-      const open = vi.spyOn(window, "open").mockReturnValue(null);
-      try {
-        const { container } = render(huge());
-        expect(container.querySelector('[data-slot="report-clipboard"]')).toHaveTextContent("too long for the link");
-        const input = base({ context: hugeContext });
-        const link = fitLink(reportFields(input));
-        expect(link.clipboard).toBe(true);
-        await user.click(container.querySelector('[data-slot="report-open"]')!);
-        await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
-        expect(writeText).toHaveBeenCalledWith(reportText(reportFields(input)));
-        expect(open.mock.calls[0]?.[0]).toBe(link.url);
-        expect(String(writeText.mock.calls[0]?.[0])).toContain("collie-sig: send/");
-      } finally {
-        open.mockRestore();
-        Reflect.deleteProperty(navigator, "clipboard");
-      }
+    it("budget: Copy report copies the whole report, then step 2 opens the one-line issue", async () => {
+      const user = startUser();
+      const { container } = render(huge());
+      expect(container.querySelector('[data-slot="report-clipboard"]')).toBeNull();
+      const input = base({ context: hugeContext });
+      const link = fitLink(reportFields(input));
+      expect(link.clipboard).toBe(true);
+      expect(preview(container)).toBe(reportText(reportFields(input)));
+      expect(await pasteHref(container, user)).toBe(link.url);
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(reportText(reportFields(input)));
+      expect(String(writeText.mock.calls[0]?.[0])).toContain("collie-sig: send/");
+      expect(container.querySelector('[data-slot="report-paste-steps"]')).toHaveTextContent("Paste the report into the text box.");
+      expect(container.querySelector('[data-slot="report-paste-steps"]')).not.toHaveTextContent("The GitHub app opens it empty");
     });
 
-    it("budget: a copy that fails opens nothing and says so", async () => {
-      const user = userEvent.setup();
-      const writeText = vi.fn(async () => Promise.reject(new Error("denied")));
-      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    it("budget: a copy that fails stays on step 1, and Open on GitHub is off, with the reason", async () => {
+      const user = startUser();
+      writeText.mockImplementation(async () => Promise.reject(new Error("denied")));
       const open = vi.spyOn(window, "open").mockReturnValue(null);
       try {
         const { container } = render(huge());
-        await user.click(container.querySelector('[data-slot="report-open"]')!);
-        await waitFor(() => expect(writeText).toHaveBeenCalled());
+        await user.click(container.querySelector('[data-slot="report-copy"]')!);
+        await waitFor(() => expect(container.querySelector('[data-slot="report-clipboard"]')).toHaveTextContent("this browser cannot copy it"));
+        expect(container.querySelector('[data-step="paste"]')).toBeNull();
+        expect(container.querySelector('[data-slot="report-open"]')).toBeDisabled();
         expect(open).not.toHaveBeenCalled();
       } finally {
         open.mockRestore();
-        Reflect.deleteProperty(navigator, "clipboard");
       }
+    });
+
+    it("budget: a browser that cannot copy gets the disabled button and the reason, and no Copy report", () => {
+      Reflect.deleteProperty(navigator, "clipboard");
+      const { container } = render(huge());
+      expect(container.querySelector('[data-slot="report-copy"]')).toBeNull();
+      expect(container.querySelector('[data-slot="report-open"]')).toBeDisabled();
+      expect(container.querySelector('[data-slot="report-clipboard"]')).toHaveTextContent("this browser cannot copy it");
     });
   });
 
   it("a screen that cannot be read turns the switch back off and says why", async () => {
-    const user = userEvent.setup();
+    const user = startUser();
     const { container, getByRole } = render(
       <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={async () => Promise.reject(new Error("herdr read failed"))} />,
     );
@@ -220,21 +239,15 @@ describe("ReportSheetView (ADR 0123)", () => {
   });
 
   it("Copy report copies the whole report, nothing cut, even when the link had to cut the screen", async () => {
-    const user = userEvent.setup();
-    const writeText = vi.fn(async () => {});
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    try {
-      const long = Array.from({ length: 40 }, (_, i) => `row ${String(i)} ${"x".repeat(200)}`).join("\n");
-      const { getByRole, container } = render(
-        <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={async () => long} />,
-      );
-      await user.click(getByRole("switch", { name: "Include the screen" }));
-      await waitFor(() => expect(container.querySelector('[data-slot="report-cut"]')).not.toBeNull());
-      await user.click(getByRole("button", { name: "Copy report" }));
-      expect(writeText).toHaveBeenCalledExactlyOnceWith(reportText(reportFields(base({ screen: long }))));
-    } finally {
-      Reflect.deleteProperty(navigator, "clipboard");
-    }
+    const user = startUser();
+    const long = Array.from({ length: 40 }, (_, i) => `row ${String(i)} ${"x".repeat(200)}`).join("\n");
+    const { getByRole, container } = render(
+      <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={async () => long} />,
+    );
+    await user.click(getByRole("switch", { name: "Include the screen" }));
+    await waitFor(() => expect(container.querySelector('[data-slot="report-cut"]')).not.toBeNull());
+    await user.click(getByRole("button", { name: "Copy report" }));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(reportText(reportFields(base({ screen: long }))));
   });
 
   it("from Settings it says where a pane's own report lives", () => {
@@ -303,14 +316,14 @@ describe("ReportSheet from the unread-dialog card (amendment 2026-10-28, #554)",
   });
 
   it("the person can switch the screen off before anything leaves", async () => {
-    const user = userEvent.setup();
+    const user = startUser();
     const { container, getByRole } = render(
       <ReportSheetView context={CONTEXT} contextError={null} rows={[]} episodes={[]} fromSettings={false} loadScreen={async () => "a row"} dialog={DIALOG} />,
     );
     await waitFor(() => expect(preview(container)).toContain("### The screen\n\na row"));
     await user.click(getByRole("switch", { name: "Include the screen" }));
     expect(preview(container)).not.toContain("### The screen");
-    expect(container.querySelector<HTMLAnchorElement>('[data-slot="report-open"]')?.getAttribute("href")).not.toContain("screen=");
+    expect(await pasteHref(container, user)).not.toContain("screen=");
   });
 });
 
@@ -337,15 +350,15 @@ describe("ReportSheetView: the screen's shape", () => {
     expect(getByText("The screen's shape: its lines, symbols and colours. Every letter becomes a, and long numbers become 0.")).toBeInTheDocument();
     expect(container.querySelector('[data-slot="report-shape-hint"]')?.textContent).toBe("It goes into the link packed, as one line of code. Its rows are below.");
     expect(container.querySelector('[data-slot="report-shape-rows"]')?.textContent).toBe("╭──────╮\n│ Aaa 0 │\n╰──────╯");
-    const href = container.querySelector('[data-slot="report-open"]')?.getAttribute("href") ?? "";
-    const field = new URL(href).searchParams.get(FIELD_IDS.silhouette) ?? "";
-    expect(field.split("\n")).toEqual(["shape1 cols=12 rows=3/3 at=refusal h=0123456789abcdef", expect.stringMatching(/^reader: src=styled profile=claude /u), "PACKEDthree"]);
     // The preview holds the packed line as it leaves.
     expect(preview(container)).toContain("PACKEDthree");
+    const href = await pasteHref(container, startUser());
+    const field = new URL(href).searchParams.get(FIELD_IDS.silhouette) ?? "";
+    expect(field.split("\n")).toEqual(["shape1 cols=12 rows=3/3 at=refusal h=0123456789abcdef", expect.stringMatching(/^reader: src=styled profile=claude /u), "PACKEDthree"]);
   });
 
   it("switched off, the link carries no shape", async () => {
-    const user = userEvent.setup();
+    const user = startUser();
     const { container } = render(
       <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={vi.fn()} loadSilhouette={async () => SILHOUETTE} />,
     );
@@ -353,9 +366,9 @@ describe("ReportSheetView: the screen's shape", () => {
     const toggle = container.querySelector('[aria-labelledby="report-shape"]');
     if (toggle === null) throw new Error("no shape switch");
     await user.click(toggle);
-    const href = container.querySelector('[data-slot="report-open"]')?.getAttribute("href") ?? "";
-    expect(new URL(href).searchParams.has(FIELD_IDS.silhouette)).toBe(false);
     expect(container.querySelector('[data-slot="report-shape-rows"]')).toBeNull();
+    const href = await pasteHref(container, user);
+    expect(new URL(href).searchParams.has(FIELD_IDS.silhouette)).toBe(false);
   });
 
   it("is absent from Settings, which has no pane", () => {
@@ -368,11 +381,12 @@ describe("ReportSheetView: the screen's shape", () => {
   });
 
   it("a shape that cannot be read turns the switch off and says why", async () => {
+    const user = startUser();
     const { container } = render(
       <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={vi.fn()} loadSilhouette={async () => Promise.reject(new Error("herdr read failed"))} />,
     );
     await waitFor(() => expect(container.querySelector('[data-slot="report-shape-hint"]')?.textContent).toContain("herdr read failed"));
-    const href = container.querySelector('[data-slot="report-open"]')?.getAttribute("href") ?? "";
+    const href = await pasteHref(container, user);
     expect(new URL(href).searchParams.has(FIELD_IDS.silhouette)).toBe(false);
   });
 });
