@@ -20,7 +20,24 @@ import { storedInstanceValue } from "../bridge/instance-name.ts";
 
 // The names of the instance's own files live in `bridge/instance-files.ts`, beside the guard that
 // reads them (ADR 0194); re-exported here for the writers.
-export { AGENT_LABEL, agentFilePath, agentLabel, logFileName, pidFileName, taskFilePath, UNIT_NAME, unitFilePath, unitName } from "../bridge/instance-files.ts";
+export {
+  AGENT_LABEL,
+  agentFileInUse,
+  agentFilePath,
+  agentFilePaths,
+  agentLabel,
+  logFileName,
+  OTHER_AGENT_LABEL,
+  otherAgentFilePath,
+  otherAgentLabel,
+  pidFileName,
+  scheduledTaskName,
+  TASK_NAME,
+  taskFilePath,
+  UNIT_NAME,
+  unitFilePath,
+  unitName,
+} from "../bridge/instance-files.ts";
 import { agentLabel, logFileName } from "../bridge/instance-files.ts";
 
 /**

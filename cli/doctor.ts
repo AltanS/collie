@@ -102,7 +102,7 @@ import { packageCommand } from "./package-command.ts";
 import { linkPath, type LinkReader, realLinkFs, resolveLinkTarget } from "./link.ts";
 import { classifyExe, exePathOf, type ExeEvidence } from "../bridge/exe-replaced.ts";
 import { queryTask, TASK_QUERY_PATIENT_MS, taskOwner, windowsPathKey } from "./task-scheduler.ts";
-import { agentLabel, collieBinary, unitName } from "./unit.ts";
+import { collieBinary, scheduledTaskName, unitName } from "./unit.ts";
 import { pidFilePath } from "./lifecycle.ts";
 import { DEFAULT_COLUMNS, type Ui } from "./render.ts";
 import { layoutFindings } from "./doctor-layout.ts";
@@ -1751,7 +1751,7 @@ export function secretsPrivate(deps: Pick<DoctorDeps, "ctx" | "host" | "ownerOnl
  */
 export function windowsTask(deps: Pick<DoctorDeps, "ctx" | "exec" | "host" | "link">): Finding {
   const check = "windows-task";
-  const name = agentLabel(deps.ctx.instance);
+  const name = scheduledTaskName(deps.ctx.instance);
   const lookup = queryTask(deps.exec, name, deps.host, TASK_QUERY_PATIENT_MS);
   // Not "no task is registered": the query did not answer, so Collie does not know (#762).
   if (lookup.kind === "unknown") {

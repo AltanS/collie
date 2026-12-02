@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { AGENT_LABEL, instanceTraces } from "../bridge/instance-files.ts";
+import { AGENT_LABEL, instanceTraces, otherAgentFilePath, TASK_NAME } from "../bridge/instance-files.ts";
 import { bridgeInstanceName } from "../bridge/instance-name.ts";
 import { loadContext, type Environment } from "./context.ts";
 import { managedHandlerPath, PLUGIN_ID } from "../bridge/front-door.ts";
@@ -18,8 +18,9 @@ isolateTestProcess();
 // The guard's "1.31.0 ran here" signs (ADR 0194) must be the files the CLI really names for an
 // instance; a rename on one side would make the guard stop an install 1.31.0 ran.
 describe("instanceTraces names the files the CLI writes for an instance", () => {
-  test("the launchd label is the plugin id, and the module loads on its own in a fresh process", () => {
+  test("the launchd label this build writes and the Windows task's name are the plugin id, and the module loads on its own in a fresh process", () => {
     expect(AGENT_LABEL).toBe(PLUGIN_ID);
+    expect(TASK_NAME).toBe(PLUGIN_ID);
     for (const entry of ["cli/sys.ts", "bridge/front-door.ts", "bridge/instance-files.ts", "bridge/instance-name.ts", "cli/unit.ts"]) {
       const r = Bun.spawnSync([process.execPath, "-e", `await import(${JSON.stringify(join(import.meta.dir, "..", entry))});`], { stdout: "pipe", stderr: "pipe" });
       expect([entry, r.exitCode, r.stderr.toString()]).toEqual([entry, 0, ""]);
@@ -27,11 +28,12 @@ describe("instanceTraces names the files the CLI writes for an instance", () => 
   });
 
 
-  test("unit, agent, pidfile, log, Windows record, serve record and Windows task file", () => {
+  test("unit, agent under either label (ADR 0196), pidfile, log, Windows record, serve record and Windows task file", () => {
     for (const name of ["collie", "collie-collie-x"]) {
       expect(instanceTraces("/h", "/c", name)).toEqual([
         unitFilePath("/h", name),
         agentFilePath("/h", name),
+        otherAgentFilePath("/h", name),
         join("/c", pidFileName(name)),
         join("/c", logFileName(name)),
         taskRecordPath("/c", name, HOST),
@@ -92,6 +94,21 @@ describe("the CLI and the bridge read the same evidence", () => {
       expect(bridge(home, dir)).toBe("collie-collie-x");
     } finally {
       rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test("an agent of the doubled reading under either launchd label counts (ADR 0196)", () => {
+    for (const plist of [agentFilePath, otherAgentFilePath]) {
+      const home = scratch();
+      try {
+        const dir = join(home, "srv", "herdr.collie-x");
+        write(join(dir, ".env"), "COLLIE_PORT=18994\nCOLLIE_INSTANCE=collie-x\n");
+        write(plist(home, "collie-collie-x"), "<plist/>\n");
+        expect([plist.name, cli(ambient(home, dir))]).toEqual([plist.name, "collie-collie-x"]);
+        expect([plist.name, bridge(home, dir)]).toEqual([plist.name, "collie-collie-x"]);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
     }
   });
 

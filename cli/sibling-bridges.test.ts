@@ -5,7 +5,7 @@ import { commandLaneOf, commandOf } from "./context.ts";
 import { fakeExec, fakeFiles } from "./fakes.ts";
 import type { SnapshotRead } from "./history.ts";
 import type { InstanceFolder } from "./context.ts";
-import { findSiblingBridges, isInstallBinary, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
+import { findSiblingBridges, isInstallBinary, serviceBinary, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
 import { agentFilePath, launchAgentPlist, type ServiceSpec, systemdUnit, taskFilePath, taskXml, unitFilePath } from "./unit.ts";
 
 // The other instances of one checkout, named after an update (VM lab 2026-12-01, finding 1). Read
@@ -248,6 +248,20 @@ describe("serviceRunsInstall is exact: only the places this install's layout put
       expect(serviceRunsInstall(make(`${ROOT}/current`, `${ROOT}/current/bin/collie`), next, ROOT)).toBe(true);
       expect(serviceRunsInstall(make(`${ROOT}/versions/1.32.0`, `${ROOT}/versions/1.32.0/bin/collie`), next, `${ROOT}/`)).toBe(true);
     }
+  });
+
+  test("an agent under either launchd label (ADR 0196) is the instance's; the written label's wins when both are on disk", () => {
+    const literal = (label: string, binary: string) =>
+      `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n  <key>Label</key>\n  <string>${label}</string>\n  <key>ProgramArguments</key>\n  <array>\n    <string>${binary}</string>\n    <string>_exec-bridge</string>\n  </array>\n</dict>\n</plist>\n`;
+    const old = `${HOME}/Library/LaunchAgents/herdr.collie-next.plist`;
+    const other = `${HOME}/Library/LaunchAgents/dev.colliepwa.collie-next.plist`;
+    const at = (files: Record<string, string>) => ({ ...on("launchd", old, ""), files: fakeFiles(files) });
+    expect(serviceRunsInstall(at({ [old]: literal("herdr.collie-next", `${ROOT}/bin/collie`) }), next, ROOT)).toBe(true);
+    expect(serviceRunsInstall(at({ [other]: literal("dev.colliepwa.collie-next", `${ROOT}/current/bin/collie`) }), next, ROOT)).toBe(true);
+    const both = at({ [old]: literal("herdr.collie-next", `${ROOT}/bin/collie`), [other]: literal("dev.colliepwa.collie-next", `${ROOT}-old/bin/collie`) });
+    expect(serviceBinary(both, next)).toBe(`${ROOT}/bin/collie`);
+    // Another instance's agent under the new label is not this one's.
+    expect(serviceRunsInstall(at({ [`${HOME}/Library/LaunchAgents/dev.colliepwa.collie.plist`]: literal("dev.colliepwa.collie", `${ROOT}/bin/collie`) }), next, ROOT)).toBeNull();
   });
 
   test("a checkout nested in this one, and a sibling root that shares a prefix, are another install", () => {
