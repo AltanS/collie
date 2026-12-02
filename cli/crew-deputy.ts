@@ -6,7 +6,7 @@ import { currentWarrant, mintWarrant, warrantExpired, type WarrantPush } from ".
 import { EXIT } from "./io.ts";
 import { clientFor, failureLine, linkOf, parseCrewArgs, refuseCrewOnWindows } from "./crew.ts";
 import { pairedRegistryOf } from "./pairing.ts";
-import { firstLine, restartScript, runProbe, transportFailure, type CrewAddDeps, type RemoteRunner } from "./remote.ts";
+import { firstLine, heldSentenceOf, LOCK_HELD_EXIT, restartScript, runProbe, transportFailure, type CrewAddDeps, type RemoteRunner } from "./remote.ts";
 
 // `collie crew deputy <member>` / `--revoke` — the operator names the ONE peer that may take the
 // crown, and arms it (RFC §3, §4.4, §5; CREW_PROTOCOL.md §18).
@@ -539,6 +539,13 @@ async function restartAll(
     const result = await planned.runner.run(restartScript(planned.root));
     if (transportFailure(deps.io, host, result) !== null) {
       mark(rows, id, "inactive", `ssh dropped during the restart on ${host}`);
+      continue;
+    }
+    // The member's install lock refused it (round 7, point 5): not restarted, and the holder is named.
+    if (result.code === LOCK_HELD_EXIT) {
+      const sentence = heldSentenceOf(result.stderr);
+      deps.io.err(`error: Collie on ${host} was not restarted — ${sentence}. Run this again when it is done.`);
+      mark(rows, id, "inactive", `not restarted: ${sentence}`);
       continue;
     }
     if (result.code !== 0) {

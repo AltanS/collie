@@ -104,6 +104,8 @@ describe("the early flag reads only its own words", () => {
       "walky ask",
       "hill",
       "_door-probe",
+      // A crew push's lock verb: its instance is a stored word in its own arguments (round 6).
+      "_install-lock",
     ]);
   });
 

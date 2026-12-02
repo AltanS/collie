@@ -93,16 +93,16 @@ describe("R2: what a bridge runs, also with no plain loopback door", () => {
     anchoredGeneration: null, leadLastDialledAt: null, leadRefusedSecretAt: null, deposed: null, pairingCollision: null,
   });
 
-  test("health first; else the runtime marker while its pid lives; a 1.31 member's marker carries its build too", () => {
-    const alive = (pid: number): boolean => pid === 42;
+  test("health first; else the runtime marker while it names its bridge; a 1.31 member's marker carries its build too", () => {
+    const alive = (m: { readonly pid: number }): boolean => m.pid === 42;
     const health = { kind: "body" as const, text: '{"ok":true,"version":"1.35.0+bbb","deposed":false,"mode":"solo"}' };
-    expect(runningVersionOf({ health, marker: marker("1.34.0+aaa", 42), alive })).toBe("1.35.0+bbb");
+    expect(runningVersionOf({ health, marker: marker("1.34.0+aaa", 42), trusted: alive })).toBe("1.35.0+bbb");
     // A crew member's listener answers nothing on plain HTTP.
-    expect(runningVersionOf({ health: { kind: "silent" }, marker: marker("1.34.0+aaa", 42), alive })).toBe("1.34.0+aaa");
+    expect(runningVersionOf({ health: { kind: "silent" }, marker: marker("1.34.0+aaa", 42), trusted: alive })).toBe("1.34.0+aaa");
     // A dead pid's marker, or a marker from a build too old to name one: nothing.
-    expect(runningVersionOf({ health: { kind: "silent" }, marker: marker("1.34.0+aaa", 43), alive })).toBeNull();
-    expect(runningVersionOf({ health: { kind: "silent" }, marker: marker(null, 42), alive })).toBeNull();
-    expect(runningVersionOf({ health: { kind: "silent" }, marker: null, alive })).toBeNull();
+    expect(runningVersionOf({ health: { kind: "silent" }, marker: marker("1.34.0+aaa", 43), trusted: alive })).toBeNull();
+    expect(runningVersionOf({ health: { kind: "silent" }, marker: marker(null, 42), trusted: alive })).toBeNull();
+    expect(runningVersionOf({ health: { kind: "silent" }, marker: null, trusted: alive })).toBeNull();
   });
 
   test("a member whose snapshot cannot be read still gives a verdict off what it runs, with no signal of its own", () => {

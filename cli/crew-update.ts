@@ -20,6 +20,7 @@ import {
   errorLine,
   firstLine,
   gitOut,
+  heldSentenceOf,
   installerErrorLine,
   LOCK_HELD_EXIT,
   manifestVersionAt,
@@ -1148,7 +1149,7 @@ async function workOne(
   // The far machine's bridge is still running the code it booted with; only its own service manager
   // can move it, so its own `collie restart` is what runs — never a unit name guessed from here.
   deps.emitUpdate({ kind: "leg-start", memberId: id, leg: "restart" });
-  const restarted = await runner.run(restartScript(root, instanceOfFolder(planned.probe.configdir)));
+  const restarted = await runner.run(restartScript(root, instanceOfProbe(planned.probe)));
   if (transportFailure(deps.io, host, restarted) !== null) {
     return legFailed(deps, id, "restart", o.outcomes, `ssh dropped during the restart on ${host}`);
   }
@@ -1216,7 +1217,7 @@ function pushLeg(
     line(deps, `  installing ${build.tag} from ${build.repo} at ${installRoot} on ${target.sshHost}…`);
     return runInstallRelease(
       runner,
-      { installRoot, tag: build.tag, repo: build.repo, version: build.version, instance: instanceOfFolder(planned.probe.configdir) },
+      { installRoot, tag: build.tag, repo: build.repo, version: build.version, instance: instanceOfProbe(planned.probe) },
       INSTALLER_SH,
     );
   }
@@ -1226,7 +1227,7 @@ function pushLeg(
   line(deps, `  pushing ${build.commit.slice(0, 12)} (${Math.round(bundle.length / 1024)} KiB base64) to ${root}…`);
   return runInstall(
     runner,
-    { root, commit: build.commit, version: build.version, repo: build.repo, instance: instanceOfFolder(planned.probe.configdir) },
+    { root, commit: build.commit, version: build.version, repo: build.repo, instance: instanceOfProbe(planned.probe) },
     bundle,
   );
 }
@@ -1458,10 +1459,26 @@ function blocked(deps: Wired, memberId: string, outcomes: Map<string, UpdateRow>
  * the holder's sentence the member printed ("the instance collie-next of this install is updating").
  */
 function lockRefused(deps: Wired, memberId: string, leg: "push" | "restart", outcomes: Map<string, UpdateRow>, stderr: string): Stopped {
-  const said = errorLine(stderr).replace(/^error:\s*/, "").replace(/; nothing was changed$/, "");
-  const sentence = said === "" ? "another instance of its install is updating" : said;
-  deps.io.err(`error: ${memberId} was not touched — ${sentence}. Run \`collie crew update ${memberId}\` again when it is done.`);
+  const sentence = heldSentenceOf(stderr);
+  // A lock that could not be written there (round 7, point 6) waits on a fix, not on a holder.
+  const broken = sentence.startsWith("could not take the install lock");
+  const again = `Run \`collie crew update ${memberId}\` again ${broken ? "once that is fixed" : "when it is done"}.`;
+  // After a good push the new build IS on disk: only the restart was refused (round 7, point 2).
+  if (leg === "restart") {
+    deps.io.err(`error: ${memberId} has the new build on disk and the old one still running — ${sentence}. ${again}`);
+    return legFailed(deps, memberId, leg, outcomes, `built, but ${sentence}; its bridge was not restarted`);
+  }
+  deps.io.err(`error: ${memberId} was not touched — ${sentence}. ${again}`);
   return legFailed(deps, memberId, leg, outcomes, `${sentence}; nothing was changed`);
+}
+
+/**
+ * The instance a member's install lock names: `COLLIE_INSTANCE` from its `.env` when that names one
+ * (the member `crew add --instance hc` made, in the plain folder), else its folder's name.
+ */
+export function instanceOfProbe(probe: { readonly configdir: string; readonly envinstance?: string }): string {
+  const named = (probe.envinstance ?? "").trim();
+  return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(named) ? named : instanceOfFolder(probe.configdir);
 }
 
 /** The instance a member's settings folder belongs to: `herdr.collie-<name>` is `<name>`, any other folder `default`. */

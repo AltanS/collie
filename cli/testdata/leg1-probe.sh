@@ -54,15 +54,17 @@ elif [ -n "$HC" ]; then
 fi
 say configdir "$CFG"
 say configsource "$CFGSOURCE"
-ENVHOST=""; ENVPORT=""; ENVMUX=""
+ENVHOST=""; ENVPORT=""; ENVMUX=""; ENVINSTANCE=""
 if [ -n "$CFG" ] && [ -f "$CFG/.env" ]; then
   ENVHOST=$(sed -n "s/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}COLLIE_HOST=//p" "$CFG/.env" | tail -n 1 | tr -d "\"'\r")
   ENVPORT=$(sed -n "s/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}COLLIE_PORT=//p" "$CFG/.env" | tail -n 1 | tr -d "\"'\r")
   ENVMUX=$(sed -n "s/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}COLLIE_MUX=//p" "$CFG/.env" | tail -n 1 | tr -d "\"'\r")
+  ENVINSTANCE=$(sed -n "s/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}COLLIE_INSTANCE=//p" "$CFG/.env" | tail -n 1 | tr -d "\"'\r")
 fi
 say envhost "$ENVHOST"
 say envport "$ENVPORT"
 say envmux "$ENVMUX"
+say envinstance "$ENVINSTANCE"
 CHECKOUT=""
 for _d in "$HOME/.collie" "$HOME/collie" "$HOME/.local/share/collie/current" "$HOME"/.config/herdr/plugins/github/*/ "$HOME"/.config/herdr/plugins/local/*/; do
   _d=${_d%/}
