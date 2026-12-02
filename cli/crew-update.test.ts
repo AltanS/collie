@@ -935,6 +935,22 @@ describe("a member's turn: push, restart, verify", () => {
     expect(rendered).toContain("built, but the instance collie-next of this install is updating; its bridge was not restarted");
   });
 
+  test("T2: a leg whose shell was stopped (exit 143 or 130) says it was interrupted and that the work there may still hold the lock, never \"failed\"", async () => {
+    for (const code of [143, 130]) {
+      const h = harness({ answers: { "nas.example": { install: { code, stderr: "" } } } });
+      expect(await cmdCrewUpdate(h.deps, ["nas"])).toBe(EXIT.FAIL);
+      const rendered = text(h.io);
+      expect(rendered).toContain(`the push on nas.example was interrupted (exit ${code}) — a build there may still run, and it holds the install lock until it ends.`);
+      expect(rendered).toContain("Run `collie crew update nas` again after that.");
+      expect(rendered).not.toContain("the build failed");
+      expect(legs(h)).not.toContain("nas.example:restart");
+    }
+    const r = harness({ answers: { "nas.example": { restart: { code: 143, stderr: "" } } } });
+    expect(await cmdCrewUpdate(r.deps, ["nas"])).toBe(EXIT.FAIL);
+    expect(text(r.io)).toContain("the restart on nas.example was interrupted (exit 143) — a restart there may still run");
+    expect(text(r.io)).not.toContain("did not come back");
+  });
+
   test("R1: the push and restart legs carry the member's instance to the lock, read off its settings folder", async () => {
     const h = harness({ probes: { "nas.example": { configdir: "/home/pat/.config/herdr/plugins/config/herdr.collie-hc" } } });
     await cmdCrewUpdate(h.deps, ["nas"]);

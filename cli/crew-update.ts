@@ -1129,6 +1129,7 @@ async function workOne(
   // Refused by the member's install lock (R1): another instance of that install is updating, and
   // nothing there was changed. The leg ends now, with the holder's sentence.
   if (result.code === LOCK_HELD_EXIT) return lockRefused(deps, id, "push", o.outcomes, result.stderr);
+  if (INTERRUPT_EXITS.has(result.code)) return legInterrupted(deps, id, "push", o.outcomes, { host, code: result.code, work: release ? "an install" : "a build" });
   if (result.code !== 0) {
     if (release) {
       deps.io.err(`error: the install failed on ${host} — ${installerErrorLine(result.stderr)}`);
@@ -1154,6 +1155,7 @@ async function workOne(
     return legFailed(deps, id, "restart", o.outcomes, `ssh dropped during the restart on ${host}`);
   }
   if (restarted.code === LOCK_HELD_EXIT) return lockRefused(deps, id, "restart", o.outcomes, restarted.stderr);
+  if (INTERRUPT_EXITS.has(restarted.code)) return legInterrupted(deps, id, "restart", o.outcomes, { host, code: restarted.code, work: "a restart" });
   if (restarted.code !== 0) {
     deps.io.err(`error: \`collie restart\` exited ${restarted.code} on ${host} — ${errorLine(restarted.stderr)}`);
     deps.io.err(`       ${id} has the new build on disk and the old one still running. Run \`collie restart\` there.`);
@@ -1470,6 +1472,26 @@ function lockRefused(deps: Wired, memberId: string, leg: "push" | "restart", out
   }
   deps.io.err(`error: ${memberId} was not touched — ${sentence}. ${again}`);
   return legFailed(deps, memberId, leg, outcomes, `${sentence}; nothing was changed`);
+}
+
+/** The exits of a leg whose shell was stopped by a signal: TERM (143) and INT (130), the leg's own traps. */
+const INTERRUPT_EXITS: ReadonlySet<number> = new Set([143, 130]);
+
+/**
+ * A leg whose shell was stopped (`INTERRUPT_EXITS`): never "failed", because the work it started there goes
+ * on without it (the VM lab's T2, 2026-12-02: the build ended well after the shell was gone). The member's
+ * install lock names that work until it ends, so the next run waits for it, then takes the update again.
+ */
+function legInterrupted(
+  deps: Wired,
+  memberId: string,
+  leg: "push" | "restart",
+  outcomes: Map<string, UpdateRow>,
+  a: { readonly host: string; readonly code: number; readonly work: string },
+): Stopped {
+  deps.io.err(`error: the ${leg} on ${a.host} was interrupted (exit ${a.code}) — ${a.work} there may still run, and it holds the install lock until it ends.`);
+  deps.io.err(`       Run \`collie crew update ${memberId}\` again after that.`);
+  return legFailed(deps, memberId, leg, outcomes, `interrupted; ${a.work} there may still run and holds the install lock until it ends`);
 }
 
 /**
