@@ -40,7 +40,13 @@ would hand one pane another pane's conversation.
 2. **No install, no change.** Each entry runs `collie beacon codex-hook`. It writes a hook edge and,
    outside the Herdr TUI, a beacon with harness `codex` and Codex's `session_id`. The existing
    decorator joins the beacon to the pane (ADR 0024: a beacon names, never acts). Without the
-   install no hook runs, so the profile's new edge events take effect nowhere.
+   install no hook runs, so the profile's new edge events take effect nowhere. The one fact that
+   reads the profile alone was the wait of M102 spec 13: an `unknown` send on a harness whose profile
+   names a prompt event carries `awaitingEventUntil`, and the app holds **Send again** until then.
+   That wait now also needs the pane's own word: the edge router's live hook source for the pane sent
+   a prompt or a start edge from the same process (`EdgeRouter.promptEdgesOf`, given to the Send
+   Protocol as `promptEdges`). A Codex pane with only the `notify` line (stops only), or with no hook
+   at all, gets no wait, as before this change.
 3. **The event map is profile data.** The Codex profile's `nativeHooks` block lists the events and
    the seconds `hooks.json` gives each. The parser requires each event to be an `edge` in `hooks` and
    a `start`, `prompt`, `stop` or `end` in `edges.events`, and that kind gives the beacon's status (a
@@ -77,6 +83,9 @@ would hand one pane another pane's conversation.
   cannot read Codex's trust store, so it cannot see that.
 - A person with both the `notify` line and the native hooks gets two stop edges per turn: one more
   screen read.
+- The wait rule is the pane's, not the harness's, so it holds for Claude Code too. A Claude pane whose
+  live source the bridge joined mid-way (no saved source, only stop or tool edges since the bridge
+  started) gets no wait until its next prompt or start edge. A saved source keeps it across a restart.
 - Not proven here: a live current Codex running these hooks in the window and in the daemon, the
   four events on tmux, zellij and Linux, and the `source` words Codex sends. The owner's live check:
   in a scratch HOME on Linux, start a plain `codex` in a core terminal, run the install, trust the
