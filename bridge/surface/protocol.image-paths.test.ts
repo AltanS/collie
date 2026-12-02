@@ -334,10 +334,11 @@ describe("one rule in three places", () => {
   for (const text of TEXTS) {
     test(`the bridge and the web keep the same forms of ${JSON.stringify(text.slice(-40))}`, () => {
       const whole = wholePaste(MEASURED, text.split("\n"), isUploadImagePath);
-      const bridge = [{ images: whole?.images ?? 0, text: whole?.images === 0 ? text : (whole?.lines ?? []).join("\n") }];
+      const own = { images: whole?.images ?? 0, text: whole?.images === 0 ? text : (whole?.lines ?? []).join("\n") };
+      const bridge = [own];
       if (whole?.everyImage !== undefined) bridge.push({ images: whole.everyImage.images, text: whole.everyImage.lines.join("\n") });
       expect(liftForms(text)).toEqual(bridge);
-      expect(liftedPaste(text)).toEqual(bridge[0]);
+      expect(liftedPaste(text)).toEqual(own);
     });
   }
 });
