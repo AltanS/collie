@@ -501,7 +501,7 @@ export function HomeRoute() {
             {/* The Actions palette (ADR 0165): this screen's commands and the panes to go to, in one list. */}
             <ActionsButton />
             <ServerSwitcher servers={data.servers} scope={data.scope} agents={data.agents} />
-            <SessionSwitcher sessions={sessionsHere} scope={data.scope} viewAll={data.viewAll} />
+            <SessionSwitcher sessions={sessionsHere} scope={data.scope} viewAll={data.viewAll} canWrite={!readOnly && data.stale !== true} onMoved={() => revalidator.revalidate()} />
           </>
         }
         rightTrail={<SettingsGear scope={data.scope} />}

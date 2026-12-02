@@ -56,6 +56,11 @@ interface Options {
   onDrop: (rowKey: string, index: number) => void;
   /** Called on a short beat while dragging, so the strip can scroll at its edges. */
   edgeScroll: (clientX: number, clientY: number) => void;
+  /**
+   * A drag released outside the strip, with the release point (ADR 0202): the sidebar moves the row to that place
+   * in its own list. Absent: such a release does nothing, as before.
+   */
+  onRelease?: (rowKey: string, clientX: number, clientY: number) => void;
 }
 
 interface Gesture {
@@ -205,6 +210,7 @@ export function useRowDrag(options: Options) {
       const key = g.key;
       stop();
       if (drop !== null) opts.current.onDrop(key, drop.index);
+      else opts.current.onRelease?.(key, e.clientX, e.clientY);
     },
     [stop],
   );
