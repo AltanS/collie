@@ -133,19 +133,21 @@ export function healthVersionOf(read: SnapshotRead | null): string | null {
 /**
  * What a bridge RUNS, read the ways a CLI reaches its own bridge on every door kind, with no new
  * exposure: its plain `/api/health` (`version`), else the runtime marker it writes into its own state
- * folder at boot (`crew-runtime.json`, `build`), trusted only while the process the marker names is
- * alive. The marker is how the update gate already reads a TLS-only crew member, which serves no plain
- * health (round 6 of the update scope fix, R2). Every crew bridge writes it, 1.31.0 included; a solo
- * bridge writes none and answers plain health. Null: neither says.
+ * folder at boot (`crew-runtime.json`, `build`), trusted only when `trusted` says the process it names
+ * is still that bridge (`markerTrust` in `cli/sibling-bridges.ts`: this install's binary, started no
+ * later than the marker). A marker is never removed, so "the pid lives" alone trusts a reused pid
+ * (round 7, point 1). The marker is how the update gate already reads a TLS-only crew member, which
+ * serves no plain health (round 6, R2). Every crew bridge writes it, 1.31.0 included; a solo bridge
+ * writes none and answers plain health. Null: neither says.
  */
 export function runningVersionOf(a: {
   readonly health: SnapshotRead | null;
   readonly marker: CrewRuntimeMarker | null;
-  readonly alive: (pid: number) => boolean;
+  readonly trusted: (marker: CrewRuntimeMarker) => boolean;
 }): string | null {
   const answered = healthVersionOf(a.health);
   if (answered !== null) return answered;
-  if (a.marker === null || a.marker.build === null || !a.alive(a.marker.pid)) return null;
+  if (a.marker === null || a.marker.build === null || !a.trusted(a.marker)) return null;
   return a.marker.build;
 }
 

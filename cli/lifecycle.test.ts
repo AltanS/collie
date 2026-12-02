@@ -2292,7 +2292,7 @@ describe("status --json", () => {
   test("R2: a crew member whose listener answers nothing on plain HTTP gets the row, off its runtime marker", async () => {
     const files = { [`${ROOT}/herdr-plugin.toml`]: 'version = "1.32.0"\n' };
     const marker = { bootedAt: 1, pid: 4711, mode: "peer" as const, roster: [], build: "1.31.0+22999341e", checkpointedAt: 1, anchoredGeneration: null, leadLastDialledAt: null, leadRefusedSecretAt: null, deposed: null, pairingCollision: null };
-    const running = runningVersionOf({ health: { kind: "silent" }, marker, alive: (pid) => pid === 4711 });
+    const running = runningVersionOf({ health: { kind: "silent" }, marker, trusted: (m) => m.pid === 4711 });
     const h = harness({ ready: true, answers: NAMED, files });
     h.deps.bridgeVerdict = () => Promise.resolve(restartVerdictOf({ kind: "refused", status: 401 }, running));
     expect(await cmdStatus(h.deps)).toBe(EXIT.OK);

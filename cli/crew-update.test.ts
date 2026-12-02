@@ -895,6 +895,15 @@ describe("a member's turn: push, restart, verify", () => {
     expect(legs(h)).not.toContain("pi.example:install");
   });
 
+  test("round 7, point 2: a restart the lock refuses after a good push says the new build is on disk, with the holder's sentence and the command to run again", async () => {
+    const h = harness({ answers: { "nas.example": { restart: { code: LOCK_HELD_EXIT, stderr: "error: the instance next of this install is updating; nothing was changed" } } } });
+    expect(await cmdCrewUpdate(h.deps, ["nas"])).toBe(EXIT.FAIL);
+    const rendered = text(h.io);
+    expect(rendered).toContain("nas has the new build on disk and the old one still running — the instance next of this install is updating. Run `collie crew update nas` again when it is done.");
+    expect(rendered).not.toContain("was not touched");
+    expect(rendered).toContain("built, but the instance next of this install is updating; its bridge was not restarted");
+  });
+
   test("R1: the push and restart legs carry the member's instance to the lock, read off its settings folder", async () => {
     const h = harness({ probes: { "nas.example": { configdir: "/home/pat/.config/herdr/plugins/config/herdr.collie-hc" } } });
     await cmdCrewUpdate(h.deps, ["nas"]);

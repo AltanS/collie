@@ -7,7 +7,7 @@ import { fakeExec, fakeFiles } from "./fakes.ts";
 import type { SnapshotRead } from "./history.ts";
 import { healthVersionOf } from "./snapshot-read.ts";
 import { runsBehind } from "./bridge-behind.ts";
-import { findSiblingBridges, isInstallBinary, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
+import { findSiblingBridges, isInstallBinary, MARKER_START_SLACK_MS, markerTrust, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
 import { agentFilePath, launchAgentPlist, type ServiceSpec, systemdUnit, taskFilePath, taskXml, unitFilePath } from "./unit.ts";
 
 // The other instances of one checkout, named after an update (VM lab 2026-12-01, finding 1). Read
@@ -36,6 +36,24 @@ function healthsOf(bridges: Record<number, string>) {
 /** The files' version in these tests: a release build of 1.32.0 with its stamp. */
 const FILES = "1.32.0+0315867f38";
 
+/** Boot time of the fake machine (epoch seconds, `/proc/stat` `btime`) and the marker's `bootedAt`. */
+const BTIME = 1_800_000_000;
+const BOOTED = BTIME * 1000 + 3_600_000;
+/** A runtime marker as a bridge writes it at boot. */
+const markerAt = (pid: number, build: string | null) => ({
+  bootedAt: BOOTED, pid, mode: "peer" as const, roster: [], build, checkpointedAt: BOOTED,
+  anchoredGeneration: null, leadLastDialledAt: null, leadRefusedSecretAt: null, deposed: null, pairingCollision: null,
+});
+/** The three `/proc` files `markerTrust` reads, for a process at `pid` that runs `argv0` and started at `startedMs`. */
+const procOf = (pid: number, argv0: string, startedMs: number) => {
+  const ticks = Math.round((startedMs - BTIME * 1000) / 10);
+  const fields = ["S", ...Array.from({ length: 18 }, () => "0"), String(ticks), "0", "0"];
+  return {
+    [`/proc/${String(pid)}/cmdline`]: `${argv0}\u0000_exec-bridge\u0000`,
+    [`/proc/${String(pid)}/stat`]: `${String(pid)} (collie) ${fields.join(" ")}\n`,
+    "/proc/stat": `cpu  1 2 3\nbtime ${String(BTIME)}\nprocesses 9\n`,
+  };
+};
 const unit = (root: string, instance: string | null): string =>
   `[Service]\nExecStart=${root}/bin/collie _exec-bridge${instance === null ? "" : `\nEnvironment=COLLIE_INSTANCE=${instance}`}\n`;
 
@@ -126,22 +144,77 @@ describe("findSiblingBridges", () => {
     expect(files.entries).toEqual(before);
   });
 
-  test("R2: a crew member that answers no plain health is read off its runtime marker while that pid lives, and named", async () => {
+  test("R2: a crew member that answers no plain health is read off its runtime marker while it names its bridge, and named", async () => {
     const memberState = `${HOME}/.local/state/collie-hc`;
-    const marker = { bootedAt: 1, pid: 4711, mode: "peer", roster: [], build: "1.31.0+22999341e", checkpointedAt: 1 };
     const files = fakeFiles({
       [`${CFG}/herdr.collie-hc/.env`]: "COLLIE_INSTANCE=hc\n",
       [`${UNITS}/collie-hc.service`]: unit(ROOT, "hc"),
-      [`${memberState}/crew-runtime.json`]: JSON.stringify(marker),
+      [`${memberState}/crew-runtime.json`]: JSON.stringify(markerAt(4711, "1.31.0+22999341e")),
+      ...procOf(4711, `${ROOT}/bin/collie`, BOOTED - 300),
     });
     const load = loads({ hc: sib("hc", `${CFG}/herdr.collie-hc`, 8795, memberState) });
-    const deps = { ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec({ ps: { 4711: "collie _exec-bridge" } }), host: hostFor("linux"), load, health: healthsOf({}).health };
+    const deps = { ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec(), host: hostFor("linux"), load, health: healthsOf({}).health };
     const found = await findSiblingBridges(deps, ROOT, { installed: FILES });
     expect(found).toEqual([{ name: "hc", running: "1.31.0+22999341e", restartNeeded: true, restart: `COLLIE_INSTANCE=hc ${ROOT}/bin/collie restart` }]);
     expect(staleSiblingLines(found, FILES)).toEqual([`note: the instance hc of this install still runs 1.31.0. Restart it onto 1.32.0: COLLIE_INSTANCE=hc ${ROOT}/bin/collie restart`]);
     // The pid gone: the marker is a dead bridge's, and nothing is claimed.
-    const gone = await findSiblingBridges({ ...deps, exec: fakeExec({ ps: {} }) }, ROOT, { installed: FILES });
+    files.remove(`/proc/4711/cmdline`);
+    files.remove(`/proc/4711/stat`);
+    const gone = await findSiblingBridges(deps, ROOT, { installed: FILES });
     expect(gone[0]?.running).toBeNull();
+  });
+
+  describe("round 7, point 1: a stale marker never makes a stopped member \"behind\"", () => {
+    const memberState = `${HOME}/.local/state/collie-hc`;
+    const world = (proc: Record<string, string>) =>
+      fakeFiles({
+        [`${CFG}/herdr.collie-hc/.env`]: "COLLIE_INSTANCE=hc\n",
+        [`${UNITS}/collie-hc.service`]: unit(ROOT, "hc"),
+        [`${memberState}/crew-runtime.json`]: JSON.stringify(markerAt(4711, "1.31.0+22999341e")),
+        ...proc,
+      });
+    const find = (files: ReturnType<typeof fakeFiles>, exec = fakeExec()) =>
+      findSiblingBridges({ ctx: ctx(`${CFG}/herdr.collie`), files, exec, host: hostFor("linux"), load: loads({ hc: sib("hc", `${CFG}/herdr.collie-hc`, 8795, memberState) }), health: healthsOf({}).health }, ROOT, { installed: FILES });
+
+    test("a reused pid: another program holds it now, so the marker says nothing", async () => {
+      const found = await find(world(procOf(4711, "/usr/bin/python3", BOOTED - 300)));
+      expect(found[0]?.running).toBeNull();
+      expect(staleSiblingLines(found, FILES)).toEqual([]);
+    });
+
+    test("a reused pid by a Collie binary of ANOTHER install says nothing either", async () => {
+      const found = await find(world(procOf(4711, `${ROOT}-old/bin/collie`, BOOTED - 300)));
+      expect(found[0]?.running).toBeNull();
+    });
+
+    test("a process younger than the marker is not the bridge that wrote it, also when it runs this install's binary", async () => {
+      const found = await find(world(procOf(4711, `${ROOT}/bin/collie`, BOOTED + 60_000)));
+      expect(found[0]?.running).toBeNull();
+      expect(staleSiblingLines(found, FILES)).toEqual([]);
+      // Inside the slack `btime`'s whole seconds need, it still counts.
+      expect((await find(world(procOf(4711, `${ROOT}/bin/collie`, BOOTED + MARKER_START_SLACK_MS - 10))))[0]?.running).toBe("1.31.0+22999341e");
+    });
+
+    test("a stopped unit gets no sibling line, even with a marker that looks good", async () => {
+      const files = world(procOf(4711, `${ROOT}/bin/collie`, BOOTED - 300));
+      for (const word of ["inactive", "failed"]) {
+        const exec = fakeExec({ answers: [["systemctl --user is-active collie-hc", { stdout: `${word}\n`, code: 3 }]] });
+        expect(await find(files, exec)).toEqual([]);
+      }
+      const running = fakeExec({ answers: [["systemctl --user is-active collie-hc", { stdout: "active\n" }]] });
+      expect((await find(files, running))[0]?.running).toBe("1.31.0+22999341e");
+    });
+
+    test("off Linux the marker is never read: no verdict from it, never \"behind\"", () => {
+      const files = world(procOf(4711, `${ROOT}/bin/collie`, BOOTED - 300));
+      for (const platform of ["darwin", "win32"] as const) {
+        expect(markerTrust({ files, host: hostFor(platform) }, ROOT)(markerAt(4711, "1.31.0+22999341e"))).toBe(false);
+      }
+      expect(markerTrust({ files, host: hostFor("linux") }, ROOT)(markerAt(4711, "1.31.0+22999341e"))).toBe(true);
+      // An unreadable stat (a namespace that hides it) fails the same way.
+      files.remove("/proc/4711/stat");
+      expect(markerTrust({ files, host: hostFor("linux") }, ROOT)(markerAt(4711, "1.31.0+22999341e"))).toBe(false);
+    });
   });
 
   test("a line for a run's record names the full path in every sibling line, also when PATH's collie is this install", async () => {

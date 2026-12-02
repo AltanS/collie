@@ -246,12 +246,26 @@ export function readLock(files: Files, stateDir: string): UpdateLock | null {
 
 /**
  * The `_apply-update` child's mark on this instance's update lock (`UpdateLock.child`): its own pid
- * beside its parent's, with `at` refreshed. Only over the parent's own entry.
+ * beside its parent's, with `at` refreshed. Only over the parent's own entry, and by write-to-temp and
+ * rename as `beatInstallLock` does, so a reader never sees half a file and a take between the two
+ * reads keeps its own entry.
  */
 export function markLockChild(files: Files, stateDir: string, a: { readonly parent: number; readonly child: number; readonly now: number }): void {
-  const held = readLock(files, stateDir);
+  const file = updateLockPath(stateDir);
+  const text = files.read(file);
+  const held = parseUpdateLock(text);
   if (held === null || held.pid !== a.parent || a.parent === a.child) return;
-  files.write(updateLockPath(stateDir), `${JSON.stringify({ pid: held.pid, at: a.now, child: a.child })}\n`, RUN_FILE_MODE);
+  const temp = `${file}.${String(a.child)}.child`;
+  try {
+    files.write(temp, `${JSON.stringify({ pid: held.pid, at: a.now, child: a.child })}\n`, RUN_FILE_MODE);
+    if (files.read(file) !== text) {
+      files.remove(temp);
+      return;
+    }
+    files.rename(temp, file);
+  } catch {
+    /* a mark that cannot be written leaves the parent's entry; the lock then reads as before */
+  }
 }
 
 /** Take the lock for `pid`. The caller has already asked {@link lockVerdict} whether it may. */

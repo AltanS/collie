@@ -58,10 +58,14 @@ export function lifecycleDeps(io: Io, ui: Ui | null = null, opts: { readonly rep
       const reader = { ctx, files: realFiles, fetch: (url: string, init?: RequestInit) => fetch(url, init) };
       const read = await readOwnSnapshot(reader, { extraHeaders: identityHeader({ ctx }) });
       // What it runs: `/api/health` (the local view of the snapshot carries no version), else its
-      // runtime marker while that pid lives (a crew member's listener serves no plain health).
+      // runtime marker while it still names its bridge (a crew member's listener serves no plain health;
+      // `markerTrust`, round 7 point 1).
       const health = await readOwnSnapshot(reader, { extraHeaders: identityHeader({ ctx }), path: "/api/health" });
       const marker = parseMarker(realFiles.read(crewRuntimePath(ctx.stateDir)));
-      return restartVerdictOf(read, runningVersionOf({ health, marker, alive: (pid) => deps.exec.processCommand(pid) !== null }));
+      const { markerTrust } = await import("./sibling-bridges.ts");
+      const { installRootOf } = await import("../bridge/install-lock-file.ts");
+      const trusted = markerTrust({ files: realFiles, host: HOST }, installRootOf(ctx.root, HOST));
+      return restartVerdictOf(read, runningVersionOf({ health, marker, trusted }));
     },
   };
   return deps;

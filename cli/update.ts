@@ -45,7 +45,7 @@ import { readReleaseTag, stampPackageJson, stampToml } from "../scripts/release-
 import { STAGING_LOG_LINES, STAGING_LOG_PREFIX, stagingLogPath } from "../bridge/staging-log.ts";
 import { manifestVersionFrom, readBuildInfo, versionCore } from "../bridge/version.ts";
 import { type BuildDeps, cmdBuild } from "./build.ts";
-import { logFilePath, supervisionTier, systemdUserSession } from "./lifecycle.ts";
+import { logFilePath, systemdUserSession } from "./lifecycle.ts";
 import {
   binaryLayout,
   type BinaryLayout,
@@ -73,7 +73,7 @@ import {
   takeInstallLock,
 } from "./install-lock.ts";
 import { installLockSentence, installRootOf as installRootOfCode } from "../bridge/install-lock-file.ts";
-import { serviceBinary, serviceRunsInstall, type SiblingBridge, staleSiblingLines } from "./sibling-bridges.ts";
+import { serviceBinary, serviceRunsInstall, serviceStopped, type SiblingBridge, staleSiblingLines, unitStateWord } from "./sibling-bridges.ts";
 import { bridgeRunsBehind, installedFilesVersion } from "./bridge-behind.ts";
 import { instanceCommand } from "../bridge/instance-command.ts";
 import type { RestartVerdict } from "./snapshot-read.ts";
@@ -1835,18 +1835,8 @@ function childSawLine(deps: UpdateDeps): string {
  * `failed`, `inactive`), or null where there is no such word: another supervisor, no answer.
  */
 function serviceStateWord(deps: UpdateDeps): string | null {
-  if (supervisionTier(deps.exec, deps.host, deps.ctx.env) !== "systemd") return null;
-  try {
-    const r = deps.exec.capture("systemctl", ["--user", "is-active", unitName(deps.ctx.instance)], SERVICE_STATE_TIMEOUT_MS);
-    const word = r.stdout.trim().split("\n")[0]?.trim() ?? "";
-    return r.found && /^[a-z-]+$/.test(word) ? word : null;
-  } catch {
-    return null;
-  }
+  return unitStateWord(deps, deps.ctx.instance);
 }
-
-/** How long `systemctl is-active` may take before its word is left out. */
-const SERVICE_STATE_TIMEOUT_MS = 5_000;
 
 /**
  * THE FILES ARE CURRENT; IS THE BRIDGE? The end of every "nothing to take" verdict on a whole install.
@@ -1891,6 +1881,8 @@ async function settleRunningBridge(
   if (verdict === null || !bridgeRunsBehind({ running: verdict.running, restartNeeded: verdict.restartNeeded, files: filesNow })) {
     return nothingTaken(deps);
   }
+  // NEVER A STOPPED SERVICE, whatever the verdict says (round 7, point 1b): a restart would start it.
+  if (serviceStopped(deps, deps.ctx.instance)) return nothingTaken(deps);
   const onDisk = versionCore(files);
   const running = verdict.running === null ? null : versionCore(verdict.running);
   if (running !== null && compareSemver(running, onDisk) > 0) {

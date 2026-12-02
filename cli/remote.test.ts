@@ -35,6 +35,7 @@ import {
   memberInstallKind,
   routeOf,
   installScript,
+  LOCK_HELD_EXIT,
   membershipScript,
   muxChoice,
   muxProbeScript,
@@ -2224,6 +2225,27 @@ describe("re-running against the same host", () => {
     });
     expect(await run(h)).toBe(EXIT.FAIL);
     expect(text(h.io)).toContain("The new build is on disk there and the old one is still running");
+  });
+
+  test("round 7, point 5: a restart the member's install lock refuses names the holder, not a failed restart", async () => {
+    const h = harness({
+      store: leadStore({ peers: [member({ memberId: "nas", address: "100.64.10.9:8787" })] }),
+      answers: {
+        probe: {
+          stdout: probeOut({
+            checkout: REMOTE_CHECKOUT,
+            commit: "0000feed0000feed0000feed0000feed0000feed",
+            envhost: "100.64.10.9",
+            dirty: "no",
+          }),
+        },
+        membership: { stdout: ["crew   the herd  (crew-1)", "mode   peer", "self   nas  abcd…"].join("\n") },
+        restart: { code: LOCK_HELD_EXIT, stderr: "error: the instance next of this install is updating; nothing was changed" },
+      },
+    });
+    expect(await run(h)).toBe(EXIT.FAIL);
+    expect(text(h.io)).toContain("error: Collie on nas.example was not restarted — the instance next of this install is updating.");
+    expect(text(h.io)).not.toContain("`collie restart` exited 29");
   });
 
   test("a host key this machine has not met fails with a hint to connect once by hand", async () => {
