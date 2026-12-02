@@ -20,6 +20,7 @@ import {
   CREW_CLIENT_FORWARD_FIELD,
   CREW_LAUNCH_PLACE_FIELD,
   CREW_SUGGESTIONS_FIELD,
+  CREW_MENTION_FIELD,
   CREW_PREFIX,
   PAIRING_LABEL_COLLISION,
   PREFLIGHT_FRESH,
@@ -607,6 +608,11 @@ export interface HelloResult {
    * sent a whole number. **Absent means "an older build"**: no `suggestions` for it in `/api/config?host=`.
    */
   readonly suggestions?: number;
+  /**
+   * The file-mention contract that member serves (ADR 0203, `mention`). Set only when it sent a whole number.
+   * **Absent means "an older build"**: no `mention` for it in `/api/config?host=`.
+   */
+  readonly mention?: number;
 }
 
 export interface PeerClientDeps {
@@ -812,6 +818,8 @@ export class PeerClient {
     const launchPlace = parseLaunchPlace(outcome.value);
     // ADR 0200's suggested prompts, read the same absent-means-closed way.
     const suggestions = parseSuggestionsVersion(outcome.value);
+    // ADR 0203's file mention, read the same absent-means-closed way.
+    const mention = parseMentionVersion(outcome.value);
     const value: HelloResult = {
       protocol,
       member,
@@ -827,7 +835,8 @@ export class PeerClient {
     const withSurface = surfaceVersion === null ? withCards : { ...withCards, surfaceVersion };
     const withClient = clientForward === null ? withSurface : { ...withSurface, clientForward };
     const withPlace = launchPlace === null ? withClient : { ...withClient, launchPlace };
-    return { ...outcome, value: suggestions === null ? withPlace : { ...withPlace, suggestions } };
+    const withSuggestions = suggestions === null ? withPlace : { ...withPlace, suggestions };
+    return { ...outcome, value: mention === null ? withSuggestions : { ...withSuggestions, mention } };
   }
 
   /**
@@ -1754,6 +1763,15 @@ export function parseLaunchPlace(value: JsonValue): number | null {
  */
 export function parseSuggestionsVersion(value: JsonValue): number | null {
   const version = asRecord(value)?.[CREW_SUGGESTIONS_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/**
+ * The file mention's number off a `hello` answer (ADR 0203), or `null` when it sent none. Read like
+ * {@link parseSurfaceVersion}: only a positive safe integer counts.
+ */
+export function parseMentionVersion(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_MENTION_FIELD];
   return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
 }
 

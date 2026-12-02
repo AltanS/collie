@@ -27,7 +27,7 @@ import { DEFAULT_EDGE_PROFILE, type EdgeKind } from "../../web/src/lib/surface/e
 import { emptyFoldState, readFold, stepFold, type FoldContext, type FoldState, type SurfaceInput, type SurfaceRead } from "../../web/src/lib/surface/fold.ts";
 import { boxInk, ghostSuggestion, readIsUnstyled, rowText, wholeDraft, type IdleProfile } from "../../web/src/lib/surface/frame.ts";
 import { legacyFree, liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
-import { findProfile, loadProfiles, profileFor, type Profile } from "../../web/src/lib/surface/profile.ts";
+import { findProfile, loadProfiles, profileFor, type MentionProfile, type Profile } from "../../web/src/lib/surface/profile.ts";
 import { askOf, frameImageKey, isFree, modalWord, shortHash, type Ask, type Surface, type SurfaceTurn } from "../../web/src/lib/surface/surface.ts";
 import type { CounterKey } from "./counters.ts";
 import { ASK_LIFETIME_MS, type AskBook } from "./ask.ts";
@@ -256,6 +256,17 @@ export class SurfaceShadow {
     if (state === undefined || state.read === null || state.status === "revoked" || state.rangeRevoked) return false;
     const profile = loadProfiles().get(state.profileId);
     return profile !== undefined && profile.keys.interrupt.length > 0;
+  }
+
+  /**
+   * How the pane's harness reads a file reference (ADR 0203): the matched profile's `mention` block, for a
+   * pane read under that profile and not revoked at the binary's version, as {@link canStopOf} asks. Null
+   * otherwise. The pane row carries the form (bridge/mention.ts); a client offers files only with it.
+   */
+  mentionOf(paneId: string): MentionProfile | null {
+    const state = this.panes.get(paneId);
+    if (state === undefined || state.read === null || state.status === "revoked" || state.rangeRevoked) return null;
+    return loadProfiles().get(state.profileId)?.mention ?? null;
   }
 
   /** Every pane's Surface and every counter, for the debug route. */

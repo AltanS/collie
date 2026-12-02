@@ -1084,6 +1084,11 @@ export interface Profile {
    * ({@link nativeHookStatus}). Optional: a profile without it has no such install.
    */
   readonly nativeHooks?: Readonly<Record<string, number>>;
+  /**
+   * How the harness reads a file reference typed in its box (ADR 0203). Optional: a profile without it
+   * has no proven form, and no client offers files for its panes.
+   */
+  readonly mention?: MentionProfile;
 }
 
 /** The edge kinds a native hook may have: the four that say where a session's turn stands. */
@@ -1112,6 +1117,30 @@ export function nativeHookEvents(profile: Profile): readonly NativeHookEvent[] {
   });
 }
 
+/**
+ * The `mention` block (ADR 0203): the text a harness reads as a reference to a file in its folder, and
+ * what Collie does when a send ENDS on one. The harness opens its own file list for the last word of the
+ * box, and on most harnesses Enter then takes that list's highlight instead of sending. A profile names the
+ * block only where both the form and the end are proven, each in `note`.
+ */
+export interface MentionProfile {
+  /** The sign before the path (`@`). Never empty, never white space or a control character. */
+  readonly lead: string;
+  /**
+   * How a path with white space is written: `double` wraps it as `lead"path"`; null means such a name
+   * is not offered. A name with a `"` is never offered where quoting is on.
+   */
+  readonly quote: "double" | null;
+  /**
+   * What makes a send that ends on a mention safe. `submit`: the submit key ignores the harness's list
+   * (it needs `idle.volatile.below.popups`, whose `submitIgnores` says so), so nothing changes. `space`:
+   * the Send Protocol types one space after the text before the submit key, which closes the list.
+   */
+  readonly end: "submit" | "space";
+  /** Where the form and the end are proven: a document, a recording, a test. */
+  readonly note: string;
+}
+
 /** A profile that failed its check. `path` names the field, for example `keys.clear.slack`. */
 export class ProfileError extends Error {
   readonly path: string;
@@ -1129,6 +1158,7 @@ const FRAME_WALKS = ["edges", "interior"] as const;
 const SCROLL_KEEPS = ["tail"] as const satisfies readonly FrameScroll["keeps"][];
 const ENTER_MODES = ["queues", "steers", "submits", "ignored"] as const;
 const COMMAND_MODES = ["queues", "runs", "drops", "steers"] as const;
+const MENTION_ENDS = ["submit", "space"] as const;
 const SEMVER = /^\d+\.\d+\.\d+$/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const RANGE = /^(\d+\.\d+\.\d+) - (\d+\.\d+\.\d+|\*)$/;
@@ -2067,7 +2097,8 @@ export function parseProfile(raw: JsonValue): Profile {
   const withAsk = ask === undefined ? withPaste : { ...withPaste, ask };
   const withEdges = edges === undefined ? withAsk : { ...withAsk, edges };
   const withHold = hold === undefined ? withEdges : { ...withEdges, hold };
-  return nativeHooks === undefined ? withHold : { ...withHold, nativeHooks };
+  const withNative = nativeHooks === undefined ? withHold : { ...withHold, nativeHooks };
+  return root.mention === undefined ? withNative : { ...withNative, mention: parseMention(root.mention, idleBlock) };
 }
 
 /**
@@ -2090,6 +2121,23 @@ function parseNativeHooks(value: JsonValue, hooks: Readonly<Record<string, HookK
       return [event, seconds];
     }),
   );
+}
+
+/**
+ * The `mention` block (ADR 0203). The lead is a short sign with no white space and no control character;
+ * `end: "submit"` needs the popups block that says the submit key ignores the harness's list.
+ */
+function parseMention(value: JsonValue, idle: Profile["idle"]): MentionProfile {
+  const node = object(value, "mention");
+  const lead = text(field(node, "lead", "mention"), "mention.lead");
+  if (lead.length === 0 || lead.length > 8 || /[\s\p{Cc}"]/u.test(lead)) fail("mention.lead", "must be 1 to 8 characters with no white space, quote or control character");
+  const quoteNode = field(node, "quote", "mention");
+  if (quoteNode !== null && quoteNode !== "double") fail("mention.quote", 'must be "double" or null');
+  const end = oneOf(field(node, "end", "mention"), "mention.end", MENTION_ENDS);
+  if (end === "submit" && idle.volatile.below.popups?.submitIgnores !== true) fail("mention.end", "submit needs idle.volatile.below.popups");
+  const proof = text(field(node, "note", "mention"), "mention.note");
+  if (proof.trim().length === 0) fail("mention.note", "must not be empty");
+  return { lead, quote: quoteNode === "double" ? "double" : null, end, note: proof };
 }
 
 /**

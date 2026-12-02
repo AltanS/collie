@@ -300,7 +300,7 @@ export interface CrewLeadDeps {
   readonly hello?: (
     link: CrewLink,
   ) => Promise<
-    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number; readonly launchPlace?: number; readonly suggestions?: number }>
+    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number; readonly launchPlace?: number; readonly suggestions?: number; readonly mention?: number }>
   >;
   /** This collie's member id and label — the `servers[0]` entry (§9.2). */
   readonly self: { readonly id: string; readonly name: string };
@@ -551,6 +551,8 @@ export class CrewLead {
   /** The `place` grammar each member sent on its last hello (M110), assigned like {@link surfaceVersions}. */
   private readonly launchPlaces = new Map<string, number>();
   private readonly suggestionVersions = new Map<string, number>();
+  /** The file-mention number each member sent on its last hello (ADR 0203), assigned like {@link suggestionVersions}. */
+  private readonly mentionVersions = new Map<string, number>();
   /**
    * Members whose CURRENT link has already answered a hello, so their block is as fresh as the link.
    *
@@ -693,6 +695,7 @@ export class CrewLead {
         this.clientForwards.delete(id);
         this.launchPlaces.delete(id);
         this.suggestionVersions.delete(id);
+        this.mentionVersions.delete(id);
         this.sweptVersions.delete(id);
         this.muxAsked.delete(id);
         this.loggedState.delete(id);
@@ -1254,6 +1257,8 @@ export class CrewLead {
         if (outcome.ok) this.setLaunchPlace(link.memberId, outcome.value.launchPlace ?? null);
         // ADR 0200: ASSIGNED too. A member that stops sending it has no suggested prompts for the phone.
         if (outcome.ok) this.setSuggestionsVersion(link.memberId, outcome.value.suggestions ?? null);
+        // ADR 0203: ASSIGNED too. A member that stops sending it offers no files for its panes.
+        if (outcome.ok) this.setMentionVersion(link.memberId, outcome.value.mention ?? null);
       }
     } catch (err) {
       // Defensive, exactly as `sweep` is: failure is a value everywhere in the crew client, so a
@@ -1320,6 +1325,17 @@ export class CrewLead {
   /** The suggested-prompts number a member's last hello announced (ADR 0200), or `null`. It dials nobody. */
   suggestionsFor(memberId: string): number | null {
     return this.suggestionVersions.get(memberId) ?? null;
+  }
+
+  /** Record the file-mention number one hello carried, or drop the entry when it carried none. */
+  private setMentionVersion(memberId: string, version: number | null): void {
+    if (version === null) this.mentionVersions.delete(memberId);
+    else this.mentionVersions.set(memberId, version);
+  }
+
+  /** The file-mention number a member's last hello announced (ADR 0203), or `null`. It dials nobody. */
+  mentionFor(memberId: string): number | null {
+    return this.mentionVersions.get(memberId) ?? null;
   }
 
   /**

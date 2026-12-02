@@ -64,6 +64,16 @@ need a rule to be read right.
 - Each event must be an `edge` in `hooks` and a `start`, `prompt`, `stop` or `end` in `edges.events`. The edge kind also says the status the hook's beacon writes: a `prompt` is `working`, the rest are `idle`.
 - A profile without the block has no such install. The next harness with its own hook file adds a block here, not a table in code.
 
+## File mentions
+
+- `mention` says how the harness reads a reference to a file in its folder (ADR 0203). Without it, no client offers files for the harness's panes.
+- `mention.lead` is the sign before the path, such as `@`. `mention.quote` is `double` where the harness reads `@"a b.ts"`, or null; with null a name with white space is not offered.
+- `mention.end` says why a send that ends on a mention is safe. The harness opens its own file list for the last word, and Enter can take that list's highlight instead of sending.
+  - `submit`: the submit key ignores the list. It needs `idle.volatile.below.popups`.
+  - `space`: the Send Protocol types one space after the text before the submit key.
+- `mention.note` names the proof of both parts. A profile names the block only where a document or a recording proves the form, and a recording or a protocol test proves the end.
+- Only omp has the block today. The documented forms of the others wait for a recording of the end: Claude Code `@path` (Enter takes the list's highlight), Codex a plain path (quoted with white space), pi `@path` or `@"path"`, kiro `@path` or `@"path"`, hermes `@file:path`.
+
 ## Identity
 
 - `identity.agentNames` lists other names a multiplexer reports for the harness.

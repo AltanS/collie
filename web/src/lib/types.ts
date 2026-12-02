@@ -197,6 +197,12 @@ export interface AgentView {
    */
   suggestions?: Suggestion[];
   /**
+   * How this pane's harness reads a reference to a file in its folder (ADR 0203), from its input profile:
+   * the sign before the path and whether a name with white space is quoted. The composer offers files on
+   * `@` only with it; absent (no proven form, an older bridge or member) offers none. Mirrors bridge/types.ts.
+   */
+  mention?: PaneMention;
+  /**
    * Epoch ms of this agent's last status transition, as the bridge observed it. Absent on an older
    * bridge — which is exactly why triage degrades cleanly; see `triage()`.
    */
@@ -1843,8 +1849,20 @@ export type FileRead =
       text: string;
     };
 
-/** GET …/files and GET …/files?dir= — a folder, asked by pane or by workspace. */
-export type FilesListResponse = ChangesWorkspace & FilesListing;
+/**
+ * GET …/files and GET …/files?dir= — a folder, asked by pane or by workspace. A pane's listing also says where
+ * the pane's own folder sits under `root` (`cwdDir`, ADR 0203): `/`-separated, `""` at the root, `null` outside
+ * it, absent from an older bridge and on a workspace's listing.
+ */
+export type FilesListResponse = ChangesWorkspace & FilesListing & { cwdDir?: string | null };
+
+/** A pane's `mention` (ADR 0203): the harness's own form of a file reference. Mirrors bridge/types.ts. */
+export interface PaneMention {
+  /** The sign before the path, such as `@`. */
+  lead: string;
+  /** `double`: a path with white space is written `lead"path"`. `null`: such a name is not offered. */
+  quote: "double" | null;
+}
 /** GET …/files?path= — one file, asked by pane or by workspace. */
 export type FileReadResponse = ChangesWorkspace & FileRead;
 
@@ -2594,6 +2612,11 @@ export interface BridgeConfig {
    * Absent from an older bridge or crew member, whose panes carry none.
    */
   suggestions?: number;
+  /**
+   * The file-mention contract number (ADR 0203): `1` means this host's panes may carry `mention` and its pane
+   * Files listing `cwdDir`. Absent from an older bridge or crew member.
+   */
+  mention?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

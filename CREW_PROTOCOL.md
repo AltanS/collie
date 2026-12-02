@@ -512,6 +512,13 @@ answering build:
   reads as absent. The lead replaces it on every successful hello, as it does `launchPlace`. The crew
   protocol's own version does not move for it.
 
+- `mention` is **OPTIONAL**, added 2026-12-02 (ADR 0203): one positive integer, the version of the file
+  mention this member serves (`MENTION_VERSION`, `1`: a pane may carry `mention`, and the pane Files listing
+  carries `cwdDir`). Sent by every build that serves the 1:1 routes. **Absent means "an older build"** (§7.1):
+  that member sends neither, and the lead publishes no `mention` for it in `/api/config?host=`. A value that is
+  not a positive whole number reads as absent. The lead replaces it on every successful hello, as it does
+  `suggestions`. The crew protocol's own version does not move for it.
+
 `hello` gains nothing else. It is what an *admitted* member uses to confirm a link, so it must not
 become a place to learn something an unadmitted caller wants; a version is admissible there for the
 same reason `member` is — it is already knowable to anyone who has cleared both factors. A warrant
@@ -882,6 +889,19 @@ updated machines, so build skew is the steady state (§7), and this section is t
   no new route, no new verb and no new header. The list is never in the `see` view of a token, and a lead's
   `/api/config?host=<member>` publishes the member's `suggestions` number (the `hello` field below), capped
   at the lead's own.
+
+- **A pane gained an optional `mention`** (added 2026-12-02, ADR 0203): `{ lead, quote }`, how the pane's
+  harness reads a reference to a file in its folder, copied by the member from the matched input profile
+  (`lead` the sign before the path, `quote` `"double"` or `null`). Additive-optional with the closed reading
+  this section requires: **absent means the phone offers no files for the pane**, exactly as before the field.
+  The form lands in a person's draft, so a lead reads it again (`bridge/crew/merge.ts` `untagPane`,
+  `bridge/mention.ts` `memberMention`): only a `lead` of 1 to 8 characters with no white space, quote or control
+  character and a `quote` of `"double"` or `null` stay; anything else drops the field. It is harness metadata,
+  not program text and no file name, so no mask touches it, and it is never in the `see` view of a token. A
+  member's pane Files listing (`GET /api/pane/:id/files`, forwarded as today) gains `cwdDir`, the pane's folder
+  under the listing's root; an older member sends none. `CREW_PROTOCOL_VERSION` stays `2`, no new route, no new
+  verb and no new header. A lead's `/api/config?host=<member>` publishes the member's `mention` number (the
+  `hello` field above), capped at the lead's own.
 
 - **An addition a lead has no reader for is INERT, not merely tolerated — measured, not assumed**
   (2026-09-08, §16's version-skew leg). This section's promise used to rest on a unit test with a

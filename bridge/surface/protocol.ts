@@ -2580,6 +2580,54 @@ export function retryCommandId(recordId: string, now: number, serial: number): s
   return `${recordId.slice(0, 44)}-d${Math.max(0, Math.floor(now)).toString(36)}${(serial % 46656).toString(36)}`;
 }
 
+/** The modes that type the request's text and then press a submit key: the ones the end of a mention matters to. */
+const MENTION_TYPED: ReadonlySet<SendMode> = new Set<SendMode>(["send", "command", "append", "replace"]);
+
+/** The regular expression source of a lead, every character taken literally. */
+function literal(lead: string): string {
+  return lead.replace(/[\\^$.*+?()[\]{}|/-]/gu, "\\$&");
+}
+
+/**
+ * Whether a text ENDS on a file mention in the harness's form (ADR 0203): its last word is the lead and a
+ * path, or the lead and a path in double quotes. A text that ends on white space does not: the harness's own
+ * file list follows only the word at the cursor, and a space closed it.
+ */
+export function endsOnMention(text: string, lead: string): boolean {
+  return new RegExp(`(?:^|\\s)${literal(lead)}(?:"[^"\\r\\n]+"|[^\\s"]\\S*)$`, "u").test(text);
+}
+
+/**
+ * A send whose text ends on a file mention, on a harness whose profile names `mention.end: "space"` (ADR 0203):
+ * the same request with one space after its text, so the harness's own file list for the last word closes before
+ * the submit key, which would otherwise take that list's highlight and send nothing. Every step after this one
+ * (the typing, the box compare, the receipt) reads the request with the space. Only a mode that types the text and
+ * then submits, and never a sign-in code; any other request, profile or text comes back as it was. The stored
+ * record keeps the text the client sent, so a retry of the id still matches it. A harness whose `end` is `submit`
+ * needs nothing here: its submit key ignores the list.
+ */
+export function withMentionEnd(request: SendRequest, match: PaneProfileMatch | null): SendRequest {
+  const mention = match?.profile.mention;
+  if (mention?.end !== "space" || !MENTION_TYPED.has(request.mode) || request.secret === true) return request;
+  return endsOnMention(request.text, mention.lead) ? { ...request, text: `${request.text} ` } : request;
+}
+
+/**
+ * A `command` whose text starts with the harness's mention lead, on a harness whose profile does not reserve
+ * that lead (ADR 0203): the same request as a plain `send`. A client that cannot see the profile (the web's
+ * `COMMAND_LEADS` holds `@` for every harness) marks `@README.md` a command; on such a harness the lead only
+ * opens the harness's file list and the text is a message, so it commits with the submit key, which ignores
+ * that list where `mention.end` is `submit`. The bridge decides it from profile data, so every client gets
+ * one answer. The stored record keeps the mode the client sent.
+ */
+export function mentionAsMessage(request: SendRequest, match: PaneProfileMatch | null): SendRequest {
+  const profile = match?.profile;
+  const lead = profile?.mention?.lead;
+  if (request.mode !== "command" || profile === undefined || lead === undefined) return request;
+  if (reservedLead(request.text, profile.reservedLeads) !== null || !request.text.trimStart().startsWith(lead)) return request;
+  return { ...request, mode: "send" };
+}
+
 const HOLDABLE: ReadonlySet<SendMode> = new Set<SendMode>(["send", "command", "replace"]);
 /** The modes that join the end of a pane's queue: a new message or command the person typed. */
 const JOINS: ReadonlySet<SendMode> = new Set<SendMode>(["send", "command"]);
@@ -4893,7 +4941,9 @@ export class SendProtocol {
     const expected = own !== null || starting === null ? null : await this.deps.profile(starting, target.paneId);
     const match = own ?? expected;
     const state: RunState = {
-      ...this.bareState(request, record, target, match),
+      // ADR 0203: a text that starts with an unreserved mention lead is a message, and a text that ends on a
+      // file mention gets the space its profile's `mention.end` asks for.
+      ...this.bareState(withMentionEnd(mentionAsMessage(request, match), match), record, target, match),
       released: release,
       overDraft,
       starting: own === null ? expected !== null : starting !== null,

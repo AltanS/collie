@@ -1554,3 +1554,45 @@ describe("the steer keys (M69)", () => {
     expect(parseProfile(change(raw("codex"), ["keys", "steerDelayMs"], 3000)).keys.steerDelayMs).toBe(3000);
   });
 });
+
+// ADR 0203: how a harness reads a file reference, and what makes a send that ends on one safe.
+describe("the mention block", () => {
+  const rawOf = (id: string): JsonObject => parseJsonObject(readFileSync(join(PROFILES_DIR, `${id}.json`), "utf8"))!;
+  const block = { lead: "@", quote: null, end: "space", note: "Lab note." };
+
+  it("omp ships it with the submit end, and no other profile names one yet", () => {
+    expect(loadProfiles().get("omp")?.mention).toMatchObject({ lead: "@", quote: null, end: "submit" });
+    for (const [id, profile] of loadProfiles()) {
+      if (id === "omp") continue;
+      expect(profile.mention, id).toBeUndefined();
+    }
+  });
+
+  it("parses lead, quote, end and note", () => {
+    expect(parseProfile(change(rawClaude(), ["mention"], block)).mention).toEqual({ lead: "@", quote: null, end: "space", note: "Lab note." });
+    expect(parseProfile(change(rawClaude(), ["mention"], { ...block, lead: "@file:", quote: "double" })).mention).toMatchObject({ lead: "@file:", quote: "double" });
+  });
+
+  const cases: [string, JsonValue, string][] = [
+    ["an empty lead", { ...block, lead: "" }, "mention.lead"],
+    ["a lead with a space", { ...block, lead: "@ " }, "mention.lead"],
+    ["a lead with a control character", { ...block, lead: "@\u001b" }, "mention.lead"],
+    ["a lead with a quote", { ...block, lead: '@"' }, "mention.lead"],
+    ["a long lead", { ...block, lead: "@abcdefgh" }, "mention.lead"],
+    ["a quote word that is not double", { ...block, quote: "single" }, "mention.quote"],
+    ["no quote at all", { lead: "@", end: "space", note: "x" }, "mention.quote"],
+    ["an unknown end", { ...block, end: "escape" }, "mention.end"],
+    ["the submit end on a harness whose submit key does not ignore a list", { ...block, end: "submit" }, "mention.end"],
+    ["an empty note", { ...block, note: " " }, "mention.note"],
+  ];
+  for (const [name, value, path] of cases) {
+    it(`refuses ${name}`, () => {
+      expect(failure(change(rawClaude(), ["mention"], value)).path).toBe(path);
+    });
+  }
+
+  it("the submit end parses where the popups block says the submit key ignores the list", () => {
+    expect(parseProfile(change(rawOf("omp"), ["mention", "end"], "submit")).mention?.end).toBe("submit");
+    expect(parseProfile(change(rawOf("omp"), ["mention", "end"], "space")).mention?.end).toBe("space");
+  });
+});

@@ -237,6 +237,16 @@ A pane row of `GET /api/snapshot` at `read` level carries `suggestions` when the
 
 Ask `GET /api/config` first: `suggestions` is the version of this field that machine writes. `1` is the shape above. No `suggestions` means the machine does not write the field: do not look for it. On a crew lead the number is the lowest of the lead's own and the member's, and the lead cleans each member's list again.
 
+## File mentions
+
+A pane row of `GET /api/snapshot` at `read` level carries `mention` when its harness reads a reference to a file in its folder and Collie has proven how a send that ends on one behaves: `{lead, quote}`. `lead` is the sign the harness wants in front of the path (one to eight characters, no space, no control character, no quote). `quote` is `"double"` when the harness reads a path with a space inside double quotes after the sign, and `null` when it takes no quotes, so a name with white space must not be offered there. In this release only omp carries it (`{"lead": "@", "quote": null}`). No `mention` means the client offers no files for that pane. The field never appears at `see` level.
+
+The folder to list comes from the pane Files listing: `GET /api/pane/<id>/files` (device level, see the table above) answers a folder with `cwdDir`, the pane's own folder as a path under `root` (`/` between the parts, `""` at the root), or `null` when that folder lies outside the root. A client starts its list at `cwdDir` and lists one folder per tap; it does not work the folder out from `cwd` itself. A name that holds a control character is never offered, nor one with a quote, nor one with white space where `quote` is `null`. A tap writes `lead`, the path (in double quotes where `quote` says so) and one space into the message box, and never sends.
+
+A text that ends on a mention is safe to send as typed: the bridge knows from the profile whether the harness's own file list would take Enter, and closes it first where that is proven. A harness where it is not proven carries no `mention`. A text that starts with `lead` (`@README.md`) is a message on a harness that does not reserve that sign for its own commands: the bridge runs a Send Protocol request for it in mode `command` as a `send`, so a client may send it in either mode and gets the same receipt.
+
+Ask `GET /api/config` first: `mention` is the version of these two fields that machine writes. `1` is the shape above. No `mention` means the machine writes neither: offer no files. On a crew lead the number is the lowest of the lead's own and the member's, and the lead reads each member's `mention` again and drops any other shape.
+
 ## What this page does not say
 
 It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves. A client that talks to a durable agent finds the order of its calls in [For a client program](durable-agents.md#for-a-client-program).

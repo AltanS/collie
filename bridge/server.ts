@@ -51,7 +51,7 @@ import {
   sharedListChanges,
   sharedReadCommit,
 } from "./changes.ts";
-import { rootForPane, rootOfWorkspace, type RootSnapshot, withinBound } from "./changes-root.ts";
+import { cwdUnderRoot, rootForPane, rootOfWorkspace, type RootSnapshot, withinBound } from "./changes-root.ts";
 import {
   existingPaths,
   type FilesExistAnswer,
@@ -97,6 +97,7 @@ import {
 } from "./create-confirm.ts";
 import type { LaunchWindow } from "./launch-window.ts";
 import { SUGGESTIONS_VERSION } from "./suggestions.ts";
+import { MENTION_VERSION, mentionWire } from "./mention.ts";
 import { LAUNCH_PLACE_VERSION, parsePlacement, type LaunchPlace, type Placement, type SplitDirection } from "./launch-place.ts";
 import { signInFolder } from "./account-folder.ts";
 import { isStarterBody, launchStarter, memoryStarterReceipts, starterItems, type StarterReceiptSurface } from "./starter-launch.ts";
@@ -1291,6 +1292,11 @@ export function bridgeConfigBody(opts: {
    * lead's own, and omitted when it announced none. Optional for the reason `upload` is.
    */
   suggestions?: number;
+  /**
+   * The file-mention contract number of this host (ADR 0203, `MENTION_VERSION`): its panes may carry `mention`
+   * and its pane Files listing `cwdDir`. On a `?host=<member>` answer, by the rule `suggestions` follows.
+   */
+  mention?: number;
 }): BridgeConfig {
   const mode = modeForWire(opts.mode);
   const mine = opts.operatorCommands ?? [];
@@ -1335,7 +1341,14 @@ export function bridgeConfigBody(opts: {
   // Appended last and omit-when-absent: no key is an older bridge, or a member that announced none, and both
   // read as "this host's panes carry no `suggestions`".
   if (opts.suggestions !== undefined) wire.suggestions = opts.suggestions;
+  // Appended last and omit-when-absent, by the same reading: no key means "this host's panes carry no `mention`".
+  if (opts.mention !== undefined) wire.mention = opts.mention;
   return wire;
+}
+
+/** A member's file-mention number as the lead publishes it: the lower of the member's and the lead's own, or none. */
+export function memberMentionVersion(announced: number | null): number | undefined {
+  return announced === null ? undefined : Math.min(announced, MENTION_VERSION);
 }
 
 /** A member's suggested-prompts number as the lead publishes it: the lower of the member's and the lead's own, or none. */
@@ -2323,12 +2336,16 @@ export function startServer(opts: {
       // key and is not revoked. The phone draws its Stop button from this word, never from a harness name.
       // Only a `true` rides; absent reads as "no Stop here".
       const stoppable = surface !== undefined && from.driver === undefined && from.surface?.canStopOf(wire.paneId) === true ? { ...surfaced, canStop: true as const } : surfaced;
+      // ADR 0203: a pane read under a profile that names a file mention carries its form, so a client offers
+      // files from the harness's own word, never from a harness name. Absent reads as "offer no files here".
+      const mentionBlock = surface !== undefined && from.driver === undefined ? (from.surface?.mentionOf(wire.paneId) ?? null) : null;
+      const mentioned = mentionBlock === null ? stoppable : { ...stoppable, mention: mentionWire(mentionBlock) };
       // A hook-held permission (M56 spec 12) carries its note: the tool, the input shown, the state.
       // The input is a command line, so it takes the mirror's mask like the ask's labels do. A program
       // pane (M56 spec 14) takes its asks from its driver, so it never carries a hold.
       const note = surface === undefined || from.driver !== undefined ? null : (from.hold?.(wire.paneId) ?? null);
       // The option labels are screen text too. The hash stays: the hold card's tap carries it.
-      const withHold = note === null ? stoppable : { ...stoppable, hold: cfg.redact ? { ...note, input: redactText(note.input), options: note.options.map(redactText) } : note };
+      const withHold = note === null ? mentioned : { ...mentioned, hold: cfg.redact ? { ...note, input: redactText(note.input), options: note.options.map(redactText) } : note };
       if (from.send === undefined && from.driver === undefined) return withHold;
       // The pane's held sends (M56 spec 15), only when there is one; the text takes the mirror's mask.
       // A held send is the send queue's, a hold is a permission's (spec 12): both may stand at once.
@@ -4559,6 +4576,8 @@ export function startServer(opts: {
             launchPlace: scoped?.kind === "peer" ? memberLaunchPlace(crewLead?.launchPlaceFor(scoped.link.memberId) ?? null) : LAUNCH_PLACE_VERSION,
             // ADR 0200: the suggested-prompts number of THIS host, by the rule the line above follows.
             suggestions: scoped?.kind === "peer" ? memberSuggestions(crewLead?.suggestionsFor(scoped.link.memberId) ?? null) : SUGGESTIONS_VERSION,
+            // ADR 0203: the file-mention number of THIS host, by the same rule.
+            mention: scoped?.kind === "peer" ? memberMentionVersion(crewLead?.mentionFor(scoped.link.memberId) ?? null) : MENTION_VERSION,
           }),
           req.headers.get("accept-encoding"),
         );
@@ -6760,7 +6779,22 @@ export async function paneFiles(
   if (root === null) return json({ ...subject, available: false, reason: "no-folder" } satisfies PaneFilesResponse, accept);
   const answer = await serveFiles({ root, home, privateFolders }, filesQuery(url));
   if (answer === UNKNOWN_PATH) return unknownPath();
-  return json({ ...subject, ...maskFileBody(answer, redact) } satisfies PaneFilesResponse, accept);
+  // ADR 0203: a folder listing says where the pane's own folder sits under the root, so a client starts a
+  // file list there without working out the path. Asked of the disk only when the strings disagree.
+  const listed = answer.available && "entries" in answer ? { ...answer, cwdDir: await paneCwdDir(root, pane.cwd) } : answer;
+  return json({ ...subject, ...maskFileBody(listed, redact) } satisfies PaneFilesResponse, accept);
+}
+
+/**
+ * The pane's folder under its Files root (ADR 0203), `""` at the root, or null when it is outside. The string
+ * rule first ({@link cwdUnderRoot}); two spellings of one folder that differ by a symlink are asked of the disk,
+ * as {@link paneWorkspaceRoot} does before it discards a root.
+ */
+async function paneCwdDir(root: string, cwd: string): Promise<string | null> {
+  const plain = cwdUnderRoot(root, cwd);
+  if (plain !== null) return plain;
+  const [realCwd, realRoot] = await Promise.all([realpath(cwd).catch(() => null), realpath(root).catch(() => null)]);
+  return realCwd === null || realRoot === null ? null : cwdUnderRoot(realRoot, realCwd);
 }
 
 /** GET /api/workspace/:id/files — the same, asked by workspace; no pane, so no fallback (ADR 0083). */
