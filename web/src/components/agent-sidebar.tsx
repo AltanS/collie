@@ -804,8 +804,7 @@ export function PaneRow({
             <MatchText text={name} ranges={marks?.name} fade={paneRowKey(pane)} />
           </span>
           <PaneBadge pane={pane} className={cn("shrink-0 self-center", roomy && "text-muted-foreground")} />
-          {/* The role its starter gave the pane, and what a fold hides (ADR 0204). */}
-          {tree?.role !== undefined && <PaneBadge pane={{ badge: { text: tree.role } }} className={cn("shrink-0 self-center", roomy && "text-muted-foreground")} />}
+          {/* What a fold hides (ADR 0204). */}
           {tree !== undefined && <FoldSummary hidden={tree.hidden} waiting={tree.waiting} className="self-center" />}
           {/* An unsent draft this device holds for the pane: the muted pencil, one slot on every row, so a name
               truncates at one width whether it is drawn or not. Never on the open pane's row. */}

@@ -41,6 +41,19 @@ describe("PlaceTreeRows", () => {
     expect(screen.getAllByTestId("row").map((r) => r.textContent)).toEqual(["p:1/1", "q"]);
   });
 
+  it("draws no mark for a role alone: the role rides on the wire, the app draws no pill for it (X10)", () => {
+    const seen: unknown[] = [];
+    render(<div><PlaceTreeRows rows={[pane("a", { relation: { parent: { paneId: "gone" }, source: "tag", role: "worker" } })]} all={[]} onOpenParent={vi.fn()} render={(p, marks) => { seen.push(marks); return <span>{p.paneId}</span>; }} /></div>);
+    expect(seen).toEqual([undefined]);
+    expect(screen.queryByText("worker")).toBeNull();
+  });
+
+  it("says which rows draw under a parent, so a list gives them no order key", () => {
+    const seen = new Map<string, boolean | undefined>();
+    render(<div><PlaceTreeRows rows={[pane("p"), child("c", "p")]} all={[]} onOpenParent={vi.fn()} render={(p, marks) => { seen.set(p.paneId, marks?.nested); return <span>{p.paneId}</span>; }} /></div>);
+    expect([...seen]).toEqual([["p", false], ["c", true]]);
+  });
+
   it("a child whose parent stands in another space opens the parent from its started-by line", () => {
     const parent = pane("p", { workspaceId: "w2" });
     const onOpen = rows([child("c", "p")], [parent, child("c", "p")]);

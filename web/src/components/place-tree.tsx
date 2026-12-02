@@ -7,18 +7,17 @@ import { nestInPlace, startedByOf } from "@/lib/pane-tree";
 import { foldBranch, unfoldBranches, useTreeFolds } from "@/lib/tree-fold";
 import type { AgentView } from "@/lib/types";
 
-/** What a row in a nesting list draws on its own line 1: the role its starter gave it, and what a fold hides. */
+/**
+ * What a row in a nesting list draws on its own line 1: what a fold hides. `nested` is true for a row drawn under
+ * its parent: it moves with its parent, so the list gives it no order key (lib/pane-tree.ts `treeMoveIds`).
+ */
 export interface TreeMarks {
-  readonly role?: string;
   readonly hidden: number;
   readonly waiting: number;
+  readonly nested: boolean;
 }
 
 const NO_FOLDS: ReadonlySet<string> = new Set();
-
-function marksOf(role: string | undefined, entry: { readonly hidden: number; readonly waiting: number }): TreeMarks {
-  return role === undefined ? { hidden: entry.hidden, waiting: entry.waiting } : { role, hidden: entry.hidden, waiting: entry.waiting };
-}
 
 /**
  * ONE GROUP'S ROWS WITH EVERY CHILD UNDER ITS PARENT (ADR 0204), in the place order the bridge sent. Each row
@@ -50,10 +49,10 @@ export function PlaceTreeRows({
         const { pane } = entry;
         const key = paneRowKey(pane);
         const outside = nest ? startedByOf(pane, all) : undefined;
-        const role = pane.relation?.role;
-        const inTree = entry.guides.length > 0 || entry.branch || outside !== undefined || role !== undefined;
+        const nested = entry.guides.length > 0;
+        const inTree = nested || entry.branch || outside !== undefined;
         if (!inTree) return <Fragment key={key}>{render(pane, undefined)}</Fragment>;
-        const marks = marksOf(role, entry);
+        const marks: TreeMarks = { hidden: entry.hidden, waiting: entry.waiting, nested };
         return (
           <Fragment key={key}>
             <TreeRow
