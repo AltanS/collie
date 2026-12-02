@@ -10,6 +10,20 @@ import type { HoldNote } from "@/lib/surface/hold";
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "unknown";
 
+/** The parent row of a pane by the parent's own address fields (ADR 0204). `host` and `session` only when they differ from the child's. Mirrors bridge/types.ts. */
+export interface PaneRelationParent {
+  paneId: string;
+  host?: string;
+  session?: string;
+}
+
+/** A pane's resolved parent (ADR 0204). Mirrors `PaneRelation` in bridge/types.ts. */
+export interface PaneRelation {
+  parent: PaneRelationParent;
+  source: "mux" | "tag";
+  role?: string;
+}
+
 export interface AgentView {
   paneId: string;
   /**
@@ -192,6 +206,19 @@ export interface AgentView {
    * sheet, so the app icon badge and notification sweep count genuine alerts only.
    */
   manualUnseen?: boolean;
+  /**
+   * Mirrors `PaneWire.relation` in bridge/types.ts (ADR 0204): this pane's parent, a row of the same answer,
+   * resolved by the bridge. The app draws it and never joins rows itself. Absent: a flat row.
+   */
+  relation?: PaneRelation;
+  /**
+   * Mirrors `PaneWire.quietWhenDone` (ADR 0204): a child the multiplexer recorded reports its finish to its
+   * parent, so a settled one is never unseen here and pushes nothing. Set by the bridge only; `blocked`
+   * still needs you.
+   */
+  quietWhenDone?: true;
+  /** Mirrors `PaneWire.unpaned`: a child terminal in its ancestor's tab with no split pane of its own. */
+  unpaned?: true;
   /**
    * Which member of the crew this pane lives on — the `?h=` value (CREW_PROTOCOL.md §4). Mirrors
    * `PaneWire.host` in bridge/types.ts.

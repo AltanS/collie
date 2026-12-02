@@ -271,6 +271,25 @@ The body of a refusal is `{"ok":false,"code":"...","error":"..."}`.
 
 **Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `order`: the version of this route that machine reads. `1` is the first. No `order` means an older Collie: it lists its rows in the multiplexer's order and moves nothing, so do not offer a move there. Such a machine answers a paired device `404` and an owner token `403`.
 
+## Which session started which
+
+> **Experimental.** The fields may change in a minor release.
+
+A row of the sessions answer (`agents` and `shellPanes`) that another session started carries `relation`. The bridge decides it, once per answer, so every client draws the same tree and computes nothing itself.
+
+```json
+{"paneId":"w1:p4","relation":{"parent":{"paneId":"w1:p2"},"source":"tag","role":"worker"}}
+```
+
+- **`parent`** names a row of the same answer: its `paneId`, plus `host` and `session` only when they differ from the child's own. A parent that is gone gives no `relation`.
+- **`source`** is `mux` when the multiplexer recorded the start (the Herdr core's `--parent`), or `tag` when a program put Collie's tags on a Herdr pane ([Agents that start agents](sessions.md#agents-that-start-agents)). A `mux` record joins only within one machine and one session and wins over a tag.
+- **`role`** is the short word the tag gave. It is text a program wrote, so a `see` token never gets it.
+- **`quietWhenDone: true`** sits on a child the multiplexer recorded. Such a child sends no push and draws no unseen mark when it finishes. A child that waits on you still alerts, and a tag never makes a row quiet.
+- **One owner per tag id.** When two panes claim one id, the pane the bridge has seen longer owns it, then the smaller pane id. A loop of parents is cut at the link that points to the youngest pane. The place order never decides.
+- **`unpaned: true`** marks a Herdr core child with no split pane of its own. It sits in its parent's tab, and a tab strip shows it only while it is open.
+
+**Ask before you read it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `paneRelation`: the version these fields follow. `1` is the first. No `paneRelation` means an older Collie that sends no `relation`. In a crew, the lead decides the relation over every machine's rows, so a member that runs an older Collie gives no claims, and its rows nest under nothing.
+
 ## What this page does not say
 
 It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves. A client that talks to a durable agent finds the order of its calls in [For a client program](durable-agents.md#for-a-client-program).

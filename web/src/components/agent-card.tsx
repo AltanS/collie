@@ -29,6 +29,8 @@ import { PRESS_REACH_ROW } from "@/components/ui/tap-target";
 import { useOpeningShown } from "@/lib/pane-opening";
 import { cancelPress, clearPress, markPressHeld, redirectClick, releasePress, rememberPress } from "@/lib/press-memory";
 import { Icon } from "@/components/icons/icon";
+import { FoldSummary } from "@/components/ui/tree-row";
+import type { TreeMarks } from "@/components/place-tree";
 
 interface AgentCardProps {
   agent: AgentView;
@@ -105,6 +107,12 @@ interface AgentCardProps {
    */
   match?: PaneMatch | undefined;
   /**
+   * The row in a list that nests children under their parent (`place-tree.tsx`, ADR 0204): the role its
+   * starter gave it, and, when it is folded, what the fold hides. The guides and the fold toggle sit around
+   * the row (`ui/tree-row.tsx`). Absent, the row is drawn exactly as it was.
+   */
+  tree?: TreeMarks | undefined;
+  /**
    * The pane's own address (`paneScope`, lib/hosts.ts): the scope its composer saves a draft under, so the
    * row can say "this pane holds an unsent draft" with the pencil (ui/draft-mark.tsx). Absent: the lead's
    * primary session, which is every pane of a solo install.
@@ -162,6 +170,7 @@ export function AgentCard({
   tint = false,
   stale = false,
   match,
+  tree,
   draftScope,
 }: AgentCardProps) {
   useLocale();
@@ -419,6 +428,9 @@ export function AgentCard({
             {/* The program's small mark (a count, or a short word), 16px like the tile so line 1 holds
                 its height. Nothing without one. */}
             <PaneBadge pane={agent} className="shrink-0 self-center" />
+            {/* The role its starter gave the pane, in the same pill, and what a fold hides (ADR 0204). */}
+            {tree?.role !== undefined && <PaneBadge pane={{ badge: { text: tree.role } }} className="shrink-0 self-center" />}
+            {tree !== undefined && <FoldSummary hidden={tree.hidden} waiting={tree.waiting} className="self-center" />}
             {/* An unsent draft this device holds for the pane: the muted pencil, after the badge. Its slot is
                 reserved on a flat row, as the unseen mark's is. */}
             <DraftMark scope={draftScope} paneId={agent.paneId} reserve={flat} />

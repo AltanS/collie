@@ -1,0 +1,126 @@
+// CHILDREN UNDER THEIR PARENT, IN THE PLACE ORDER (ADR 0204).
+//
+// The bridge resolves who started whom and puts `relation` on each child: its parent is a row of the
+// same answer. This module only DRAWS that: no join rule, no duplicate rule, no cycle rule lives here.
+// It finds the parent row by the address the bridge named (`parentRowKey`) and lays one group's rows
+// out so a child sits under its parent, in the order the bridge sent among siblings.
+//
+// Nesting is inside one group only (a space): a child whose parent stands in another space or on
+// another machine stays where the bridge placed it and shows one "started by" line instead
+// (`startedByOf`). The depth a row draws is capped at {@link TREE_DEPTH_MAX}: a drawing rule of this
+// app, not of the contract.
+//
+// A fold never hides a need: a folded parent counts what waits on the person inside it
+// (`TreeEntry.waiting`, by the one triage rule), and that child stays in the Needs you lists, which
+// never fold.
+import { paneRowKey } from "./hosts";
+import { workspaceGroupKey } from "./pane-groups";
+import { needsYou } from "./triage";
+import type { AgentView } from "./types";
+
+/** The deepest indent a row draws. A deeper row draws at this depth, still under its parent. */
+export const TREE_DEPTH_MAX = 4;
+
+/** A guide cell in front of a nested row: a line on, a branch, the last branch, or empty. */
+export type TreeGuide = "│" | "├" | "└" | " ";
+
+/** One row of a group laid out as a tree. */
+export interface TreeEntry {
+  readonly pane: AgentView;
+  /** The row's depth, 0 for a root, capped at {@link TREE_DEPTH_MAX}. */
+  readonly depth: number;
+  /** One guide per depth step, for the box lines in front of the row. Empty for a root. */
+  readonly guides: readonly TreeGuide[];
+  /** True when the row has children in this group, so it can fold. */
+  readonly branch: boolean;
+  /** True when the person folded this row and its children are hidden. */
+  readonly folded: boolean;
+  /** How many rows the fold hides (0 when open). */
+  readonly hidden: number;
+  /** How many of the hidden rows need the person (the triage rule's attention buckets). */
+  readonly waiting: number;
+}
+
+/** A row drawn flat: a root with no children, nothing folded. */
+function flat(pane: AgentView): TreeEntry {
+  return { pane, depth: 0, guides: [], branch: false, folded: false, hidden: 0, waiting: 0 };
+}
+
+/** The row key of the pane's parent, by the address the bridge named; `null` for a row with no relation. */
+export function parentRowKey(pane: AgentView): string | null {
+  const parent = pane.relation?.parent;
+  if (parent === undefined) return null;
+  return paneRowKey({ host: parent.host ?? pane.host, session: parent.session ?? pane.session, paneId: parent.paneId });
+}
+
+/**
+ * Lay out one group's rows (already in the bridge's place order) with every child under its parent. A row
+ * whose parent is not among `rows` is a root here. Rows hidden by a fold are left out; the folded parent
+ * says how many, and how many of those need the person.
+ */
+export function nestInPlace(rows: readonly AgentView[], folded: ReadonlySet<string>, nest = true): TreeEntry[] {
+  if (!nest) return rows.map(flat);
+  const byKey = new Map(rows.map((p) => [paneRowKey(p), p]));
+  const children = new Map<string, AgentView[]>();
+  const isChild = new Set<string>();
+  for (const pane of rows) {
+    const parent = parentRowKey(pane);
+    const key = paneRowKey(pane);
+    if (parent === null || parent === key || !byKey.has(parent)) continue;
+    isChild.add(key);
+    children.set(parent, [...(children.get(parent) ?? []), pane]);
+  }
+  if (children.size === 0) return rows.map(flat);
+
+  const out: TreeEntry[] = [];
+  const placed = new Set<string>();
+  const below = (key: string, seen: Set<string>): AgentView[] => {
+    const kids = (children.get(key) ?? []).filter((k) => !seen.has(paneRowKey(k)));
+    for (const k of kids) seen.add(paneRowKey(k));
+    const rowsBelow: AgentView[] = [];
+    for (const k of kids) rowsBelow.push(k, ...below(paneRowKey(k), seen));
+    return rowsBelow;
+  };
+  const emit = (pane: AgentView, guides: readonly TreeGuide[]): void => {
+    const key = paneRowKey(pane);
+    if (placed.has(key)) return;
+    placed.add(key);
+    const kids = children.get(key) ?? [];
+    const isFolded = kids.length > 0 && folded.has(key);
+    const hiddenRows = isFolded ? below(key, new Set([key])) : [];
+    out.push({
+      pane,
+      depth: Math.min(guides.length, TREE_DEPTH_MAX),
+      guides: guides.slice(-TREE_DEPTH_MAX),
+      branch: kids.length > 0,
+      folded: isFolded,
+      hidden: hiddenRows.length,
+      waiting: hiddenRows.filter(needsYou).length,
+    });
+    if (isFolded) {
+      for (const hiddenRow of hiddenRows) placed.add(paneRowKey(hiddenRow));
+      return;
+    }
+    const lead: TreeGuide[] = guides.map((g) => (g === "├" ? "│" : g === "└" ? " " : g));
+    kids.forEach((kid, i) => emit(kid, [...lead, i === kids.length - 1 ? "└" : "├"]));
+  };
+  for (const pane of rows) {
+    if (!isChild.has(paneRowKey(pane))) emit(pane, []);
+  }
+  // A row the walk never reached (a cycle the bridge would have cut; kept so no row can vanish).
+  for (const pane of rows) emit(pane, []);
+  return out;
+}
+
+/**
+ * The parent row of a child whose parent stands in ANOTHER SPACE or on another machine, for the "started by"
+ * line; `undefined` when the parent is in the same space (it nests there, or sits in another tab of it) or
+ * not in the answer.
+ */
+export function startedByOf(pane: AgentView, all: readonly AgentView[]): AgentView | undefined {
+  const parent = parentRowKey(pane);
+  if (parent === null) return undefined;
+  const found = all.find((p) => paneRowKey(p) === parent);
+  if (found === undefined || workspaceGroupKey(found) === workspaceGroupKey(pane)) return undefined;
+  return found;
+}

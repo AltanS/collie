@@ -133,6 +133,20 @@ describe("isUnseen", () => {
   it("is false when the bridge reports no timestamps", () => {
     expect(isUnseen(agent("p", "done"))).toBe(false);
   });
+
+  it("suppresses unseen and rests done as idle for a quiet child (the bridge set quietWhenDone), while keeping blocked (ADR 0204)", () => {
+    const childDone = { ...agent("c1", "done", { active: 300, seen: 100 }), quietWhenDone: true as const };
+    const childIdle = { ...agent("c2", "idle", { active: 300, seen: 100 }), quietWhenDone: true as const };
+    const childBlocked = { ...agent("c3", "blocked", { active: 300, seen: 100 }), quietWhenDone: true as const };
+    expect(isUnseen(childDone)).toBe(false);
+    expect(isUnseen(childIdle)).toBe(false);
+    expect(shownStatus(childDone)).toBe("idle");
+    expect(hasReady([childDone, childIdle])).toBe(false);
+    expect(countAlerting([childDone, childBlocked], { blocked: true, done: true })).toBe(1);
+    const sections = triage([childDone, childBlocked]);
+    expect(sectionOf(sections, "c1")).toBe("recent");
+    expect(sectionOf(sections, "c3")).toBe("needs");
+  });
 });
 
 describe("triage — bucketing", () => {

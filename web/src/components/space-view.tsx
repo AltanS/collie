@@ -6,6 +6,7 @@ import { bucketOf } from "@/lib/triage";
 import type { AgentView, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
 import type { Scope } from "@/lib/scope";
 import { AgentCard } from "./agent-card";
+import { PlaceTreeRows } from "./place-tree";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
 import { t, tn } from "@/lib/i18n";
 import { useLocale } from "@/hooks/use-locale";
@@ -120,10 +121,16 @@ export function SpaceView({
             <div {...reorder} className="flex flex-col gap-2">
               {/* scope="tab": this list already sits under its space heading and per-tab section,
                   so the cards lead with each pane's own name rather than repeating both. */}
-              {g.panes.map((p) => (
+              {/* Each child under its parent in the tab's place order (ADR 0204). */}
+              <PlaceTreeRows
+                rows={g.panes}
+                all={groups.flatMap((x) => x.panes)}
+                onOpenParent={(parent) => onOpen(parent)}
+                render={(p, tree) => (
                 <AgentCard
                   key={p.paneId}
                   agent={p}
+                  tree={tree}
                   {...(onMove === undefined ? {} : { order: { key: p.paneId, group: p.tabId } })}
                   onClick={(el) => onOpen(p, el)}
                   glideKey={glideKeyOf?.(p)}
@@ -133,7 +140,8 @@ export function SpaceView({
                   scope="tab"
                   draftScope={paneScope(scope ?? {}, p, servers, sessions)}
                 />
-              ))}
+                )}
+              />
             </div>
           )}
         </section>
