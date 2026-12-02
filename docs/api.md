@@ -220,7 +220,7 @@ A send with the owner's token (`POST /api/send`, or `POST /api/pane/<id>/reply` 
 
 **Two taps on a screen Collie cannot read.** When Collie cannot read the input box, the first send is refused `unconfirmed`, with `rowsHash` and the offer `commit`. Show the person the screen (`GET /api/pane/<id>`). When they confirm, send the same text again, with a new id and that `rowsHash`. Collie types it only when the screen still shows the same rows. A clock that ticked in between, such as `42s` or `12:03` outside the input box, does not count as a change; any other change does, and the answer is `stale_surface` with the new `rowsHash`: show the screen again and let the person confirm again. After Collie restarts, only the exact rows pass. A `send` token's message never confirms a screen: only your own token can.
 
-**`agent_blocked`.** The multiplexer says the agent waits on the person, for example on a permission question, and Collie cannot read the screen, so an Enter there could answer it. Nothing was typed, the only offer is `keys`, and Collie does not keep the send for later. Answer the agent on the screen, then send again. A screen Collie can read decides by what it shows.
+**`agent_blocked`.** The multiplexer says the agent waits on the person, for example on a permission question, and Collie cannot read the screen, so an Enter there could answer it. Nothing was typed, the only offer is `keys`, and Collie does not keep the send for later. Answer the agent on the screen, then send again. A screen Collie can read decides by what it shows. An agent that stopped on an error waits on nothing, so it never gives this reason.
 
 ## What this page does not say
 

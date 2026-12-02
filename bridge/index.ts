@@ -323,7 +323,7 @@ import { StopService, type StopDeps } from "./surface/stop.ts";
 import { DequeueService } from "./surface/dequeue.ts";
 import { gateFor } from "./surface/key-gate.ts";
 import { SilhouetteRing } from "./report-shape.ts";
-import { RowRing, SendProtocol, SessionLocks, type PaneProfileMatch } from "./surface/protocol.ts";
+import { muxSendStatus, RowRing, SendProtocol, SessionLocks, type PaneProfileMatch } from "./surface/protocol.ts";
 import { openPaneLock, paneLockDir, type PaneLockFiles } from "./surface/pane-lock.ts";
 import { ProgramDriver, type ProgramPort } from "./surface/durable-driver.ts";
 import { RequestStore } from "./surface/requests.ts";
@@ -2333,8 +2333,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
           suggestion: (paneId, ghost) => surface?.markSuggestion(paneId, ghost),
           // The data road (M99 spec 03): only with the inside socket open, and read again per send.
           data: insideHub === null ? undefined : { enabled: insideOn, door: insideHub },
-          // The multiplexer's `blocked` on the pane's agent refuses a send Collie cannot prove on the screen.
-          muxStatus: (paneId) => engine.current().agents.find((agent) => agent.paneId === paneId)?.status,
+          // The multiplexer's `blocked` on the pane's agent refuses a send Collie cannot prove on the screen; an error stop does not.
+          muxStatus: (paneId) => muxSendStatus(engine.current().agents.find((agent) => agent.paneId === paneId)),
         })
       : undefined;
   // The session's inside record is rebuilt with its holds below (M99 specs 03 and 04).

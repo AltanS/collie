@@ -57,7 +57,9 @@ in its digits ("Delete 3 files?" to "Delete 312 files?") is a moved screen.
    `refused(agent_blocked)`, a reason of its own, with the key pad as the one offer and a detail the
    phone shows. Such a refusal is never held. A screen Collie reads decides by its own reading,
    whatever the multiplexer says; a notice's key over a box Collie reads keeps its confirm. No report,
-   or a throw, changes nothing.
+   or a throw, changes nothing. An agent that stopped on an error (`blocked` with `blockedBy: "error"`,
+   as herdr-core reports it) waits on nothing and is no report (`muxSendStatus`): the manual Send keeps
+   its two taps there, because only a new send ends that status.
 4. **One split-screen cut, for every harness, for the readers.** A separator glyph (`│`, `┃`) in the
    same display column on every row of a read is a split, unless every row starts with a box glyph or
    every row is blank left of it. Every row is cut at the leftmost such column before a reader sees it

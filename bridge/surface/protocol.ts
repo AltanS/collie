@@ -291,7 +291,7 @@ import { SHELL_PROMPT } from "./shell-prompt.ts";
 import { statSync } from "node:fs";
 import { MUX_SHELL_AGENT } from "../mux/agents.ts";
 import type { MuxAck, MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
-import type { AgentStatus } from "../types.ts";
+import { isErrorBlocked, type AgentStatus, type BlockedBy } from "../types.ts";
 import { noEchoPromptIn } from "../../web/src/lib/no-echo.ts";
 import { everyImage, isUploadImagePath, liftPieces, liftTakenOnly, pastePieces } from "../../web/src/lib/upload-path.ts";
 import { BAD_HEAD, hasViewHead, VIEW_NO_PROFILE } from "../../web/src/lib/agent-view/wire.ts";
@@ -689,6 +689,16 @@ const OPEN_SENDS_MAX = 64;
 /** A profile match at the version of the program read: `binary` is the file the version command ran, set when the pane's program was read; absent when the PATH binary was found by name. */
 export type PaneProfileMatch = ProfileMatch & { readonly binary?: string };
 
+/**
+ * The status a send's `muxStatus` reports for the pane's agent (ADR 0199 point 3). An agent that stopped
+ * on an error (`blocked` with `blockedBy: "error"`, herdr-core) waits on nothing, so it is no report:
+ * Collie's own reading decides that send, and the manual Send keeps its two taps.
+ */
+export function muxSendStatus(agent: { readonly status: AgentStatus; readonly blockedBy?: BlockedBy | undefined } | undefined): AgentStatus | undefined {
+  if (agent === undefined || isErrorBlocked(agent)) return undefined;
+  return agent.status;
+}
+
 export interface SendDeps {
   readonly mux: ProtocolMux;
   readonly gate: KeyGate;
@@ -784,6 +794,7 @@ export interface SendDeps {
    * The status the multiplexer reports for the pane's agent now, or undefined for none. `blocked`
    * refuses a send Collie cannot prove on the screen before any key (ADR 0199 point 3): the manual
    * Send and a Submit or Discard confirmed on the rows hash. A throw reads as no report. Absent: none.
+   * Build it with {@link muxSendStatus}, so an error stop is no report.
    */
   readonly muxStatus?: ((paneId: string) => AgentStatus | undefined) | undefined;
   /** Whether an upload path still names a file the harness can attach (`wholePaste`). Absent: a regular file on this disk. */

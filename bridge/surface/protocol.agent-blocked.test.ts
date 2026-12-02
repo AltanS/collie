@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { HoldStore } from "./holds.ts";
-import type { SendDeps } from "./protocol.ts";
+import { muxSendStatus, type SendDeps } from "./protocol.ts";
 import { FakePane, FRAMELESS, HerdrCodexPane, rig, useScratchDir } from "./protocol.rig.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -83,8 +83,16 @@ describe("the multiplexer's blocked refuses a send Collie cannot prove on the sc
     expect(pane.keysSeen.at(-1)).toBe("Enter");
   });
 
+  test("a question still refuses: muxSendStatus passes a plain blocked through", () => {
+    expect(muxSendStatus({ status: "blocked" })).toBe("blocked");
+    expect(muxSendStatus({ status: "working" })).toBe("working");
+    expect(muxSendStatus(undefined)).toBeUndefined();
+  });
+
   const reports: readonly (readonly [string, NonNullable<SendDeps["muxStatus"]>])[] = [
     ["idle", () => "idle"],
+    // herdr-core's error stop waits on nothing: no report, so the Send is not blocked until a new turn.
+    ["an error stop", () => muxSendStatus({ status: "blocked", blockedBy: "error" })],
     ["no report", () => undefined],
     [
       "a throw",
