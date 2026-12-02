@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, queries, render, renderHook, screen, waitFor, within, type BoundFunctions } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -672,7 +672,7 @@ describe("the row's menu is the whole pane menu, with Close last", () => {
     __resetOperatorCommands();
   }
 
-  const namesOf = (sheet: ReturnType<typeof within>) => sheet.getAllByRole("button").map((b) => b.textContent ?? "").filter((name) => name !== "");
+  const namesOf = (sheet: BoundFunctions<typeof queries>): string[] => sheet.getAllByRole("button").map((b: HTMLElement) => b.textContent ?? "").filter((name: string) => name !== "");
 
   it("leads with Open here and Open beside, then the pane's rows, and ends on Close", async () => {
     const { container } = await mount(panePath(A1.paneId));
