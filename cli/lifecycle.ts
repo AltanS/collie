@@ -48,6 +48,7 @@ import {
 } from "./tailnet.ts";
 import {
   AGENT_FILE_MODE,
+  agentFileInUse,
   agentFilePath,
   agentLabel,
   bridgeCommand,
@@ -56,7 +57,10 @@ import {
   collieBinary,
   launchAgentPlist,
   logFileName,
+  otherAgentFilePath,
+  otherAgentLabel,
   pidFileName,
+  scheduledTaskName,
   type ServiceSpec,
   serviceSpec,
   systemdUnit,
@@ -196,6 +200,35 @@ export function supervisionTier(
 const launchdDomain = (uid: number): string => `gui/${uid}`;
 const launchdTarget = (uid: number, instance: string): string =>
   `gui/${uid}/${agentLabel(instance)}`;
+const otherLaunchdTarget = (uid: number, instance: string): string =>
+  `gui/${uid}/${otherAgentLabel(instance)}`;
+
+/**
+ * Whether this instance has an agent under the other label of ADR 0196 (`dev.colliepwa.collie`),
+ * which a later Collie writes. Only a regular file counts: Collie writes its plist in place, so a
+ * symlink there is another manager's (Home Manager links its agents in from the store), and not
+ * Collie's to stop or remove.
+ */
+const hasOtherAgent = (deps: LifecycleDeps): boolean =>
+  deps.files.entryType(otherAgentFilePath(deps.ctx.home, deps.ctx.instance)) === "file";
+
+/**
+ * Retire the agent a later Collie installed under the other label, before this build loads its own
+ * (ADR 0196, step 1). Both would run a bridge on the same port, and the loser would crash-loop under
+ * KeepAlive. That is the roll back from a build that writes the other label to this one: the update
+ * runs this build's `restart`, which comes here. The same three steps as `stop` then `uninstall`:
+ * bootout, remove the plist so the next login does not load it again, and `enable` to clear a
+ * `disable` record a `stop` left. Death between the removal and this build's bootstrap leaves no
+ * agent, as a crash inside any restart does; the next `start` of either build loads one.
+ */
+function retireOtherAgent(deps: LifecycleDeps): void {
+  if (!hasOtherAgent(deps)) return;
+  const target = otherLaunchdTarget(deps.uid(), deps.ctx.instance);
+  deps.exec.capture("launchctl", ["bootout", target]);
+  deps.files.remove(otherAgentFilePath(deps.ctx.home, deps.ctx.instance));
+  deps.exec.capture("launchctl", ["enable", target]);
+  deps.io.out(`retired the launchd agent ${otherAgentLabel(deps.ctx.instance)}; Collie now runs as ${agentLabel(deps.ctx.instance)}`);
+}
 
 // Both are per-instance, and both default to today's names. Two instances may legitimately share one
 // config dir (the knob invents no dirs), so an unsuffixed `collie.pid` shared between them would have
@@ -320,7 +353,7 @@ export function resolveTailscaleHosts(deps: LifecycleDeps): string {
   if (found.length > 0) return found.join(",");
   const kept = bakedTailscaleHosts(
     deps.files.read(unitFilePath(deps.ctx.home, deps.ctx.instance)) ??
-      deps.files.read(agentFilePath(deps.ctx.home, deps.ctx.instance)),
+      readAgentInUse(deps),
   );
   deps.io.err(
     "error: 'tailscale status' named no host for this node — the allowlist was not discovered.",
@@ -334,6 +367,12 @@ export function resolveTailscaleHosts(deps: LifecycleDeps): string {
     "       COLLIE_TAILSCALE_HOSTS (or COLLIE_PUBLIC_HOSTS) in .env, or fix Tailscale and retry.",
   );
   return "";
+}
+
+/** The text of the agent this instance runs from, under either label (ADR 0196), or null. */
+function readAgentInUse(deps: Pick<LifecycleDeps, "ctx" | "files">): string | null {
+  const plist = agentFileInUse(deps.ctx.home, deps.ctx.instance, (path) => deps.files.exists(path));
+  return plist === null ? null : deps.files.read(plist);
 }
 
 export function writeUnit(deps: LifecycleDeps): boolean {
@@ -449,6 +488,7 @@ async function startLaunchd(deps: LifecycleDeps): Promise<number> {
   // new one can still lose a race for the port — it exits nonzero and KeepAlive brings it back
   // after ThrottleInterval, so the migration self-heals; `start` may just warn once on the way.
   stopPidfileProcess(deps);
+  retireOtherAgent(deps);
   // Bootout first so `start` is idempotent: bootstrap on a loaded label errors, and quietly running
   // a second bridge is the failure this branch removes. `enable` undoes a previous `stop`.
   deps.exec.capture("launchctl", ["bootout", target]);
@@ -488,7 +528,7 @@ async function startLaunchd(deps: LifecycleDeps): Promise<number> {
 // find the launcher and the bridge through the record, and kill each only when the process table
 // says it is still this checkout's.
 
-const taskName = (deps: LifecycleDeps): string => agentLabel(deps.ctx.instance);
+const taskName = (deps: LifecycleDeps): string => scheduledTaskName(deps.ctx.instance);
 
 /** The record's path, its text, and what that text says (null when it says nothing usable). */
 interface TaskRecordRead {
@@ -1050,6 +1090,12 @@ const BACKENDS = {
       const target = launchdTarget(deps.uid(), deps.ctx.instance);
       deps.exec.capture("launchctl", ["disable", target]);
       deps.exec.capture("launchctl", ["bootout", target]);
+      // An agent a later Collie wrote under the other label is this instance's bridge too (ADR 0196).
+      if (hasOtherAgent(deps)) {
+        const other = otherLaunchdTarget(deps.uid(), deps.ctx.instance);
+        deps.exec.capture("launchctl", ["disable", other]);
+        deps.exec.capture("launchctl", ["bootout", other]);
+      }
       stopPidfileProcess(deps);
     },
     remove(deps) {
@@ -1058,6 +1104,7 @@ const BACKENDS = {
       // `stop`'s `disable` is a record in launchd's per-user database and outlives the plist, so clear
       // it or a reinstall inherits a disabled label. `enable` resets that state; it can't delete the row.
       deps.exec.capture("launchctl", ["enable", launchdTarget(deps.uid(), deps.ctx.instance)]);
+      retireOtherAgent(deps);
     },
     describe(deps) {
       const pid = pidfileDescription(deps);
@@ -1230,7 +1277,7 @@ export function otherInstalledInstances(deps: Pick<LifecycleDeps, "ctx" | "files
   const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
   const definition = (name: string): string | null => {
     if (tier === "systemd") return unitFilePath(deps.ctx.home, name);
-    if (tier === "launchd") return agentFilePath(deps.ctx.home, name);
+    if (tier === "launchd") return agentFileInUse(deps.ctx.home, name, (path) => deps.files.exists(path)) ?? agentFilePath(deps.ctx.home, name);
     return null;
   };
   const folders = { fileExists: (path: string) => deps.files.exists(path), listDir: (path: string) => deps.files.list(path), readFile: (path: string) => deps.files.read(path) };
@@ -1395,9 +1442,12 @@ export async function cmdExecBridge(deps: LifecycleDeps): Promise<number> {
 /** Discover both domains without adopting an agent another service manager owns. */
 function launchdServiceDescriptions(deps: LifecycleDeps): string[] {
   const uid = deps.uid();
-  const label = agentLabel(deps.ctx.instance);
+  // The other label of ADR 0196 too, but only while its plist is on disk: launchd loads an agent at
+  // login from that file, and the probe stays off every Mac that never ran a build which writes it.
+  const labels = [agentLabel(deps.ctx.instance)];
+  if (deps.files.exists(otherAgentFilePath(deps.ctx.home, deps.ctx.instance))) labels.push(otherAgentLabel(deps.ctx.instance));
   const descriptions: string[] = [];
-  for (const domain of ["gui", "user"]) {
+  for (const [label, domain] of labels.flatMap((name) => ["gui", "user"].map((d) => [name, d] as const))) {
     const target = `${domain}/${uid}/${label}`;
     const result = deps.exec.capture("launchctl", ["print", target]);
     if (!result.found || result.code !== 0 || result.stdout.trim() === "") continue;

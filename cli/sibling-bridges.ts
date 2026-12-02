@@ -7,7 +7,7 @@ import type { SnapshotRead } from "./history.ts";
 import { healthVersionOf } from "./snapshot-read.ts";
 import type { Exec, Files } from "./sys.ts";
 import { parseTaskXml, windowsPathKey } from "./task-scheduler.ts";
-import { agentFilePath, taskFilePath, unitFilePath } from "./unit.ts";
+import { agentFileInUse, taskFilePath, unitFilePath } from "./unit.ts";
 
 // THE OTHER INSTANCES OF ONE INSTALL. Two instances can run out of one checkout (`collie` and
 // `collie-next`): they share `bin/collie` and `web/dist`, and an update started on one swaps those
@@ -116,10 +116,11 @@ export function serviceRunsInstall(deps: Pick<SiblingDeps, "ctx" | "files" | "ex
 }
 
 /** The service definition file of `who` on this host's tier, or null where the tier keeps none. */
-function definitionFile(deps: Pick<SiblingDeps, "ctx" | "exec" | "host">, who: ServiceOwner): string | null {
+function definitionFile(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" | "host">, who: ServiceOwner): string | null {
   const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
   if (tier === "systemd") return unitFilePath(deps.ctx.home, who.instance);
-  if (tier === "launchd") return agentFilePath(deps.ctx.home, who.instance);
+  // Either label's agent (ADR 0196): the one on disk is the one that runs this instance.
+  if (tier === "launchd") return agentFileInUse(deps.ctx.home, who.instance, (path) => deps.files.exists(path));
   if (tier === "taskscheduler") return taskFilePath(who.configDir, who.instance, deps.host);
   return null;
 }
@@ -152,7 +153,8 @@ export function serviceBinary(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" |
     return /^ExecStart=(\S+)/m.exec(unit)?.[1] ?? null;
   }
   if (tier === "launchd") {
-    const agent = deps.files.read(agentFilePath(deps.ctx.home, who.instance)) ?? "";
+    const plist = definitionFile(deps, who);
+    const agent = (plist === null ? null : deps.files.read(plist)) ?? "";
     const raw = /<key>ProgramArguments<\/key>\s*<array>\s*<string>([^<]+)<\/string>/.exec(agent)?.[1];
     return raw === undefined ? null : xmlUnescape(raw);
   }

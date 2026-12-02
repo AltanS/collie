@@ -1043,6 +1043,12 @@ Verify status with `systemctl --user status collie`.
 On macOS, `start` manages `~/Library/LaunchAgents/herdr.collie.plist` automatically. It runs at user
 login. Check status with `launchctl print gui/$(id -u)/herdr.collie`.
 
+A later version will install the agent as `dev.colliepwa.collie`, a name that belongs to Collie and
+not to one multiplexer. This version already knows both names: `collie status`, `collie stop`,
+`collie uninstall` and the update find the agent under either one, and `collie start` replaces an
+agent under `dev.colliepwa.collie` with its own. So going back from that later version to this one
+leaves one agent, never two on one port.
+
 ---
 
 [← back to the README](../README.md)

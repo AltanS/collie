@@ -34,7 +34,7 @@ import {
 import { packageCommand } from "./package-command.ts";
 import { EXIT, type Io } from "./io.ts";
 import { type LinkReader, realLinkFs } from "./link.ts";
-import { agentFilePath, agentLabel, unitFilePath, unitName } from "./unit.ts";
+import { agentFileInUse, agentFilePath, scheduledTaskName, unitFilePath, unitName } from "./unit.ts";
 import { supervisionTier } from "./lifecycle.ts";
 import { queryTask, TASK_QUERY_PATIENT_MS } from "./task-scheduler.ts";
 import {
@@ -698,12 +698,14 @@ async function listTags(deps: UpdateCheckDeps, install: InstallKind, repo: strin
 export function serviceCheck(deps: UpdateCheckDeps): PreflightCheck {
   const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
   if (tier === "launchd") {
-    const plist = agentFilePath(deps.ctx.home, deps.ctx.instance);
-    return deps.files.exists(plist)
+    // Either label counts (ADR 0196): an agent a later Collie wrote under the other label is retired
+    // by the restart, which loads this build's own.
+    const plist = agentFileInUse(deps.ctx.home, deps.ctx.instance, (path) => deps.files.exists(path));
+    return plist !== null
       ? green("service", `the LaunchAgent at ${plist} is in place — the update can restart it`)
       : red(
           "service",
-          `no LaunchAgent at ${plist} — an update would have nothing to restart`,
+          `no LaunchAgent at ${agentFilePath(deps.ctx.home, deps.ctx.instance)} — an update would have nothing to restart`,
           "collie start",
         );
   }
@@ -711,7 +713,7 @@ export function serviceCheck(deps: UpdateCheckDeps): PreflightCheck {
     // Windows. The update restarts the bridge through the task's launcher, so the task is what must
     // be there. This branch was missing, and the systemd one below refused every update from the
     // phone with "no systemd user unit" (M43 spec 08 rehearsal, 2026-10-02).
-    const name = agentLabel(deps.ctx.instance);
+    const name = scheduledTaskName(deps.ctx.instance);
     const task = queryTask(deps.exec, name, deps.host, TASK_QUERY_PATIENT_MS);
     // Amber, never red: a query that timed out is not a missing task, and a red here would block the
     // phone's Update button on a machine whose task is fine (#762).
