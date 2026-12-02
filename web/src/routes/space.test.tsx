@@ -6,6 +6,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { CrewProvider } from "@/components/crew-provider";
 import { ROOT_ROUTE_ID, type HomeData } from "@/lib/loaders";
 import type { AgentView, BridgeConfig, TabView, WorkspaceView } from "@/lib/types";
+import { __resetOperatorCommands } from "@/lib/operator-config";
 import { fixtureServers } from "@/test/handlers";
 import { withHeaderHost } from "@/test/header-host";
 import { server } from "@/test/msw";
@@ -179,6 +180,8 @@ describe("SpaceRoute, the tab row's '+'", () => {
 
 describe("SpaceRoute — pane actions sheet and unseen mark", () => {
   it("shows the unseen mark on a ready pane and opens PaneActionsSheet on row hold with Mark as seen", async () => {
+    // A member's own answer is read once per page load: an earlier case in this file may have cached it without `paneSeen`.
+    __resetOperatorCommands();
     const user = userEvent.setup();
     const bodies: unknown[] = [];
     server.use(

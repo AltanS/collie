@@ -11,7 +11,7 @@ import { __resetOpenBeside } from "@/lib/open-beside";
 import { __resetOperatorCommands } from "@/lib/operator-config";
 import { paneScopeKey, type Scope } from "@/lib/scope";
 import { clearStatus, useStatus } from "@/lib/status";
-import type { ActionResponse, AgentView, DeviceAuth, MuxCapability, MuxConfig, ServerSummary } from "@/lib/types";
+import type { ActionResponse, AgentView, BridgeConfig, DeviceAuth, MuxCapability, MuxConfig, ServerSummary } from "@/lib/types";
 import { __resetWideLayoutStore } from "@/lib/wide-layout-store";
 import { DetailRoute } from "@/routes/detail";
 import { withHeaderHost } from "@/test/header-host";
@@ -657,5 +657,59 @@ describe("@oracle:requirement @req:CLOSE-10 a crew: one pane id on two machines"
     await waitFor(() => expect(screen.queryByRole("button", { name: "Open here" })).toBeNull());
     const lead = await openMenu(container, LEAD);
     await waitFor(() => expect(lead.queryByRole("button", { name: CLOSE })).not.toBeNull());
+  });
+});
+
+// ADR 0201: the sidebar row's menu is the whole pane sheet, drawn from the row menu table (lib/row-menu.ts).
+describe("the row's menu is the whole pane menu, with Close last", () => {
+  const SETTLED = { ...pane("w1:p5", "w1", "alpha"), lastActiveAt: 100, lastSeenAt: 200 } satisfies AgentView;
+
+  function declaresSeen(paneSeen: number | undefined) {
+    const mux: MuxConfig = { name: "reference", capabilities: { closePane: true, renamePane: true, setFocus: true }, unsupportedKeys: [], notes: {} };
+    const config: BridgeConfig = { push: false, vapidPublicKey: "", mux };
+    if (paneSeen !== undefined) config.paneSeen = paneSeen;
+    server.use(http.get("/api/config", () => HttpResponse.json(config)));
+    __resetOperatorCommands();
+  }
+
+  const namesOf = (sheet: ReturnType<typeof within>) => sheet.getAllByRole("button").map((b) => b.textContent ?? "").filter((name) => name !== "");
+
+  it("leads with Open here and Open beside, then the pane's rows, and ends on Close", async () => {
+    const { container } = await mount(panePath(A1.paneId));
+    const sheet = await openMenu(container, A2);
+    await waitFor(() => expect(sheet.queryByRole("button", { name: CLOSE })).not.toBeNull());
+    const names = namesOf(sheet);
+    expect(names.slice(0, 2)).toEqual(["Open here", "Open beside"]);
+    expect(names).toEqual(expect.arrayContaining(["Pin to top", "Rename", CLOSE]));
+    expect(names.at(-1)).toBe(CLOSE);
+  });
+
+  it("opens from the Menu key on a focused row, which the browser sends as a contextmenu event", async () => {
+    const { container } = await mount(panePath(A1.paneId));
+    const row = sidebarRow(container, A3)!;
+    row.focus();
+    fireEvent.contextMenu(row, { clientX: 0, clientY: 0 });
+    expect(await screen.findByRole("button", { name: "Open beside" })).toBeInTheDocument();
+  });
+
+  it("puts Mark as unseen above Close where the machine announces paneSeen, and never on the pane on screen", async () => {
+    declaresSeen(1);
+    extraAgents = [SETTLED];
+    const { container } = await mount(panePath(A1.paneId));
+    const sheet = await openMenu(container, SETTLED);
+    await waitFor(() => expect(sheet.queryByRole("button", { name: "Mark as unseen" })).not.toBeNull());
+    const names = namesOf(sheet);
+    expect(names.indexOf("Mark as unseen")).toBeLessThan(names.indexOf(CLOSE));
+    expect(names.at(-1)).toBe(CLOSE);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+  });
+
+  it("offers no Mark as unseen where the machine says nothing about paneSeen (an older bridge)", async () => {
+    declaresSeen(undefined);
+    extraAgents = [SETTLED];
+    const { container } = await mount(panePath(A1.paneId));
+    const sheet = await openMenu(container, SETTLED);
+    await waitFor(() => expect(sheet.queryByRole("button", { name: CLOSE })).not.toBeNull());
+    expect(sheet.queryByRole("button", { name: /Mark as (un)?seen/ })).toBeNull();
   });
 });

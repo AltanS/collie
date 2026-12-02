@@ -326,15 +326,20 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
     if (target !== undefined) return goTo(target);
     nav.up(homePath({ host: scope.host, session: scope.session }));
   };
-  // A pane closed from its sidebar row (ADR 0201). Another pane only revalidates. The route's own pane lands where
-  // the pane view's own close lands (lib/close-neighbour.ts `landingAfterPaneClose`, the walk agent-chat.tsx
-  // `closeCurrentPane` takes), so one close means one landing wherever it is tapped; only a space with nothing
-  // left to land on goes up to Home. The answer can arrive after the person has moved on, so it runs against the
-  // render that is current then, through this ref.
+  // A pane closed from its sidebar row (ADR 0201). Another pane only revalidates. The route's own pane lands on
+  // the column still on screen, when there is one: that is where the person is looking. With no other column it
+  // lands where the pane view's own close lands (lib/close-neighbour.ts `landingAfterPaneClose`, the walk agent-chat.tsx
+  // `closeCurrentPane` takes), and only a space with nothing left to land on goes up to Home. The answer can arrive
+  // after the person has moved on, so it runs against the render that is current then, through this ref.
   const closedRow = useRef<(closed: AgentView) => void>(() => undefined);
   closedRow.current = (closed: AgentView) => {
-    if (agent === undefined || columnKeyOf(closed, places) !== routeKey) return revalidate();
-    const target = landingAfterPaneClose(agent, { tabs: root.tabs, agents: root.agents, shellPanes: root.shellPanes }, closeOrderFor(agent));
+    const key = columnKeyOf(closed, places);
+    if (key !== routeKey) return revalidate();
+    const next = removeColumn(strip, key);
+    if (spaceKey !== null && next !== strip) setSpaceStrip(spaceKey, next);
+    const column = next !== strip && next.focus !== null ? byColumn.get(next.focus) : undefined;
+    if (column !== undefined) return goTo(column);
+    const target = agent === undefined ? undefined : landingAfterPaneClose(agent, { tabs: root.tabs, agents: root.agents, shellPanes: root.shellPanes }, closeOrderFor(agent));
     if (target !== undefined) return goTo(target);
     nav.up(homePath({ host: scope.host, session: scope.session }));
   };
