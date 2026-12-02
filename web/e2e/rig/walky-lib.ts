@@ -121,6 +121,15 @@ export function nudgePattern(parts: NudgeParts): string {
  */
 export const answerLine = (word: string): RegExp => new RegExp(`^\\s*(?:⏺|●)?\\s*${escape(word)}\\.?\\s*$`, "mu");
 
+/**
+ * A RegExp source for Claude's Bash call that reads one message: `Bash(collie walky inbox <id>)`, also when
+ * the model put more on the command line after the id. Claude Code 2.1.334 ran `collie walky inbox <id> 2>&1`
+ * (case 19, the crew leg of 2026-12-02), drew `Bash(collie walky inbox <id> 2>&1)`, and the body showed below
+ * it, but the old pattern wanted `)` right after the id and read that as no read. The id must still end at a
+ * space or `)`, so a longer id never matches; a case still asserts the body after this call on its own.
+ */
+export const inboxCall = (id: string): string => `Bash\\(collie walky inbox ${id}(?:\\s[^)\\n]*)?\\)`;
+
 /** What case 33 saw: the send, the receipt, the screen, and whether the turn that read the message ended. */
 export interface OutsideFacts {
   readonly code: number;

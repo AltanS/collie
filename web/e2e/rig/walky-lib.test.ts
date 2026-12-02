@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { formatNudge, formatRead, type WalkyMessage } from "../../../bridge/walky/types.ts";
 import { DEVICE_LABEL } from "./rig-lib";
-import { ABOUT, SENDER, aboutExactly, addressPattern, answerLine, nudgePattern, operatorHeaderPattern, outsideVerdict, withoutSubjects, wrapped } from "./walky-lib";
+import { ABOUT, SENDER, aboutExactly, addressPattern, answerLine, inboxCall, nudgePattern, operatorHeaderPattern, outsideVerdict, withoutSubjects, wrapped } from "./walky-lib";
 
 const ID = "wt_qoo5tvg2ldhj";
 const REPLY = "wt_8ab2k1m4q7zx";
@@ -79,6 +79,16 @@ describe("the rig's patterns read the line in words, and the older form", () => 
     const inbox = formatRead(agent("claude", "pong", REPLY)).replace("PING-EIGHT. body", "fine");
     expect(/\bpong\b/i.test(withoutSubjects(inbox))).toBe(false);
     expect(/\bpong\b/i.test(withoutSubjects(formatRead({ ...agent("claude", "pong"), body: "pong" })))).toBe(true);
+  });
+
+  it("inboxCall takes Claude's read with or without more after the id, and only that id", () => {
+    const re = new RegExp(inboxCall(ID));
+    expect(`⏺ Bash(collie walky inbox ${ID})`).toMatch(re);
+    expect(`⏺ Bash(collie walky inbox ${ID} 2>&1)`).toMatch(re);
+    expect(`⏺ Bash(collie walky inbox ${ID}x)`).not.toMatch(re);
+    expect(`⏺ Bash(collie walky inbox ${REPLY} 2>&1)`).not.toMatch(re);
+    // The nudge line names the command too, but not as a Bash call.
+    expect(`Read it: collie walky inbox ${ID}`).not.toMatch(re);
   });
 });
 

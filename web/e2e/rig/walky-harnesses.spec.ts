@@ -16,7 +16,7 @@
 //
 // pi and omp need a provider key (COLLIE_RIG_KEY_FILE); without one both cases report "not reached".
 import { NotReached, capture, captureScreen, message, openSession, phoneOn, resetBox, runScenario, sendFromComposer, spendTurn, tapWords, test, waitIdle, type Session } from "./leg";
-import { PHONE, REPLY_MS, addressOf, addressPattern, busyMessage, firstRow, operatorMessage, settledWalky, whoAddress, nudgePattern, withoutInstance, withoutSubjects } from "./walky-lib";
+import { PHONE, REPLY_MS, addressOf, addressPattern, busyMessage, firstRow, inboxCall, operatorMessage, settledWalky, whoAddress, nudgePattern, withoutInstance, withoutSubjects } from "./walky-lib";
 import { asJsonObject } from "../../src/lib/json";
 
 const claudeSession: Session = { paneId: null, startNote: "not started" };
@@ -100,10 +100,10 @@ test.describe("walky talky between agents", () => {
         // Claude's screen: the nudge line, with no body in it; the body only in the inbox command's output.
         const nudge = new RegExp(nudgePattern({ id, from: addressPattern(from), harness: "pi", subject: SUBJECT }));
         const nudged = await rig.screenUntil(claudePane, nudge, 60_000, 200);
-        const inbox = new RegExp(`Bash\\(collie walky inbox ${id}\\)`);
+        const inbox = new RegExp(inboxCall(id));
         const called = await rig.screenUntil(claudePane, inbox, REPLY_MS, 200);
         // The call shows before its output does: wait for the body after it, then judge the order on that screen.
-        const read = called === null ? null : await rig.screenUntil(claudePane, new RegExp(`Bash\\(collie walky inbox ${id}\\)[\\s\\S]*${token}`), 60_000, 200);
+        const read = called === null ? null : await rig.screenUntil(claudePane, new RegExp(`${inboxCall(id)}[\\s\\S]*${token}`), 60_000, 200);
         const screen = read ?? (await rig.screen(claudePane, 200));
         const callAt = screen.search(inbox);
         const bodyAt = screen.indexOf(token);
