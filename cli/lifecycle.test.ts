@@ -43,7 +43,7 @@ import { linkRecordPath } from "../bridge/inside/links.ts";
 import { PART_MARKER } from "./harness-link.ts";
 import { ensureMuxChosen } from "./mux.ts";
 import { cmdServe } from "./serve.ts";
-import { restartVerdictOf } from "./snapshot-read.ts";
+import { healthVersionOf, restartVerdictOf, runningVersionOf } from "./snapshot-read.ts";
 import { localSnapshotView } from "../bridge/local-key.ts";
 import { healthBody } from "../bridge/server.ts";
 import { formatTaskRecord, taskRecordPath, taskRestartPath } from "./task-scheduler.ts";
@@ -2253,11 +2253,16 @@ describe("status --json", () => {
     const banner = at(behind);
     expect(await cmdStatus(banner.deps)).toBe(EXIT.OK);
     expect(banner.io.stdout).toContain(`    bridge    runs v1.31.0, the files are v1.32.0. Restart it: HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie restart`);
-    for (const body of [healthy, wire("1.31.0", "1.31.0", false), null]) {
+    for (const body of [healthy, null]) {
       const same = at(body);
       await cmdStatus(same.deps);
       expect(same.io.stdout.join("\n")).not.toContain("  bridge ");
     }
+    // A bridge that says no restart is due while it runs an older version than the files (one on an
+    // old version folder, R3) gets the row too: the one verdict reads the version, not only the signal.
+    const unsignalled = at(wire("1.31.0", "1.31.0", false));
+    await cmdStatus(unsignalled.deps);
+    expect(unsignalled.io.stdout.join("\n")).toContain("    bridge    runs v1.31.0, the files are v1.32.0.");
     // A bridge that is down is not asked.
     const down = harness({ ready: false, files });
     let asked = 0;
@@ -2277,11 +2282,21 @@ describe("status --json", () => {
     expect(view).not.toContain("1.31.0");
     const health = JSON.stringify(healthBody("1.31.0+22999341e", "solo"));
     const h = harness({ ready: true, answers: NAMED, files });
-    h.deps.bridgeVerdict = () => Promise.resolve(restartVerdictOf({ kind: "body", text: view }, { kind: "body", text: health }));
+    h.deps.bridgeVerdict = () => Promise.resolve(restartVerdictOf({ kind: "body", text: view }, healthVersionOf({ kind: "body", text: health })));
     expect(await cmdStatus(h.deps)).toBe(EXIT.OK);
     expect(h.io.stdout).toContain(`    bridge    runs v1.31.0, the files are v1.32.0. Restart it: HERDR_PLUGIN_CONFIG_DIR=/cfg ${ROOT}/bin/collie restart`);
     // Without the health read (the branch before this fix) the view alone names no version.
     expect(restartVerdictOf({ kind: "body", text: view })?.running).toBeNull();
+  });
+
+  test("R2: a crew member whose listener answers nothing on plain HTTP gets the row, off its runtime marker", async () => {
+    const files = { [`${ROOT}/herdr-plugin.toml`]: 'version = "1.32.0"\n' };
+    const marker = { bootedAt: 1, pid: 4711, mode: "peer" as const, roster: [], build: "1.31.0+22999341e", checkpointedAt: 1, anchoredGeneration: null, leadLastDialledAt: null, leadRefusedSecretAt: null, deposed: null, pairingCollision: null };
+    const running = runningVersionOf({ health: { kind: "silent" }, marker, alive: (pid) => pid === 4711 });
+    const h = harness({ ready: true, answers: NAMED, files });
+    h.deps.bridgeVerdict = () => Promise.resolve(restartVerdictOf({ kind: "refused", status: 401 }, running));
+    expect(await cmdStatus(h.deps)).toBe(EXIT.OK);
+    expect(h.io.stdout.join("\n")).toContain("    bridge    runs v1.31.0, the files are v1.32.0.");
   });
 
   test("staleBridge names both versions, or the rebuild, and main's form for a named instance in its own folder", () => {

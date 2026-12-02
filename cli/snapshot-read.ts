@@ -5,6 +5,7 @@ import { localAuthHeader, readLocalSecret } from "../bridge/local-secret.ts";
 import type { CliContext } from "./context.ts";
 import type { SnapshotRead } from "./history.ts";
 import type { Files } from "./sys.ts";
+import type { CrewRuntimeMarker } from "../bridge/crew/staleness.ts";
 
 // One read of THIS bridge's own `/api/snapshot`, for the verbs that run beside the bridge: `collie
 // doctor` (its history and restart checks), `collie status` (the sessions block of the census) and,
@@ -130,27 +131,49 @@ export function healthVersionOf(read: SnapshotRead | null): string | null {
 }
 
 /**
- * The verdict off the snapshot (`restartNeeded`, `restartCommand`), with the running version off the
- * bridge's `/api/health` (`health`), which every bridge serves; `update.current` only when no health
- * read was given (a body from the phone's wide view carries it).
+ * What a bridge RUNS, read the ways a CLI reaches its own bridge on every door kind, with no new
+ * exposure: its plain `/api/health` (`version`), else the runtime marker it writes into its own state
+ * folder at boot (`crew-runtime.json`, `build`), trusted only while the process the marker names is
+ * alive. The marker is how the update gate already reads a TLS-only crew member, which serves no plain
+ * health (round 6 of the update scope fix, R2). Every crew bridge writes it, 1.31.0 included; a solo
+ * bridge writes none and answers plain health. Null: neither says.
  */
-export function restartVerdictOf(read: SnapshotRead, health: SnapshotRead | null = null): RestartVerdict | null {
-  if (read.kind !== "body") return null;
+export function runningVersionOf(a: {
+  readonly health: SnapshotRead | null;
+  readonly marker: CrewRuntimeMarker | null;
+  readonly alive: (pid: number) => boolean;
+}): string | null {
+  const answered = healthVersionOf(a.health);
+  if (answered !== null) return answered;
+  if (a.marker === null || a.marker.build === null || !a.alive(a.marker.pid)) return null;
+  return a.marker.build;
+}
+
+/**
+ * The verdict off the snapshot (`restartNeeded`, `restartCommand`), with what the bridge runs
+ * (`running`, {@link runningVersionOf}); `update.current` only when none was given (a body from the
+ * phone's wide view carries it). A bridge whose snapshot this run cannot read (a crew member's
+ * listener) but whose running version is known gives a verdict with no signal of its own
+ * (`restartNeeded: false`): `bridgeRunsBehind` then decides from the version alone.
+ */
+export function restartVerdictOf(read: SnapshotRead, running: string | null = null): RestartVerdict | null {
+  const unsignalled = running === null ? null : { restartNeeded: false, restartCommand: null, running };
+  if (read.kind !== "body") return unsignalled;
   let parsed: RestartWire;
   try {
     // SAFETY: the shape `bridge/server.ts` serialises for `/api/snapshot`, of which only the three
     // `update` fields read here are declared, all optional. A body that disagrees yields no verdict.
     parsed = JSON.parse(read.text.trim() === "" ? "{}" : read.text) as RestartWire;
   } catch {
-    return null;
+    return unsignalled;
   }
   const restartNeeded = parsed.update?.restartNeeded;
-  if (restartNeeded !== true && restartNeeded !== false) return null;
+  if (restartNeeded !== true && restartNeeded !== false) return unsignalled;
   const current = parsed.update?.current ?? "";
   return {
     restartNeeded,
     restartCommand: parsed.update?.restartCommand ?? null,
-    running: healthVersionOf(health) ?? (current === "" ? null : current),
+    running: running ?? (current === "" ? null : current),
   };
 }
 

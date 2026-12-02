@@ -4,7 +4,7 @@ import { parseUpdateRun } from "../bridge/update-run.ts";
 import type { CommandAudience } from "./context.ts";
 import { ROOT, STATE, type Scripted } from "./fakes.ts";
 import { EXIT } from "./io.ts";
-import type { RestartVerdict } from "./snapshot-read.ts";
+import { type RestartVerdict, restartVerdictOf, runningVersionOf } from "./snapshot-read.ts";
 import { installLockDir } from "./install-lock.ts";
 import { unitFilePath } from "./unit.ts";
 import { applyArgv, cmdApplyUpdate, cmdUpdate } from "./update.ts";
@@ -94,6 +94,17 @@ describe("a checkout whose files are current under a bridge that is not", () => 
     // No record is coming after this one, so a lead's `crew update` is told so, as on any no-op.
     expect(told).toBe(1);
     expect(h.files.read(LOCK_FILE)).toBeNull();
+  });
+
+  test("R2: a crew member whose listener answers nothing on plain HTTP heals off what it runs (its runtime marker)", async () => {
+    // Its snapshot is refused (mutual TLS only), its plain health silent; its marker names 0.31.1.
+    const marker = { bootedAt: 1, pid: 4711, mode: "peer" as const, roster: [], build: "0.31.1+a1a1a1a", checkpointedAt: 1, anchoredGeneration: null, leadLastDialledAt: null, leadRefusedSecretAt: null, deposed: null, pairingCollision: null };
+    const running = runningVersionOf({ health: { kind: "silent" }, marker, alive: (pid) => pid === 4711 });
+    const h = stale(() => Promise.resolve(restartVerdictOf({ kind: "refused", status: 401 }, running)), [{ version: "0.32.0+ab12cd3" }]);
+    expect(await cmdUpdate(h.deps, ["--run-id", "run-r2"])).toBe(EXIT.OK);
+    expect(h.restarts).toBe(1);
+    expect(h.io.stdout.join("\n")).toContain("✓ the files were already current; restarted the service onto 0.32.0.");
+    expect(parseUpdateRun(h.files.read(RUN_FILE))).toMatchObject({ state: "done", from: "0.31.1", runId: "run-r2" });
   });
 
   test("no verdict (a bridge that is down, refuses, or is too old to say) and no restart due: the verdict stands, as in 1.31.0", async () => {

@@ -7,7 +7,8 @@ import { fakeExec, fakeFiles } from "./fakes.ts";
 import type { SnapshotRead } from "./history.ts";
 import type { InstanceFolder } from "./context.ts";
 import { healthVersionOf } from "./snapshot-read.ts";
-import { findSiblingBridges, isInstallBinary, runsBehind, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
+import { runsBehind } from "./bridge-behind.ts";
+import { findSiblingBridges, isInstallBinary, serviceRunsInstall, type SiblingContext, staleSiblingLines } from "./sibling-bridges.ts";
 import { agentFilePath, launchAgentPlist, type ServiceSpec, systemdUnit, taskFilePath, taskXml, unitFilePath } from "./unit.ts";
 
 // The other instances of one checkout, named after an update (VM lab 2026-12-01, finding 1). Read
@@ -141,6 +142,24 @@ describe("findSiblingBridges", () => {
     expect(found).toEqual([{ name: "collie-next", running: "1.31.0+22999341e", restartNeeded: true, restart: `${ROOT}/bin/collie restart --instance collie-next` }]);
     expect(asked.map((t) => [t.port, t.stateDir])).toEqual([[8788, `${HOME}/.local/state/collie-next`]]);
     expect(files.entries).toEqual(before);
+  });
+
+  test("R2: a crew member that answers no plain health is read off its runtime marker while that pid lives, and named", async () => {
+    const memberState = `${HOME}/.local/state/collie-hc`;
+    const marker = { bootedAt: 1, pid: 4711, mode: "peer", roster: [], build: "1.31.0+22999341e", checkpointedAt: 1 };
+    const files = fakeFiles({
+      [`${CFG}/herdr.collie-hc/.env`]: "COLLIE_INSTANCE=hc\n",
+      [`${UNITS}/collie-hc.service`]: unit(ROOT, "hc"),
+      [`${memberState}/crew-runtime.json`]: JSON.stringify(marker),
+    });
+    const load = loads({ "collie-hc": sib("collie-hc", `${CFG}/herdr.collie-hc`, 8795, memberState) });
+    const deps = { ctx: ctx(`${CFG}/herdr.collie`), files, exec: fakeExec({ ps: { 4711: "collie _exec-bridge" } }), host: hostFor("linux"), load, health: healthsOf({}).health };
+    const found = await findSiblingBridges(deps, ROOT, { installed: FILES });
+    expect(found).toEqual([{ name: "collie-hc", running: "1.31.0+22999341e", restartNeeded: true, restart: `${ROOT}/bin/collie restart --instance collie-hc` }]);
+    expect(staleSiblingLines(found, FILES)).toEqual([`note: the instance collie-hc of this install still runs 1.31.0. Restart it onto 1.32.0: ${ROOT}/bin/collie restart --instance collie-hc`]);
+    // The pid gone: the marker is a dead bridge's, and nothing is claimed.
+    const gone = await findSiblingBridges({ ...deps, exec: fakeExec({ ps: {} }) }, ROOT, { installed: FILES });
+    expect(gone[0]?.running).toBeNull();
   });
 
   test("a line for a run's record names the full path in every sibling line, also when PATH's collie is this install", async () => {

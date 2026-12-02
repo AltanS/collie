@@ -20,8 +20,26 @@ PATH="$(dirname "$CURL"):$(dirname "$TAR"):$(dirname "$SHA"):$PATH"
 export PATH
 DIR='/home/pat/.local/share/collie'
 EXPECT='1.2.3'
+LOCKED=""
+for _c in "$DIR/current/bin/collie" "$DIR/bin/collie"; do
+  if [ -x "$_c" ]; then
+    set +e
+    HELD=$("$_c" _install-lock take "$$" 'default' 2>/dev/null)
+    RC=$?
+    set -e
+    if [ "$RC" -eq 75 ]; then echo "error: $HELD; nothing was changed" >&2; exit 29; fi
+    if [ "$RC" -eq 0 ]; then LOCKED=yes; fi
+    break
+  fi
+done
+collie_unlock() {
+  [ -n "$LOCKED" ] || return 0
+  for _c in "$DIR/current/bin/collie" "$DIR/bin/collie"; do
+    if [ -x "$_c" ]; then "$_c" _install-lock release "$$" >/dev/null 2>&1 || true; return 0; fi
+  done
+}
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/collie-add.XXXXXX")
-trap 'rm -rf "$WORK"' EXIT INT TERM
+trap 'collie_unlock; rm -rf "$WORK"' EXIT INT TERM
 cat > "$WORK/install.sh" <<'__COLLIE_PAYLOAD__'
 #__COLLIE_STDIN__
 __COLLIE_PAYLOAD__

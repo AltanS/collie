@@ -1,6 +1,15 @@
 import { randomBytes } from "node:crypto";
 
-import { type InstallLock, installLockDir, installLockFile, installLockHolds, parseInstallLock } from "../bridge/install-lock-file.ts";
+import type { Host } from "../bridge/host.ts";
+import {
+  type InstallLock,
+  installLockDir,
+  installLockFile,
+  installLockHolds,
+  installLockSentence,
+  installRootOf,
+  parseInstallLock,
+} from "../bridge/install-lock-file.ts";
 import { lockHolderAlive } from "../bridge/update-run.ts";
 import type { Exec, Files } from "./sys.ts";
 
@@ -166,4 +175,49 @@ export function markInstallLockChild(deps: InstallLockDeps, dir: string, parent:
   } catch {
     /* a mark that cannot be written leaves the parent's entry; the lock then reads as before */
   }
+}
+
+// ── `collie _install-lock`: the lock for a run that is not a Collie process ──────────────────────
+
+/** The exit code of a take another holder refused. Its holder's sentence is the one stdout line. */
+export const INSTALL_LOCK_HELD_EXIT = 75;
+
+/** What the hidden verb needs: the seams of the lock, and where this binary's install is. */
+export interface InstallLockVerbDeps extends Omit<InstallLockDeps, "pid"> {
+  /** The home whose state folder holds the lock. */
+  readonly home: string;
+  /** The root of the binary that runs the verb (`pluginRoot()`): its install is the one locked. */
+  readonly root: string;
+  readonly host: Host;
+  readonly out: (line: string) => void;
+}
+
+/**
+ * `collie _install-lock take <pid> <instance>` and `collie _install-lock release <pid>`.
+ *
+ * THE CREW PUSH'S DOOR TO THE ONE LOCK. A lead's `crew update` changes a member's install with a shell
+ * script over ssh (`cli/remote.ts`), not with a Collie process of that member, so it cannot hold the
+ * lock as a run does. The script asks the member's own binary instead, with its own shell's pid as the
+ * holder: the lock then holds while that shell lives, under the same two limits, and frees by the ten
+ * minute rule when the ssh dies. Take exits 0, or {@link INSTALL_LOCK_HELD_EXIT} with the holder's
+ * sentence; release drops only the holder's own entry. A binary older than this verb knows no lock,
+ * and neither does any instance of its install, because every instance of one install runs its binary.
+ */
+export function cmdInstallLock(args: readonly string[], deps: InstallLockVerbDeps): number {
+  const [verb, rawPid, instance] = args;
+  const holder = Number.parseInt(rawPid ?? "", 10);
+  if ((verb !== "take" && verb !== "release") || !Number.isInteger(holder) || holder <= 0) {
+    deps.out("usage: collie _install-lock take <pid> <instance> | release <pid>");
+    return 2;
+  }
+  const dir = installLockDir(deps.home, installRootOf(deps.root, deps.host), (p) => deps.files.realpath(p));
+  const lockDeps: InstallLockDeps = { files: deps.files, exec: deps.exec, now: deps.now, pid: holder };
+  if (verb === "release") {
+    if (readInstallLock(deps.files, dir)?.pid === holder) deps.files.remove(lockFile(dir));
+    return 0;
+  }
+  const taken = takeInstallLock(lockDeps, dir, (instance ?? "").trim() === "" ? "default" : (instance ?? "").trim());
+  if (taken.ok) return 0;
+  deps.out(installLockSentence(taken.held));
+  return INSTALL_LOCK_HELD_EXIT;
 }

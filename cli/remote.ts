@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { INSTALL_LOCK_HELD_EXIT } from "./install-lock.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -573,6 +574,40 @@ export function probeScript(opts: { readonly path: string | null; readonly port:
 
 const INSTALL_PREFIX = "collie-install:";
 
+/** The exit code of a leg the member's install lock refused; its stderr names the holder. */
+export const LOCK_HELD_EXIT = 29;
+
+/**
+ * THE MEMBER'S INSTALL LOCK, taken by a leg that changes its files or restarts onto them (round 6 of
+ * the update scope fix, R1): the member's own binary under `base` takes it with this shell's pid as
+ * the holder (`collie _install-lock`, `cli/install-lock.ts`), and the `collie_unlock` the leg's EXIT
+ * trap runs drops it. Refused: the holder's sentence on stderr, exit {@link LOCK_HELD_EXIT}, nothing
+ * changed. No binary there yet (a first clone), or one older than the verb, takes no lock: no instance
+ * of that install writes one.
+ */
+function installLockLines(base: string, instance: string): string[] {
+  return [
+    `LOCKED=""`,
+    `for _c in "${base}/current/bin/collie" "${base}/bin/collie"; do`,
+    '  if [ -x "$_c" ]; then',
+    "    set +e",
+    `    HELD=$("$_c" _install-lock take "$$" ${shq(instance)} 2>/dev/null)`,
+    "    RC=$?",
+    "    set -e",
+    `    if [ "$RC" -eq ${INSTALL_LOCK_HELD_EXIT} ]; then echo "error: $HELD; nothing was changed" >&2; exit ${LOCK_HELD_EXIT}; fi`,
+    '    if [ "$RC" -eq 0 ]; then LOCKED=yes; fi',
+    "    break",
+    "  fi",
+    "done",
+    "collie_unlock() {",
+    '  [ -n "$LOCKED" ] || return 0',
+    `  for _c in "${base}/current/bin/collie" "${base}/bin/collie"; do`,
+    '    if [ -x "$_c" ]; then "$_c" _install-lock release "$$" >/dev/null 2>&1 || true; return 0; fi',
+    "  done",
+    "}",
+  ];
+}
+
 /**
  * Unbundle the lead's own commit and build it with the shim's own bootstrap.
  *
@@ -588,6 +623,8 @@ export function installScript(opts: {
   readonly version: string;
   /** The `owner/repo` updates come from — the member's `origin` is set to it. */
   readonly repo?: string;
+  /** The member's instance this leg updates, as its install lock names it. */
+  readonly instance?: string;
 }): string {
   const repo = opts.repo ?? DEFAULT_UPDATE_REPO;
   return [
@@ -601,8 +638,9 @@ export function installScript(opts: {
     `EXPECT=${shq(opts.version)}`,
     // `originMatches` also accepts a COLLIE_UPDATE_REPO spelled as a URL or path; that goes verbatim.
     `ORIGIN=${shq(/^[^/:\s]+\/[^/:\s]+$/.test(repo) ? `https://github.com/${repo}.git` : repo)}`,
+    ...installLockLines("$ROOT", opts.instance ?? "default"),
     'WORK=$(mktemp -d "${TMPDIR:-/tmp}/collie-add.XXXXXX")',
-    `trap 'rm -rf "$WORK"' EXIT INT TERM`,
+    `trap 'collie_unlock; rm -rf "$WORK"' EXIT INT TERM`,
     // BSD and GNU `base64` disagree on the decode flag; ask rather than guess.
     `if printf '' | base64 -d >/dev/null 2>&1; then B64D="base64 -d"; else B64D="base64 -D"; fi`,
     // tmp → verify → rename, for every file this leg lands.
@@ -685,7 +723,7 @@ export function installScript(opts: {
  */
 export async function runInstall(
   runner: RemoteRunner,
-  opts: { readonly root: string; readonly commit: string; readonly version: string; readonly repo?: string },
+  opts: { readonly root: string; readonly commit: string; readonly version: string; readonly repo?: string; readonly instance?: string },
   bundle: string,
 ): Promise<{ readonly result: RemoteResult; readonly version: string | null }> {
   const result = await runner.run(installScript(opts), bundle);
@@ -716,6 +754,8 @@ export function installReleaseScript(opts: {
   readonly tag: string;
   readonly repo: string;
   readonly version: string;
+  /** The member's instance this leg updates, as its install lock names it. */
+  readonly instance?: string;
 }): string {
   return [
     "set -eu",
@@ -731,8 +771,9 @@ export function installReleaseScript(opts: {
     "export PATH",
     `DIR=${shqPath(opts.installRoot)}`,
     `EXPECT=${shq(opts.version)}`,
+    ...installLockLines("$DIR", opts.instance ?? "default"),
     'WORK=$(mktemp -d "${TMPDIR:-/tmp}/collie-add.XXXXXX")',
-    `trap 'rm -rf "$WORK"' EXIT INT TERM`,
+    `trap 'collie_unlock; rm -rf "$WORK"' EXIT INT TERM`,
     // Raw text, not base64: `composeStdin` refuses a payload that could close this heredoc, so the
     // bytes below are the script this build embeds and nothing else.
     `cat > "$WORK/install.sh" <<'${PAYLOAD_EOF}'`,
@@ -766,6 +807,7 @@ export async function runInstallRelease(
     readonly tag: string;
     readonly repo: string;
     readonly version: string;
+    readonly instance?: string;
   },
   installer: string,
 ): Promise<{ readonly result: RemoteResult; readonly version: string | null }> {
@@ -783,11 +825,14 @@ export async function runInstallRelease(
  * exactly as an operator sitting at that machine would run it — never `systemctl` spelled out here,
  * which would guess a unit name this side has no business knowing (CLAUDE.md).
  */
-export function restartScript(root: string): string {
+export function restartScript(root: string, instance = "default"): string {
   return [
     "set -eu",
     `ROOT=${shqPath(root)}`,
-    'exec "$ROOT/bin/collie" restart',
+    // A restart onto new files is a write to the install as much as the build is (R1): under the lock.
+    ...installLockLines("$ROOT", instance),
+    "trap collie_unlock EXIT INT TERM",
+    '"$ROOT/bin/collie" restart',
     "",
   ].join("\n");
 }

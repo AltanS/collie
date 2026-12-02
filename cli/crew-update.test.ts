@@ -13,12 +13,13 @@ import type { CrewUpdateRow } from "../bridge/update-action.ts";
 import {
   answersThisBuild,
   cmdCrewUpdate,
+  instanceOfFolder,
   leadIsBehind,
   peerReportLines,
   packagedMembers,
   type CrewUpdateDeps,
 } from "./crew-update.ts";
-import type { RemoteResult } from "./remote.ts";
+import { LOCK_HELD_EXIT, type RemoteResult } from "./remote.ts";
 import {
   PREFLIGHT_SCHEMA,
   type PreflightCheck,
@@ -493,6 +494,16 @@ describe("what the probe decides, before anything is sent", () => {
     expect(text(h.io)).toContain("nas         current");
   });
 
+  test("R2: a member whose files are at this commit while its bridge runs an older build is levelled, not \"already at\"", async () => {
+    // The lead asks what the member's bridge RUNS (its `hello` over the crew link), not its files.
+    const h = harness({ probes: { "nas.example": { commit: COMMIT, version: VERSION } }, hello: { nas: OLD_VERSION } });
+    await cmdCrewUpdate(h.deps, ["nas"]);
+    expect(text(h.io)).not.toContain(`already at ${VERSION}`);
+    expect(text(h.io)).toContain(`its bridge runs ${OLD_VERSION}`);
+    expect(legs(h)).toContain("nas.example:install");
+    expect(legs(h)).toContain("nas.example:restart");
+  });
+
   test("a dirty remote checkout is REFUSED per member, not prompted", async () => {
     const h = harness({ probes: { "nas.example": { dirty: "yes", dirtyfiles: "M bridge/index.ts " } } });
     expect(await cmdCrewUpdate(h.deps, ["nas"])).toBe(EXIT.FAIL);
@@ -866,6 +877,32 @@ describe("a member's turn: push, restart, verify", () => {
     });
     await cmdCrewUpdate(h.deps, ["nas"]);
     expect(text(h.io)).toContain("§7.1 tolerates version skew");
+  });
+
+  test("R1: a push the member's install lock refuses ends the leg at once with the holder's sentence, and touches nothing after", async () => {
+    const h = harness({
+      store: twoPeers(),
+      ops: { nas: opsRecord("nas.example"), pi: opsRecord("pi.example") },
+      hello: { nas: VERSION, pi: VERSION },
+      answers: { "nas.example": { install: { code: LOCK_HELD_EXIT, stderr: "error: the instance collie-next of this install is updating; nothing was changed" } } },
+    });
+    expect(await cmdCrewUpdate(h.deps, ["--all"])).toBe(EXIT.FAIL);
+    const rendered = text(h.io);
+    expect(rendered).toContain("nas was not touched — the instance collie-next of this install is updating.");
+    expect(rendered).toContain("the instance collie-next of this install is updating; nothing was changed");
+    // No restart on the refused member, and no leg on the member after it.
+    expect(legs(h)).not.toContain("nas.example:restart");
+    expect(legs(h)).not.toContain("pi.example:install");
+  });
+
+  test("R1: the push and restart legs carry the member's instance to the lock, read off its settings folder", async () => {
+    const h = harness({ probes: { "nas.example": { configdir: "/home/pat/.config/herdr/plugins/config/herdr.collie-hc" } } });
+    await cmdCrewUpdate(h.deps, ["nas"]);
+    const install = h.calls.find((c) => c.leg === "install")?.script ?? "";
+    const restart = h.calls.find((c) => c.leg === "restart")?.script ?? "";
+    for (const script of [install, restart]) expect(script).toContain(`_install-lock take "$$" 'hc'`);
+    expect(instanceOfFolder("/cfg/herdr.collie")).toBe("default");
+    expect(instanceOfFolder("/cfg/herdr.collie-next/")).toBe("next");
   });
 
   test("a restart that fails says the new build is on disk and the old one is still running", async () => {
