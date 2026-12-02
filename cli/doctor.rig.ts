@@ -36,7 +36,7 @@ export const OWN_BINARY = collieBinary(ROOT);
  */
 export const PATH_DIR = "/usr/local/bin";
 export const PATH_COLLIE = join(PATH_DIR, binaryName(HOST));
-export const PATH_COLLIE_OTHER = join(PATH_DIR, binaryName(hostFor(HOST.platform === "win32" ? "linux" : "win32")));
+export const PATH_OTHER_COLLIE = join(PATH_DIR, binaryName(hostFor(HOST.platform === "win32" ? "linux" : "win32")));
 export const SOCKET = "/home/pat/.config/herdr/herdr.sock";
 export const HOSTPORT = "laptop.tail.ts.net:443";
 export const PROXY = "http://127.0.0.1:8787";
@@ -111,7 +111,7 @@ export function healthyFiles(): SeededFiles {
     [PAIRED_DEVICES]: pairedRegistry([{ label: "phone" }]),
     // A `collie` on PATH: a fresh install with none warns on `path-link` (the setup check).
     [PATH_COLLIE]: "",
-    [PATH_COLLIE_OTHER]: "",
+    [PATH_OTHER_COLLIE]: "",
   };
 }
 

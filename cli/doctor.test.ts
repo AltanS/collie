@@ -25,7 +25,7 @@ import type { HarnessFinding, ReadHarness } from "./harness-findings.ts";
 import { POWERSHELL_UTF8, realFiles } from "./sys.ts";
 import { collieBinary } from "./unit.ts";
 import { configFilePaths, readConfigFilesSync, type ConfigFileLayer, type ConfigFileReader } from "../bridge/config-source.ts";
-import { HANDLER, LINK_DIR, LINK_AT, OWN_BINARY, PATH_COLLIE, PATH_COLLIE_OTHER, SOCKET, HOSTPORT, PROXY, SERVE_OK, NETMAP_OPEN, NETMAP_DENY, netmapAnswers, HEALTHY_ANSWERS, CERTS_ONLY, healthyFiles, LINK_CHECKS, SENDS_CHECKS, PAIRED_DEVICES, pairedRegistry, ACL_TIMED_OUT, ACL_NO_LIST, fakeOwnerOnly, WIN_HOME, WIN_SID, fakeUi, harness, hello, type JsonRun, findings, LEAD, markerFile, without, SETTINGS, settingsWith, hookCommand, beacon } from "./doctor.rig.ts";
+import { HANDLER, LINK_DIR, LINK_AT, OWN_BINARY, PATH_COLLIE, PATH_OTHER_COLLIE, SOCKET, HOSTPORT, PROXY, SERVE_OK, NETMAP_OPEN, NETMAP_DENY, netmapAnswers, HEALTHY_ANSWERS, CERTS_ONLY, healthyFiles, LINK_CHECKS, SENDS_CHECKS, PAIRED_DEVICES, pairedRegistry, ACL_TIMED_OUT, ACL_NO_LIST, fakeOwnerOnly, WIN_HOME, WIN_SID, fakeUi, harness, hello, type JsonRun, findings, LEAD, markerFile, without, SETTINGS, settingsWith, hookCommand, beacon } from "./doctor.rig.ts";
 
 // `collie doctor`, against fakes for every seam. Like cli/crew.test.ts, NOTHING here reaches a
 // service manager, a tailnet, a real trust store or a network — and unlike it, there is nothing to
@@ -308,7 +308,7 @@ describe("collie doctor — the local checks", () => {
   test("path-link: a fresh install with no `collie` on PATH warns, with the profile line", async () => {
     const files = healthyFiles();
     delete files[PATH_COLLIE];
-    delete files[PATH_COLLIE_OTHER];
+    delete files[PATH_OTHER_COLLIE];
     const { code, byCheck } = await findings(harness(null, [], { files, env: { PATH: "/usr/bin" } }));
     const f = byCheck.get("path-link");
     expect(f?.status).toBe("warn");
