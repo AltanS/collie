@@ -105,11 +105,36 @@ export async function readOwnSnapshot(
 export interface RestartVerdict {
   readonly restartNeeded: boolean;
   readonly restartCommand: string | null;
-  /** The version the bridge runs (`update.current`), or null when the body named none. */
+  /** The version the bridge runs (its `/api/health` `version`, else `update.current`), or null. */
   readonly running: string | null;
 }
 
-export function restartVerdictOf(read: SnapshotRead): RestartVerdict | null {
+/**
+ * The running version a bridge's `/api/health` body names (`version`, `healthBody` in
+ * `bridge/server.ts`), or null for a refusal, a silence, or a body with none. Every bridge of every
+ * roll back target answers it at no level; the snapshot's local view carries no version.
+ */
+export function healthVersionOf(read: SnapshotRead | null): string | null {
+  if (read === null || read.kind !== "body") return null;
+  let parsed: { version?: string };
+  try {
+    // SAFETY: the `HealthBody` `bridge/server.ts` serialises, of which only `version` is read. The
+    // document is foreign, so the round trip below is the string check (`String(v) === v`).
+    parsed = JSON.parse(read.text) as { version?: string };
+  } catch {
+    return null;
+  }
+  const version = parsed.version;
+  if (version === undefined || version === null || String(version) !== version) return null;
+  return version.trim() === "" ? null : version.trim();
+}
+
+/**
+ * The verdict off the snapshot (`restartNeeded`, `restartCommand`), with the running version off the
+ * bridge's `/api/health` (`health`), which every bridge serves; `update.current` only when no health
+ * read was given (a body from the phone's wide view carries it).
+ */
+export function restartVerdictOf(read: SnapshotRead, health: SnapshotRead | null = null): RestartVerdict | null {
   if (read.kind !== "body") return null;
   let parsed: RestartWire;
   try {
@@ -125,7 +150,7 @@ export function restartVerdictOf(read: SnapshotRead): RestartVerdict | null {
   return {
     restartNeeded,
     restartCommand: parsed.update?.restartCommand ?? null,
-    running: current === "" ? null : current,
+    running: healthVersionOf(health) ?? (current === "" ? null : current),
   };
 }
 

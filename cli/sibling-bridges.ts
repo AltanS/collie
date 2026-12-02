@@ -4,7 +4,7 @@ import { versionCore } from "../bridge/version.ts";
 import { type CliContext, type CommandAudience, commandSeamsOf, type InstanceFolder, instanceFolders, restartCommandOf } from "./context.ts";
 import { supervisionTier } from "./lifecycle.ts";
 import type { SnapshotRead } from "./history.ts";
-import { restartVerdictOf } from "./snapshot-read.ts";
+import { healthVersionOf } from "./snapshot-read.ts";
 import type { Exec, Files } from "./sys.ts";
 import { parseTaskXml, windowsPathKey } from "./task-scheduler.ts";
 import { agentFilePath, taskFilePath, unitFilePath } from "./unit.ts";
@@ -19,9 +19,9 @@ import { agentFilePath, taskFilePath, unitFilePath } from "./unit.ts";
 export interface SiblingBridge {
   /** The name a person knows it by, its full name (ADR 0194): `collie`, `collie-next`. */
   readonly name: string;
-  /** The version its bridge says it runs (its snapshot's `update.current`), or null with no verdict. */
+  /** The version its bridge says it runs (its `/api/health` `version`), or null when it did not answer. */
   readonly running: string | null;
-  /** Its bridge's own verdict that it no longer runs the files on disk; false with no verdict. */
+  /** That version runs behind the files ({@link runsBehind}); false when it did not answer. */
   readonly restartNeeded: boolean;
   /** The shell command that restarts it ({@link restartCommandOf}). */
   readonly restart: string;
@@ -45,6 +45,30 @@ export function staleSiblingLines(siblings: readonly SiblingBridge[], version: s
   });
 }
 
+/**
+ * Does a bridge that answers `running` (its `/api/health` `version`) run a build older than the files,
+ * which name `installed` (`collieVersionBare` of the same files)?
+ *  - the cores compare as releases (`versionCore`: the `+<sha>` stamp and the `-dev`/`-dirty` marks
+ *    go): a lower core is behind, a higher one is not;
+ *  - equal cores are behind only when BOTH carry a build stamp and the stamps differ (a rebuild of the
+ *    same version: `1.33.0-dev+aaa` under files of `1.33.0-dev+bbb`).
+ * So a release build never reads as behind itself: `1.33.0+abc` against `1.33.0+abc`, or either side
+ * without a stamp (`1.33.0` against `1.33.0+abc`), is not behind. Unknown on either side: not behind.
+ */
+export function runsBehind(running: string, installed: string): boolean {
+  const run = versionCore(running);
+  const files = versionCore(installed);
+  if (run === "" || files === "" || run === "unknown" || files === "unknown") return false;
+  const order = compareSemver(run, files);
+  if (order !== 0) return order < 0;
+  return buildStamp(running) !== "" && buildStamp(installed) !== "" && buildStamp(running) !== buildStamp(installed);
+}
+
+/** The build stamp of a version (`1.33.0+abc` gives `abc`), or "" for none. */
+function buildStamp(v: string): string {
+  return v.trim().split(/\s+/)[0]?.split("+")[1] ?? "";
+}
+
 /** One sibling as a plain run for it resolves it ({@link SiblingDeps.load}). */
 export type SiblingContext = Pick<CliContext, "instance" | "configDir" | "home" | "root" | "env" | "port" | "stateDir">;
 
@@ -62,8 +86,11 @@ export interface SiblingDeps {
    * sibling is skipped without a word.
    */
   readonly load: (folder: InstanceFolder) => SiblingContext | null;
-  /** One read of a sibling's own `/api/snapshot`, by the function and rules the CLI reads its own with. */
-  readonly snapshot: (sibling: SiblingContext) => Promise<SnapshotRead>;
+  /**
+   * One read of a sibling's own `/api/health`, by the function and rules the CLI reads its own bridge
+   * with. Every bridge of every roll back target serves it, with its running `version`, at no level.
+   */
+  readonly health: (sibling: SiblingContext) => Promise<SnapshotRead>;
 }
 
 /** The instance a service definition is read for: its name, and the folder its Task Scheduler file sits in. */
@@ -147,7 +174,11 @@ export function serviceBinary(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" |
  * supervisor keeps no definition on disk, nothing is named. Nothing here restarts, writes a state file
  * or asks a person anything.
  */
-export async function findSiblingBridges(deps: SiblingDeps, installRoot: string, audience: CommandAudience = {}): Promise<SiblingBridge[]> {
+export async function findSiblingBridges(
+  deps: SiblingDeps,
+  installRoot: string,
+  a: { readonly audience?: CommandAudience; readonly installed: string },
+): Promise<SiblingBridge[]> {
   const found: SiblingBridge[] = [];
   const folders = instanceFolders(deps.ctx.home, {
     fileExists: (path) => deps.files.exists(path),
@@ -158,13 +189,14 @@ export async function findSiblingBridges(deps: SiblingDeps, installRoot: string,
     const sibling = deps.load(folder);
     if (sibling === null || sibling.configDir === deps.ctx.configDir) continue;
     if (serviceRunsInstall(deps, sibling, installRoot) !== true) continue;
-    const verdict = restartVerdictOf(await deps.snapshot(sibling));
+    // The health comparison IS the verdict for a sibling: its snapshot's local view carries no version.
+    const running = healthVersionOf(await deps.health(sibling));
     found.push({
       name: sibling.instance,
-      running: verdict?.running ?? null,
-      restartNeeded: verdict?.restartNeeded === true,
+      running,
+      restartNeeded: running !== null && runsBehind(running, a.installed),
       // Spelled for whoever reads this run's lines: a run's record names the full path (`audience`).
-      restart: restartCommandOf(sibling, deps.host, commandSeamsOf(deps), audience),
+      restart: restartCommandOf(sibling, deps.host, commandSeamsOf(deps), a.audience ?? {}),
     });
   }
   return found;

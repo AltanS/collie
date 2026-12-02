@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { runnerEnvVars } from "../bridge/update.ts";
+import { childEnvOf, runnerEnvVars } from "../bridge/update.ts";
 import { type CliContext, type Environment, loadContext } from "./context.ts";
 import { isolateTestProcess } from "./test-isolation.ts";
 import { HOST } from "../bridge/host.ts";
@@ -203,6 +203,34 @@ describe("the runner started by the bridge resolves the bridge's own instance, i
       expect(values.COLLIE_INSTANCE).toBe(layout.short);
       expect(values.HERDR_PLUGIN_CONFIG_DIR).toBe(asker.configDir);
       expect(runner).toEqual({ ...want(asker), legacyNote: layout.legacyNote === true });
+    }
+  });
+});
+
+// EVERY CHILD OF A CLI RUN RESOLVES THE RUN'S OWN INSTANCE (round 5, `childEnvOf`, merged onto the
+// instance full name). The child's environment keeps the short word in `COLLIE_INSTANCE` (staging's
+// rule) and gets the folder whenever it names an instance. Per layout of the table above.
+describe("a child started with childEnvOf resolves the asker's instance, in every layout", () => {
+  test("first instance, named instance, binary install, legacy leftover, `crew add --instance` member", () => {
+    const layouts: { readonly envs: Record<string, string>; readonly ambient: Environment; readonly short: string | undefined; readonly folder: boolean; readonly legacyNote?: boolean }[] = [
+      { envs: { [`${HERDR}/herdr.collie/.env`]: "COLLIE_PORT=8787\nCOLLIE_MUX=tmux\n" }, ambient: {}, short: undefined, folder: false },
+      {
+        envs: { [`${HERDR}/herdr.collie/.env`]: "COLLIE_PORT=8787\n", [`${HERDR}/herdr.collie-next/.env`]: `COLLIE_INSTANCE=next\nCOLLIE_PORT=8788\nCOLLIE_STATE_DIR=${join(scratch, "state-next-3")}\n` },
+        ambient: { COLLIE_INSTANCE: "next" },
+        short: "next",
+        folder: true,
+      },
+      { envs: { ".config/collie/.env": "COLLIE_PORT=8790\n" }, ambient: {}, short: undefined, folder: false },
+      { envs: { [`${HERDR}/herdr.collie/.env`]: "COLLIE_PORT=8787\n", ".config/collie/.env": "COLLIE_PORT=9999\n" }, ambient: {}, short: undefined, folder: false, legacyNote: true },
+      { envs: { [`${HERDR}/herdr.collie/.env`]: "COLLIE_HOST=0.0.0.0\nCOLLIE_PORT=8787\nCOLLIE_MUX=tmux\nCOLLIE_INSTANCE=hc\n" }, ambient: {}, short: "hc", folder: true },
+    ];
+    for (const layout of layouts) {
+      const h = home(layout.envs);
+      const asker = loadContext(() => undefined, { ambient: { HOME: h.home, PATH: h.path, ...layout.ambient } });
+      const child = childEnvOf(asker.env, asker.configDir);
+      expect(child.COLLIE_INSTANCE).toBe(layout.short);
+      expect(child.HERDR_PLUGIN_CONFIG_DIR).toBe(layout.folder ? asker.configDir : undefined);
+      expect(resolve(child)).toEqual({ configDir: asker.configDir, instance: asker.instance, unit: unitName(asker.instance), stateDir: asker.stateDir, port: asker.port, legacyNote: layout.legacyNote === true });
     }
   });
 });

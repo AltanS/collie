@@ -38,7 +38,7 @@ describe("findSiblingBridges through the real loader", () => {
     process.env.COLLIE_INSTANCE = "next";
     const deps = updateDeps(capture());
     expect(deps.ctx.instance).toBe("collie-next");
-    const found = await deps.siblings?.(pluginRoot(), { terminal: false });
+    const found = await deps.siblings?.(pluginRoot(), { audience: { terminal: false }, installed: "1.0.0" });
     const bin = `${pluginRoot()}/bin/collie`;
     expect(found).toEqual([
       { name: "collie-hc", running: null, restartNeeded: false, restart: `HERDR_PLUGIN_CONFIG_DIR=${join(iso.home(), CFG, "herdr.collie")} ${bin} restart` },

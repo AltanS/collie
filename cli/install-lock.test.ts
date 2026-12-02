@@ -4,7 +4,7 @@ import { installLockInstance, installLockSentence, parseInstallLock } from "../b
 import { parseUpdateRun } from "../bridge/update-run.ts";
 import { fakeExec, fakeFiles, HOME, STATE } from "./fakes.ts";
 import { EXIT } from "./io.ts";
-import { beatInstallLock, installLockDir, installLockHolder, readInstallLock, takeInstallLock } from "./install-lock.ts";
+import { beatInstallLock, installLockDir, installLockHolder, markInstallLockChild, readInstallLock, takeInstallLock } from "./install-lock.ts";
 import { idleRun, reduce, writeRun } from "./update-run.ts";
 import { applyArgv, cmdApplyUpdate, cmdUpdate } from "./update.ts";
 import { BINARY_APPLY, binaryHarness, FAKE_PID, INST } from "./update.rig.ts";
@@ -303,6 +303,20 @@ describe("the lock file between this build and a 1.31-line build", () => {
     expect(installLockSentence(named ?? { pid: 0, at: 0, instance: "" })).toBe("the instance collie-next of this install is updating");
     const first = parseInstallLock(`{"pid":999,"at":1000,"instance":"default"}\n`);
     expect(installLockSentence(first ?? { pid: 0, at: 0, instance: "" })).toBe("the instance collie of this install is updating");
+    // With the optional `child` (round 5): read, and named the same way.
+    const marked = parseInstallLock(`{"pid":999,"at":1000,"instance":"next","child":1001}\n`);
+    expect(marked).toEqual({ pid: 999, at: 1000, instance: "next", child: 1001 });
+    expect(installLockSentence(marked ?? { pid: 0, at: 0, instance: "" })).toBe("the instance collie-next of this install is updating");
+  });
+
+  test("the child's mark writes the 1.31-line bytes with `child`, and keeps the stored short word", () => {
+    const files = fakeFiles({});
+    const dir = "/locks/child";
+    const parent = { files, exec: fakeExec({ ps: { 100: "collie update", 200: "collie _apply-update" } }), now: () => 1_000, pid: 100 };
+    expect(takeInstallLock(parent, dir, installLockInstance("collie-next")).ok).toBe(true);
+    expect(files.read(`${dir}/update.lock`)).toBe(`{"pid":100,"at":1000,"instance":"next"}\n`);
+    markInstallLockChild({ ...parent, now: () => 2_000, pid: 200 }, dir, 100);
+    expect(files.read(`${dir}/update.lock`)).toBe(`{"pid":100,"at":2000,"instance":"next","child":200}\n`);
   });
 
   test("a lock this build wrote is the form a 1.31-line build reads: its parser gives the short word back", async () => {

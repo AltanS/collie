@@ -244,6 +244,16 @@ export function readLock(files: Files, stateDir: string): UpdateLock | null {
   return parseUpdateLock(files.read(updateLockPath(stateDir)));
 }
 
+/**
+ * The `_apply-update` child's mark on this instance's update lock (`UpdateLock.child`): its own pid
+ * beside its parent's, with `at` refreshed. Only over the parent's own entry.
+ */
+export function markLockChild(files: Files, stateDir: string, a: { readonly parent: number; readonly child: number; readonly now: number }): void {
+  const held = readLock(files, stateDir);
+  if (held === null || held.pid !== a.parent || a.parent === a.child) return;
+  files.write(updateLockPath(stateDir), `${JSON.stringify({ pid: held.pid, at: a.now, child: a.child })}\n`, RUN_FILE_MODE);
+}
+
 /** Take the lock for `pid`. The caller has already asked {@link lockVerdict} whether it may. */
 export function takeLock(files: Files, stateDir: string, pid: number, now: number): void {
   files.mkdirp(stateDir, 0o700);

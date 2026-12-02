@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { type InstallLock, installLockDir, installLockFile, installLockHolds, parseInstallLock } from "../bridge/install-lock-file.ts";
+import { lockHolderAlive } from "../bridge/update-run.ts";
 import type { Exec, Files } from "./sys.ts";
 
 // ONE WRITER PER INSTALL. The update lock and the run record live in each instance's state folder, so
@@ -37,7 +38,12 @@ export interface InstallLockDeps {
 export function installLockHolder(deps: InstallLockDeps, dir: string): InstallLock | null {
   const held = readInstallLock(deps.files, dir);
   if (held === null || held.pid === deps.pid) return null;
-  return installLockHolds(held, deps.now(), deps.exec.processCommand(held.pid) !== null) ? held : null;
+  return installLockHolds(held, deps.now(), holderAlive(deps, held)) ? held : null;
+}
+
+/** Is the lock's holder alive in the process table: its `pid`, or its `child`? */
+function holderAlive(deps: InstallLockDeps, held: InstallLock): boolean {
+  return lockHolderAlive(held, (pid) => deps.exec.processCommand(pid) !== null);
 }
 
 /**
@@ -66,7 +72,7 @@ export function takeInstallLock(deps: InstallLockDeps, dir: string, instance: st
   const seen = deps.files.read(file);
   const before = parseInstallLock(seen);
   if (before !== null && before.pid === deps.pid) return { ok: true, release: () => undefined, beat: () => beatInstallLock(deps, dir) };
-  if (before !== null && before.pid !== adopt && installLockHolds(before, deps.now(), deps.exec.processCommand(before.pid) !== null)) {
+  if (before !== null && before.pid !== adopt && installLockHolds(before, deps.now(), holderAlive(deps, before))) {
     return { ok: false, held: before };
   }
   if (seen !== null) {
@@ -124,7 +130,8 @@ export function beatInstallLock(deps: InstallLockDeps, dir: string): void {
   if (held === null || held.pid !== deps.pid) return;
   const temp = `${file}.${String(deps.pid)}.beat`;
   try {
-    deps.files.write(temp, `${JSON.stringify({ pid: deps.pid, at: deps.now(), instance: held.instance })}\n`, 0o600);
+    // `child` stays: the parent's beat after its child started keeps the child's mark.
+    deps.files.write(temp, `${JSON.stringify({ pid: deps.pid, at: deps.now(), instance: held.instance, child: held.child })}\n`, 0o600);
     // Checked again just before the swap: a take between the two reads leaves its own entry alone.
     if (deps.files.read(file) !== text) {
       deps.files.remove(temp);
@@ -133,5 +140,30 @@ export function beatInstallLock(deps: InstallLockDeps, dir: string): void {
     deps.files.rename(temp, file);
   } catch {
     /* a heartbeat that cannot be written leaves the old `at`; the limits then count from it */
+  }
+}
+
+/**
+ * THE CHILD'S MARK. The `_apply-update` child writes its own pid as `child` into the lock its parent
+ * (`parent`, the lock's `pid`) holds, with a beat, as it starts: the parent is blocked in that one call
+ * and cannot write while the child runs. From then on the lock holds while either lives, so a killed
+ * parent no longer frees it under a child that still builds and restarts. Only over the parent's own
+ * entry, by write-to-temp and rename as {@link beatInstallLock}; anything else is left alone.
+ */
+export function markInstallLockChild(deps: InstallLockDeps, dir: string, parent: number): void {
+  const file = lockFile(dir);
+  const text = deps.files.read(file);
+  const held = parseInstallLock(text);
+  if (held === null || held.pid !== parent || parent === deps.pid) return;
+  const temp = `${file}.${String(deps.pid)}.child`;
+  try {
+    deps.files.write(temp, `${JSON.stringify({ pid: held.pid, at: deps.now(), instance: held.instance, child: deps.pid })}\n`, 0o600);
+    if (deps.files.read(file) !== text) {
+      deps.files.remove(temp);
+      return;
+    }
+    deps.files.rename(temp, file);
+  } catch {
+    /* a mark that cannot be written leaves the parent's entry; the lock then reads as before */
   }
 }

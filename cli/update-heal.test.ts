@@ -13,6 +13,7 @@ import {
   BINARY_APPLY,
   binaryHarness,
   CLONE,
+  CURRENT,
   DIST,
   FAKE_PID,
   GIT,
@@ -206,9 +207,9 @@ describe("a checkout whose files are current under a bridge that is not", () => 
     ];
     const asked: string[] = [];
     const audiences: CommandAudience[] = [];
-    const siblings = (root: string, audience: CommandAudience) => {
+    const siblings = (root: string, a: { audience: CommandAudience }) => {
       asked.push(root);
-      audiences.push(audience);
+      audiences.push(a.audience);
       return Promise.resolve([{ name: "collie-next", running: "0.31.1+a1a1a1a", restartNeeded: true, restart: "collie restart --instance collie-next" }]);
     };
     const phone = harness({ installed: "0.31.1", answers });
@@ -243,8 +244,9 @@ describe("the binary install's no-op and its done run", () => {
       ]);
     };
     expect(await cmdUpdate({ ...h.deps, siblings }, ["--run-id", "run-3"])).toBe(EXIT.OK);
-    // One restart, this instance's own: `deps.restart` is `collie restart` over this context.
-    expect(h.restarts).toBe(1);
+    // One restart, this instance's own, through `current` as a binary update restarts (#283).
+    expect(h.restarts).toBe(0);
+    expect(h.exec.calls.filter((c) => c.endsWith("restart"))).toEqual([`${INST}$ ${INST}/current/bin/collie restart`]);
     expect(asked).toEqual([INST]);
     const line = "note: the instance collie-next of this install still runs 0.9.0. Restart it onto 1.0.0: collie restart --instance collie-next";
     expect(h.io.stdout.filter((l) => l === line)).toHaveLength(1);
@@ -288,10 +290,36 @@ describe("the staged checkout's no-op", () => {
     ownUnit(h, CLONE);
     h.deps.bridgeVerdict = () => Promise.resolve({ restartNeeded: true, running: "0.32.0", restartCommand: null });
     expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
-    expect(h.restarts).toBe(1);
+    expect(h.exec.calls).toContain(`${CLONE}$ ${CURRENT}/bin/collie restart`);
     expect(h.exec.calls.join("\n")).not.toContain("worktree add");
     expect(h.io.stdout.join("\n")).toContain("✓ the files were already current; restarted the service onto 1.0.0.");
     expect(parseUpdateRun(h.files.read(RUN_FILE))?.state).toBe("done");
+  });
+
+  test("U2: a sibling whose bridge runs an older version folder heals, though its own signal says no restart", async () => {
+    // The lab's case C: `current` moved to v1.0.0 under a bridge on `versions/v0.9.0`. That bridge sees
+    // no change under its own folder (`restartNeeded: false`); its `/api/health` names 0.9.0.
+    const h = stagedHarness({
+      versions: { "v0.9.0": "0.9.0", "v1.0.0": "1.0.0" },
+      current: "v1.0.0",
+      answers: [[`git -C ${WT("v1.0.0")} ls-remote --tags ${TAG_REMOTE}`, { stdout: LS_REMOTE }]],
+      health: [{ version: "1.0.0" }],
+    });
+    h.files.write(`${WT("v1.0.0")}/web/dist/build-info.json`, JSON.stringify({ version: "1.0.0", sha: "bbb2222" }));
+    ownUnit(h, CLONE);
+    h.deps.bridgeVerdict = () => Promise.resolve({ restartNeeded: false, running: "0.9.0+aaa1111", restartCommand: null });
+    expect(await cmdUpdate(h.deps, ["--run-id", "r-u2"])).toBe(EXIT.OK);
+    expect(h.exec.calls).toContain(`${CLONE}$ ${CURRENT}/bin/collie restart`);
+    expect(h.io.stdout.join("\n")).toContain("✓ the files were already current; restarted the service onto 1.0.0.");
+    const run = parseUpdateRun(h.files.read(RUN_FILE));
+    expect(run?.state).toBe("done");
+    expect(run?.runId).toBe("r-u2");
+    // The same bridge on the files' own build is left alone: a release never reads as behind itself.
+    const same = stagedHarness({ answers: [[`git -C ${WT("v1.0.0")} ls-remote --tags ${TAG_REMOTE}`, { stdout: LS_REMOTE }]] });
+    ownUnit(same, CLONE);
+    same.deps.bridgeVerdict = () => Promise.resolve({ restartNeeded: false, running: "1.0.0", restartCommand: null });
+    expect(await cmdUpdate(same.deps)).toBe(EXIT.OK);
+    expect(same.exec.calls.join("\n")).not.toContain("collie restart");
   });
 
 });

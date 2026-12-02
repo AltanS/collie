@@ -119,7 +119,7 @@ import { cmdSttWhistle } from "./stt-whistle.ts";
 import { cmdMux, cmdMuxList, MUX_SUBCOMMANDS, type MuxListDeps } from "./mux-list.ts";
 import { cmdSessions, SESSIONS_VERB, type SessionsDeps } from "./sessions.ts";
 import { cmdDurable, cmdDurableAttach, cmdDurableDetach, cmdDurableList, DURABLE_SUBCOMMANDS, type DurableAttachDeps } from "./durable-attach.ts";
-import { realExec, realFiles } from "./sys.ts";
+import { contextExec, realFiles } from "./sys.ts";
 import { HOST } from "../bridge/host.ts";
 import { cmdSupervise, realSuperviseDeps } from "./task-scheduler.ts";
 import { cmdApplyUpdate, cmdUpdate, recordUnloadedRun, type UpdateDeps, wantsRunId } from "./update.ts";
@@ -286,7 +286,7 @@ function pairingDeps(io: Io): PairingDeps {
     ctx,
     io,
     files: realFiles,
-    exec: realExec(ctx.env, ctx.home),
+    exec: contextExec(ctx),
     // The bridge's own trail: `devices revoke` records the launcher rows it removes there (ADR 0094).
     appendAudit: (line) => appendFileSync(join(ctx.stateDir, "audit.log"), `${line}\n`, { mode: 0o600 }),
     // `pair` asks the running bridge whether its pane runs an agent, as `trick on` does.
@@ -337,7 +337,7 @@ function linkDeps(io: Io): LinkDeps {
 /** `harness link` and kin (M99 spec 09): the context, the filesystem and the harness CLI. Nothing restarts. */
 function harnessLinkDeps(io: Io): HarnessLinkDeps {
   const ctx = loadContext(io.err);
-  return { ctx, io, files: realFiles, exec: realExec(ctx.env, ctx.home) };
+  return { ctx, io, files: realFiles, exec: contextExec(ctx) };
 }
 
 /**
@@ -526,7 +526,7 @@ function sttDeps(io: Io): SttDeps {
     ctx,
     io,
     files: realFiles,
-    exec: realExec(ctx.env, ctx.home),
+    exec: contextExec(ctx),
     interactive: process.stdin.isTTY === true,
     prompt: (question) => (process.stdin.isTTY === true ? prompt(question) : null),
   };
@@ -641,7 +641,7 @@ function asksDeps(): BeaconAsksDeps {
 /** `mux list`'s seams: the resolved context, the process and filesystem, and the user id the registry folder is checked against. */
 function muxListDeps(io: Io): MuxListDeps {
   const ctx = loadContext(io.err);
-  return { ctx, io, exec: realExec(ctx.env, ctx.home), files: realFiles, uid: process.getuid?.() };
+  return { ctx, io, exec: contextExec(ctx), files: realFiles, uid: process.getuid?.() };
 }
 
 /** A verb whose body is a lifecycle function over {@link lifecycleDeps}. */

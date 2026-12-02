@@ -570,6 +570,25 @@ export function runnerEnvVars(a: {
 }
 
 /**
+ * The environment every child of a CLI run starts with: `env`, and when it hands `COLLIE_INSTANCE` on,
+ * the config folder this run RESOLVED as {@link CONFIG_DIR_ENV} too, as {@link runnerEnvVars} does for
+ * the detached runner. A child of Collie's own binary (`_apply-update`, `restart` through `current`)
+ * resolves its instance again from its environment, and a name alone may point at another folder than
+ * the one this run read: the member that `crew add --instance hc` made lives in `herdr.collie`, so its
+ * `_apply-update` child refused `herdr.collie-hc` after the checkout had moved (the VM lab, 2026-12-02,
+ * U3). One rule for every child: `realExec` of a context is built from this (`contextExec`).
+ * A folder the env already names is kept, and so is an env with no instance: that child resolves by
+ * the same convention this run did.
+ */
+export function childEnvOf<E extends Readonly<Record<string, string | undefined>>>(env: E, configDir: string | null): E {
+  const named = (env.COLLIE_INSTANCE ?? "").trim() !== "";
+  const injected = (env[CONFIG_DIR_ENV] ?? "").trim() !== "";
+  const dir = configDir?.trim() ?? "";
+  if (!named || injected || dir === "") return env;
+  return { ...env, [CONFIG_DIR_ENV]: dir };
+}
+
+/**
  * The `--setenv=` arguments that start a detached runner AS the instance that asked for it.
  *
  * A transient `systemd-run --user` unit starts with the user manager's environment, not the caller's,
