@@ -613,11 +613,11 @@ describe("@oracle:requirement @req:CLOSE-9 the operator moves while the close is
 
 describe("@oracle:requirement @req:CLOSE-10 a crew: one pane id on two machines", () => {
   const SERVERS: ServerSummary[] = [
-    { id: "bluefin", name: "bluefin", isLead: true, reachable: true, protocol: "ok", lastSeenAt: 20_000 },
+    { id: "desk", name: "desk", isLead: true, reachable: true, protocol: "ok", lastSeenAt: 20_000 },
     { id: "workshop", name: "workshop", isLead: false, reachable: true, protocol: "ok", lastSeenAt: 20_000 },
   ];
-  const HERE: AgentView = { ...pane("w1:p2", "w1", "alpha"), host: "bluefin" };
-  const LEAD: AgentView = { ...pane("w1:p1", "w1", "alpha"), host: "bluefin" };
+  const HERE: AgentView = { ...pane("w1:p2", "w1", "alpha"), host: "desk" };
+  const LEAD: AgentView = { ...pane("w1:p1", "w1", "alpha"), host: "desk" };
   const MEMBER: AgentView = { ...pane("w1:p1", "w1", "far"), host: "workshop" };
 
   function crewWorld(servers: ServerSummary[]) {
