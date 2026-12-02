@@ -3,12 +3,12 @@
 - **Status:** Accepted (2026-11-16)
 - **Date:** 2026-11-16
 - **Supersedes:** ADR 0006, ADR 0020, ADR 0037, ADR 0044, ADR 0045, ADR 0050, ADR 0062, ADR 0064, ADR 0110
+- **Amended in scope by:** [ADR 0195](./0195-a-doctor-error-blocks-an-update-only-when-marked.md) — rule 11: a local doctor error is red only when its line marks it `blocksUpdate`.
 - **Trail:** #63 and herdrdev/herdr#2250 (leave a managed install to `herdr plugin install`), #169 (a
   marker file the packager writes), #468 and #465 (every machine takes one build on one day), #283,
   PR #71 and PR #298 (Windows as best effort), PR 634 (math engines in every payload), the incidents
   of 2026-09-20 and 2026-09-23. Files: `cli/update.ts`, `cli/update-run.ts`, `cli/install-kind.ts`,
-  `bridge/update.ts`, `bridge/update-line.ts`, `bridge/update-action.ts`, `bridge/crew/follow.ts`,
-  `web/src/lib/update-screen.ts`, `docs/upgrading.md`
+  `bridge/update.ts`, `bridge/update-line.ts`, `bridge/update-action.ts`, `bridge/crew/follow.ts`, `web/src/lib/update-screen.ts`, `docs/upgrading.md`
 
 ## Context
 

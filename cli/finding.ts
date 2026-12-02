@@ -44,8 +44,10 @@ export interface Finding {
    * Set on an `error` only, and only where an update cannot finish while it stands or would leave it
    * worse: the restart is refused, the new bridge and the rollback both exit at boot, or there is no
    * version left to roll back to. **Absent means it does not block**, which is what `collie update
-   * --check` reads (ADR 0050's rule, now ADR 0143 rule 11): most errors are a health report an update
+   * --check` reads (ADR 0143 rule 11, ADR 0195): most errors are a health report an update
    * neither needs nor worsens, and a check added later lands amber until its line is stamped.
+   * `cli/doctor-update-stamps.test.ts` fails on a new `bad(` site until it is stamped or listed there
+   * with the reason it does not block.
    *
    * A flag on the finding, not a list of check ids, because one id can mean both: `bind` on a peer is
    * a lead that has not dialled in yet, and `bind` outside a crew is a bridge that refuses to start.

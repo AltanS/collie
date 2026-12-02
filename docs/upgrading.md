@@ -117,7 +117,9 @@ Only a few `collie doctor` errors turn the line red: an `origin` that is not the
 `current` version that is missing or incomplete, a bind, a `COLLIE_MUX` or a `sources.json` the
 bridge refuses to start with, and on a packaged install in a crew a bridge still running crew state
 older than its trust store (`store-drift`). Anything else, such as a pane whose session cannot be
-found, shows amber and the update goes ahead.
+found, shows amber and the update goes ahead. A config that does not load is not a doctor error: it
+is its own red `config` line, and it stops the update on every road, the phone, `collie update`,
+`collie crew update` and a crew member that follows its lead.
 
 Tapping **Update to `<version>`** opens the update screen, and **Start update** on it is the one
 confirmation. The screen says what happens: "While it runs, the app is locked on this phone. Your

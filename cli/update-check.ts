@@ -308,7 +308,7 @@ export async function doctorCheck(deps: UpdateCheckDeps): Promise<PreflightCheck
   } catch (err) {
     return amber("doctor", `could not run doctor here (${String(err)})`, "collie doctor");
   }
-  // ── ONLY A LOCAL ERROR THAT BLOCKS AN UPDATE IS RED (ADR 0050, ADR 0143 rule 11) ──
+  // ── ONLY A LOCAL ERROR THAT BLOCKS AN UPDATE IS RED (ADR 0143 rule 11, ADR 0195) ──
   // This check answers one question — can THIS machine take a new version — and a fault on another
   // machine is not an answer to it. `cli/doctor.ts` already builds its findings as two lists and
   // stamps the crew's; this reads that stamp rather than a list of check ids.
