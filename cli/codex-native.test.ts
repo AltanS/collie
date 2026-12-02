@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { HOST } from "../bridge/host.ts";
 import type { JsonObject, JsonValue } from "../bridge/json.ts";
 import { asJsonObject } from "../web/src/lib/json.ts";
-import { CODEX_HOOK_EVENTS } from "./codex-hook.ts";
+import { codexHookEvents } from "./codex-hook.ts";
 import {
   documentCarriesNativeHooks,
   hooksJsonPath,
@@ -34,7 +34,7 @@ const CONFIG = join(CODEX_DIR, "config.toml");
 /** This checkout's compiled binary, which an install pins to when nothing is published on PATH. */
 const OWN = collieBinary(ROOT);
 const MOVED = join("/srv", "old-checkout", "bin", "collie");
-const EVENTS = CODEX_HOOK_EVENTS.map((row) => row.event);
+const EVENTS = codexHookEvents().map((row) => row.event);
 
 /** A handler the OPERATOR wrote. Nothing Collie does may touch it, move it or remove it. */
 const THEIRS = { hooks: [{ type: "command", command: "/usr/local/bin/ding.sh", timeout: 5 }] };
@@ -88,7 +88,7 @@ describe("codex native: the install plan", () => {
   test("codex native: an absent file gets one group per event, with the command and its timeout", () => {
     const document = planned(null);
     expect(Object.keys(asJsonObject(document.hooks) ?? {})).toEqual(EVENTS);
-    for (const row of CODEX_HOOK_EVENTS) {
+    for (const row of codexHookEvents()) {
       expect(groupsOf(document, row.event)).toEqual([{ hooks: [{ type: "command", command: nativeCommand(OWN), timeout: row.timeout }] }]);
     }
     expect(groupsOf(document, "SessionEnd")).toEqual([{ hooks: [{ type: "command", command: nativeCommand(OWN), timeout: 3 }] }]);
@@ -212,12 +212,12 @@ describe.skipIf(HOST.platform === "win32")("codex native: the verbs", () => {
     expect(theirs.files.read(HOOKS)).toBe(OPERATOR);
     const fresh = deps();
     cmdHooksInstall(fresh, ["codex", NATIVE_FLAG]);
-    expect(cmdHooksUninstall(fresh, ["codex"])).toBe(EXIT.OK);
+    expect(cmdHooksUninstall(fresh, ["codex", NATIVE_FLAG])).toBe(EXIT.OK);
     expect(fresh.files.exists(HOOKS)).toBe(false);
     expect(fresh.io.stdout.join("\n")).toContain("The install had created it");
   });
 
-  test("codex native: `uninstall codex --native` leaves the notify line; `uninstall codex` removes both", () => {
+  test("codex native: `uninstall codex --native` leaves the notify line; `uninstall codex` leaves hooks.json and says so", () => {
     const both = deps({ files: { [HOOKS]: OPERATOR } });
     cmdHooksInstall(both, ["codex"]);
     cmdHooksInstall(both, ["codex", NATIVE_FLAG]);
@@ -226,9 +226,22 @@ describe.skipIf(HOST.platform === "win32")("codex native: the verbs", () => {
     expect(both.files.read(CONFIG)).toBe(notify);
     expect(both.files.read(HOOKS)).toBe(OPERATOR);
     cmdHooksInstall(both, ["codex", NATIVE_FLAG]);
+    const native = both.files.read(HOOKS)!;
     expect(cmdHooksUninstall(both, ["codex"])).toBe(EXIT.OK);
     expect(both.files.exists(CONFIG)).toBe(false);
-    expect(both.files.read(HOOKS)).toBe(OPERATOR);
+    // Only `--native` writes hooks.json (ADR 0197); the bare verb names the way off.
+    expect(both.files.read(HOOKS)).toBe(native);
+    expect(both.io.stdout.join("\n")).toContain(`collie hooks uninstall codex ${NATIVE_FLAG}`);
+  });
+
+  test("codex native: the bare install and uninstall never write hooks.json", () => {
+    const d = deps({ files: { [HOOKS]: OPERATOR } });
+    expect(cmdHooksInstall(d, ["codex"])).toBe(EXIT.OK);
+    expect(d.files.read(HOOKS)).toBe(OPERATOR);
+    expect(cmdHooksUninstall(d, ["codex"])).toBe(EXIT.OK);
+    expect(d.files.read(HOOKS)).toBe(OPERATOR);
+    expect(d.files.exists(`${HOOKS}.collie-backup`)).toBe(false);
+    expect(d.io.stdout.join("\n")).not.toContain(NATIVE_FLAG);
   });
 
   test("codex native: a symlinked file, a file that is not JSON and two entries of ours are refused untouched", () => {

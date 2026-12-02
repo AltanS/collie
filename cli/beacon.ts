@@ -183,7 +183,10 @@ export const BEACON_HARNESS = "claude";
  */
 const SESSION_ID = AGENT_SESSION_ID;
 
-/** The payload's `session_id`, pattern-checked as {@link SESSION_ID} says, or null. */
+/**
+ * The payload's `session_id`, pattern-checked as {@link SESSION_ID} says, or null. The one reader of a
+ * hook payload's session: the context reading, the edge, the beacon and `beacon codex-hook` all ask it.
+ */
 export function sessionIdOf(payload: JsonObject): string | null {
   return readField(payload, "session_id", SESSION_ID);
 }
@@ -552,14 +555,14 @@ export function herdrOnly(markers: readonly BeaconMarker[]): boolean {
 
 /** The session's context use from its transcript, if the payload names a session and a transcript. Never throws. */
 function takeReading(deps: BeaconEmitDeps, payload: JsonObject, stateDirs: () => string[]): void {
-  const session = readField(payload, "session_id", SESSION_ID);
+  const session = sessionIdOf(payload);
   if (session === null) return;
   takeContextReading(deps, { session, transcriptPath: asJsonString(payload.transcript_path), harness: BEACON_HARNESS }, stateDirs, (deps.now ?? Date.now)());
 }
 
 /** What a `SessionStart` says about the context. Never throws. */
 function takeStart(deps: BeaconEmitDeps, payload: JsonObject, stateDirs: () => string[]): void {
-  const session = readField(payload, "session_id", SESSION_ID);
+  const session = sessionIdOf(payload);
   if (session === null) return;
   takeSessionStart(
     deps,
@@ -656,7 +659,7 @@ export async function cmdBeaconEmit(deps: BeaconEmitDeps): Promise<number> {
     const source = registration.event === "SessionStart" ? edgeSourceOf(payload.source) : null;
     // The agent session rides on every edge of the session's own, so the bridge knows which conversation the
     // pane runs now (the reminder of open asks answers only it, .adr/0178). Pattern-checked; none, no field.
-    const agentSession = readField(payload, "session_id", SESSION_ID);
+    const agentSession = sessionIdOf(payload);
     for (const stateDir of stateDirs()) {
       try {
         const record: EdgeRecord = {
@@ -681,7 +684,7 @@ export async function cmdBeaconEmit(deps: BeaconEmitDeps): Promise<number> {
 
     // A Herdr pane gets edges only: Herdr names the agent and its session on its own wire.
     if (status === null || herdrOnly(markers)) return EXIT.OK;
-    const session = readField(payload, "session_id", SESSION_ID);
+    const session = sessionIdOf(payload);
     if (session === null) return EXIT.OK;
 
     // The beacon follows the edge: one per bridge that took the edge, so a bridge of another

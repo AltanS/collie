@@ -4,6 +4,7 @@ import {
   KNOWN_HARNESS_NAMES,
   REPORTS_SESSION_ON_FIRST_PROMPT,
 } from "../bridge/journal/registry.ts";
+import { CODEX_DAEMON_RULE } from "./codex-native.ts";
 import { resolveJournalRoots } from "../bridge/config.ts";
 import { HOST, type Host } from "../bridge/host.ts";
 import { compareSemver } from "../bridge/update.ts";
@@ -185,8 +186,7 @@ export function firstPromptNote(agent: string, fromHooks = false): string {
     return (
       `${agent} names its session only after its first prompt, so a pane with no turn yet has none;` +
       ` here Collie's native Codex hooks name it: \`collie hooks install codex --native\`, trust them when` +
-      ` ${agent} shows "Hooks need review", and start it as \`codex --no-daemon\` (plain \`codex\` runs its hooks` +
-      " in a shared app-server that names no pane)"
+      ` ${agent} shows "Hooks need review"; ${CODEX_DAEMON_RULE}`
     );
   }
   return (

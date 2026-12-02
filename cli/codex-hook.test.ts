@@ -7,7 +7,7 @@ import type { BeaconRecord, EdgeRecord } from "../bridge/beacon/types.ts";
 import type { JsonObject } from "../bridge/json.ts";
 import { kindOfEdge } from "../bridge/surface/edges.ts";
 import type { ProcessInfo } from "./beacon.ts";
-import { CODEX_HOOK_EVENTS, cmdCodexHook, codexHostOf, type CodexHookDeps, runCodexHook } from "./codex-hook.ts";
+import { codexHookEvents, cmdCodexHook, codexHostOf, type CodexHookDeps, runCodexHook } from "./codex-hook.ts";
 import type { Environment } from "./context.ts";
 import { context, fakeFiles, STATE } from "./fakes.ts";
 import { EXIT } from "./io.ts";
@@ -137,7 +137,7 @@ describe("codex: the gates, in order", () => {
     expect(d.files.entries.size).toBe(3);
   });
 
-  test("codex: a hook run by the shared daemon writes nothing, not even an edge", async () => {
+  test("codex: a hook run by the shared daemon with no window to find (no /proc, as on macOS) writes nothing, not even an edge", async () => {
     const d = rig({ parent: DAEMON });
     expect(await cmdCodexHook(d)).toBe(EXIT.OK);
     expect(beacons(d.files)).toEqual([]);
@@ -156,7 +156,7 @@ describe("codex: the gates, in order", () => {
     expect(await cmdCodexHook(sub)).toBe(EXIT.OK);
     expect(beacons(sub.files)).toEqual([]);
     expect(edges(sub.files)).toEqual([]);
-    for (const row of CODEX_HOOK_EVENTS) {
+    for (const row of codexHookEvents()) {
       const main = rig({ stdin: payload(row.event) });
       expect(await cmdCodexHook(main)).toBe(EXIT.OK);
       expect(beacons(main.files).map((b) => b.status)).toEqual([row.status]);
@@ -207,7 +207,7 @@ describe("codex: what it writes on herdr-core", () => {
 
   test("codex: each event's status, the Claude emitter's map: a prompt works, the rest are idle", async () => {
     const statuses: Record<string, string> = {};
-    for (const row of CODEX_HOOK_EVENTS) {
+    for (const row of codexHookEvents()) {
       const d = rig({ stdin: payload(row.event) });
       await cmdCodexHook(d);
       statuses[row.event] = beacons(d.files)[0]?.status ?? "none";
@@ -225,7 +225,7 @@ describe("codex: what it writes on herdr-core", () => {
 
   test("codex: each event is an edge of the kind the Codex profile maps, the start carrying its model", async () => {
     const kinds: string[] = [];
-    for (const row of CODEX_HOOK_EVENTS) {
+    for (const row of codexHookEvents()) {
       const d = rig({ stdin: payload(row.event) });
       await cmdCodexHook(d);
       const [edge] = edges(d.files);
@@ -234,6 +234,18 @@ describe("codex: what it writes on herdr-core", () => {
       if (edge !== undefined) kinds.push(kindOfEdge(edge));
     }
     expect(kinds).toEqual(["start", "prompt", "stop", "end"]);
+  });
+
+  test("codex: every edge names the agent session, as `beacon emit` writes it; a payload with none names none", async () => {
+    for (const row of codexHookEvents()) {
+      const d = rig({ stdin: payload(row.event) });
+      await cmdCodexHook(d);
+      expect(edges(d.files)[0]?.session).toBe(SESSION);
+    }
+    const bare = rig({ stdin: payload("Stop", { session_id: null }) });
+    await cmdCodexHook(bare);
+    expect(edges(bare.files)).toHaveLength(1);
+    expect(edges(bare.files)[0]?.session).toBeUndefined();
   });
 
   test("codex: a prompt edge holds the salted hash of the prompt, never the text", async () => {
@@ -266,5 +278,115 @@ describe("codex: on the other multiplexers", () => {
     const d = rig({ env: { ...CORE, ...HERDR } });
     await cmdCodexHook(d);
     expect(beacons(d.files)[0]?.markers.map((m) => m.namespace)).toEqual(["herdr", "herdr-core"]);
+  });
+});
+
+// The shared daemon on Linux: a fake /proc as in cli/codex-notify.test.ts. Plain `codex` starts one
+// `codex app-server` per CODEX_HOME, and the daemon runs the hook with the environment of the pane that
+// started it. The hook must find the window by the payload's `cwd` and use THAT window's markers.
+describe("codex: a hook run by the shared daemon (Linux)", () => {
+  const CODEX_HOME = "/home/pat/.codex";
+  const DAEMON_ARGS = ["/home/pat/.codex/packages/app-server-daemon/bin/codex", "app-server", "--listen", "unix://", "--manage"];
+  const WIN_A = 5100;
+  const WIN_B = 5200;
+  const DAEMON_PID = 5300;
+  const coreEnv = (terminal: string) => ({ CODEX_HOME, HC_TERMINAL_ID: terminal, HC_TERMINAL_SOCKET: SOCKET, HC_SCOPE: "default" });
+
+  interface Proc {
+    readonly args: readonly string[];
+    readonly env: Record<string, string>;
+    readonly cwd: string;
+  }
+
+  function daemonRig(procs: Record<number, Proc>, cwd: string, event = "SessionStart"): CodexHookDeps & { files: ReturnType<typeof fakeFiles> } {
+    const seed: Record<string, string> = {};
+    for (const [pid, proc] of Object.entries(procs)) {
+      seed[`/proc/${pid}/cmdline`] = `${proc.args.join("\u0000")}\u0000`;
+      seed[`/proc/${pid}/environ`] = `${Object.entries(proc.env).map(([k, v]) => `${k}=${v}`).join("\u0000")}\u0000`;
+      seed[`/proc/${pid}/stat`] = statOf(Number(pid), START);
+    }
+    const files = fakeFiles(seed);
+    for (const [pid, proc] of Object.entries(procs)) files.realPaths.set(`/proc/${pid}/cwd`, proc.cwd);
+    const daemonEnv = procs[DAEMON_PID]?.env ?? {};
+    return {
+      ctx: context(daemonEnv),
+      files,
+      readStdin: () => Promise.resolve(payload(event, { cwd })),
+      parentPid: DAEMON_PID,
+      readProcess: (pid) => (procs[pid] === undefined ? null : { comm: "codex", ppid: 1 }),
+      readArgs: (pid) => procs[pid]?.args ?? null,
+      now: () => 1_793_960_100_000,
+      uid: 1000,
+      pidProbe: { platform: "linux" },
+    };
+  }
+
+  test("codex: the window in the payload's folder gets the beacon and the edge, with its own markers, never the daemon's", async () => {
+    const d = daemonRig(
+      {
+        [WIN_A]: { args: ["codex"], env: coreEnv("t1aa"), cwd: "/work/proj" },
+        [WIN_B]: { args: ["codex"], env: coreEnv("t1bb"), cwd: "/work/other" },
+        // Started by window A, so it carries A's markers.
+        [DAEMON_PID]: { args: DAEMON_ARGS, env: coreEnv("t1aa"), cwd: "/work/proj" },
+      },
+      "/work/other",
+    );
+    expect(await cmdCodexHook(d)).toBe(EXIT.OK);
+    const marker = { namespace: "herdr-core", scope: SOCKET, pane: "t1bb" };
+    expect(beacons(d.files)).toMatchObject([{ harness: "codex", session: { kind: "id", value: SESSION }, pid: WIN_B, markers: [marker] }]);
+    expect(edges(d.files)).toMatchObject([{ event: "SessionStart", pid: WIN_B, markers: [marker], session: SESSION }]);
+  });
+
+  test("codex: a daemon started outside every multiplexer still reaches the window, by the window's markers", async () => {
+    const d = daemonRig(
+      {
+        [WIN_B]: { args: ["codex"], env: coreEnv("t1bb"), cwd: "/work/other" },
+        [DAEMON_PID]: { args: DAEMON_ARGS, env: { CODEX_HOME }, cwd: "/" },
+      },
+      "/work/other",
+      "UserPromptSubmit",
+    );
+    expect(await cmdCodexHook(d)).toBe(EXIT.OK);
+    expect(beacons(d.files).map((b) => [b.pid, b.status, b.markers[0]?.pane])).toEqual([[WIN_B, "working", "t1bb"]]);
+  });
+
+  test("codex: two windows in one folder on one CODEX_HOME write nothing: the payload cannot tell them apart", async () => {
+    const d = daemonRig(
+      {
+        [WIN_A]: { args: ["codex"], env: coreEnv("t1aa"), cwd: "/work/proj" },
+        [WIN_B]: { args: ["codex"], env: coreEnv("t1bb"), cwd: "/work/proj" },
+        [DAEMON_PID]: { args: DAEMON_ARGS, env: coreEnv("t1aa"), cwd: "/work/proj" },
+      },
+      "/work/proj",
+    );
+    expect(await cmdCodexHook(d)).toBe(EXIT.OK);
+    expect(beacons(d.files)).toEqual([]);
+    expect(edges(d.files)).toEqual([]);
+  });
+
+  test("codex: no window in the folder, or one on another CODEX_HOME, writes nothing", async () => {
+    const d = daemonRig(
+      {
+        [WIN_A]: { args: ["codex"], env: { ...coreEnv("t1aa"), CODEX_HOME: "/home/pat/.codex-work" }, cwd: "/work/other" },
+        [DAEMON_PID]: { args: DAEMON_ARGS, env: coreEnv("t1aa"), cwd: "/work/proj" },
+      },
+      "/work/other",
+    );
+    expect(await cmdCodexHook(d)).toBe(EXIT.OK);
+    expect(beacons(d.files)).toEqual([]);
+    expect(edges(d.files)).toEqual([]);
+  });
+
+  test("codex: a window whose own environment holds no pane writes nothing, even when the daemon's does", async () => {
+    const d = daemonRig(
+      {
+        [WIN_B]: { args: ["codex"], env: { CODEX_HOME }, cwd: "/work/other" },
+        [DAEMON_PID]: { args: DAEMON_ARGS, env: coreEnv("t1aa"), cwd: "/work/proj" },
+      },
+      "/work/other",
+    );
+    expect(await cmdCodexHook(d)).toBe(EXIT.OK);
+    expect(beacons(d.files)).toEqual([]);
+    expect(edges(d.files)).toEqual([]);
   });
 });

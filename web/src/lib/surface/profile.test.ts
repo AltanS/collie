@@ -9,6 +9,7 @@ import {
   findProfile,
   forPlatform,
   loadProfiles,
+  nativeHookEvents,
   parseProfile,
   ProfileError,
   profileFor,
@@ -164,6 +165,27 @@ describe("the codex profile (M56 spec 13)", () => {
     // The native hooks (`collie hooks install codex --native`): the four events `beacon codex-hook` keeps.
     expect(codex.edges?.events).toMatchObject({ SessionStart: "start", UserPromptSubmit: "prompt", Stop: "stop", SessionEnd: "end" });
     expect(codex.hold).toBeUndefined();
+    // The events `collie hooks install codex --native` writes (ADR 0197), their seconds, and the status each says.
+    expect(codex.nativeHooks).toEqual({ SessionStart: 10, UserPromptSubmit: 10, Stop: 10, SessionEnd: 3 });
+    expect(nativeHookEvents(codex).map((row) => [row.event, row.kind, row.status])).toEqual([
+      ["SessionStart", "start", "idle"],
+      ["UserPromptSubmit", "prompt", "working"],
+      ["Stop", "stop", "idle"],
+      ["SessionEnd", "end", "idle"],
+    ]);
+  });
+
+  it("codex: a native hook must be an edge of a turn kind, with whole seconds from 1 to 60", () => {
+    // The notify event is a stop edge, but it is no hooks.json event: it stays out because the block omits it.
+    expect(nativeHookEvents(parseProfile(rawCodex())).map((row) => row.event)).not.toContain("agent-turn-complete");
+    expect(failure(change(rawCodex(), ["nativeHooks", "PreToolUse"], 10)).path).toBe("nativeHooks.PreToolUse");
+    expect(failure(change(rawCodex(), ["nativeHooks", "Stop"], 0)).path).toBe("nativeHooks.Stop");
+    expect(failure(change(rawCodex(), ["nativeHooks", "Stop"], 1.5)).path).toBe("nativeHooks.Stop");
+    expect(failure(change(rawCodex(), ["nativeHooks", "Stop"], 61)).path).toBe("nativeHooks.Stop");
+    expect(failure(change(rawCodex(), ["nativeHooks"], {})).path).toBe("nativeHooks");
+    expect(failure(change(rawCodex(), ["edges", "events", "Stop"], "reread")).path).toBe("nativeHooks.Stop");
+    expect(parseProfile(rawClaude()).nativeHooks).toBeUndefined();
+    expect(nativeHookEvents(parseProfile(rawClaude()))).toEqual([]);
   });
 
   it("codex: the prompt anchor takes the box and its draft, and never a numbered dialog row", () => {

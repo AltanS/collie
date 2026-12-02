@@ -3,13 +3,21 @@ import { dirname, join } from "node:path";
 import { HOST } from "../bridge/host.ts";
 import type { JsonObject, JsonValue } from "../bridge/json.ts";
 import { asJsonObject, asJsonString, parseJson } from "../web/src/lib/json.ts";
-import { CODEX_HOOK_EVENTS } from "./codex-hook.ts";
+import { codexHookEvents } from "./codex-hook.ts";
 import { codexHome } from "./codex-hooks.ts";
 import type { CliContext } from "./context.ts";
 import { EXIT } from "./io.ts";
 import type { HooksDeps } from "./hooks.ts";
 import type { LinkReader } from "./link.ts";
 import type { Files } from "./sys.ts";
+
+/**
+ * When a native hook can name its pane, in one clause every reader quotes (doctor, the install, the
+ * first-prompt note). Plain `codex` runs its hooks in a shared app-server; on Linux the hook finds the
+ * window behind it by `/proc` (cli/codex-hook.ts), elsewhere it cannot (ADR 0197).
+ */
+export const CODEX_DAEMON_RULE =
+  "on Linux plain `codex` works while one Codex runs in a folder; on macOS, or for two Codex windows in one folder, start it as `codex --no-daemon`";
 
 // `collie hooks install codex --native` / `uninstall codex` / `status`: Codex's own lifecycle hooks,
 // in `$CODEX_HOME/hooks.json` (`~/.codex/hooks.json` when CODEX_HOME is unset). Each one runs
@@ -137,7 +145,7 @@ export function planNativeInstall(current: JsonValue | null, binary: string): Na
   const read = sectionOf(current);
   if ("reason" in read) return { kind: "refuse", reason: read.reason };
   const hooks: JsonObject = { ...read.section };
-  for (const row of CODEX_HOOK_EVENTS) {
+  for (const row of codexHookEvents()) {
     const raw = read.section[row.event];
     if (raw !== undefined && !Array.isArray(raw)) return { kind: "refuse", reason: `its \`hooks.${row.event}\` is not a JSON array` };
     const groups = raw === undefined ? [] : [...raw];
@@ -211,7 +219,7 @@ export function nativeStateOf(document: JsonValue | null, binary: string): Nativ
   const section = asJsonObject(asJsonObject(document ?? undefined)?.hooks) ?? {};
   const missing: string[] = [];
   const found: OwnedHandler[] = [];
-  for (const row of CODEX_HOOK_EVENTS) {
+  for (const row of codexHookEvents()) {
     const raw = section[row.event];
     const groups = Array.isArray(raw) ? raw : [];
     const ours = oursIn(groups);
@@ -367,11 +375,11 @@ export function cmdCodexNativeInstall(deps: HooksDeps, binary: string, pinnedNot
     }
     deps.io.out(`✓ ${path}`);
   }
-  deps.io.out(`  ${CODEX_HOOK_EVENTS.map((row) => row.event).join(", ")} → \`${binary} ${NATIVE_VERB}\``);
+  deps.io.out(`  ${codexHookEvents().map((row) => row.event).join(", ")} → \`${binary} ${NATIVE_VERB}\``);
   deps.io.out(`  ${pinnedNote}`);
   deps.io.out('  At its next start Codex shows "Hooks need review". Trust the Collie hooks there, or Codex never runs them.');
   deps.io.out("  On herdr-core they name each Codex pane's session, which gives the pane Chat and History.");
-  deps.io.out("  Start Codex as `codex --no-daemon` there. Plain `codex` runs its hooks in a shared background process that names no pane.");
+  deps.io.out(`  Which Codex they can name: ${CODEX_DAEMON_RULE}.`);
   deps.io.out("  config.toml was not read or changed.");
   return EXIT.OK;
 }

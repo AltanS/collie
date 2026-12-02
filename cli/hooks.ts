@@ -2,7 +2,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 
 import { BEACON_HOOKS, type HookRegistration } from "./beacon.ts";
 import { cmdCodexHooksInstall, cmdCodexHooksUninstall, codexHooksStatusLine } from "./codex-hooks.ts";
-import { cmdCodexNativeInstall, cmdCodexNativeUninstall, codexNativeStatusLine, NATIVE_FLAG } from "./codex-native.ts";
+import { cmdCodexNativeInstall, cmdCodexNativeUninstall, codexNativeStatusLine, NATIVE_FLAG, readNativeState } from "./codex-native.ts";
 import { hookTargetsDir } from "../bridge/beacon/hook-targets.ts";
 import type { JsonObject, JsonValue } from "../bridge/json.ts";
 import type { CliContext } from "./context.ts";
@@ -872,8 +872,9 @@ export function cmdHooksUninstall(deps: HooksDeps, args: readonly string[]): num
 }
 
 /**
- * `collie hooks uninstall codex`: the notify line and the native hooks, each removing only its own, so
- * the operator need not remember which one they installed. `--native` removes the native hooks alone.
+ * `collie hooks uninstall codex`: the notify line, as before. `--native` removes the native hooks from
+ * `hooks.json` alone (ADR 0197): that flag is the only way Collie writes the file, install or
+ * uninstall. The bare verb only says, read only, when the native hooks are still there.
  */
 function uninstallCodex(deps: HooksDeps, flags: readonly string[]): number {
   const unknown = flags.filter((flag) => flag !== NATIVE_FLAG);
@@ -881,10 +882,17 @@ function uninstallCodex(deps: HooksDeps, flags: readonly string[]): number {
     deps.io.err(`error: unknown option \`${unknown[0]!}\`. The option is \`${NATIVE_FLAG}\`.`);
     return EXIT.USAGE;
   }
-  const legacy = flags.includes(NATIVE_FLAG) ? EXIT.OK : cmdCodexHooksUninstall(deps);
-  const native = cmdCodexNativeUninstall(deps);
-  return legacy !== EXIT.OK ? legacy : native;
+  if (flags.includes(NATIVE_FLAG)) return cmdCodexNativeUninstall(deps);
+  const legacy = cmdCodexHooksUninstall(deps);
+  const { path, state } = readNativeState(deps, resolveHookCommand(deps.ctx, deps.fs).binary);
+  if (NATIVE_PRESENT.has(state.kind)) {
+    deps.io.out(`${path} still carries Collie's native Codex hooks. \`collie hooks uninstall codex ${NATIVE_FLAG}\` removes them.`);
+  }
+  return legacy;
 }
+
+/** The native hook states in which Collie's entries are in `hooks.json`, whole or in part. */
+const NATIVE_PRESENT: ReadonlySet<string> = new Set(["installed", "behind", "partial", "duplicate"]);
 
 /**
  * What ONE settings file carries, as a verdict rather than a sentence.
@@ -1075,7 +1083,7 @@ export function cmdHooks(deps: HooksDeps, args: readonly string[]): number {
       deps.io.err("              if you have one, so the phone shows the context in percent and the 5-hour and 7-day windows, and your command still");
       deps.io.err("              prints exactly as before; `--no-statusline` keeps it as it is), or `hooks install codex`");
       deps.io.err("              (add `--native` for Codex's own hooks, which name a Codex pane's session on herdr-core)");
-      deps.io.err("  uninstall   remove only the entries collie owns: `hooks uninstall claude`, or `hooks uninstall codex`");
+      deps.io.err("  uninstall   remove only the entries collie owns: `hooks uninstall claude`, or `hooks uninstall codex` (`--native` for Codex's own hooks)");
       deps.io.err("  status      what each settings file carries right now (reads only)");
       return EXIT.USAGE;
   }

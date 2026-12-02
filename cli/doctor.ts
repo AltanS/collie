@@ -17,7 +17,7 @@ import {
   resolveHookCommand,
   type HookTarget,
 } from "./hooks.ts";
-import { NATIVE_FLAG, NATIVE_MARKER_VERSION, readNativeState, type NativeReading } from "./codex-native.ts";
+import { CODEX_DAEMON_RULE, NATIVE_FLAG, NATIVE_MARKER_VERSION, readNativeState, type NativeReading } from "./codex-native.ts";
 import { BY_HAND, skillReport } from "./skill-install.ts";
 import { oldMorphSkillCopies, oldMorphSteps } from "./old-morph-skill.ts";
 import { HOST, type Host } from "../bridge/host.ts";
@@ -1615,7 +1615,7 @@ function sessionRefDeps(
       : {
           noSessionRefs: "the hooks are not installed, and a hook is what adds a Claude or Codex pane's session",
           noSessionRefsRemedy:
-            "`collie hooks install claude` for Claude, `collie hooks install codex --native` for Codex (started as `codex --no-daemon`), then relaunch the agent in the pane",
+            `\`collie hooks install claude\` for Claude, \`collie hooks install codex --native\` for Codex (${CODEX_DAEMON_RULE}), then relaunch the agent in the pane`,
           sessionsFromHooks: false,
         };
   }
@@ -2030,7 +2030,7 @@ function codexHooks(deps: DoctorDeps, reading: NativeReading, muxReportsAgents: 
   const check = "beacon-hooks-codex";
   const { path, state } = reading;
   const name = muxSettings(deps).name;
-  const install = `\`collie hooks install codex ${NATIVE_FLAG}\`, trust the hooks when Codex shows "Hooks need review", then start Codex as \`codex --no-daemon\``;
+  const install = `\`collie hooks install codex ${NATIVE_FLAG}\` and trust the hooks when Codex shows "Hooks need review"; ${CODEX_DAEMON_RULE}`;
   const rerun = `\`collie hooks install codex ${NATIVE_FLAG}\``;
   switch (state.kind) {
     case "absent":
@@ -2059,7 +2059,7 @@ function codexHooks(deps: DoctorDeps, reading: NativeReading, muxReportsAgents: 
       if (state.kind === "behind" && state.version !== NATIVE_MARKER_VERSION) {
         return warn(check, `installed at v${String(state.version)}, and this build writes v${String(NATIVE_MARKER_VERSION)}`, `${rerun} — it replaces only Collie's own entries`);
       }
-      const daemon = hooksGiveSessions ? `; on ${name} start Codex as \`codex --no-daemon\`, or its hooks name no pane` : "";
+      const daemon = hooksGiveSessions ? `; on ${name}, ${CODEX_DAEMON_RULE}` : "";
       return ok(check, `installed in ${path}, running \`${state.binary}\`; Codex runs them once you trust them${daemon}`);
     }
   }

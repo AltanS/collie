@@ -1,8 +1,8 @@
 import { edgeModelOf } from "../bridge/beacon/parse.ts";
-import { BEACON_SCHEMA_VERSION, EDGE_SCHEMA_VERSION, type BeaconRecord, type BeaconStatus, type EdgeRecord } from "../bridge/beacon/types.ts";
+import { BEACON_SCHEMA_VERSION, EDGE_SCHEMA_VERSION, type BeaconMarker, type BeaconRecord, type EdgeRecord } from "../bridge/beacon/types.ts";
 import type { JsonObject } from "../bridge/json.ts";
 import { asJsonString, parseJsonObject } from "../web/src/lib/json.ts";
-import { loadProfiles } from "../web/src/lib/surface/profile.ts";
+import { loadProfiles, nativeHookEvents, type NativeHookEvent } from "../web/src/lib/surface/profile.ts";
 import {
   agentPidOf,
   edgeStateDirs,
@@ -16,7 +16,7 @@ import {
   type BeaconEmitDeps,
   type ProcessInfo,
 } from "./beacon.ts";
-import { isCodexTui } from "./codex-notify.ts";
+import { codexTuiFor, environOf, isAppServer, isCodexTui } from "./codex-notify.ts";
 import { EXIT } from "./io.ts";
 
 // `collie beacon codex-hook`: the command every native Codex hook runs (`collie hooks install codex
@@ -39,19 +39,23 @@ import { EXIT } from "./io.ts";
 // silence and exit 0 since 1.0.0, so a Collie rolled back to a build without this verb still does
 // nothing to the operator's Codex. A verb of its own would print a usage error and exit 2 there.
 //
-// ── WHICH PROCESS, AND WHY THE DAEMON IS REFUSED ──────────────────────────────────────────────────
+// ── WHICH PROCESS, AND HOW THE DAEMON IS HANDLED ──────────────────────────────────────────────────
 //
-// The beacon names a pane by the multiplexer markers in this process's environment, and a process by
-// its pid and start time (the reader's liveness check). Both must be the pane's own Codex.
+// The beacon names a pane by the multiplexer markers of the pane's own Codex, and a process by its pid
+// and start time (the reader's liveness check).
 //
 //  - `codex --no-daemon` runs a hook as a child of the Codex window itself, with the window's own
 //    environment (probed 2026-11-06, Codex 0.167.0 on hc 0.1.16): `HC_TERMINAL_ID` and
-//    `HC_TERMINAL_SOCKET` are that terminal's. The parent, past any shell, is the window.
+//    `HC_TERMINAL_SOCKET` are that terminal's. The parent, past any shell, is the window, and its
+//    arguments say so (`isCodexTui`: the program `codex`, no `app-server`, no `exec`).
 //  - Plain `codex` runs its sessions in a shared `codex app-server` daemon, and the daemon runs the
-//    hooks with ITS environment: the markers of whichever pane started it, or none. A beacon from
-//    there would hand one pane another pane's conversation. So the host must be a Codex window by its
-//    own arguments (`isCodexTui`: the program `codex`, no `app-server`, no `exec`), and anything else
-//    writes nothing at all, edge included.
+//    hooks with ITS environment: the markers of whichever pane started it, or none. Those markers are
+//    never used. The window is found the way the notify path finds it (`codexTuiFor`,
+//    cli/codex-notify.ts): the one Codex window on the daemon's CODEX_HOME whose working folder is the
+//    payload's `cwd`, with the markers of that window's own environment. It reads `/proc`, so it works
+//    on Linux only. No such window, or two in one folder, writes nothing; so does a daemon on macOS.
+//    There, and for two Codex windows in one folder, `codex --no-daemon` is the way (ADR 0197).
+//  - Anything else (a `codex exec` run, an unreadable process) writes nothing at all, edge included.
 //
 // The climb past a shell is `agentPidOf`'s, shared with `beacon emit` (issue 689). The arguments come
 // from `/proc/<pid>/cmdline` on Linux and one `ps` run on macOS (`readProcessArgs`).
@@ -67,23 +71,15 @@ import { EXIT } from "./io.ts";
 export const CODEX_HOOK_HARNESS = "codex";
 
 /**
- * One Codex hook event: the beacon status it writes, and the seconds `hooks.json` gives the command.
- *
- * The statuses are the Claude emitter's (`BEACON_HOOKS` in cli/beacon.ts). SessionEnd's timeout is
- * short because Codex allows that event only a few seconds; the work is a few small file writes.
+ * The Codex hook events, from the Codex profile's `nativeHooks` block (ADR 0197): each event, its edge
+ * kind, the beacon status that kind says (`nativeHookStatus`) and the seconds `hooks.json` gives the
+ * command. Data, not a table here: the next harness with its own hook file adds a block to its
+ * profile. SessionEnd's timeout is short because Codex allows that event only a few seconds.
  */
-export interface CodexHookEvent {
-  readonly event: string;
-  readonly status: BeaconStatus;
-  readonly timeout: number;
+export function codexHookEvents(): readonly NativeHookEvent[] {
+  const profile = loadProfiles().get(CODEX_HOOK_HARNESS);
+  return profile === undefined ? [] : nativeHookEvents(profile);
 }
-
-export const CODEX_HOOK_EVENTS: readonly CodexHookEvent[] = [
-  { event: "SessionStart", status: "idle", timeout: 10 },
-  { event: "UserPromptSubmit", status: "working", timeout: 10 },
-  { event: "Stop", status: "idle", timeout: 10 },
-  { event: "SessionEnd", status: "idle", timeout: 3 },
-];
 
 export interface CodexHookDeps extends Omit<BeaconEmitDeps, "agentPid"> {
   /** This process's parent (`process.ppid`): the Codex window, a shell under it, or the daemon. */
@@ -105,9 +101,39 @@ export function codexHostOf(deps: Pick<CodexHookDeps, "parentPid" | "readProcess
   return args !== null && isCodexTui(args) ? pid : null;
 }
 
-/** Whether the Codex profile maps this event to an edge. Unmapped, it would be a bare reread, so none is written. */
-function profileMaps(event: string): boolean {
-  return loadProfiles().get(CODEX_HOOK_HARNESS)?.hooks[event] === "edge";
+/** The Codex window a hook speaks for, and the multiplexer markers of its pane. */
+interface CodexHost {
+  readonly pid: number;
+  readonly markers: BeaconMarker[];
+}
+
+/** Whether this hook runs under Codex's shared `codex app-server` (past any shell), by its arguments. */
+function runsUnderDaemon(deps: Pick<CodexHookDeps, "parentPid" | "readProcess" | "readArgs">): boolean {
+  const args = deps.readArgs(agentPidOf(deps.parentPid, (at) => deps.readProcess(at)));
+  return args !== null && isAppServer(args);
+}
+
+/** A hook run by the Codex window itself (`codex --no-daemon`): that window, with this process's own markers. */
+function windowHostOf(deps: CodexHookDeps): CodexHost | null {
+  const pid = codexHostOf(deps);
+  if (pid === null) return null;
+  const markers = readEnvMarkers(deps.ctx.env);
+  return markers.length === 0 ? null : { pid, markers };
+}
+
+/**
+ * A hook run by the shared daemon: the one Codex window on the daemon's CODEX_HOME whose working folder
+ * is the payload's `cwd`, with the markers of THAT window's own environment, never the daemon's. The
+ * lookup is `codexTuiFor`, the notify path's (cli/codex-notify.ts): `/proc`, so Linux only; none, or
+ * two windows in one folder, is null, and null writes nothing.
+ */
+function daemonHostOf(deps: CodexHookDeps, payload: JsonObject): CodexHost | null {
+  const daemon = agentPidOf(deps.parentPid, (at) => deps.readProcess(at));
+  const pid = codexTuiFor(deps.files, daemon, asJsonString(payload.cwd) ?? null);
+  if (pid === null || pid === daemon) return null;
+  const env = environOf(deps.files, pid);
+  const markers = env === null ? [] : readEnvMarkers(env);
+  return markers.length === 0 ? null : { pid, markers };
 }
 
 /**
@@ -118,18 +144,20 @@ function profileMaps(event: string): boolean {
  */
 export async function cmdCodexHook(deps: CodexHookDeps): Promise<number> {
   try {
-    const markers = readEnvMarkers(deps.ctx.env);
-    if (markers.length === 0) return EXIT.OK;
+    // The daemon's own markers name whichever pane started it, so they gate nothing there.
+    const viaDaemon = runsUnderDaemon(deps);
+    if (!viaDaemon && readEnvMarkers(deps.ctx.env).length === 0) return EXIT.OK;
 
     const payload = parseJsonObject(await deps.readStdin());
     if (payload === undefined) return EXIT.OK;
-    const row = CODEX_HOOK_EVENTS.find((candidate) => candidate.event === asJsonString(payload.hook_event_name));
+    const row = codexHookEvents().find((candidate) => candidate.event === asJsonString(payload.hook_event_name));
     if (row === undefined) return EXIT.OK;
     // A SUB-AGENT IS NOT THE PANE (see the header).
     if (payload.agent_id !== undefined && payload.agent_id !== null) return EXIT.OK;
 
-    const host = codexHostOf(deps);
-    if (host === null) return EXIT.OK;
+    const found = viaDaemon ? daemonHostOf(deps, payload) : windowHostOf(deps);
+    if (found === null) return EXIT.OK;
+    const { pid: host, markers } = found;
     const pidStartTime = readPidStartTime(deps, host);
     if (pidStartTime === null) return EXIT.OK;
 
@@ -138,16 +166,18 @@ export async function cmdCodexHook(deps: CodexHookDeps): Promise<number> {
     let targets: string[] | undefined;
     const stateDirs = (): string[] => (targets ??= edgeStateDirs(emit));
 
-    if (profileMaps(row.event)) {
-      const record: EdgeRecord = { schemaVersion: EDGE_SCHEMA_VERSION, harness: CODEX_HOOK_HARNESS, event: row.event, detail: null, pid: host, pidStartTime, markers, at: now, promptHash: null };
-      // The start's model rides on its edge, as Claude's does: the pane names it before the first turn.
-      const model = row.event === "SessionStart" ? edgeModelOf(payload.model) : null;
-      writeEdges(emit, stateDirs(), model === null ? record : { ...record, model }, payload);
-    }
+    // Every native hook event is an edge by the profile's own check, so each one writes its edge.
+    const session = sessionIdOf(payload);
+    const base: EdgeRecord = { schemaVersion: EDGE_SCHEMA_VERSION, harness: CODEX_HOOK_HARNESS, event: row.event, detail: null, pid: host, pidStartTime, markers, at: now, promptHash: null };
+    // The start's model rides on its edge, as Claude's does: the pane names it before the first turn.
+    const model = row.kind === "start" ? edgeModelOf(payload.model) : null;
+    const withModel = model === null ? base : { ...base, model };
+    // The agent session rides on the edge, as `beacon emit` writes it, so the bridge knows which
+    // conversation the edge belongs to (bridge/surface/edges.ts agentSessionOf).
+    writeEdges(emit, stateDirs(), session === null ? withModel : { ...withModel, session }, payload);
 
     // A Herdr TUI pane gets edges only: Herdr names the agent and its session on its own wire.
     if (herdrOnly(markers)) return EXIT.OK;
-    const session = sessionIdOf(payload);
     if (session === null) return EXIT.OK;
     const beacon: BeaconRecord = {
       schemaVersion: BEACON_SCHEMA_VERSION,

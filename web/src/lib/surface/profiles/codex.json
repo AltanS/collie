@@ -153,5 +153,11 @@
       "Stop": "stop",
       "SessionEnd": "end"
     }
+  },
+  "nativeHooks": {
+    "SessionStart": 10,
+    "UserPromptSubmit": 10,
+    "Stop": 10,
+    "SessionEnd": 3
   }
 }
