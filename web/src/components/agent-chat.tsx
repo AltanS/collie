@@ -3287,6 +3287,7 @@ export function AgentChat({
                     onRenamed={() => revalidator.revalidate()}
                     // Closing the open pane lands on its neighbour (closeCurrentPane), else revalidate.
                     onClosed={(id) => (id === paneId ? closeCurrentPane() : revalidator.revalidate())}
+                    onSeenChange={() => revalidator.revalidate()}
                     herd={herd}
                   />
                 )}

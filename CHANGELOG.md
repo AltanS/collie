@@ -26,6 +26,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 ### Added
 
 - **Experimental: a program can open a start in a new pane beside a pane.** A program on your desk that holds your owner's token, such as a terminal client, can now open a shell, a launcher row or an agent in half of the pane you look at, on its right or below it, in the same tab, as a multiplexer's own split keys do. The focus on your desk does not move, and a tab zoomed on one pane stays as you see it. It asks with `place` on `POST /api/launch`, and [Where a start lands](docs/api.md#where-a-start-lands) has the details. It works on Herdr and tmux, the other multiplexers refuse it, and a crew lead refuses it for a member that runs an older Collie before anything happens there. The phone app shows no new control.
+- **Mark a finished session seen or unseen from its menu.** Hold a session's row on the dashboard or in a space (or its pill in the pane row) and tap Mark as unseen to keep it as something to look at later, or Mark as seen to clear it. It is one shared mark for every device and every client. A manual mark sends no push and does not count in the app icon badge. Experimental: a program with an owner token sets it with `POST /api/pane/<id>/seen`, and `paneSeen` in `/api/config` says whether a machine has it. Thanks @GGGODLIN (#788).
 
 ### Changed
 
