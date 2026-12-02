@@ -7,7 +7,7 @@ import { runBeaconEmit } from "./beacon.ts";
 import { loadContext, type Environment } from "./context.ts";
 import { fakeFiles } from "./fakes.ts";
 import { EXIT } from "./io.ts";
-import { HOOK_CONTEXT } from "./program.ts";
+import { codexHookDeps, HOOK_CONTEXT } from "./program.ts";
 import { isolateTestProcess } from "./test-isolation.ts";
 
 // A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
@@ -78,5 +78,30 @@ describe("beacon emit in a pane that still holds the short name", () => {
     instance("collie-next");
     const { written } = await emitFromPane({ COLLIE_INSTANCE: "collie-next" });
     expect(written).toHaveLength(1);
+  });
+});
+
+// The Codex hook verb builds its context in cli/program.ts from the real environment, then swallows any
+// error (cli/codex-hook.ts). A context that stopped on the one guard's case would mean no edge and no
+// beacon, and nothing that says why. Its context follows the slip as every other hook's does.
+describe("beacon codex-hook in an environment that names the full name", () => {
+  const KEYS = ["HOME", "XDG_CONFIG_HOME", "COLLIE_INSTANCE", "HERDR_PLUGIN_CONFIG_DIR"] as const;
+  let kept: Partial<Record<(typeof KEYS)[number], string>>;
+  beforeEach(() => {
+    kept = Object.fromEntries(KEYS.flatMap((key) => (process.env[key] === undefined ? [] : [[key, process.env[key]!]])));
+    for (const key of KEYS) delete process.env[key];
+    process.env.HOME = home;
+    process.env.XDG_CONFIG_HOME = join(home, ".config");
+    process.env.COLLIE_INSTANCE = "collie-next";
+  });
+  afterEach(() => {
+    for (const key of KEYS) delete process.env[key];
+    Object.assign(process.env, kept);
+  });
+
+  test("an ordinary verb stops there, and the codex-hook context does not", () => {
+    instance("next");
+    expect(() => loadContext(() => {})).toThrow();
+    expect(() => codexHookDeps()).not.toThrow();
   });
 });

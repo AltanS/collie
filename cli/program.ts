@@ -596,9 +596,9 @@ function beaconDeps(): BeaconEmitDeps {
  * read, because Codex's own window must be told from its shared daemon by its arguments, and that
  * costs a process read or two (cli/codex-hook.ts).
  */
-function codexHookDeps(): CodexHookDeps {
+export function codexHookDeps(): CodexHookDeps {
   return {
-    ctx: loadContext(() => {}),
+    ctx: loadContext(() => {}, HOOK_CONTEXT),
     files: realFiles,
     readStdin: () => Bun.stdin.text(),
     parentPid: process.ppid,
