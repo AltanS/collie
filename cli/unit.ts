@@ -15,8 +15,11 @@ import { instanceSuffix, PLUGIN_ID } from "./context.ts";
 //   WantedBy=default.target -> RunAtLoad          Restart=on-failure -> KeepAlive/SuccessfulExit
 //   RestartSec=5            -> ThrottleInterval   WorkingDirectory   -> WorkingDirectory
 // No analogue on launchd: StartLimitIntervalSec (it has no start limit), NoNewPrivileges,
-// PrivateTmp — the agent is simply less confined. No ProcessType either: Background throttles CPU
-// and I/O, and the bridge answers a phone. The Windows task is the third, further down.
+// PrivateTmp — the agent is simply less confined. launchd-only: ProcessType=Interactive. With no
+// ProcessType launchd lightly throttles CPU and I/O for a user agent, and the bridge is latency
+// bound (it polls the multiplexer and types for a phone), so under load its screen reads time out.
+// Interactive is what launchd gives the app in front, the highest a user agent gets without root.
+// The Windows task is the third, further down.
 
 /** The systemd `--user` unit name, and the launchd label (the plugin id, so `launchctl print` names the job as `herdr plugin list` names the plugin). */
 export const UNIT_NAME = "collie";
@@ -261,6 +264,8 @@ ${envEntries}
     </dict>
     <key>ThrottleInterval</key>
     <integer>5</integer>
+    <key>ProcessType</key>
+    <string>Interactive</string>
     <key>StandardOutPath</key>
     <string>${xmlEscape(join(spec.configDir, logFileName(spec.instance)))}</string>
     <key>StandardErrorPath</key>

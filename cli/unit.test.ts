@@ -189,6 +189,10 @@ describe("the launchd agent", () => {
     expect(plist).toContain("<key>WorkingDirectory</key>\n    <string>/opt/collie</string>");
   });
 
+  test("runs as an Interactive process, so launchd does not throttle the bridge", () => {
+    expect(plist).toContain("<key>ProcessType</key>\n    <string>Interactive</string>");
+  });
+
   test("runs the binary directly — no /bin/bash wrapper", () => {
     expect(plist).toContain("<string>/opt/collie/bin/collie</string>");
     expect(plist).toContain("<string>_exec-bridge</string>");
