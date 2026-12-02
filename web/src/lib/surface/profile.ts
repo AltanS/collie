@@ -1076,6 +1076,40 @@ export interface Profile {
    * profile without it holds nothing, and every permission stays a screen ask.
    */
   readonly hold?: HoldProfile;
+  /**
+   * The events Collie writes into the harness's own hook file when a person asks for it
+   * (`collie hooks install codex --native`, ADR 0197), each with the seconds that file gives Collie's
+   * command. Each event is an `edge` in `hooks` and a `start`, `prompt`, `stop` or `end` in
+   * `edges.events`; that edge kind also says the status the hook's beacon writes
+   * ({@link nativeHookStatus}). Optional: a profile without it has no such install.
+   */
+  readonly nativeHooks?: Readonly<Record<string, number>>;
+}
+
+/** The edge kinds a native hook may have: the four that say where a session's turn stands. */
+export const NATIVE_HOOK_KINDS = ["start", "prompt", "stop", "end"] as const;
+export type NativeHookKind = (typeof NATIVE_HOOK_KINDS)[number];
+
+/** What a native hook's beacon says the agent is doing, by the event's edge kind: only a prompt is a turn. */
+export function nativeHookStatus(kind: NativeHookKind): "idle" | "working" {
+  return kind === "prompt" ? "working" : "idle";
+}
+
+/** One native hook event as a hook writer needs it: the event, its edge kind, its beacon status, its seconds. */
+export interface NativeHookEvent {
+  readonly event: string;
+  readonly kind: NativeHookKind;
+  readonly status: "idle" | "working";
+  readonly timeout: number;
+}
+
+/** The profile's native hook events, in the file's order. Empty for a profile without `nativeHooks`. */
+export function nativeHookEvents(profile: Profile): readonly NativeHookEvent[] {
+  return Object.entries(profile.nativeHooks ?? {}).flatMap(([event, timeout]) => {
+    const kind = profile.edges?.events[event];
+    const native = NATIVE_HOOK_KINDS.find((k) => k === kind);
+    return native === undefined ? [] : [{ event, kind: native, status: nativeHookStatus(native), timeout }];
+  });
 }
 
 /** A profile that failed its check. `path` names the field, for example `keys.clear.slack`. */
@@ -2025,12 +2059,37 @@ export function parseProfile(raw: JsonValue): Profile {
 
   const hold = root.hold === undefined ? undefined : parseHold(root.hold, hooks);
 
+  const nativeHooks = root.nativeHooks === undefined ? undefined : parseNativeHooks(root.nativeHooks, hooks, edges);
+
   const parsedProfile: Profile = { id, identity: agentNames === undefined ? identity : { ...identity, agentNames }, versions, idle: idleBlock, keys, collapse, reservedLeads, probe, hooks };
   const withNotes = reservedLeadNotes === undefined ? parsedProfile : { ...parsedProfile, reservedLeadNotes };
   const withPaste = paste === undefined ? withNotes : { ...withNotes, paste };
   const withAsk = ask === undefined ? withPaste : { ...withPaste, ask };
   const withEdges = edges === undefined ? withAsk : { ...withAsk, edges };
-  return hold === undefined ? withEdges : { ...withEdges, hold };
+  const withHold = hold === undefined ? withEdges : { ...withEdges, hold };
+  return nativeHooks === undefined ? withHold : { ...withHold, nativeHooks };
+}
+
+/**
+ * The `nativeHooks` block: event to the seconds the harness's hook file gives Collie's command. Each
+ * event must be an `edge` in `hooks` and map to a {@link NATIVE_HOOK_KINDS} kind in `edges.events`, so
+ * the event's status is data too and never a second table in code.
+ */
+function parseNativeHooks(value: JsonValue, hooks: Readonly<Record<string, HookKind>>, edges: EdgeProfile | undefined): Readonly<Record<string, number>> {
+  const node = object(value, "nativeHooks");
+  const events = Object.keys(node);
+  if (events.length === 0) fail("nativeHooks", "must name at least one event");
+  return Object.fromEntries(
+    events.map((event) => {
+      const at = `nativeHooks.${event}`;
+      if (hooks[event] !== "edge") fail(at, `names ${event}, which hooks does not list as an edge`);
+      const kind = edges?.events[event];
+      if (kind === undefined || !NATIVE_HOOK_KINDS.some((k) => k === kind)) fail(at, `names ${event}, which edges.events does not map to ${NATIVE_HOOK_KINDS.join(", ")}`);
+      const seconds = asJsonNumber(node[event]);
+      if (seconds === undefined || !Number.isInteger(seconds) || seconds < 1 || seconds > 60) fail(at, "must be a whole number of seconds from 1 to 60");
+      return [event, seconds];
+    }),
+  );
 }
 
 /**

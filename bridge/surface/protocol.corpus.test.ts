@@ -1035,6 +1035,37 @@ describe("a prompt event settles an unknown send inside its window (M102 spec 13
     expect(answer.receipt?.awaitingEventUntil).toBeUndefined();
   });
 
+  // ADR 0197: the Codex profile names a prompt event, but only a pane whose hooks send one may wait for it.
+  /** A Codex pane that keeps the text in its box after its submit key (Tab when idle, or Enter). */
+  const stuckCodex = (promptEdges: boolean) => {
+    const r = rig({ mode: "codex", harness: "codex", version: "0.163.0", promptEdges });
+    r.pane.afterInput = (p, what) => {
+      if (what.endsWith("Tab") || what.endsWith("Enter")) p.box = TEXT;
+    };
+    return r;
+  };
+  test("a Codex pane whose hooks send no prompt edge (no native install): the unknown carries no window", async () => {
+    const { send } = stuckCodex(false);
+    const answer = await send(TEXT);
+    expect(answer.receipt?.outcome).toBe("unknown");
+    expect(answer.receipt?.awaitingEventUntil).toBeUndefined();
+  });
+
+  test("a Codex pane whose hooks send prompt edges: the unknown waits, and the edge settles it", async () => {
+    const { send, protocol, deps, clock } = stuckCodex(true);
+    const answer = await send(TEXT);
+    expect(answer.receipt?.outcome).toBe("unknown");
+    expect(answer.receipt?.awaitingEventUntil).toBeGreaterThan(clock.now);
+    expect(protocol.promptEdge("%1", deps.store.hashText(TEXT), clock.now + 1_000)).toBe(answer.receipt!.requestId);
+  });
+
+  test("a Claude pane whose hooks send no prompt edge waits for none either: the rule is the pane's, not the harness's", async () => {
+    const { send } = stuck({ promptEdges: false });
+    const answer = await send(TEXT);
+    expect(answer.receipt?.outcome).toBe("unknown");
+    expect(answer.receipt?.awaitingEventUntil).toBeUndefined();
+  });
+
   test("a sent receipt carries no window, and a refused one opens none", async () => {
     const { pane, send } = rig();
     const sent = await send("a text that goes through");

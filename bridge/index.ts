@@ -2331,6 +2331,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
           staleFrame: (paneId, frame) => surface?.markStale(paneId, frame),
           // A suggestion a probe proved (issue 854): the Surface reads that box as empty until it shows anything else.
           suggestion: (paneId, ghost) => surface?.markSuggestion(paneId, ghost),
+          // An `unknown` waits for the agent's prompt edge only where this pane's hooks send one (ADR 0197).
+          promptEdges: (paneId) => edgeRouter?.promptEdgesOf(name, paneId) === true,
           // The data road (M99 spec 03): only with the inside socket open, and read again per send.
           data: insideHub === null ? undefined : { enabled: insideOn, door: insideHub },
         })

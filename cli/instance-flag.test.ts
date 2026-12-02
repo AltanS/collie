@@ -97,6 +97,7 @@ describe("the early flag reads only its own words", () => {
       "beacon hold",
       "beacon asks",
       "beacon statusline",
+      "beacon codex-hook",
       "trick view",
       "walky send",
       "walky reply",

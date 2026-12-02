@@ -410,6 +410,8 @@ export function rig(
     clock?: { now: number };
     /** The bridge's ring of blanked shape captures (bridge/report-shape.ts). */
     silhouettes?: SilhouetteRing;
+    /** Whether the pane's hooks send prompt edges (`SendDeps.promptEdges`). Default: they do. */
+    promptEdges?: boolean;
   } = {},
 ): Rig {
   const pane = options.pane ?? new FakePane(options.mode ?? "claude");
@@ -449,6 +451,7 @@ export function rig(
     silhouettes: options.silhouettes,
     holds: options.holds,
     imageFile: (path: string) => (options.imageFiles ?? []).includes(path),
+    promptEdges: () => options.promptEdges ?? true,
     now,
     sleep: (ms: number) => {
       clock.now += ms;

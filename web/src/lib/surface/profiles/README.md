@@ -58,6 +58,12 @@ need a rule to be read right.
 - `paste.block` says the harness takes one bracketed paste of a whole text and folds a long one into `collapse.pattern`.
 - `paste.foldLines` says what the fold's `lines` group counts: `breaks` (the default, Claude Code) or `lines` (opencode). It needs `paste.block`.
 
+## Native hooks
+
+- `nativeHooks` lists the events Collie writes into the harness's own hook file when a person asks for it (`collie hooks install codex --native`, ADR 0197). Each value is the seconds that file gives Collie's command, from 1 to 60.
+- Each event must be an `edge` in `hooks` and a `start`, `prompt`, `stop` or `end` in `edges.events`. The edge kind also says the status the hook's beacon writes: a `prompt` is `working`, the rest are `idle`.
+- A profile without the block has no such install. The next harness with its own hook file adds a block here, not a table in code.
+
 ## Identity
 
 - `identity.agentNames` lists other names a multiplexer reports for the harness.

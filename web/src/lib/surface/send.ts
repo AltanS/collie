@@ -278,7 +278,8 @@ export interface SendReceipt {
   readonly word?: SendWord;
   /**
    * Set on an `unknown` whose text went out with its submit key, on a harness whose profile names a
-   * prompt event (`edges.events` maps one to `prompt`): until this time, epoch ms, the agent's own
+   * prompt event (`edges.events` maps one to `prompt`), on a pane whose live hook source sent a prompt
+   * or a start edge (ADR 0197; a harness whose prompt hook is not installed gets none): until this time, epoch ms, the agent's own
    * prompt event with the same text hash settles the receipt as `effective` (M102 spec 13). The window
    * is the open receipt's own (`receiptWindowMs` in edges.ts: 30 s, or 10 minutes for a send queued
    * behind a turn). Dropped when the event settles it; past the time, the receipt stays `unknown`.
