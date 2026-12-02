@@ -253,8 +253,9 @@ curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: appl
 ```
 
 - **`before`** is the id of the row the moved row goes in front of, or `null` for the end. It is an id and not an index, so a row that came or went between the read and the move changes nothing, and the same move twice gives the same order.
-- **The receipt.** `outcome` is `moved`, or `unchanged` when the row already stood there. `via` is `mux` when the multiplexer moved it in its own list (Herdr spaces and tabs, tmux tabs), so its own interface shows the new order too, and `collie` when Collie keeps the order itself. `order` holds the ids of that list in the new order. The next read of the sessions shows it.
-- **Once per request id.** `requestId` is required, 8 to 64 of `A-Z a-z 0-9 _ -`. The same id with the same request in the next ten minutes answers the first receipt and moves nothing again.
+- **The receipt.** `outcome` is `moved`, or `unchanged` when the row already stood there. `via` is `mux` when the multiplexer moved it in its own list (Herdr spaces and tabs, tmux tabs), so its own interface shows the new order too, and `collie` when Collie keeps the order itself. `order` holds the ids of that list in the new order, as Collie computed it; after a multiplexer move it is not read back, so the next read of the sessions is the truth.
+- **Once per request id.** `requestId` is required, 8 to 64 of `A-Z a-z 0-9 _ -`. The same id with the same request in the next ten minutes answers the first receipt and moves nothing again. The owner's client gets `409 owner.id_reused` for an id it used with another request.
+- **One at a time.** A machine runs its moves one after the other, and each move starts from the order the moves before it left, also before the next read shows that order. Two quick moves from two devices both count.
 - **Who may call it.** The owner's client and a paired device. A `see`, `read`, `send` or `control` token never reaches it. On a crew lead, `?host=` reaches that member, and `?session=` names the session.
 - **What Collie keeps.** Where the multiplexer cannot move the row, Collie keeps its own list per session in its state folder. A row with no place follows the placed rows. A session or a space that is away keeps its place and comes back to it. A pane never moves in the multiplexer: its place is Collie's list, and the split layout on the desk stays as it is.
 
@@ -268,7 +269,7 @@ curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: appl
 
 The body of a refusal is `{"ok":false,"code":"...","error":"..."}`.
 
-**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `order`: the version of this route that machine reads. `1` is the first. No `order` means an older Collie: it lists its rows in the multiplexer's order and moves nothing, so do not offer a move there. A request to such a machine answers `404`.
+**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `order`: the version of this route that machine reads. `1` is the first. No `order` means an older Collie: it lists its rows in the multiplexer's order and moves nothing, so do not offer a move there. Such a machine answers a paired device `404` and an owner token `403`.
 
 ## What this page does not say
 

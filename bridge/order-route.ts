@@ -21,6 +21,10 @@
 // route answers. The request id makes it ONCE PER REQUEST ID: server.ts keeps the first answer for ten
 // minutes and answers a retry with it without moving again; the same id with another body is
 // `409 order.id_reused`. Program text never enters here: ids only, in the receipt and in the audit line.
+//
+// ONE AT A TIME: the moves of a bridge run one after the other (`OrderLane`), and each reads its list as the
+// moves before it left it, also before the next poll draws it. Through the multiplexer, `order` is the order
+// the bridge computed, not read back: a row the multiplexer did not move as asked shows on the next poll.
 
 import { apiError, ORDER_STATUS, type OrderStatusCode } from "./error-codes.ts";
 import type { JsonValue } from "./json.ts";
@@ -122,32 +126,92 @@ export function siblingsOf(request: OrderRequest, session: string, rows: OrderRo
   return { target: { level: "pane", session, tabId }, ids: inTab.map((p) => p.paneId) };
 }
 
+/** How long a move the multiplexer made stands in for the poll that has not shown it yet. */
+export const ORDER_PENDING_MS = 10_000;
+
+/** A move the multiplexer made: the list the bridge drew before it, and the order after it. */
+interface PendingMove {
+  readonly seen: readonly string[];
+  readonly order: readonly string[];
+  readonly at: number;
+}
+
+/**
+ * THE MOVES OF ONE BRIDGE, ONE AT A TIME, OVER THE ORDER THEY LEFT. The engine's rows change only when the
+ * next poll ends, so a second move right after a first one (two quick drags, two devices) would read the old
+ * order and undo the first. So moves run one after the other ({@link run}), and each reads its list as the
+ * moves before it left it: Collie's own list from the store, which a move writes at once, and the order a
+ * multiplexer move made, until a poll shows the list changed or {@link ORDER_PENDING_MS} passed.
+ */
+export class OrderLane {
+  private tail: Promise<unknown> = Promise.resolve();
+  private readonly pending = new Map<string, PendingMove>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** Run one move after every move before it has answered. */
+  run<T>(move: () => Promise<T>): Promise<T> {
+    const next = this.tail.then(move, move);
+    this.tail = next.catch(() => undefined);
+    return next;
+  }
+
+  /** The order a multiplexer move left for this list, while the engine still draws `drawn` as before it. */
+  overlay(key: string, drawn: readonly string[]): readonly string[] | undefined {
+    const pending = this.pending.get(key);
+    if (pending === undefined) return undefined;
+    const fresh = this.now() - pending.at < ORDER_PENDING_MS && pending.seen.length === drawn.length && pending.seen.every((id, i) => id === drawn[i]);
+    if (fresh) return pending.order;
+    this.pending.delete(key);
+    return undefined;
+  }
+
+  /** Remember the order a multiplexer move left, or forget it (`null`) when Collie's own list now holds it. */
+  note(key: string, seen: readonly string[], order: readonly string[] | null): void {
+    if (order === null) this.pending.delete(key);
+    else this.pending.set(key, { seen, order, at: this.now() });
+  }
+}
+
 /** Everything one move needs. */
 export interface OrderDeps {
   /** The session the move is in (`?session=`, or the primary). */
   readonly session: string;
-  readonly rows: OrderRows;
-  /** This machine's group names in the order the snapshot answers them. */
-  readonly groups: readonly string[];
+  /** The session's rows as the engine last answered them, read when the move's turn comes. */
+  readonly rows: () => OrderRows;
+  /** This machine's group names in the order the snapshot answers them, read when the move's turn comes. */
+  readonly groups: () => readonly string[];
   readonly mux: Pick<MuxAdapter, "moveSpace" | "moveTab">;
-  readonly store: Pick<OrderStore, "set">;
+  readonly store: Pick<OrderStore, "set" | "list">;
+  /** One per bridge: the moves one at a time, and what the next poll has not shown yet. */
+  readonly lane: OrderLane;
   /** Called after a move, so the next poll comes at once. */
   readonly poke: () => void;
   /** The audit line of a move that happened. */
   readonly audit: (detail: { level: OrderLevel; id: string; before: string | null; via: "mux" | "collie" }) => void;
 }
 
-/** Move one row. Never throws: every failure is a refusal with its status. */
-export async function orderMove(request: OrderRequest, deps: OrderDeps): Promise<OrderResult> {
-  const siblings = siblingsOf(request, deps.session, deps.rows, deps.groups);
-  if (siblings === null || (request.before !== null && !siblings.ids.includes(request.before))) return orderRefusal("order.unknown_row");
-  const next = movedKeys(siblings.ids, request.id, request.before);
+/** Move one row, after every move before it. Never throws: every failure is a refusal with its status. */
+export function orderMove(request: OrderRequest, deps: OrderDeps): Promise<OrderResult> {
+  return deps.lane.run(() => moveNow(request, deps));
+}
+
+/** One move, its turn come. */
+async function moveNow(request: OrderRequest, deps: OrderDeps): Promise<OrderResult> {
+  const drawn = siblingsOf(request, deps.session, deps.rows(), deps.groups());
+  if (drawn === null || (request.before !== null && !drawn.ids.includes(request.before))) return orderRefusal("order.unknown_row");
+  // The list as the moves before this one left it, which the engine may not draw yet: Collie's own list
+  // first (the store has it at once), then the order a multiplexer move made that no poll has shown.
+  const key = JSON.stringify(drawn.target);
+  const stored = orderRows(drawn.ids, (id) => id, deps.store.list(drawn.target));
+  const ids = orderRows(stored, (id) => id, deps.lane.overlay(key, drawn.ids));
+  const next = movedKeys(ids, request.id, request.before);
   const moveInMux = request.level === "space" ? deps.mux.moveSpace?.bind(deps.mux) : request.level === "tab" ? deps.mux.moveTab?.bind(deps.mux) : undefined;
   const answer = (outcome: OrderReceipt["outcome"], via: OrderReceipt["via"]): OrderResult => ({
     status: 200,
     body: { ok: true, receipt: { requestId: request.requestId, outcome, via, order: next } },
   });
-  if (next.every((key, i) => key === siblings.ids[i])) return answer("unchanged", moveInMux === undefined ? "collie" : "mux");
+  if (next.every((id, i) => id === ids[i])) return answer("unchanged", moveInMux === undefined ? "collie" : "mux");
   let via: OrderReceipt["via"] = "collie";
   if (moveInMux !== undefined) {
     const moved = await moveInMux(request.id, request.before);
@@ -155,7 +219,8 @@ export async function orderMove(request: OrderRequest, deps: OrderDeps): Promise
     if (moved.value === "moved") via = "mux";
   }
   // A move the multiplexer made drops Collie's own list for that parent, so the multiplexer's order shows.
-  await deps.store.set(siblings.target, via === "mux" ? null : next);
+  await deps.store.set(drawn.target, via === "mux" ? null : next);
+  deps.lane.note(key, drawn.ids, via === "mux" ? next : null);
   deps.audit({ level: request.level, id: request.id, before: request.before, via });
   deps.poke();
   return answer("moved", via);

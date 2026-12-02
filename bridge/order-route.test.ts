@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { orderMove, orderedGroups, parseOrderBody, siblingsOf, type OrderDeps, type OrderRequest, type OrderResult, type OrderRows } from "./order-route.ts";
+import { OrderLane, ORDER_PENDING_MS, orderMove, orderedGroups, parseOrderBody, siblingsOf, type OrderDeps, type OrderRequest, type OrderResult, type OrderRows } from "./order-route.ts";
 import { OrderStore, type OrderTarget } from "./order-store.ts";
 import type { JsonValue } from "./json.ts";
 import { muxGone, muxOk, muxRefused, type MuxMoved, type MuxOutcome } from "./mux/types.ts";
@@ -36,18 +36,23 @@ interface Harness {
   pokes: number;
 }
 
-function harness(mux: OrderDeps["mux"] = {}): Harness {
+function harness(mux: OrderDeps["mux"] = {}, lane = new OrderLane()): Harness {
   // SAFETY: `deps` is assigned on the next statement, before the harness leaves this function.
   const h: Harness = { sets: [], audits: 0, pokes: 0, deps: undefined as never };
+  // A real store in memory: a move writes it, and the next move reads it back.
+  const store = new OrderStore({ read: async () => undefined, write: async () => undefined });
   h.deps = {
     session: "default",
-    rows: ROWS,
-    groups: ["default", "work", "home"],
+    rows: () => ROWS,
+    groups: () => ["default", "work", "home"],
     mux,
+    lane,
     store: {
       set: async (target, next) => {
         h.sets.push({ target, next });
+        await store.set(target, next);
       },
+      list: (target) => store.list(target),
     },
     poke: () => {
       h.pokes++;
@@ -167,6 +172,42 @@ describe("a move", () => {
       via: "collie",
       order: ["home", "default", "work"],
     });
+  });
+
+  test("a second move before the next poll starts from the first one's order, not the engine's old rows", async () => {
+    // Collie keeps the list (zellij, herdr-core): C before A, then B to the end, both inside one poll.
+    const h = harness();
+    expect(receiptOf(await orderMove(request({ id: "p3", before: "p1" }), h.deps)).order).toEqual(["p3", "p1", "p2"]);
+    expect(receiptOf(await orderMove(request({ requestId: "req-000002", id: "p2", before: null }), h.deps)).order).toEqual(["p3", "p1", "p2"]);
+    expect(receiptOf(await orderMove(request({ requestId: "req-000003", id: "p1", before: null }), h.deps)).order).toEqual(["p3", "p2", "p1"]);
+    expect(h.sets.at(-1)?.next).toEqual(["p3", "p2", "p1"]);
+  });
+
+  test("two moves sent at once run one after the other, and neither is lost", async () => {
+    const h = harness();
+    const [first, second] = await Promise.all([orderMove(request({ id: "p3", before: "p1" }), h.deps), orderMove(request({ requestId: "req-000002", id: "p1", before: null }), h.deps)]);
+    expect(receiptOf(first).order).toEqual(["p3", "p1", "p2"]);
+    expect(receiptOf(second).order).toEqual(["p3", "p2", "p1"]);
+    expect(h.sets.map((one) => one.next)).toEqual([["p3", "p1", "p2"], ["p3", "p2", "p1"]]);
+  });
+
+  test("after a multiplexer move, a second move reads the multiplexer's new order until a poll shows it", async () => {
+    let ms = 0;
+    const calls: [string, string | null][] = [];
+    const moveTab = async (id: string, before: string | null): Promise<MuxOutcome<MuxMoved>> => {
+      calls.push([id, before]);
+      return muxOk("moved");
+    };
+    const h = harness({ moveTab }, new OrderLane(() => ms));
+    expect(receiptOf(await orderMove(request({ level: "tab", id: "t2", before: "t1" }), h.deps)).order).toEqual(["t2", "t1"]);
+    // The engine still draws t1, t2. Moving t2 to the end is a real move, not "unchanged".
+    const back = receiptOf(await orderMove(request({ requestId: "req-000002", level: "tab", id: "t2", before: null }), h.deps));
+    expect(back).toMatchObject({ outcome: "moved", via: "mux", order: ["t1", "t2"] });
+    expect(calls).toEqual([["t2", "t1"], ["t2", null]]);
+    // Long after, with no poll that showed it, the engine's rows count again.
+    await orderMove(request({ requestId: "req-000003", level: "tab", id: "t2", before: "t1" }), h.deps);
+    ms += ORDER_PENDING_MS;
+    expect(receiptOf(await orderMove(request({ requestId: "req-000004", level: "tab", id: "t1", before: "t2" }), h.deps)).outcome).toBe("unchanged");
   });
 
   test("orderedGroups puts the stored groups first", () => {

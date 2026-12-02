@@ -34,7 +34,8 @@ an order Collie kept beside it would disagree with the desk.
    multiplexer's pane swap changes the split layout on the desk, which is a different act.
 3. **One route, `POST /api/order`.** The body names the level, the row and the row it goes in front of
    (`before`, `null` for the end), never an index, so a filtered client and a poll between read and tap move
-   the right row. It answers a receipt `{requestId, outcome, via, order}` once per request id, and refuses
+   the right row. A bridge runs its moves one at a time, each over the order the moves before it left, so a
+   second move before the next poll does not undo the first. It answers a receipt `{requestId, outcome, via, order}` once per request id, and refuses
    with a real status and a code: `order.bad_body` 400, `order.unknown_row` 404, `order.id_reused` 409,
    `order.member_too_old` 409, `order.mux_failed` 502. It is an owner row (op `control`). A crew forwards a
    move to the member that owns the row; a member that has not announced `order` in its hello is refused

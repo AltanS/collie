@@ -67,7 +67,7 @@ import {
 import { apiError, launchStatus, launchStatusOf, SEEN_STATUS, type ApiErrorBody, type ApiErrorDetail, type ErrorCode, type LaunchStatusCode, type SeenStatusCode } from "./error-codes.ts";
 import { memberPaneSeen, PANE_SEEN_VERSION } from "./pane-seen.ts";
 import { memberOrder, ORDER_VERSION, type OrderStore } from "./order-store.ts";
-import { orderedGroups, orderMove, orderRefusal, parseOrderBody, type OrderResult } from "./order-route.ts";
+import { OrderLane, orderedGroups, orderMove, orderRefusal, parseOrderBody, type OrderResult } from "./order-route.ts";
 import { keysDeliverable, MUX_CAPABILITIES, supportsCapability, type MuxCapability, type MuxCapabilityDeclaration } from "./mux/capabilities.ts";
 import { muxOk, muxUnsupported } from "./mux/types.ts";
 import type { MuxAdapter, MuxAck, MuxCreatedPane, MuxOutcome, MuxRefusalOutcome, MuxGrid, MuxGridRequest, MuxHistoryPage, MuxReadHint, MuxReadPurpose, MuxStarters } from "./mux/types.ts";
@@ -2499,6 +2499,8 @@ export function startServer(opts: {
    */
   const orderAnswer = (result: OrderResult): Response => json(result.body, null, result.status);
   const orderReceipts = new DoorKeyReceipts(Date.now, KEY_RECEIPT_MAX, () => orderAnswer(orderRefusal("order.id_reused")));
+  // One lane for every move of this bridge: one at a time, each over the order the moves before it left.
+  const orderLane = new OrderLane();
   const orderRoute = async (rt: SessionRuntime, req: Request, url: URL, caller: RouteCaller): Promise<Response> => {
     const store = opts.order;
     // A bridge built without a store (a test harness) has no order: the route is not there, as on 1.31.
@@ -2508,13 +2510,13 @@ export function startServer(opts: {
     if ("status" in parsed) return orderAnswer(parsed);
     const device = caller.device();
     return orderReceipts.once({ uid: `order:${device ?? ""}`, paneId: rt.name, id: parsed.requestId, body: `${url.search}\n${raw}` }, async () => {
-      const groups = orderedGroups(registry.list(() => false), store.groups()).map((one) => one.name);
       const result = await orderMove(parsed, {
         session: rt.name,
-        rows: rt.engine.current(),
-        groups,
+        rows: () => rt.engine.current(),
+        groups: () => orderedGroups(registry.list(() => false), store.groups()).map((one) => one.name),
         mux: rt.herdr,
         store,
+        lane: orderLane,
         poke: () => rt.engine.pokeNow(),
         audit: (detail) => caller.audit.record({ action: "order.move", session: rt.name, device, detail: { ...detail } }),
       });
