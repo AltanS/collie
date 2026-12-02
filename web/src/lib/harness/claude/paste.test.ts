@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { collapsesAsPaste, isPastePlaceholderOnly, liftableImagePaths, liftedPaste, liftedSpelling, pasteCarriesSend } from "./paste";
+import { collapsesAsPaste, isPastePlaceholderOnly, liftableImagePaths, liftForms, liftedPaste, liftedSpelling, pasteCarriesSend } from "./paste";
 
 // The paste-placeholder grammar (.adr/0010). Every shape below was live-probed on 2026-08-06 in the
 // collie-demo sandbox; the rejections are the load-bearing half — a `true` here fires the submit key
@@ -213,9 +213,24 @@ describe("pasteCarriesSend — an image path Claude lifted out of the paste", ()
     );
   });
 
-  it("rejects a bare path outside the uploads shape, and an upload path in the middle of a line", () => {
-    expect(pasteCarriesSend(`${long} /tmp/shot.png`, "[Image #8][Pasted text #9]")).toBe(false);
+  it("rejects an upload path in the middle of a line", () => {
     expect(pasteCarriesSend(`${long} ${shot} and then more words`, "[Image #8][Pasted text #9]")).toBe(false);
+  });
+
+  // ADR 0010, 2026-12-02 (#694): Claude takes any existing image file at an absolute path. The web cannot ask
+  // the disk, so it takes the box where every image path became a token, and nothing between.
+  it("takes a typed image path outside the uploads when every image path of the send became a token", () => {
+    expect(pasteCarriesSend(`${long} /tmp/shot.png`, "[Image #8][Pasted text #9]")).toBe(true);
+    expect(pasteCarriesSend(`${long} /tmp/shot.png ${shot}`, "[Image #7][Image #8][Pasted text #9]")).toBe(true);
+    // The upload taken and the typed path gone from the kept text: the form with Collie's uploads.
+    expect(pasteCarriesSend(`${long} /tmp/shot.png ${shot}`, "[Image #8][Pasted text #9]")).toBe(true);
+  });
+
+  it("rejects a typed image path when the box shows another number of tokens or a count that keeps it", () => {
+    expect(pasteCarriesSend(`${long} /tmp/a.png /tmp/b.png`, "[Image #8][Pasted text #9]")).toBe(false);
+    expect(pasteCarriesSend(`${long} /tmp/shot.png`, "[Image #7][Image #8][Pasted text #9]")).toBe(false);
+    expect(pasteCarriesSend(`${multiline(3)}\n/tmp/shot.png`, "[Image #8][Pasted text #9 +4 lines]")).toBe(false);
+    expect(pasteCarriesSend(`${multiline(3)}\n/tmp/shot.png`, "[Image #8][Pasted text #9 +3 lines]")).toBe(true);
   });
 
   it("rejects more image tokens than the send had upload paths (two paths, three tokens)", () => {
@@ -223,6 +238,19 @@ describe("pasteCarriesSend — an image path Claude lifted out of the paste", ()
       pasteCarriesSend(`${long}\n${shot}\n${long} ${shot2}`, "[Image #1][Image #2][Image #3][Pasted text #4 +1 lines]"),
     ).toBe(false);
     expect(pasteCarriesSend(`${long} ${shot}`, "[Image #7][Image #8][Pasted text #9]")).toBe(false);
+  });
+
+  // Claude Code 2.1.305 keeps every piece it did not take: a missing file stays text, and the blank pieces
+  // stay (the form accepted before #694). The form with the upload taken and the rest kept proves the box.
+  it("takes the 2.1.305 box where the upload is taken and a missing typed path and blank lines stay", () => {
+    expect(pasteCarriesSend(`${multiline(3)} /tmp/gone.png ${shot}`, "[Image #1][Pasted text #2 +4 lines]")).toBe(true);
+    expect(pasteCarriesSend(`${multiline(1)}\n\n${multiline(1)}\n\n${shot}`, "[Image #1][Pasted text #2 +5 lines]")).toBe(true);
+    // The 2.1.306 box of the same sends still proves them.
+    expect(pasteCarriesSend(`${multiline(3)} /tmp/gone.png ${shot}`, "[Image #1][Pasted text #2 +3 lines]")).toBe(true);
+    expect(pasteCarriesSend(`${multiline(1)}\n\n${multiline(1)}\n\n${shot}`, "[Image #1][Pasted text #2 +3 lines]")).toBe(true);
+    // Neither form holds a count between or beyond them.
+    expect(pasteCarriesSend(`${multiline(1)}\n\n${multiline(1)}\n\n${shot}`, "[Image #1][Pasted text #2 +4 lines]")).toBe(false);
+    expect(pasteCarriesSend(`${multiline(1)}\n\n${multiline(1)}\n\n${shot}`, "[Image #1][Pasted text #2 +6 lines]")).toBe(false);
   });
 
   it("still rejects a line count no lifted image explains", () => {
@@ -272,6 +300,39 @@ describe("liftedPaste — the paste Claude keeps", () => {
   it("joins the kept pieces with newlines once a path is lifted", () => {
     expect(liftedPaste(`one /usr/x ${p}`)).toEqual({ images: 1, text: "one\n/usr/x" });
     expect(liftedPaste(`one\n${p}\ntwo`)).toEqual({ images: 1, text: "one\ntwo" });
+  });
+
+  it("drops the blank pieces and the other image paths once a path is lifted, and keeps them when none is (2.1.306, #694)", () => {
+    expect(liftedPaste(`one\n\ntwo\n\n${p}`)).toEqual({ images: 1, text: "one\ntwo" });
+    expect(liftedPaste(`one\n   \ntwo /tmp/gone.png ${p}`)).toEqual({ images: 1, text: "one\ntwo" });
+    expect(liftedPaste("one\n\ntwo /tmp/gone.png")).toEqual({ images: 0, text: "one\n\ntwo /tmp/gone.png" });
+  });
+});
+
+describe("liftForms — the forms of a send that names images", () => {
+  const p = "/s/uploads/w1_p1-mf3x9q-0a1b2c3d.png";
+
+  it("is one form when the send names no image path beyond the uploads, two when it does", () => {
+    expect(liftForms(`one ${p}`)).toEqual([{ images: 1, text: "one" }]);
+    expect(liftForms("one two")).toEqual([{ images: 0, text: "one two" }]);
+    expect(liftForms("one /tmp/a.png")).toEqual([
+      { images: 0, text: "one /tmp/a.png" },
+      { images: 1, text: "one" },
+    ]);
+    expect(liftForms(`one /tmp/a.png ${p}`)).toEqual([
+      { images: 1, text: "one" },
+      { images: 1, text: "one\n/tmp/a.png" },
+      { images: 2, text: "one" },
+    ]);
+  });
+
+  it("adds the form that keeps every piece not taken, blank pieces too, only beside a taken upload (2.1.305)", () => {
+    expect(liftForms(`one\n\ntwo\n\n${p}`)).toEqual([
+      { images: 1, text: "one\ntwo" },
+      { images: 1, text: "one\n\ntwo\n" },
+    ]);
+    expect(liftForms(`one\ntwo ${p}`)).toEqual([{ images: 1, text: "one\ntwo" }]);
+    expect(liftForms("one\n\ntwo")).toEqual([{ images: 0, text: "one\n\ntwo" }]);
   });
 });
 
@@ -324,8 +385,24 @@ describe("liftedSpelling — a queue row that wrote the picture as a token", () 
     expect(liftedSpelling(shot, "[Image #24] and more")).toBe(false);
   });
 
-  it("refuses a send with no upload path, and a plain text, whatever the row says", () => {
-    expect(liftedSpelling("/tmp/elsewhere.png", "[Image #1]")).toBe(false);
+  it("refuses a send with no image path, and a plain text, whatever the row says", () => {
+    expect(liftedSpelling("/tmp/elsewhere.txt", "[Image #1]")).toBe(false);
     expect(liftedSpelling("plain words", "plain words")).toBe(false);
+  });
+
+  it("takes a typed image path outside the uploads only when every image path became a token (#694)", () => {
+    expect(liftedSpelling("look at /tmp/elsewhere.png", "look at [Image #1]")).toBe(true);
+    expect(liftedSpelling("look at /tmp/a.png /tmp/b.png", "look at [Image #1]")).toBe(false);
+    expect(liftedSpelling("look at /tmp/a.png", "look at [Image #1] [Image #2]")).toBe(false);
+  });
+
+  it("takes a queued message with paragraphs and a picture, the blank lines gone (2.1.306)", () => {
+    expect(liftedSpelling(`first\n\nsecond\n\n${shot}`, "first\nsecond\n[Image #4]")).toBe(true);
+  });
+
+  it("takes a queued message where 2.1.305 kept a missing typed path beside the picture", () => {
+    expect(liftedSpelling(`look at /tmp/gone.png ${shot}`, "look at\n/tmp/gone.png [Image #4]")).toBe(true);
+    expect(liftedSpelling(`look at /tmp/gone.png ${shot}`, "look at [Image #4]")).toBe(true);
+    expect(liftedSpelling(`look at /tmp/gone.png ${shot}`, "look at /tmp/other.png [Image #4]")).toBe(false);
   });
 });

@@ -1156,6 +1156,13 @@ under the same number. **Cancel** closes the sheet and attaches nothing.
 goes up as a PNG. A photo the browser cannot show attaches as it is, with no error. A browser with no
 canvas skips the sheet and attaches the photo as it is, and its thumbnail has no tools.
 
+You can also type the full path of a picture on the agent's machine into a message to Claude Code,
+for example `/home/me/shots/bug.png`. Claude Code attaches such a file itself when it exists. Collie
+never opens or checks a path you typed. It sends the message when the input box shows every picture
+path as an image, or shows none of them as an image. A message with a path to a picture that exists
+and a path to one that does not stays unsent, and Discard and Replace are offered as for any message
+that did not go.
+
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `COLLIE_MAX_UPLOAD_MB` | `10` | Largest file accepted, in whole megabytes. Out of range or not a whole number falls back to the default and logs a warning. |
