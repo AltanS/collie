@@ -1270,6 +1270,13 @@ export function updateStartCommand(a: {
    */
   readonly env?: Readonly<Record<string, string | undefined>>;
   /**
+   * The config folder this bridge uses (`cfg.configDir`), handed to the runner of the systemd-run tier
+   * as `HERDR_PLUGIN_CONFIG_DIR` ({@link runnerSetenvArgs}). `_exec-bridge` sets that variable from the
+   * folder the CLI resolved, so a bridge's environment holds it under every launcher; it is passed as an
+   * input all the same, because the CLI's own hop has no such variable to forward. `null` hands none.
+   */
+  readonly configDir: string | null;
+  /**
    * The session variables the probe derived when only the derived default reached the manager
    * (`bridge/systemd-user.ts`). Carried onto the plan for the launcher to give the `systemd-run`
    * CLIENT — {@link env} above is what the transient UNIT gets, and the client is not a unit.
@@ -1296,7 +1303,7 @@ export function updateStartCommand(a: {
   if (a.rollback !== true && a.line !== undefined && a.line !== null) verb.push("--line", a.line);
   if (a.runId !== undefined && a.runId !== null) verb.push("--run-id", a.runId);
   if (a.platform === "linux" && a.hasSystemdRun) {
-    const setenv = runnerSetenvArgs({ env: a.env ?? {}, mirror: a.mirror ?? null });
+    const setenv = runnerSetenvArgs({ env: a.env ?? {}, configDir: a.configDir, mirror: a.mirror ?? null });
     const plan: UpdateStartPlan = {
       command: ["systemd-run", "--user", "--collect", "--unit", `collie-api-update-${a.stamp}`, ...setenv, a.binary, ...verb],
       detach: false,

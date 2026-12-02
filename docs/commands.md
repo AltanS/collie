@@ -14,7 +14,7 @@ If the host runs multiple instances, prepend `COLLIE_INSTANCE=<name>` to every v
 | **Start** | `collie start` | Build if needed, serve, print the URL |
 | **Stop** | `collie stop` | Pause the bridge; removes nothing |
 | **Restart** | `collie restart` | Stop, then start |
-| **Status** | `collie status` · `collie status --verbose` · `collie status --json` | The *Collie is running* banner + URLs, then three short blocks: the crew's members (name, link, version, mux, panes), the paired devices, and the agent sessions by state. `--verbose` adds the `tailscale serve` dump. `--json` prints the same facts as one line of JSON for a program to read: `running`, `version`, `instance`, `port`, `localUrl`, `phoneUrl`, `crew`, `service`, `pairedDevices`, `mux`, `muxPickedBecause` and `census` (see below) |
+| **Status** | `collie status` · `collie status --verbose` · `collie status --json` | The *Collie is running* banner + URLs, then three short blocks: the crew's members (name, link, version, mux, panes), the paired devices, and the agent sessions by state. `--verbose` adds the `tailscale serve` dump. When the running bridge answers another version than the files, a `bridge` row names both and the restart command. `--json` prints the same facts as one line of JSON for a program to read: `running`, `version`, `bridgeVersion` (what the running bridge answers, or `null`), `instance`, `port`, `localUrl`, `phoneUrl`, `crew`, `service`, `pairedDevices`, `mux`, `muxPickedBecause` and `census` (see below) |
 | **Serve status** | `collie serve status` | Print what `tailscale serve` publishes on this machine, which is every front door on it and not only Collie's. Read only. `collie status --verbose` prints the same |
 | **URL** | `collie url` | Print the tailnet URL |
 | **QR** | `collie qr` | The same URL as a scannable code |
@@ -336,6 +336,13 @@ Collie registers these actions in `herdr-plugin.toml`. Invoke them with
 
 `qr`, `pair`, `devices`, `link`, `logs`, `stt`, and `config` have no corresponding plugin action
 because they require a terminal, positional arguments, or both. Run them as `collie <verb>`.
+
+A Herdr action reaches only the first instance, because Herdr registers one plugin for each checkout. For a
+named instance, run the verb in a shell instead:
+
+```bash
+COLLIE_INSTANCE=next collie restart
+```
 
 **Herdr actions return Herdr's JSON envelope instead of the terminal banner.** View the action's
 captured stdout with `herdr plugin log list --plugin herdr.collie`, or run `collie <verb>` directly

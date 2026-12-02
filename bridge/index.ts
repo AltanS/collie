@@ -1519,6 +1519,8 @@ const startDetachedUpdate = async (a: {
     toTag: a.toTag ?? null,
     mirror: mirrorValue(process.env),
     env: process.env,
+    // The folder this bridge reads its config from, so the runner resolves this instance and no other.
+    configDir: dirname(cfg.commandsFile),
     envAdd: session.envAdd,
   });
   // THE RUNNER'S OWN OUTPUT IS KEPT (#283): a runner that dies before it writes a run record used to

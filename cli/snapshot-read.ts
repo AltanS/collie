@@ -91,3 +91,45 @@ export async function readOwnSnapshot(
     return { kind: "silent" };
   }
 }
+
+/**
+ * The running bridge's own answer to "am I still executing the collie on disk?", read off its
+ * snapshot: `update.restartNeeded`, the restart command it spells for its install kind, and
+ * `update.current`, the version it booted on. `bridge/update.ts` (`UpdateMonitor.status`) decides
+ * the verdict from the files on disk and the executable; the app's restart banner, `collie doctor`,
+ * `collie status` and the update's "nothing to take" path all read this one answer.
+ *
+ * `null` when the read carried no such verdict: a refusal, a silence, a crew member's listener, or a
+ * body from a bridge old enough not to report one.
+ */
+export interface RestartVerdict {
+  readonly restartNeeded: boolean;
+  readonly restartCommand: string | null;
+  /** The version the bridge runs (`update.current`), or null when the body named none. */
+  readonly running: string | null;
+}
+
+export function restartVerdictOf(read: SnapshotRead): RestartVerdict | null {
+  if (read.kind !== "body") return null;
+  let parsed: RestartWire;
+  try {
+    // SAFETY: the shape `bridge/server.ts` serialises for `/api/snapshot`, of which only the three
+    // `update` fields read here are declared, all optional. A body that disagrees yields no verdict.
+    parsed = JSON.parse(read.text.trim() === "" ? "{}" : read.text) as RestartWire;
+  } catch {
+    return null;
+  }
+  const restartNeeded = parsed.update?.restartNeeded;
+  if (restartNeeded !== true && restartNeeded !== false) return null;
+  const current = parsed.update?.current ?? "";
+  return {
+    restartNeeded,
+    restartCommand: parsed.update?.restartCommand ?? null,
+    running: current === "" ? null : current,
+  };
+}
+
+/** The three fields of `UpdateStatus` (bridge/types.ts) {@link restartVerdictOf} reads off the wire. */
+interface RestartWire {
+  update?: { restartNeeded?: boolean; restartCommand?: string; current?: string } | null;
+}

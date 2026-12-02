@@ -49,6 +49,13 @@ export function lifecycleDeps(io: Io, ui: Ui | null = null, opts: { readonly rep
     serve: (into) => Promise.resolve(cmdServe(into === undefined ? deps : { ...deps, io: into })),
     // Read by `start` to say where a multiplexer's machine list and the crew differ (M84/04).
     crew: { store: new TrustStore(ctx.stateDir), ops: new CrewOpsStore(ctx.stateDir) },
+    // The running bridge's own restart verdict, off its snapshot, as `collie doctor` and the app's
+    // restart banner read it. Imported on first use, for the bootstrap path's sake.
+    bridgeVerdict: async () => {
+      const { identityHeader, readOwnSnapshot, restartVerdictOf } = await import("./snapshot-read.ts");
+      const read = await readOwnSnapshot({ ctx, files: realFiles, fetch: (url, init) => fetch(url, init) }, { extraHeaders: identityHeader({ ctx }) });
+      return restartVerdictOf(read);
+    },
   };
   return deps;
 }
@@ -59,6 +66,7 @@ export function lifecycleDeps(io: Io, ui: Ui | null = null, opts: { readonly rep
  */
 export function updateDeps(io: Io): UpdateDeps {
   const deps = lifecycleDeps(io);
+  const net = realNet(githubCredential(deps.ctx.env));
   return {
     ...deps,
     restart: () => cmdRestart(deps),
@@ -66,7 +74,17 @@ export function updateDeps(io: Io): UpdateDeps {
     // same one `collie link` publishes the PATH name through), the two anonymous HTTPS GETs, and the
     // running platform the artifact is chosen by.
     link: realLinkFs,
-    net: realNet(githubCredential(deps.ctx.env)),
+    net,
+    // The other instances of this install, read only, for the lines an update ends on. Imported on
+    // first use: the bootstrap path (`cli/main.ts`) must not load the update modules.
+    siblings: async (installRoot) => {
+      const { findSiblingBridges } = await import("./sibling-bridges.ts");
+      const { identityHeader, readOwnSnapshot } = await import("./snapshot-read.ts");
+      // Each sibling's own snapshot, with its own local read credential (its state folder).
+      const snapshot = (target: { env: Record<string, string | undefined>; port: number; stateDir: string }) =>
+        readOwnSnapshot({ ctx: target, files: realFiles, fetch: (url, init) => fetch(url, init) }, { extraHeaders: identityHeader({ ctx: target }) });
+      return findSiblingBridges({ ...deps, snapshot }, installRoot);
+    },
     arch: process.arch,
     // The detached updater's clock, wait and identity (M15/04). Real here; `cli/update.test.ts`
     // drives a 30 s health budget in no time at all by handing over fakes.

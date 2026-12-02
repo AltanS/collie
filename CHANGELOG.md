@@ -23,6 +23,16 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A crew member made with `collie crew add --instance` updates itself again.** Such a member keeps the first instance's settings folder under its own instance name. The updater looked for a folder named after the instance and refused, both from the phone and when the member followed its lead. It now uses the folder the instance runs from. A member still on 1.31.0 takes this fix once through `collie update` in a terminal on that machine, or through `collie crew update` on the lead.
+- **An update no longer leaves a second instance of the same install on the old version without a word.** Two instances can run from one install, and an update restarts only the one that ran it. The other one kept the old version, and `collie update` there said "already current" and restarted nothing. Now `collie update` on that instance, or the Update button in its Updates card, restarts it onto the current files. `collie status` shows a `bridge` row with both versions and the restart command, and every update ends with one line for each other instance that is behind. Nothing restarts another instance on its own.
+- **An update whose new version does not come up no longer says "update complete".** On a checkout that updates in place, the update now waits up to 30 seconds for the new version to answer, as a release install does. When it does not answer, the run ends as failed in the terminal and on the phone, and its last line names `collie update --to-tag v<old version> --downgrade`, the command that goes back. Nothing rolls back on its own.
+
+### Docs
+
+- **The Herdr actions page says that an action reaches only the first instance.** It shows the terminal command for a named instance.
+
 ## [1.31.0] - 2026-12-01
 
 ### Added

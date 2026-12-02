@@ -617,6 +617,10 @@ EnvironmentFile=-<config dir>/.env
 The CLI maintains a per-instance `tailscale serve` handler file, so running `unserve` on one
 instance does not delete the mapping for another.
 
+Instances that share one install also share its files, so an update started on one restarts only that
+one: the others keep running the old bridge until `COLLIE_INSTANCE=<name> collie restart`, and
+`collie status` on each names the restart while the two differ.
+
 ### Target a named instance from the CLI
 
 Every CLI verb (`pair`, `devices`, `url`, `qr`, `crew …`, `logs`, `push-test`, …) resolves its

@@ -473,6 +473,39 @@ export function resolveInstance(env: Environment): string | null {
 }
 
 /**
+ * A `collie <verb>` a person types in a shell to reach ONE instance, spelled from the folder that
+ * instance resolved, so the line works wherever {@link resolveConfigDir} would find it again:
+ *
+ *  - the first instance in Herdr's conventional folder (or the legacy `~/.config/collie` when that is
+ *    the only one with a `.env`): `collie <verb>`;
+ *  - a named instance in its own `herdr.collie-<name>`: `COLLIE_INSTANCE=<name> collie <verb>`;
+ *  - anything else, such as a member that `crew add --instance hc` made (`herdr.collie` with
+ *    `COLLIE_INSTANCE=hc` in its `.env`, where `COLLIE_INSTANCE=hc` would look for `herdr.collie-hc`):
+ *    `HERDR_PLUGIN_CONFIG_DIR=<folder> collie <verb>`.
+ *
+ * `verb` is everything after `collie`, such as `restart` or `update --to-tag v1.31.0 --downgrade`.
+ */
+export function commandOf(
+  lane: { readonly instance: string | null; readonly configDir: string; readonly home: string },
+  exists: (path: string) => boolean,
+  verb: string,
+): string {
+  const root = join(lane.home, ".config", "herdr", "plugins", "config");
+  const conventional = join(root, `${PLUGIN_ID}${instanceSuffix(lane.instance)}`);
+  if (lane.instance !== null && lane.configDir === conventional) return `COLLIE_INSTANCE=${lane.instance} collie ${verb}`;
+  if (lane.instance === null && lane.configDir === conventional) return `collie ${verb}`;
+  const legacy = join(lane.home, ".config", "collie");
+  if (lane.instance === null && lane.configDir === legacy && !exists(join(root, PLUGIN_ID, ".env"))) return `collie ${verb}`;
+  return `HERDR_PLUGIN_CONFIG_DIR=${lane.configDir} collie ${verb}`;
+}
+
+/** {@link commandOf} for `restart`: the line that restarts ONE instance from a shell. */
+export const restartCommandOf = (
+  lane: { readonly instance: string | null; readonly configDir: string; readonly home: string },
+  exists: (path: string) => boolean,
+): string => commandOf(lane, exists, "restart");
+
+/**
  * The word for the unsuffixed instance. `collie doctor` prints it on its first line, and
  * `--instance default` (M71/04) names it.
  */

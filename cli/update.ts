@@ -20,7 +20,7 @@ import {
   parsePrereleaseTag,
   parseReleaseManifest,
   readAllTags,
-  RUNNER_ENV_KEYS,
+  runnerEnvVars,
 } from "../bridge/update.ts";
 import {
   STALE_AFTER_MS,
@@ -42,7 +42,7 @@ import {
 } from "../bridge/update-line.ts";
 import { readReleaseTag, stampPackageJson, stampToml } from "../scripts/release-tag.ts";
 import { STAGING_LOG_LINES, STAGING_LOG_PREFIX, stagingLogPath } from "../bridge/staging-log.ts";
-import { manifestVersionFrom, readBuildInfo } from "../bridge/version.ts";
+import { manifestVersionFrom, readBuildInfo, versionCore } from "../bridge/version.ts";
 import { type BuildDeps, cmdBuild } from "./build.ts";
 import { logFilePath, systemdUserSession } from "./lifecycle.ts";
 import {
@@ -61,7 +61,9 @@ import {
   WINDOWS_CHECKOUT_SENTENCE,
 } from "./install-kind.ts";
 import { packageCommand } from "./package-command.ts";
-import { herdrActionCommand, type Environment, type EnvVars } from "./context.ts";
+import { commandOf, herdrActionCommand, restartCommandOf, type Environment, type EnvVars } from "./context.ts";
+import { type SiblingBridge, staleSiblingLines } from "./sibling-bridges.ts";
+import type { RestartVerdict } from "./snapshot-read.ts";
 import { EXIT } from "./io.ts";
 import { parseSyncResult, skillSyncEnabled, syncLines } from "./skill-sync-result.ts";
 import { cmdLink, isCollieBinaryPath, type LinkReader, linkPath, type LinkWriter } from "./link.ts";
@@ -79,6 +81,7 @@ import { tagRemote } from "./update-remote.ts";
 import { unitName } from "./unit.ts";
 import { insideOwnUnit } from "../bridge/systemd-user.ts";
 import {
+  aliveVerdict,
   driveApply,
   HEALTH_POLL_MS,
   bootEvidenceOf,
@@ -87,6 +90,7 @@ import {
   updateHealthTarget,
   healthTimeoutMs,
   HANDOFF_CONFIRM_MS,
+  type HealthAnswer,
   idleRun,
   launchPlan,
   lockVerdict,
@@ -150,6 +154,17 @@ export interface UpdateDeps extends BuildDeps {
    * that is never written is minutes of silence before a timeout (`cli/crew-update.ts`, `lazyLead`).
    */
   nothingToTake?: () => void;
+  /**
+   * The other instances of the install at the given root, each with what its bridge answered
+   * (`cli/sibling-bridges.ts`). Read only. Absent ⇒ none, which is every test that is not about them.
+   */
+  /**
+   * This instance's running bridge's own restart verdict (`restartVerdictOf`), or null with none: the
+   * question a "nothing to take" verdict ends on ({@link settleRunningBridge}). Absent is "not asked",
+   * which is 1.31.0's behaviour.
+   */
+  bridgeVerdict?: () => Promise<RestartVerdict | null>;
+  siblings?: (installRoot: string) => Promise<readonly SiblingBridge[]>;
 }
 
 /** End the verb on a nothing-to-take verdict, and tell whoever asked ({@link UpdateDeps.nothingToTake}). */
@@ -1238,6 +1253,13 @@ export function syncLinks(deps: Pick<UpdateDeps, "ctx" | "files" | "exec" | "io"
 }
 
 /**
+ * The exit of an in-place `_apply-update` whose bridge did not pass its health check after the
+ * restart. The process that started it reads it ({@link updateInPlace}) and ends the run as failed;
+ * an older parent reads any non-zero exit as a failure.
+ */
+export const APPLY_UNHEALTHY = EXIT.STATE;
+
+/**
  * The second half of `update`, run FROM THE CODE THAT WAS JUST FETCHED. `build` re-runs the version
  * gate (a half-bumped release can't go live) and recompiles both the binary and `web/dist`;
  * `restart` picks up the new bridge AND the new binary (the swap gave `bin/collie` a fresh inode,
@@ -1261,10 +1283,25 @@ export async function cmdApplyUpdate(deps: UpdateDeps, args: readonly string[] =
     deps.io.err(`       \`${herdrActionCommand("update", deps.ctx.instance)}\`.`);
     return built;
   }
+  const restartedAt = deps.now();
   const restarted = await deps.restart();
   if (restarted !== EXIT.OK) return restarted;
   refreshRegistry(deps);
+  // A started unit is not a bridge that is up: `systemctl --user enable --now` returns 0 for a unit
+  // that then fails in `ExecStartPre` and loops (the VM lab, 2026-12-01). So wait for the health the
+  // staged runner waits for, and never say "update complete" for a bridge that is not up.
+  const to = installedVersion(deps);
+  if (to !== null) {
+    const settled = await awaitOwnHealth(deps, restartedAt, to);
+    if (!settled.ok) {
+      deps.io.err(`error: the bridge did not come up on ${versionCore(to)} after the restart: ${settled.last}.`);
+      return APPLY_UNHEALTHY;
+    }
+  }
   deps.io.out("✓ update complete");
+  // This child runs the code just fetched, so the lines below reach the terminal from the first update
+  // onto a build that has them, whatever the build that started the update knew.
+  for (const line of await siblingLines(deps, deps.ctx.root, installedVersion(deps) ?? "")) deps.io.out(line);
   // `build` just wrote this binary from the code we are running, so it is the new list, not ours.
   nudgeHooks(deps, collieBinary(deps.ctx.root, deps.host));
   syncSkill(deps, collieBinary(deps.ctx.root, deps.host));
@@ -1294,11 +1331,10 @@ export async function cmdApplyUpdate(deps: UpdateDeps, args: readonly string[] =
  * disk for the same reason {@link handOff} uses it: the previous run's terminal state is a log, not
  * a state this run must transition out of.
  *
- * `pass` here means WHAT THIS PATH CAN KNOW: the child returned 0, so it built, restarted the
- * service and returned without an error. It is not the health-gate pass the detached runner writes,
- * because an in-place checkout has no gate to poll — ADR 0006 gives it no previous version on disk
- * to roll back to, so there is nothing a failed probe could do but say so. Reading `done` here as
- * "the runner verified it" would be reading more than the word carries on this path.
+ * `pass` here means the bridge answered health with the new version: the child waited for it, and
+ * {@link updateInPlace} asked once more before this write. A bridge that did not answer never reaches
+ * this function; {@link failInPlace} records that run as `stuck`. There is still no roll back on this
+ * path (ADR 0143, rule 2: no previous version on disk to flip back to).
  *
  * Best-effort. A failed write must not turn a successful update into a failed command — the new
  * version is already built, restarted and serving. It IS said out loud, because a silent failure
@@ -1311,6 +1347,8 @@ function recordInPlaceRun(
   to: string | null,
   startedAt: number,
   action?: "switch",
+  /** Lines for the record's log, which the update card shows (the stale siblings). None ⇒ no log. */
+  notes: readonly string[] = [],
 ): void {
   // TWO clocks, not one. `begin` carries the real start, taken before the advance; everything after
   // it carries now. A single `now` for all five would have written `startedAt === updatedAt` on a run
@@ -1320,7 +1358,8 @@ function recordInPlaceRun(
   try {
     const begin: RunEvent = { kind: "begin", from, to, pid: deps.pid, runId };
     const begun = reduce(idleRun(startedAt), action === undefined ? begin : { ...begin, action }, startedAt);
-    writeRun(deps.files, deps.ctx.stateDir, events.reduce((run, event) => reduce(run, event, now), begun));
+    const done = events.reduce((run, event) => reduce(run, event, now), begun);
+    writeRun(deps.files, deps.ctx.stateDir, notes.length === 0 ? done : { ...done, logTail: notes.join("\n") });
     // Only when a crew is actually waiting on it. A run with no id was started from a terminal by
     // someone who never asked for one, and a line about peers there would be noise about nothing.
     if (runId !== null) deps.io.out("  Crew turn recorded — peers level on this lead's next poll.");
@@ -1526,6 +1565,222 @@ function refuseInsideOwnUnit(deps: UpdateDeps, runId: string | null, from: strin
   return EXIT.FAIL;
 }
 
+/**
+ * The lines that name the other instances of this install still on an older bridge than `version`
+ * ({@link staleSiblingLines}). Text only: no instance restarts another one's service. Never fails the
+ * update: a reader that throws is no lines.
+ */
+async function siblingLines(deps: UpdateDeps, installRoot: string, version: string): Promise<string[]> {
+  if (deps.siblings === undefined || version === "") return [];
+  try {
+    return staleSiblingLines(await deps.siblings(installRoot), version);
+  } catch {
+    return [];
+  }
+}
+
+/** The shell command that restarts THIS instance ({@link restartCommandOf}). */
+const ownRestartCommand = (deps: UpdateDeps): string =>
+  restartCommandOf({ instance: deps.ctx.instance, configDir: deps.ctx.configDir, home: deps.ctx.home }, (p) => deps.files.exists(p));
+
+/**
+ * One health read of THIS instance's bridge, at the door the update gate knocks on. `since` is the
+ * moment the answering bridge must have booted after, for the TLS-only peer whose version comes off
+ * its runtime marker; 0 accepts any bridge that is up.
+ */
+function ownBridgeHealth(deps: UpdateDeps, since: () => number): () => Promise<HealthAnswer> {
+  return updateHealthProbe(
+    deps.net,
+    updateHealthTarget(probeConfigOf(deps.ctx.env, deps.files, deps.ctx.stateDir, deps.ctx.port)),
+    bootEvidenceOf(deps.files, deps.ctx.stateDir, since, (pid) => {
+      const found = deps.exec.processLookup(pid);
+      return found.kind === "unknown" ? null : found.kind === "running";
+    }),
+  );
+}
+
+/**
+ * Wait for THIS instance's bridge to answer health with `want`, with the budget and the reader the
+ * staged runner's gate uses (`COLLIE_UPDATE_HEALTH_TIMEOUT_MS`, 30 s by default, polled every second).
+ * `since` is the restart's moment: a TLS-only peer's version comes off a runtime marker written after it.
+ * The failure carries the last thing the bridge said, for the reason a person reads.
+ */
+async function awaitOwnHealth(
+  deps: UpdateDeps,
+  since: number,
+  want: string,
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly last: string }> {
+  const health = ownBridgeHealth(deps, () => since);
+  const target = versionCore(want);
+  const deadline = deps.now() + healthTimeoutMs(deps.ctx.env);
+  let last = "the bridge did not answer";
+  for (let tries = 0; deps.now() < deadline && tries < 10_000; tries++) {
+    const answer = await health();
+    // The staged gate's rules: answering is not enough for a deposed crew member, and a TLS-only peer
+    // too old to name its build passes on its boot evidence alone (`healthVerdict`). The build is
+    // compared by its semver here: an in-place run knows the tag it advanced to, not the stamp.
+    const alive = aliveVerdict(answer);
+    if (alive.ok && answer.ok && (answer.version === null || versionCore(answer.version) === target)) return { ok: true };
+    last = !alive.ok ? alive.reason : answer.ok && answer.version !== null ? `the bridge answers ${versionCore(answer.version)}, not ${target}` : last;
+    await deps.sleep(HEALTH_POLL_MS);
+  }
+  return { ok: false, last };
+}
+
+/**
+ * THE FILES ARE CURRENT; IS THE BRIDGE? The end of every "nothing to take" verdict on a whole install.
+ *
+ * Two instances share one install. An update started on one swaps the shared files and restarts only
+ * its own service, so the other keeps its old bridge, and its own update used to say "already current"
+ * and restart nothing (the VM lab, 2026-12-01). That bridge already knows: its snapshot says
+ * `restartNeeded`, which is what the app's restart banner and `collie doctor` read. This asks the
+ * same question ({@link UpdateDeps.bridgeVerdict}):
+ *
+ *  - no verdict (the bridge is stopped on purpose, not started yet, a crew member's TLS-only listener,
+ *    or a bridge too old to say): left as it is, as 1.31.0 left it. An update never starts a service
+ *    nobody is running;
+ *  - no restart needed: nothing to do, as before;
+ *  - a restart needed, and the bridge runs a HIGHER version than the files: left running, with a line,
+ *    because a restart would take it down onto older code;
+ *  - a restart needed otherwise: this instance's service is restarted, with the update's health wait,
+ *    and the run ends in success with {@link restartedOntoFiles}. Only this instance's own service: no
+ *    instance restarts another one's.
+ *
+ * `files` is the version on disk the verdict was decided from.
+ */
+async function settleRunningBridge(deps: UpdateDeps, args: readonly string[], files: string, installRoot: string): Promise<number> {
+  if (files === "" || deps.bridgeVerdict === undefined) return nothingTaken(deps);
+  let verdict: RestartVerdict | null;
+  try {
+    verdict = await deps.bridgeVerdict();
+  } catch {
+    verdict = null;
+  }
+  if (verdict === null || !verdict.restartNeeded) return nothingTaken(deps);
+  const onDisk = versionCore(files);
+  const running = verdict.running === null ? null : versionCore(verdict.running);
+  if (running !== null && compareSemver(running, onDisk) > 0) {
+    deps.io.out(`note: this instance's bridge runs ${running}, newer than the files here (${onDisk}). It was left running.`);
+    return nothingTaken(deps);
+  }
+  const runs = running === null || running === onDisk ? `a build of ${onDisk} older than the files` : running;
+  // From inside the service's own process tree the restart would stop this process with it: say what
+  // to run instead (`refuseInsideOwnUnit` has the cases).
+  if (deps.host.platform === "linux" && insideOwnUnit(deps.files.read("/proc/self/cgroup"), unitName(deps.ctx.instance))) {
+    deps.io.out(`note: this instance's bridge still runs ${runs}. Restart it onto ${onDisk}: ${ownRestartCommand(deps)}`);
+    return nothingTaken(deps);
+  }
+  // One writer at a time: the in-place path holds the lock already, the other two take it here.
+  const ours = readLock(deps.files, deps.ctx.stateDir)?.pid === deps.pid;
+  if (!ours) takeLock(deps.files, deps.ctx.stateDir, deps.pid, deps.now());
+  try {
+    const healed = await restartOntoFiles(deps, { runId: wantsRunId(args), from: running ?? onDisk, runs, onDisk, installRoot });
+    return healed === EXIT.OK ? nothingTaken(deps) : healed;
+  } finally {
+    if (!ours && readLock(deps.files, deps.ctx.stateDir)?.pid === deps.pid) releaseLock(deps.files, deps.ctx.stateDir);
+  }
+}
+
+/** The sentence a healed run ends on, on the terminal and in the record's log. */
+export const restartedOntoFiles = (version: string): string =>
+  `the files were already current; restarted the service onto ${version}`;
+
+/**
+ * Restart this instance's service onto the files, wait for its health as an update does, and record
+ * the run. No roll back: the files did not change, so there is nothing to go back to. A bridge that
+ * does not come up is `stuck`, with the restart command as the recovery.
+ */
+async function restartOntoFiles(
+  deps: UpdateDeps,
+  a: { readonly runId: string | null; readonly from: string; readonly runs: string; readonly onDisk: string; readonly installRoot: string },
+): Promise<number> {
+  const { runId, onDisk, installRoot } = a;
+  const record = (run: UpdateRun): void => {
+    try {
+      writeRun(deps.files, deps.ctx.stateDir, run);
+    } catch {
+      /* a record nobody could write is a record the phone reads as absent; the restart still runs */
+    }
+  };
+  deps.io.out(`the files are already ${onDisk}, but this instance's bridge still runs ${a.runs}: restarting it…`);
+  const begun = reduce(idleRun(deps.now()), { kind: "begin", from: a.from, to: onDisk, pid: deps.pid, runId }, deps.now());
+  const restarting = reduce(reduce(begun, { kind: "stage" }, deps.now()), { kind: "restart" }, deps.now());
+  record(restarting);
+  const restartedAt = deps.now();
+  const restarted = await deps.restart();
+  const verifying = reduce(restarting, { kind: "verify" }, deps.now());
+  record(verifying);
+  const settled = restarted === EXIT.OK ? await awaitOwnHealth(deps, restartedAt, onDisk) : { ok: false as const, last: `the restart exited ${restarted}` };
+  if (settled.ok) {
+    const sentence = restartedOntoFiles(onDisk);
+    const notes = await siblingLines(deps, installRoot, onDisk);
+    record({ ...reduce(verifying, { kind: "pass" }, deps.now()), logTail: [sentence, ...notes].join("\n") });
+    deps.io.out(`✓ ${sentence}.`);
+    for (const line of notes) deps.io.out(line);
+    return EXIT.OK;
+  }
+  const last = settled.last;
+  const recovery = ownRestartCommand(deps);
+  const reason = `the service was restarted onto ${onDisk} and did not pass its health check: ${last}`;
+  record(
+    reduce(
+      verifying,
+      {
+        kind: "fail",
+        reason,
+        rollbackTo: null,
+        recovery,
+        logTail: serviceLogTail(deps, unitName(deps.ctx.instance), logFilePath(deps.ctx.configDir, deps.ctx.instance)),
+      },
+      deps.now(),
+    ),
+  );
+  deps.io.err(`error: ${reason}.`);
+  deps.io.err(`       The files are unchanged. Look with \`collie logs\`, then: ${recovery}`);
+  return EXIT.FAIL;
+}
+
+/**
+ * END AN IN-PLACE UPDATE WHOSE BRIDGE DID NOT COME UP, AS FAILED. The checkout and the build are the
+ * new version, the service was restarted, and the bridge did not answer health with it. An in-place
+ * checkout has no previous version on disk to flip back to (ADR 0143, rule 2), so nothing rolls back
+ * here: the run is `stuck`, its record names the reason and the command that goes back, and the exit
+ * is a failure. `--to-tag v<from>` re-advances the checkout onto the release it came from and builds
+ * it; `--downgrade` is the consent a lower tag needs (`planToTag`), so a run that stepped DOWN, whose
+ * way back is up, goes without it.
+ */
+function failInPlace(
+  deps: UpdateDeps,
+  a: { readonly runId: string | null; readonly from: string | null; readonly to: string; readonly startedAt: number; readonly last: string; readonly down: boolean },
+): number {
+  const to = versionCore(a.to);
+  const lane = { instance: deps.ctx.instance, configDir: deps.ctx.configDir, home: deps.ctx.home };
+  const exists = (p: string): boolean => deps.files.exists(p);
+  // Only a release version names a tag to go back to: a manifest that read as no version (an
+  // unversioned checkout pinned to the newest tag) has none, and `--to-tag vnot-a-version` is no way back.
+  const from = a.from !== null && parsePrereleaseTag(`v${a.from}`) !== null ? a.from : null;
+  const recovery = from === null ? ownRestartCommand(deps) : commandOf(lane, exists, `update --to-tag v${from}${a.down ? "" : " --downgrade"}`);
+  const reason = `the bridge did not come up on ${to} after the update: ${a.last}`;
+  try {
+    const begin: RunEvent = { kind: "begin", from: a.from, to: a.to, pid: deps.pid, runId: a.runId };
+    const begun = reduce(idleRun(a.startedAt), a.down ? { ...begin, action: "switch" } : begin, a.startedAt);
+    const now = deps.now();
+    const steps: RunEvent[] = [{ kind: "stage" }, { kind: "restart" }, { kind: "verify" }];
+    const verifying = steps.reduce((run, event) => reduce(run, event, now), begun);
+    const logTail = serviceLogTail(deps, unitName(deps.ctx.instance), logFilePath(deps.ctx.configDir, deps.ctx.instance));
+    writeRun(deps.files, deps.ctx.stateDir, reduce(verifying, { kind: "fail", reason, rollbackTo: null, recovery, logTail }, now));
+  } catch (err) {
+    deps.io.err(`warning: the run record could not be written (${String(err)}).`);
+  }
+  deps.io.err(`error: the update failed: ${reason}.`);
+  deps.io.err(
+    from === null
+      ? `       The checkout stays on ${to}; nothing was rolled back. Look with \`collie logs\`, then: ${recovery}`
+      : `       The checkout stays on ${to}; nothing was rolled back. To go back to ${versionCore(from)}: ${recovery}`,
+  );
+  return EXIT.FAIL;
+}
+
 /** The in-place path: advance the checkout where it stands, then build and restart from it. */
 async function updateInPlace(deps: UpdateDeps, args: readonly string[]): Promise<number> {
   // Read BEFORE the advance rewrites the manifest — this is the version being left behind, and it is
@@ -1550,8 +1805,9 @@ async function updateInPlace(deps: UpdateDeps, args: readonly string[]): Promise
   // very command — which by then reports "already current", because the checkout really did move. So
   // the verdict alone may never be what skips the build.
   if (!advanced.moved && installIsIntact(deps)) {
+    const settled = await settleRunningBridge(deps, args, from ?? "", deps.ctx.root);
     closeWithMajor(deps, advanced.higher);
-    return nothingTaken(deps);
+    return settled;
   }
   // A managed advance already proved and carried this exact Bun before its fetch. A repair of an
   // incomplete, already-current checkout still needs the same proof, but intact no-ops above remain
@@ -1565,11 +1821,22 @@ async function updateInPlace(deps: UpdateDeps, args: readonly string[]): Promise
     deps.ctx.root,
     dirname(bun.path),
   );
-  if (!r.found || r.code !== 0) return EXIT.FAIL;
+  if (!r.found || (r.code !== 0 && r.code !== APPLY_UNHEALTHY)) return EXIT.FAIL;
   // A step DOWN to a lower release is the switch back to Stable, or a member following its lead
   // down; the record says so, so a lead's crew levels down after it (`crewTurnStart`).
   const down = from !== null && advanced.to !== null && compareSemver(advanced.to, from) < 0;
-  recordInPlaceRun(deps, wantsRunId(args), from, advanced.to, startedAt, down ? "switch" : undefined);
+  const runId = wantsRunId(args);
+  // The child waited for health itself, from the code just fetched. An older child did not (the target
+  // of a step down, say), so a clean exit is checked once more here: an answering bridge passes at once.
+  if (advanced.to !== null) {
+    const settled = r.code === APPLY_UNHEALTHY ? { ok: false as const, last: "the bridge did not answer" } : await awaitOwnHealth(deps, startedAt, advanced.to);
+    if (!settled.ok) return failInPlace(deps, { runId, from, to: advanced.to, startedAt, last: settled.last, down });
+  }
+  // The `_apply-update` child printed the sibling lines on the terminal. A run the phone started gets
+  // them in its record too, the one log the update card already shows (asked again here: the child's
+  // stdout is the terminal's, not this process's).
+  const siblings = runId === null || advanced.to === null ? [] : await siblingLines(deps, deps.ctx.root, advanced.to);
+  recordInPlaceRun(deps, runId, from, advanced.to, startedAt, down ? "switch" : undefined, siblings);
   // `_apply-update` ran as a child with our own stdio, so its `✓ update complete` is already on the
   // screen. This lands after it — the last line of the transcript.
   closeWithMajor(deps, advanced.higher);
@@ -2051,7 +2318,7 @@ async function updateBinary(deps: UpdateDeps, args: readonly string[]): Promise<
   if (plan.kind === "current") {
     printCurrent(deps, plan.at);
     announceMajor(deps, plan.higher);
-    return nothingTaken(deps);
+    return await settleRunningBridge(deps, args, plan.at.version, layout.installRoot);
   }
   const target = plan.kind === "unknown-version" ? plan.newest : plan.target;
   if (target === null) {
@@ -2824,7 +3091,7 @@ async function updateStagedCheckout(
   if (plan.kind === "current" && whole) {
     printCurrent(deps, plan.at);
     announceMajor(deps, plan.higher);
-    return nothingTaken(deps);
+    return await settleRunningBridge(deps, args, plan.at.version, layout.installRoot);
   }
   const target = plan.kind === "current" ? plan.at : plan.kind === "unknown-version" ? plan.newest : plan.target;
   if (target === null) {
@@ -2850,7 +3117,7 @@ async function updateStagedCheckout(
     if (stagedCurrent(deps, layout)?.complete === true) {
       deps.io.out(`already current — ${dir} is staged and \`current\` points at it.`);
       announceMajor(deps, higher);
-      return nothingTaken(deps);
+      return await settleRunningBridge(deps, args, target.version, layout.installRoot);
     }
     deps.io.err(`error: ${dir} is what \`current\` points at, and it is incomplete — re-staging it`);
     deps.io.err("       would remove the running install. Roll back first, or remove it by hand.");
@@ -3097,13 +3364,15 @@ export function applyArgv(a: ApplyArgs): string[] {
   ];
 }
 
-export function runnerEnv(env: Environment): EnvVars {
-  const out: EnvVars = {};
-  for (const key of RUNNER_ENV_KEYS) {
-    const value = env[key];
-    if (value !== undefined && value !== "") out[key] = value;
-  }
-  return out;
+/**
+ * The WHOLE environment of a runner this process spawns itself (the `setsid` and fork tiers, which
+ * replace the environment rather than layer over it), and of the `systemd-run` client. The same
+ * builder the `--setenv=` arguments come from ({@link runnerEnvVars}), so the folder reaches the runner
+ * on every tier: a macOS or unsupervised member that `crew add --instance` made needs it as much as a
+ * systemd one.
+ */
+export function runnerEnv(env: Environment, configDir: string | null): EnvVars {
+  return runnerEnvVars({ env, configDir });
 }
 
 /** The lock's verdict for this install, with the pid liveness question answered by the process table. */
@@ -3308,8 +3577,9 @@ function handOff(
     hasSystemdRun: deps.exec.which("systemd-run") !== null && session.reachable,
     hasSetsid: deps.exec.which("setsid") !== null,
     env: deps.ctx.env,
+    configDir: deps.ctx.configDir,
   });
-  const runnerEnvironment = { ...runnerEnv(deps.ctx.env), ...session.envAdd };
+  const runnerEnvironment = { ...runnerEnv(deps.ctx.env, deps.ctx.configDir), ...session.envAdd };
   const logPath = logFilePath(deps.ctx.configDir, deps.ctx.instance);
   // A handoff that did not happen is a FAILURE, printed and recorded. Without this branch the record
   // sits at `staging` until the staleness rule reads it as `interrupted` ten minutes later, the phone
@@ -3522,6 +3792,17 @@ async function runApply(deps: UpdateDeps, a: ApplyArgs): Promise<number> {
     nudgeHooks(deps, collieBinary(layout.currentLink, deps.host));
     syncSkill(deps, collieBinary(layout.currentLink, deps.host));
     syncLinks(deps, collieBinary(layout.currentLink, deps.host));
+    // The other instances of this install, on the terminal and in the record's log the update card
+    // shows. Text only: their services are theirs to restart.
+    const notes = await siblingLines(deps, layout.installRoot, a.version === "" ? a.to.replace(/^v/, "") : a.version);
+    for (const line of notes) deps.io.out(line);
+    if (notes.length > 0) {
+      try {
+        writeRun(deps.files, stateDir, { ...run, logTail: notes.join("\n") });
+      } catch {
+        /* the update stands; a log line nobody could write is a log line the card does not show */
+      }
+    }
     return EXIT.OK;
   }
   if (run.state === "rolled-back") {

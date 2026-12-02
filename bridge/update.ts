@@ -536,6 +536,38 @@ export const RUNNER_ENV_KEYS = [
 export const UPDATE_MIRROR_ENV = "COLLIE_UPDATE_MIRROR";
 
 /**
+ * The variable that hands a process its config folder. Herdr injects it into a plugin action, the
+ * launcher writes it into the unit, and `_exec-bridge` sets it in the bridge's own environment.
+ */
+export const CONFIG_DIR_ENV = "HERDR_PLUGIN_CONFIG_DIR";
+
+/**
+ * The environment a detached runner is started with: AS the process that asked for it.
+ *
+ * The {@link RUNNER_ENV_KEYS} set in `env`, in list order, unset and empty values skipped; then the
+ * config folder the asking process RESOLVED, as {@link CONFIG_DIR_ENV}. The folder is an input and not
+ * a list entry because a shell's `collie update` resolves it by convention (Herdr's answer, the
+ * conventional folder, the legacy one) and its environment does not hold it. Without it, a member that
+ * `crew add --instance hc` made (folder `herdr.collie`, `.env` with `COLLIE_INSTANCE=hc`) handed its
+ * runner `COLLIE_INSTANCE=hc` alone, and the runner refused to read `herdr.collie-hc`, which does not
+ * exist (1.31.0, VM lab 2026-12-01). A folder path is not a credential, so it may sit on a command line.
+ * `null` hands none, which is a caller that resolved none.
+ */
+export function runnerEnvVars(a: {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly configDir: string | null;
+}) {
+  const out: Record<string, string> = {};
+  for (const key of RUNNER_ENV_KEYS) {
+    const value = a.env[key];
+    if (value !== undefined && value !== "") out[key] = value;
+  }
+  const dir = a.configDir?.trim() ?? "";
+  if (dir !== "") out[CONFIG_DIR_ENV] = dir;
+  return out;
+}
+
+/**
  * The `--setenv=` arguments that start a detached runner AS the instance that asked for it.
  *
  * A transient `systemd-run --user` unit starts with the user manager's environment, not the caller's,
@@ -544,19 +576,16 @@ export const UPDATE_MIRROR_ENV = "COLLIE_UPDATE_MIRROR";
  * `bridge/update-action.ts` and `launchPlan` in `cli/update-run.ts`, so the two cannot drift again.
  * It lives here because `cli/` imports `bridge/` and never the other way round.
  *
- * The {@link RUNNER_ENV_KEYS} set in `env`, in list order, unset and empty values skipped; then the raw
- * mirror value when there is one, valid or not, so the runner takes the same mirror or refuses the same
- * bad value. Nothing off the list ever reaches a command line every process can read out of `ps`.
+ * {@link runnerEnvVars}, one `--setenv=` each, in that order; then the raw mirror value when there is
+ * one, valid or not, so the runner takes the same mirror or refuses the same bad value. Nothing off the
+ * list ever reaches a command line every process can read out of `ps`.
  */
 export function runnerSetenvArgs(a: {
   readonly env: Readonly<Record<string, string | undefined>>;
+  readonly configDir: string | null;
   readonly mirror: string | null;
 }): string[] {
-  const args: string[] = [];
-  for (const key of RUNNER_ENV_KEYS) {
-    const value = a.env[key];
-    if (value !== undefined && value !== "") args.push(`--setenv=${key}=${value}`);
-  }
+  const args = Object.entries(runnerEnvVars(a)).map(([key, value]) => `--setenv=${key}=${value}`);
   if (a.mirror !== null) args.push(`--setenv=${UPDATE_MIRROR_ENV}=${a.mirror}`);
   return args;
 }

@@ -64,7 +64,7 @@ import {
   telemetryState,
 } from "../bridge/telemetry.ts";
 import { asJsonBoolean, asJsonObject, asJsonString, parseJson } from "../web/src/lib/json.ts";
-import { identityHeader, readOwnSnapshot } from "./snapshot-read.ts";
+import { identityHeader, readOwnSnapshot, restartVerdictOf } from "./snapshot-read.ts";
 import { collieVersionBare, type CliContext } from "./context.ts";
 import { CrewOpsStore } from "../bridge/crew/ops-store.ts";
 import { crewDelta, deltaLines } from "./crew-delta.ts";
@@ -1310,34 +1310,6 @@ function once<T>(run: () => Promise<T>): () => Promise<T> {
   return () => (pending ??= run());
 }
 
-/**
- * The running bridge's own answer to "am I still executing the collie on disk?", read off its
- * snapshot: `update.restartNeeded`, and the restart command it spells for its install kind.
- *
- * `null` when the read carried no such verdict — a refusal, a silence, or a body from a bridge old
- * enough not to report one — and the caller falls back to reading the process from outside.
- */
-function bridgeRestartVerdict(read: SnapshotRead): { restartNeeded: boolean; restartCommand: string | null } | null {
-  if (read.kind !== "body") return null;
-  let parsed: RestartWire;
-  try {
-    // SAFETY: the shape `bridge/server.ts` serialises for `/api/snapshot`, of which only the two
-    // `update` fields this check reads are declared, both optional. A body that disagrees yields no
-    // verdict below and the process is read from outside instead — never a pass.
-    parsed = JSON.parse(read.text.trim() === "" ? "{}" : read.text) as RestartWire;
-  } catch {
-    return null;
-  }
-  const restartNeeded = parsed.update?.restartNeeded;
-  if (restartNeeded !== true && restartNeeded !== false) return null;
-  return { restartNeeded, restartCommand: parsed.update?.restartCommand ?? null };
-}
-
-/** The two fields of `UpdateStatus` (bridge/types.ts) this verb reads off the snapshot wire. */
-interface RestartWire {
-  update?: { restartNeeded?: boolean; restartCommand?: string } | null;
-}
-
 /** Why the bridge's own verdict was not available, for the sentence that falls back to the process. */
 function ownAnswerSentence(read: SnapshotRead): string {
   switch (read.kind) {
@@ -1409,7 +1381,7 @@ function restartPending(
       "`collie restart` after any build if in doubt; `collie logs` dates the running process",
     );
   }
-  const own = bridgeRestartVerdict(read);
+  const own = restartVerdictOf(read);
   if (own !== null) {
     const binary = collieBinary(deps.ctx.root, deps.host);
     if (own.restartNeeded) {
