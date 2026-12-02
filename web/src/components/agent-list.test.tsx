@@ -865,7 +865,8 @@ describe("AgentList — pinned panes", () => {
     render(<AgentList agents={herd} onOpen={onOpen} onHold={onHold} />);
     const row = within(groupSection("two")).getAllByRole("button")[0]!;
     fireEvent.contextMenu(row);
-    expect(onHold).toHaveBeenCalledExactlyOnceWith(byName("builder"));
+    // No `onMove`: the row cannot move, so its own hold opens the sheet and says so (no Move entries).
+    expect(onHold).toHaveBeenCalledExactlyOnceWith(byName("builder"), false);
     expect(onOpen).not.toHaveBeenCalled();
   });
 

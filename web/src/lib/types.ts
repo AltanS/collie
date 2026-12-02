@@ -10,6 +10,29 @@ import type { HoldNote } from "@/lib/surface/hold";
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "unknown";
 
+/** Where a suggested prompt came from: a pane token an agent published, or the harness's own grey suggestion in its input box. */
+export type SuggestionSource = "tag" | "ghost";
+
+/** One suggested next prompt of a pane (`AgentView.suggestions`): cleaned program text and where it came from. */
+export interface Suggestion {
+  text: string;
+  source: SuggestionSource;
+}
+
+/** The parent row of a pane by the parent's own address fields (ADR 0204). On the child's machine, `host` and `session` only when they differ from the child's; a parent on another machine names both. Mirrors bridge/types.ts. */
+export interface PaneRelationParent {
+  paneId: string;
+  host?: string;
+  session?: string;
+}
+
+/** A pane's resolved parent (ADR 0204). Mirrors `PaneRelation` in bridge/types.ts. */
+export interface PaneRelation {
+  parent: PaneRelationParent;
+  source: "mux" | "tag";
+  role?: string;
+}
+
 export interface AgentView {
   paneId: string;
   /**
@@ -176,6 +199,24 @@ export interface AgentView {
    */
   hint?: string;
   /**
+   * The next prompts this pane's agent suggests, in order: one to three, absent when none (ADR 0200). A
+   * `tag` is a text the agent published on its Herdr pane; a `ghost` is the grey suggestion the harness
+   * draws in its own empty input box. The bridge sends the list only while the agent is idle or done, so
+   * no client decides that, and under `COLLIE_REDACT` it drops a suggestion the mask would change.
+   * Untrusted text a program wrote.
+   *
+   * RENDER IT AS TEXT, NEVER INTERPRET IT. The Chat view draws each one as a chip; a tap puts its text in
+   * the composer as a draft and never sends it. Text only, never markup: the same XSS boundary as
+   * `paneLabel`.
+   */
+  suggestions?: Suggestion[];
+  /**
+   * How this pane's harness reads a reference to a file in its folder (ADR 0203), from its input profile:
+   * the sign before the path and whether a name with white space is quoted. The composer offers files on
+   * `@` only with it; absent (no proven form, an older bridge or member) offers none. Mirrors bridge/types.ts.
+   */
+  mention?: PaneMention;
+  /**
    * Epoch ms of this agent's last status transition, as the bridge observed it. Absent on an older
    * bridge — which is exactly why triage degrades cleanly; see `triage()`.
    */
@@ -187,6 +228,24 @@ export interface AgentView {
    * `lastActiveAt > lastSeenAt`, so opening the pane clears it by construction.
    */
   lastSeenAt?: number;
+  /**
+   * Mirrors `PaneWire.manualUnseen` in bridge/types.ts: true when manually marked unseen from a list
+   * sheet, so the app icon badge and notification sweep count genuine alerts only.
+   */
+  manualUnseen?: boolean;
+  /**
+   * Mirrors `PaneWire.relation` in bridge/types.ts (ADR 0204): this pane's parent, a row of the same answer,
+   * resolved by the bridge. The app draws it and never joins rows itself. Absent: a flat row.
+   */
+  relation?: PaneRelation;
+  /**
+   * Mirrors `PaneWire.quietWhenDone` (ADR 0204): a child the multiplexer recorded reports its finish to its
+   * parent, so a settled one is never unseen here and pushes nothing. Set by the bridge only; `blocked`
+   * still needs you.
+   */
+  quietWhenDone?: true;
+  /** Mirrors `PaneWire.unpaned`: a child terminal in its ancestor's tab with no split pane of its own. */
+  unpaned?: true;
   /**
    * Which member of the crew this pane lives on — the `?h=` value (CREW_PROTOCOL.md §4). Mirrors
    * `PaneWire.host` in bridge/types.ts.
@@ -1822,8 +1881,20 @@ export type FileRead =
       text: string;
     };
 
-/** GET …/files and GET …/files?dir= — a folder, asked by pane or by workspace. */
-export type FilesListResponse = ChangesWorkspace & FilesListing;
+/**
+ * GET …/files and GET …/files?dir= — a folder, asked by pane or by workspace. A pane's listing also says where
+ * the pane's own folder sits under `root` (`cwdDir`, ADR 0203): `/`-separated, `""` at the root, `null` outside
+ * it, absent from an older bridge and on a workspace's listing.
+ */
+export type FilesListResponse = ChangesWorkspace & FilesListing & { cwdDir?: string | null };
+
+/** A pane's `mention` (ADR 0203): the harness's own form of a file reference. Mirrors bridge/types.ts. */
+export interface PaneMention {
+  /** The sign before the path, such as `@`. */
+  lead: string;
+  /** `double`: a path with white space is written `lead"path"`. `null`: such a name is not offered. */
+  quote: "double" | null;
+}
 /** GET …/files?path= — one file, asked by pane or by workspace. */
 export type FileReadResponse = ChangesWorkspace & FileRead;
 
@@ -2077,6 +2148,29 @@ export type ActionResponse =
       reason?: string;
     };
 
+/** What `POST /api/pane/:id/seen` answers (ADR 0201): the state the pane has now, and whether this call changed it. */
+export interface SeenAnswer {
+  ok: true;
+  seen: boolean;
+  changed: boolean;
+  requestId?: string;
+}
+
+/** The seen route's answer, or its coded refusal (`seen.bad_body`, `seen.not_found`, `seen.not_agent`, `seen.not_settled`). */
+export type SeenResult = SeenAnswer | Extract<ActionResponse, { ok: false }>;
+
+/** The four levels of `POST /api/order` (ADR 0202). */
+export type OrderLevel = "group" | "space" | "tab" | "pane";
+
+/** What `POST /api/order` answers: the receipt of one move, `order` the parent's ids in their new order. */
+export interface OrderAnswer {
+  ok: true;
+  receipt: { requestId: string; outcome: "moved" | "unchanged"; via: "mux" | "collie"; order: string[] };
+}
+
+/** The order route's answer, or its coded refusal (`order.bad_body`, `order.unknown_row`, `order.mux_failed`, ...). */
+export type OrderResult = OrderAnswer | Extract<ActionResponse, { ok: false }>;
+
 export type UploadResponse =
   | { ok: true; path: string }
   | { ok: false; error: string; code?: ApiErrorCode; detail?: ApiErrorDetail };
@@ -2185,6 +2279,10 @@ export const MUX_CAPABILITIES = [
   // and takes a reopen of a closed one. Both are read through `muxDeclared`, so they fail closed.
   "programHistory",
   "reopenConversation",
+  // A start as a new pane beside a pane (M110): the bridge's `POST /api/launch` with `place.kind: "pane"`.
+  // No control of the app reads it yet; a program reads it per machine. Read through `muxDeclared`, so an
+  // older bridge that never names it counts as "no".
+  "splitPane",
 ] as const;
 
 export type MuxCapability = (typeof MUX_CAPABILITIES)[number];
@@ -2564,6 +2662,28 @@ export interface BridgeConfig {
   vapidPublicKey: string;
   /** The bridge's API number (M102 spec 14, lib/api-version.ts). Absent from an older bridge. */
   apiVersion?: number;
+  /**
+   * The suggested-prompts contract number (ADR 0200): `1` means this host's panes may carry `suggestions`.
+   * Absent from an older bridge or crew member, whose panes carry none.
+   */
+  suggestions?: number;
+  /**
+   * The file-mention contract number (ADR 0203): `1` means this host's panes may carry `mention` and its pane
+   * Files listing `cwdDir`. Absent from an older bridge or crew member.
+   */
+  mention?: number;
+  /**
+   * The version of the seen route (`POST /api/pane/:id/seen`, ADR 0201) this host reads; `1` is the first. Per
+   * host on a `?host=<member>` answer. **Absent means an older bridge or member with no route**: the app hides
+   * its "Mark seen" row from that, never from a failed tap.
+   */
+  paneSeen?: number;
+  /**
+   * The version of the order route (`POST /api/order`, ADR 0202) this host reads; `1` is the first. Per host on a
+   * `?host=<member>` answer. **Absent means an older bridge or member**: the app draws no Move entry and no drag
+   * for that machine's rows.
+   */
+  order?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

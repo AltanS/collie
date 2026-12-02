@@ -1,23 +1,29 @@
 // The Report a problem sheet (ADR 0123). One sheet, four doors: the card after failed sends, the pane
 // menu's "Report a problem", Settings, Updates and about, and the unread-dialog card (amendment 2026-10-28). It
 // shows every word the issue will hold before anything leaves, and it leaves only by the person's
-// taps: Open on GitHub (a plain link into their own browser and their own GitHub login, where GitHub's
-// form is the last check) or Copy report. Collie holds no GitHub token, the phone never calls GitHub,
-// and the sheet stores nothing.
+// taps, in two steps on the same sheet. Step 1, "Check the report": the person reads what will leave and
+// taps Copy report. Step 2, "Paste it on GitHub", shown only after a copy that succeeded: three plain
+// lines, then Open on GitHub (a plain link into their own browser and their own GitHub login, where
+// GitHub's form is the last check). The GitHub app opens the link with an empty text box and none of the
+// form's words, so the person is told, before they leave, that the report is on the clipboard and
+// that it is theirs to paste. Collie holds no GitHub token, the phone never calls GitHub, and the sheet
+// stores nothing.
 //
-// Top to bottom: one optional line, two switches that are off each time the sheet opens ("Include what
+// Step 1, top to bottom: one optional line, two switches that are off each time the sheet opens ("Include what
 // I typed", shown only when a listed send kept a line; "Include the screen", shown only when the pane
 // has a screen), the screen's shape switch, ON each time the sheet opens from a pane (amendment
 // 2026-11-25), with the blanked rows the link carries in a small block, the preview, a note on what the
 // link left out to fit, the public warning, then the buttons. The preview is the exact text the link carries (`fitLink`); Copy report copies the whole
-// report, nothing cut.
+// report, nothing cut. A copy that fails, or a browser that cannot copy, keeps the old way on this page:
+// Open on GitHub, when the link holds the report. Step 2 is reachable only through a copy of the report as
+// it is now: Back, then any change, needs a new copy.
 //
 // From the unread-dialog card, "Include the screen" starts ON: a reader bug needs the screen, and the
 // preview shows the masked rows before anything leaves, so the person still reads them and can switch
 // them off. That door also adds the phone's own facts (`readClientFacts`) to the setup block.
 
 import { Icon } from "@/components/icons/icon";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -130,6 +136,7 @@ export function ReportSheet({ target, onClose }: { target: ReportTarget | null; 
           loadScreen={loadScreen}
           loadSilhouette={loadSilhouette}
           dialog={target.kind === "unread-dialog" ? target.dialog : undefined}
+          onClose={onClose}
         />
       )}
     </BottomSheet>
@@ -149,12 +156,16 @@ interface ReportSheetViewProps {
   loadSilhouette?: (() => Promise<ReportSilhouette | null>) | undefined;
   /** From the unread-dialog card: what its reader said. The screen switch then starts on. */
   dialog?: DialogTrouble | undefined;
+  /** Done on step 2 closes the sheet. */
+  onClose?: (() => void) | undefined;
+  /** The states playground only: open on step 2, as after a copy that succeeded. */
+  startOnPaste?: boolean | undefined;
 }
 
 const SWITCH_ROW = "flex items-center justify-between gap-4 py-1";
 
 /** The sheet's body with every input handed in, so a test or a playground card needs no fetch. */
-export function ReportSheetView({ context, contextError, rows, episodes, fromSettings, loadScreen, loadSilhouette, dialog }: ReportSheetViewProps) {
+export function ReportSheetView({ context, contextError, rows, episodes, fromSettings, loadScreen, loadSilhouette, dialog, onClose, startOnPaste }: ReportSheetViewProps) {
   useLocale();
   const [note, setNote] = useState("");
   const [includeTyped, setIncludeTyped] = useState(false);
@@ -190,8 +201,19 @@ export function ReportSheetView({ context, contextError, rows, episodes, fromSet
   const silhouetteRows = silhouetteRowsOf(link.fields.silhouette);
   const shownSilhouette = silhouette?.variants.find((variant) => variant.rows === silhouetteRows) ?? null;
   // When the link could not hold the report, the issue opens with one line and the whole report goes to the clipboard.
-  const preview = reportText(link.clipboard ? full : link.fields);
-  const canOpen = !link.clipboard || canCopyText();
+  const reportBody = reportText(full);
+  const preview = link.clipboard ? reportBody : reportText(link.fields);
+  // Step 2 shows while the report on the clipboard is the report as it is now. Back clears it, and so does
+  // any change on step 1 (a late read of the sends or the screen too), so a copy is always a current one.
+  const [copied, setCopied] = useState<string | null>(startOnPaste === true ? reportBody : null);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const [opened, setOpened] = useState(false);
+  // Step 1's height, kept as step 2's floor, so the sheet does not drop when the preview goes away.
+  const [stepHeight, setStepHeight] = useState<number | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const onPaste = copied === reportBody;
+  // No way to copy here, or a copy that failed: the old way on step 1, the link alone when it holds the report.
+  const noCopy = !canCopyText() || copyFailed;
 
   async function turnScreen(on: boolean): Promise<void> {
     setIncludeScreen(on);
@@ -242,38 +264,85 @@ export function ReportSheetView({ context, contextError, rows, episodes, fromSet
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [startsOn, screenable]);
 
+  // Called straight from the tap, so the legacy copy path still runs inside the gesture.
   async function copyReport(): Promise<void> {
+    const text = reportBody;
+    const height = root.current?.offsetHeight ?? 0;
     try {
-      await copyText(reportText(full));
-      setStatus(t("report.sheet.copied"), "success");
+      await copyText(text);
     } catch {
-      setStatus(t("copyable.failed"), "error");
-    }
-  }
-
-  // The report goes to the clipboard first, then the issue opens. A copy that fails opens nothing.
-  async function openWithClipboard(event: MouseEvent<HTMLAnchorElement>): Promise<void> {
-    event.preventDefault();
-    try {
-      await copyText(reportText(full));
-    } catch {
+      setCopyFailed(true);
       setStatus(t("copyable.failed"), "error");
       return;
     }
+    setCopyFailed(false);
+    if (!onPaste && height > 0) setStepHeight(height);
+    setCopied(text);
     setStatus(t("report.sheet.copied"), "success");
-    window.open(link.url, "_blank", "noopener,noreferrer");
   }
 
-  // A link that fits opens as it always did, and the report goes to the clipboard on the same tap: the
-  // GitHub app opens the link with every field of the form empty, and the form then says the report is
-  // on the clipboard. The link holds the report, so a copy that fails stops nothing and says nothing.
-  function copyAlong(): void {
-    if (!canCopyText()) return;
-    copyText(reportText(full)).catch(() => {});
+  function back(): void {
+    setCopied(null);
+    setOpened(false);
+  }
+
+  if (onPaste) {
+    return (
+      <div
+        ref={root}
+        data-slot="report-sheet"
+        data-step="paste"
+        role="group"
+        aria-label={t("report.sheet.pagePaste")}
+        className="flex flex-col gap-3"
+        style={stepHeight === null ? undefined : { minHeight: `min(${String(stepHeight)}px, 60dvh)` }}
+      >
+        <p className="text-xs text-muted-foreground">{t("report.sheet.step2")}</p>
+        <p data-slot="report-clipboard-done" className="flex items-center gap-2 text-sm font-medium">
+          <Icon name="copied" className="size-4 shrink-0 text-status-done" aria-hidden="true" />
+          {t("report.sheet.onClipboard")}
+        </p>
+        <ol data-slot="report-paste-steps" className="flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-snug">
+          <li>{t("report.sheet.pasteOpen")}</li>
+          <li>{link.clipboard ? t("report.sheet.pasteBox") : t("report.sheet.pasteEmpty")}</li>
+          <li>{t("report.sheet.pasteSubmit")}</li>
+        </ol>
+
+        <Notice tone="caution" variant="box">
+          {t("report.sheet.public")}
+        </Notice>
+
+        <div className="mt-auto flex flex-col gap-2">
+          {opened && (
+            <Button type="button" className="h-11" data-slot="report-done" onClick={onClose}>
+              {t("report.sheet.done")}
+            </Button>
+          )}
+          <a
+            data-slot="report-open"
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpened(true)}
+            className={cn(buttonVariants({ variant: opened ? "outline" : "default" }), "h-11")}
+          >
+            <Icon name="open-external" className="size-4" />
+            {t("report.sheet.open")}
+          </a>
+          <Button type="button" variant="outline" className="h-11" data-slot="report-copy" onClick={() => void copyReport()}>
+            {t("report.sheet.copyAgain")}
+          </Button>
+          <Button type="button" variant="ghost" className="h-11" data-slot="report-back" onClick={back}>
+            {t("report.sheet.back")}
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div data-slot="report-sheet" className="flex flex-col gap-3">
+    <div ref={root} data-slot="report-sheet" data-step="check" role="group" aria-label={t("report.sheet.pageCheck")} className="flex flex-col gap-3">
+      <p className="text-xs text-muted-foreground">{t("report.sheet.step1")}</p>
       {fromSettings && <p className="text-xs leading-snug text-muted-foreground">{t("report.sheet.fromSettings")}</p>}
       <label className="flex flex-col gap-1">
         <span className="text-xs font-medium text-muted-foreground">{t("report.sheet.note")}</span>
@@ -350,9 +419,9 @@ export function ReportSheetView({ context, contextError, rows, episodes, fromSet
         >
           {preview}
         </pre>
-        {link.clipboard && (
+        {link.clipboard && noCopy && (
           <p data-slot="report-clipboard" className="text-xs text-muted-foreground">
-            {canOpen ? t("report.sheet.tooLong") : t("report.sheet.tooLongNoCopy")}
+            {t("report.sheet.tooLongNoCopy")}
           </p>
         )}
         {!link.clipboard && (link.cut.screen !== "none" || link.cut.silhouette !== "none") && <p data-slot="report-cut" className="text-xs text-muted-foreground">{t("report.sheet.cutScreen")}</p>}
@@ -366,27 +435,28 @@ export function ReportSheetView({ context, contextError, rows, episodes, fromSet
       </Notice>
 
       <div className="flex flex-col gap-2">
-        {canOpen ? (
+        {canCopyText() && (
+          <Button type="button" className="h-11" data-slot="report-copy" onClick={() => void copyReport()}>
+            <Icon name="copy" className="size-4" />
+            {t("report.sheet.copy")}
+          </Button>
+        )}
+        {noCopy && !link.clipboard && (
           <a
             data-slot="report-open"
             href={link.url}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={link.clipboard ? (event) => void openWithClipboard(event) : copyAlong}
-            className={cn(buttonVariants({ variant: "default" }), "h-11")}
+            className={cn(buttonVariants({ variant: canCopyText() ? "outline" : "default" }), "h-11")}
           >
             <Icon name="open-external" className="size-4" />
             {t("report.sheet.open")}
           </a>
-        ) : (
+        )}
+        {noCopy && link.clipboard && (
           <Button type="button" className="h-11" data-slot="report-open" disabled>
             <Icon name="open-external" className="size-4" />
             {t("report.sheet.open")}
-          </Button>
-        )}
-        {canCopyText() && (
-          <Button type="button" variant="outline" className="h-11" data-slot="report-copy" onClick={() => void copyReport()}>
-            {t("report.sheet.copy")}
           </Button>
         )}
         <a

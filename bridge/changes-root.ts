@@ -129,6 +129,21 @@ export function rootForPane(root: string | null, cwd: string, host: Host = HOST)
   return isInside(host, own, base) ? root : null;
 }
 
+/**
+ * The pane's own folder as a Files path under `root` (ADR 0203): `/`-separated, `""` when the folder is the
+ * root, or `null` when the cwd is not an absolute folder, sits outside the root, or passes through a `.`,
+ * `..` or `.git` segment (the Files view refuses those). The pane Files listing carries it as `cwdDir`, so
+ * no client works it out. Pure string rules, as {@link rootForPane}: the server asks the disk when they fail.
+ */
+export function cwdUnderRoot(root: string, cwd: string, host: Host = HOST): string | null {
+  const own = normalize(cwd, host);
+  const base = normalize(root, host);
+  if (own === null || base === null || !isInside(host, own, base)) return null;
+  const rest = splitPath(host, own).parts.slice(splitPath(host, base).parts.length);
+  if (rest.some((part) => part === "." || part === ".." || part.toLowerCase() === ".git")) return null;
+  return rest.join("/");
+}
+
 /** The snapshot slices the root lookup needs. `EngineSnapshot` satisfies it. */
 export interface RootSnapshot {
   readonly agents: readonly AgentView[];

@@ -28,6 +28,7 @@ import type { DialMode } from "../../dial.ts";
 import { claudePaneSessions, type ClaudePaneSessions } from "../../journal/claude-pid-session.ts";
 import type { ForegroundProcess } from "../../journal/types.ts";
 import { declareCapabilities } from "../capabilities.ts";
+import { paneTreeOf } from "../pane-tree.ts";
 import { herdrMachineCandidates } from "./machine-list.ts";
 import { herdrBeaconMatcher } from "./markers.ts";
 import { herdrSessionSource } from "./sessions.ts";
@@ -40,12 +41,14 @@ import {
   muxRefused,
   muxUnconfirmed,
   muxUnreachable,
+  muxUnsupported,
   requestedCwd,
   type MuxAck,
   type MuxAdapter,
   type MuxCreatedPane,
   type MuxGrid,
   type MuxGridRequest,
+  type MuxMoved,
   type MuxOutcome,
   type MuxPane,
   type MuxRefusalOutcome,
@@ -55,6 +58,7 @@ import {
   type MuxSpaceRequest,
   type MuxSubscription,
   type MuxTab,
+  type MuxSplitRequest,
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../types.ts";
@@ -64,6 +68,7 @@ import {
   HerdrNoReply,
   HerdrTimeout,
   paneAgentSession,
+  paneSuggestions,
   type CreatedShell,
   type HerdrRpc,
   type PaneRead,
@@ -118,6 +123,7 @@ const HERDR_CAPABILITIES = declareCapabilities({
     "closePane",
     "setFocus",
     "createTab",
+    "splitPane",
     "renameTab",
     "closeTab",
     "createSpace",
@@ -179,6 +185,33 @@ function transportRefusal<T>(err: T): MuxRefusalOutcome {
   return GONE_CODES.some((code) => detail.includes(code)) ? muxGone(detail) : muxUnreachable(detail);
 }
 
+/** The verbs {@link HerdrMux.splitPane} needs; a server that answers "unknown variant" for one cannot split. */
+const SPLIT_VERBS = ["pane.split", "pane.layout"] as const;
+
+/** A split Herdr could make but that would move what the person sees (M110 round 2). */
+const SPLIT_ZOOMED = "the tab is zoomed on one pane";
+
+/** A split whose new half would be no cell at all; Herdr makes it anyway (probed on 0.9.5). */
+const SPLIT_TOO_SMALL = "the pane is too small to split";
+
+/** The anchor's side must hold at least this many cells, so each half keeps one. */
+const MIN_SPLIT_CELLS = 2;
+
+/** What a Herdr that predates the split's verbs answers, in Collie's words. */
+const SPLIT_PREDATES = "this Herdr predates pane.split or pane.layout";
+
+/**
+ * The gap index of Herdr's `workspace.move` and `tab.move` for a move of `id` in front of `before` (or to the
+ * end for `null`): the index of `before` in the list as it is, counted before `id` is taken out. `null` when
+ * either is not in the list.
+ */
+export function gapIndex(ids: readonly string[], id: string, before: string | null): number | null {
+  if (!ids.includes(id)) return null;
+  if (before === null) return ids.length;
+  const at = ids.indexOf(before);
+  return at < 0 ? null : at;
+}
+
 /**
  * The refusal for a failure of a CREATE call. A call Herdr did not answer, in time ({@link HerdrTimeout})
  * or before it closed a connection that carried the request ({@link HerdrNoReply}), may still have made
@@ -202,6 +235,11 @@ export class HerdrMux implements MuxAdapter {
 
   // `worktree.open` is the second such method: flipped off once a server answers that it does not know it.
   private supportsWorktreeOpen = true;
+
+  // `pane.split` and `pane.layout` are the third: flipped off once a server answers that it does not know one.
+  private supportsSplit = true;
+  /** False once Herdr answered that it does not know `workspace.move` or `tab.move` (ADR 0202). */
+  private supportsMove = true;
 
   /** Per pane, the last `pane.get` scroll answer (in flight or settled) and when it stops standing. */
   private readonly scrollByPane = new Map<string, { until: number; scroll: Promise<NonNullable<WirePane["scroll"]> | null> }>();
@@ -487,12 +525,116 @@ export class HerdrMux implements MuxAdapter {
     }
   }
 
+  /**
+   * A new pane beside one pane: `pane.split` with `focus: false` and no ratio (client.ts). The space label comes
+   * back as the space id, as for {@link createTab}: the answer is the pane record, and the route reads the label
+   * off its snapshot. A gone anchor is `gone` (its `pane_not_found`), a lost answer `unconfirmed`.
+   *
+   * TWO REFUSALS HERDR DOES NOT MAKE ITSELF (M110 round 2). Probed on a scratch herdr 0.9.5 over its socket, no
+   * client attached: `pane.split` in a ZOOMED tab unzooms the tab, which moves what the person sees, and a
+   * `pane.zoom` back would move the focus to that tab when it is in the background. tmux keeps the zoom with
+   * `-Z`; Herdr has no such flag. And `pane.split` never refuses a small pane: from a pane 1 column wide it made
+   * one 0 columns wide. So `pane.layout` is read first, and a zoomed tab is `refused` ("the tab is zoomed on one
+   * pane"), and an anchor whose half would be no cell at all is `refused` too, as tmux's own "no space for a new
+   * pane" is. The read is a read: a time-out there made nothing, so it is never `unconfirmed`. A zoom the person
+   * toggles between the read and the split is not seen, a window of milliseconds.
+   *
+   * A Herdr that predates either verb answers `invalid_request` with "unknown variant": that is `unsupported`,
+   * so the caller gets `launch.place_unsupported` and never `pane.create_failed`, and the adapter stops dialing
+   * it, as {@link openAsWorktree} does for `worktree.open`. Collie names no oldest Herdr for Linux, and no build
+   * before 0.9.5 could be probed here, so this guard is kept rather than proven needed.
+   */
+  async splitPane(request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    if (!this.supportsSplit) return muxUnsupported("splitPane", SPLIT_PREDATES);
+    let layout: Awaited<ReturnType<HerdrRpc["paneLayout"]>>;
+    try {
+      layout = await this.client.paneLayout(request.paneId);
+    } catch (err) {
+      return this.splitPredates(err) ?? transportRefusal(err);
+    }
+    if (layout.zoomed) return muxRefused(SPLIT_ZOOMED);
+    const anchor = layout.panes.find((pane) => pane.paneId === request.paneId);
+    const side = request.direction === "right" ? anchor?.width : anchor?.height;
+    if (side !== undefined && side < MIN_SPLIT_CELLS) return muxRefused(SPLIT_TOO_SMALL);
+    const opts: Parameters<HerdrClient["splitPane"]>[2] = {};
+    const asked = requestedCwd(request.cwd);
+    if (asked !== undefined) opts.cwd = asked;
+    try {
+      const created = await this.client.splitPane(request.paneId, request.direction, opts);
+      return muxOk(toCreatedPane(created));
+    } catch (err) {
+      return this.splitPredates(err) ?? createRefusal(err);
+    }
+  }
+
+  /** `unsupported` when Herdr answered that it does not know a verb the split needs, and from then on; else `null`. */
+  private splitPredates<T>(err: T): MuxRefusalOutcome | null {
+    const detail = reason(err);
+    if (!SPLIT_VERBS.some((verb) => detail.includes(`unknown variant \`${verb}\``))) return null;
+    this.supportsSplit = false;
+    console.log("[mux] herdr predates pane.split or pane.layout — a start beside a pane is refused here");
+    return muxUnsupported("splitPane", SPLIT_PREDATES);
+  }
+
   async renameTab(tabId: string, label: string): Promise<MuxAck> {
     return this.attempt(() => this.client.renameTab(tabId, label));
   }
 
   async closeTab(tabId: string): Promise<MuxAck> {
     return this.attempt(() => this.client.closeTab(tabId));
+  }
+
+  /**
+   * A space moved in Herdr's own list (ADR 0202), so Herdr's sidebar shows the new order too. The gap index
+   * `workspace.move` reads is worked out here from Herdr's own list, read just before, never from the
+   * bridge's: the two agree unless the person drags in Herdr in between, a window of milliseconds. A Herdr
+   * that predates the verb answers `unsupported`, and from then on, so the bridge keeps its own list.
+   */
+  async moveSpace(spaceId: string, beforeSpaceId: string | null): Promise<MuxOutcome<MuxMoved>> {
+    if (!this.supportsMove) return muxOk("keep");
+    let ids: string[];
+    try {
+      ids = (await this.client.listWorkspaces()).map((w) => w.workspace_id);
+    } catch (err) {
+      return transportRefusal(err);
+    }
+    const index = gapIndex(ids, spaceId, beforeSpaceId);
+    if (index === null) return muxGone(`no space ${spaceId}${beforeSpaceId === null ? "" : ` or ${beforeSpaceId}`} in Herdr's list`);
+    try {
+      await this.client.moveWorkspace(spaceId, index);
+      return muxOk("moved");
+    } catch (err) {
+      return this.movePredates(err, "workspace.move") ?? transportRefusal(err);
+    }
+  }
+
+  /** A tab moved inside its space in Herdr's own tab bar (ADR 0202), with the rules of {@link moveSpace}. */
+  async moveTab(tabId: string, beforeTabId: string | null): Promise<MuxOutcome<MuxMoved>> {
+    if (!this.supportsMove) return muxOk("keep");
+    let ids: string[];
+    try {
+      const tabs = await this.client.listTabs();
+      const space = tabs.find((t) => t.tab_id === tabId)?.workspace_id;
+      ids = tabs.filter((t) => t.workspace_id === space).map((t) => t.tab_id);
+    } catch (err) {
+      return transportRefusal(err);
+    }
+    const index = gapIndex(ids, tabId, beforeTabId);
+    if (index === null) return muxGone(`no tab ${tabId}${beforeTabId === null ? "" : ` or ${beforeTabId}`} in its space in Herdr`);
+    try {
+      await this.client.moveTab(tabId, index);
+      return muxOk("moved");
+    } catch (err) {
+      return this.movePredates(err, "tab.move") ?? transportRefusal(err);
+    }
+  }
+
+  /** `keep` when Herdr answered that it does not know a move verb, and from then on; else `null`. */
+  private movePredates<T>(err: T, verb: string): MuxOutcome<MuxMoved> | null {
+    if (!reason(err).includes(`unknown variant \`${verb}\``)) return null;
+    this.supportsMove = false;
+    console.log("[mux] herdr predates workspace.move or tab.move, so Collie keeps its own order for spaces and tabs");
+    return muxOk("keep");
   }
 
   /** A new space with a fresh shell pane. Herdr returns the workspace record, so its label is real. */
@@ -692,6 +834,12 @@ function toMuxPane(
   // Scrollback depth + viewport = what a `recent` read can yield. Omitted when the server predates
   // `scroll`, so an older Herdr reads as "unknown" rather than "zero".
   if (raw.scroll) pane.readableLines = raw.scroll.max_offset_from_bottom + raw.scroll.viewport_rows;
+  // The next prompts the agent suggested, from its pane's `suggestion_N` tokens. Omitted when none.
+  const suggestions = paneSuggestions(raw.tokens);
+  if (suggestions.length > 0) pane.suggestions = suggestions;
+  // Where an orchestrating agent placed this pane, off its `collie_*` pane tokens (bridge/mux/pane-tree.ts).
+  const tree = paneTreeOf(raw.tokens);
+  if (tree !== undefined) pane.tree = tree;
   pane.revision = raw.revision;
   return pane;
 }

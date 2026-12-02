@@ -226,6 +226,17 @@ export function promptStateAfter(known: Pick<HookSource, "pid" | "pidStartTime" 
   return known.prompt;
 }
 
+/**
+ * Whether a pane's hooks send prompt edges after one more edge: a prompt or a start edge says so, and the
+ * fact carries over while the process is the same one. A source whose edges are only stops (a harness's
+ * turn-end notifier, with no prompt hook installed) never says so, so the Send Protocol opens no wait for
+ * a prompt edge that cannot come (ADR 0197).
+ */
+export function promptsAfter(known: Pick<HookSource, "pid" | "pidStartTime" | "prompts"> | undefined, record: EdgeRecord, kind: EdgeKind): boolean {
+  if (kind === "prompt" || kind === "start") return true;
+  return known !== undefined && known.pid === record.pid && known.pidStartTime === record.pidStartTime && known.prompts;
+}
+
 /** The live hook source of one pane. */
 interface HookSource {
   readonly target: EdgeTarget;
@@ -241,6 +252,11 @@ interface HookSource {
   readonly model: ModelReading | undefined;
   /** Whether a prompt has reached the pane's session ({@link PromptState}). */
   readonly prompt: PromptState;
+  /**
+   * Whether this process's hooks send prompt edges: a prompt or a start edge of the same process came
+   * ({@link promptsAfter}). In memory; a seed reads it back from the saved latch and record.
+   */
+  readonly prompts: boolean;
   /** The agent session its edges name now, and the one the same process named before ({@link sessionAfter}). */
   readonly agentSession: AgentSessionPair | undefined;
 }
@@ -532,12 +548,13 @@ export class EdgeRouter {
     } else {
       const model = modelAfter(this.sources.get(key), record);
       const prompt = promptStateAfter(this.sources.get(key), record, kind);
+      const prompts = promptsAfter(this.sources.get(key), record, kind);
       // `/clear` sends an end and then a start from the same process: the session it ended is the previous one.
       const known = this.sources.get(key) ?? this.ended.get(key);
       const same = known !== undefined && known.pid === record.pid && known.pidStartTime === record.pidStartTime;
       const agentSession = withStartSource(same ? known.agentSession : undefined, sessionAfter(known, record), record, kind);
       this.ended.delete(key);
-      this.remember(key, { target: placement.target, paneId: placement.paneId, pid: record.pid, pidStartTime: record.pidStartTime, record, model, prompt, agentSession });
+      this.remember(key, { target: placement.target, paneId: placement.paneId, pid: record.pid, pidStartTime: record.pidStartTime, record, model, prompt, prompts, agentSession });
     }
     this.log(
       [
@@ -570,7 +587,10 @@ export class EdgeRouter {
         // The saved model keeps the time its hook ran, so a log that named a model after it still wins.
         const model = saved.record.model === undefined ? undefined : { model: saved.record.model, at: saved.modelAt ?? saved.record.at };
         const agentSession = saved.record.session === undefined ? undefined : { current: saved.record.session, previous: null };
-        if (!this.sources.has(key)) this.remember(key, { target: placement.target, paneId: placement.paneId, pid: saved.record.pid, pidStartTime: saved.record.pidStartTime, record: saved.record, model, prompt: promptStateOf(saved.prompt), agentSession });
+        const prompt = promptStateOf(saved.prompt);
+        // A known latch came from a prompt or a start edge; so does a saved record of either kind.
+        const prompts = prompt !== "unknown" || promptsAfter(undefined, saved.record, kindOfEdge(saved.record));
+        if (!this.sources.has(key)) this.remember(key, { target: placement.target, paneId: placement.paneId, pid: saved.record.pid, pidStartTime: saved.record.pidStartTime, record: saved.record, model, prompt, prompts, agentSession });
       } else if (placement.reason === "no-pane" && this.now() < this.seedUntil) {
         waiting.push(saved);
       }
@@ -593,6 +613,14 @@ export class EdgeRouter {
    */
   noPromptYet(session: string, paneId: string): boolean {
     return this.sources.get(keyOf(session, paneId))?.prompt === "no-prompt-yet";
+  }
+
+  /**
+   * Whether the pane's live hook source sends prompt edges ({@link promptsAfter}): only then may a send's
+   * `unknown` wait for one (M102 spec 13). No live source, or one that sent only stops, reads false.
+   */
+  promptEdgesOf(session: string, paneId: string): boolean {
+    return this.sources.get(keyOf(session, paneId))?.prompts === true;
   }
 
   /**

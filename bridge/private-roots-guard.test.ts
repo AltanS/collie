@@ -39,6 +39,7 @@ interface Elsewhere {
 
 const ELSEWHERE: readonly Elsewhere[] = [
   { file: "bridge/surface/pane-lock.ts", count: 8, why: "the machine-wide pane locks (M102 spec 16, and the folder made again when it vanished) are shared by every bridge of the user, so they cannot sit in one bridge's state folder: the user's runtime folder, else the state home; a lock holds a pid, a start time and two times, nothing private, and its 0600 and 0700 only keep other users from blocking a pane" },
+  { file: "cli/install-lock.ts", count: 4, why: "the per-install update lock is shared by every instance of one install, so it cannot sit in one instance's state folder (that gap is what it closes): `<home>/.local/state/collie-install-locks/<key>/update.lock`, the folder at 0700 and the file at 0600 (created, and rewritten by the heartbeat and by the `_apply-update` child's mark, each through a temp file beside it); it holds a pid, a time, an instance name and the child's pid, nothing private, and its modes only keep other users from blocking an update" },
   { file: "bridge/door/listener.ts", count: 2, why: "the local door's socket and its folder: the path is `doorSocketPath(stateDir)`, `<stateDir>/door/sock`, handed in by index.ts; the door runs on Linux only (ADR 0181)" },
   { file: "bridge/activity.ts", count: 2, why: "`this.dir` is `cfg.stateDir`, set in the constructor" },
   { file: "bridge/audit.ts", count: 1, why: "the appender is handed `<stateDir>/audit.log` by index.ts and cli/crew.ts" },
@@ -47,6 +48,7 @@ const ELSEWHERE: readonly Elsewhere[] = [
   { file: "cli/config.ts", count: 2, why: "`collie config set` writes config.toml into the config folder or ~/.collie, which the loader checks" },
   { file: "cli/hooks.ts", count: 2, why: "an agent's own settings file (~/.claude), not Collie's; documented as not covered" },
   { file: "cli/codex-hooks.ts", count: 2, why: "an agent's own config file ($CODEX_HOME/config.toml), not Collie's; the same case as cli/hooks.ts" },
+  { file: "cli/codex-native.ts", count: 2, why: "an agent's own hooks file ($CODEX_HOME/hooks.json) and its one-time backup, not Collie's; the same case as cli/codex-hooks.ts, and the install refuses Windows" },
   { file: "cli/skill-install.ts", count: 1, why: "the one-time `.collie-backup` copy beside an agent's own instruction file (~/.codex/AGENTS.md and kin), not Collie's; the same case as cli/hooks.ts" },
   { file: "cli/update.ts", count: 1, why: "the staging log is `stagingLogPath(deps.ctx.stateDir, runId)`, set further up the same function" },
   { file: "bridge/inside/server.ts", count: 3, why: "the inside socket is `insideSocketPath(cfg.stateDir)`, `<stateDir>/inside/sock` (M99): its folder at 0700 and the socket at 0600; the socket path is handed in, so the root is named in index.ts" },
@@ -92,6 +94,7 @@ const ELSEWHERE: readonly Elsewhere[] = [
   { file: "bridge/surface/hold.ts", count: 3, why: "the hold socket's folder and file, `holdSocketPath(cfg.stateDir)` from index.ts (M56 spec 12): `<stateDir>/hold` at 0700 and its `sock` at 0600; the server does not start on Windows" },
   { file: "cli/token.ts", count: 1, why: "`collie token mint --out <file>` (M109 specs 03 and 04a) creates the file the person names, a new file only (`wx`, 0600), and gives it its own private access list through `makePrivateFile` (icacls on Windows) before the token goes in; a refused list removes the file and mints nothing" },
   { file: "bridge/owner-only.ts", count: 2, why: "the private-folder code itself: the backup folder inside the state folder, and the folder being made private" },
+  { file: "cli/doctor.rig.ts", count: 1, why: "the doctor tests' harness, test code that writes nothing: its fake owner-only seam answers a stat of 0600 for the fixture's paths, and every write seam of it throws" },
   { file: "bridge/account-links.ts", count: 2, why: "an account folder and the folders it links, under the person's home (M101), the agent's own folders, not Collie's; the same case as cli/hooks.ts" },
 ];
 

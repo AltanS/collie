@@ -1,0 +1,40 @@
+  The sample project holds five small modules and one script.
+
+● Read 3 files (ctrl+o to expand)
+
+● The modules each export one function that adds two numbers and a fixed offset.
+  The script counts the lines of one file after a short wait.
+
+  - math1 to math5: one function each, three lines long.
+  - scripts: one shell script, four lines long.
+
+● I started four background agents to check each part on its own.
+
+● 4 background agents launched (↓ to manage)
+   ├ Check the modules
+   ├ Check the script
+   ├ Count the lines
+   └ List the folders
+
+● started
+
+● Agent "List the folders" is waiting on its own background work · 0s
+
+● The folder list is pending. I will report it when the agent ends.
+
+  Nothing else is running in the main session.
+
+
+[38;2;153;153;153m✻[0m [38;2;153;153;153mWaiting for [0m[1;38;2;153;153;153m4[0m[38;2;153;153;153m background agents to finish[0m
+                                                                                                                                                      [38;2;153;153;153m000000 tokens[0m
+[38;2;136;136;136m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+❯ [7m [0m
+[38;2;136;136;136m─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+
+  [38;2;255;193;7m⏵⏵ auto mode on[0m[38;2;153;153;153m (shift+tab to cycle) · ← 1 agent[0m
+
+[1m  ● main[0m
+[38;2;153;153;153m  ◯ general-purpose  Checking the modules, one function at a time[0m                                                                           [38;2;153;153;153m0m 0s · ↓ 000.0k tokens[0m
+[38;2;153;153;153m  ◯ general-purpose  Counting the lines of every source file[0m                                                                                [38;2;153;153;153m0m 0s · ↓ 000.0k tokens[0m
+[38;2;153;153;153m  ◯ general-purpose  Reading the script and its comments[0m                                                                                    [38;2;153;153;153m0m 0s · ↓ 000.0k tokens[0m
+[38;2;153;153;153m  ◯ general-purpose  Listing the folders of the project[0m                                                                                     [38;2;153;153;153m0m 0s · ↓ 000.0k tokens[0m

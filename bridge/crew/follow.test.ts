@@ -32,6 +32,7 @@ import {
   type FollowFacts,
   type TurnMember,
 } from "./follow.ts";
+import { CONFIG_CHECK_ID } from "../update-action.ts";
 import { member as fixtureMember, neverProxy } from "./fixtures.ts";
 import { CrewLead } from "./lead.ts";
 import { CrewRegistry } from "./registry.ts";
@@ -217,6 +218,14 @@ describe("the peer's guards", () => {
     const d = await followDecision(facts(), { preflight: () => Promise.resolve(null) });
     expect(d.kind === "refuse" && d.reason).toBe("preflight-red");
     expect(d.kind === "refuse" && d.detail).toContain("could not be run");
+  });
+
+  test("a member whose config does not load keeps a plain line, never the sentence with its file path", async () => {
+    const d = await followDecision(facts(), {
+      preflight: () => Promise.resolve(red(CONFIG_CHECK_ID, "COLLIE_INSTANCE takes the short word, the part after `collie-`. In /h/x/.env, write `COLLIE_INSTANCE=next`, not `collie-next`.")),
+    });
+    expect(d.kind === "refuse" && d.reason).toBe("preflight-red");
+    expect(d.kind === "refuse" && d.detail).toBe("this machine's config does not load; run `collie doctor` on it");
   });
 
   test("guard 8: the tag must resolve upstream, over anonymous https", async () => {
@@ -1467,6 +1476,58 @@ describe("counsel on the 1.12.0 fix: every crew run ends, and says why", () => {
       turns.observe([member()], T0, { release: "1.11.1", run: leadRun(state) });
       expect(turns.peerLegs()[0]).toMatchObject({ state: "unreachable", reason: `not started: the lead's update ended ${state}` });
       expect(turns.current()).toBeNull();
+    }
+  });
+
+  test("A refused lead run (idle WITH a reason, this run's id) closes the run on that sweep, with its reason", () => {
+    const turns = new UpdateTurns(() => {});
+    turns.begin(RUN, "1.12.0", T0);
+    const refused = { ...leadRun("idle"), reason: "the instance next of this install is updating; nothing was changed" };
+    turns.observe([member()], T0, { release: "1.11.1", run: refused });
+    expect(turns.peerLegs()[0]).toMatchObject({
+      state: "unreachable",
+      reason: "not started: the lead's update was refused: the instance next of this install is updating; nothing was changed",
+    });
+    expect(turns.current()).toBeNull();
+  });
+
+  test("idle with NO reason (the 1.31.0 record), or a refused record of another run, is read as before: one wall clock", () => {
+    const records = [
+      // What a 1.31.0 updater leaves: idle, no reason.
+      { state: "idle" as const, runId: RUN, to: "v1.12.0" },
+      { ...leadRun("idle", "r-earlier"), reason: "the instance next of this install is updating; nothing was changed" },
+    ];
+    for (const record of records) {
+      const turns = new UpdateTurns(() => {});
+      turns.begin(RUN, "1.12.0", T0);
+      turns.observe([member()], T0, { release: "1.11.1", run: record });
+      expect(turns.peerLegs()[0]?.state).toBe("waiting");
+      turns.observe([member()], T0 + LEG_WALL_CLOCK_MS, { release: "1.11.1", run: record });
+      expect(turns.peerLegs()[0]).toMatchObject({ state: "unreachable", reason: "not started: the lead states 1.11.1, not 1.12.0" });
+    }
+  });
+
+  test("a member's refused run (idle WITH a reason, this run's id) ends its leg at once with the member's reason", () => {
+    const reason = "the instance next of this install is updating; this run did not touch current";
+    const turns = new UpdateTurns(() => {});
+    turns.begin(RUN, "1.12.0", T0);
+    const lead = { release: "1.12.0", run: leadRun("done") };
+    turns.observe([member()], T0, lead);
+    turns.observe([member({ run: { state: "idle", to: null, runId: RUN, reason, updatedAt: T0 + MIN } })], T0 + MIN, lead);
+    expect(turns.peerLegs()[0]).toMatchObject({ state: "rolled-back", reason });
+  });
+
+  test("a member's idle record with no reason (1.31.0) or of another run does not end its leg", () => {
+    for (const record of [
+      { state: "idle" as const, to: null, runId: RUN, reason: null, updatedAt: T0 + MIN },
+      { state: "idle" as const, to: null, runId: "r-earlier", reason: "refused", updatedAt: T0 + MIN },
+    ]) {
+      const turns = new UpdateTurns(() => {});
+      turns.begin(RUN, "1.12.0", T0);
+      const lead = { release: "1.12.0", run: leadRun("done") };
+      turns.observe([member()], T0, lead);
+      turns.observe([member({ run: record })], T0 + MIN, lead);
+      expect(turns.peerLegs()[0]?.state).not.toBe("rolled-back");
     }
   });
 

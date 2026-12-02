@@ -132,6 +132,11 @@ With `automatic-rename` on, tmux renames a window after whatever program is runn
 shows the last folder of that window's active pane instead, since a screenful of tabs named `bash`
 says nothing. A window you named yourself keeps that name.
 
+A start with `place` of kind `pane` ([Where a start lands](api.md#where-a-start-lands)) runs
+`split-window -d`: the new pane takes half of the anchor pane, and the active pane stays. In a
+zoomed window Collie adds `-Z`, so the window stays zoomed on the pane you see. A pane with no room
+for half refuses it, and the start answers `pane.create_failed`.
+
 ### zellij notes
 
 If your distribution lacks zellij packages, download a binary from
@@ -173,6 +178,8 @@ Collie reads Tern sessions as spaces, tabs as tabs, and blocks as panes. The end
 Tern reports lifecycle events via `tern events`, enabling immediate topology change notifications.
 
 "Show in terminal" moves your Tern window to the pane's Tern session and tab and focuses its block. A tab or a Tern session that Collie creates opens in the background and does not move your window.
+
+A start split beside a pane is refused: Tern has no verb that splits one pane beside another.
 
 Collie does not detect Tern on its own, as it does not detect tuios: name it with `COLLIE_MUX=tern`. Typed text longer than 128 KiB is refused, because it travels as one command-line argument.
 
@@ -256,7 +263,8 @@ Some things work differently on Rex:
 A durable agent that you attach is not a terminal, and it has no screen. [Durable agents](durable-agents.md)
 covers how to attach one with `collie durable attach`, the older form that drives a durable agent alone
 with `COLLIE_MUX=durable`, the two ways to reach a durable agent, what it can do on the phone, and what to
-check when it shows as unreachable.
+check when it shows as unreachable. A durable agent has no terminal, so a start in a tab or a pane
+beside a pane is refused there.
 
 ### tuios notes
 
@@ -291,6 +299,7 @@ Some things work differently on tuios:
   tuios cannot move a terminal to another tuios session. If no terminal shows the pane's tuios session,
   Collie refuses and names the tuios session the terminal shows.
 - A **New worktree** opens as a new tuios session.
+- A start split beside a pane is refused: tuios lays out windows, not panes split beside a pane.
 
 ### herdr-core notes
 
@@ -302,7 +311,9 @@ as a separate multiplexer.
 
 ```bash
 COLLIE_MUX=herdr-core collie start
-collie hooks install claude   # History and Chat for Claude panes
+collie hooks install claude           # History and Chat for Claude panes
+collie hooks install codex --native   # History and Chat for Codex panes
+codex --no-daemon                     # on macOS, or two Codex in one folder
 ```
 
 With `COLLIE_MUX` unset, Collie picks the core on its own only when the core's socket is there and
@@ -343,6 +354,10 @@ What works:
   hook never changes the agent name or the status the core reported. A pane that stays quiet for
   more than twelve hours keeps its Chat and History while the Claude process still runs. Collie drops
   the session when the process is gone.
+- History and Chat for a Codex pane, once `collie hooks install codex --native` is done. Codex asks
+  you to trust the new hooks at its next start. On Linux plain `codex` works while one Codex runs in
+  a folder. On macOS, or for two Codex windows in one folder, start Codex as `codex --no-daemon`.
+  See [Codex native hooks](#codex-native-hooks).
 - History and Chat for a pi or Oh My Pi pane, with no hook. Collie finds the pane's session log from
   the pane's folder: pi keeps one log folder per working directory, and the newest log whose header
   names that folder is the pane's.
@@ -359,13 +374,17 @@ What looks different on the core:
 
 - **The mirror has no colour.** The core hands out the screen as plain text. The phone shows the
   words and the layout of the screen, and none of the agent's colours.
-- **Claude's History needs a hook.** The core does not know the agent's conversation. A Claude pane has
-  History and Chat once `collie hooks install claude` is done. pi and Oh My Pi need no hook, because
+- **Claude's and Codex's History needs a hook.** The core does not know the agent's conversation. A
+  Claude pane has History and Chat once `collie hooks install claude` is done. A Codex pane has them
+  once `collie hooks install codex --native` is done (on macOS, or for two Codex windows in one
+  folder, start Codex as `codex --no-daemon`). pi and Oh My Pi need no hook, because
   Collie finds their log from the pane's folder. A fresh pi or Oh My Pi pane shows an empty Chat until
   the agent's first reply, because pi writes its log only then. An older log in the same folder is not
   shown for a pane whose program started after it, and `pi --resume` keeps its Chat.
 - **Text and submit stay separate.** Collie checks the input box before submitting. Multiline
   insertion and Oh My Pi's follow-up key use direct input, without the core's named-key quiet wait.
+- **A start split beside a pane is refused.** herdr-app owns the split tree of a tab, and a terminal
+  Collie starts cannot ask it for a place. A start opens as a new tab instead, when you ask for one.
 - **The last viewer sets the width.** The terminal has the width of the last window that looked at it.
   herdr-app on a phone makes Claude narrow, and the phone then shows it narrow too. When no window
   looks at the terminal, it goes back to 200 columns.
@@ -387,7 +406,8 @@ What the core cannot do:
   its folder.
 - Focus a terminal, so "Show in terminal" is missing. herdr-app keeps focus on its own screen.
 - Show colour. The core hands out the screen as text only.
-- Show History for a Claude pane before its hook is installed, or for an agent other than Claude, pi and Oh My Pi.
+- Show History for a Claude or Codex pane before its hook is installed, or for an agent other than
+  Claude, Codex, pi and Oh My Pi.
 - Show a terminal on another machine. Terminals of machines added to the core (`box/t7`) are not
   shown. Add that machine to your [crew](crew.md) and its own Collie shows them.
 - List sessions.
@@ -413,23 +433,26 @@ herdr-app check ~/.config/herdr-app/mods/collie
 The panel shows whether the bridge runs, its version, mode, port and service, the phone URL and how
 many devices are paired. Its buttons run `collie start`, `stop`, `restart` and `push-test`. **Pair a
 phone** shows a single-use code and its QR code, and writes the code nowhere. On a machine with two
-instances, give the panel's block the prop `{ "instance": "hc" }` in your layout to watch the named
-instance. To remove the panel, delete `~/.config/herdr-app/mods/collie`. The
+instances, give the panel's block the prop `{ "instance": "collie-hc" }` in your layout to watch the named
+instance. The short name from an older layout, such as `"hc"`, still works. Without the prop the panel
+watches `collie`, the first instance. To remove the panel, delete `~/.config/herdr-app/mods/collie`. The
 [mod's README](https://github.com/AltanS/collie/blob/main/herdr-app-mod/collie/README.md) lists every program it runs.
 
 ### Two instances on one machine
 
 One instance drives one multiplexer. To mirror the Herdr TUI and the Herdr core on one machine, run
-two Collie instances and join them in one crew. Here the default instance drives the Herdr TUI and
-becomes the lead. A second instance, `hc`, drives the core.
+two Collie instances and join them in one crew. Here the first instance, `collie`, drives the Herdr TUI and
+becomes the lead. A second instance, `collie-hc`, drives the core. An instance is named by its full name:
+`collie` for the first, `collie-<name>` for another.
 
-1. Make the config folder for the instance `hc`.
+1. Make the config folder for the instance `collie-hc`.
 
    ```bash
    mkdir -p ~/.config/herdr/plugins/config/herdr.collie-hc
    ```
 
-2. Write its `.env` with its own name, port, state folder and multiplexer.
+2. Write its `.env` with its own name, port, state folder and multiplexer. The `COLLIE_INSTANCE`
+   line keeps the short word; on a command line you name the instance in full, `--instance collie-hc`.
 
    ```bash
    # ~/.config/herdr/plugins/config/herdr.collie-hc/.env
@@ -444,19 +467,19 @@ becomes the lead. A second instance, `hc`, drives the core.
 3. Start the instance.
 
    ```bash
-   COLLIE_INSTANCE=hc collie start
+   collie start --instance collie-hc
    ```
 
-4. On the default instance, make an invite.
+4. On the first instance, make an invite.
 
    ```bash
    collie crew invite
    ```
 
-5. Join the crew from the instance `hc`, with its own port as the address, and paste the token.
+5. Join the crew from the instance `collie-hc`, with its own port as the address, and paste the token.
 
    ```bash
-   COLLIE_INSTANCE=hc collie crew join https://lead.tail1234.ts.net \
+   collie crew join --instance collie-hc https://lead.tail1234.ts.net \
      --address 127.0.0.1:8794
    ```
 
@@ -472,9 +495,9 @@ becomes the lead. A second instance, `hc`, drives the core.
    collie hooks install claude
    ```
 
-In step 5, use the lead address that `invite` prints. The instance `hc` joins as `<hostname>-hc`,
-for example `lodge-hc`. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
-Every verb for the second instance needs `COLLIE_INSTANCE=hc` in front of it. A hook reaches every
+In step 5, use the lead address that `invite` prints. The instance `collie-hc` joins as `<hostname>-hc`,
+for example `lodge-hc`. The member id keeps the short part. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
+Every verb for the second instance needs `--instance collie-hc` (or `COLLIE_INSTANCE=hc` in front of it). A hook reaches every
 running bridge on the machine, so one hook install serves both. `collie mux list` shows which
 instance drives which multiplexer.
 
@@ -498,11 +521,11 @@ drives. The command only reads: it starts and writes nothing.
 
 ```text
 MUX         PRESENT                    DRIVEN BY    HINT
-herdr       yes                        next (8788)
-herdr-core  yes                        hc (8794)
+herdr       yes                        collie-next (8788)
+herdr-core  yes                        collie-hc (8794)
 rex         no                         -
 tern        no                         -
-tmux        yes                        tmux (8789)
+tmux        yes                        collie-tmux (8789)
 tuios       no                         -
 zellij      yes                        -            COLLIE_INSTANCE=<name> COLLIE_PORT=<port> COLLIE_MUX=zellij collie start
 durable     a program, not a terminal  -
@@ -585,7 +608,7 @@ Behavior details for Claude configuration changes:
   runs the hooks read the token count from the end of the session transcript and divide it by that
   stated size. Without the wrap (no statusLine, `--no-statusline`, or Windows) the figure is the
   token count itself, `ctx 222k`, never a guessed percent; with Context and limits on Dots there is no
-  context dot then. `collie update` does not change your settings; `collie doctor` says in its
+  context dot then, and on Off the whole line is hidden. `collie update` does not change your settings; `collie doctor` says in its
   `statusline-claude` row when a statusLine could be wrapped and is not.
 - **The wrap is the one road for Claude's limits.** Usually that is the 5-hour and 7-day windows,
   and a weekly window for one model when the plan has it. Claude Code hands them to the statusLine
@@ -633,6 +656,7 @@ exact specification.
 | ["Show in terminal"](../MUX_CONTRACT.md#capabilities) | yes | yes | **no**, zellij accepts the request and moves nothing | **no**, a screen follows only where a Rex app shows the session |
 | [open / rename / close a tab](../MUX_CONTRACT.md#capabilities) | yes | yes (opening is refused on the tmux crash case above) | yes | yes |
 | [open a space](../MUX_CONTRACT.md#capabilities) | yes | yes | **no**, a session it made would be invisible to it | yes |
+| [a start split beside a pane](api.md#where-a-start-lands) (experimental, `splitPane`) | yes, the focus stays; a zoomed tab refuses it | yes, the focus and the zoom stay | **no**, zellij splits only the pane that has its focus | **no**, Rex has no verb that splits one block beside another |
 | [a **New worktree**](../MUX_CONTRACT.md#contract-owned-rules) | yes, with git | yes, with git | **no**, it cannot open a space | yes, with git |
 | [pane history](../MUX_CONTRACT.md#capabilities) | from Herdr's own pane record | from the beacon's session key | from the beacon's session key | from the beacon's session key (Claude Code only) |
 
@@ -932,8 +956,9 @@ says in how many settings files the hooks hold permissions.
 
 #### Codex
 
-Codex has one outside hook, its `notify` command. Collie can use it for a hook edge when a Codex turn
-ends:
+Codex has two outside hooks: its `notify` command, and its own hooks in `hooks.json`
+([Codex native hooks](#codex-native-hooks), below). Collie can use the notify command for a hook
+edge when a Codex turn ends:
 
 ```console
 $ collie hooks install codex
@@ -958,8 +983,9 @@ it starts again.
 Codex sends one event, `agent-turn-complete`, at the end of each turn. Collie writes it as a stop
 edge, and the screen read after it decides whether the pane is free. The limits:
 
-- Codex sends no event for an approval dialog or for a new prompt. The screen alone shows a dialog,
-  and a send from the phone never shows as Confirmed on a Codex pane.
+- Codex sends no notify event for an approval dialog or for a new prompt. The screen alone shows a
+  dialog. With the notify command alone, a send from the phone never shows as Confirmed on a Codex
+  pane. The native hooks add a prompt edge.
 - Codex 0.163.0 runs the notify command from a background helper (`codex app-server`). Collie finds
   the Codex window in `/proc` with the same `CODEX_HOME` and the folder of the event. This is Linux
   only.
@@ -979,6 +1005,70 @@ Collie answers a Codex approval with one key: the option's digit, `y`, or Escape
 prompt of Codex 0.156 walks. There Collie presses the arrow keys, reads the pointer back, then
 presses Enter. A Codex question dialog also takes one key, the option's digit. In Codex 0.163.0 the
 digit answers at once. On the last question it sends all the answers.
+
+#### Codex native hooks
+
+```console
+$ collie hooks install codex --native
+$ collie hooks status
+/home/you/.codex/hooks.json: native hooks installed. Codex runs them once you trust them
+```
+
+Codex also runs hooks of its own, from `$CODEX_HOME/hooks.json` (`~/.codex/hooks.json` when
+`CODEX_HOME` is not set). `--native` adds one Collie entry for each of four events, and each entry
+runs `collie beacon codex-hook`. On herdr-core, tmux, zellij and tern the hook names the pane's
+Codex session, which gives the pane Chat and History. On Herdr it writes hook edges only.
+
+> **Note.** At its next start Codex shows "Hooks need review". Trust the Collie hooks there, or
+> Codex never runs them. Codex asks again after every change to `hooks.json`.
+
+Plain `codex` runs its sessions in a shared background process (`codex app-server`), and runs the
+hooks there too. That process belongs to no pane. On Linux the hook then looks for the Codex window
+behind it: the one Codex on the same `CODEX_HOME` whose working folder is the session's folder. A
+window started with `-C <folder>` or `--cd <folder>` works in that folder. A window that runs
+`codex resume` or `codex fork` may work in any folder, so it counts in every folder. The hook names
+the window's pane, by that window's own environment. When it finds no such window, or two in one
+folder, it writes nothing, not even an edge. On macOS it cannot look, so it writes nothing.
+
+So on Linux plain `codex` works while one Codex runs in a folder. On macOS, for two Codex windows in
+one folder, or beside a `codex resume` or `codex fork`, start Codex in the pane as
+`codex --no-daemon`. Codex then runs each hook in the window itself.
+
+| Codex event | Hook edge | Beacon status |
+| --- | --- | --- |
+| `SessionStart` | start | idle |
+| `UserPromptSubmit` | prompt | working |
+| `Stop` | stop | idle |
+| `SessionEnd` | end | idle |
+
+On herdr-core the core's own status for the pane stays, and the beacon adds the session only. On
+tmux, zellij and tern the beacon also names the pane as a Codex pane, with the status above. The
+prompt edge carries a salted hash of the prompt, so a send from the phone can show as Confirmed.
+
+How the install treats the file:
+
+- It adds its entries at the end, and never changes, moves or removes an entry of yours. Codex keys
+  its trust by an entry's place in the file, so your entries keep their trust.
+- Running it twice changes no bytes. The first change keeps a copy as `hooks.json.collie-backup`.
+- It does not read or change `config.toml`. The `notify` line of `collie hooks install codex` can
+  stay beside the native hooks.
+- `collie hooks uninstall codex --native` removes the native hooks only, and nothing else in the
+  file. When the install created `hooks.json`, the uninstall removes the file again.
+  `collie hooks uninstall codex` removes the notify line only and never writes `hooks.json`; it says
+  when the native hooks are still there.
+- It refuses a `hooks.json` that is a symlink or not valid JSON, and writes nothing.
+- macOS and Linux only. On Windows the install refuses.
+
+The limits:
+
+- Codex names a new session at its first prompt. After `/new` it runs no hook until the next prompt,
+  so until then the pane still shows the Chat of the session before.
+- A Codex sub-agent runs no hook, so it never takes over the pane's Chat.
+- The bridge reads `hooks.json` too, to know the hooks are installed. It uses its own `CODEX_HOME`,
+  so a service needs `Environment=CODEX_HOME=...` when your shell sets `CODEX_HOME`.
+- `collie doctor` reports the install in its `beacon-hooks-codex` row.
+- The events, their timeouts and their edge kinds are data in the Codex profile (`nativeHooks` in
+  `web/src/lib/surface/profiles/codex.json`).
 
 ## Harness profiles
 

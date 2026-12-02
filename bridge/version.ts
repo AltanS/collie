@@ -180,3 +180,11 @@ export function developmentBase(reported: string): string | null {
 }
 
 const DEV_MARKER = "-dev";
+
+/**
+ * The semver a version string names, for comparing what a bridge RUNS against what is on disk: the
+ * build tail (`+<sha>`) and the `-dev`/`-dirty` marks go, a prerelease tail (`-edge.2`) stays.
+ * `1.32.0+22999341e2`, `1.32.0-dev+abc` and `1.32.0` all read as `1.32.0`. A note after the version
+ * (`1.32.0 (manifest; web not built)`) goes too.
+ */
+export const versionCore = (v: string): string => ((v.trim().split(/\s+/)[0] ?? "").split("+")[0] ?? "").replace(/-(?:dev|dirty)$/, "");

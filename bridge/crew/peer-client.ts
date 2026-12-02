@@ -18,13 +18,20 @@ import {
   CREW_STATUS_MUX_FIELD,
   CREW_SURFACE_FIELD,
   CREW_CLIENT_FORWARD_FIELD,
+  CREW_LAUNCH_PLACE_FIELD,
+  CREW_SUGGESTIONS_FIELD,
+  CREW_MENTION_FIELD,
   CREW_PREFIX,
   PAIRING_LABEL_COLLISION,
   PREFLIGHT_FRESH,
   PREFLIGHT_HEADER,
 } from "./router.ts";
 import { cleanHost } from "./machine-host.ts";
+import { CREW_PANE_SEEN_FIELD } from "../pane-seen.ts";
+import { CREW_ORDER_FIELD } from "../order-store.ts";
+import { CREW_PANE_RELATION_FIELD } from "../pane-relation.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
+import { LEAD_READS_HEADER, leadReadsHeader } from "./lead-reads.ts";
 import { DIAL_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, type DialParts } from "./signing.ts";
 import type { CrewRequestInit, CrewTlsOptions } from "./transport.ts";
 import type { Warrant } from "./trust-store.ts";
@@ -595,6 +602,36 @@ export interface HelloResult {
    * whole number. **Absent means "an older build"**: the lead then refuses a client token's write to it.
    */
   readonly clientForward?: number;
+  /**
+   * The `place` grammar that member's launch route reads (M110, `launchPlace`). Set only when it sent a whole
+   * number. **Absent means "an older build"**: the lead then refuses a launch with `place` to it.
+   */
+  readonly launchPlace?: number;
+  /**
+   * The suggested-prompts list that member sends on its panes (ADR 0200, `suggestions`). Set only when it
+   * sent a whole number. **Absent means "an older build"**: no `suggestions` for it in `/api/config?host=`.
+   */
+  readonly suggestions?: number;
+  /**
+   * The file-mention contract that member serves (ADR 0203, `mention`). Set only when it sent a whole number.
+   * **Absent means "an older build"**: no `mention` for it in `/api/config?host=`.
+   */
+  readonly mention?: number;
+  /**
+   * The seen route's number that member reads (ADR 0201, `paneSeen`). Set only when it sent a whole number.
+   * **Absent means "an older build"**: the lead publishes no `paneSeen` for it, so a phone hides "Mark seen".
+   */
+  readonly paneSeen?: number;
+  /**
+   * The order route's number that member reads (ADR 0202, `order`). Set only when it sent a whole number.
+   * **Absent means "an older build"**: the lead publishes no `order` for it and refuses a move to it.
+   */
+  readonly order?: number;
+  /**
+   * The relation contract's number that member serves (ADR 0204, `paneRelation`). Set only when it sent a whole
+   * number. **Absent means "an older build"**: the lead publishes no `paneRelation` for it.
+   */
+  readonly paneRelation?: number;
 }
 
 export interface PeerClientDeps {
@@ -796,6 +833,18 @@ export class PeerClient {
     const surfaceVersion = parseSurfaceVersion(outcome.value);
     // M109 spec 04b's client path, read the same absent-means-closed way.
     const clientForward = parseClientForward(outcome.value);
+    // M110's placement grammar, read the same absent-means-closed way.
+    const launchPlace = parseLaunchPlace(outcome.value);
+    // ADR 0200's suggested prompts, read the same absent-means-closed way.
+    const suggestions = parseSuggestionsVersion(outcome.value);
+    // ADR 0203's file mention, read the same absent-means-closed way.
+    const mention = parseMentionVersion(outcome.value);
+    // ADR 0201's seen route number, read the same absent-means-closed way.
+    const paneSeen = parsePaneSeen(outcome.value);
+    // ADR 0202's order route number, read the same absent-means-closed way.
+    const order = parseOrder(outcome.value);
+    // ADR 0204's relation contract number, read the same absent-means-closed way.
+    const paneRelation = parsePaneRelation(outcome.value);
     const value: HelloResult = {
       protocol,
       member,
@@ -809,7 +858,13 @@ export class PeerClient {
     // Assigned only when sent, so a member that sends none reads exactly as it did before M55.
     const withCards = sessions === null ? value : { ...value, sessions };
     const withSurface = surfaceVersion === null ? withCards : { ...withCards, surfaceVersion };
-    return { ...outcome, value: clientForward === null ? withSurface : { ...withSurface, clientForward } };
+    const withClient = clientForward === null ? withSurface : { ...withSurface, clientForward };
+    const withPlace = launchPlace === null ? withClient : { ...withClient, launchPlace };
+    const withSuggestions = suggestions === null ? withPlace : { ...withPlace, suggestions };
+    const withMention = mention === null ? withSuggestions : { ...withSuggestions, mention };
+    const withSeen = paneSeen === null ? withMention : { ...withMention, paneSeen };
+    const withOrder = order === null ? withSeen : { ...withSeen, order };
+    return { ...outcome, value: paneRelation === null ? withOrder : { ...withOrder, paneRelation } };
   }
 
   /**
@@ -948,7 +1003,10 @@ export class PeerClient {
     // No params at all is `undefined`, not an empty object: a narrow ask must put the same bytes on
     // the wire it has always put.
     const params = Object.keys(query).length === 0 ? undefined : query;
+    // ADR 0204: the lead's own capability numbers, on every sweep, so a member holds back what this lead
+    // cannot read (bridge/crew/lead-reads.ts). Not a release: a dev build states it too.
     const headers: Record<string, string> = {};
+    headers[LEAD_READS_HEADER] = leadReadsHeader();
     if (freshPreflight) headers[PREFLIGHT_HEADER] = PREFLIGHT_FRESH;
     // §20's two, both additive-optional and both absent-means-closed. They are set on the sweep the
     // lead already makes because a running peer never dials its lead — there is no peer-side poll to
@@ -961,7 +1019,6 @@ export class PeerClient {
     if (follow.turn !== undefined && follow.turn !== null) headers[UPDATE_TURN_HEADER] = follow.turn;
     // §21's ack, on the same dial and for the same reason: the member drops what this lead has read.
     if (follow.walkyAck !== undefined && follow.walkyAck !== null) headers[WALKY_ACK_HEADER] = follow.walkyAck;
-    if (Object.keys(headers).length === 0) return this.json(link, "snapshot", params);
     return this.json(
       link,
       "snapshot",
@@ -1718,6 +1775,54 @@ export function parseSurfaceVersion(value: JsonValue): number | null {
  */
 export function parseClientForward(value: JsonValue): number | null {
   const version = asRecord(value)?.[CREW_CLIENT_FORWARD_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/**
+ * The placement grammar off a `hello` answer (M110), or `null` when it sent none. Read like
+ * {@link parseSurfaceVersion}: only a positive safe integer counts.
+ */
+export function parseLaunchPlace(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_LAUNCH_PLACE_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/**
+ * The suggested-prompts list's number off a `hello` answer (ADR 0200), or `null` when it sent none. Read
+ * like {@link parseSurfaceVersion}: only a positive safe integer counts.
+ */
+export function parseSuggestionsVersion(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_SUGGESTIONS_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/**
+ * The file mention's number off a `hello` answer (ADR 0203), or `null` when it sent none. Read like
+ * {@link parseSurfaceVersion}: only a positive safe integer counts.
+ */
+export function parseMentionVersion(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_MENTION_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/**
+ * The seen route's number off a `hello` answer (ADR 0201), or `null` when it sent none. Read like
+ * {@link parseLaunchPlace}: only a positive safe integer counts.
+ */
+export function parsePaneSeen(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_PANE_SEEN_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/** The order route's number off a `hello` answer (ADR 0202), or `null` when it sent none. Read like {@link parsePaneSeen}. */
+export function parseOrder(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_ORDER_FIELD];
+  return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
+}
+
+/** The relation contract's number off a `hello` answer (ADR 0204), or `null` when it sent none. Read like {@link parsePaneSeen}. */
+export function parsePaneRelation(value: JsonValue): number | null {
+  const version = asRecord(value)?.[CREW_PANE_RELATION_FIELD];
   return typeof version === "number" && Number.isSafeInteger(version) && version > 0 ? version : null;
 }
 

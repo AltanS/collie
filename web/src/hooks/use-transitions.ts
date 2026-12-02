@@ -34,7 +34,8 @@ export function useAgentTransitions(agents: AgentView[], openPaneKey: string | n
         if (key === openPaneKey) continue; // you're already looking at it
         if (a.status === "blocked") {
           setStatus(`${a.agent} needs you · ${a.workspaceLabel}`, "warn");
-        } else if (a.status === "done") {
+        } else if (a.status === "done" && a.quietWhenDone !== true) {
+          // A child the multiplexer recorded reports its finish to its parent (ADR 0204): no notice.
           setStatus(`${a.agent} is done · ${a.workspaceLabel}`, "success");
         }
       }

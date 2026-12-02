@@ -114,7 +114,9 @@ the machine does not know is left out. Every other space draws as before.
 
 Running multiple sessions creates multiple waiting prompts. Collie groups panes by workspace and
 marks the ones that need input: a red wash on the row, a dot on the workspace heading, and a count
-on the line at the top, which jumps to the first of them. Hold a row to pin that pane to the top. The
+on the line at the top, which jumps to the first of them. Hold a row and lift for its menu, where
+you can pin that pane to the top. Hold a row until it presses in, then drag it, to move it among the
+panes of its tab; a finger that moves at once scrolls the list instead. The
 clock and hourglass beside the count order the list by recent activity or by the cache that goes
 cold first. On tmux, zellij and Tern, these marks require the beacon hooks from
 [step 3](#3-run-claude-code-in-a-pane).
@@ -123,7 +125,8 @@ A green dot, and the green count at the top, mean a pane that finished and that 
 yet. Open the pane in Collie, or send to it, and its dot becomes a ring and it leaves the green
 count. Work in the pane at your desk does not count as looking: only what you do in Collie stamps the
 mark. The mark is one for all your devices, so a pane you opened on the phone rests on the tablet too
-([ADR 0003](../.adr/0003-one-shared-seen.md)).
+([ADR 0003](../.adr/0003-one-shared-seen.md)). A row that shows the unseen square clears it with a tap
+on the square: the pane is marked seen and does not open.
 
 ## Drive it from your phone with Collie
 

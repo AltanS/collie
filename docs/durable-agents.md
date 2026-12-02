@@ -565,6 +565,64 @@ durable agent. All writes to one conversation share one lock. While a send runs,
 card answer are refused as busy. Stop waits for the lock, at most until its time limit, so a send
 that hangs never keeps Stop out.
 
+## For a client program
+
+This part is experimental, like the rest of this page. It is for a program you write that talks to
+Collie over HTTP, such as a terminal client. [The API over HTTP](api.md) lists every route, and
+[Client tokens](tokens.md#your-own-client) explains the owner token that the writes below need.
+
+**Tell a durable agent from a terminal pane.** On the snapshot, the pane's `agent` is `durable`.
+The test the phone uses is the capability `paneGrid`. A durable agent has no screen, so `paneGrid` is
+false. Read it from the `caps` of the session's card in the snapshot's `sessions` (a card is sent for a machine
+that runs a durable agent), or from `GET /api/config?session=<name>`, in `mux.capabilities`.
+
+**A durable agent is its own session.** Every read and write for its panes carries `?session=<name>`,
+and `host=<member>` when it runs on a crew member. Without `?session=` a request goes to the primary
+session, and a durable agent that is not the primary is not there. The snapshot shows the durable agent's panes with
+`?session=<name>`, or with `?sessions=all` for every session on the machine.
+
+**Read a conversation.**
+
+- `GET /api/pane/<id>/chat?session=<name>` is the conversation. When the session does not hold the pane,
+  the answer is `200` with `available: false` and the reason `no-session`.
+- The open question card is not in the chat. It is on the snapshot row, in `asks`, and `turnId` names the
+  turn it belongs to.
+- `GET /api/durable/conversations` lists the conversations the durable agent keeps, and
+  `GET /api/durable/conversation/<id>/items` reads one. Both take `?session=<name>`.
+
+**Write.** These routes need an owner token. Each takes a `requestId`, a UUID, in the JSON body. The same
+`requestId` for another request is refused with `409`.
+
+| Route | What it does | Body, besides `requestId` |
+| --- | --- | --- |
+| `POST /api/pane/<id>/send` | send text | `text`, and one of `turnId` or `askId`; `steer: true` to steer a running turn |
+| `POST /api/pane/<id>/answer` | answer a question card | `askId`, `revision`, and one of `optionId`, `optionIds`, `text` or `values` |
+| `POST /api/pane/<id>/abort` | stop a turn | one of `turnId` or `askId` |
+| `POST /api/pane/<id>/close` | close a conversation | none |
+| `GET /api/launchers?session=<name>`, then `POST /api/launch` | start a conversation from a starter | `starter` |
+
+The send, the answer and the stop each answer with an `outcome`:
+
+| Outcome | Status | Meaning |
+| --- | --- | --- |
+| `ok` (a send or a stop) or `taken` (an answer) | `200` | the durable agent took it |
+| `too-late` (an answer) | `200` | the question was already decided; `decided` can say by whom |
+| `maybe-applied` | `200` | a repeat after an `unknown` cannot say whether the first try landed; read the chat |
+| `stale` | `409` | the turn or the question changed since you read it; read again |
+| `refused` | `409` | the durable agent refused it; `reason` and `detail` say why |
+| `unknown` | `504` | the durable agent did not say it took it; read the chat before you send again |
+
+A starter launch answers `{ ok: true, pane: { paneId, ... } }`. A launch the durable agent refuses answers
+`200` with `ok: false`.
+
+**What a durable agent does not have.**
+
+- The screen route answers `409` with the code `pane.no_screen` and `detail.capability: "paneGrid"`. No
+  pane of a durable agent has a screen, so an id the session does not hold answers the same way.
+- `/keys` and `/reply` answer `409` with the outcome `refused` (an owner token names its `id` first). Send text with `/send` instead.
+- An owner token cannot rename or focus a conversation, run a belt action, clear or dequeue, change
+  pins, upload a file or reopen a closed conversation. Those routes answer `403` to it.
+
 ## Versions
 
 Collie and a durable agent agree on a wire version in the hello, and today there is one: version 1.

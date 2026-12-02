@@ -331,6 +331,11 @@ function capabilityCalls(adapter: MuxAdapter, targets: CallTargets): CapabilityC
       run: async () => refusalOf(await adapter.createSpace({ cwd: "/tmp" })),
     },
     {
+      capability: "splitPane",
+      writes: true,
+      run: async () => refusalOf(await adapter.splitPane({ paneId: targets.paneId, direction: "right" })),
+    },
+    {
       capability: "setFocus",
       // It moves the OPERATOR's screen, so it is a write in the sense that matters here: the live
       // probe must never run it against a real multiplexer (the header's rule).
@@ -1352,6 +1357,72 @@ const focusFollowsTheMultiplexer: MuxWorldCheck = {
   },
 };
 
+/** Which pane, tab and space the snapshot calls focused, as one comparable line. */
+function focusLine(snapshot: MuxSnapshot, ignore: string): string {
+  const panes = snapshot.panes.filter((pane) => pane.focused && pane.paneId !== ignore).map((pane) => pane.paneId);
+  const tabs = snapshot.tabs.filter((tab) => tab.focused).map((tab) => tab.tabId);
+  const spaces = snapshot.spaces.filter((space) => space.focused).map((space) => space.spaceId);
+  return `panes [${panes.toSorted().join(", ")}] tabs [${tabs.toSorted().join(", ")}] spaces [${spaces.toSorted().join(", ")}]`;
+}
+
+/**
+ * The contract's *A split never moves focus* rule and the meaning of `splitPane` (M110): the new pane is in
+ * the anchor's tab, its id is new and transport-safe, the anchor is still there, and no pane, tab or space
+ * changed its focus. Twice: with the anchor in the focused tab, and with the anchor in a background tab,
+ * because a multiplexer that brings the anchor's tab forward to split it passes the first and fails the
+ * second. An adapter that declares `splitPane` absent must refuse it, and must not have made a pane.
+ */
+const aSplitNeverMovesFocus: MuxWorldCheck = {
+  name: "a split puts a new pane in the anchor's tab and moves no focus, in the focused tab and in a background tab",
+  run(fixture) {
+    return inWorld(fixture, async (world) => {
+      const { adapter } = world;
+      const panes = livePanes(await adapter.snapshot());
+      const front = panes.at(0);
+      const back = panes.find((pane) => front !== undefined && pane.tabId !== front.tabId);
+      if (front === undefined) return ["the fixture's world has no pane to split"];
+      if (!declares(adapter, "splitPane")) {
+        const before = (await adapter.snapshot()).panes.length;
+        const split = await adapter.splitPane({ paneId: front.paneId, direction: "right" });
+        if (split.ok) return ["splitPane is declared absent but the call SUCCEEDED"];
+        const after = (await adapter.snapshot()).panes.length;
+        return after === before ? [] : [`splitPane is declared absent, answered ${describeRefusal(split)}, and the pane count moved from ${String(before)} to ${String(after)}`];
+      }
+      if (back === undefined) return ["the fixture's world has no two tabs to split in front of and behind"];
+      // The operator's screen shows the front pane's tab. A world with no terminal has no focus to put there,
+      // and then both anchors are "background" and the check still holds.
+      await world.focusOutOfBand?.(front.paneId);
+      const problems: string[] = [];
+      const cases = [
+        { where: "the focused tab", anchor: front, direction: "right" },
+        { where: "a background tab", anchor: back, direction: "down" },
+      ] as const;
+      for (const { where, anchor, direction } of cases) {
+        const before = await adapter.snapshot();
+        const split = await adapter.splitPane({ paneId: anchor.paneId, direction });
+        if (!split.ok) {
+          problems.push(`splitPane is declared but answered ${describeRefusal(split)} for an anchor in ${where}`);
+          continue;
+        }
+        const made = split.value.paneId;
+        const after = await adapter.snapshot();
+        if (before.panes.some((pane) => pane.paneId === made)) problems.push(`a split in ${where} answered the existing pane "${made}"`);
+        if (!isValidMuxId(made)) problems.push(`a split in ${where} minted the non-transport-safe id "${made}"`);
+        if (split.value.tabId !== anchor.tabId) problems.push(`a split in ${where} answered tab "${split.value.tabId}", not the anchor's "${anchor.tabId}"`);
+        const listed = after.panes.find((pane) => pane.paneId === made);
+        if (listed === undefined) problems.push(`a split in ${where} answered "${made}" and the snapshot does not list it`);
+        else if (listed.tabId !== anchor.tabId) problems.push(`the pane a split in ${where} made sits in tab "${listed.tabId}", not the anchor's "${anchor.tabId}"`);
+        if (listed?.focused === true) problems.push(`the pane a split in ${where} made took the focus`);
+        if (!after.panes.some((pane) => pane.paneId === anchor.paneId && pane.alive)) problems.push(`a split in ${where} lost its anchor "${anchor.paneId}"`);
+        const was = focusLine(before, made);
+        const is = focusLine(after, made);
+        if (was !== is) problems.push(`a split in ${where} moved the focus: ${was} before, ${is} after`);
+      }
+      return problems;
+    });
+  },
+};
+
 /**
  * Checks that WRITE. Fixture worlds only — never point these at a live multiplexer; they type into
  * panes, rename them, and kill them.
@@ -1373,4 +1444,5 @@ export const MUX_WORLD_CHECKS: readonly MuxWorldCheck[] = [
   scrollbackReachesFurther,
   watchKeepsItsPromise,
   focusFollowsTheMultiplexer,
+  aSplitNeverMovesFocus,
 ];

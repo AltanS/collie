@@ -9,6 +9,11 @@ import {
   STRIP_TAP_TARGET_SQUARE,
 } from "@/components/ui/labelled-strip";
 import { SpaceActionsSheet } from "@/components/space-actions-sheet";
+import { sendMove } from "@/components/move-rows";
+import { canReorder } from "@/lib/order-move";
+import { useAmbientHost, useHostWriteBlock } from "@/components/crew-provider";
+import { useOrder } from "@/hooks/use-order";
+import { useReorderDrag } from "@/hooks/use-reorder-drag";
 import { spaceKey } from "@/lib/hosts";
 import { shortcutTarget } from "@/lib/shortcuts/target";
 import { cn } from "@/lib/utils";
@@ -85,13 +90,22 @@ export function SpaceStrip({
   // The space sheet has one row, Rename, which a program draws only when it takes renames (M53 spec 05). With no
   // such declaration, or no callback to revalidate with, a space chip stays a plain switch and opens nothing.
   const renameOpen = useMuxDeclared("renameSpace", scope);
-  const actionsEnabled = renameOpen && onRenamed !== undefined;
+  // Move (ADR 0202): the sheet also opens for its Move entries, and a hold then a drag moves a chip, where the
+  // space's machine takes `POST /api/order` and this device may write to it.
+  const spaceHost = useAmbientHost(scope?.host);
+  const spaceHostBlock = useHostWriteBlock(spaceHost);
+  const order = useOrder(spaceHost);
+  const moveOpen =
+    canReorder({ route: order, writable: onRenamed !== undefined && readOnly !== true && savedCopy !== true && spaceHostBlock === undefined }) &&
+    workspaces.length > 1;
+  const actionsEnabled = (renameOpen || moveOpen) && onRenamed !== undefined;
+  const spaceIds = workspaces.map((w) => w.workspaceId);
   // The space open here, renamed from the Actions palette (ADR 0165): only where this strip offers the
   // sheet, for the selected space, on a device that may write. The sheet speaks for a quiet machine.
   const openSpace = selected === null ? undefined : workspaces.find((w) => w.workspaceId === selected);
   useShortcutHandler(
     "rename_space",
-    actionsEnabled && openSpace !== undefined && readOnly !== true && savedCopy !== true
+    renameOpen && actionsEnabled && openSpace !== undefined && readOnly !== true && savedCopy !== true
       ? () => {
           setRenameDoor(true);
           sheetAnchor.current = null;
@@ -106,6 +120,22 @@ export function SpaceStrip({
   const hasSpaces = useMuxHasSpaces();
   useLocale();
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const reorder = useReorderDrag({
+    axis: "x",
+    enabled: moveOpen && hasSpaces,
+    scroller: () => scrollerRef.current,
+    onMove: (id, before) => {
+      void sendMove({ level: "space", id, before }, scope, onRenamed);
+    },
+    // The chip's menu opens at the lift of a still hold (hooks/use-row-hold.ts), the sheet a hold has always opened.
+    onMenu: (id) => {
+      const space = workspaces.find((w) => w.workspaceId === id);
+      if (space === undefined || !actionsEnabled) return;
+      setRenameDoor(false);
+      sheetAnchor.current = null;
+      setSheetSpace(space);
+    },
+  });
   // Keyed on `selected`; the drill-in (`onBack` set) has no active chip at all — "Back" isn't one —
   // so there is nothing this strip needs to reveal there, and the hook simply finds no element.
   useRevealActive(scrollerRef, selected, `spaces:${host ?? ""}`);
@@ -148,11 +178,14 @@ export function SpaceStrip({
         ) : (
           <Chip label={t("space.strip.all")} active={selected === null} onClick={() => onSelect(null)} />
         )}
+        {/* The chips that move (ADR 0202): one host for the drag, `contents` so the strip's own flex row is untouched. */}
+        <div {...reorder} data-order-axis="x" className="contents">
         {hasSpaces &&
           workspaces.map((w) => (
             <Chip
               key={w.workspaceId}
               label={w.label}
+              orderKey={w.workspaceId}
               fade={spaceKey(host, w.workspaceId)}
               active={selected === w.workspaceId}
               ring={w.focused}
@@ -173,6 +206,7 @@ export function SpaceStrip({
               menuOpen={sheetSpace?.workspaceId === w.workspaceId}
             />
           ))}
+        </div>
         {/* Hidden when the multiplexer cannot open a space (M10/06). No explanation HERE: this strip
             is a one-line row of chips with no room for a sentence, and the dashboard's Spaces section
             — the other place this "+" appears — carries the adapter's reason in full. Saying it twice
@@ -201,6 +235,7 @@ export function SpaceStrip({
           onRenamed={onRenamed}
           openInRename={renameDoor}
           anchor={sheetAnchor}
+          {...(moveOpen ? { siblings: spaceIds, onMoved: onRenamed } : {})}
         />
       )}
     </>

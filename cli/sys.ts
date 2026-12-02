@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { githubHeaders, type GithubCredential } from "../bridge/update.ts";
+import { childEnvOf, githubHeaders, type GithubCredential } from "../bridge/update.ts";
 import {
   accessSync,
   closeSync,
@@ -15,6 +15,7 @@ import {
   lstatSync,
   mkdtempSync,
   realpathSync,
+  linkSync,
   renameSync,
   rmSync,
   statSync,
@@ -24,7 +25,8 @@ import {
 import { dirname, isAbsolute, join } from "node:path";
 import { connect } from "node:net";
 import { connect as tlsConnect } from "node:tls";
-import { HOST, type Host } from "../bridge/host.ts";
+import { binaryName, HOST, type Host } from "../bridge/host.ts";
+import { installRootOf } from "../bridge/install-lock-file.ts";
 import { createPrivateDir } from "../bridge/owner-only.ts";
 
 import type { Environment } from "./context.ts";
@@ -275,6 +277,18 @@ export interface Files {
   mkdtemp(prefix: string): string;
   /** Write `text`, creating the parent directory. `mode` is applied to the file. */
   write(p: string, text: string, mode?: number): void;
+  /**
+   * Create `p` with `text` only when nothing is there yet (`open(2)` with `O_EXCL`), creating the
+   * parent directory. `false` when it already exists: of two processes that race, exactly one creates
+   * it. Any other failure throws. A lock is taken with it, so a taker never has to read its own write back.
+   */
+  create(p: string, text: string, mode?: number): boolean;
+  /**
+   * Make `at` a hard link to the file `existing`, only when nothing is at `at` (`link(2)` never
+   * replaces). `false` when `at` exists; any other failure throws. The put-back that cannot overwrite:
+   * a lock moved aside by mistake returns to its place only if nobody has taken that place since.
+   */
+  link(existing: string, at: string): boolean;
   mkdirp(p: string, mode?: number): void;
   /** The sha256 of a file's bytes, in hex, or null when it cannot be read. */
   digest(p: string): string | null;
@@ -653,6 +667,42 @@ const GIT_RELOCATORS = [
 ] as const;
 
 /**
+ * The real {@link Exec} of a resolved run. A child of COLLIE'S OWN BINARY ({@link isOwnCollie}) starts
+ * with the folder rule of {@link childEnvOf}, so it resolves the folder this run resolved (U3). Every
+ * other child (`herdr`, a harness, `systemctl`, git) gets the run's environment unchanged: the folder is
+ * Collie's own variable, and nothing else has a use for it (round 7, point 7).
+ */
+export function contextExec(ctx: { readonly env: Environment; readonly home: string; readonly configDir: string; readonly root: string }): Exec {
+  const collieEnv = childEnvOf(ctx.env, ctx.configDir);
+  if (collieEnv === ctx.env) return realExec(ctx.env, ctx.home);
+  return realExec(ctx.env, ctx.home, { env: collieEnv, is: (bin, args) => isOwnCollie(ctx.root, bin, args, HOST) });
+}
+
+/**
+ * Is this spawn Collie's own binary for the install at `root`: its `bin/collie`, `current/bin/collie`
+ * or `versions/<v>/bin/collie` (the names {@link installRootOf}'s layout puts it at), or Bun running this
+ * checkout's `cli/main.ts` (the in-place update's `_apply-update` child)? The detached runner starts
+ * through `runLogged` or `spawnDetached` with its own environment (`runnerEnv`), which already names
+ * the folder. Exported for `cli/sys.test.ts`.
+ */
+export function isOwnCollie(root: string, bin: string, args: readonly string[], host: Host): boolean {
+  const win = host.platform === "win32";
+  const key = (p: string): string => (win ? p.replaceAll("\\", "/").toLowerCase() : p).replace(/\/+$/, "");
+  if (args[0] !== undefined && key(args[0]) === key(host.path.join(root, "cli", "main.ts"))) return true;
+  const name = win ? binaryName(host).toLowerCase() : binaryName(host);
+  const found = key(bin);
+  for (const base of new Set([key(root), key(installRootOf(root, host))])) {
+    if (found === `${base}/bin/${name}` || found === `${base}/current/bin/${name}`) return true;
+    const prefix = `${base}/versions/`;
+    if (found.startsWith(prefix) && found.endsWith(`/bin/${name}`)) {
+      const version = found.slice(prefix.length, -`/bin/${name}`.length);
+      if (version !== "" && !version.includes("/")) return true;
+    }
+  }
+  return false;
+}
+
+/**
  * `env` without the variables in {@link GIT_RELOCATORS}, or `env` itself when it carries none —
  * the common case, so the usual call allocates nothing.
  *
@@ -669,9 +719,18 @@ export function withoutGitRelocators(env: Environment): Environment {
   return clean;
 }
 
-export function realExec(rawEnv: Environment, home: string): Exec {
+/** The environment for spawns of Collie's own binary, and the test that picks them ({@link contextExec}). */
+export interface OwnCollieEnv {
+  readonly env: Environment;
+  readonly is: (bin: string, args: readonly string[]) => boolean;
+}
+
+export function realExec(rawEnv: Environment, home: string, own: OwnCollieEnv | null = null): Exec {
   // ONCE, here: every seam below reads this `env`, so no path can forget it.
-  const env = withoutGitRelocators(rawEnv);
+  const plain = withoutGitRelocators(rawEnv);
+  const collie = own === null ? plain : withoutGitRelocators(own.env);
+  const envFor = (bin: string, args: readonly string[]): Environment => (own !== null && own.is(bin, args) ? collie : plain);
+  const env = plain;
   const resolve = (tool: string): string | null => findTool(tool, env, home);
   return {
     which: resolve,
@@ -683,8 +742,9 @@ export function realExec(rawEnv: Environment, home: string): Exec {
       // Filtered AFTER the merge, not only in the closure: `env` no longer carries a relocator, so a
       // caller's layer is the one way one could come back, and "every child starts without them"
       // has to hold without trusting a caller.
+      const base = envFor(bin, args);
       const spawnEnv = withoutGitRelocators(
-        withEnvOverride(envAdd === undefined ? env : { ...envAdd, ...env }, envOverride),
+        withEnvOverride(envAdd === undefined ? base : { ...envAdd, ...base }, envOverride),
       );
       const r = Bun.spawnSync([bin, ...args], {
         env: spawnEnv,
@@ -707,7 +767,7 @@ export function realExec(rawEnv: Environment, home: string): Exec {
       const bin = resolve(tool);
       if (bin === null) return NOT_FOUND;
       const r = Bun.spawnSync([bin, ...args], {
-        env,
+        env: envFor(bin, args),
         stdout: stdout === "stderr" ? 2 : "inherit",
         stderr: "inherit",
       });
@@ -718,7 +778,7 @@ export function realExec(rawEnv: Environment, home: string): Exec {
       if (bin === null) return NOT_FOUND;
       const r = Bun.spawnSync([bin, ...args], {
         cwd,
-        env: withoutGitRelocators(withEnvOverride(withPathPrefix(env, pathPrefix), envOverride)),
+        env: withoutGitRelocators(withEnvOverride(withPathPrefix(envFor(bin, args), pathPrefix), envOverride)),
         stdout: stdout === "stderr" ? 2 : "inherit",
         stderr: "inherit",
       });
@@ -942,6 +1002,16 @@ export const realFiles: Files = {
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, text, mode === undefined ? undefined : { mode });
   },
+  create(p, text, mode) {
+    mkdirSync(dirname(p), { recursive: true });
+    try {
+      writeFileSync(p, text, { flag: "wx", mode: mode ?? 0o666 });
+      return true;
+    } catch (err) {
+      if (err instanceof Error && "code" in err && err.code === "EEXIST") return false;
+      throw err;
+    }
+  },
   mkdirp(p, mode) {
     // A private folder (0700) this command creates first, before any bridge has started: on Windows
     // the mode does nothing, so it gets its private access list now, once, when it is born
@@ -961,6 +1031,15 @@ export const realFiles: Files = {
   },
   rename(from, to) {
     renameSync(from, to);
+  },
+  link(existing, at) {
+    try {
+      linkSync(existing, at);
+      return true;
+    } catch (err) {
+      if (err instanceof Error && "code" in err && err.code === "EEXIST") return false;
+      throw err;
+    }
   },
   digest(p) {
     try {

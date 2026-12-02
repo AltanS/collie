@@ -19,7 +19,7 @@ import { useLaunchers } from "@/lib/launchers";
 import { shortenHome } from "@/lib/shorten-home";
 import { useNoPromptsGuard } from "@/hooks/use-no-prompts-guard";
 import { buzz } from "@/lib/haptics";
-import { handOf, mirrorFont, paneNavOf, useDisplayPrefs } from "@/hooks/use-display-prefs";
+import { handOf, mirrorFont, paneNavOf, suggestedPromptsOf, useDisplayPrefs } from "@/hooks/use-display-prefs";
 import { useChatWindow } from "@/hooks/use-chat-window";
 import { useStartupReadiness } from "@/hooks/use-startup-readiness";
 import type { AgentLaunch } from "@/lib/agent-startup";
@@ -47,7 +47,7 @@ import { setStripsCollapsed, useStripsCollapsed } from "@/lib/strips-collapsed";
 import { ChatMessageList, TailRoomContext, type ChatMessageListHandle } from "@/components/ui/chat/chat-message-list";
 import { StretchTextContext } from "@/components/markdown-text";
 import { FabButton } from "@/components/ui/fab";
-import { FOCUS_RING, FOCUS_RING_INSET, HOVER_FILL, TRIGGER_OPEN } from "@/components/ui/button";
+import { Button, FOCUS_RING, FOCUS_RING_INSET, HOVER_FILL, TRIGGER_OPEN } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { BottomSheet, SHEET_BODY_STICKY } from "@/components/ui/sheet";
 import { DisplayPrefsContent } from "@/components/display-prefs";
@@ -76,6 +76,7 @@ import { readsUnread } from "@/lib/send-protocol";
 import { answerAsk, cardHashOf, type AskTapResult } from "@/lib/dialog-ask";
 import { askExitKey, cardExitKey, dialogExitKey, EXIT_SENTENCE, exitOfAsk, exitOfGuard, holdExitKey, type AnswerExitWhy } from "@/lib/answer-exit";
 import { holdAskOfNote, screenCardMayAnswer } from "@/lib/surface/hold";
+import { readRows } from "@/lib/surface/split";
 import { askOptionFor } from "@/lib/ask-reply";
 import { apiErrorStatus, cancelHeldSend, cancelWalky, deliverWalky, dequeuePane, dropWalky, isApiErrorStatus, refreshNow, setWalkyOff } from "@/lib/api";
 import { dequeueMove } from "@/lib/dequeue-words";
@@ -120,11 +121,11 @@ import { useHostVersion } from "@/hooks/use-host-version";
 import { useMessagePins } from "@/hooks/use-message-pins";
 import type { ChatItem } from "@/lib/chat-items";
 import { hostKeepsPins } from "@/lib/message-pins";
-import { CompactStripLabels, TAB_ROW_SQUARE_TAP_TARGET } from "@/components/ui/labelled-strip";
+import { CompactStripLabels, LabelledStrip, STRIP_TAP_TARGET, TAB_ROW_SQUARE_TAP_TARGET } from "@/components/ui/labelled-strip";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { HostStaleBanner } from "@/components/host-stale-banner";
 import { MaskedHint } from "@/components/masked-hint";
-import { hasFigure, MODEL_TAG_ROOM, ModelTag, modelTagShows } from "@/components/model-tag";
+import { drawnModel, drawnUsage, hasFigure, MODEL_TAG_ROOM, ModelTag, modelTagShows } from "@/components/model-tag";
 import { useModelOnScreen } from "@/hooks/use-model-on-screen";
 import { modelLabel } from "@/lib/model-label";
 import { useMaskedHintRetired } from "@/lib/masked-hint";
@@ -1058,7 +1059,7 @@ export function AgentChat({
   // render hot path.
   const statusLines = useMemo(
     () =>
-      grammarsOn ? adapterFor(agent?.agent)?.extractStatusLines(splitLines(parseAnsi(display))) ?? [] : [],
+      grammarsOn ? adapterFor(agent?.agent)?.extractStatusLines(readRows(display)) ?? [] : [],
     [display, agent?.agent, grammarsOn],
   );
   // Settings → Chat and terminal: whether this device draws the lifted status line, and for
@@ -1074,7 +1075,7 @@ export function AgentChat({
   const agentsFooter = useMemo(
     () =>
       grammarsOn
-        ? adapterFor(agent?.agent)?.extractAgentsFooter?.(splitLines(parseAnsi(display))) ?? []
+        ? adapterFor(agent?.agent)?.extractAgentsFooter?.(readRows(display)) ?? []
         : [],
     [display, agent?.agent, grammarsOn],
   );
@@ -1083,7 +1084,7 @@ export function AgentChat({
   // ready editor, pi/ask.ts). Same parse source and adapter as the probes around it. Chat draws one
   // status line for it; the terminal view shows the banner itself, so nothing else reads this.
   const questionPending = useMemo(
-    () => grammarsOn && adapterFor(agent?.agent)?.questionPending?.(splitLines(parseAnsi(display))) === true,
+    () => grammarsOn && adapterFor(agent?.agent)?.questionPending?.(readRows(display)) === true,
     [display, agent?.agent, grammarsOn],
   );
 
@@ -1096,7 +1097,7 @@ export function AgentChat({
   const rawTerminalDraft = useMemo(
     () =>
       grammarsOn
-        ? adapterFor(agent?.agent)?.extractInputDraft(splitLines(parseAnsi(display))) ?? null
+        ? adapterFor(agent?.agent)?.extractInputDraft(readRows(display)) ?? null
         : null,
     [display, agent?.agent, grammarsOn],
   );
@@ -1486,9 +1487,10 @@ export function AgentChat({
   // THE MODEL TAG'S PROPS, one set for the tag and for the room the scrollers keep clear of it (#759):
   // a model ALONE stands down while the screen names it, and the tag draws nothing at all without
   // figures, so the scrollers reserve its height only while it shows.
+  const tagUsage = drawnUsage(agent?.usage, dash.prefs.usageRow);
   const tagProps = {
-    model: modelOnScreen && !hasFigure(agent?.usage) ? undefined : agent?.model,
-    usage: agent?.usage,
+    model: modelOnScreen && !hasFigure(tagUsage) ? undefined : drawnModel(agent?.model, dash.prefs.usageRow),
+    usage: tagUsage,
     trailing: statusItems,
   };
   const tagShown = modelTagShows(tagProps);
@@ -1506,6 +1508,25 @@ export function AgentChat({
   // A pane this phone cannot place, or whose read got no answer with nothing kept, is no live pane
   // either.
   const actsDisabledByCache = stale || savedCopyAt !== null || unplaced || noSavedCopy;
+  // THE AGENT'S SUGGESTED NEXT PROMPTS, as chips above the composer (ADR 0200). The list is the bridge's
+  // answer, already gated on the agent being idle or done and already cleaned, so this side keeps only the
+  // gates of where a tap can land: Chat body, the composer mounted and allowed to write, a live pane, and no
+  // dialog that owns the keyboard. The person's own switch (Settings, Chat) turns the row off. A tap puts the
+  // text in the box and focuses it, and never sends.
+  const suggestions = suggestedPromptsOf(prefs) ? (agent?.suggestions ?? []) : [];
+  // The strip over the box belongs to the token under the caret (ADR 0203): while it shows a typed `@`, `/` or
+  // `$` token's chips, the suggested-prompt row stands down, so the two never share the space over the box.
+  const [tokenStripOpen, setTokenStripOpen] = useState(false);
+  const suggestionsShown =
+    chatShown &&
+    !gridless &&
+    suggestions.length > 0 &&
+    !dialogPresent &&
+    !connecting &&
+    !readOnly &&
+    !gone &&
+    hostBlock === undefined &&
+    !actsDisabledByCache;
   // Why this pane keeps the terminal, in the operator's own terms — and ONLY for the half of that
   // question this side can answer. There are two layers and the split is deliberate: a pane that
   // draws Chat says what it is waiting for in the stream, in its own words, while a pane that keeps
@@ -3287,6 +3308,7 @@ export function AgentChat({
                     onRenamed={() => revalidator.revalidate()}
                     // Closing the open pane lands on its neighbour (closeCurrentPane), else revalidate.
                     onClosed={(id) => (id === paneId ? closeCurrentPane() : revalidator.revalidate())}
+                    onSeenChange={() => revalidator.revalidate()}
                     herd={herd}
                   />
                 )}
@@ -3940,6 +3962,32 @@ export function AgentChat({
                   adds no height (components/voice-takeover.tsx). */}
               {chromeDrawn && (
               <div data-slot="chrome-block" data-segment={tabletop ? "bottom" : undefined} className="relative border-t border-rule bg-chrome">
+                {/* The suggestion chips: the first row of the chrome block, above the composer and outside its
+                    box. Agent text, so React text nodes only, cut short with an ellipsis on the chip; the whole
+                    text lands in the draft. Stands down while the soft keyboard is up (`composing` above): the
+                    row is 60px, and the keyboard is what took the pixels, so the keyboard may spend them. In and
+                    out through `Collapse`, which unmounts at the end of its exit. */}
+                <Collapse open={suggestionsShown && !composing && !tokenStripOpen}>
+                  {suggestionsShown && (
+                    <LabelledStrip label={t("chat.suggestions.label")}>
+                      {suggestions.map((suggestion, i) => (
+                        <Button
+                          // Index key: the list is the bridge's ordered answer, re-read on every poll, and a
+                          // tag and a ghost may say the same thing in two polls.
+                          key={i}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-source={suggestion.source}
+                          className={cn(STRIP_TAP_TARGET, "min-w-11 max-w-64")}
+                          onClick={() => composerRef.current?.insertDraft(suggestion.text)}
+                        >
+                          <span className="min-w-0 truncate">{suggestion.text}</span>
+                        </Button>
+                      ))}
+                    </LabelledStrip>
+                  )}
+                </Collapse>
                 {gridless ? (
                   // The composer of a pane with no screen: text goes through the send route with the
                   // turn the phone saw, and a Stop control posts the abort route. The keys bar, the
@@ -3997,6 +4045,10 @@ export function AgentChat({
                   returnedDraft={chatFeed.window.queuedSends.some((row) => row.state === "returned")}
                   isShell={isShell}
                   cwd={agent?.cwd || undefined}
+                  filesDir={filesDir}
+                  // ADR 0203: the harness's own form of a file reference; without it the `@` strip offers nothing.
+                  mention={agent?.mention}
+                  onTokenStrip={setTokenStripOpen}
                   held={agent?.held}
                   // The screen a held row that waited two minutes shows under its label (M102 spec 12).
                   heldScreen={{ lines: screenLines, wrap: prefs.wrap }}
@@ -4298,6 +4350,9 @@ export function AgentChat({
           scope={scope}
           readOnly={readOnly}
           savedCopy={savedCopyWrites}
+          // The pane you have open: the table gives it no Mark as unseen, since opening a pane marks it seen.
+          row="open-pane"
+          paneOpen
           onRenamed={() => revalidator.revalidate()}
           onClosed={(id) => (id === paneId ? closeCurrentPane() : revalidator.revalidate())}
           // Find searches the MIRROR, and highlights its hits there. In chat mode the mirror is

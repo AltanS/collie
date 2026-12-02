@@ -39,29 +39,41 @@ const ok = (stdout: string, code = 0, stderr = "") => ({ code, stdout, stderr })
 
 describe("which program the panel runs", () => {
   test("the default instance is plain `collie`, and status and pair ask for JSON", () => {
-    expect(collieCommand("status", null, "linux")).toEqual({ command: "collie", args: ["status", "--json"] });
-    expect(collieCommand("pair", null, "linux")).toEqual({ command: "collie", args: ["pair", "--json"] });
-    expect(collieCommand("restart", null, "macos")).toEqual({ command: "collie", args: ["restart"] });
+    expect(collieCommand("status", "collie", "linux")).toEqual({ command: "collie", args: ["status", "--json"] });
+    expect(collieCommand("pair", "collie", "linux")).toEqual({ command: "collie", args: ["pair", "--json"] });
+    expect(collieCommand("restart", "collie", "macos")).toEqual({ command: "collie", args: ["restart"] });
   });
 
   test("a named instance goes through env, and Windows refuses it rather than guessing", () => {
-    expect(collieCommand("stop", "next", "linux")).toEqual({
+    expect(collieCommand("stop", "collie-next", "linux")).toEqual({
       command: "env",
+      // The short word, the form 1.31.0 reads too (ADR 0194).
       args: ["COLLIE_INSTANCE=next", "collie", "stop"],
     });
-    expect(collieCommand("stop", "next", "windows")).toBeNull();
-    expect(collieCommand("stop", null, "windows")).toEqual({ command: "collie", args: ["stop"] });
+    expect(collieCommand("stop", "collie-next", "windows")).toBeNull();
+    expect(collieCommand("stop", "collie", "windows")).toEqual({ command: "collie", args: ["stop"] });
   });
 
   test("only the panel's own verbs reach exec", () => {
-    expect(() => collieCommand("uninstall", null, "linux")).toThrow(/not a panel verb/);
-    expect(() => collieCommand("update", null, "linux")).toThrow(/not a panel verb/);
+    expect(() => collieCommand("uninstall", "collie", "linux")).toThrow(/not a panel verb/);
+    expect(() => collieCommand("update", "collie", "linux")).toThrow(/not a panel verb/);
   });
 
-  test("an instance prop must be a name Collie accepts", () => {
-    expect(pickInstance(undefined)).toEqual({ ok: true, instance: null });
-    expect(pickInstance({ instance: "default" })).toEqual({ ok: true, instance: null });
-    expect(pickInstance({ instance: "next" })).toEqual({ ok: true, instance: "next" });
+  test("an instance prop takes the full name and the short word of a 1.31.0 layout", () => {
+    expect(pickInstance(undefined)).toEqual({ ok: true, instance: "collie" });
+    expect(pickInstance({ instance: "collie" })).toEqual({ ok: true, instance: "collie" });
+    expect(pickInstance({ instance: "collie-next" })).toEqual({ ok: true, instance: "collie-next" });
+    // A layout from 1.31.0 keeps working: the short word and `default` mean what they meant there.
+    expect(pickInstance({ instance: "next" })).toEqual({ ok: true, instance: "collie-next" });
+    expect(pickInstance({ instance: "default" })).toEqual({ ok: true, instance: "collie" });
+    expect(pickInstance({ instance: "" })).toEqual({ ok: true, instance: "collie" });
+    // The full-name shape is read as the full name (the collision with an old short word `collie-x`).
+    expect(pickInstance({ instance: "collie-x" })).toEqual({ ok: true, instance: "collie-x" });
+    const bad = pickInstance({ instance: "Next; rm" });
+    expect(bad).toEqual({
+      ok: false,
+      reason: '"Next; rm" is not an instance name. Change the panel\'s instance setting in your Herdr layout to collie, or to collie- and a word, for example "collie-work".',
+    });
     expect(pickInstance({ instance: "Next; rm" }).ok).toBe(false);
     expect(pickInstance({ instance: "x".repeat(17) }).ok).toBe(false);
   });
@@ -147,7 +159,7 @@ describe("reading collie pair --json", () => {
         // `askPanePlace` answers `unknown` without asking when the environment holds no marker.
         panePlace: async () => (Object.keys(env).length === 0 ? { kind: "unknown" } : place),
       };
-      const code = await cmdPair(deps, collieCommand("pair", null, "linux")!.args.slice(1));
+      const code = await cmdPair(deps, collieCommand("pair", "collie", "linux")!.args.slice(1));
       return { result: ok(io.stdout.join("\n"), code, io.stderr.join("\n")), files };
     }
 

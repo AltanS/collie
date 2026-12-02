@@ -71,11 +71,47 @@ export const ERROR_CODES = {
   /** The pre-write re-read of the pane did not happen at all (502), so nothing could be verified. */
   "prompt.read_failed": "{mux} read failed: {detail}",
 
+  // ── Reading a pane's screen: GET /api/pane/:id ─────────────────────────────────────
+  /**
+   * The pane has no terminal screen to read (409): a durable agent's conversation, whose adapter has
+   * no `paneGrid`. Nothing failed. The request asks for a thing this pane does not have, so a client
+   * reads the conversation with `GET /api/pane/:id/chat` instead. `detail.capability` names what is
+   * missing.
+   */
+  "pane.no_screen": "this pane has no terminal screen",
+
   // ── Pane structure: POST /api/pane/:id/{close,rename,focus} → ActionResponse ───────
   "pane.close_failed": "{reason}",
   "pane.rename_failed": "{reason}",
   /** The multiplexer would not put this pane on the operator's screen (gone, or it cannot). */
   "pane.focus_failed": "{reason}",
+  /**
+   * A start in a new pane beside a pane (M110): the multiplexer refused the split or did not answer. Nothing
+   * was made. `{reason}` is the multiplexer's own sentence ("no space for a new pane").
+   */
+  "pane.create_failed": "{reason}",
+
+  // ── The seen mark: POST /api/pane/:id/seen (ADR 0201) ───────────────────────────────
+  /** The body is not JSON, or its `seen` is not true or false (400). Nothing changed. */
+  "seen.bad_body": "the body must be JSON with `seen` set to true or false",
+  /** No agent pane has this id on this machine (404). Refresh the pane list. */
+  "seen.not_found": "no agent session has this pane id",
+  /** The pane is a shell or a trick's page (409): only an agent session has a seen mark. Do not offer the mark there. */
+  "seen.not_agent": "this pane is a shell or a trick's page; only an agent session has a seen mark",
+  /** The agent is not done or idle (409), so it has no finished turn to mark seen or unseen. */
+  "seen.not_settled": "the agent has not finished a turn yet; only a done or idle session can be marked",
+
+  // ── The order of the rows: POST /api/order (ADR 0202) ──────────────────────────────
+  /** The body is not JSON, or a field is missing or of the wrong kind (400). Nothing moved. */
+  "order.bad_body": "the body must be JSON with `requestId`, `level` (group, space, tab or pane), `id` and `before` (an id or null)",
+  /** The row or the row it goes in front of is not in that list now (404). Read the list again. */
+  "order.unknown_row": "that row is not in the list any more; read the list again",
+  /** The same request id came with another request in the last ten minutes (409). */
+  "order.id_reused": "this request id was used with another move in the last ten minutes; a new move takes a new id",
+  /** The multiplexer refused the move (502). Nothing moved; `reason` is its own sentence. */
+  "order.mux_failed": "{reason}",
+  /** A crew member runs an older Collie that has no order route (409). */
+  "order.member_too_old": "this crew member runs an older Collie that cannot move rows; update Collie on it",
 
   // ── Tab & space structure: POST /api/tab[/:id/…] , /api/workspace → CreateResponse ─
   "tab.create_failed": "{reason}",
@@ -111,6 +147,25 @@ export const ERROR_CODES = {
   "launch.bad_folder": "the folder cannot be used: no .. and no control characters",
   /** A launch's folder is not a directory on the machine that runs it. Nothing was created. */
   "launch.folder_missing": "there is no folder {folder} on this machine",
+  /**
+   * The `place` object of a launch (M110, bridge/launch-place.ts) is not one this build reads: an unknown
+   * key, kind or direction, a missing or a doubled anchor, a value that is not a string, or `place` beside
+   * the legacy `paneId`. `{problem}` is a token (`unknown_key`, `no_anchor`, ...). Also a `tab` placement
+   * in a space this machine does not have (`space_unknown`, 404). Nothing was created.
+   */
+  "launch.bad_place": "the place for this start cannot be used: {problem}",
+  /**
+   * The placement needs something this machine cannot do (409): a split with no `splitPane` on its
+   * multiplexer (`detail.capability`), or a `tab` or `pane` placement for a start with no terminal
+   * (`detail.reason: "no_terminal"`). Nothing was created.
+   */
+  "launch.place_unsupported": "this start cannot open in that place on this machine",
+  /**
+   * A launch with `place` toward a crew member that does not announce the placement version the body
+   * needs (409, `detail.needs` and `detail.has`). The lead refuses it before it dials, so an older member
+   * never turns a wanted split into a new tab or a new space. Nothing was created.
+   */
+  "launch.member_too_old": "that machine runs an older Collie that cannot place a start; update it and try again",
 
   // ── One-off runs and their history: POST /api/launch `{ run }`, /api/launch/recent/* (ADR 0095) ──
   /** A one-off run came with no paired device to attribute it to. Nothing ran. */
@@ -429,6 +484,66 @@ export const ERROR_CODE_LIST: readonly ErrorCode[] = Object.keys(ERROR_CODES).fi
   // no assertion is needed to say so — the predicate is checked, not asserted.
   (key): key is ErrorCode => key in ERROR_CODES,
 );
+
+/**
+ * THE STATUS OF A START'S REFUSAL (M110, ADR 0193). One table, one status per code: `launch()`, its checks, the
+ * answer of a create and the crew lead's refusals before a dial all read it, and no call site writes one of
+ * these statuses by hand. 400 is "fix the request", 404 "refresh the pane list", 409 "this machine cannot do
+ * it", 504 "the outcome is unknown; read the list before you act". `pane.create_failed` is a 409, not the 200
+ * its siblings `tab.create_failed` and `workspace.create_failed` keep: the code is new, the API is
+ * experimental, and a program must never read a split that did not happen as a success.
+ * `write_outcome_unknown` is the crew link's own code (bridge/crew/forward.ts), not one of this catalogue.
+ */
+export const LAUNCH_STATUS = {
+  "launch.bad_place": 400,
+  "launch.pane_unknown": 404,
+  "launch.place_unsupported": 409,
+  "launch.member_too_old": 409,
+  "pane.create_failed": 409,
+  write_outcome_unknown: 504,
+} as const satisfies Partial<Record<ErrorCode | "write_outcome_unknown", number>>;
+
+export type LaunchStatusCode = keyof typeof LAUNCH_STATUS;
+
+/** The HTTP status of one start refusal in {@link LAUNCH_STATUS}. */
+export function launchStatus(code: LaunchStatusCode): number {
+  return LAUNCH_STATUS[code];
+}
+
+/** The status {@link LAUNCH_STATUS} gives a code, or `undefined` for a code it does not hold. */
+export function launchStatusOf(code: string | undefined): number | undefined {
+  if (code === undefined || !Object.hasOwn(LAUNCH_STATUS, code)) return undefined;
+  return new Map<string, number>(Object.entries(LAUNCH_STATUS)).get(code);
+}
+
+/**
+ * THE STATUS OF THE SEEN ROUTE'S REFUSAL (ADR 0201, X2 of the 1.32 set): one status per code, read by
+ * `seenPane` and by nothing that writes a status by hand. 400 is "fix the request", 404 "refresh the pane
+ * list", 409 "this row cannot take the mark now" (no finished turn) or ever (a shell, a trick's page). The body is `{ ok: false, code, error }`.
+ */
+export const SEEN_STATUS = {
+  "seen.bad_body": 400,
+  "seen.not_found": 404,
+  "seen.not_agent": 409,
+  "seen.not_settled": 409,
+} as const satisfies Partial<Record<ErrorCode, number>>;
+
+export type SeenStatusCode = keyof typeof SEEN_STATUS;
+
+/**
+ * THE STATUS OF A MOVE'S REFUSAL (ADR 0202, X2 of the 1.32 set), read by `orderRoute` and the crew lead. 400 is
+ * "fix the request", 404 "read the list again", 409 "this id or this machine cannot", 502 "the multiplexer
+ * said no; nothing moved". The body is `{ ok: false, code, error }`.
+ */
+export const ORDER_STATUS = {
+  "order.bad_body": 400,
+  "order.unknown_row": 404,
+  "order.id_reused": 409,
+  "order.member_too_old": 409,
+  "order.mux_failed": 502,
+} as const satisfies Partial<Record<ErrorCode, number>>;
+
+export type OrderStatusCode = keyof typeof ORDER_STATUS;
 
 /**
  * The error half of a response body: today's sentence, its stable code, and the named values the

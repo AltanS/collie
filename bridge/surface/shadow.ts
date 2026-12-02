@@ -22,13 +22,12 @@
 import type { MuxAdapter } from "../mux/types.ts";
 import { redactText } from "../redact.ts";
 import type { AgentView } from "../types.ts";
-import { parseAnsi } from "../../web/src/lib/ansi.ts";
-import { splitLines } from "../../web/src/lib/blocks.ts";
+import { readRows } from "../../web/src/lib/surface/split.ts";
 import { DEFAULT_EDGE_PROFILE, type EdgeKind } from "../../web/src/lib/surface/edges.ts";
 import { emptyFoldState, readFold, stepFold, type FoldContext, type FoldState, type SurfaceInput, type SurfaceRead } from "../../web/src/lib/surface/fold.ts";
-import { boxInk, readIsUnstyled, rowText, wholeDraft, type IdleProfile } from "../../web/src/lib/surface/frame.ts";
+import { boxInk, ghostSuggestion, readIsUnstyled, rowText, wholeDraft, type IdleProfile } from "../../web/src/lib/surface/frame.ts";
 import { legacyFree, liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
-import { findProfile, loadProfiles, profileFor, type Profile } from "../../web/src/lib/surface/profile.ts";
+import { findProfile, loadProfiles, profileFor, type MentionProfile, type Profile } from "../../web/src/lib/surface/profile.ts";
 import { askOf, frameImageKey, isFree, modalWord, shortHash, type Ask, type Surface, type SurfaceTurn } from "../../web/src/lib/surface/surface.ts";
 import type { CounterKey } from "./counters.ts";
 import { ASK_LIFETIME_MS, type AskBook } from "./ask.ts";
@@ -231,6 +230,23 @@ export class SurfaceShadow {
   }
 
   /**
+   * The harness's own prompt suggestion in the pane's empty input box, as the newest screen read showed
+   * it, or null (ADR 0200). The state engine puts it on the pane as a suggestion of source `ghost`; no
+   * read is made for it, because this poll's read of the pane already found the box. A box the Send
+   * Protocol proved to hold a suggestion in a colour no profile lists (`markSuggestion`, omp) is a
+   * suggestion too, whose text it knows. A box proven stale, or a screen with no box in it, shows none.
+   * Only text a harness's profile says may be a suggestion (`ghostSuggestion`, web/src/lib/surface/frame.ts)
+   * counts; the text leaves here uncleaned and the caller cleans it.
+   */
+  ghostOf(paneId: string): string | null {
+    const state = this.panes.get(paneId);
+    const frame = state?.fold.screenRead?.frame ?? null;
+    if (state === undefined || state.idle === null || frame === null || state.staleFrame !== null) return null;
+    if (this.showsSuggestion(state)) return frame.interior.text;
+    return ghostSuggestion(frame, state.idle);
+  }
+
+  /**
    * Whether a Stop (M68) has a key to press on this pane: the pane was read under a profile whose
    * `keys.interrupt` names a key, and the profile is not revoked at the binary's version. The phone
    * draws its Stop button from this and from nothing else, so no harness name lives in the web app.
@@ -240,6 +256,17 @@ export class SurfaceShadow {
     if (state === undefined || state.read === null || state.status === "revoked" || state.rangeRevoked) return false;
     const profile = loadProfiles().get(state.profileId);
     return profile !== undefined && profile.keys.interrupt.length > 0;
+  }
+
+  /**
+   * How the pane's harness reads a file reference (ADR 0203): the matched profile's `mention` block, for a
+   * pane read under that profile and not revoked at the binary's version, as {@link canStopOf} asks. Null
+   * otherwise. The pane row carries the form (bridge/mention.ts); a client offers files only with it.
+   */
+  mentionOf(paneId: string): MentionProfile | null {
+    const state = this.panes.get(paneId);
+    if (state === undefined || state.read === null || state.status === "revoked" || state.rangeRevoked) return null;
+    return loadProfiles().get(state.profileId)?.mention ?? null;
   }
 
   /** Every pane's Surface and every counter, for the debug route. */
@@ -433,7 +460,7 @@ export class SurfaceShadow {
     } else {
       readKey = `${String(grid.value.revision)}:${shortHash(grid.value.text)}`;
       state.lastRevision = grid.value.revision;
-      const rows = splitLines(parseAnsi(grid.value.text));
+      const rows = readRows(grid.value.text);
       const blocks = readerBlocks(rows, harness);
       this.push(state, { seq: ++state.seq, source: "screen", at, revision: grid.value.revision, rows, ask: this.askOf(agent.paneId, blocks, grid.value.revision, profile) });
       state.lastLegacy = this.options.compare === false ? false : legacyFree(rows, blocks, harness);

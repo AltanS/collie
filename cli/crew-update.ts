@@ -20,7 +20,9 @@ import {
   errorLine,
   firstLine,
   gitOut,
+  heldSentenceOf,
   installerErrorLine,
+  LOCK_HELD_EXIT,
   manifestVersionAt,
   memberInstallKind,
   releaseOf,
@@ -349,7 +351,7 @@ async function updateRun(deps: Wired, args: readonly string[]): Promise<number> 
     const gate = await preflightGate(deps, targets);
     if (gate.exit !== null) return gate.exit;
 
-    const ready = await planAll(deps, targets, build, outcomes, runners, gate.packaged);
+    const ready = await planAll(deps, { data, targets, build, outcomes, runners, packaged: gate.packaged });
     // 2. A member the probe refused has already failed, and the probe touched nothing at all — so
     //    the abort rule applies here too, one step earlier and for free.
     const refused = [...outcomes.values()].find((row) => row.outcome === "failed");
@@ -542,12 +544,16 @@ async function rosterLines(
 /** Probe every target read-only, banking a verdict for each. Returns the ones worth pushing to. */
 async function planAll(
   deps: Wired,
-  targets: readonly Target[],
-  build: Build,
-  outcomes: Map<string, UpdateRow>,
-  runners: RemoteRunner[],
-  packaged: ReadonlySet<string>,
+  a: {
+    readonly data: TrustStoreData;
+    readonly targets: readonly Target[];
+    readonly build: Build;
+    readonly outcomes: Map<string, UpdateRow>;
+    readonly runners: RemoteRunner[];
+    readonly packaged: ReadonlySet<string>;
+  },
 ): Promise<readonly Planned[]> {
+  const { data, targets, build, outcomes, runners, packaged } = a;
   const ready: Planned[] = [];
   for (const target of targets) {
     const id = target.member.memberId;
@@ -596,7 +602,8 @@ async function planAll(
     // told instead of being written over (#248).
     const memberKind = memberInstallKind(probe);
     if (build.route === "release") {
-      planRelease(deps, { target, probe, runner, memberKind }, build, outcomes, ready);
+      const runs = releaseOf(probe.version) === build.version ? await memberRuns(deps, data, target) : null;
+      planRelease(deps, { target, probe, runner, memberKind, runs }, build, outcomes, ready);
       continue;
     }
     if (memberKind === "binary") {
@@ -625,9 +632,18 @@ async function planAll(
       blocked(deps, id, outcomes, "uncommitted changes there");
       continue;
     }
-    if (probe.commit === build.commit) {
+    // "Already at" is what the member's bridge RUNS, not what its files say (R2): its files at this
+    // commit under a bridge that still runs an older build is a member to level, and the leg that
+    // levels it is the same push, build and restart (the push of a commit it has is a no-op there).
+    const runs = probe.commit === build.commit ? await memberRuns(deps, data, target) : null;
+    if (probe.commit === build.commit && (runs === null || answersThisRun(runs, build))) {
       plan(deps, id, "current", `already at ${probe.version || "this commit"} (${build.commit.slice(0, 12)})`);
       outcomes.set(id, { memberId: id, outcome: "current", detail: probe.version || build.commit.slice(0, 12) });
+      continue;
+    }
+    if (runs !== null) {
+      plan(deps, id, "ready", `its files are at ${build.commit.slice(0, 12)}, its bridge runs ${runs} · ${target.sshHost}:${probe.checkout}`);
+      ready.push({ target, probe, runner, root: probe.checkout, installRoot: "" });
       continue;
     }
     plan(
@@ -655,7 +671,14 @@ async function planAll(
  */
 function planRelease(
   deps: Wired,
-  o: { target: Target; probe: Probe; runner: RemoteRunner; memberKind: MemberKind },
+  o: {
+    target: Target;
+    probe: Probe;
+    runner: RemoteRunner;
+    memberKind: MemberKind;
+    /** What the member's bridge runs, when its files name this release (`memberRuns`); null when unknown. */
+    runs: string | null;
+  },
   build: Build,
   outcomes: Map<string, UpdateRow>,
   ready: Planned[],
@@ -680,12 +703,13 @@ function planRelease(
   }
   // The build stamp is not a version difference: a built Collie answers `1.11.1+ab12cd3` and the tag
   // is `v1.11.1`, so both sides are cut back to the release they name.
-  if (releaseOf(probe.version) === build.version) {
+  if (releaseOf(probe.version) === build.version && (o.runs === null || answersThisRun(o.runs, build))) {
     plan(deps, id, "current", `already at ${probe.version} — this lead's own release`);
     outcomes.set(id, { memberId: id, outcome: "current", detail: probe.version });
     return;
   }
-  plan(deps, id, "ready", `${probe.version || "(unreadable)"} · ${target.sshHost}:${probe.installroot}`);
+  const runsNote = o.runs !== null && releaseOf(probe.version) === build.version ? `, its bridge runs ${o.runs}` : "";
+  plan(deps, id, "ready", `${probe.version || "(unreadable)"}${runsNote} · ${target.sshHost}:${probe.installroot}`);
   ready.push({ target, probe, runner, root: probe.checkout, installRoot: probe.installroot });
 }
 
@@ -913,6 +937,13 @@ async function updateLead(deps: Wired, version: string): Promise<boolean> {
     line(deps, `  already current — this lead keeps ${ours}, the peers take ${version}.`);
     return true;
   }
+  if (started === EXIT.BRIDGE_DOWN) {
+    // The update RAN: the files changed and the service restarted, and the bridge did not come up.
+    // "Would not start" would send the operator after the wrong fault.
+    deps.io.err("error: this lead's own update ran, and the bridge did not come up. No peer was touched.");
+    deps.io.err("       The lines above say what it answered. Run `collie update --status` here, then re-run this command.");
+    return false;
+  }
   if (started !== EXIT.OK) {
     deps.io.err(`error: this lead's own update would not start (exit ${started}) — no peer was touched.`);
     deps.io.err("       Run `collie update` here, then re-run this command.");
@@ -1095,6 +1126,10 @@ async function workOne(
     const what = release ? `the install on ${host}` : `the push to ${host}`;
     return legFailed(deps, id, "push", o.outcomes, `ssh dropped during ${what}`);
   }
+  // Refused by the member's install lock (R1): another instance of that install is updating, and
+  // nothing there was changed. The leg ends now, with the holder's sentence.
+  if (result.code === LOCK_HELD_EXIT) return lockRefused(deps, id, "push", o.outcomes, result.stderr);
+  if (INTERRUPT_EXITS.has(result.code)) return legInterrupted(deps, id, "push", o.outcomes, { host, code: result.code, work: release ? "an install" : "a build" });
   if (result.code !== 0) {
     if (release) {
       deps.io.err(`error: the install failed on ${host} — ${installerErrorLine(result.stderr)}`);
@@ -1115,10 +1150,12 @@ async function workOne(
   // The far machine's bridge is still running the code it booted with; only its own service manager
   // can move it, so its own `collie restart` is what runs — never a unit name guessed from here.
   deps.emitUpdate({ kind: "leg-start", memberId: id, leg: "restart" });
-  const restarted = await runner.run(restartScript(root));
+  const restarted = await runner.run(restartScript(root, instanceOfProbe(planned.probe)));
   if (transportFailure(deps.io, host, restarted) !== null) {
     return legFailed(deps, id, "restart", o.outcomes, `ssh dropped during the restart on ${host}`);
   }
+  if (restarted.code === LOCK_HELD_EXIT) return lockRefused(deps, id, "restart", o.outcomes, restarted.stderr);
+  if (INTERRUPT_EXITS.has(restarted.code)) return legInterrupted(deps, id, "restart", o.outcomes, { host, code: restarted.code, work: "a restart" });
   if (restarted.code !== 0) {
     deps.io.err(`error: \`collie restart\` exited ${restarted.code} on ${host} — ${errorLine(restarted.stderr)}`);
     deps.io.err(`       ${id} has the new build on disk and the old one still running. Run \`collie restart\` there.`);
@@ -1182,7 +1219,7 @@ function pushLeg(
     line(deps, `  installing ${build.tag} from ${build.repo} at ${installRoot} on ${target.sshHost}…`);
     return runInstallRelease(
       runner,
-      { installRoot, tag: build.tag, repo: build.repo, version: build.version },
+      { installRoot, tag: build.tag, repo: build.repo, version: build.version, instance: instanceOfProbe(planned.probe) },
       INSTALLER_SH,
     );
   }
@@ -1190,7 +1227,11 @@ function pushLeg(
   // and a run that could not make one never reaches here.
   const bundle = o.bundle ?? "";
   line(deps, `  pushing ${build.commit.slice(0, 12)} (${Math.round(bundle.length / 1024)} KiB base64) to ${root}…`);
-  return runInstall(runner, { root, commit: build.commit, version: build.version, repo: build.repo }, bundle);
+  return runInstall(
+    runner,
+    { root, commit: build.commit, version: build.version, repo: build.repo, instance: instanceOfProbe(planned.probe) },
+    bundle,
+  );
 }
 
 /**
@@ -1220,6 +1261,16 @@ function answersThisRun(reported: string, build: Build): boolean {
 type PeerHealth =
   | { readonly ok: true; readonly reported: string | null }
   | { readonly ok: false; readonly reason: string };
+
+/**
+ * What a member's bridge RUNS, as it answers `hello` over the crew link (the version the verify leg
+ * reads), or null when it does not answer or names none. Asked only when its files already name what
+ * this run hands out: then the files cannot say whether its bridge was restarted onto them.
+ */
+async function memberRuns(deps: Wired, data: TrustStoreData, target: Target): Promise<string | null> {
+  const outcome = (await probeMembers(deps, data, [target.member])).get(target.member.memberId);
+  return outcome?.ok === true ? outcome.value.version : null;
+}
 
 /**
  * Poll one member until it answers the build that was pushed, or the budget runs out.
@@ -1403,6 +1454,60 @@ function blocked(deps: Wired, memberId: string, outcomes: Map<string, UpdateRow>
   deps.emitUpdate({ kind: "plan", memberId, state: "blocked", detail });
   outcomes.set(memberId, { memberId, outcome: "failed", detail });
   deps.emitUpdate({ kind: "member-done", memberId, outcome: "failed" });
+}
+
+/**
+ * A leg the member's install lock refused (`LOCK_HELD_EXIT`, `cli/remote.ts`): it ends at once, with
+ * the holder's sentence the member printed ("the instance collie-next of this install is updating").
+ */
+function lockRefused(deps: Wired, memberId: string, leg: "push" | "restart", outcomes: Map<string, UpdateRow>, stderr: string): Stopped {
+  const sentence = heldSentenceOf(stderr);
+  // A lock that could not be written there (round 7, point 6) waits on a fix, not on a holder.
+  const broken = sentence.startsWith("could not take the install lock");
+  const again = `Run \`collie crew update ${memberId}\` again ${broken ? "once that is fixed" : "when it is done"}.`;
+  // After a good push the new build IS on disk: only the restart was refused (round 7, point 2).
+  if (leg === "restart") {
+    deps.io.err(`error: ${memberId} has the new build on disk and the old one still running — ${sentence}. ${again}`);
+    return legFailed(deps, memberId, leg, outcomes, `built, but ${sentence}; its bridge was not restarted`);
+  }
+  deps.io.err(`error: ${memberId} was not touched — ${sentence}. ${again}`);
+  return legFailed(deps, memberId, leg, outcomes, `${sentence}; nothing was changed`);
+}
+
+/** The exits of a leg whose shell was stopped by a signal: TERM (143) and INT (130), the leg's own traps. */
+const INTERRUPT_EXITS: ReadonlySet<number> = new Set([143, 130]);
+
+/**
+ * A leg whose shell was stopped (`INTERRUPT_EXITS`): never "failed", because the work it started there goes
+ * on without it (the VM lab's T2, 2026-12-02: the build ended well after the shell was gone). The member's
+ * install lock names that work until it ends, so the next run waits for it, then takes the update again.
+ */
+function legInterrupted(
+  deps: Wired,
+  memberId: string,
+  leg: "push" | "restart",
+  outcomes: Map<string, UpdateRow>,
+  a: { readonly host: string; readonly code: number; readonly work: string },
+): Stopped {
+  deps.io.err(`error: the ${leg} on ${a.host} was interrupted (exit ${a.code}) — ${a.work} there may still run, and it holds the install lock until it ends.`);
+  deps.io.err(`       Run \`collie crew update ${memberId}\` again after that.`);
+  return legFailed(deps, memberId, leg, outcomes, `interrupted; ${a.work} there may still run and holds the install lock until it ends`);
+}
+
+/**
+ * The instance a member's install lock names: `COLLIE_INSTANCE` from its `.env` when that names one
+ * (the member `crew add --instance hc` made, in the plain folder), else its folder's name.
+ */
+export function instanceOfProbe(probe: { readonly configdir: string; readonly envinstance?: string }): string {
+  const named = (probe.envinstance ?? "").trim();
+  return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(named) ? named : instanceOfFolder(probe.configdir);
+}
+
+/** The instance a member's settings folder belongs to: `herdr.collie-<name>` is `<name>`, any other folder `default`. */
+export function instanceOfFolder(folder: string): string {
+  const base = folder.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  const named = /^herdr\.collie-([A-Za-z0-9][A-Za-z0-9_-]*)$/.exec(base);
+  return named === null ? "default" : (named[1] ?? "default");
 }
 
 function legFailed(

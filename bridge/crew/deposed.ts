@@ -234,7 +234,7 @@ export const STANDBY_HEALTH_PATH = "/standby/health";
  * Failing the health check is what makes the un-torn-down door harmless in the meantime, and the page
  * names the command.
  */
-export function deposedPage(state: DeposedState, outcome: DeposedOutcome, instance: string | null): string {
+export function deposedPage(state: DeposedState, outcome: DeposedOutcome, instance: string): string {
   const crew = state.crewName === null ? "this crew" : `"${state.crewName}"`;
   const lead = state.leadMemberId === null ? "another machine" : `"${state.leadMemberId}"`;
   const when = new Date(state.at).toISOString();
@@ -261,7 +261,7 @@ export function deposedPage(state: DeposedState, outcome: DeposedOutcome, instan
 export function deposedOutcomeLines(
   state: DeposedState,
   outcome: DeposedOutcome,
-  instance: string | null,
+  instance: string,
 ): string[] {
   if (outcome === "healed") {
     return [
@@ -299,7 +299,7 @@ export function deposedAnswer(
   state: DeposedState,
   outcome: DeposedOutcome,
   url: URL,
-  instance: string | null,
+  instance: string,
 ): Response {
   if (url.pathname === STANDBY_HEALTH_PATH) {
     return new Response(JSON.stringify({ state: "deposed", outcome }), {

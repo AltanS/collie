@@ -86,6 +86,9 @@ const SPEC_ROWS: readonly (readonly [string, string])[] = [
   ["GET", "/api/pane/w1/files"],
   ["GET", "/api/pane/w1/files/image"],
   ["POST", "/api/pane/w1/files/exist"],
+  // Owner rows by their own ADRs, after the spec (2026-12-02): the seen mark (ADR 0201) and the order (ADR 0202).
+  ["POST", "/api/pane/w1/seen"],
+  ["POST", "/api/order"],
 ];
 
 /** What the owner's client must never reach, by family, with the method each answers. */

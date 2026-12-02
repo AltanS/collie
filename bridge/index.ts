@@ -11,7 +11,10 @@ import { packageCommand } from "../cli/package-command.ts";
 import { sendsReportRows } from "../cli/send-findings.ts";
 import { realExec, realFiles } from "../cli/sys.ts";
 import { collieBinary as collieBinaryOf, HOST, surfacePlatform } from "./host.ts";
+import { type CommandLane, stableBinaryOf } from "./instance-command.ts";
+import { installLockHolderOnDisk, installLockSentence, installRootOf } from "./install-lock-file.ts";
 import { ActivityLedger } from "./activity.ts";
+import { OrderStore, orderFileIo } from "./order-store.ts";
 import { trackActivity } from "./activity-tracking.ts";
 import { CacheTracker } from "./cache/tracker.ts";
 import { ARGV_NAMED_AGENT } from "./harness-name-sources.ts";
@@ -56,7 +59,6 @@ import { GitHeads, nodeGitHeadDisk } from "./git-head.ts";
 import { ProjectPictures, projectPictureDenied } from "./project-picture.ts";
 import { exePathOf, exeReplaced } from "./exe-replaced.ts";
 import {
-  herdrActionCommand,
   instanceSuffixOf,
   managedHandlerPath,
   realFrontDoorExec,
@@ -64,6 +66,7 @@ import {
   releaseManagedFrontDoor,
   shouldReleaseFrontDoor,
 } from "./front-door.ts";
+import { bridgeInstanceName } from "./instance-name.ts";
 import { createDurableMux, describeDurableTarget, DURABLE_LOG_DIR_OPTION, DURABLE_MUX } from "./mux/durable/adapter.ts";
 import { HERDR_DIAL_MODE_OPTION } from "./mux/herdr/adapter.ts";
 import { DEFAULT_TIMEOUT_MS } from "./mux/herdr/client.ts";
@@ -270,6 +273,7 @@ import {
   githubReleaseUrl,
   mirrorValue,
   releaseFetchers,
+  restartCommandFor,
   UpdateMonitor,
   UpdateStateStore,
   updateDigestBody,
@@ -320,7 +324,7 @@ import { StopService, type StopDeps } from "./surface/stop.ts";
 import { DequeueService } from "./surface/dequeue.ts";
 import { gateFor } from "./surface/key-gate.ts";
 import { SilhouetteRing } from "./report-shape.ts";
-import { RowRing, SendProtocol, SessionLocks, type PaneProfileMatch } from "./surface/protocol.ts";
+import { muxSendStatus, RowRing, SendProtocol, SessionLocks, type PaneProfileMatch } from "./surface/protocol.ts";
 import { openPaneLock, paneLockDir, type PaneLockFiles } from "./surface/pane-lock.ts";
 import { ProgramDriver, type ProgramPort } from "./surface/durable-driver.ts";
 import { RequestStore } from "./surface/requests.ts";
@@ -579,13 +583,21 @@ let deposed: DeposedState | null = null;
  * operator can still fix from a keyboard; a peer that refused to start is not.
  */
 /**
- * `COLLIE_INSTANCE`, or `null` for the host's first Collie. Read here, once, and passed down.
+ * This instance's full name (`collie`, `collie-next`, ADR 0194), from `COLLIE_INSTANCE` by the 1.31.0
+ * rule (`fullNameOf`). Read here, once, and passed down.
  *
  * It names two things this process must not get wrong: the front door record it owns, and the Herdr
  * plugin id it prints in a restart command. A named instance that printed the bare id would be
  * telling the operator to restart its neighbour.
  */
-const collieInstance = process.env.COLLIE_INSTANCE?.trim() || null;
+const collieInstanceRead = bridgeInstanceName({
+  raw: process.env.COLLIE_INSTANCE,
+  configDir: resolveConfigDir(),
+  home: homedir(),
+  fileExists: existsSync,
+});
+if (collieInstanceRead.warning !== null) console.warn(`[instance] ${collieInstanceRead.warning}`);
+const collieInstance = collieInstanceRead.name;
 
 let frontDoorReleased = false;
 function releaseFrontDoor(mode: CrewMode, isDeposed: boolean, why: string): void {
@@ -943,6 +955,11 @@ const stt = createSttGate({
 const activity = new ActivityLedger(cfg);
 await activity.load();
 
+// Collie's own order of the rows (ADR 0202, bridge/order-store.ts): one file per instance, read once here.
+// Every session's state engine applies its lists on each poll; `POST /api/order` writes them.
+const orderStore = new OrderStore(orderFileIo(cfg.stateDir));
+await orderStore.load();
+
 // How long each pane's prompt cache stays warm (bridge/cache/tracker.ts). The registry is built HERE,
 // once, and handed to both the tracker and the server, so the probe and the history route share the
 // adapters' memoised path caches. Null when `COLLIE_TRANSCRIPT` is off: no journal means no probe, and
@@ -1228,6 +1245,19 @@ function inodeOrNull(p: string): number | null {
   }
 }
 
+// The restart command's facts (`bridge/instance-command.ts`), built once: the update card and the
+// takeover log line print from the same lane. The bridge prints for a person whose shell it cannot see,
+// so its line never leans on PATH (`onPath: false`); a packaged install says `collie`, its package owns PATH.
+const restartLane: CommandLane = {
+  instance: collieInstance,
+  configDir: dirname(cfg.commandsFile),
+  home: process.env.HOME?.trim() || homedir(),
+  binary: stableBinaryOf(rootDir, HOST),
+  onPath: false,
+  platform: HOST.platform,
+  packaged: installKind === "packaged",
+};
+
 const updateMonitor = new UpdateMonitor({
   repo: updateRepo,
   current: currentVersion,
@@ -1235,7 +1265,7 @@ const updateMonitor = new UpdateMonitor({
   // Only while a trust store exists: a solo instance's snapshot gains no field (§11).
   build: () => (trustStore.current() === null ? null : crewVersion),
   installKind,
-  instance: collieInstance,
+  restartLane,
   // Named only where it is true: a packaged install under a prefix we recognise. Every other kind
   // takes Collie's own updater, and printing a package manager's command there would be a command
   // that does not apply. Resolved here, at boot, for the reason `installKind` is.
@@ -1519,6 +1549,8 @@ const startDetachedUpdate = async (a: {
     toTag: a.toTag ?? null,
     mirror: mirrorValue(process.env),
     env: process.env,
+    // The folder this bridge reads its config from, so the runner resolves this instance and no other.
+    configDir: dirname(cfg.commandsFile),
     envAdd: session.envAdd,
   });
   // THE RUNNER'S OWN OUTPUT IS KEPT (#283): a runner that dies before it writes a run record used to
@@ -1554,8 +1586,15 @@ const updateAction = canRunUpdate
   ? {
       preflight: (force?: boolean) => preflightCache.get(force),
       lockHeld: () => updateLockHeld(cfg.stateDir),
+      // The per-install lock another instance of this install holds (`bridge/install-lock-file.ts`).
+      lockHolder: () => {
+        const held = installLockHolderOnDisk(restartLane.home, installRootOf(rootDir, HOST), { self: process.pid });
+        return held === null ? null : installLockSentence(held);
+      },
       newRunId,
       start: startDetachedUpdate,
+      // A heal's record lands within a second of the start; the answer names it (R4). Two seconds at most.
+      startedRunWaitMs: 2_000,
       // The phone's rollback (M60 spec 01): the same spawn, verb `update --rollback --run-id`.
       rollback: (a: { runId: string }) => startDetachedUpdate({ major: false, runId: a.runId, rollback: true }),
       // "Go back now" (M60 spec 01): the one person-started downgrade, to the monitor's Stable target.
@@ -2027,6 +2066,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const engine = new StateEngine(herdr, cfg.pollMs, {
     argvNames: museNames === undefined ? {} : { [ARGV_NAMED_AGENT]: museNames },
     titles: sessionTitles === null ? undefined : (pane) => sessionTitles.forPane(pane),
+    order: () => orderStore.session(name),
   });
   // Bus events from this session's transitions. The engine stops with its session, and so does this feed.
   attachSessionSource({
@@ -2236,6 +2276,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // The screen wins for an ask (M78 spec 07): a pane whose last read shows an ask is `blocked` on the
   // phone and in the push, also where the multiplexer says `working` (herdr-core with pi's question).
   if (surface !== undefined) engine.liftScreenAsks((paneId) => surface.askOnScreen(paneId));
+  // The harness's own prompt suggestion in an empty box rides on the pane (ADR 0200), from the same read.
+  if (surface !== undefined) engine.readScreenGhosts((paneId) => surface.ghostOf(paneId));
   if (surface !== undefined) {
     engine.onUpdate((s) => {
       void surface.observe(s.agents).then(() => {
@@ -2300,20 +2342,25 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
           staleFrame: (paneId, frame) => surface?.markStale(paneId, frame),
           // A suggestion a probe proved (issue 854): the Surface reads that box as empty until it shows anything else.
           suggestion: (paneId, ghost) => surface?.markSuggestion(paneId, ghost),
+          // An `unknown` waits for the agent's prompt edge only where this pane's hooks send one (ADR 0197).
+          promptEdges: (paneId) => edgeRouter?.promptEdgesOf(name, paneId) === true,
           // The data road (M99 spec 03): only with the inside socket open, and read again per send.
           data: insideHub === null ? undefined : { enabled: insideOn, door: insideHub },
+          // The multiplexer's `blocked` on the pane's agent refuses a send Collie cannot prove on the screen; an error stop does not.
+          muxStatus: (paneId) => muxSendStatus(engine.current().agents.find((agent) => agent.paneId === paneId)),
         })
       : undefined;
   // The session's inside record is rebuilt with its holds below (M99 specs 03 and 04).
   insideSessions.delete(name);
   // Each poll tells the launch window which panes the multiplexer names an agent on now: a newly named
-  // one opens a window, a gone one is forgotten. The poll's Surface ends a window above.
+  // one opens a window, a gone one is forgotten, and one it reports `idle` or `working` ends its window.
+  // The poll's Surface ends a window above.
   if (send !== undefined) {
     engine.onUpdate((s) => {
       // A kept shape goes with its pane.
       silhouetteRing.keepOnly(name, new Set([...s.agents.map((agent) => agent.paneId), ...s.shellPanes.map((shell) => shell.paneId)]));
       launchWindow.observe(name, [
-        ...s.agents.map((agent) => ({ paneId: agent.paneId, agent: agent.kind === "shell" ? null : agent.agent })),
+        ...s.agents.map((agent) => ({ paneId: agent.paneId, agent: agent.kind === "shell" ? null : agent.agent, status: agent.status })),
         ...s.shellPanes.map((shell) => ({ paneId: shell.paneId, agent: null })),
       ]);
     });
@@ -4100,7 +4147,7 @@ async function performTakeoverHeld(deviceLabel: string): Promise<{ ok: boolean; 
       `${outcome.repinned.length} peer(s). Exiting ${TAKEOVER_RESTART_EXIT} so the supervisor brings ` +
       "this machine back up in LEAD mode — that status is non-zero on purpose, because `Restart=" +
       "on-failure` does not revive a clean exit. If nothing restarts this process, its supervision is " +
-      `unmanaged: run \`${herdrActionCommand("restart", collieInstance)}\` here.`,
+      `unmanaged: run \`${restartCommandFor(installKind, restartLane)}\` here.`,
   );
   // Long enough for the answer above to reach the phone, short enough that the failover proxy's next
   // health check finds a lead. Not unref'd: this timer is the whole remaining purpose of the process.
@@ -4698,6 +4745,7 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
   surfaceTotals: () => surfaceLedger?.totals() ?? null,
   audit,
   activity,
+  order: orderStore,
   // Built above so the cache tracker probes through the same adapters this serves history from.
   journals: journals ?? undefined,
   cache: paneCache ?? undefined,

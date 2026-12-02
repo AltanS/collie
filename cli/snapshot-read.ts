@@ -5,6 +5,7 @@ import { localAuthHeader, readLocalSecret } from "../bridge/local-secret.ts";
 import type { CliContext } from "./context.ts";
 import type { SnapshotRead } from "./history.ts";
 import type { Files } from "./sys.ts";
+import type { CrewRuntimeMarker } from "../bridge/crew/staleness.ts";
 
 // One read of THIS bridge's own `/api/snapshot`, for the verbs that run beside the bridge: `collie
 // doctor` (its history and restart checks), `collie status` (the sessions block of the census) and,
@@ -90,4 +91,95 @@ export async function readOwnSnapshot(
   } catch {
     return { kind: "silent" };
   }
+}
+
+/**
+ * The running bridge's own answer to "am I still executing the collie on disk?", read off its
+ * snapshot: `update.restartNeeded`, the restart command it spells for its install kind, and
+ * `update.current`, the version it booted on. `bridge/update.ts` (`UpdateMonitor.status`) decides
+ * the verdict from the files on disk and the executable; the app's restart banner, `collie doctor`,
+ * `collie status` and the update's "nothing to take" path all read this one answer.
+ *
+ * `null` when the read carried no such verdict: a refusal, a silence, a crew member's listener, or a
+ * body from a bridge old enough not to report one.
+ */
+export interface RestartVerdict {
+  readonly restartNeeded: boolean;
+  readonly restartCommand: string | null;
+  /** The version the bridge runs (its `/api/health` `version`, else `update.current`), or null. */
+  readonly running: string | null;
+}
+
+/**
+ * The running version a bridge's `/api/health` body names (`version`, `healthBody` in
+ * `bridge/server.ts`), or null for a refusal, a silence, or a body with none. Every bridge of every
+ * roll back target answers it at no level; the snapshot's local view carries no version.
+ */
+export function healthVersionOf(read: SnapshotRead | null): string | null {
+  if (read === null || read.kind !== "body") return null;
+  let parsed: { version?: string };
+  try {
+    // SAFETY: the `HealthBody` `bridge/server.ts` serialises, of which only `version` is read. The
+    // document is foreign, so the round trip below is the string check (`String(v) === v`).
+    parsed = JSON.parse(read.text) as { version?: string };
+  } catch {
+    return null;
+  }
+  const version = parsed.version;
+  if (version === undefined || version === null || String(version) !== version) return null;
+  return version.trim() === "" ? null : version.trim();
+}
+
+/**
+ * What a bridge RUNS, read the ways a CLI reaches its own bridge on every door kind, with no new
+ * exposure: its plain `/api/health` (`version`), else the runtime marker it writes into its own state
+ * folder at boot (`crew-runtime.json`, `build`), trusted only when `trusted` says the process it names
+ * is still that bridge (`markerTrust` in `cli/sibling-bridges.ts`: this install's binary, started no
+ * later than the marker). A marker is never removed, so "the pid lives" alone trusts a reused pid
+ * (round 7, point 1). The marker is how the update gate already reads a TLS-only crew member, which
+ * serves no plain health (round 6, R2). Every crew bridge writes it, 1.31.0 included; a solo bridge
+ * writes none and answers plain health. Null: neither says.
+ */
+export function runningVersionOf(a: {
+  readonly health: SnapshotRead | null;
+  readonly marker: CrewRuntimeMarker | null;
+  readonly trusted: (marker: CrewRuntimeMarker) => boolean;
+}): string | null {
+  const answered = healthVersionOf(a.health);
+  if (answered !== null) return answered;
+  if (a.marker === null || a.marker.build === null || !a.trusted(a.marker)) return null;
+  return a.marker.build;
+}
+
+/**
+ * The verdict off the snapshot (`restartNeeded`, `restartCommand`), with what the bridge runs
+ * (`running`, {@link runningVersionOf}); `update.current` only when none was given (a body from the
+ * phone's wide view carries it). A bridge whose snapshot this run cannot read (a crew member's
+ * listener) but whose running version is known gives a verdict with no signal of its own
+ * (`restartNeeded: false`): `bridgeRunsBehind` then decides from the version alone.
+ */
+export function restartVerdictOf(read: SnapshotRead, running: string | null = null): RestartVerdict | null {
+  const unsignalled = running === null ? null : { restartNeeded: false, restartCommand: null, running };
+  if (read.kind !== "body") return unsignalled;
+  let parsed: RestartWire;
+  try {
+    // SAFETY: the shape `bridge/server.ts` serialises for `/api/snapshot`, of which only the three
+    // `update` fields read here are declared, all optional. A body that disagrees yields no verdict.
+    parsed = JSON.parse(read.text.trim() === "" ? "{}" : read.text) as RestartWire;
+  } catch {
+    return unsignalled;
+  }
+  const restartNeeded = parsed.update?.restartNeeded;
+  if (restartNeeded !== true && restartNeeded !== false) return unsignalled;
+  const current = parsed.update?.current ?? "";
+  return {
+    restartNeeded,
+    restartCommand: parsed.update?.restartCommand ?? null,
+    running: running ?? (current === "" ? null : current),
+  };
+}
+
+/** The three fields of `UpdateStatus` (bridge/types.ts) {@link restartVerdictOf} reads off the wire. */
+interface RestartWire {
+  update?: { restartNeeded?: boolean; restartCommand?: string; current?: string } | null;
 }

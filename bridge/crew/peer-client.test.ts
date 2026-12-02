@@ -296,6 +296,15 @@ describe("PeerClient — the request the lead sends (§6)", () => {
     expect(new Headers(calls[1]!.init.headers).get(PROTOCOL_HEADER)).toBe("2");
   });
 
+  test("X-Crew-Lead-Reads rides every sweep with the lead's numbers, with or without a stated release (ADR 0204)", async () => {
+    const { fetch, calls } = replying({});
+    const c = client(fetch);
+    await c.snapshot(laptop);
+    await c.snapshot(laptop, NARROW_VIEW, false, { leadRelease: null });
+    await c.snapshot(laptop, NARROW_VIEW, true, { leadRelease: "1.5.0" });
+    expect(calls.map((call) => new Headers(call.init.headers).get("X-Crew-Lead-Reads"))).toEqual(["paneRelation=1", "paneRelation=1", "paneRelation=1"]);
+  });
+
   test("X-Crew-Lead-Line rides beside the release, and never without it (M60 spec 01)", async () => {
     const { fetch, calls } = replying({});
     const c = client(fetch);

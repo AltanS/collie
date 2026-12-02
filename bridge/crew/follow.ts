@@ -2,7 +2,7 @@ import type { InstallKind } from "../../cli/install-kind.ts";
 import { compareSemver, majorOf, parsePrereleaseTag } from "../update.ts";
 import { isEdgeBuild, type ReleaseLine } from "../update-line.ts";
 import type { PeerRunReport, PreflightReport } from "../update-action.ts";
-import { firstRed } from "../update-action.ts";
+import { CONFIG_CHECK_ID, firstRed } from "../update-action.ts";
 import type { UpdateRun } from "../update-run.ts";
 import { inFlight } from "../update-run.ts";
 
@@ -412,6 +412,9 @@ export async function followDecision(f: FollowFacts, e: FollowEffects): Promise<
     // asked for one exact release, so a tag the lead named and the peer's repo does not publish
     // lands here with the remote's own sentence rather than a guess of ours.
     const reason = red.id === UPSTREAM_CHECK_ID ? "tag-does-not-resolve" : "preflight-red";
+    // A config that does not load carries this machine's file path in its sentence: the follow record
+    // keeps a plain line, and the person reads the sentence on the machine itself (ADR 0194).
+    if (red.id === CONFIG_CHECK_ID) return refuse(reason, "this machine's config does not load; run `collie doctor` on it");
     return refuse(reason, red.reason);
   }
   return guarded;
@@ -674,6 +677,20 @@ export interface TurnMember {
 
 const PEER_IN_FLIGHT: ReadonlySet<string> = new Set(["preflight", "staging", "restarting", "verifying"]);
 const PEER_FAILED: ReadonlySet<string> = new Set(["rolled-back", "stuck", "interrupted"]);
+
+/**
+ * Did THIS run (`runId`) fail? Its record names the run and ended `rolled-back`, `stuck` or
+ * `interrupted`, or it ended `idle` WITH a reason: the shape a refused run writes (`endRecordRefused`
+ * in `cli/update.ts`: another instance held the install, nothing on disk names its service), where
+ * nothing changed, so no other state is true. `idle` with no reason, or a record of another run, is
+ * read as before. A 1.31.0 lead does not know the refused shape: its leg for such a member closes at
+ * the wall clock ({@link LEG_WALL_CLOCK_MS}), as it always did.
+ */
+function runFailed(run: { readonly state: string; readonly runId?: string | null; readonly reason?: string | null }, runId: string): boolean {
+  if (run.runId !== runId) return false;
+  if (PEER_FAILED.has(run.state)) return true;
+  return run.state === "idle" && (run.reason ?? "").trim() !== "";
+}
 
 /** The two leg states a run is still waiting on. Everything else is terminal and settles a run. */
 const LEG_OPEN: ReadonlySet<PeerLegState> = new Set<PeerLegState>(["waiting", "updating"]);
@@ -1124,7 +1141,8 @@ export class UpdateTurns {
    */
   private leadStop(lead: LeadFacts | undefined, runId: string, target: string, now: number): string | null {
     const run = lead?.run ?? null;
-    if (run !== null && run.runId === runId && PEER_FAILED.has(run.state)) {
+    if (run !== null && runFailed(run, runId)) {
+      if (run.state === "idle") return `not started: the lead's update was refused: ${run.reason ?? ""}`;
       return `not started: the lead's update ${run.state === "rolled-back" ? "rolled back" : `ended ${run.state}`}`;
     }
     if (run !== null && PEER_IN_FLIGHT.has(run.state)) {
@@ -1289,7 +1307,7 @@ function shortRunId(runId: string): string {
  */
 export interface LeadFacts {
   readonly release: string | null;
-  readonly run?: Pick<UpdateRun, "state" | "runId" | "to"> | null;
+  readonly run?: Pick<UpdateRun, "state" | "runId" | "to" | "reason"> | null;
 }
 
 /** What one folded sweep answers. Named, because a turn being released is what earns a re-sweep. */
@@ -1340,7 +1358,7 @@ function legOf(
     if (PEER_IN_FLIGHT.has(m.run.state)) {
       return withStamp({ ...base, state: "updating" }, m.run.updatedAt);
     }
-    if (PEER_FAILED.has(m.run.state)) {
+    if (runFailed(m.run, a.runId)) {
       return withStamp(
         { ...base, state: "rolled-back", reason: m.run.reason ?? `that machine's run ended ${m.run.state}` },
         m.run.updatedAt,

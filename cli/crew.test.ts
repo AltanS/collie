@@ -70,6 +70,10 @@ import { mintWarrant } from "../bridge/crew/warrant.ts";
 import { leadDeputyLines } from "./crew-status-deputy.ts";
 import { dialableBridgeHost } from "./tailnet.ts";
 import { hostFor } from "../bridge/host.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // The crew verbs, against fakes for every seam. NOTHING here reaches a service manager, a tailnet, a
 // real trust store or a network: `restart`/`serve`/`unserve` are counters, the transport is a
@@ -1222,13 +1226,13 @@ describe("collie join", () => {
     expect(JSON.parse(plain.requests[0]!.body).label).toBe("laptop-box");
 
     const named = harness(null, [jsonReply(ENROLLED, 200, "desk")], {
-      ctx: context({ COLLIE_INSTANCE: "hc", COLLIE_PORT: "8794" }, { instance: "hc", port: 8794 }),
+      ctx: context({ COLLIE_INSTANCE: "collie-hc", COLLIE_PORT: "8794" }, { instance: "collie-hc", port: 8794 }),
     });
     expect(await cmdJoin(named.deps, joinArgs)).toBe(EXIT.OK);
     expect(JSON.parse(named.requests[0]!.body).label).toBe("laptop-box-hc");
 
     const flagged = harness(null, [jsonReply(ENROLLED, 200, "desk")], {
-      ctx: context({}, { instance: "hc", port: 8794 }),
+      ctx: context({}, { instance: "collie-hc", port: 8794 }),
     });
     expect(await cmdJoin(flagged.deps, [...joinArgs, "--label", "nas"])).toBe(EXIT.OK);
     expect(JSON.parse(flagged.requests[0]!.body).label).toBe("nas");
@@ -1348,6 +1352,7 @@ describe("the `collie pack` deprecation notice", () => {
     const status: Subcommand = {
       name: "status",
       summary: "stand-in",
+      instanceFlag: "lane",
       run: (_args, s) => {
         s.io.out("dispatched");
         return EXIT.OK;
@@ -1358,9 +1363,10 @@ describe("the `collie pack` deprecation notice", () => {
       return EXIT.OK;
     };
     return [
-      { name: "crew", summary: "stand-in crew", subcommands: [status], run: bare },
+      { name: "crew", summary: "stand-in crew", instanceFlag: "lane", subcommands: [status], run: bare },
       {
         name: "pack",
+        instanceFlag: "lane",
         summary: "same as `crew`",
         internal: true,
         subcommands: [crewAliasRow(status)],

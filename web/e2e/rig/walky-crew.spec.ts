@@ -77,7 +77,7 @@ import {
   type TapLog,
 } from "./leg";
 import { DEVICE_LABEL, LEAD_ID, MEMBER_ID, askWalky, paneClose, sleep } from "./rig-lib";
-import { OUTSIDE_YOUR_SPACE, PHONE, REPLY_MS, cliCancel, cliSend, ensureDraft, escape, firstRow, mintId, nudgePattern, operatorHeaderPattern, refusalCount, settledWalky, startExtraAgent, takeBackFor, viaOf, withoutSubjects } from "./walky-lib";
+import { OUTSIDE_YOUR_SPACE, PHONE, REPLY_MS, cliCancel, cliSend, ensureDraft, escape, firstRow, inboxCall, mintId, nudgePattern, operatorHeaderPattern, refusalCount, settledWalky, startExtraAgent, takeBackFor, viaOf, withoutSubjects } from "./walky-lib";
 
 const RIG_TS = join(import.meta.dirname, "rig.ts");
 
@@ -549,7 +549,7 @@ test.describe("walky talky across a crew", () => {
         // Claude's screen: the one-line nudge with no body, then `inbox <id>` and the body in its output.
         const nudge = new RegExp(nudgePattern({ id, from: addressPattern(MEMBER_ID, piPane), harness: "pi", subject }));
         const nudged = await rig.screenUntil(claudePane, nudge, 60_000, 300);
-        const read = await rig.screenUntil(claudePane, new RegExp(`Bash\\(collie walky inbox ${id}\\)[\\s\\S]*${token}`), REPLY_MS, 300);
+        const read = await rig.screenUntil(claudePane, new RegExp(`${inboxCall(id)}[\\s\\S]*${token}`), REPLY_MS, 300);
         const claudeScreen = await rig.screen(claudePane, 300);
         const bodyInNudge = claudeScreen.split("\n").some((line) => line.includes(`[walky-talky ${id}]`) && line.includes(token));
         notes.push(nudged === null ? "no nudge line on Claude's screen" : bodyInNudge ? "the nudge line CARRIES the body" : "Claude got the nudge line with no body", read === null ? "Claude's `collie walky inbox` showed no body" : "Claude's `collie walky inbox` showed the body");

@@ -12,7 +12,7 @@
 // token: that is the whole switch.
 //
 // WHAT A TOKEN MAY NAME. A start's body is `{ command, cwd? }` and nothing else: every other field is refused
-// before anything runs (`launch()` also reads `run`, `shell`, `harness`, `signIn`, `account`, `paneId`, `row` and
+// before anything runs (`launch()` also reads `run`, `shell`, `harness`, `signIn`, `account`, `paneId`, `place`, `row` and
 // a starter body; none of them may come from a token). `command` must equal EXACTLY one row of the operator's
 // `launchers.toml` that the operator marked `token = true`; an unmarked row answers as no row at all, so a token
 // learns nothing of it, and the list shows marked rows only. The bridge, never the token, supplies the line that

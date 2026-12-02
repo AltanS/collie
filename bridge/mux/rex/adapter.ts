@@ -61,6 +61,7 @@ import {
   type MuxSpaceRequest,
   type MuxSubscription,
   type MuxTab,
+  type MuxSplitRequest,
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../types.ts";
@@ -522,6 +523,11 @@ export class RexMux implements MuxAdapter {
 
   async setFocus(_paneId: string): Promise<MuxAck> {
     return muxUnsupported("setFocus", "a screen follows a Rex focus only where a Rex app shows the session, and that was never probed");
+  }
+
+  /** Declared absent (M110): Rex has no verb that splits one block beside another, so a split would be a guess */
+  splitPane(_request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    return Promise.resolve(muxUnsupported("splitPane", "Rex has no verb that splits one block beside another, so a split would be a guess"));
   }
 
   async createTab(request: MuxTabRequest): Promise<MuxOutcome<MuxCreatedPane>> {

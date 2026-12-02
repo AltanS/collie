@@ -155,6 +155,17 @@ export type RunAction = "rollback" | "switch";
 export interface UpdateLock {
   readonly pid: number;
   readonly at: number;
+  /**
+   * The `_apply-update` child working for `pid`, written by that child as it starts. A lock holds while
+   * `pid` OR `child` lives ({@link lockHolderAlive}): a killed parent leaves its child building,
+   * swapping and restarting (the VM lab, 2026-12-02, U4). Absent in a file without the field.
+   */
+  readonly child?: number;
+}
+
+/** Does the lock's holder still live: its `pid`, or the `child` working for it? */
+export function lockHolderAlive(lock: UpdateLock, alive: (pid: number) => boolean): boolean {
+  return alive(lock.pid) || (lock.child !== undefined && alive(lock.child));
 }
 
 const finite = (value: number | undefined, fallback: number): number =>
@@ -259,17 +270,18 @@ interface DraftRun {
 /** The lock in `text`, or null. Same posture as {@link parseUpdateRun}: half a lock is no lock. */
 export function parseUpdateLock(text: string | null): UpdateLock | null {
   if (text === null) return null;
-  let doc: { pid?: number; at?: number };
+  let doc: { pid?: number; at?: number; child?: number };
   try {
-    // SAFETY: as above — a parsed JSON document whose two numeric fields are both range-checked
-    // before use, and neither ever leaves this module as anything but a number.
-    doc = JSON.parse(text) as { pid?: number; at?: number };
+    // SAFETY: as above — a parsed JSON document whose numeric fields are all range-checked before
+    // use, and none ever leaves this module as anything but a number.
+    doc = JSON.parse(text) as { pid?: number; at?: number; child?: number };
   } catch {
     return null;
   }
   const pid = finite(doc.pid, 0);
   if (pid <= 0) return null;
-  return { pid, at: finite(doc.at, 0) };
+  const child = finite(doc.child, 0);
+  return child > 0 ? { pid, at: finite(doc.at, 0), child } : { pid, at: finite(doc.at, 0) };
 }
 
 /**
@@ -338,7 +350,7 @@ export function updateLockHeld(
   }
   const lock = parseUpdateLock(text);
   // Alive AND young: past {@link LOCK_MAX_HOLD_MS} a live pid is a reused one.
-  return lock !== null && now() - lock.at < LOCK_MAX_HOLD_MS && alive(lock.pid);
+  return lock !== null && now() - lock.at < LOCK_MAX_HOLD_MS && lockHolderAlive(lock, alive);
 }
 
 /**

@@ -108,6 +108,8 @@ export async function dataRig(options: { harness: string; version: string; enabl
     profile: () => Promise.resolve(known === undefined ? null : profileFor(options.harness, options.version, { log: () => undefined })),
     generation: () => "gen-1",
     holds,
+    // The pane's hooks send prompt edges, so an `unknown` waits for one (M102 spec 13).
+    promptEdges: () => true,
     data:
       options.inside === false
         ? undefined

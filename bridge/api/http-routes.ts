@@ -118,11 +118,15 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/launchers"), level: "device", owner: true, op: "control", reason: "the launcher rows and the agents this machine starts" },
   { methods: ["GET"], path: exact("/api/folders"), level: "device", owner: true, op: "control", reason: "the folder list of the new-space sheet" },
   { methods: ["GET"], path: exact("/api/folders/complete"), level: "device", owner: true, op: "control", reason: "the completion of a typed folder" },
-  { methods: ["POST"], path: exact("/api/launch"), level: "device", owner: true, op: "control", reason: "a launch of a row or an agent; an owner token names a `requestId`" },
+  { methods: ["POST"], path: exact("/api/launch"), level: "device", owner: true, op: "control", reason: "a launch of a row, an agent or a shell, where `place` says; an owner token names a `requestId`" },
   // Close and stop.
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/close$`, "u"), level: "device", owner: true, op: "control", reason: "close a pane; an owner token names a `requestId`" },
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/abort$`, "u"), level: "device", owner: true, op: "control", reason: "stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId`" },
   { methods: ["POST"], path: new RegExp(`^/api/tab/${ID}/close$`, "u"), level: "device", owner: true, op: "control", reason: "close a tab and its panes; an owner token names a `requestId`" },
+  // The order of the rows (ADR 0202): a move names a `requestId` and is kept once per id, like a close.
+  { methods: ["POST"], path: exact("/api/order"), level: "device", owner: true, op: "control", reason: "move a group, a space, a tab or a pane to another place in its list; names a `requestId`, kept once per id for ten minutes" },
+  // The seen mark (ADR 0201): sets a value, so a repeat is harmless and no request id is required; one may be named and is echoed.
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/seen$`, "u"), level: "device", owner: true, op: "control", reason: "mark a finished session seen or unseen for every device; sets a value, so a repeat is harmless; an owner token may name a `requestId`, which the answer echoes" },
   // A pane's Files view: a folder or a file, a picture, and which named paths exist.
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files$`, "u"), level: "device", owner: true, op: "device", reason: "the Files view of a pane: one folder or one file" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files/image$`, "u"), level: "device", owner: true, op: "device", reason: "one picture under a pane's Files root" },

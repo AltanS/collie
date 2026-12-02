@@ -131,22 +131,209 @@ A token of kind `owner` (`collie token mint <name> --owner`) is your own client,
 | GET | `/api/launchers` | `control` | none: it changes nothing | the launcher rows and the agents this machine starts |
 | GET | `/api/folders` | `control` | none: it changes nothing | the folder list of the new-space sheet |
 | GET | `/api/folders/complete` | `control` | none: it changes nothing | the completion of a typed folder |
-| POST | `/api/launch` | `control` | `requestId`, required; a repeat acts once | a launch of a row or an agent; an owner token names a `requestId` |
+| POST | `/api/launch` | `control` | `requestId`, required; a repeat acts once | a launch of a row, an agent or a shell, where `place` says; an owner token names a `requestId` |
 | POST | `/api/pane/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a pane; an owner token names a `requestId` |
 | POST | `/api/pane/<id>/abort` | `control` | `requestId`, required; a repeat acts once | stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId` |
 | POST | `/api/tab/<id>/close` | `control` | `requestId`, required; a repeat acts once | close a tab and its panes; an owner token names a `requestId` |
+| POST | `/api/order` | `control` | `requestId`, required; a repeat acts once | move a group, a space, a tab or a pane to another place in its list; names a `requestId`, kept once per id for ten minutes |
+| POST | `/api/pane/<id>/seen` | `control` | none: it sets a value and a repeat is harmless; a `requestId` is echoed | mark a finished session seen or unseen for every device; sets a value, so a repeat is harmless; an owner token may name a `requestId`, which the answer echoes |
 | GET | `/api/pane/<id>/files` | `device` | none: it changes nothing | the Files view of a pane: one folder or one file |
 | GET | `/api/pane/<id>/files/image` | `device` | none: it changes nothing | one picture under a pane's Files root |
 | POST | `/api/pane/<id>/files/exist` | `device` | none: it changes nothing | which of a pane's named paths exist under its Files root; changes nothing |
 
 - **Request id**: a reply and keys name an `id`, and a start, a close and a stop name a `requestId`, in the JSON body. The same id with the same request answers the first answer and acts once. The same id with another request answers `409` with the code `owner.id_reused`. Collie keeps these for ten minutes, in memory: after a restart a repeat acts again, but a start keeps its own receipt and never opens a second pane.
 - **A crew member's panes**: on a crew lead, a write with `?host=` reaches that member, as from the phone. The lead checks the token, and the member takes the write on its lead's word. A member that runs an older Collie answers `409` with the code `owner.member_too_old`, and nothing happens there: update Collie on that member. Reads with `?host=` work as for every token.
-- **A start** takes the phone's inputs and the phone's limits: a row of `launchers.toml`, an agent by id, or a shell. A one-off line (`run`) and a sign-in start (`signIn`) answer `403` with the code `owner.not_from_token`.
+- **A start** takes the phone's inputs and the phone's limits: a row of `launchers.toml`, an agent by id, or a shell. It may also name where it lands, with `place` ([Where a start lands](#where-a-start-lands)). A one-off line (`run`) and a sign-in start (`signIn`) answer `403` with the code `owner.not_from_token`.
 - A send, a reply and keys are your own turn, exactly as from the phone. The send receipts show `via: "token"` and the token's name and id.
+
+## Where a start lands
+
+A start with the owner's token can open in a new pane beside a pane, on its right or below it:
+
+```sh
+curl -H "Authorization: Bearer $COLLIE_API_TOKEN" -H "content-type: application/json" \
+  -d '{"shell":true,"requestId":"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c",
+       "place":{"kind":"pane","anchorPaneId":"w3:p1","direction":"right"}}' \
+  http://127.0.0.1:8787/api/launch
+# {"ok":true,"pane":{"paneId":"w3:p4","tabId":"w3:t1",...},
+#  "placed":{"kind":"pane","anchorPaneId":"w3:p1","direction":"right"}}
+```
+
+> **Experimental.** `place` may change in a minor release. It works on Herdr and tmux; the other multiplexers refuse a split.
+
+`place` is an optional JSON object on `POST /api/launch`. What runs (`command`, `harness` or `shell`) and where it lands are independent: every kind of start works in every place. Without `place` a start opens as before: a new space, or with the phone's `paneId` a new tab.
+
+| `place` | Where the start lands |
+| --- | --- |
+| `{"kind":"space"}` | a new space |
+| `{"kind":"tab","anchorPaneId":"w3:p1"}` | a new tab in that pane's space |
+| `{"kind":"pane","anchorPaneId":"w3:p1","direction":"right"}` | a new pane on the right half of that pane |
+| `{"kind":"pane","anchorPaneId":"w3:p1","direction":"down"}` | a new pane on the lower half of that pane |
+
+- **A request id.** A start with `place` must name a `requestId`, from any caller. Without one it answers `400 launch.bad_place` with `detail.problem` `no_request_id`, and nothing happens.
+- **Exact.** Every key, `kind` and `direction` not in the table answers `400 launch.bad_place`, and so does `place` together with `paneId`. Only `right` and `down` exist in this build; `left`, `up` and a size do not. An id is matched exactly: one with spaces around it is refused.
+- **The anchor shrinks.** The anchor pane becomes half as wide (right) or half as high (down), and the program in it gets a resize.
+- **The focus stays.** A split never moves the focus on your desk, also when the pane is in a tab you do not look at. A tab that shows one pane zoomed stays zoomed: tmux splits it and keeps the zoom; Herdr refuses the split (`409 pane.create_failed`, `the tab is zoomed on one pane`).
+- **The folder.** The new pane opens in the anchor pane's folder, unless the row pins a folder or you send `cwd`.
+- **The name.** A split names no tab and no space.
+
+### What the answer says
+
+Every answer with `ok: true` carries `placed`: where the start landed, in the form of `place`. It is there also for the phone's `paneId` and for a start with no place. The pane in the answer is the new pane, and its `tabId` is the anchor's tab.
+
+An answer with `ok: true` and no `placed` came from a Collie that did not read `place`. It opened a new space; the pane in the answer is where the start landed.
+
+A repeat of the same `requestId` opens nothing and answers the first run's pane and `placed`. It does not compare the new `place` with the first one. The answer carries `replayed: true` when it comes from the stored receipt; an owner token's repeat within ten minutes gets the first answer again, unchanged, with no `replayed`. Do not rely on `replayed`.
+
+### When it is refused
+
+Nothing was made when a start is refused, except for `504`.
+
+| Status | Code | When | What to do next |
+| --- | --- | --- | --- |
+| `400` | `launch.bad_place` | `place` cannot be read, or no `requestId`; `detail.problem` names why | fix the request |
+| `404` | `launch.pane_unknown` | the anchor pane is not there, or it closed during the split | read the pane list again and pick a pane |
+| `409` | `launch.place_unsupported` | `detail.reason` is `no_capability` (the multiplexer cannot split, `detail.capability`) or `no_terminal` (a durable agent has no pane) | do not repeat it on this machine; start in a tab or a space |
+| `409` | `launch.member_too_old` | the crew member runs an older Collie; `detail.needs` and `detail.has` name the numbers | update Collie on that member, or send no `place` |
+| `409` | `pane.create_failed` | the multiplexer refused the split or did not answer, for example a pane too small or a zoomed tab on Herdr; `detail.reason` has its words | fix the cause, then start again with a new `requestId` |
+| `503` | `host_unreachable` | on a crew lead: the member has not answered the lead since it connected | try again in a moment |
+| `504` | `write_outcome_unknown` | the split's answer was lost | read the pane list and decide yourself |
+
+**A lost answer.** When the multiplexer's answer to a split is lost, the start answers `504 write_outcome_unknown` and types nothing. Collie does not look for the new pane and never types into one it did not see made: a pane has no folder or name to find it by, and a new pane in that tab may be someone else's. The same `requestId` answers `504` again and never splits again. Read the pane list and decide yourself.
+
+### Ask before you send it
+
+Ask `GET /api/config` (add `?host=<member>` for a crew member) before you send `place`:
+
+- `launchPlace`: the version of `place` that machine reads. `1` reads every row of the table. No `launchPlace` means: do not send `place`; send the phone's fields instead.
+- `mux.capabilities.splitPane`: `true` when that machine's multiplexer can split.
+
+A `409` can still come when the config said yes: the multiplexer can refuse one split, and a crew member can change between the two calls. On a crew lead the lead checks both before it reaches the member, and nothing happens there when one says no. A `control` token's start never names a place.
+
+## Whether a pane has a conversation
+
+Two fields of a pane row in `GET /api/snapshot` say whether the pane's Chat and History can be read. Both are facts the bridge works out, so every client reads the same answer.
+
+- `hasSession`: `true` when the agent in the pane named its session and Collie reads that agent's log. Then `GET /api/pane/<id>/chat` and `/history` can answer. Absent means no named session: those routes answer `available: false` with the reason `no-session`. A named session whose log is missing answers the reason `no-log`.
+- `noPromptYet`: `true` only when the bridge knows that no prompt has reached the session yet. An empty Chat is then a new conversation, not a past Collie cannot read. Absent in every other state, also when the bridge cannot say.
+
+Some multiplexers know that a pane runs an agent but not which conversation. There the session comes from Collie's hooks, installed on the machine that runs the agent: `collie hooks install claude` for Claude Code, and `collie hooks install codex --native` for Codex ([Codex native hooks](multiplexers.md#codex-native-hooks)). No route installs them; `collie doctor` says which are installed. On a crew lead a member's pane carries the member's own answer. A bridge older than a field never sends it, so read a missing field as "no".
+
+## What a send answers
+
+A send with the owner's token (`POST /api/send`, or `POST /api/pane/<id>/reply` with `submit: true` and an `id`) runs the Send Protocol, as a send from the phone does. The answer's `send` (on `/api/send`, the answer itself) says what happened:
+
+- `receipt.outcome`: `sent`, `effective` or `steered` went in; `held` is kept and sent later under the same id; `typed_not_submitted` is in the box with no Enter; `refused` typed nothing; `unknown` may have typed, so never send it again under a new id.
+- `receipt.reason`: why, as a code. A refusal always has one.
+- `offers`: the next requests the answer allows, each a new request with a new id: `commit`, `submit`, `discard`, `append`, `replace`. `keys` and `cancel` send no text: the person uses the Keys pad, or cancels a held send.
+- `rowsHash`: an opaque token for the rows the screen showed. Send it back as it came; do not read its length or its form.
+- `detail`: one English sentence for the person, when there is more to say.
+
+**Two taps on a screen Collie cannot read.** When Collie cannot read the input box, the first send is refused `unconfirmed`, with `rowsHash` and the offer `commit`. Show the person the screen (`GET /api/pane/<id>`). When they confirm, send the same text again, with a new id and that `rowsHash`. Collie types it only when the screen still shows the same rows. A clock that ticked in between, such as `42s` or `12:03` outside the input box, does not count as a change; any other change does, and the answer is `stale_surface` with the new `rowsHash`: show the screen again and let the person confirm again. After Collie restarts, only the exact rows pass. A `send` token's message never confirms a screen: only your own token can.
+
+**`agent_blocked`.** The multiplexer says the agent waits on the person, for example on a permission question, and Collie cannot read the screen, so an Enter there could answer it. Nothing was typed, the only offer is `keys`, and Collie does not keep the send for later. Answer the agent on the screen, then send again. A screen Collie can read decides by what it shows. An agent that stopped on an error waits on nothing, so it never gives this reason.
+
+## Suggested prompts
+
+A pane row of `GET /api/snapshot` at `read` level carries `suggestions` when the agent has settled and offered a next prompt: a list of at most three `{text, source}`, in the agent's order. `source` is `tag` (the text an agent published as a Herdr pane token, `suggestion_1` to `suggestion_3`) or `ghost` (the grey suggestion a harness draws in its own empty input box, read from the screen Collie reads for every agent pane on its poll, open or not, so no extra read; today Claude Code and mcode name that style in their profiles, and omp gives one after a send proved its suggestion). The field is absent unless the agent is `idle` or `done`, so a client never has to check the status itself. The text is program text: Collie strips escape sequences and control characters, folds blanks, cuts it at 200 characters, and under `COLLIE_REDACT` drops a suggestion the secret mask would change. It never appears at `see` level, in an event, a receipt, the audit log, a push or the install ping. Render it as plain text. A tap puts the whole text in the message box and never sends it: an empty box takes the text, and a box that holds a draft gets the text after one space. A second client does the same and sends only on the person's own Enter, through the normal send route.
+
+Ask `GET /api/config` first: `suggestions` is the version of this field that machine writes. `1` is the shape above. No `suggestions` means the machine does not write the field: do not look for it. On a crew lead the number is the lowest of the lead's own and the member's, and the lead cleans each member's list again.
+
+## File mentions
+
+A pane row of `GET /api/snapshot` at `read` level carries `mention` when its harness reads a reference to a file in its folder and Collie has proven how a send that ends on one behaves: `{lead, quote}`. `lead` is the sign the harness wants in front of the path (one to eight characters, no space, no control character, no quote). `quote` is `"double"` when the harness reads a path with a space inside double quotes after the sign, and `null` when it takes no quotes, so a name with white space must not be offered there. In this release only omp carries it (`{"lead": "@", "quote": null}`). No `mention` means the client offers no files for that pane. The field never appears at `see` level.
+
+The folder to list comes from the pane Files listing: `GET /api/pane/<id>/files` (device level, see the table above) answers a folder with `cwdDir`, the pane's own folder as a path under `root` (`/` between the parts, `""` at the root), or `null` when that folder lies outside the root. A client starts its list at `cwdDir` and lists one folder per tap; it does not work the folder out from `cwd` itself. A name that holds a control character is never offered, nor one with a quote, nor one with white space where `quote` is `null`. A tap writes `lead`, the path (in double quotes where `quote` says so) and one space into the message box, and never sends.
+
+A text that ends on a mention is safe to send as typed: the bridge knows from the profile whether the harness's own file list would take Enter, and closes it first where that is proven. A harness where it is not proven carries no `mention`. A text that starts with `lead` (`@README.md`) is a message on a harness that does not reserve that sign for its own commands: the bridge runs a Send Protocol request for it in mode `command` as a `send`, so a client may send it in either mode and gets the same receipt.
+
+Ask `GET /api/config` first: `mention` is the version of these two fields that machine writes. `1` is the shape above. No `mention` means the machine writes neither: offer no files. On a crew lead the number is the lowest of the lead's own and the member's, and the lead reads each member's `mention` again and drops any other shape.
+
+## Mark a session seen or unseen
+
+> **Experimental.** The route may change in a minor release.
+
+`POST /api/pane/<id>/seen` takes JSON `{"seen": true}` or `{"seen": false}`, and an optional `requestId`. It sets the shared seen mark of one finished session (`done` or `idle`), for every device and every client. A session that is working or blocked has no finished turn to mark.
+
+```sh
+curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: application/json' \
+  -d '{"seen":false,"requestId":"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c"}' \
+  http://127.0.0.1:8787/api/pane/w3:p1/seen
+# {"ok":true,"seen":false,"changed":true,"requestId":"0b9e6a1c-3f2d-4c5e-8a7b-1d2e3f4a5b6c"}
+```
+
+- **It sets a value.** A repeat leaves the same state and is harmless, so a token needs no `requestId`. When one is named, the answer echoes it. `changed` is `false` when the session already had that state.
+- **Who may call it.** The owner's client and a paired device. A `read`, `send` or `control` token never reaches it. On a crew lead, `?host=` reaches that member, as for a close.
+- **What it changes.** A session marked unseen carries `manualUnseen: true` in the sessions and the snapshot, so a client can tell it from a turn that ended while nobody looked. A manual mark does not raise a push and does not count in the app icon badge.
+
+| Status | Code | When | What to do next |
+| --- | --- | --- | --- |
+| `400` | `seen.bad_body` | the body is not JSON, or `seen` is not true or false | fix the request |
+| `404` | `seen.not_found` | no pane has this id on this machine | read the sessions again |
+| `409` | `seen.not_agent` | the pane is a shell or a trick's page, which never has a seen mark | do not offer the mark on that row |
+| `409` | `seen.not_settled` | the agent is not `done` or `idle` | wait for the turn to end |
+
+The body of a refusal is `{"ok":false,"code":"...","error":"..."}`.
+
+**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `paneSeen`: the version of this route that machine reads. `1` is the first. No `paneSeen` means an older Collie with no route: do not offer the mark there. A request to such a machine answers `404`.
+
+## Move a row to another place in its list
+
+> **Experimental.** The route may change in a minor release.
+
+Every answer lists its rows in the one order every client draws: `sessions`, `workspaces`, `tabs`, `agents` and `shellPanes` come in that order, `workspaceNumber` on a pane and `number` on a space are the 1-based position of the space, and `tabPosition` is the pane's place in its tab. A client draws the arrays as they come and sorts nothing itself.
+
+`POST /api/order` moves one row in front of another row of the same list, or to the end. `level` is `group` (a session this machine fronts, by its `name`), `space` (a `workspaceId`), `tab` (a `tabId`) or `pane` (a `paneId`). A space moves among the spaces of its session, a tab among the tabs of its space, a pane among the panes of its tab. The machines of a crew do not move: the lead stays first.
+
+```sh
+curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: application/json' \
+  -d '{"requestId":"mv-0b9e6a1c3f2d","level":"tab","id":"w1:t3","before":"w1:t1"}' \
+  http://127.0.0.1:8787/api/order
+# {"ok":true,"receipt":{"requestId":"mv-0b9e6a1c3f2d","outcome":"moved","via":"mux","order":["w1:t3","w1:t1","w1:t2"]}}
+```
+
+- **`before`** is the id of the row the moved row goes in front of, or `null` for the end. It is an id and not an index, so a row that came or went between the read and the move changes nothing, and the same move twice gives the same order.
+- **The receipt.** `outcome` is `moved`, or `unchanged` when the row already stood there. `via` is `mux` when the multiplexer moved it in its own list (Herdr spaces and tabs, tmux tabs), so its own interface shows the new order too, and `collie` when Collie keeps the order itself. `order` holds the ids of that list in the new order, as Collie computed it; after a multiplexer move it is not read back, so the next read of the sessions is the truth.
+- **Once per request id.** `requestId` is required, 8 to 64 of `A-Z a-z 0-9 _ -`. The same id with the same request in the next ten minutes answers the first receipt and moves nothing again. The owner's client gets `409 owner.id_reused` for an id it used with another request.
+- **One at a time.** A machine runs its moves one after the other, and each move starts from the order the moves before it left, also before the next read shows that order. Two quick moves from two devices both count.
+- **Who may call it.** The owner's client and a paired device. A `see`, `read`, `send` or `control` token never reaches it. On a crew lead, `?host=` reaches that member, and `?session=` names the session.
+- **What Collie keeps.** Where the multiplexer cannot move the row, Collie keeps its own list per session in its state folder. A row with no place follows the placed rows. A session or a space that is away keeps its place and comes back to it. A pane never moves in the multiplexer: its place is Collie's list, and the split layout on the desk stays as it is.
+
+| Status | Code | When | What to do next |
+| --- | --- | --- | --- |
+| `400` | `order.bad_body` | the body is not JSON, or a field is missing or of the wrong kind | fix the request |
+| `404` | `order.unknown_row` | the row, or the row named in `before`, is not in that list now | read the sessions again |
+| `409` | `order.id_reused` | this request id came with another request in the last ten minutes | use a new id |
+| `409` | `order.member_too_old` | the crew member runs an older Collie with no order route | update Collie on that member |
+| `502` | `order.mux_failed` | the multiplexer refused the move; nothing moved | read the sessions again |
+
+The body of a refusal is `{"ok":false,"code":"...","error":"..."}`.
+
+**Ask before you send it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `order`: the version of this route that machine reads. `1` is the first. No `order` means an older Collie: it lists its rows in the multiplexer's order and moves nothing, so do not offer a move there. Such a machine answers a paired device `404` and an owner token `403`.
+
+## Which session started which
+
+> **Experimental.** The fields may change in a minor release.
+
+A row of `GET /api/snapshot` (`agents` and `shellPanes`) that another session started carries `relation`. The token API's `sessions` operation does not carry it yet. The bridge decides it, once per answer, so every client draws the same tree and computes nothing itself.
+
+```json
+{"paneId":"w1:p4","relation":{"parent":{"paneId":"w1:p2"},"source":"tag","role":"worker"}}
+```
+
+- **`parent`** names a row of the same answer: its `paneId`, plus `host` and `session` where they differ from the child's own. A parent on another machine of a crew names both, always. A parent that is gone gives no `relation`.
+- **Find the parent row** at `parent.host` (else the child's `host`), `parent.paneId`, and `parent.session` (else, on the child's own machine, the child's `session`). A row carries `session` only in an answer widened with `?sessions=all`, and then only the rows of the machine the answer is about (the lead's own, or the `?host=` member's). So a parent's row on another machine may carry no `session`: match it by host and pane id.
+- **`source`** is `mux` when the multiplexer recorded the start (the Herdr core's `--parent`), or `tag` when a program put Collie's tags on a Herdr pane ([Agents that start agents](sessions.md#agents-that-start-agents)). A `mux` record joins only within one machine and one session and wins over a tag.
+- **`role`** is the short word the tag gave. It is text a program wrote, so a `see` token never gets it.
+- **`quietWhenDone: true`** sits on a child the multiplexer recorded. Such a child sends no push and draws no unseen mark when it finishes. A child that waits on you still alerts, and a tag never makes a row quiet.
+- **One owner per tag id.** When two panes claim one id, the pane the bridge has seen longer owns it, then the smaller pane id. A loop of parents is cut at the link that points to the youngest pane. The place order never decides.
+- **`unpaned: true`** marks a Herdr core child with no split pane of its own. It sits in its parent's tab, and a tab strip shows it only while it is open.
+
+**Ask before you read it.** `GET /api/config` (add `?host=<member>` for a crew member) answers `paneRelation`: the version these fields follow. `1` is the first. No `paneRelation` means an older Collie that sends no `relation`. In a crew, the lead decides the relation over every machine's rows, so a member that runs an older Collie gives no claims, and its rows nest under nothing.
 
 ## What this page does not say
 
-It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves.
+It does not list the fields of an answer. The Type column names the type in the code, and the phone's app reads the same answers. A program that needs one field reads it, and the page promises its name until the `v` in the header moves. A client that talks to a durable agent finds the order of its calls in [For a client program](durable-agents.md#for-a-client-program).
 
 ## The limit
 

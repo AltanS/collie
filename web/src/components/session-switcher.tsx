@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/icons/icon";
 
@@ -13,6 +13,13 @@ import type { Scope } from "@/lib/scope";
 import type { SessionSummary } from "@/lib/types";
 import { t, tn } from "@/lib/i18n";
 import { useLocale } from "@/hooks/use-locale";
+import { useLongPress } from "@/hooks/use-long-press";
+import { useOrder } from "@/hooks/use-order";
+import { useReorderDrag } from "@/hooks/use-reorder-drag";
+import { shieldFromSheetPull } from "@/hooks/use-board-drag";
+import { MoveRows, sendMove } from "@/components/move-rows";
+import { canReorder, moveEdges } from "@/lib/order-move";
+import { rowMenu, type RowFacts } from "@/lib/row-menu";
 
 interface SessionSwitcherProps {
   /** The bridge's session registry (primary-first). */
@@ -22,6 +29,13 @@ interface SessionSwitcherProps {
   scope: Scope;
   /** True when the home view is WIDENED — every session's panes in one list (`?all=1`). */
   viewAll: boolean;
+  /**
+   * This device may write to the machine whose groups these are, and the list is not a saved copy (ADR 0202): a
+   * group row then takes a hold (its Move entries) and a drag, where the machine takes `POST /api/order`.
+   */
+  canWrite?: boolean;
+  /** After a move the bridge took, so the caller can revalidate. */
+  onMoved?: () => void;
 }
 
 // Compact session switcher for the header's right cluster. Backward compatible by construction: the
@@ -29,11 +43,26 @@ interface SessionSwitcherProps {
 // already on a non-primary one (so you can always get back). A single-session install shows nothing.
 // The sheet lists every session; unreachable ones (crashed / stale socket) are greyed out and
 // non-clickable. Selecting one navigates home in that session (primary → no `?s=`).
-export function SessionSwitcher({ sessions, scope, viewAll }: SessionSwitcherProps) {
+export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, onMoved }: SessionSwitcherProps) {
   useLocale();
   const current = scope.session;
   const [open, setOpen] = useState(false);
   const nav = useNav();
+  // MOVE A GROUP (ADR 0202): a hold on a row opens its Move entries, and a hold then a drag moves it in the list.
+  const order = useOrder(scope.host);
+  const movable = canReorder({ route: order, writable: canWrite }) && sessions.length > 1;
+  const names = sessions.map((s) => s.name);
+  const [held, setHeld] = useState<string | null>(null);
+  const reorder = useReorderDrag({
+    axis: "y",
+    enabled: movable,
+    onMove: (id, before) => void sendMove({ level: "group", id, before }, scope.host === undefined ? undefined : { host: scope.host }, onMoved),
+    // The row's menu (its Move entries) opens at the lift of a still hold (hooks/use-row-hold.ts).
+    onMenu: (name) => setHeld(name),
+  });
+  const heldEdges = held === null ? undefined : moveEdges(names, held);
+  const heldFacts: RowFacts = { kind: "group" };
+  if (heldEdges !== undefined) heldFacts.move = heldEdges;
 
   const reachableCount = sessions.filter((s) => s.reachable).length;
   const onNonPrimary = current !== undefined;
@@ -106,7 +135,7 @@ export function SessionSwitcher({ sessions, scope, viewAll }: SessionSwitcherPro
           backdrop-blur before) would make it the containing block and clip the sheet to the header band. */}
       {createPortal(
         <BottomSheet open={open} onClose={() => setOpen(false)} title={t("connection.session.title")}>
-          <ul className="flex flex-col gap-1">
+          <ul {...reorder} className="flex flex-col gap-1">
             {/* FIRST, above the sessions rather than among them. A session name answers "which one";
                 this answers "do I have to choose at all", and putting it in the list would make
                 "All sessions" look like a session called that. The Check and the inset rail are the
@@ -140,7 +169,7 @@ export function SessionSwitcher({ sessions, scope, viewAll }: SessionSwitcherPro
               // The label is display-only; the row still selects by `s.name`.
               const shown = sessionDisplayName(s);
               return (
-                <li key={s.name}>
+                <GroupRow key={s.name} name={s.name} onHold={movable ? () => setHeld(s.name) : undefined}>
                   <button
                     type="button"
                     disabled={!s.reachable}
@@ -201,13 +230,56 @@ export function SessionSwitcher({ sessions, scope, viewAll }: SessionSwitcherPro
                     </div>
                     {active && <Icon name="selected" className="size-4 shrink-0 text-primary" />}
                   </button>
-                </li>
+                </GroupRow>
               );
             })}
           </ul>
         </BottomSheet>,
         document.body,
       )}
+      {/* A group row's menu (the row menu table, kind `group`): its Move entries, nothing else. */}
+      {createPortal(
+        <BottomSheet open={held !== null} onClose={() => setHeld(null)} title={held ?? ""}>
+          {held !== null && (
+            <div className="flex flex-col gap-1">
+              <MoveRows
+                menu={rowMenu(heldFacts)}
+                level="group"
+                id={held}
+                ids={names}
+                axis="y"
+                scope={scope.host === undefined ? undefined : { host: scope.host }}
+                onClose={() => setHeld(null)}
+                onMoved={onMoved}
+              />
+            </div>
+          )}
+        </BottomSheet>,
+        document.body,
+      )}
     </>
+  );
+}
+
+/**
+ * One group row of the sheet: the row's hold opens its Move entries, and the row is a place a drag starts
+ * (`data-order-key`). The row keeps the sheet's pull-to-close off itself only while it can move, so a drag does not
+ * close the sheet (hooks/use-board-drag.ts `shieldFromSheetPull`).
+ */
+function GroupRow({ name, onHold, children }: { name: string; onHold: (() => void) | undefined; children: ReactNode }) {
+  const hold = useLongPress(onHold);
+  const shielded = useRef(false);
+  return (
+    <li
+      {...hold}
+      data-order-key={onHold === undefined ? undefined : name}
+      ref={(el) => {
+        if (el === null || onHold === undefined || shielded.current) return;
+        shielded.current = true;
+        shieldFromSheetPull(el);
+      }}
+    >
+      {children}
+    </li>
   );
 }

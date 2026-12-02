@@ -85,6 +85,7 @@ import {
   type MuxSpaceRequest,
   type MuxSubscription,
   type MuxTab,
+  type MuxSplitRequest,
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../types.ts";
@@ -431,6 +432,11 @@ export class ZellijMux implements MuxAdapter {
     const gone = await this.livePane(paneId);
     if (gone !== null) return gone;
     return this.ack(closePaneArgs(paneId));
+  }
+
+  /** Declared absent (M110): zellij splits only the pane that has its own focus, so a split of another pane would move the operator's screen first */
+  splitPane(_request: MuxSplitRequest): Promise<MuxOutcome<MuxCreatedPane>> {
+    return Promise.resolve(muxUnsupported("splitPane", "zellij splits only the pane that has its own focus, so a split of another pane would move the operator's screen first"));
   }
 
   /**

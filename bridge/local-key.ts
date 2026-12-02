@@ -105,6 +105,13 @@ const PROGRAM_STATUS_FIELDS = {
   title: str,
 } as const satisfies FieldTable;
 
+/** The parent address of a relation (ADR 0204): the parent row's own address fields. */
+const RELATION_PARENT_FIELDS = {
+  paneId: str,
+  host: str,
+  session: str,
+} as const satisfies FieldTable;
+
 /**
  * The pane fields of the local view, and who reads each:
  *   - `paneId`, `kind`, `agent`, `hasSession`: cli/history.ts (doctor's agent-sessions and integration rows).
@@ -117,6 +124,8 @@ const PROGRAM_STATUS_FIELDS = {
  *     It is the program's own report, the same kind of program-set text as `workspaceLabel`: cleaned and
  *     capped by the adapter (mux/program-status.ts) and masked under COLLIE_REDACT before this view runs,
  *     and its six fields are picked again here ({@link PROGRAM_STATUS_FIELDS}).
+ *   - `relation` (parent and source, no role) and `quietWhenDone`: collie-tui nests a child under its parent
+ *     and keeps a quiet child out of its unseen mark (ADR 0204). Both are the bridge's own verdict.
  */
 const PANE_FIELDS = {
   paneId: str,
@@ -137,6 +146,18 @@ const PANE_FIELDS = {
     // A record is a record only with its state word; anything else is left out whole.
     return picked.state === undefined ? undefined : picked;
   },
+  // The pane's resolved parent (ADR 0204) WITHOUT its role: the role is a word a program wrote, and
+  // program-written text never reaches this view. A relation is a relation only with its parent's pane id.
+  relation: (v) => {
+    const record = asJsonObject(v);
+    if (record === undefined) return undefined;
+    const parent = asJsonObject(record.parent);
+    const picked = parent === undefined ? {} : pickFields(parent, RELATION_PARENT_FIELDS);
+    const source = str(record.source);
+    if (picked.paneId === undefined || source === undefined) return undefined;
+    return { parent: picked, source };
+  },
+  quietWhenDone: bool,
 } as const satisfies FieldTable;
 
 /** The session entry fields: cli/sessions.ts matches a pane to its entry and prints its mux. */

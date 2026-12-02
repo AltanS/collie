@@ -1,4 +1,4 @@
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { EDGE_SCHEMA_VERSION, type BeaconMarker } from "../bridge/beacon/types.ts";
 import { parseProcStartTime } from "../bridge/beacon/liveness.ts";
@@ -27,7 +27,10 @@ import type { Files } from "./sys.ts";
 //
 //  - the parent is a TUI itself (an older Codex with no daemon): that TUI;
 //  - the parent is an app-server: every `codex` process that is no app-server, with the same
-//    CODEX_HOME as the daemon and a working folder equal to the payload's `cwd`. Each side's
+//    CODEX_HOME as the daemon and a thread folder equal to the payload's `cwd`. The thread folder is
+//    the process's working folder, moved by `-C`/`--cd` when its arguments carry one; a window that
+//    opened a recorded conversation (`resume`, `fork`) has a folder its arguments do not say, so it
+//    counts as a match in every folder and makes the answer none. Each side's
 //    CODEX_HOME comes from that process's own environment, `$HOME/.codex` when it is unset, and both
 //    are compared as real paths: the default setup sets no CODEX_HOME at all. Exactly one such TUI
 //    gets the edge, with the markers from ITS OWN environment. None, or two in the same folder: no
@@ -93,6 +96,32 @@ export function codexHomeOf(files: Files, pid: number): string | null {
   return dir === null ? null : (files.realpath(dir) ?? dir);
 }
 
+/** The subcommands that open a recorded conversation, whose folder the arguments do not name. */
+const OPENS_RECORDED = new Set(["resume", "fork"]);
+
+/**
+ * The folder a Codex window's thread works in, or null when its arguments do not say. `-C <dir>` or
+ * `--cd <dir>` (also `-C<dir>`, `-C=<dir>`, `--cd=<dir>`) moves the thread off the process's own folder,
+ * resolved against it; `resume` and `fork` open a recorded conversation, which may carry its own folder.
+ * Plain `codex`: the process's own folder, `own`.
+ */
+function threadFolderOf(own: string, args: readonly string[], files: Files): string | null {
+  const rest = args.slice(1);
+  if (rest.some((arg) => OPENS_RECORDED.has(arg))) return null;
+  let moved: string | null = null;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]!;
+    if (arg === "-C" || arg === "--cd") moved = rest[++i] ?? null;
+    else if (arg.startsWith("--cd=")) moved = arg.slice("--cd=".length);
+    else if (arg.startsWith("-C")) moved = arg.slice(2).replace(/^=/u, "");
+    else continue;
+    if (moved === null || moved === "") return null;
+  }
+  if (moved === null) return own;
+  const dir = resolve(own, moved);
+  return files.realpath(dir) ?? dir;
+}
+
 /** The TUI a notify belongs to, or null. See the header for the rule. */
 export function codexTuiFor(files: Files, parentPid: number, cwd: string | null): number | null {
   const parentArgs = argsOf(files, parentPid);
@@ -109,7 +138,11 @@ export function codexTuiFor(files: Files, parentPid: number, cwd: string | null)
     const args = argsOf(files, pid);
     if (args === null || !isCodexTui(args)) continue;
     if (codexHomeOf(files, pid) !== home) continue;
-    if (files.realpath(`/proc/${name}/cwd`) !== folder) continue;
+    const own = files.realpath(`/proc/${name}/cwd`);
+    if (own === null) continue;
+    // A window whose thread folder its arguments do not say may be the one: it counts, so the answer is none.
+    const works = threadFolderOf(own, args, files);
+    if (works !== null && works !== folder) continue;
     found.push(pid);
   }
   // Two TUIs in one folder on one CODEX_HOME: the payload cannot tell them apart, so no edge.

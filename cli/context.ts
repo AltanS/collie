@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { DEFAULT_PORT, defaultSocketPath, normaliseBasePath, resolveStateDir } from "../bridge/config.ts";
 import { HOST, type Host } from "../bridge/host.ts";
+import { type CommandLane, instanceCommand, pathCollieIs, stableBinaryOf } from "../bridge/instance-command.ts";
 import { drivesHerdrCore } from "../bridge/mux/herdr-core/pick.ts";
 import {
   configFilePaths,
@@ -17,8 +18,19 @@ import {
 import { pluginRoot } from "../bridge/root.ts";
 import { secretFileVerdict } from "../bridge/owner-only.ts";
 import {
-  herdrActionCommand,
+  DEFAULT_INSTANCE,
+  fullNameOf,
+  fullNameSlip,
+  INSTANCE_NAME_PATTERN,
+  INSTANCE_SHORT_PATTERN,
   instanceSuffixOf,
+  isInstanceName,
+  pluginConfigRoot,
+  slipSentence,
+  storedInstanceValue,
+} from "../bridge/instance-name.ts";
+import {
+  herdrActionCommand,
   managedHandlerPath,
   PLUGIN_ID,
   pluginIdFor,
@@ -29,6 +41,8 @@ import { findTool } from "./tools.ts";
 // The plugin id and the two spellings built from it live in `bridge/front-door.ts`, beside the
 // instance suffix they share — the bridge prints them too. Re-exported here, where every verb reads.
 export { herdrActionCommand, PLUGIN_ID, pluginIdFor };
+// The instance name lives in `bridge/instance-name.ts` (ADR 0194), because the bridge reads it too.
+export { DEFAULT_INSTANCE, INSTANCE_NAME_PATTERN, isInstanceName };
 
 /**
  * Everything a verb needs about *where things are*, resolved exactly once and passed down. No verb
@@ -40,15 +54,21 @@ export interface CliContext {
   /** The Collie checkout. */
   root: string;
   /**
-   * The instance suffix from `COLLIE_INSTANCE`, or `null` for the one-and-only instance a host has
-   * always had. `null` is not a default that behaves like `""` — it is the ONLY value that produces
-   * today's names (`collie.service`, `tailscale-managed-handler`, `collie.pid`), byte for byte.
+   * The instance's full name (ADR 0194): `collie` for the host's first instance, `collie-<x>` for
+   * `COLLIE_INSTANCE=<x>`. Decided by the 1.31.0 rule ({@link resolveInstance}); every name on disk
+   * comes from it through `instanceSuffix` and is 1.31.0's, byte for byte.
    */
-  instance: string | null;
+  instance: string;
   /** Where `.env` and the ownership record live. */
   configDir: string;
   /** Resolved home dir — `$HOME` when set, the passwd entry otherwise (there may be no env). */
   home: string;
+  /**
+   * What Herdr answered when the config folder was resolved (`askHerdr`): its folder, or null for no
+   * answer. Absent when Herdr was not asked. Read by the command builder: a plain run for the legacy
+   * folder is proven only when Herdr was asked and its answer cannot out-rank that folder.
+   */
+  herdrFolder?: string | null | undefined;
   /** `.env`-merged environment. The one env any verb should consult. */
   env: Environment;
   /**
@@ -236,6 +256,11 @@ export interface ConfigDirResult {
   dir: string;
   /** Diagnostic for stderr — a legacy `.env` that is now being ignored. */
   note: string | null;
+  /**
+   * What Herdr answered when it was asked (the unsuffixed instance with nothing injected): its folder,
+   * or null for no answer. Absent when it was not asked.
+   */
+  herdrFolder?: string | null | undefined;
 }
 
 /**
@@ -261,7 +286,8 @@ export function resolveConfigDir(deps: ConfigDirDeps): ConfigDirResult {
   // Shape-checked, not resolved: an unusable value falls through to the pre-instance behaviour so
   // that `resolveInstance` stays the single source of the "not a usable instance name" refusal.
   const raw = deps.env.COLLIE_INSTANCE?.trim();
-  const instance = raw !== undefined && INSTANCE_PATTERN.test(raw) ? raw : null;
+  const instance = raw !== undefined && INSTANCE_PATTERN.test(raw) ? fullNameOf(raw) : null;
+  let herdrFolder: string | null | undefined;
   const dir = pick();
   const note =
     // Silent for a named instance: the legacy `.env` belongs to the host's first Collie, and telling
@@ -269,7 +295,7 @@ export function resolveConfigDir(deps: ConfigDirDeps): ConfigDirResult {
     instance === null && dir !== legacy && deps.fileExists(join(legacy, ".env"))
       ? `note: ignoring legacy ${join(legacy, ".env")} — config now lives in ${join(dir, ".env")} (move it there).`
       : null;
-  return { dir, note };
+  return { dir, note, herdrFolder };
 
   function pick(): string {
     const injected = deps.env.HERDR_PLUGIN_CONFIG_DIR?.trim();
@@ -278,9 +304,15 @@ export function resolveConfigDir(deps: ConfigDirDeps): ConfigDirResult {
       // Not `askHerdr()`: herdr only knows the unsuffixed plugin's dir, which is another instance's.
       const own = conventionalFor(instanceSuffix(instance));
       if (deps.fileExists(join(own, ".env"))) return own;
+      // The one guard (ADR 0194): a full name written into the variable gets the fix.
+      const slip = fullNameSlip(raw, { configRoot: pluginConfigRoot(deps.home), injectedDir: null, home: deps.home, fileExists: deps.fileExists });
+      if (slip !== null) throw new Error(slipSentence(slip, null));
+      // Text only, no rule (ADR 0194): a value that starts with `collie-` may be a full name.
+      const after = (raw ?? "").startsWith(`${DEFAULT_INSTANCE}-`) ? (raw ?? "").slice(DEFAULT_INSTANCE.length + 1) : "";
+      const meant = after === "" ? "" : ` Did you mean \`COLLIE_INSTANCE=${after}\`? The variable takes the part after \`collie-\`.`;
       throw new Error(
-        `COLLIE_INSTANCE="${instance}" but no config at ${join(own, ".env")} — create it, or pass ` +
-          "HERDR_PLUGIN_CONFIG_DIR explicitly. Refusing to fall back to another instance's config.",
+        `COLLIE_INSTANCE="${raw}" but no config at ${join(own, ".env")} — create it, or pass ` +
+          `HERDR_PLUGIN_CONFIG_DIR explicitly. Refusing to fall back to another instance's config.${meant}`,
       );
     }
     // Herdr's answer wins only when it is IN USE. A `herdr` binary anywhere on PATH answers this
@@ -288,6 +320,7 @@ export function resolveConfigDir(deps: ConfigDirDeps): ConfigDirResult {
     // unconditionally made a binary install ignore the `~/.config/collie/.env` its own installer
     // had just told the operator to write, under a note that called that file legacy.
     const asked = deps.askHerdr()?.trim();
+    herdrFolder = asked === undefined || asked === "" ? null : asked;
     if (asked && deps.fileExists(join(asked, ".env"))) return asked;
     const conventional = conventionalFor("");
     if (deps.fileExists(join(conventional, ".env"))) return conventional;
@@ -436,13 +469,13 @@ export function effectiveServePort(env: Environment): number {
 // the wrong trust store and then minted a fresh self identity into the live stable instance's.
 
 /** The accepted shape of `COLLIE_INSTANCE`: it becomes a unit name, a filename and a launchd label. */
-export const INSTANCE_PATTERN = /^[a-z0-9-]{1,16}$/;
+export const INSTANCE_PATTERN = INSTANCE_SHORT_PATTERN;
 
-/** `""` for the unsuffixed instance, `-v1` for `COLLIE_INSTANCE=v1`. The one place the join is written. */
-export const instanceSuffix = (instance: string | null): string => instanceSuffixOf(instance);
+/** `""` for `collie`, `-v1` for `collie-v1` (`COLLIE_INSTANCE=v1`). The one place the join is written. */
+export const instanceSuffix = (instance: string): string => instanceSuffixOf(instance);
 
 /**
- * `COLLIE_INSTANCE` → the suffix, or `null`.
+ * `COLLIE_INSTANCE` → the full name: `collie` when unset or empty, `collie-<value>` otherwise.
  *
  * **Throws rather than defaulting**, on two conditions, because both would land as a second service
  * quietly colliding with the first:
@@ -453,9 +486,9 @@ export const instanceSuffix = (instance: string | null): string => instanceSuffi
  *    not of an instance, so two instances taking it would fight for the same listener and the second
  *    would restart-loop. Naming a second instance is exactly the moment to have decided its port.
  */
-export function resolveInstance(env: Environment): string | null {
+export function resolveInstance(env: Environment): string {
   const raw = env.COLLIE_INSTANCE?.trim();
-  if (raw === undefined || raw === "") return null;
+  if (raw === undefined || raw === "") return DEFAULT_INSTANCE;
   if (!INSTANCE_PATTERN.test(raw)) {
     throw new Error(
       `COLLIE_INSTANCE="${raw}" is not a usable instance name — 1-16 characters of [a-z0-9-]. ` +
@@ -469,66 +502,297 @@ export function resolveInstance(env: Environment): string | null {
         "host's first instance, and two instances sharing it would fight over the listener.",
     );
   }
-  return raw;
+  return fullNameOf(raw);
+}
+
+/** What {@link commandOf} reads off the machine: a file test and a real path. */
+export interface CommandSeams {
+  exists(path: string): boolean;
+  realpath(path: string): string | null;
+}
+
+/** {@link CommandSeams} off the CLI's own file seam. */
+export const commandSeamsOf = (deps: { readonly files: { exists(path: string): boolean; realpath(path: string): string | null } }): CommandSeams => ({
+  exists: (path) => deps.files.exists(path),
+  realpath: (path) => deps.files.realpath(path),
+});
+
+/** The context facts a command line is spelled from. `herdrFolder` is what the folder resolution saw. */
+export type CommandContext = Pick<CliContext, "instance" | "configDir" | "home" | "root" | "env"> & { readonly herdrFolder?: string | null | undefined };
+
+/**
+ * How a line is printed. `terminal`: it is printed to the terminal that ran this command, so PATH's
+ * `collie` may stand for the binary (false for a run with `--run-id`, whose lines the phone shows).
+ * `packaged`: the install is a package, which owns PATH.
+ */
+export interface CommandAudience {
+  readonly terminal?: boolean;
+  readonly packaged?: boolean;
 }
 
 /**
- * The word for the unsuffixed instance. `collie doctor` prints it on its first line, and
- * `--instance default` (M71/04) names it.
+ * The lane `bridge/instance-command.ts` spells a line from, for ONE instance of THIS install: its
+ * resolved name and folder, what Herdr answered when that folder was resolved, this install's own
+ * binary at the path that survives an update ({@link stableBinaryOf}), and whether this process's
+ * PATH reaches it as `collie` (compared by real path, absolute entries only).
  */
-export const DEFAULT_INSTANCE = "default";
+export function commandLaneOf(ctx: CommandContext, host: Host, seams: Pick<CommandSeams, "realpath">, audience: CommandAudience = {}): CommandLane {
+  const binary = stableBinaryOf(ctx.root, host);
+  const onPath = audience.terminal !== false && pathCollieIs(binary, { path: ctx.env.PATH, platform: host.platform, realpath: (p) => seams.realpath(p) });
+  return {
+    instance: ctx.instance,
+    configDir: ctx.configDir,
+    home: ctx.home,
+    binary,
+    onPath,
+    platform: host.platform,
+    packaged: audience.packaged === true,
+    herdrFolder: ctx.herdrFolder,
+  };
+}
 
 /**
- * The ambient environment `collie doctor --instance <name>` resolves from: `env` with the lane chosen
- * by the flag. The name is set as `COLLIE_INSTANCE` (`default` removes it instead), and the three
- * values that would pull the run toward another lane are removed, so the lane's own `.env` decides
- * them: an injected `HERDR_PLUGIN_CONFIG_DIR` out-ranks the instance in {@link resolveConfigDir},
- * and `COLLIE_STATE_DIR` and `COLLIE_PORT` exported for lane A would otherwise be read as lane B's
- * until its `.env` happened to override them (the default lane's `.env` sets neither). Pure.
+ * The line a person types to run `collie <verb>` at ONE instance of this install
+ * ({@link instanceCommand}: the binary, the quoting and the instance selector are decided there).
+ * `verb` is everything after the binary, such as `restart` or `update --to-tag v1.31.0 --downgrade`.
  */
-export function instanceAmbient(env: Environment, name: string): Environment {
+export const commandOf = (ctx: CommandContext, host: Host, seams: CommandSeams, verb: string, audience: CommandAudience = {}): string =>
+  instanceCommand(commandLaneOf(ctx, host, seams, audience), (p) => seams.exists(p), verb);
+
+/** {@link commandOf} for `restart`: the line that restarts ONE instance from a shell. */
+export const restartCommandOf = (ctx: CommandContext, host: Host, seams: CommandSeams, audience: CommandAudience = {}): string =>
+  commandOf(ctx, host, seams, "restart", audience);
+
+/**
+ * The ambient environment a run chosen by `--instance` resolves from: `env` with the folder's LANE, the
+ * short word the folder's own lookup needs (`next` for `herdr.collie-next`, `null` for the folder a
+ * plain `collie <verb>` finds). The three values that would pull the run toward another lane are
+ * removed, so the lane's own `.env` decides them: an injected `HERDR_PLUGIN_CONFIG_DIR` out-ranks the
+ * instance in {@link resolveConfigDir}, and `COLLIE_STATE_DIR` and `COLLIE_PORT` exported for lane A
+ * would otherwise be read as lane B's. The process then runs exactly as `COLLIE_INSTANCE=<lane> collie
+ * <verb>` (or a plain `collie <verb>`) runs in 1.31.0, and the folder's `.env` decides the rest. Pure.
+ */
+export function instanceAmbient(env: Environment, lane: string | null): Environment {
   const out: Environment = { ...env };
   delete out.HERDR_PLUGIN_CONFIG_DIR;
   delete out.COLLIE_STATE_DIR;
   delete out.COLLIE_PORT;
-  if (name === DEFAULT_INSTANCE) delete out.COLLIE_INSTANCE;
-  else out.COLLIE_INSTANCE = name;
+  if (lane === null) delete out.COLLIE_INSTANCE;
+  else out.COLLIE_INSTANCE = lane;
   return out;
 }
 
-/**
- * The instances this machine has, read from the CONFIG root and not the state root (which also
- * holds folders that are not instances): each `herdr.collie-<name>/` with a `.env` is `<name>`, and
- * the unsuffixed `herdr.collie/.env` or the legacy `~/.config/collie/.env` is `default`, listed first.
- * Names that do not fit {@link INSTANCE_PATTERN} are skipped. `listDir` returns `[]` for a dir that
- * is not there.
- */
-export function listInstances(
-  home: string,
-  fileExists: (path: string) => boolean,
-  listDir: (path: string) => readonly string[],
-): string[] {
-  const root = join(home, ".config", "herdr", "plugins", "config");
-  const prefix = `${PLUGIN_ID}-`;
-  const named = listDir(root)
-    .filter((entry) => entry.startsWith(prefix) && INSTANCE_PATTERN.test(entry.slice(prefix.length)))
-    .map((entry) => entry.slice(prefix.length))
-    .filter((name) => fileExists(join(root, `${prefix}${name}`, ".env")))
-    .toSorted();
-  const hasDefault =
-    fileExists(join(root, PLUGIN_ID, ".env")) || fileExists(join(home, ".config", "collie", ".env"));
-  return [...(hasDefault ? [DEFAULT_INSTANCE] : []), ...named.filter((name) => name !== DEFAULT_INSTANCE)];
+/** One config folder of this machine: the instance it is, where it is, and the lane that reaches it. */
+export interface InstanceFolder {
+  /** The full name a run in this folder shows, by the 1.31.0 rule and the guard ({@link folderName}). */
+  readonly name: string;
+  readonly dir: string;
+  /** The short word the folder's own lookup needs, or `null` for the folder a plain run finds. */
+  readonly lane: string | null;
 }
 
-/** {@link listInstances} over the real file system; a missing config root is no instances. */
-export function listInstancesOnDisk(home: string): string[] {
-  return listInstances(home, existsSync, (path) => {
-    try {
-      return readdirSync(path);
-    } catch {
-      return [];
-    }
+/** What {@link instanceFolders} reads: files and one folder listing. */
+export interface InstanceFolderDeps {
+  readonly fileExists: (path: string) => boolean;
+  readonly listDir: (path: string) => readonly string[];
+  readonly readFile: (path: string) => string | null;
+}
+
+/**
+ * The full name of the run in `dir` reached by `lane`, as 1.31.0 resolves it: `COLLIE_INSTANCE=<lane>`
+ * (none for the plain run) under the folder's `.env`, which wins; then the guard ({@link fullNameSlip}),
+ * as `loadContext` applies it. `null` when that run stops on an unusable value.
+ */
+function folderName(home: string, dir: string, lane: string | null, deps: InstanceFolderDeps): string | null {
+  const text = deps.readFile(join(dir, ".env"));
+  const file = text === null ? {} : parseEnvFile(text);
+  const raw = (file.COLLIE_INSTANCE ?? lane ?? "").trim();
+  if (raw === "") return DEFAULT_INSTANCE;
+  if (!INSTANCE_PATTERN.test(raw)) return null;
+  const configRoot = pluginConfigRoot(home);
+  return fullNameSlip(raw, { configRoot, injectedDir: dir, home, fileExists: deps.fileExists }) ?? fullNameOf(raw);
+}
+
+/**
+ * This machine's config folders, each named by the instance a run in it IS (ADR 0194): the folder a
+ * plain `collie <verb>` finds (`herdr.collie`, else the legacy `~/.config/collie`, the first that holds
+ * a `.env`) first, then each `herdr.collie-<x>/` with a `.env`. A folder whose `.env`
+ * names another instance is listed under that name: a member made by `crew add --instance collie-hc`
+ * (`herdr.collie` with `COLLIE_INSTANCE=hc`) is `collie-hc`.
+ */
+export function instanceFolders(home: string, deps: InstanceFolderDeps): InstanceFolder[] {
+  const root = pluginConfigRoot(home);
+  // Herdr is not asked here: a listing starts no program. Only a lookup of `collie` asks it, through
+  // the plain run's own question ({@link instanceListing}).
+  const plain = [join(root, PLUGIN_ID), join(home, ".config", "collie")].find((dir) => deps.fileExists(join(dir, ".env")));
+  const prefix = `${PLUGIN_ID}-`;
+  const named = deps
+    .listDir(root)
+    .filter((entry) => entry.startsWith(prefix) && INSTANCE_PATTERN.test(entry.slice(prefix.length)))
+    .map((entry) => ({ dir: join(root, entry), lane: entry.slice(prefix.length) }))
+    .filter((one) => one.dir !== plain && deps.fileExists(join(one.dir, ".env")))
+    // A plain comparison, the same order on every machine and locale.
+    .toSorted((a, b) => (a.dir < b.dir ? -1 : Number(a.dir > b.dir)));
+  const all = [...(plain === undefined ? [] : [{ dir: plain, lane: null }]), ...named];
+  return all.flatMap((one) => {
+    const name = folderName(home, one.dir, one.lane, deps);
+    return name === null ? [] : [{ name, dir: one.dir, lane: one.lane }];
   });
+}
+
+/** The instances this machine has, by their full names ({@link instanceFolders}), each once. */
+export function listInstances(home: string, deps: InstanceFolderDeps): string[] {
+  return [...new Set(instanceFolders(home, deps).map((folder) => folder.name))];
+}
+
+/** {@link InstanceFolderDeps} over the real file system. */
+export function diskFolderDeps(): InstanceFolderDeps {
+  return {
+    fileExists: existsSync,
+    listDir: (path) => {
+      try {
+        return readdirSync(path);
+      } catch {
+        return [];
+      }
+    },
+    readFile: readIfPresent,
+  };
+}
+
+/**
+ * Instance names by full name. `firstNote` says why the first instance, `collie`, is not among them
+ * when it is not ({@link instanceListing}); a refusal that prints the list prints it after the list.
+ */
+export interface InstanceNames extends ReadonlyArray<string> {
+  readonly firstNote?: string;
+}
+
+/** The plain run's answer to "where is the first instance's config" ({@link plainRunAnswer}). */
+export interface PlainRunAnswer {
+  /** The folder a plain run resolves: no lane, no injected folder ({@link resolveConfigDir}). */
+  readonly dir: string;
+  /** Whether that folder holds a `.env`, the one test of "in use". */
+  readonly inUse: boolean;
+  /** What Herdr answered, or null: no `herdr`, no answer, or a host whose instance drives the core. */
+  readonly herdr: string | null;
+}
+
+/**
+ * The plain run's own question, as `collie <verb>` with no lane asks it: {@link resolveConfigDir} over
+ * `env` with no `COLLIE_INSTANCE` and no `HERDR_PLUGIN_CONFIG_DIR`, Herdr asked through `askHerdr`
+ * ({@link herdrQuestion} in production). Herdr's folder counts only when it holds a `.env`, as there.
+ */
+export function plainRunAnswer(env: Environment, home: string, deps: Pick<ConfigDirDeps, "fileExists" | "askHerdr">): PlainRunAnswer {
+  let herdr: string | null = null;
+  const ask = (): string | null => {
+    herdr = deps.askHerdr()?.trim() || null;
+    return herdr;
+  };
+  const { dir } = resolveConfigDir({ env: instanceAmbient(env, null), home, fileExists: deps.fileExists, askHerdr: ask });
+  return { dir, inUse: deps.fileExists(join(dir, ".env")), herdr };
+}
+
+/** The folders a lookup of one name sees, and the sentence on the first instance when it is not among them. */
+export interface InstanceListing {
+  readonly folders: readonly InstanceFolder[];
+  readonly firstNote: string | null;
+}
+
+/**
+ * The folders a lookup of `asked` sees: {@link instanceFolders}, which starts no program. Only for the
+ * name `collie`, and only when no folder at a fixed place is the plain run's, the plain run's own
+ * question is asked ({@link plainRunAnswer}): on Windows Herdr keeps its config under `%APPDATA%`, and
+ * on any machine Herdr may answer another folder. In use, that folder joins as the plain run's lane,
+ * named `collie`; which instance the run then IS, its `.env` decides, and `loadContext`'s
+ * post-condition refuses a run that is another one. Not in use: the list stays as it was, and
+ * `firstNote` says what Herdr answered. For every other name, `firstNote` says the first instance was
+ * not looked up.
+ */
+export function instanceListing(asked: string | undefined, home: string, deps: InstanceFolderDeps, askPlain: () => PlainRunAnswer): InstanceListing {
+  const folders = instanceFolders(home, deps);
+  if (folders.some((folder) => folder.lane === null)) return { folders, firstNote: null };
+  const lead = `The first instance, ${DEFAULT_INSTANCE}, is not in this list:`;
+  if (asked !== DEFAULT_INSTANCE) {
+    return { folders, firstNote: `${lead} no folder at a fixed place holds its .env, and only --instance ${DEFAULT_INSTANCE} asks Herdr for its folder.` };
+  }
+  const answer = askPlain();
+  if (answer.inUse) return { folders: folders.concat([{ name: DEFAULT_INSTANCE, dir: answer.dir, lane: null }]), firstNote: null };
+  const why = answer.herdr === null ? "Herdr names no folder for it" : `the folder Herdr names, ${answer.herdr}, holds none`;
+  return { folders, firstNote: `${lead} no folder at a fixed place holds its .env, and ${why}.` };
+}
+
+/** {@link instanceListing} over this machine's real folders, with the real Herdr ({@link herdrQuestion}). */
+function listingOnDisk(asked: string | undefined, env: Environment): InstanceListing {
+  const home = resolveHome(env);
+  const plain = instanceAmbient(env, null);
+  return instanceListing(asked, home, diskFolderDeps(), () => plainRunAnswer(env, home, { fileExists: existsSync, askHerdr: () => herdrQuestion(plain, home) }));
+}
+
+/**
+ * {@link listInstances} over the real file system; a missing config root is no instances. `asked` is
+ * the name a lookup is for: only `collie` may ask Herdr ({@link instanceListing}).
+ */
+export function listInstancesOnDisk(env: Environment, asked?: string): InstanceNames {
+  const listing = listingOnDisk(asked, env);
+  const names = [...new Set(listing.folders.map((folder) => folder.name))];
+  return listing.firstNote === null ? names : Object.assign(names, { firstNote: listing.firstNote });
+}
+
+/**
+ * The lane of the folder named `name` ({@link folderOf}, which throws the refusal).
+ */
+export function laneOf(name: string, folders: readonly InstanceFolder[]): string | null {
+  return folderOf(name, folders).lane;
+}
+
+/**
+ * The folder named `name` ({@link instanceFolders}). Throws the refusal when two folders are that
+ * instance, or when none is: `collie` too, when no folder is the plain run's. `firstNote` follows the
+ * list ({@link instanceListing}).
+ */
+export function folderOf(name: string, folders: readonly InstanceFolder[], firstNote: string | null = null): InstanceFolder {
+  const matches = folders.filter((folder) => folder.name === name);
+  const [only, second] = matches;
+  if (only !== undefined && second === undefined) return only;
+  if (only !== undefined && second !== undefined) {
+    throw new Error(
+      `two config folders here are the instance ${name}: ${matches.map((folder) => folder.dir).join(" and ")}. Remove the COLLIE_INSTANCE line from the one that should not be.`,
+    );
+  }
+  const names = [...new Set(folders.map((folder) => folder.name))];
+  const note = firstNote === null ? "" : ` ${firstNote}`;
+  throw new Error(`no instance "${name}" here. Instances here: ${names.length === 0 ? "none" : names.join(", ")}.${note}`);
+}
+
+/** {@link laneOf} over this machine's real folders ({@link folderOnDisk}). */
+export function laneOnDisk(name: string, env: Environment): string | null {
+  return folderOnDisk(name, env).lane;
+}
+
+/**
+ * {@link folderOf} over this machine's real folders. The early `--instance` and the four lane readers
+ * (`doctor`, `door`, `api`, `mcp`, through `loadContext`) all come here, so `collie` is found the one
+ * way ({@link instanceListing}).
+ */
+export function folderOnDisk(name: string, env: Environment): InstanceFolder {
+  const listing = listingOnDisk(name, env);
+  return folderOf(name, listing.folders, listing.firstNote);
+}
+
+/**
+ * The name the early `--instance` (cli/program.ts) asked for, or `null`. While set, the
+ * `COLLIE_INSTANCE` in the process environment is the flag's, not the person's, and the context this
+ * run loads must resolve to this name ({@link loadContext}). `run()` sets it and clears it again.
+ */
+let flagLaneName: string | null = null;
+
+/** Whether the early flag set this run's lane ({@link flagLaneName}). */
+export const flagTaken = (): boolean => flagLaneName !== null;
+
+/** Records the name the early flag asked for in this run, or clears it ({@link flagLaneName}). */
+export function markFlagLane(name: string | null): void {
+  flagLaneName = name;
 }
 
 // ── Assembly ─────────────────────────────────────────────────────────────────
@@ -596,25 +860,39 @@ export function loadContext(
      */
     readonly ambient?: Environment;
     /**
-     * The lane `collie doctor --instance <name>` chose (M71/04), already validated by the caller:
-     * it replaces the lane `ambient` names, through {@link instanceAmbient}. `default` is the
-     * unsuffixed instance.
+     * The lane `--instance <name>` chose (M71/04), a full name already validated by the caller: it
+     * replaces the lane `ambient` names, through {@link instanceAmbient}. `collie` is the host's
+     * first instance.
      */
     readonly instance?: string;
+    /**
+     * For the processes that must never stop for the one guard's case (ADR 0194, {@link fullNameSlip}):
+     * the bridge start, the hooks and the statusline. There a full name written into `COLLIE_INSTANCE`
+     * is read as the instance it names, with one line. Every other verb stops with the fix.
+     */
+    readonly followSlip?: boolean;
   } = {},
 ): CliContext {
   const repairAcl = opts.repairAcl === true;
   const base = opts.ambient ?? process.env;
-  const ambient = opts.instance === undefined ? base : instanceAmbient(base, opts.instance);
+  const chosen = opts.instance === undefined ? base : instanceAmbient(base, laneOnDisk(opts.instance, base));
+  const viaFlag = opts.instance !== undefined || flagLaneName !== null;
+  // The name this context must resolve to: the lane doctor, door, api and mcp chose, or the early flag's.
+  const asked = opts.instance ?? (opts.ambient === undefined ? flagLaneName : null);
   const root = pluginRoot();
-  const home = resolveHome(ambient);
-  const { dir: configDir, note } = resolveConfigDir({
+  const home = resolveHome(chosen);
+  const configRoot = pluginConfigRoot(home);
+  // A slip in the ambient value (a unit's EnvironmentFile puts the `.env` line there too) is corrected
+  // here and said ONCE, below, where it is known whether the file holds it (finding 7 of the lab).
+  const ambientSlip = opts.followSlip === true ? fullNameSlip(chosen.COLLIE_INSTANCE, { configRoot, injectedDir: chosen.HERDR_PLUGIN_CONFIG_DIR ?? null, home, fileExists: existsSync }) : null;
+  const ambient = ambientSlip === null ? chosen : withShortWord(chosen, ambientSlip);
+  const { dir: configDir, note, herdrFolder } = resolveConfigDir({
     env: ambient,
     home,
     fileExists: existsSync,
     // Never on a herdr-core host (M74 spec 04): it has no Herdr plugin registry to ask, and the
     // config dir is Collie's own, `~/.config/collie`, unless the operator injected another.
-    askHerdr: () => (drivesCore(ambient, home) ? null : askHerdrConfigDir(ambient, home)),
+    askHerdr: () => herdrQuestion(ambient, home),
   });
   if (note !== null) warn(note);
 
@@ -632,18 +910,38 @@ export function loadContext(
   const env: Environment = overlayConfig(ambient, configLayer);
   const envPath = join(configDir, ".env");
   const dotenv = readIfPresent(envPath);
+  let fromFile: EnvVars = {};
   if (dotenv !== null) {
     const tightened = tightenEnvFile(envPath, diskEnvPerms, repairAcl);
     if (tightened !== null) warn(tightened);
-    const fromFile = parseEnvFile(dotenv);
-    for (const line of shadowNotes(ambient, fromFile)) warn(line);
+    fromFile = parseEnvFile(dotenv);
+    // A `COLLIE_INSTANCE` the early `--instance` set is not the person's environment (ADR 0194).
+    // Compared with the environment as it came in: a value the slip correction set is not the person's.
+    const theirs: Environment = { ...chosen };
+    if (viaFlag) delete theirs.COLLIE_INSTANCE;
+    for (const line of shadowNotes(theirs, fromFile)) warn(line);
     Object.assign(env, fromFile);
   }
+  // The one guard (ADR 0194), on the merged value: a full name where 1.31.0's reading has no config.
+  const slip = fullNameSlip(env.COLLIE_INSTANCE, { configRoot, injectedDir: configDir, home, fileExists: existsSync });
+  if (slip !== null) {
+    const sentence = slipSentence(slip, fromFile.COLLIE_INSTANCE === undefined ? null : envPath);
+    if (opts.followSlip !== true) throw new Error(sentence);
+    warn(`note: ${sentence}`);
+    const short = storedInstanceValue(slip);
+    if (short === null) delete env.COLLIE_INSTANCE;
+    else env.COLLIE_INSTANCE = short;
+  }
+  // A slip only in the environment, corrected above: its one line, the environment's sentence.
+  if (slip === null && ambientSlip !== null) warn(`note: ${slipSentence(ambientSlip, null)}`);
 
   // Resolved from the MERGED env, so a `.env` may name the instance — the second instance's config
   // dir is its own, and putting `COLLIE_INSTANCE`/`COLLIE_PORT` there is how it stays set for every
   // caller (a Herdr action, a login shell, a systemd unit) rather than only the one that exported it.
   const instance = resolveInstance(env);
+  if (asked !== null && instance !== asked) {
+    throw new Error(`--instance ${asked} reached the instance ${instance} (config ${configDir}). Nothing was run.`);
+  }
 
   return {
     root,
@@ -654,10 +952,20 @@ export function loadContext(
     configLayer,
     // Suffixed, so a second instance can never tear down the first's `tailscale serve` mapping —
     // even if the operator points both at one config dir (ADR 0001: we touch only what we recorded).
+    herdrFolder,
     handlerFile: managedHandlerPath(configDir, instanceSuffix(instance)),
     stateDir: resolveStateDir(env, home),
     ...deriveSettings(env, home),
   };
+}
+
+/** `env` with the slipped full name in `COLLIE_INSTANCE` (the one guard's case) turned into the short word. */
+function withShortWord(env: Environment, slip: string): Environment {
+  const out: Environment = { ...env };
+  const short = storedInstanceValue(slip);
+  if (short === null) delete out.COLLIE_INSTANCE;
+  else out.COLLIE_INSTANCE = short;
+  return out;
 }
 
 /**
@@ -688,6 +996,15 @@ function listDirQuietly(dir: string): readonly string[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * Herdr's answer to the plain run's question, `herdr plugin config-dir herdr.collie`, or null. Never
+ * asked on a host whose instance drives the core (M74 spec 04): it has no Herdr plugin registry, and
+ * the config dir is Collie's own. The one function a plain run and `--instance collie` both use.
+ */
+export function herdrQuestion(env: Environment, home: string): string | null {
+  return drivesCore(env, home) ? null : askHerdrConfigDir(env, home);
 }
 
 function askHerdrConfigDir(env: Environment, home: string): string | null {

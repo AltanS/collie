@@ -167,7 +167,7 @@ function monitor(over: Partial<UpdateMonitorDeps> = {}) {
     repo: "AltanS/collie",
     current: "1.21.0",
     installKind: "detached-checkout",
-    instance: null,
+    restartLane: { instance: "collie", configDir: "/home/op/.config/herdr/plugins/config/herdr.collie", home: "/home/op", binary: "/home/op/.collie/bin/collie", onPath: true, platform: "linux" },
     packageCommand: null,
     bootVersion: "1.21.0",
     liveVersion: () => "1.21.0",

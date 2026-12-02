@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "harness": "claude",
+  "version": "2.1.334",
+  "legs": {
+    "solo": {
+      "model": "haiku",
+      "skill": "bfdf1fe8069f638c",
+      "recordedAt": "2026-12-02T18:22:42.270Z",
+      "cases": [
+        "claude.ask-remind",
+        "claude.load-older",
+        "claude.permission",
+        "claude.pick-many",
+        "claude.queue-edit",
+        "claude.stream-send",
+        "claude.walky",
+        "claude.walky-broadcast",
+        "claude.walky-busy",
+        "claude.walky-drop",
+        "claude.walky-forged",
+        "claude.walky-inbox",
+        "claude.walky-question",
+        "claude.walky-replaced",
+        "claude.walky-space-in",
+        "claude.walky-space-outside",
+        "claude.walky-space-refused",
+        "claude.walky-space-reply",
+        "pi.walky-agents"
+      ]
+    },
+    "crew": {
+      "model": "haiku",
+      "skill": "bfdf1fe8069f638c",
+      "recordedAt": "2026-12-02T18:31:40.491Z",
+      "cases": [
+        "claude.walky-crew-agents",
+        "claude.walky-crew-broadcast",
+        "claude.walky-crew-member-to-lead",
+        "claude.walky-crew-off",
+        "claude.walky-crew-pair-limit",
+        "claude.walky-crew-space-here",
+        "claude.walky-crew-space-unnamed",
+        "claude.walky-crew-unreachable",
+        "rig.before-first-case"
+      ]
+    }
+  }
+}

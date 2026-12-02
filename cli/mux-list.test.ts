@@ -151,9 +151,9 @@ describe("who drives", () => {
     const { rows } = await muxListReport(deps);
     const herdr = rows.find((row) => row.mux === "herdr");
     const core = rows.find((row) => row.mux === "herdr-core");
-    expect(herdr?.drivenBy).toEqual([{ instance: "next", port: 8788, pid: 101 }]);
-    expect(herdr?.drivenByText).toBe("next (8788)");
-    expect(core?.drivenBy).toEqual([{ instance: "hc", port: 8794, pid: 102 }]);
+    expect(herdr?.drivenBy).toEqual([{ instance: "collie-next", port: 8788, pid: 101 }]);
+    expect(herdr?.drivenByText).toBe("collie-next (8788)");
+    expect(core?.drivenBy).toEqual([{ instance: "collie-hc", port: 8794, pid: 102 }]);
     expect(herdr?.hint).toBe("");
     expect(core?.hint).toBe("");
   });
@@ -191,18 +191,18 @@ describe("who drives", () => {
   test("two bridges on one multiplexer are both listed", async () => {
     const second: Target = { dir: "/s/two", pid: 105, start: 15, extra: { mux: "herdr", instance: "two", port: 8790 } };
     const { deps } = world({ files: [HERDR_SOCKET], targets: [NEXT, second] });
-    expect((await muxListReport(deps)).rows.find((row) => row.mux === "herdr")?.drivenByText).toBe("next (8788), two (8790)");
+    expect((await muxListReport(deps)).rows.find((row) => row.mux === "herdr")?.drivenByText).toBe("collie-next (8788), collie-two (8790)");
   });
 
   test("a bridge that drives a multiplexer proves it is here, even where the default probe found nothing", async () => {
     const tmuxBridge: Target = { dir: "/s/tmux", pid: 106, start: 16, extra: { mux: "tmux", instance: "tmux", port: 8789 } };
     const { deps } = world({ targets: [tmuxBridge] });
-    expect((await muxListReport(deps)).rows.find((row) => row.mux === "tmux")).toMatchObject({ present: true, drivenByText: "tmux (8789)" });
+    expect((await muxListReport(deps)).rows.find((row) => row.mux === "tmux")).toMatchObject({ present: true, drivenByText: "collie-tmux (8789)" });
   });
 
   test("a record that names a multiplexer this build does not know is listed apart", async () => {
     const { deps } = world({ targets: [{ dir: "/s/f", pid: 107, start: 17, extra: { mux: "future", instance: "f", port: 9000 } }] });
-    expect((await muxListReport(deps)).unplaced).toEqual([{ mux: "future", instance: "f", port: 9000, pid: 107 }]);
+    expect((await muxListReport(deps)).unplaced).toEqual([{ mux: "future", instance: "collie-f", port: 9000, pid: 107 }]);
   });
 });
 
@@ -245,8 +245,8 @@ describe("the output", () => {
       answering: null,
       where: HERDR_SOCKET,
       version: null,
-      drivenBy: [{ instance: "next", port: 8788, pid: 101 }],
-      drivenByText: "next (8788)",
+      drivenBy: [{ instance: "collie-next", port: 8788, pid: 101 }],
+      drivenByText: "collie-next (8788)",
       hint: "",
     });
     expect(doc.unplaced).toEqual([]);
@@ -257,7 +257,7 @@ describe("the output", () => {
     await cmdMuxList(deps);
     const lines = io.stdout;
     expect(lines[0]?.split(/\s{2,}/u)).toEqual(["MUX", "PRESENT", "DRIVEN BY", "HINT"]);
-    expect(lines.find((line) => line.startsWith("herdr "))).toMatch(/^herdr\s+yes\s+next \(8788\)$/u);
+    expect(lines.find((line) => line.startsWith("herdr "))).toMatch(/^herdr\s+yes\s+collie-next \(8788\)$/u);
     for (const mux of muxNames(buildMuxRegistry())) expect(lines.some((line) => line.startsWith(`${mux} `))).toBe(true);
   });
 

@@ -3,7 +3,7 @@ import type { Host } from "../bridge/host.ts";
 import { type OpsRecord, CrewOpsStore } from "../bridge/crew/ops-store.ts";
 import { emptyConfigLayer } from "../bridge/config-source.ts";
 import type { CliContext, Environment } from "./context.ts";
-import { effectiveServePort, instanceSuffix } from "./context.ts";
+import { DEFAULT_INSTANCE, effectiveServePort, instanceSuffix } from "./context.ts";
 import type { Io } from "./io.ts";
 import type { LinkProbe, LinkWriter } from "./link.ts";
 import type { EnvOverride, Exec, ExecResult, Files } from "./sys.ts";
@@ -384,6 +384,11 @@ export function fakeFiles(seed: SeededFiles = {}): FakeFiles {
       return p;
     },
     write: (p, text, mode) => void entries.set(p, { text, mode }),
+    create: (p, text, mode) => {
+      if (entries.has(p)) return false;
+      entries.set(p, { text, mode });
+      return true;
+    },
     mkdirp: (p, mode) => {
       if (mode !== undefined && !entryTypes.has(p)) modes.set(p, mode);
       entryTypes.set(p, "directory");
@@ -403,6 +408,13 @@ export function fakeFiles(seed: SeededFiles = {}): FakeFiles {
     },
     stat: (p) => stats.get(p) ?? (under(p).length > 0 ? { inode: 1, mtimeMs: 0 } : null),
     readlink: (p) => links.get(p) ?? null,
+    link: (existing, at) => {
+      const value = entries.get(existing);
+      if (value === undefined) throw new Error(`ENOENT: no such file ${existing}`);
+      if (entries.has(at)) return false;
+      entries.set(at, { ...value });
+      return true;
+    },
     rename: (from, to) => {
       ops.push(`mv ${from} ${to}`);
       if (unrenamable.has(from) || unrenamable.has(to)) throw new Error("EACCES: rename refused");
@@ -439,12 +451,14 @@ export function fakeFiles(seed: SeededFiles = {}): FakeFiles {
     realpath: (p) => (raw.realpath(posixKey(p)) === null ? null : (raw.realPaths.get(p) ?? p)),
     mkdtemp: (prefix) => `${prefix}${raw.mkdtemp(posixKey(prefix)).slice(posixKey(prefix).length)}`,
     write: one(raw.write),
+    create: one(raw.create),
     mkdirp: one(raw.mkdirp),
     remove: one(raw.remove),
     removeTree: one(raw.removeTree),
     stat: one(raw.stat),
     readlink: one(raw.readlink),
     rename: (from, to) => raw.rename(posixKey(from), posixKey(to)),
+    link: (existing, at) => raw.link(posixKey(existing), posixKey(at)),
   };
 }
 
@@ -523,10 +537,11 @@ export function context(
   env: Environment = {},
   over: Partial<CliContext> = {},
 ): CliContext {
-  // The default fixture is the solo instance, so every existing verb suite keeps asserting the
-  // unsuffixed names. `{ instance: "v1" }` through `over` also moves the ownership record, exactly as
-  // `loadContext` does — a fixture where it did not would be asserting a collision that cannot happen.
-  const instance = over.instance ?? null;
+  // The default fixture is the first instance (`collie`), so every existing verb suite keeps asserting
+  // the unsuffixed names. `{ instance: "collie-v1" }` through `over` also moves the ownership record,
+  // exactly as `loadContext` does — a fixture where it did not would be asserting a collision that
+  // cannot happen.
+  const instance = over.instance ?? DEFAULT_INSTANCE;
   return {
     root: ROOT,
     instance,
@@ -578,6 +593,7 @@ export const PROBE_FIELDS = [
   "envhost",
   "envport",
   "envmux",
+  "envinstance",
   "checkout",
   "checkoutgit",
   "installroot",
@@ -617,6 +633,7 @@ export function probeDefaults() {
     envhost: "",
     envport: "",
     envmux: "herdr",
+    envinstance: "",
     checkout: "",
     checkoutgit: "",
     installroot: "",

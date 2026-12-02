@@ -38,6 +38,8 @@ the socket assumptions behind the design in [`ARCHITECTURE.md`](./ARCHITECTURE.m
 | `pane.send_keys` | `{pane_id, keys}` | (ack) |
 | `agent.send` | `{target, text}` | (ack) — writes **literal** text, no Enter |
 | `pane.focus` | `{pane_id}` | `pane_info` → `{pane}` — moves the OPERATOR's screen |
+| `pane.split` | `{target_pane_id, direction, focus: false, cwd?}` | `pane_info` → `{pane}` — the NEW pane |
+| `pane.layout` | `{pane_id}` | `pane_layout` → `{layout{zoomed, panes[{pane_id, rect}]}}` — read only |
 
 - **`pane.focus` moves pane, tab AND workspace in one call** — live-probed 2026-08-25 against the
   `collie-demo` sandbox session (herdr protocol 20): the reply is `pane_info` for the target, and the
@@ -46,6 +48,23 @@ the socket assumptions behind the design in [`ARCHITECTURE.md`](./ARCHITECTURE.m
   is not there answers `pane_not_found`, probed read-only against the live server the same day. It
   moves the operator's real screen, so Collie calls it from exactly one place: the "Show in terminal"
   row (`bridge/mux/herdr/adapter.ts` `setFocus`).
+- **`pane.split` is `splitPane` (M110), and Collie always sends `focus: false` and never a `ratio`.**
+  Herdr's own schema (protocol 22, `herdr api schema --json`, `PaneSplitParams`) also takes `ratio`, `env`
+  and `right_click`; `direction` is `right` or `down`. Probed 2026-12-01 on a scratch server (its own
+  HOME and session, herdr 0.9.5): the answer is `pane_info` with the new pane's record (`pane_id`,
+  `tab_id` the anchor's, `cwd` the asked one or the anchor's), the anchor keeps the focus, and an
+  anchor that is not there answers `pane_not_found`. It never refuses a small pane: the headless server's
+  tab is 120 by 40 cells, and eight splits of one pane to the right gave widths 60, 30, 15, 7, 4, 2, 1
+  and 0, a pane 0 columns wide with no error (re-probed 2026-12-01, M110 round 2). In a ZOOMED tab it
+  unzooms the tab, for a split of the zoomed pane and of another pane alike, and keeps the focus. A
+  `pane.zoom {pane_id, mode: "on"}` on a pane of a background tab moved the focus to that tab, so a zoom
+  back after the split is no remedy. Collie's call: `bridge/mux/herdr/client.ts` `splitPane`; the adapter
+  reads `pane.layout` first and refuses a zoomed tab and an anchor whose half would hold no cell.
+- **`pane.layout {pane_id}` answers the anchor's tab** as `pane_layout` → `{layout: {zoomed, area,
+  focused_pane_id, panes: [{pane_id, focused, rect: {x, y, width, height}}], splits}}`, read only, and
+  `pane_not_found` for a pane that is not there (probed 2026-12-01, herdr 0.9.5). A verb a server does
+  not know answers `invalid_request` with `unknown variant` and the verb's name; the adapter reads that for
+  `pane.split` or `pane.layout` as `unsupported` and stops asking.
 - `pane.read` `source` ∈ `visible | recent | recent_unwrapped | detection` — **snake_case on the
   wire**: `recent-unwrapped` gets `invalid_request: unknown variant` (live-probed 2026-08-03,
   herdr 0.7.5; the variant list above is quoted from that error). `detection`'s semantics are
@@ -367,6 +386,19 @@ not require a literal `done` from Herdr. See [ADR 0003](.adr/0003-one-shared-see
 > carried one scrollback row above it. A Claude pane scrolled 405 rows up read old output with no
 > input box through `visible`, which is how phone sends failed "could not find the input box". So a
 > `viewport` read of a scrolled pane goes to `recent` (`bridge/mux/herdr/adapter.ts` `readLiveScreen`). The adapter asks `pane.get` once per pane per second (`SCROLL_STATE_MEMO_MS`), so the reads of one request share the answer.
+
+> **Pane records carry `tokens` on Herdr 0.9.4** (live-verified 2026-10-14 on 0.9.4):
+> `session.snapshot` (`panes[]` and `agents[]`) and `pane get` include
+> `tokens: Record<string, string>`; a pane with no tokens omits the key. A process sets and clears
+> them with `herdr pane report-metadata <pane> --source <id> --token NAME=VALUE --clear-token NAME`.
+> Herdr cuts a value at 80 code points without an error. Collie reads only `suggestion_1`,
+> `suggestion_2` and `suggestion_3`, only from `panes[]`, as the agent's suggested next prompts
+> (`paneSuggestions` in `bridge/mux/herdr/client.ts`). The values are untrusted program output: the
+> bridge cleans each one with the one shared cleaner (`bridge/suggestions.ts`: escape sequences and
+> control characters out, blanks folded, at most 200 graphemes), keeps them as suggestions of source
+> `tag`, and shows them on the pane row only while the agent is idle or done (ADR 0200). A client
+> renders them as plain text that a tap puts in the composer, never sends. This is probed on no Herdr
+> build yet: a Herdr that sets no such token gives the pane no `tag` suggestions, and nothing breaks.
 
 > **`revision` is a stub on Herdr 0.7.x** (live-verified 2026-07-05 on 0.7.0; reconfirmed unchanged
 > on 0.7.2, live-verified 2026-07-07): `pane.read`, `pane.list`, and `session.snapshot` all return

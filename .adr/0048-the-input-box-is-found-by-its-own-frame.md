@@ -429,3 +429,27 @@ through, and the box must still hold the typed text.
 
 Trail: `bridge/surface/protocol.ts` (`belowCount`, `rowsGivenToBox`) · `bridge/surface/protocol.claude-short-pane.test.ts` ·
 `web/src/lib/surface/profile.below-loses-rows.test.ts`.
+
+## Addendum 2026-12-01: one blank row under the box over the agents panel (#885)
+
+Claude Code keeps one row under its bottom rule for a statusline that prints an empty line, or that has not printed yet (lab,
+2.1.333, 2026-12-01). The mode row stands under that blank row, and the agents panel under a second blank row. The walk over a named
+footer run asked the status rows to reach the bottom edge, so it failed there. The panel rows then read as a checkbox list, the send was
+refused `unconfirmed`, and the panel's ticking timers stayed in the rows hash, so the confirm tap was refused `stale_surface`.
+
+**A profile may name a gap under the edge (`idle.volatile.below.edgeGap`: `rows` and `statusRow`).** Over an accepted named run, up to
+`rows` blank rows may stand straight under the bottom edge when every row between them and the run matches `statusRow`. Claude names
+one row and its mode row. Then the panel is chrome again, out of the cue read and out of both hashes. A popup, a dialog or a person's
+statusline text after the gap fails the walk as before, and so does a second blank row.
+
+The same day, after review: Claude's `statusRow` takes the plain mode row only. With the panel focused (`↑/↓ to select`) or an agent
+picked in it (`enter to view · …`) the keys act on the panel, so the gap does not hold there and the screen is not free; each hint
+after the mode is named, no open tail. `rows` is at most 2. The lab evidence (where the blank row comes from, what ticks, the views the
+panel opens) is in `web/src/fixtures/panes/README.md`, section "Claude Code 2.1.333 agents panel under a blank row". An agent's own view
+(issue 879) draws `◯ main` in its panel; the profile names that row in `otherScreens`, and the protocol now refuses a send at S0
+(`not_free`) when S0 sees another screen, before any key. Later the same day: the conversation's panel with an agent picked
+(`enter to view · x to stop · …` on the mode row, where Enter opens the agent's view and `x` stops it) is named there too, and the fold
+reads a box with an `otherScreens` row under it as `unreadable`, so neither screen is ever free (`otherScreenUnder` in `frame.ts`).
+
+Trail: `web/src/lib/surface/frame.ts` (`walkBelowNamed`, `gapStatus`) · `web/src/lib/surface/profile.below-edge-gap.test.ts` ·
+`bridge/surface/protocol.claude-agents-gap.test.ts` · `web/src/lib/surface/fold.rules.test.ts`.

@@ -101,6 +101,19 @@ export function worstVerdict(verdicts: readonly ("green" | "amber" | "red")[]): 
  * below, never walked from here — the CLI's member walk runs over the operator's SSH, which a
  * bridge running as a service does not have.
  */
+/**
+ * The id of the one check a preflight reports when the CLI could not load this instance's config at
+ * all: the one guard's stop on a full name in `COLLIE_INSTANCE` (ADR 0194), or any other refusal of
+ * the config. Its reason is the CLI's own sentence, so the phone's existing `update.preflight_red`
+ * line shows the fix, with the file's path, to the paired device only.
+ */
+export const CONFIG_CHECK_ID = "config";
+
+/** The report `collie update --check --json` prints when the config does not load: one red {@link CONFIG_CHECK_ID} check. */
+export function unloadedConfigReport(reason: string): PreflightReport {
+  return { schema: PREFLIGHT_SCHEMA, verdict: "red", checks: [{ id: CONFIG_CHECK_ID, verdict: "red", reason }] };
+}
+
 export function preflightCommand(binary: string): string[] {
   return [binary, "update", "--check", "--local", "--json"];
 }
@@ -786,6 +799,12 @@ export interface UpdateStartState {
   readonly run: UpdateRun | null;
   /** Whether the updater's lock is held by a live process. */
   readonly lockHeld: boolean;
+  /**
+   * The sentence that names another instance of this install holding the per-install lock ("the
+   * instance next of this install is updating"), or absent. It holds the start as `lockHeld` does and
+   * rides the 409's `state`, so the phone says who holds it.
+   */
+  readonly lockHolder?: string | null;
   /** The freshly-run preflight, or null when it could not be run at all. */
   readonly preflight: PreflightReport | null;
   /**
@@ -824,6 +843,12 @@ export interface UpdateStartState {
   readonly crewRunOpen?: boolean;
 }
 
+/** The other instance holding the per-install lock, as its sentence, or null. */
+const heldBy = (state: { readonly lockHolder?: string | null }): string | null => {
+  const holder = (state.lockHolder ?? "").trim();
+  return holder === "" ? null : holder;
+};
+
 /**
  * Whether this request starts an update, and if not, exactly why not.
  *
@@ -846,8 +871,8 @@ export function updateStartVerdict(req: UpdateStartRequest, state: UpdateStartSt
   if (!req.confirm) return refuse(400, "update.confirm_required");
 
   const running = state.run !== null && inFlight(state.run.state);
-  if (running || state.lockHeld) {
-    return refuse(409, "update.in_progress", { state: state.run?.state ?? "staging" });
+  if (running || state.lockHeld || heldBy(state) !== null) {
+    return refuse(409, "update.in_progress", { state: running ? (state.run?.state ?? "staging") : (heldBy(state) ?? state.run?.state ?? "staging") });
   }
   // One confirm at a time for the CREW too (A5). The same code and sentence an older phone already
   // renders: "An update is already running (levelling the crew). Nothing was started." The run is
@@ -994,6 +1019,8 @@ export function parseRollbackRequest(body: JsonValue): RollbackRequest | null {
 export interface RollbackState {
   readonly run: UpdateRun | null;
   readonly lockHeld: boolean;
+  /** As {@link UpdateStartState.lockHolder}. */
+  readonly lockHolder?: string | null;
   readonly preflight: PreflightReport | null;
   readonly installKind?: UpdateStatus["installKind"];
   /** Whether this lead's crew run is still open. A rollback while members level to this build waits. */
@@ -1018,12 +1045,16 @@ export function rollbackVerdict(req: RollbackRequest, state: RollbackState): Rol
   if (run !== null && run.runId === req.requestId) {
     return { kind: "replay", from: run.from, to: run.to, runId: req.requestId };
   }
-  if ((run !== null && inFlight(run.state)) || state.lockHeld) {
-    return refused(409, "update.in_progress", { state: run?.state ?? "staging" });
+  if ((run !== null && inFlight(run.state)) || state.lockHeld || heldBy(state) !== null) {
+    return refused(409, "update.in_progress", { state: run !== null && inFlight(run.state) ? run.state : (heldBy(state) ?? run?.state ?? "staging") });
   }
   if (state.crewRunOpen === true) return refused(409, "update.in_progress", { state: "levelling the crew" });
   if (state.installKind === "packaged") return refused(409, "update.packaged");
   if (state.preflight === null) return refused(503, "update.preflight_unavailable");
+  // A rollback is the way out of a broken update, so a red report does not stop it; a config that does
+  // not load does, because the runner would stop on the same sentence (ADR 0194).
+  const unloaded = state.preflight.checks.find((check) => check.id === CONFIG_CHECK_ID && check.verdict === "red");
+  if (unloaded !== undefined) return refused(409, "update.preflight_red", { check: unloaded.id, reason: unloaded.reason });
   const back = state.preflight.rollback;
   if (back === undefined) return refused(409, "update.rollback_unavailable");
   if (req.target !== null && req.target !== back.to) {
@@ -1062,8 +1093,8 @@ export function backVerdict(req: RollbackRequest, state: BackState): RollbackVer
   if (run !== null && run.runId === req.requestId) {
     return { kind: "replay", from: run.from, to: run.to, runId: req.requestId };
   }
-  if ((run !== null && inFlight(run.state)) || state.lockHeld) {
-    return refused(409, "update.in_progress", { state: run?.state ?? "staging" });
+  if ((run !== null && inFlight(run.state)) || state.lockHeld || heldBy(state) !== null) {
+    return refused(409, "update.in_progress", { state: run !== null && inFlight(run.state) ? run.state : (heldBy(state) ?? run?.state ?? "staging") });
   }
   if (state.crewRunOpen === true) return refused(409, "update.in_progress", { state: "levelling the crew" });
   if (state.installKind === "packaged") return refused(409, "update.packaged");
@@ -1270,6 +1301,13 @@ export function updateStartCommand(a: {
    */
   readonly env?: Readonly<Record<string, string | undefined>>;
   /**
+   * The config folder this bridge uses (`cfg.configDir`), handed to the runner of the systemd-run tier
+   * as `HERDR_PLUGIN_CONFIG_DIR` ({@link runnerSetenvArgs}). `_exec-bridge` sets that variable from the
+   * folder the CLI resolved, so a bridge's environment holds it under every launcher; it is passed as an
+   * input all the same, because the CLI's own hop has no such variable to forward. `null` hands none.
+   */
+  readonly configDir: string | null;
+  /**
    * The session variables the probe derived when only the derived default reached the manager
    * (`bridge/systemd-user.ts`). Carried onto the plan for the launcher to give the `systemd-run`
    * CLIENT — {@link env} above is what the transient UNIT gets, and the client is not a unit.
@@ -1296,7 +1334,7 @@ export function updateStartCommand(a: {
   if (a.rollback !== true && a.line !== undefined && a.line !== null) verb.push("--line", a.line);
   if (a.runId !== undefined && a.runId !== null) verb.push("--run-id", a.runId);
   if (a.platform === "linux" && a.hasSystemdRun) {
-    const setenv = runnerSetenvArgs({ env: a.env ?? {}, mirror: a.mirror ?? null });
+    const setenv = runnerSetenvArgs({ env: a.env ?? {}, configDir: a.configDir, mirror: a.mirror ?? null });
     const plan: UpdateStartPlan = {
       command: ["systemd-run", "--user", "--collect", "--unit", `collie-api-update-${a.stamp}`, ...setenv, a.binary, ...verb],
       detach: false,
@@ -1443,4 +1481,27 @@ export function launchUpdateRunner(
     // open for nothing.
     a.log?.close();
   }
+}
+
+/** How often {@link awaitStartedRun} reads the record. */
+const STARTED_RUN_POLL_MS = 100;
+
+/**
+ * The record of the run a start began (`runId`), once it is on disk, or null when it is not there
+ * within `waitMs` (one read at least). The start's 202 names it so the screen follows that run: a heal
+ * (the files current, the bridge restarted onto them) writes its record at once and is often done
+ * before the screen's first poll (round 6 of the update scope fix, R4).
+ */
+export async function awaitStartedRun(
+  read: () => UpdateRun | null,
+  runId: string,
+  o: { readonly waitMs: number; readonly sleep: (ms: number) => Promise<void> },
+): Promise<UpdateRun | null> {
+  const tries = Math.max(1, Math.ceil(o.waitMs / STARTED_RUN_POLL_MS) + 1);
+  for (let i = 0; i < tries; i++) {
+    const run = read();
+    if (run !== null && run.runId === runId) return run;
+    if (i + 1 < tries) await o.sleep(STARTED_RUN_POLL_MS);
+  }
+  return null;
 }

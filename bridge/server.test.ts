@@ -3971,9 +3971,9 @@ describe("the host gate — `?host=` selects among enrolled members and nothing 
     // answer to an ask by id, the hook hold card's tap on a member's pane (M56 spec 12)) reach their runtime through the caller's resolver and
     // nothing else. One of them, the launcher rows, hands the resolver the lead's merge (ADR 0127), and
     // two, the launch and the branch create, hand it the lead's row carry (ADR 0127 point 3). The project
-    // picture (ADR 0160) is one more read, resolved like a blob.
+    // picture (ADR 0160) is one more read, resolved like a blob. The order of the rows (ADR 0202) is one more write.
     const carry = String.raw`undefined, leadRowCarry\(allowedLaunchers, homedir\(\)\)`;
-    expect([...src.matchAll(new RegExp(String.raw`await caller\.resolve\((?:leadRows|${carry})?\);`, "g"))]).toHaveLength(35);
+    expect([...src.matchAll(new RegExp(String.raw`await caller\.resolve\((?:leadRows|${carry})?\);`, "g"))]).toHaveLength(36);
     expect([...src.matchAll(/await caller\.resolve\(leadRows\);/g)]).toHaveLength(1);
     expect([...src.matchAll(new RegExp(String.raw`await caller\.resolve\(${carry}\);`, "g"))]).toHaveLength(2);
     // Exactly nine `registry.get(` calls remain, and each is a sanctioned one, named here rather
@@ -4029,12 +4029,15 @@ describe("the host gate — `?host=` selects among enrolled members and nothing 
     // peer's forwarded response and cannot reach it. The peer marks it, against its own ledger,
     // because the `x-collie-seen` header is forwarded verbatim. Two machines counting one look would
     // be exactly the "one shared fact" ADR 0003 forbids.
-    const calls = [...src.matchAll(/activity\.noteSeen\(/g)];
-    expect(calls).toHaveLength(1);
-    expect(src.indexOf("activity.noteSeen(")).toBeGreaterThan(src.indexOf("await caller.resolve();"));
+    // Two calls of one site: a read (`noteLooked`, which leaves a hand-set unseen mark, ADR 0201) and a write.
+    for (const call of ["activity.noteSeen(", "activity.noteLooked("]) {
+      expect(src.split(call).length - 1).toBe(1);
+      expect(src.indexOf(call)).toBeGreaterThan(src.indexOf("await caller.resolve();"));
+    }
     // And it is still keyed by (session, paneId) alone: the ledger's host dimension exists for the
     // LEAD's own bookkeeping, not for a peer marking its own panes (bridge/activity.ts).
     expect(src).toContain("activity.noteSeen(session, paneId)");
+    expect(src).toContain("activity.noteLooked(session, paneId)");
   });
 });
 
@@ -5765,7 +5768,9 @@ describe("update status peers — the legs of a crew-wide run", () => {
     const accepted = [...handler.matchAll(/return json\(\s*(\{[^}]*\})/g)].map((m) => m[1] ?? "");
     expect(accepted).toHaveLength(2);
     for (const body of accepted) {
-      expect(body).toContain("run: status.run ?? null");
+      // The start's own 202 names the begun run's record once it is on disk (`awaitStartedRun`, R4),
+      // and only a record carrying this confirm's id; else the record read before the start.
+      expect(body).toMatch(/run: (begun \?\? )?status\.run \?\? null/);
       expect(body).toMatch(/\brunId\b/);
     }
   });

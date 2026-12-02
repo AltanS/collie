@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 
 import {
   commonAncestor,
+  cwdUnderRoot,
   isAbsoluteFolder,
   rootForPane,
   rootOfWorkspace,
@@ -565,5 +566,30 @@ describe("Changes diffs are masked like the mirror", () => {
   test("the mask is on when a caller names no setting", async () => {
     const byDefault = await (await workspaceChanges(engine, "w1", at("?repo=.&path=settings.env"), req, bounded(home))).json();
     expect(byDefault.diff).not.toContain("placeholder5678");
+  });
+});
+
+// ADR 0203: the pane's folder under its Files root, the listing's `cwdDir`.
+describe("cwdUnderRoot", () => {
+  const linux = hostFor("linux");
+  const win = hostFor("win32");
+
+  test("a folder under the root is its path, the root itself is empty, a folder outside is null", () => {
+    expect(cwdUnderRoot("/srv/app", "/srv/app/web/src", linux)).toBe("web/src");
+    expect(cwdUnderRoot("/srv/app/", "/srv/app", linux)).toBe("");
+    expect(cwdUnderRoot("/srv/app", "/srv/apple", linux)).toBeNull();
+    expect(cwdUnderRoot("/srv/app", "/tmp", linux)).toBeNull();
+  });
+
+  test("a relative or blank cwd, and a path through .git, give no folder", () => {
+    expect(cwdUnderRoot("/srv/app", "web", linux)).toBeNull();
+    expect(cwdUnderRoot("/srv/app", " ", linux)).toBeNull();
+    expect(cwdUnderRoot("/srv/app", "/srv/app/.git/hooks", linux)).toBeNull();
+    expect(cwdUnderRoot("/srv/app", "/srv/app/.GIT", linux)).toBeNull();
+  });
+
+  test("on Windows the names fold and the path uses forward slashes", () => {
+    expect(cwdUnderRoot("C:\\Users\\Pat\\app", "c:\\users\\pat\\app\\Web\\Src", win)).toBe("Web/Src");
+    expect(cwdUnderRoot("C:\\Users\\Pat\\app", "D:\\app", win)).toBeNull();
   });
 });

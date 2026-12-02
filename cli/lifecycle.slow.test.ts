@@ -18,7 +18,7 @@ describe("the Task Scheduler tier (Windows)", () => {
 
   const WIN_BINARY = binaryOn("win32");
 
-  const RECORD = taskRecordPath(CONFIG, null, WIN);
+  const RECORD = taskRecordPath(CONFIG, "collie", WIN);
 
   const OUR_LAUNCHER = `"C:${WIN_BINARY}" _supervise "COLLIE_PLUGIN_ROOT=C:${ROOT}"`;
 

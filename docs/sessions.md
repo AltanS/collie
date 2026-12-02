@@ -68,6 +68,62 @@ until one more tap. Every command is also a keyboard action, so you can give it 
 ([Keyboard shortcuts](keyboard-shortcuts.md#the-actions)). There is no setting for Actions: it is
 always on.
 
+## Agents that start agents
+
+When one session starts others, Collie draws each child under the session that started it, in the
+place order of its space. A child whose parent sits in another space, or on another machine of the
+crew, stays where it is and shows one line, **Started by** and the parent's name. Tap the line to
+open the parent.
+
+A parent with children has a fold toggle beside its row. A folded parent shows how many sessions it
+hides, and how many of them need you. A session that needs you also stays in the Needs you list,
+which never folds. A fold is kept on that device only.
+
+Collie learns who started whom from two sources, and the bridge decides it, so every client shows
+the same answer:
+
+- **The Herdr core.** A terminal started with `hc run --bg --parent <terminal>` carries the core's own
+  record of its parent. Such a child sits in its parent's tab. When it finishes, it sends no push and
+  draws no unseen mark, because the session that started it reads its result. When it needs you, it
+  alerts as any session does.
+- **Tags on a Herdr pane.** This contract is **experimental** and may change in a minor release. A
+  program that starts agents, or a script, puts three Herdr pane tokens on each pane it opens. Collie
+  only reads them.
+
+```bash
+herdr pane report-metadata "$PANE" --source my-orchestrator \
+  --token collie_id=r42-worker1 --token collie_parent=r42-lead \
+  --token collie_role=worker
+```
+
+| Token | What it holds |
+| --- | --- |
+| `collie_id` | This pane's id: letters, digits, `-` and `_`, at most 64 characters |
+| `collie_parent` | The `collie_id` of the pane that started this one |
+| `collie_role` | A short word for what the pane does, such as `worker`: letters, digits, spaces, `-`, `_` and `.`, at most 24 characters |
+
+A value that breaks these rules is dropped, never repaired. A pane needs `collie_id` to be a parent,
+and `collie_parent` to be a child; a pane can carry both. `--source` is any name of your own.
+
+Herdr sends no event when a pane's tokens change, so a new tag shows at Collie's next read of the panes:
+at once when another Herdr event comes (a pane opens or closes, an agent's status changes), and else
+within 12 seconds (`COLLIE_POLL_IDLE_MS`), or 1.5 seconds while Collie has no event stream from Herdr.
+
+**Put a part that is new for each run into `collie_id`**, such as `r42-worker1`, or the first 12
+characters of the agent's own session id. Words like `lead` or `worker-1` come back in the next run,
+and the next run's children would then find the wrong parent. When two panes claim one id, the pane
+Collie has seen longer owns it.
+
+A tag is a claim that any program of yours can set. So a tag only draws the tree: it never makes a
+session quiet, and it never moves a session out of its place. The ids are matched across the whole
+crew, so a parent on another machine is found by its id alone.
+
+Tokens are display data, and a Herdr server restart can drop them. A program that keeps its own
+record of the tags can put them back.
+
+A program reads the result as `relation` on each row of the sessions answer
+([Which session started which](api.md#which-session-started-which)).
+
 ## One machine, or several
 
 One [instance](terminology.md#instance) carries a terminal and durable agents together. A machine with Herdr and a durable agent needs no

@@ -89,13 +89,13 @@ function harness(over: { record?: string | null; status?: string; missing?: bool
 
 describe("the record file both processes have to name identically", () => {
   test("the unsuffixed instance keeps today's name, byte for byte", () => {
-    expect(managedHandlerPath("/config", instanceSuffixOf(undefined))).toBe(
+    expect(managedHandlerPath("/config", instanceSuffixOf("collie"))).toBe(
       join("/config", "tailscale-managed-handler"),
     );
   });
 
   test("a second instance names its own, so it can never take the first's door down", () => {
-    expect(managedHandlerPath("/config", instanceSuffixOf("v1"))).toBe(
+    expect(managedHandlerPath("/config", instanceSuffixOf("collie-v1"))).toBe(
       join("/config", "tailscale-managed-handler-v1"),
     );
   });
@@ -116,22 +116,22 @@ function sources(dir: string): string[] {
 
 describe("the plugin id every operator-facing command prints", () => {
   test("the unsuffixed instance is the host's first Collie", () => {
-    expect(pluginIdFor(null)).toBe("herdr.collie");
-    expect(herdrActionCommand("restart", null)).toBe("herdr plugin action invoke restart --plugin herdr.collie");
+    expect(pluginIdFor("collie")).toBe("herdr.collie");
+    expect(herdrActionCommand("restart", "collie")).toBe("herdr plugin action invoke restart --plugin herdr.collie");
   });
 
   test("a named instance is registered under its own id, and prints that one", () => {
     // The same join as the plugin config dir. A command printing the bare id on this machine would
     // be telling the operator to restart the neighbouring Collie, not this one.
-    expect(pluginIdFor("next")).toBe("herdr.collie-next");
-    expect(herdrActionCommand("update-major", "next")).toBe(
+    expect(pluginIdFor("collie-next")).toBe("herdr.collie-next");
+    expect(herdrActionCommand("update-major", "collie-next")).toBe(
       "herdr plugin action invoke update-major --plugin herdr.collie-next",
     );
   });
 
   // The invariant the two tests above rest on: `herdrActionCommand` is the ONE place the flag is
   // spelled. Any second copy is a bare `herdr.collie` frozen into the source, and on a host running
-  // `COLLIE_INSTANCE=next` that copy prints a command which restarts the neighbouring Collie.
+  // `COLLIE_INSTANCE=collie-next` that copy prints a command which restarts the neighbouring Collie.
   // `front-door.ts` itself is the one file allowed to contain the string, in the comment that says
   // exactly this.
   test("no other source under bridge/ or cli/ spells the flag itself", () => {

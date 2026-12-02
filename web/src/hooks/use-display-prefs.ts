@@ -114,6 +114,14 @@ export interface DisplayPrefs {
    */
   sentSuggestions?: boolean;
   /**
+   * Whether Chat draws the agent's suggested next prompts as chips above the box (ADR 0200). On by default.
+   * Optional in the TYPE only, for the reason {@link sentSuggestions} is: every read goes through
+   * {@link suggestedPromptsOf}, which answers on for an absent value, so a stored payload from before the
+   * setting and the literal prefs in the component tests stay valid. Per device, in this one key. Off draws
+   * no chip row; the bridge still sends the list, which costs nothing to read.
+   */
+  suggestedPrompts?: boolean;
+  /**
    * How the pane screen moves between panes and spaces by gesture (M70 spec 03, ADR 0121): `twoFingers`
    * (the default: hold one finger on the reading area, swipe with a second), `joystick` (hold the
    * handle above the belt, then steer) or `off`. Optional in the TYPE only, for the same reason as
@@ -162,6 +170,11 @@ export function reportOfferOf(prefs: DisplayPrefs): boolean {
 /** Whether the suggestion strip is on, with the default (on) where a literal left it out. */
 export function sentSuggestionsOf(prefs: DisplayPrefs): boolean {
   return prefs.sentSuggestions ?? true;
+}
+
+/** Whether the suggested-prompt chips are on, with the default (on) where a literal left it out. */
+export function suggestedPromptsOf(prefs: DisplayPrefs): boolean {
+  return prefs.suggestedPrompts ?? true;
 }
 
 /** The hand of a prefs value, with the default where a literal left it out. */
@@ -427,6 +440,8 @@ function loadPrefs(): DisplayPrefs {
       hand: readHand(asJsonString(p.hand)),
       // Absent until the operator chooses, and read as on through {@link sentSuggestionsOf}.
       sentSuggestions: asJsonBoolean(p.sentSuggestions),
+      // Absent until the operator chooses, and read as on through {@link suggestedPromptsOf}.
+      suggestedPrompts: asJsonBoolean(p.suggestedPrompts),
       // Absent until the operator chooses, and read as Two fingers through {@link paneNavOf}.
       paneNav: readPaneNav(asJsonString(p.paneNav)),
       // Absent until the operator chooses, and read as on through {@link reportOfferOf}.
@@ -475,6 +490,8 @@ export interface UseDisplayPrefsReturn {
   setHand: (hand: Hand) => void;
   /** Whether a shell pane offers lines from Sent above its box. */
   setSentSuggestions: (on: boolean) => void;
+  /** Whether Chat draws the agent's suggested next prompts as chips above the box. */
+  setSuggestedPrompts: (on: boolean) => void;
   /** How the pane screen takes a navigation gesture. */
   setPaneNav: (paneNav: PaneNav) => void;
   /** Whether a pane offers a problem report after failed sends. */
@@ -591,6 +608,14 @@ export function useDisplayPrefs(): UseDisplayPrefsReturn {
     });
   }, []);
 
+  const setSuggestedPrompts = useCallback((suggestedPrompts: boolean) => {
+    setPrefs((p) => {
+      const next: DisplayPrefs = { ...p, suggestedPrompts };
+      savePrefs(next);
+      return next;
+    });
+  }, []);
+
   const setPaneNav = useCallback((paneNav: PaneNav) => {
     setPrefs((p) => {
       const next: DisplayPrefs = { ...p, paneNav };
@@ -622,6 +647,7 @@ export function useDisplayPrefs(): UseDisplayPrefsReturn {
     setKeepChat,
     setHand,
     setSentSuggestions,
+    setSuggestedPrompts,
     setPaneNav,
     setReportOffer,
   };

@@ -14,6 +14,10 @@ import type { HillDeps } from "./hill.ts";
 import { EXIT } from "./io.ts";
 import { run } from "./program.ts";
 import { realFiles, type Files } from "./sys.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // `collie walky ask` and its verbs (Asks, 2026-11-22). The bridge is a scripted socket here: each case sees
 // the request line the CLI wrote and answers what a bridge would. The bridge's own rules are in

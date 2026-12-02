@@ -18,10 +18,12 @@ export const DEF: SectionDef = {
   title: "Report a problem",
   intent:
     "After three sends in a row on one pane fail for a reason that points at Collie, a card floats above the composer. " +
-    "Report opens the sheet, which shows every word of the issue before anything leaves. Open on GitHub opens GitHub's own form, " +
-    "filled in, in the person's browser. Card 1 is the offer; cards 2 to 6 are the sheet: sends only, with a kept line, " +
+    "Report opens the sheet, which shows every word of the issue before anything leaves. The sheet has two steps. Step 1 checks the report " +
+    "and copies it; step 2, shown only after a copy that worked, says the report is on the clipboard and opens GitHub's own form, " +
+    "filled in, in the person's browser. Card 1 is the offer; cards 2 to 7 are step 1: sends only, with a kept line, " +
     "with the screen switch, a screen too long for the link, the Settings door with no pane, and the screen's shape, " +
-    "on by default from a pane: every letter a or A, long numbers 0, the lines and glyphs kept.",
+    "on by default from a pane: every letter a or A, long numbers 0, the lines and glyphs kept. Cards 8 and 9 are step 2: " +
+    "a report that fits the link, and one too long for it.",
 };
 
 const CONTEXT: ReportContext = { collie: "1.24.1", line: "edge", os: "linux", arch: "x64", mux: "acme-mux", harness: "claude", harnessVersion: null, screenable: true };
@@ -106,6 +108,14 @@ export function ReportSection(): ReactNode {
         </SheetCard>
         <SheetCard state="report-sheet-shape" n={7} label="the screen's shape, on from a pane" reach="tap Report on the card; the shape switch starts on">
           <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={async () => SCREEN} loadSilhouette={async () => SILHOUETTE} />
+        </SheetCard>
+      </Group>
+      <Group title="Step 2, after a copy">
+        <SheetCard state="report-sheet-paste" n={8} label="paste it on GitHub, the link holds the report" reach="tap Copy report on step 1">
+          <ReportSheetView context={CONTEXT} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={async () => SCREEN} startOnPaste />
+        </SheetCard>
+        <SheetCard state="report-sheet-paste-long" n={9} label="paste it on GitHub, a report too long for the link" reach="tap Copy report on step 1, with a setup the link cannot hold">
+          <ReportSheetView context={{ ...CONTEXT, os: "x".repeat(6000) }} contextError={null} rows={SENDS} episodes={[]} fromSettings={false} loadScreen={async () => SCREEN} startOnPaste />
         </SheetCard>
       </Group>
     </Section>

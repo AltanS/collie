@@ -1156,6 +1156,13 @@ under the same number. **Cancel** closes the sheet and attaches nothing.
 goes up as a PNG. A photo the browser cannot show attaches as it is, with no error. A browser with no
 canvas skips the sheet and attaches the photo as it is, and its thumbnail has no tools.
 
+You can also type the full path of a picture on the agent's machine into a message to Claude Code,
+for example `/home/me/shots/bug.png`. Claude Code attaches such a file itself when it exists. Collie
+never opens or checks a path you typed. It sends the message when the input box shows every picture
+path as an image, or shows none of them as an image. A message with a path to a picture that exists
+and a path to one that does not stays unsent, and Discard and Replace are offered as for any message
+that did not go.
+
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `COLLIE_MAX_UPLOAD_MB` | `10` | Largest file accepted, in whole megabytes. Out of range or not a whole number falls back to the default and logs a warning. |
@@ -1338,7 +1345,7 @@ logged. A folder that is not on disk at launch time falls back to home.
 
 ## Usage windows
 
-The figures beside the model show the limits the agent itself reports for Claude and Codex, usually the 5-hour and 7-day ones. A plan that reports one limit shows one. A weekly limit for one model shows as `7d` and the model name (`7d Opus 30%`), and a row with more than three limits shows the first three and a count (`+1`). They read as a percentage of what is used (`7d 83%`) unless you choose dots in Settings, Chat and terminal, Context and limits.
+The figures beside the model show the limits the agent itself reports for Claude and Codex, usually the 5-hour and 7-day ones. A plan that reports one limit shows one. A weekly limit for one model shows as `7d` and the model name (`7d Opus 30%`), and a row with more than three limits shows the first three and a count (`+1`). They read as a percentage of what is used (`7d 83%`) unless you choose dots in Settings, Chat and terminal, Context and limits. Off in the same place hides the whole line, the model name and the cost too, so no figure and no gap is left. Only the status items of tricks stay, because they follow the trick's own switch.
 
 ```bash
 # stop reading Codex's session files for its limits
@@ -1542,9 +1549,9 @@ The layout has three parts.
   field, and a row with the count of what needs you and the three list views. While you filter, the
   field shows how many rows match, such as `3 of 14`. **New space** and **Settings** sit at its foot.
 - **The row of panes.** Each space keeps its own row, and the row scrolls sideways. Tap a pane in
-  the sidebar to show it. Hold it (right-click with a mouse) for **Open here**, which replaces the
+  the sidebar to show it. Hold it and lift (right-click with a mouse) for **Open here**, which replaces the
   pane you are in, or **Open beside**, which adds it next to that pane. You can also drag a pane
-  into the row. **Remove from view** takes a pane out of the row. The agent keeps running.
+  into the row: hold it until it presses in, then move it (with a mouse, just drag it). **Remove from view** takes a pane out of the row. The agent keeps running.
 - **The space header.** It holds the space's name, its tabs and a **+** for a new tab. A long name
   takes at most a third of the bar and ends in an ellipsis, and the tabs start a small gap after it;
   point at it to read the whole name. Hold a tab
@@ -1680,6 +1687,8 @@ minutes without a running turn. Its **Discard** button removes the card and send
 
 The **Short form of long replies** switch, in the pane's Display sheet and in **Settings → Chat and terminal**, is off by default. With it on, Chat, the full reply card and History show a reply written with the cc-stretch plugin as its short form, and a tap on a phrase opens it. A `{{name}}` without a bar shows as `name`.
 
+**Suggested prompts.** When an agent has finished its turn and offers a next prompt, Chat shows up to three of them as chips above the message box, under the label **Suggested**. A tap puts the text into the box and puts the cursor there. It never sends: you read it, change it and send it yourself. Claude Code draws such a prompt in grey in its empty input box; a Herdr pane can also carry up to three as its `suggestion_1` to `suggestion_3` tokens. The chips wait while the agent works, while a question stands on the screen, and while the soft keyboard is open. To turn them off, open **Settings → Chat and terminal** and switch off **Suggested prompts**. The switch is on by default and belongs to the device.
+
 **Pinned messages.** Tap a message, a reply, a thinking block or a tool card in Chat, then its **⋯**,
 **Message actions**, which shows at the block's top right. The **⋯** opens a sheet with **Pin** (or
 **Unpin**), **Copy text** and **Select text**. The tap that shows the **⋯** does not open the keyboard. A
@@ -1712,7 +1721,7 @@ cannot work this out.
 | Multiplexer | What reports the session | Chat works for |
 | --- | --- | --- |
 | Herdr | The matching Herdr integration for that agent, installed once with `herdr integration install <agent>` (for example `claude`, `codex`, `opencode`, `pi`, `omp`, `grok`, `hermes`), then restart the agent | Every agent that has an integration and a session log Collie reads |
-| tmux, zellij, Tern, Rex (experimental) | Collie's [beacon hooks](multiplexers.md#agent-beacons-optional-linux) | Claude Code only, after `collie hooks install claude` |
+| tmux, zellij, Tern, Rex (experimental) | Collie's [beacon hooks](multiplexers.md#agent-beacons-optional-linux) | Claude Code, after `collie hooks install claude`; Codex, after `collie hooks install codex --native` (on macOS, or for two Codex in one folder, started as `codex --no-daemon`) |
 | tuios | The tuios daemon | The agents the daemon reports |
 
 OpenClaw needs no Herdr integration for Chat. Herdr does not pass an OpenClaw session on, so Collie

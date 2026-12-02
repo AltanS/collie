@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bucketOf,
   countAlerting,
   countBlocked,
   flipDir,
@@ -131,6 +132,20 @@ describe("isUnseen", () => {
 
   it("is false when the bridge reports no timestamps", () => {
     expect(isUnseen(agent("p", "done"))).toBe(false);
+  });
+
+  it("suppresses unseen and rests done as idle for a quiet child (the bridge set quietWhenDone), while keeping blocked (ADR 0204)", () => {
+    const childDone = { ...agent("c1", "done", { active: 300, seen: 100 }), quietWhenDone: true as const };
+    const childIdle = { ...agent("c2", "idle", { active: 300, seen: 100 }), quietWhenDone: true as const };
+    const childBlocked = { ...agent("c3", "blocked", { active: 300, seen: 100 }), quietWhenDone: true as const };
+    expect(isUnseen(childDone)).toBe(false);
+    expect(isUnseen(childIdle)).toBe(false);
+    expect(shownStatus(childDone)).toBe("idle");
+    expect(hasReady([childDone, childIdle])).toBe(false);
+    expect(countAlerting([childDone, childBlocked], { blocked: true, done: true })).toBe(1);
+    const sections = triage([childDone, childBlocked]);
+    expect(sectionOf(sections, "c1")).toBe("recent");
+    expect(sectionOf(sections, "c3")).toBe("needs");
   });
 });
 
@@ -362,5 +377,15 @@ describe("countAlerting — the installed app's icon count", () => {
     expect(countAlerting(herd, { blocked: true, done: false })).toBe(1);
     expect(countAlerting(herd, { blocked: false, done: true })).toBe(2);
     expect(countAlerting([], { blocked: true, done: true })).toBe(0);
+  });
+
+  it("never counts a manually marked-unseen pane in the app icon badge even when it sits in Ready · unseen", () => {
+    const manualDone = { ...agent("m1", "done", { active: 2, seen: 1 }), manualUnseen: true };
+    const manualIdle = { ...agent("m2", "idle", { active: 2, seen: 1 }), manualUnseen: true };
+    expect(isUnseen(manualDone)).toBe(true);
+    expect(bucketOf(manualDone)).toBe("ready");
+    expect(bucketOf(manualIdle)).toBe("ready");
+    expect(countAlerting([...herd, manualDone, manualIdle], { blocked: true, done: true })).toBe(3);
+    expect(countAlerting([manualDone, manualIdle], { blocked: true, done: true })).toBe(0);
   });
 });

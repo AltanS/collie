@@ -39,7 +39,7 @@ import { cmdApplyUpdate } from "./update.ts";
  * from the table in `cli/program.ts`. They are still declared in that table — it is the single
  * declaration, and the usage line is built from it — but this is the path they actually take.
  */
-export const BOOTSTRAP_VERBS = ["build", "_apply-update", "_whistle-transcribe", "_door-probe"] as const;
+export const BOOTSTRAP_VERBS = ["build", "_apply-update", "_whistle-transcribe", "_door-probe", "_install-lock"] as const;
 
 /**
  * The verb an argv names, for the pre-dispatch. `--plain` is stripped first, exactly as
@@ -64,6 +64,19 @@ export function loadFailure<TThrown>(err: TThrown): string {
     : `error: ${message}`;
 }
 
+/** `_install-lock` with the real seams, imported on use: the bootstrap closure stays as it is. */
+async function runInstallLockVerb(args: readonly string[], io: Io): Promise<number> {
+  const [{ cmdInstallLock }, { realExec, realFiles }, { pluginRoot }, { HOST }, { resolveHome }] = await Promise.all([
+    import("./install-lock.ts"),
+    import("./sys.ts"),
+    import("../bridge/root.ts"),
+    import("../bridge/host.ts"),
+    import("./context.ts"),
+  ]);
+  const home = resolveHome(process.env);
+  return cmdInstallLock(args, { files: realFiles, exec: realExec(process.env, home), now: () => Date.now(), home, root: pluginRoot(), host: HOST, out: io.out });
+}
+
 export async function main(argv: readonly string[], io: Io, isTTY = false): Promise<number> {
   switch (bootstrapVerb(argv)) {
     case "build":
@@ -82,6 +95,9 @@ export async function main(argv: readonly string[], io: Io, isTTY = false): Prom
       const { runDoorProbe } = await import("../bridge/door/probe.ts");
       return await runDoorProbe(takePlainFlag(argv).rest[1], io.out);
     }
+    case "_install-lock":
+      // A crew push's take and release of the member's install lock (`cli/install-lock.ts`).
+      return await runInstallLockVerb(takePlainFlag(argv).rest.slice(1), io);
   }
   let program: typeof import("./program.ts");
   try {

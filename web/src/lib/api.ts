@@ -1,7 +1,7 @@
 // Thin REST client for the bridge. Everything is same-origin, so credentials/headers are
 // minimal. Each call throws on a non-2xx so callers (route loaders / action handlers) surface errors.
 
-import { apiErrorFieldsOf, parseApiErrorFields, type ApiErrorCode, type ApiErrorDetail, type ApiErrorFields } from "./api-error-codes";
+import { apiErrorFieldsOf, isApiErrorCode, parseApiErrorFields, type ApiErrorCode, type ApiErrorDetail, type ApiErrorFields } from "./api-error-codes";
 import { trackBusy } from "./busy";
 import { isReadableWords } from "./readable-words";
 import {
@@ -55,6 +55,9 @@ import { decidedOf, parseAsk, type AnswerResult, type AskAnswer } from "./ask";
 import type { ColumnRange } from "./column-range";
 import type {
   ActionResponse,
+  SeenResult,
+  OrderLevel,
+  OrderResult,
   AddedLauncherResponse,
   BridgeConfig,
   ChatAfter,
@@ -2183,6 +2186,62 @@ export function focusPane(paneId: string, scope?: Scope): Promise<ActionResponse
   return req<ActionResponse>(withScope(`/api/pane/${encodeURIComponent(paneId)}/focus`, scope), {
     method: "POST",
   });
+}
+
+/**
+ * The seen route's refusals (ADR 0201): a real status (400, 404, 409) and the body `{ ok: false, code, error }`.
+ * A body that is not that shape is not recovered here: a 404 with no code is an older bridge with no route,
+ * and it throws like any other missing route.
+ */
+const recoverSeenRefusal: Recover<SeenResult> = (status, detail) => {
+  if (status !== 400 && status !== 404 && status !== 409) return null;
+  const fields = parseApiErrorFields(detail);
+  if (fields === undefined || !isApiErrorCode(fields.code)) return status === 409 ? { ok: false, error: detail.trim() } : null;
+  const response: SeenResult = { ok: false, error: fields.error ?? "", code: fields.code };
+  if (fields.detail !== undefined) response.detail = fields.detail;
+  return response;
+};
+
+/**
+ * Set or clear a pane's shared seen mark (`true` = seen, `false` = unseen). Sets a value: a repeat is harmless. A
+ * `requestId` is optional on this route and only echoed; the unseen mark's tap sends one per tap.
+ */
+export async function setPaneSeen(paneId: string, seen: boolean, scope?: Scope, requestId?: string): Promise<SeenResult> {
+  const res = await req<SeenResult>(
+    withScope(`/api/pane/${encodeURIComponent(paneId)}/seen`, scope),
+    {
+      method: "POST",
+      body: JSON.stringify(requestId === undefined ? { seen } : { seen, requestId }),
+    },
+    recoverSeenRefusal,
+  );
+  if (seen && res.ok) void closePaneNotifications(paneId, scope);
+  return res;
+}
+
+// The order route's refusals are real statuses with a coded body (ADR 0202): 400, 404, 409 and 502.
+const recoverOrderRefusal: Recover<OrderResult> = (status, detail) => {
+  if (status !== 400 && status !== 404 && status !== 409 && status !== 502) return null;
+  const fields = parseApiErrorFields(detail);
+  if (fields === undefined || !isApiErrorCode(fields.code)) return null;
+  const response: OrderResult = { ok: false, error: fields.error ?? "", code: fields.code };
+  if (fields.detail !== undefined) response.detail = fields.detail;
+  return response;
+};
+
+/**
+ * Move one row in front of another (`before`), or to the end (`null`), with `POST /api/order` (ADR 0202). One fresh
+ * request id per move: the bridge answers a retry of the same id with the first receipt and moves nothing again.
+ */
+export function moveRow(
+  move: { level: OrderLevel; id: string; before: string | null },
+  scope?: Scope,
+): Promise<OrderResult> {
+  return req<OrderResult>(
+    withScope("/api/order", scope),
+    { method: "POST", body: JSON.stringify({ requestId: mintRequestId(), ...move }) },
+    recoverOrderRefusal,
+  );
 }
 
 /** Set (or clear) a pane's label. An empty/blank `label` clears it (the bridge sends `null` on). */

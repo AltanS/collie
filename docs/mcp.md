@@ -46,8 +46,8 @@ collie mcp --print-config gemini
 ```
 
 By default the block starts `collie mcp`, a small program that the client runs. It passes each message
-to Collie on this machine and writes only MCP messages on its output. Add `--instance <name>` when the
-machine runs more than one Collie. For Claude Code the block is:
+to Collie on this machine and writes only MCP messages on its output. Add `--instance collie-<name>` when the
+machine runs more than one Collie (the full instance name, such as `collie-next`). For Claude Code the block is:
 
 ```json
 {

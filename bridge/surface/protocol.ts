@@ -275,7 +275,8 @@
 //
 // The agent's own word (M102 spec 13): a receipt opens for a prompt edge when the submit key goes out
 // (`openSend`), on the data road when the text is handed to the part. An `unknown` that ends with it open,
-// on a harness whose profile maps an edge event to `prompt` (profile data), says until when it waits
+// on a harness whose profile maps an edge event to `prompt` (profile data) and on a pane whose hooks send
+// prompt edges (`promptEdges`, the edge router's word), says until when it waits
 // (`awaitingEventUntil`, the open receipt's window: 30 s, 10 minutes when queued behind a turn). A prompt
 // edge with the same salted text hash inside that window settles it `effective` (`promptEdge`). The hash
 // misses when the agent took a changed text (a folded paste it did not unwrap, an image path, queued
@@ -291,11 +292,11 @@ import { SHELL_PROMPT } from "./shell-prompt.ts";
 import { statSync } from "node:fs";
 import { MUX_SHELL_AGENT } from "../mux/agents.ts";
 import type { MuxAck, MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
-import { parseAnsi } from "../../web/src/lib/ansi.ts";
-import { splitLines } from "../../web/src/lib/blocks.ts";
+import { isErrorBlocked, type AgentStatus, type BlockedBy } from "../types.ts";
 import { noEchoPromptIn } from "../../web/src/lib/no-echo.ts";
-import { isUploadImagePath, pastePieces } from "../../web/src/lib/upload-path.ts";
+import { everyImage, isUploadImagePath, liftPieces, liftTakenOnly, pastePieces } from "../../web/src/lib/upload-path.ts";
 import { BAD_HEAD, hasViewHead, VIEW_NO_PROFILE } from "../../web/src/lib/agent-view/wire.ts";
+import { readRows } from "../../web/src/lib/surface/split.ts";
 import { pointsAt, staleListUnder } from "../../web/src/lib/surface/command-list.ts";
 import type { PopupRead } from "../../web/src/lib/surface/popup.ts";
 import { ANCHOR_ROWS, menuSign, type MenuBox, type MenuSign } from "../../web/src/lib/surface/menu-sign.ts";
@@ -689,6 +690,16 @@ const OPEN_SENDS_MAX = 64;
 /** A profile match at the version of the program read: `binary` is the file the version command ran, set when the pane's program was read; absent when the PATH binary was found by name. */
 export type PaneProfileMatch = ProfileMatch & { readonly binary?: string };
 
+/**
+ * The status a send's `muxStatus` reports for the pane's agent (ADR 0199 point 3). An agent that stopped
+ * on an error (`blocked` with `blockedBy: "error"`, herdr-core) waits on nothing, so it is no report:
+ * Collie's own reading decides that send, and the manual Send keeps its two taps.
+ */
+export function muxSendStatus(agent: { readonly status: AgentStatus; readonly blockedBy?: BlockedBy | undefined } | undefined): AgentStatus | undefined {
+  if (agent === undefined || isErrorBlocked(agent)) return undefined;
+  return agent.status;
+}
+
 export interface SendDeps {
   readonly mux: ProtocolMux;
   readonly gate: KeyGate;
@@ -780,6 +791,20 @@ export interface SendDeps {
    * same words in the same colour as empty until it shows anything else. Called inside a try.
    */
   readonly suggestion?: (paneId: string, ghost: { readonly text: string; readonly ink: string }) => void;
+  /**
+   * Whether prompt edges reach the bridge from this pane's agent (M102 spec 13): its live hook source
+   * sent a prompt or a start edge (`EdgeRouter.promptEdgesOf`). The profile says which harness CAN send
+   * one; this says that this pane's hooks DO. Absent, or false: an `unknown` carries no wait, and the
+   * person may send again at once (ADR 0197: a harness whose prompt hook is opt in, never installed).
+   */
+  readonly promptEdges?: (paneId: string) => boolean;
+  /**
+   * The status the multiplexer reports for the pane's agent now, or undefined for none. `blocked`
+   * refuses a send Collie cannot prove on the screen before any key (ADR 0199 point 3): the manual
+   * Send and a Submit or Discard confirmed on the rows hash. A throw reads as no report. Absent: none.
+   * Build it with {@link muxSendStatus}, so an error stop is no report.
+   */
+  readonly muxStatus?: ((paneId: string) => AgentStatus | undefined) | undefined;
   /** Whether an upload path still names a file the harness can attach (`wholePaste`). Absent: a regular file on this disk. */
   readonly imageFile?: (path: string) => boolean;
   readonly now?: () => number;
@@ -1012,6 +1037,12 @@ interface Snap {
    * edge down. Never on the wire: the bridge keeps which {@link rowsHash} it handed out for which of these.
    */
   readonly looseHash: string;
+  /**
+   * The rows compare of the manual Send's two taps (ADR 0199): the bottom window's checked rows with each
+   * clock run outside the box as one fixed mark ({@link clockMarked}). Never on the wire: the bridge keeps
+   * which {@link rowsHash} it handed out for which of these.
+   */
+  readonly clockHash: string;
 }
 
 function plainOf(row: FrameRow): string {
@@ -1065,6 +1096,30 @@ const SPINNER_GLYPHS = /[\u2800-\u28ff✢✳✶✻✽✺✹✷✸◐◓◑◒◴
 /** A row as the override's rows compare reads it: a spinner that turned, a counter or a clock that ticked reads the same. */
 export function looseRow(row: string): string {
   return row.replace(SPINNER_GLYPHS, "*").replace(/\d+/gu, "0");
+}
+
+/**
+ * A clock's run on a row: a time with its unit (`42s`, `21m`, `1.5h`, `250ms`) or a time of day
+ * (`12:03`, `12:03:04`), with the blanks around it. A bare number is no clock: "Delete 3 files?" keeps
+ * its digit.
+ */
+const CLOCK_RUN = /\s*(?<![\p{L}\p{N}.:])(?:\d{1,2}(?::\d{2}){1,2}|\d+(?:\.\d+)?(?:ms|[smhd]))(?![\p{L}\p{N}])\s*/gu;
+
+/**
+ * A row as the clock compare reads it (ADR 0199): each clock run is one fixed mark, and the blanks
+ * around it go with it, so a right-aligned `9s  │` and `10s │` read the same. Every other character
+ * counts, digits that are no clock included.
+ */
+export function clockMarked(row: string): string {
+  return row.replace(CLOCK_RUN, " # ").replace(/ +/gu, " ").trim();
+}
+
+/**
+ * A read's rows as the clock compare reads them: the rows outside the found box clock-marked, the
+ * box's own rows (its edges included) as read. A draft that changed is a change, a time in it or not.
+ */
+function clockRows(rows: readonly string[], box: { readonly top: number; readonly bottom: number } | null, first = 0): readonly string[] {
+  return rows.map((row, i) => (box !== null && first + i >= box.top && first + i <= box.bottom ? row : clockMarked(row)));
 }
 
 /** The most rows hashes the bridge remembers it handed out, with their loose form. */
@@ -1361,9 +1416,10 @@ function showsQueued(snap: Snap, queuedRow: QueuedRow | undefined, text: string)
  * conversation with the statusline off, and Enter there starts a new background session with the text.
  */
 function typedBoxVerdict(s0: Snap, snap: Snap, prefix: string, lines: readonly string[], collapse: RegExp | null, whole: WholePaste | null): "pass" | "wait" | "modal_cue" | "mismatch" | "changed" | "other_screen" {
+  // Another screen's box first: the Surface reads that screen as unreadable too, and the detail names it.
+  if (snap.otherScreen !== null) return "other_screen";
   if (modalAtBox(snap) || framedCueGrew(s0, snap)) return "modal_cue";
   if (s0.frame === null || snap.frame === null) return "changed";
-  if (snap.otherScreen !== null) return "other_screen";
   if (boxHolds(snap.frame, prefix, lines, collapse, whole) === null) return "mismatch";
   if (!belowKept(s0, snap)) return "changed";
   return "pass";
@@ -2206,6 +2262,8 @@ const NOTICE_DIGIT_LEFT = "The key is still in the box: the notice did not take 
 const NOTICE_NOT_TAKEN = "The notice did not take the number. Check the pane.";
 /** The {@link SendAnswer.cause} of every send the notice digit rule decides. */
 const NOTICE_KEY: SendCause = "notice_key";
+/** The detail of a send the multiplexer's `blocked` refused: the phone shows it under its sentence. */
+const MUX_BLOCKED = "The multiplexer says the agent is waiting on you. Answer it on the screen, then send again.";
 /** The cause of a refusal on a screen whose input box does not take keys (2026-10-25). */
 const STALE_CAUSE: SendCause = "stale_screen";
 /** The cause of that refusal when the box held only Collie's probe characters: they showed late (#623). */
@@ -2494,6 +2552,12 @@ function settleKey(snap: Snap): string {
   return `list:${shortHash([...snap.plain.slice(from, snap.frame.top), "--", ...below].join("\n"))}`;
 }
 
+/** The refusal of a send whose box is not free. The phone's tap gets the rows hash with it: the person's override binds to it (M102 spec 12). */
+function notFree(state: RunState, s0: Snap): Ended {
+  const { surface } = s0;
+  return new Ended("refused", "not_free", state.request.fromPhone === true ? { surface, rowsHash: s0.rowsHash, detail: "The input box is not free." } : { surface, detail: "The input box is not free." });
+}
+
 /** The detail of a typed send whose box turned out to be another screen's (the agents screen): Enter was held back. */
 function otherScreenDetail(screen: string): string {
   return `The typed text went into the ${screen}'s own box, not the conversation's, so Enter was not pressed.`;
@@ -2514,6 +2578,54 @@ const HELD_BEHIND = "Earlier messages wait for this pane. Collie sends this afte
  */
 export function retryCommandId(recordId: string, now: number, serial: number): string {
   return `${recordId.slice(0, 44)}-d${Math.max(0, Math.floor(now)).toString(36)}${(serial % 46656).toString(36)}`;
+}
+
+/** The modes that type the request's text and then press a submit key: the ones the end of a mention matters to. */
+const MENTION_TYPED: ReadonlySet<SendMode> = new Set<SendMode>(["send", "command", "append", "replace"]);
+
+/** The regular expression source of a lead, every character taken literally. */
+function literal(lead: string): string {
+  return lead.replace(/[\\^$.*+?()[\]{}|/-]/gu, "\\$&");
+}
+
+/**
+ * Whether a text ENDS on a file mention in the harness's form (ADR 0203): its last word is the lead and a
+ * path, or the lead and a path in double quotes. A text that ends on white space does not: the harness's own
+ * file list follows only the word at the cursor, and a space closed it.
+ */
+export function endsOnMention(text: string, lead: string): boolean {
+  return new RegExp(`(?:^|\\s)${literal(lead)}(?:"[^"\\r\\n]+"|[^\\s"]\\S*)$`, "u").test(text);
+}
+
+/**
+ * A send whose text ends on a file mention, on a harness whose profile names `mention.end: "space"` (ADR 0203):
+ * the same request with one space after its text, so the harness's own file list for the last word closes before
+ * the submit key, which would otherwise take that list's highlight and send nothing. Every step after this one
+ * (the typing, the box compare, the receipt) reads the request with the space. Only a mode that types the text and
+ * then submits, and never a sign-in code; any other request, profile or text comes back as it was. The stored
+ * record keeps the text the client sent, so a retry of the id still matches it. A harness whose `end` is `submit`
+ * needs nothing here: its submit key ignores the list.
+ */
+export function withMentionEnd(request: SendRequest, match: PaneProfileMatch | null): SendRequest {
+  const mention = match?.profile.mention;
+  if (mention?.end !== "space" || !MENTION_TYPED.has(request.mode) || request.secret === true) return request;
+  return endsOnMention(request.text, mention.lead) ? { ...request, text: `${request.text} ` } : request;
+}
+
+/**
+ * A `command` whose text starts with the harness's mention lead, on a harness whose profile does not reserve
+ * that lead (ADR 0203): the same request as a plain `send`. A client that cannot see the profile (the web's
+ * `COMMAND_LEADS` holds `@` for every harness) marks `@README.md` a command; on such a harness the lead only
+ * opens the harness's file list and the text is a message, so it commits with the submit key, which ignores
+ * that list where `mention.end` is `submit`. The bridge decides it from profile data, so every client gets
+ * one answer. The stored record keeps the mode the client sent.
+ */
+export function mentionAsMessage(request: SendRequest, match: PaneProfileMatch | null): SendRequest {
+  const profile = match?.profile;
+  const lead = profile?.mention?.lead;
+  if (request.mode !== "command" || profile === undefined || lead === undefined) return request;
+  if (reservedLead(request.text, profile.reservedLeads) !== null || !request.text.trimStart().startsWith(lead)) return request;
+  return { ...request, mode: "send" };
 }
 
 const HOLDABLE: ReadonlySet<SendMode> = new Set<SendMode>(["send", "command", "replace"]);
@@ -2670,6 +2782,24 @@ export interface WholePaste {
    */
   readonly literal: readonly string[];
   /**
+   * The form where the harness took EVERY image-shaped piece of the text (an absolute path with an
+   * image extension, in any folder, {@link everyImage}) off the paste: Claude Code 2.1.305 and 2.1.306
+   * attach any existing image file a person typed, not only Collie's uploads (pull request #694). The
+   * bridge asks the disk about no path a person typed, so it cannot know which of them exist; this
+   * form holds when all of them did, by the token count and the fold count. A text where one exists
+   * and another does not matches no form, and the send stalls as before. Absent when it equals the
+   * `images` form (the text names no image path beyond Collie's own uploads that are still there).
+   */
+  readonly everyImage?: { readonly images: number; readonly lines: readonly string[] };
+  /**
+   * The other kept text for the `images` form, as lines: only the taken uploads leave the paste, and
+   * the blank pieces and the other image-shaped pieces stay ({@link liftTakenOnly}). Claude Code
+   * 2.1.305 keeps a missing file as text (lab, 2026-10-21), and this is the form the protocol
+   * accepted before pull request #694, so a box in it proves the send with the same token count and
+   * the same exact fold count. Absent when it equals `lines` (no upload taken, or nothing else to keep).
+   */
+  readonly keptAll?: readonly string[];
+  /**
    * False for a paste the harness never folds into its collapse form: a lone upload path
    * ({@link uploadAlone}) is one short line, far under {@link WHOLE_PASTE_MIN_CHARS}, so a fold in
    * its box is not the typed text. Absent: the paste may fold.
@@ -2704,11 +2834,14 @@ function isImageFile(path: string): boolean {
  * lone upload path of any length ({@link uploadAlone}), and never
  * for a text that starts with a reserved lead: a slash command, a shell line or a file mention keeps
  * the write it has always had, so the harness reads the lead as typed. With the profile's image
- * token, the pieces that are Collie's own uploads (the shape the web adapter's `liftedPaste` reads,
- * `web/src/lib/upload-path.ts`) and still a file on this disk come off the paste the way the harness
- * takes them (lab, Claude Code 2.1.305: `<text> /shot.jpg` shows `[Image #1][Pasted text #2]`); the
- * kept pieces stay, joined by newlines. Any other image path stays text here: the harness may still
- * take it, and then the box does not match and the send stalls instead of guessing.
+ * token, the pieces that are Collie's own uploads (the shape the web adapter's `liftedPaste` reads)
+ * and still a file on this disk come off the paste the way the harness takes them (lab, Claude Code
+ * 2.1.305: `<text> /shot.jpg` shows `[Image #1][Pasted text #2]`), and the kept text is
+ * {@link liftPieces}'s, the one rule in `web/src/lib/upload-path.ts`: without the blank pieces and
+ * the other image paths once an image is taken (2.1.306), or with them kept ({@link WholePaste.keptAll},
+ * 2.1.305 and the form before #694). An image path a person typed elsewhere is
+ * never looked up on the disk; the box may show it taken ({@link WholePaste.everyImage}) or kept as
+ * text (`literal`), and any other box stalls the send instead of guessing (ADR 0010, 2026-12-02).
  */
 export function wholePaste(match: ProfileMatch | null, lines: readonly string[], imageFile: (path: string) => boolean = isImageFile): WholePaste | null {
   const paste = match?.profile.paste;
@@ -2721,10 +2854,16 @@ export function wholePaste(match: ProfileMatch | null, lines: readonly string[],
   const counted: Pick<WholePaste, "foldsLines"> = paste.foldLines === "lines" ? { foldsLines: true } : {};
   if (paste.image === undefined) return { images: 0, image: null, lines, literal: lines, ...counted };
   const image = new RegExp(paste.image, "uy");
-  const pieces = pastePieces(text);
-  const kept = pieces.filter((piece) => !(isUploadImagePath(piece) && imageFile(piece.trim())));
-  const images = pieces.length - kept.length;
-  return { images, image, lines: images === 0 ? lines : kept.join("\n").split("\n"), literal: lines, ...counted };
+  // Only an upload path is checked on the disk: Collie wrote that file itself.
+  // Asked once per piece, though two forms read the answer.
+  const files = new Set(pastePieces(text).map((piece) => piece.trim()).filter((piece) => isUploadImagePath(piece) && imageFile(piece)));
+  const taken = (piece: string): boolean => files.has(piece);
+  const own = liftPieces(text, taken);
+  const rest = liftTakenOnly(text, taken);
+  const every = liftPieces(text, everyImage);
+  const typed: Pick<WholePaste, "everyImage"> = every.images > own.images ? { everyImage: { images: every.images, lines: every.text.split("\n") } } : {};
+  const older: Pick<WholePaste, "keptAll"> = own.images > 0 && rest.text !== own.text ? { keptAll: rest.text.split("\n") } : {};
+  return { images: own.images, image, lines: own.images === 0 ? lines : own.text.split("\n"), literal: lines, ...older, ...typed, ...counted };
 }
 
 /**
@@ -2793,7 +2932,16 @@ export function boxMatches(box: string, prefix: string, lines: readonly string[]
   // took an upload path out of a text (the `images` form above), 2.1.312 leaves it in unless the path
   // is the whole paste (`literal`). Both forms hold exactly the typed text, so either proves the box;
   // a box that holds neither still fails.
-  return whole !== null && whole.images > 0 && boxMatchesForm(box, prefix, whole.literal, collapse, { ...whole, images: 0, lines: whole.literal });
+  if (whole === null) return false;
+  if (whole.images > 0 && boxMatchesForm(box, prefix, whole.literal, collapse, { ...whole, images: 0, lines: whole.literal })) return true;
+  // The uploads taken and every other piece kept, blank pieces and missing image files too (2.1.305,
+  // the form staging accepted before #694): the same tokens, then exactly that kept text.
+  const kept = whole.keptAll;
+  if (kept !== undefined && boxMatchesForm(box, prefix, kept, collapse, { ...whole, lines: kept })) return true;
+  // Every image path of the text taken, the ones a person typed outside the uploads too (#694): as
+  // many image tokens as the text has image paths, then exactly the text the harness kept.
+  const every = whole.everyImage;
+  return every !== undefined && boxMatchesForm(box, prefix, every.lines, collapse, { ...whole, images: every.images, lines: every.lines });
 }
 
 /** {@link boxMatches} for one form of the box: the images taken off (`whole.images`) or none. */
@@ -3518,7 +3666,7 @@ export class SendProtocol {
    * {@link rowsSeen}) and a hash of the box's text as that read showed it, or null with no box (an
    * offer is a yes to one draft, {@link offerDraftSeen}).
    */
-  private readonly issued = new Map<string, { readonly loose: string; readonly draft: string | null }>();
+  private readonly issued = new Map<string, { readonly loose: string; readonly clock: string; readonly draft: string | null }>();
 
   constructor(private readonly deps: SendDeps) {
     this.now = deps.now ?? (() => Date.now());
@@ -4750,11 +4898,13 @@ export class SendProtocol {
 
   /**
    * Until when a prompt event may settle this run's `unknown` (M102 spec 13), or null: only when its
-   * text went out with the submit key (the receipt is open, {@link openSend}) and the profile names a
-   * prompt event (profile data, `edges.events`). Which harness has one is never decided here.
+   * text went out with the submit key (the receipt is open, {@link openSend}), the profile names a
+   * prompt event (profile data, `edges.events`), and this pane's hooks send prompt edges
+   * ({@link SendDeps.promptEdges}). Which harness has one is never decided here.
    */
   private awaitingEventUntil(state: RunState): number | null {
     if (!namesPromptEvent(state.match?.profile ?? null)) return null;
+    if (this.deps.promptEdges?.(state.target.paneId) !== true) return null;
     const entry = this.openSends.find((open) => open.id === state.record.id);
     return entry === undefined ? null : entry.at + receiptWindowMs(entry);
   }
@@ -4791,7 +4941,9 @@ export class SendProtocol {
     const expected = own !== null || starting === null ? null : await this.deps.profile(starting, target.paneId);
     const match = own ?? expected;
     const state: RunState = {
-      ...this.bareState(request, record, target, match),
+      // ADR 0203: a text that starts with an unreserved mention lead is a message, and a text that ends on a
+      // file mention gets the space its profile's `mention.end` asks for.
+      ...this.bareState(withMentionEnd(mentionAsMessage(request, match), match), record, target, match),
       released: release,
       overDraft,
       starting: own === null ? expected !== null : starting !== null,
@@ -5293,7 +5445,7 @@ export class SendProtocol {
   async silhouetteNow(paneId: string, harness: string): Promise<SilhouetteAnswer | null> {
     const grid = await this.deps.mux.readGrid(paneId, { scope: "viewport", lines: SEND_READ_LINES, styling: "preserve" });
     if (!grid.ok) return null;
-    const rows = splitLines(parseAnsi(grid.value.text));
+    const rows = readRows(grid.value.text);
     const match = await this.deps.profile(harness, paneId).catch(() => null);
     const idle = match?.profile.idle ?? null;
     const frame = idle === null ? null : inputFrameOf(rows, idle);
@@ -6015,6 +6167,9 @@ export class SendProtocol {
    */
   private gateSend(state: RunState, s0: Snap): void {
     const { surface } = s0;
+    // A box that another screen of the harness owns (`idle.volatile.below.otherScreens`: Claude Code's agent
+    // view, opened from the agents panel, issue 879) is never the conversation's: nothing is typed into it.
+    if (s0.otherScreen !== null) throw notFree(state, s0);
     if (isFree(surface)) {
       // On an empty box a key the notice above it printed answers the notice: the manual Send. Only a
       // whole-text key is typed as the answer, with no Enter. A longer send whose first line is a key
@@ -6051,8 +6206,7 @@ export class SendProtocol {
       else this.gateManual(state, s0, short, SHORT_PANE);
       return;
     }
-    // The phone's tap gets the rows hash with it: the person's override binds to it (M102 spec 12).
-    throw new Ended("refused", "not_free", state.request.fromPhone === true ? { surface, rowsHash: s0.rowsHash, detail: "The input box is not free." } : { surface, detail: "The input box is not free." });
+    throw notFree(state, s0);
   }
 
   /**
@@ -6155,10 +6309,10 @@ export class SendProtocol {
     throw new Ended("typed_not_submitted", "override", { surface: snap.surface, framed: snap.frame !== null, offers: ["keys"], detail: OVERRIDE_TYPED });
   }
 
-  /** A rows hash a read handed out, with its loose form ({@link Snap.looseHash}); the oldest goes past {@link ISSUED_MAX}. */
-  private noteIssued(exact: string, loose: string, draft: string | null): void {
+  /** A rows hash a read handed out, with its loose and clock forms ({@link Snap.looseHash}, {@link Snap.clockHash}); the oldest goes past {@link ISSUED_MAX}. */
+  private noteIssued(exact: string, forms: { readonly loose: string; readonly clock: string; readonly draft: string | null }): void {
     this.issued.delete(exact);
-    this.issued.set(exact, { loose, draft });
+    this.issued.set(exact, forms);
     if (this.issued.size <= ISSUED_MAX) return;
     const oldest = this.issued.keys().next();
     if (oldest.done !== true) this.issued.delete(oldest.value);
@@ -6181,7 +6335,19 @@ export class SendProtocol {
    * then no key may follow (2026-11-17, second review). A road that presses a key needs the exact hash.
    */
   private looseOnly(state: RunState, snap: Snap): boolean {
-    return state.request.rowsHash !== snap.rowsHash && this.rowsSeen(state, snap);
+    return state.request.rowsHash !== snap.rowsHash && !this.clockSeen(state, snap) && this.rowsSeen(state, snap);
+  }
+
+  /**
+   * Whether the person's rows differ from `snap` only in a clock that ticked between the two taps (ADR
+   * 0199): the hash they tapped with is one this bridge handed out for a read whose clock form
+   * ({@link Snap.clockHash}) is this one's. A bare number, a word or a draft that changed still moves the
+   * screen. After a bridge restart nothing is remembered, and the exact hash alone decides.
+   */
+  private clockSeen(state: RunState, snap: Snap): boolean {
+    const seen = state.request.rowsHash;
+    if (seen === undefined || seen === snap.rowsHash) return false;
+    return this.issued.get(seen)?.clock === snap.clockHash;
   }
 
   /**
@@ -6215,20 +6381,40 @@ export class SendProtocol {
    *  on the same rows, and the cap may ask for one more confirm. */
   private gateManual(state: RunState, s0: Snap, unconfirmed: string, cause?: SendCause): void {
     const { surface } = s0;
+    // A notice's key answers a screen Collie reads, as the cap below says: the multiplexer's word does not decide it.
+    if (cause !== NOTICE_KEY) this.gateBlocked(state, s0);
     if (state.request.rowsHash === undefined) {
       const note: EndNote = { surface, rowsHash: s0.rowsHash, detail: unconfirmed };
       if (cause !== undefined) note.cause = cause;
       throw new Ended("refused", "unconfirmed", note);
     }
     // The commit presses the submit key, so the rows must be the exact ones the person saw: a dialog that
-    // changed only in its digits ("Delete 3 files?" to "Delete 312 files?") is a moved screen here.
-    if (state.request.rowsHash !== s0.rowsHash) {
+    // changed only in its digits ("Delete 3 files?" to "Delete 312 files?") is a moved screen here. Only a
+    // clock that ticked between the two taps outside the box is no move (ADR 0199, {@link clockSeen}).
+    if (state.request.rowsHash !== s0.rowsHash && !this.clockSeen(state, s0)) {
       throw new Ended("refused", "stale_surface", { surface, rowsHash: s0.rowsHash, detail: "The screen moved since you looked." });
     }
     // The cap counts sends typed past a screen Collie cannot read; a notice's digit is no such screen.
     if (cause !== NOTICE_KEY) this.gateCap(state, s0);
     // The person's word (M102 spec 01): the commit passed the rows check and the cap. Nothing else sets it.
     if (state.request.override === true && state.request.fromPhone === true) state.overrode = true;
+  }
+
+  /**
+   * The multiplexer's `blocked` (ADR 0199 point 3): a send Collie cannot prove on the screen (the
+   * manual Send, a Submit or Discard confirmed on the rows hash) is refused `agent_blocked` before any
+   * key, on either tap. The agent waits on the person, and Enter may answer it. The key pad is the one
+   * offer, and the refusal is never held. Collie's own reading decides every other send. A throw reads
+   * as no report.
+   */
+  private gateBlocked(state: RunState, s0: Snap): void {
+    let status: AgentStatus | undefined;
+    try {
+      status = this.deps.muxStatus?.(state.target.paneId);
+    } catch {
+      status = undefined;
+    }
+    if (status === "blocked") throw new Ended("refused", "agent_blocked", { surface: s0.surface, offers: ["keys"], detail: MUX_BLOCKED });
   }
 
   /**
@@ -6322,9 +6508,12 @@ export class SendProtocol {
       state.heldOther = true;
     }
     if (frame === null && !takesManualSend(surface) && !isFree(surface)) throw new Ended("refused", "not_free", { surface, detail: "The input box is not free." });
+    this.gateBlocked(state, s0);
     const hash = state.request.rowsHash;
     if (hash === undefined) throw new Ended("refused", "not_free", { surface, detail: BOX_CHANGED });
-    if (hash !== s0.rowsHash) {
+    // A framed box is never clock-marked, so a clock that ticked above or under it is no move (ADR 0199). With
+    // no frame the draft stands somewhere in the rows a clock mark could hide: the exact hash alone.
+    if (hash !== s0.rowsHash && !(frame !== null && this.clockSeen(state, s0))) {
       throw new Ended("refused", "stale_surface", { surface, rowsHash: s0.rowsHash, offers: ["submit", "discard", "keys"], detail: "The screen moved since you looked. Check it, then tap Submit or Discard again." });
     }
     if (frame !== null) return null;
@@ -6567,7 +6756,7 @@ export class SendProtocol {
       state.partialRead = true;
       return null;
     }
-    const rows = splitLines(parseAnsi(grid.value.text));
+    const rows = readRows(grid.value.text);
     const idle = state.match?.profile.idle ?? null;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
     const frame = idle === null ? null : inputFrameOf(rows, idle);
@@ -6652,8 +6841,9 @@ export class SendProtocol {
       // A running row's timer is masked (steadyRow): a ticking timer is not a screen the person did not see.
       rowsHash: shortHash(checked.slice(win.first, win.end).join("\n")),
       looseHash: shortHash(checked.slice(frame === null ? win.first : Math.max(win.first, Math.min(frame.top, win.end)), win.end).map(looseRow).join("\n")),
+      clockHash: shortHash(clockRows(checked.slice(win.first, win.end), frame, win.first).join("\n")),
     };
-    this.noteIssued(read.rowsHash, read.looseHash, frame === null ? null : shortHash(boxText(frame)));
+    this.noteIssued(read.rowsHash, { loose: read.looseHash, clock: read.clockHash, draft: frame === null ? null : shortHash(boxText(frame)) });
     const snap = secretView(state.request.text, suggestionTailView(state.ghost, state.request.text, ghostView(state.ghost, read)));
     state.previousRead = state.lastRead;
     state.lastRead = snap;
@@ -6702,12 +6892,13 @@ export class SendProtocol {
     // by its two edges alone: its placeholder may appear, go or change between the reads (Claude
     // Code's "Press up to edit queued messages" going as the queue is taken, a prompt suggestion
     // painted in the placeholder's own colour) without the box having moved. With no frame the
-    // bottom window is compared with its running rows masked, for the same reason.
+    // bottom window is compared with its running rows masked, for the same reason, and with each clock run
+    // as a fixed mark (ADR 0199): a clock that ticked between the two reads is no screen that moved.
     const key = (snap: Snap): string => {
       if (snap.frame !== null && boxText(snap.frame) === "") return `${snap.plain[snap.frame.top] ?? ""}\n${snap.plain[snap.frame.bottom] ?? ""}`;
       if (snap.frame !== null) return snap.plain.slice(snap.frame.top, snap.frame.bottom + 1).join("\n");
       const win = bottomWindow(snap.plain);
-      return snap.plain.slice(win.first, win.end).join("\n");
+      return snap.plain.slice(win.first, win.end).map(clockMarked).join("\n");
     };
     if ((first.frame === null) !== (second.frame === null) || key(first) !== key(second)) {
       const moved = new Ended("refused", "not_free", { surface: second.surface, detail: "The input box moved between two reads." });
@@ -7283,7 +7474,9 @@ export class SendProtocol {
     // so when it reads an ask or an unreadable dialog (a screen it cannot read is `unknown`, not one).
     const endedOn = (): SendReason => why; // set inside the poll's callback, so read through a closure
     const dialogUp = result.snap !== null && result.snap.surface.modal !== "none" && result.snap.surface.modal !== "unknown";
-    if (boxOnly && endedOn() === "changed" && dialogUp) why = "modal_cue";
+    // Another screen's box keeps its own word (`changed`, the detail names the screen): the Surface reads it unreadable too.
+    const ownedElsewhere: boolean = otherScreen !== null; // set inside the poll's callback
+    if (boxOnly && endedOn() === "changed" && dialogUp && !ownedElsewhere) why = "modal_cue";
     // A steer names what stood in the way of its key (counsel on the Edge 5 candidate): a dialog, or
     // a box it could not find or a modal it could not tell. The text that is no longer in the box
     // keeps its own word (`mismatch`), and so does a box that is there under no modal.

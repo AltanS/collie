@@ -954,8 +954,21 @@ describe("omp's typeahead popups under the box (1.24.1)", () => {
     expect(pane.keysSeen).not.toContain("ctrl+q");
   });
 
-  test("a message that starts with @ is a command to the web, and its Enter would act on the popup: typed, not submitted", async () => {
+  /** omp's profile with `@` reserved: a text that starts with it stays a command, whose Enter would act on the popup. */
+  const reservesAt = (profile: Profile): Profile => ({ ...profile, reservedLeads: [...profile.reservedLeads, "@"] });
+
+  test("a command that starts with omp's unreserved mention lead runs as a message: Ctrl+Q goes out over the popup (ADR 0203)", async () => {
     const { send, pane, deps } = ompPane("omp--v18-6-1-at-popup-path--w120.txt");
+    const answer = await send("@/tmp/x.png", { id: "popup-at-message", mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("ctrl+q");
+    expect(pane.keysSeen).not.toContain("Enter");
+    expect(pane.box).toBe("");
+    expect(deps.store.get("popup-at-message")?.mode).toBe("command");
+  });
+
+  test("a command whose lead the profile reserves, and its Enter would act on the popup: typed, not submitted", async () => {
+    const { send, pane, deps } = ompPane("omp--v18-6-1-at-popup-path--w120.txt", {}, reservesAt);
     const answer = await send("@/tmp/x.png", { id: "popup-at-command", mode: "command" });
     expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "modal_cue" });
     expect(deps.store.get("popup-at-command")?.receipt?.detail).toBe(POPUP_NOTICE);
@@ -965,7 +978,7 @@ describe("omp's typeahead popups under the box (1.24.1)", () => {
   });
 
   test("Send anyway onto the text an earlier send left under the popup: nothing typed a second time, textAlreadyTyped (M102 spec 12)", async () => {
-    const { send, pane, protocol } = ompPane("omp--v18-6-1-at-popup-path--w120.txt");
+    const { send, pane, protocol } = ompPane("omp--v18-6-1-at-popup-path--w120.txt", {}, reservesAt);
     const first = await send("@/tmp/x.png", { id: "own-left-first-01", mode: "command" });
     expect(first.receipt).toMatchObject({ outcome: "typed_not_submitted" });
     expect(pane.box).toBe("@/tmp/x.png");
@@ -980,7 +993,7 @@ describe("omp's typeahead popups under the box (1.24.1)", () => {
   });
 
   test("Send anyway onto a draft that is not the text: typed after it, no textAlreadyTyped", async () => {
-    const { send, pane, protocol } = ompPane("omp--v18-6-1-at-popup-path--w120.txt");
+    const { send, pane, protocol } = ompPane("omp--v18-6-1-at-popup-path--w120.txt", {}, reservesAt);
     await send("@/tmp/x.png", { id: "own-other-first-1", mode: "command" });
     const prep = await protocol.handle({ id: "own-other-prepare", text: "", mode: "prepare", fromPhone: true }, { session: "main", paneId: "%1", harness: "omp" });
     const over = await send("@/tmp/y.png", { id: "own-other-overrid", mode: "command", fromPhone: true, override: true, rowsHash: prep.rowsHash });

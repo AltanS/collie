@@ -106,10 +106,20 @@ Under that sits the preflight, one line per check: `doctor`, `disk`, `bun`, `tre
 
 - **Green** is clear.
 - **Amber** is worth knowing and never blocks: version skew across a crew, an unusual install kind,
-  a major that is out but is not being taken. Untracked scratch files in a checkout stay green.
-- **Red** blocks the update. The line names the reason, such as a red `collie doctor`, less than
-  1 GB free for the staged build, no `bun` on the host, or an upstream that cannot be reached. Where
-  one command clears it, the card prints that command as `Fix: <command>`.
+  a major that is out but is not being taken, a `collie doctor` error the update does not depend
+  on. Untracked scratch files in a checkout stay green.
+- **Red** blocks the update. The line names the reason, such as a `collie doctor` error the update
+  cannot get past, less than 1 GB free for the staged build, no `bun` on the host, or an upstream
+  that cannot be reached. Where one command clears it, the card prints that command as
+  `Fix: <command>`.
+
+Only a few `collie doctor` errors turn the line red: an `origin` that is not the update source, a
+`current` version that is missing or incomplete, a bind, a `COLLIE_MUX` or a `sources.json` the
+bridge refuses to start with, and on a packaged install in a crew a bridge still running crew state
+older than its trust store (`store-drift`). Anything else, such as a pane whose session cannot be
+found, shows amber and the update goes ahead. A config that does not load is not a doctor error: it
+is its own red `config` line, and it stops the update on every road, the phone, `collie update`,
+`collie crew update` and a crew member that follows its lead.
 
 Tapping **Update to `<version>`** opens the update screen, and **Start update** on it is the one
 confirmation. The screen says what happens: "While it runs, the app is locked on this phone. Your
@@ -247,6 +257,13 @@ once more, and records `rolled-back` with a tail of the service log. If that doe
 either, it records `stuck` with the command to run by hand, and nothing restarts again. It rolls
 back once, never twice.
 
+An update restarts only the instance that ran it and ends with a line for each other instance of the
+same install that still runs the old bridge; `collie restart --instance collie-<name>`, or
+`collie update` on that instance, moves it onto the current files. That `collie update` restarts the
+service only when its unit runs this install, and never while another instance of the install is
+updating: one lock per install, in `~/.local/state/collie-install-locks/`, keeps two instances from
+building, swapping or restarting over the same files at once.
+
 Set `COLLIE_UPDATE_HEALTH_TIMEOUT_MS` if 30 seconds is not enough on your machine. A slow cold start
 that runs past the budget is read as a failed update and rolled back.
 
@@ -294,6 +311,9 @@ is detached and shallow, and it lives in a directory Herdr owns, so there is no 
 beside it, nothing to hand off, and nothing to flip back to. `--rollback` is refused there; the
 recovery path is a reinstall of a named tag
 (`herdr plugin install AltanS/collie --ref vX.Y.Z --yes`).
+After its restart it waits for the bridge for the same 30 seconds; when the bridge does not answer
+the new version, the run ends as failed with exit code 6, nothing rolls back, and the last line names
+`collie update --to-tag v<old version> --downgrade`, which moves the checkout back and rebuilds it.
 
 **A rollback from 1.28 to 1.27 keeps the version 4 themes on each phone.** Adding or removing a theme
 on 1.27 drops them; [Versions](themes.md#versions) has the detail.
@@ -600,7 +620,10 @@ that still reads `preflight`, `staging`, `restarting` or `verifying`, has not mo
 and whose pid is no longer in the process table, is over: it reads as `interrupted`, and a new run
 may take the lock.
 
-To put the previous version back by hand, point `current` at it and restart:
+To put the previous version back by hand, point `current` at it and restart. Before you go back to
+an older version by hand, make sure `COLLIE_INSTANCE` in the instance's `.env` holds the short word
+(`COLLIE_INSTANCE=next`, not `collie-next`): an older version reads `collie-next` as another instance,
+`collie-collie-next`.
 
 ```bash
 cd ~/.local/share/collie        # or $COLLIE_DIR, or the checkout root
@@ -1019,6 +1042,12 @@ Verify status with `systemctl --user status collie`.
 
 On macOS, `start` manages `~/Library/LaunchAgents/herdr.collie.plist` automatically. It runs at user
 login. Check status with `launchctl print gui/$(id -u)/herdr.collie`.
+
+A later version will install the agent as `dev.colliepwa.collie`, a name that belongs to Collie and
+not to one multiplexer. This version already knows both names: `collie status`, `collie stop`,
+`collie uninstall` and the update find the agent under either one, and `collie start` replaces an
+agent under `dev.colliepwa.collie` with its own. So going back from that later version to this one
+leaves one agent, never two on one port.
 
 ---
 

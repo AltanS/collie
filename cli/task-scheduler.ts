@@ -8,7 +8,8 @@ import { homedir } from "node:os";
 
 import { collieBinary, HOST, type Host } from "../bridge/host.ts";
 import { sweepAsides } from "./build.ts";
-import { instanceSuffix, loadContext } from "./context.ts";
+import { fullNameOf, storedInstanceValue } from "../bridge/instance-name.ts";
+import { DEFAULT_INSTANCE, instanceSuffix, loadContext } from "./context.ts";
 import { EXIT, type Io } from "./io.ts";
 import { type LinkReader, realLinkFs } from "./link.ts";
 import { type Exec, type Files, POWERSHELL_UTF8, type ProcessLookup, PROCESS_QUERY_SLOW_START_MS, PROCESS_QUERY_TIMEOUT_MS, realExec } from "./sys.ts";
@@ -54,17 +55,15 @@ export interface TaskRecord {
   readonly bridge: number;
 }
 
-/** `<configDir>\collie-processes`, suffixed per instance like the pidfile. */
-export function taskRecordPath(configDir: string, instance: string | null = null, host: Host = HOST): string {
-  return host.path.join(configDir, `collie${instanceSuffix(instance)}-processes`);
-}
+export { taskRecordPath } from "../bridge/instance-files.ts";
+import { taskRecordPath } from "../bridge/instance-files.ts";
 
 /**
  * `<configDir>\collie-restart`, suffixed per instance like the record. `collie restart` writes it
  * just before it kills the bridge, and the launcher consumes it: a bridge that died with this file
  * fresh beside it was stopped on purpose, not crashed (see {@link restartRequested}).
  */
-export function taskRestartPath(configDir: string, instance: string | null = null, host: Host = HOST): string {
+export function taskRestartPath(configDir: string, instance: string = DEFAULT_INSTANCE, host: Host = HOST): string {
   return host.path.join(configDir, `collie${instanceSuffix(instance)}-restart`);
 }
 
@@ -155,20 +154,22 @@ const collapseVersion = (key: string): string =>
 
 /**
  * Is `commandLine` this install's `collie <role>`? The binary path (folded, version collapsed), the
- * role word, and the instance marker in both directions: a suffixed instance demands its own
- * `--instance <name>`, the solo one demands none.
+ * role word, and the instance marker in both directions: a named instance demands its own
+ * `--instance <short word>` (`next` for `collie-next`), `collie` demands none: the 1.31.0 rule, since
+ * the task still carries that form (ADR 0194).
  */
 export function isOwnWindowsProcess(
   commandLine: string,
   binary: string,
   role: "_exec-bridge" | "_supervise",
-  instance: string | null,
+  instance: string,
 ): boolean {
   const line = collapseVersion(windowsPathKey(commandLine));
   if (!line.includes(collapseVersion(windowsPathKey(binary))) || !line.includes(role)) return false;
-  return instance === null
+  const marker = storedInstanceValue(instance);
+  return marker === null
     ? !/--instance(\s|=)/.test(commandLine)
-    : new RegExp(`--instance(\\s+|=)"?${instance}"?(\\s|$)`).test(commandLine);
+    : new RegExp(`--instance(\\s+|=)"?${marker}"?(\\s|$)`).test(commandLine);
 }
 
 /** The community script's own path in a checkout. Named only to recognise its running launcher. */
@@ -184,7 +185,7 @@ export function isTaskLauncher(
   commandLine: string,
   format: 1 | 2,
   root: string,
-  instance: string | null,
+  instance: string,
   host: Host,
 ): boolean {
   if (format === 2) return isOwnWindowsProcess(commandLine, collieBinary(root, host), "_supervise", instance);
@@ -198,7 +199,7 @@ export function isTaskLauncher(
  * source checkout under the community script runs. Pids are recycled and the record outlives its
  * process, so a kill is justified by the process table, never by the record alone.
  */
-export function isTaskBridge(commandLine: string, root: string, instance: string | null, host: Host): boolean {
+export function isTaskBridge(commandLine: string, root: string, instance: string, host: Host): boolean {
   if (isOwnWindowsProcess(commandLine, collieBinary(root, host), "_exec-bridge", instance)) return true;
   return windowsPathKey(commandLine).includes(windowsPathKey(host.path.join(root, "bridge", "index.ts")));
 }
@@ -466,10 +467,14 @@ export const GUARD_RETRY_MS = 300;
  * `\\.\pipe\collie-supervise-<instance>-<hash>`. Pipe names are one namespace for the whole machine,
  * every user and session, so the name also carries a hash of the record's path: another account's
  * Collie, or another install of the same instance name, has its own guard.
+ *
+ * The middle word keeps the name the pipe always had (ADR 0194 renames nothing on disk): `default`
+ * for `collie`, the part after `collie-` for a named instance. A launcher from before the change and
+ * one after it therefore ask for the same guard.
  */
-export function supervisePipeName(recordPath: string, instance: string | null): string {
+export function supervisePipeName(recordPath: string, instance: string): string {
   const hash = createHash("sha256").update(recordPath.toLowerCase()).digest("hex").slice(0, 12);
-  return `\\\\.\\pipe\\collie-supervise-${instance ?? "default"}-${hash}`;
+  return `\\\\.\\pipe\\collie-supervise-${storedInstanceValue(instance) ?? "default"}-${hash}`;
 }
 
 /** How many times a record write is tried when Windows holds the file open (`EBUSY`, `EPERM`). */
@@ -567,6 +572,7 @@ export function restartRequested(deps: Pick<SuperviseDeps, "files" | "now">, pat
 
 /** What `_supervise` was told on its command line. */
 export interface SuperviseArgs {
+  /** The `--instance` word exactly as the task gave it (the short word, `next`), or null. */
   readonly instance: string | null;
   /** The `KEY=value` words: the bridge's environment, paths only. */
   readonly env: Readonly<Record<string, string>>;
@@ -615,7 +621,8 @@ export async function cmdSupervise(deps: SuperviseDeps, args: readonly string[])
     deps.io.err("error: _supervise needs COLLIE_PLUGIN_ROOT=<dir> and HERDR_PLUGIN_CONFIG_DIR=<dir>; Task Scheduler runs it, not you");
     return EXIT.USAGE;
   }
-  const { instance } = parsed;
+  // The task's word is the internal form (1.31.0's rule); its files are named after the full name.
+  const instance = fullNameOf(parsed.instance);
   const record = taskRecordPath(configDir, instance, deps.host);
   const restartMarker = taskRestartPath(configDir, instance, deps.host);
   const logPath = deps.host.path.join(configDir, logFileName(instance));
@@ -667,7 +674,9 @@ export async function cmdSupervise(deps: SuperviseDeps, args: readonly string[])
     // A rebuilt checkout leaves its old binary aside while an old process still runs it
     // (`swapBinary`). The bridge that ran it is gone by now, so its aside goes before the next launch.
     sweepAsides(deps.files, collieBinary(at, deps.host), deps.host);
-    const command = [collieBinary(at, deps.host), "_exec-bridge", ...(instance === null ? [] : ["--instance", instance])];
+    // The marker exactly as the task gave it (the short word), the one every build's `stop` matches.
+    const marker = parsed.instance;
+    const command = [collieBinary(at, deps.host), "_exec-bridge", ...(marker === null ? [] : ["--instance", marker])];
     const env = { ...deps.env, ...parsed.env, COLLIE_PLUGIN_ROOT: at };
     // The exact program, every time: on a binary install the path names a version folder, and this
     // line is how an operator sees which version the launcher really runs after an update.
@@ -778,7 +787,7 @@ type GuardHolder = { readonly kind: "launcher"; readonly pid: number } | { reado
  * same check `stop` makes before it kills one). A record that is missing, names a dead pid or
  * another program, or a launcher of another install: a stranger.
  */
-function guardHolder(deps: SuperviseDeps, recordPath: string, root: string, instance: string | null): GuardHolder {
+function guardHolder(deps: SuperviseDeps, recordPath: string, root: string, instance: string): GuardHolder {
   const text = deps.files.read(recordPath);
   const record = text === null ? null : parseTaskRecord(text);
   if (record === null || record.launcher <= 1 || record.launcher === deps.pid) return { kind: "stranger" };
@@ -838,7 +847,7 @@ export function realLiveness(
   files: Pick<Files, "read">,
   timeoutMs = LIVENESS_TIMEOUT_MS,
 ): LivenessProbe | null {
-  const ctx = loadContext(() => {}, { ambient: { ...env } });
+  const ctx = loadContext(() => {}, { ambient: { ...env }, followSlip: true });
   const url = livenessUrl(probeConfigOf(ctx.env, files, ctx.stateDir, ctx.port));
   if (url === null) return null;
   return () => answersAtAll(url, timeoutMs);

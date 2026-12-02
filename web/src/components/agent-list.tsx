@@ -19,7 +19,9 @@ import { groupHost, pinnedRows, shownGroups, stripEntries } from "@/lib/dash-vie
 import { SpaceLanding } from "@/components/space-landing";
 import { peekSpaceLanding } from "@/lib/space-landing";
 import type { AgentView, BridgeStatus, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
-import { paneRowKey, paneScope } from "@/lib/hosts";
+import { hostKey, paneRowKey, paneScope } from "@/lib/hosts";
+import { useReorderDrag } from "@/hooks/use-reorder-drag";
+import { canReorder } from "@/lib/order-move";
 import { machinesHiddenFrom } from "@/lib/hidden-machines";
 import { pinMatcher, type Pin } from "@/lib/pins";
 import { inRankOrder, type PaneOrder } from "@/lib/pane-order";
@@ -45,6 +47,7 @@ import { tabCreateKey } from "@/hooks/use-spaces";
 import { MachineRun, ListColumns, SpaceGrid, WaitingBand, WideSpace } from "@/components/wide-dashboard";
 import { machineRuns, SPACE_WIDTH, waitingPanes } from "@/lib/wide-dashboard";
 import { AgentCard } from "./agent-card";
+import { PlaceTreeRows, type TreeMarks } from "./place-tree";
 import { PinHint } from "./pin-hint";
 import { WorkspaceNewTab } from "./workspace-new-tab";
 import { t } from "@/lib/i18n";
@@ -187,8 +190,21 @@ interface AgentListProps {
    * Dashboard; withheld, it is not, and the list keeps whatever `order` says.
    */
   onOrderChange?: (order: PaneOrder) => void;
-  /** A hold on a pane row: open that pane's actions sheet. Omit and the rows have no hold. */
-  onHold?: (pane: AgentView) => void;
+  /**
+   * A hold on a pane row: open that pane's actions sheet. Omit and the rows have no hold. `movable` is the row's own
+   * answer to `canReorder` (lib/order-move.ts), the one the drag read: the sheet offers Move entries only then.
+   */
+  onHold?: (pane: AgentView, movable: boolean) => void;
+  /**
+   * A drop that moves a pane among the panes of its tab (ADR 0202): in front of `before`, or to the end. Given only
+   * where the device may write and the machine takes `POST /api/order`; the rows take the drag only in place order.
+   */
+  onMove?: (pane: AgentView, before: string | null) => void;
+  /**
+   * The unseen mark is a control (components/seen-mark-target.tsx): a tap on a row's mark marks that session seen,
+   * and this runs after the bridge took it. Given only where the device may write; absent, the mark is a picture.
+   */
+  onSeen?: () => void;
   /**
    * After a pin or unpin moved a row: scroll that row into view and focus it in its new place, once
    * per new object. A row the act took off the list (an idle pane unpinned with the needs-you switch on) hands focus to
@@ -331,6 +347,11 @@ function revealElement(el: HTMLElement): void {
 // A PIN IS ONE MORE PLACE, THE ONE THE OPERATOR CHOSE (ADR 0070). A pinned pane leads every tab in a
 // Pinned group under the summary line, and leaves its workspace group, so it is still listed once.
 // It moves when the operator pins or unpins it, and never because of a state.
+/** The list a pane row moves in (ADR 0202): its tab, on its machine, in its session. */
+function orderGroupOf(pane: AgentView): string {
+  return `${hostKey(pane)}|${pane.session ?? ""}|${pane.tabId}`;
+}
+
 export function AgentList({
   agents,
   shellPanes = NO_PANES,
@@ -365,6 +386,8 @@ export function AgentList({
   order = "place",
   onOrderChange,
   onHold,
+  onMove,
+  onSeen,
   reveal = null,
   filterEntry = DASH_FILTER_ENTRY,
   filterLevel = PANE_FILTER.level,
@@ -540,6 +563,26 @@ export function AgentList({
   // change never moves a row or a group, because the operator finds a pane by where it sits, and the urgent sections that used to pull a pane to the top broke exactly
   // that. Urgency is a MARK now, never a position: a full-row wash, a lit heading, a lit chip, and
   // the one summary line. Push and the badge carry the alarm; this screen answers "where".
+  // HOLD, THEN DRAG a row among the panes of its own tab (ADR 0202), in place order only: a row's list is its tab on
+  // its machine and in its session, so a drop never crosses a tab (`data-order-group`). Within one group a pane id is
+  // unique, so the row's key is the pane id the route names.
+  // `onMove` is given only where the machine takes the route and this device may write (routes/home.tsx, `canReorder`).
+  const movable = onMove !== undefined && order === "place";
+  const paneOfKey = (key: string, group: string | undefined) => [...agents, ...shellPanes].find((p) => p.paneId === key && orderGroupOf(p) === group);
+  const reorder = useReorderDrag({
+    axis: "y",
+    enabled: movable,
+    scroller: () => (document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null),
+    onMove: (key, before, group) => {
+      const pane = paneOfKey(key, group);
+      if (pane !== undefined) onMove?.(pane, before);
+    },
+    // A row that can move opens its menu from the list's hold (hooks/use-row-hold.ts): at the lift of a still hold.
+    onMenu: (key, group) => {
+      const pane = paneOfKey(key, group);
+      if (pane !== undefined) onHold?.(pane, true);
+    },
+  });
   const all = triage(agents);
   const attention = all.filter((s) => ATTENTION.has(s.key) && s.agents.length > 0);
   const groupScope = {
@@ -609,6 +652,7 @@ export function AgentList({
   // Not on the Changes tab: its body lists workspaces, not session rows, and the controls stay as invisible
   // slots there so a change of tab moves nothing (DESIGN.md §2).
   const herdTotal = agents.length + shellPanes.length;
+  const allRows = [...agents, ...shellPanes];
   const offered = filterOffered(herdTotal);
   const filterActive = offered && renderBody === undefined;
   const baseRows = [...pinned, ...(ranked ? rankedRows : drawn.flatMap((d) => d.rows))];
@@ -730,15 +774,31 @@ export function AgentList({
   // same hold.
   // `band` is the large screen's card in the band above the grid (ADR 0158): the same row's session, so it
   // carries no DOM id (the row in its Space has it) and draws the card density, with the question.
-  const row = (a: AgentView, scope: "place" | "herd" = "place", band = false) => (
+  const row = (a: AgentView, scope: "place" | "herd" = "place", band = false, tree?: TreeMarks) => {
+    // THE ROW CAN MOVE (lib/order-move.ts `canReorder`): its order key and its menu's Move entries both follow this. A
+    // child drawn under its parent moves with it, so the drag's gaps count the roots only (ADR 0204); a search leaves
+    // rows the person cannot see between the ones drawn; a pinned row or the band's card is not in its tab's list.
+    const canMove =
+      scope === "place" &&
+      !band &&
+      canReorder({
+        // The route and the right to write were read where `onMove` was given (routes/home.tsx).
+        route: onMove === undefined ? undefined : 1,
+        writable: onMove !== undefined,
+        placeOrder: order === "place",
+        filtered: hits !== null,
+        nested: tree?.nested === true,
+      });
+    return (
     <AgentCard
       key={paneRowKey(a)}
+      {...(canMove ? { order: { key: a.paneId, group: orderGroupOf(a) } } : {})}
       id={band ? undefined : rowDomId(paneRowKey(a))}
       agent={a}
       onClick={(el) => onOpen(a, el)}
       glideKey={glideKeyOf?.(a)}
       onPress={onPress && (() => onPress(a))}
-      onHold={onHold && (() => onHold(a))}
+      onHold={onHold && (() => onHold(a, false))}
       scope={scope}
       statusStyle="dot"
       density={band ? "card" : "row"}
@@ -746,7 +806,21 @@ export function AgentList({
       tint
       stale={stale}
       match={hitOf(a)}
+      tree={tree}
       draftScope={paneScope(viewScope ?? newTab?.scope ?? NO_SCOPE, a, servers, registry ?? newTab?.sessions)}
+      seenMark={onSeen === undefined ? undefined : { scope: paneScope(viewScope ?? newTab?.scope ?? NO_SCOPE, a, servers, registry ?? newTab?.sessions), onSeen }}
+    />
+    );
+  };
+  // A space's rows in the place order, each child under its parent (ADR 0204). Under a query every row is drawn
+  // bare, so a match is never folded away; a parent in another space gets a "Started by" line that opens it.
+  const placeRows = (g: WorkspaceGroup, rows: readonly AgentView[]) => (
+    <PlaceTreeRows
+      rows={rows}
+      all={allRows}
+      nest={hits === null}
+      onOpenParent={(parent) => onOpen(parent, document.getElementById(rowDomId(paneRowKey(parent))) ?? undefined)}
+      render={(a, tree) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd", false, tree)}
     />
   );
 
@@ -931,18 +1005,21 @@ export function AgentList({
             </section>
           )}
 
-          {place &&
-            machineRuns(drawnShown).map((run) => (
-              <MachineRun key={run.host} host={run.host}>
-                <SpaceGrid columns={columns}>
+          {place && drawnShown.length > 0 && (
+            <SpaceGrid columns={columns}>
+              {machineRuns(drawnShown).map((run) => (
+                <MachineRun key={run.host} host={run.host} spaces={run.items.length} columns={columns}>
                   {run.items.map(({ group: g, rows }) => (
-                    <WideSpace key={g.key} group={g} id={groupDomId(g.key)} trailing={headingNewTab(g)}>
-                      {rows.map((a) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd"))}
-                    </WideSpace>
+                    <div key={g.key} {...reorder} className="contents">
+                      <WideSpace group={g} id={groupDomId(g.key)} trailing={headingNewTab(g)}>
+                        {placeRows(g, rows)}
+                      </WideSpace>
+                    </div>
                   ))}
-                </SpaceGrid>
-              </MachineRun>
-            ))}
+                </MachineRun>
+              ))}
+            </SpaceGrid>
+          )}
 
           {bestRows !== null && bestRows.length > 0 && (
             <div data-slot="dash-best">
@@ -1082,7 +1159,7 @@ export function AgentList({
               </>
             }
           />
-          <ListGroup>{rows.map((a) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd"))}</ListGroup>
+          <ListGroup {...reorder}>{placeRows(g, rows)}</ListGroup>
         </section>
       ))}
 

@@ -75,6 +75,8 @@ const REASONS = {
   bad_head: "ignore",
   stale_view: "ignore",
   no_secret_field: "ignore",
+  // the multiplexer said the agent waits on the person: the guard did its job
+  agent_blocked: "ignore",
   // the agent's own answer to a code, shown already
   code_rejected: "ignore",
   // a dialog on screen, shown already

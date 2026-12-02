@@ -199,6 +199,31 @@ describe("hold to approve", () => {
     expect(onApprove).toHaveBeenCalledTimes(1);
   });
 
+  // The finding of the review of the row menu's second-pointer rule: a touch screen gives every press a new
+  // pointerId, and the hold's own cancel reaches useLongPress with no event. No press may leave state behind that
+  // spoils the next one.
+  it("a hold that ended by a move past the bound leaves the next press, with a new pointer id, able to approve", async () => {
+    const { onApprove } = draw();
+    down(1);
+    fireEvent.pointerMove(button(), { pointerId: 1, clientX: 10, clientY: 40, pointerType: "touch" });
+    up(1);
+    expect(onApprove).not.toHaveBeenCalled();
+    down(2);
+    await wait(APPROVE_HOLD_MS);
+    expect(onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  it("a finished hold leaves the next press, with a new pointer id, able to approve", async () => {
+    const { onApprove } = draw();
+    down(1);
+    await wait(APPROVE_HOLD_MS);
+    expect(onApprove).toHaveBeenCalledTimes(1);
+    up(1);
+    down(2);
+    await wait(APPROVE_HOLD_MS);
+    expect(onApprove).toHaveBeenCalledTimes(2);
+  });
+
   it("no second answer while one is in flight: the button takes no hold", async () => {
     function Flight() {
       const [sending, setSending] = useState(false);

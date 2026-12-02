@@ -648,6 +648,53 @@ describe("findInputFrame", () => {
     expect(frame.volatile.named).toEqual([]);
   });
 
+  // Issue 885: Claude Code 2.1.333 with a statusLine that prints an empty line (or has not printed yet)
+  // leaves one blank row under the bottom rule, with the mode row and the agents panel under it.
+  it("walks one blank row under the edge over the agents panel when only the mode row stands under it (issue 885)", () => {
+    const frame = findInputFrame(fixtureRows("claude--v2-1-333-agents-panel-statusline-gap--w120.txt"), IDLE)!;
+    expect([frame.top, frame.bottom]).toEqual([31, 33]);
+    expect(frame.volatile.status).toEqual({ first: 35, last: 35 });
+    expect(frame.volatile.footer).toEqual({ first: 37, last: 39 });
+    expect(frame.volatile.named.map((hit) => [hit.row, hit.name])).toEqual([
+      [37, "agents-panel-main"],
+      [38, "agents-panel-agent"],
+      [39, "agents-panel-agent"],
+    ]);
+    const panel = ["", "  ● main", "  ◯ general-purpose  Running a script     32s · ↓ 28.3k tokens"];
+    for (const mode of ["  ⏸ manual mode on · ↓ to manage", "  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent", "  ? for shortcuts"]) {
+      const built = findInputFrame(lines(RULE, "❯ ", RULE, "", mode, ...panel), IDLE)!;
+      expect(built.volatile.status, mode).toEqual({ first: 4, last: 4 });
+      expect(built.volatile.named.map((hit) => hit.name), mode).toEqual(["agents-panel-main", "agents-panel-agent"]);
+    }
+  });
+
+  it("the gap under the edge holds only for the profile that names it, one row, and the mode row alone", () => {
+    const panel = ["", "  ● main", "  ◯ general-purpose  Running a script     32s · ↓ 28.3k tokens"];
+    const fails = (idle: typeof IDLE, ...under: string[]): void => {
+      const frame = findInputFrame(lines(RULE, "❯ ", RULE, ...under, ...panel), idle)!;
+      expect(frame.volatile.status, under.join(" / ")).toBeNull();
+      expect(frame.volatile.footer, under.join(" / ")).toBeNull();
+      expect(frame.volatile.named, under.join(" / ")).toEqual([]);
+    };
+    // A profile without the gap walks as before.
+    const { edgeGap: _gap, ...noGap } = IDLE.volatile.below;
+    fails({ ...IDLE, volatile: { ...IDLE.volatile, below: noGap } }, "", "  ⏸ manual mode on · ↓ to manage");
+    // Two blank rows are more than the profile allows.
+    fails(IDLE, "", "", "  ⏸ manual mode on · ↓ to manage");
+    // A popup or a dialog after the blank row is no mode row.
+    fails(IDLE, "", " ❯ 1. Yes", "   2. No");
+    fails(IDLE, "", "  Do you want to proceed?", " ❯ 1. Yes", "   2. No", "  ⏸ manual mode on · ↓ to manage");
+    fails(IDLE, "", "  ❯ /help                Show help and available commands", "    /debug               Turn on debug logging");
+    // A person's statusline text after the blank row is not named either: only the mode row is.
+    fails(IDLE, "", "  CTX:8% [model] ~/project", "  ⏸ manual mode on · ↓ to manage");
+    // The panel focused, or an agent picked in it: the keys go to the panel, so the gap does not hold.
+    fails(IDLE, "", "  ↑/↓ to select");
+    fails(IDLE, "", "  enter to view · x to stop · ctrl+x ctrl+k to stop all agents");
+    // A mode row with a hint the pattern does not list, or a dialog's own key row.
+    fails(IDLE, "", "  ⏸ manual mode on · press x to stop everything");
+    fails(IDLE, "", "  Enter to confirm · Esc to cancel");
+  });
+
   it("names a run only when it opens with the list's first entry and keeps the list's order", () => {
     const status = ["  ⏵⏵ auto mode on · 1 shell · ↓ to view", ""];
     // No `● main`: a list of `◯` rows under the box is not the panel.

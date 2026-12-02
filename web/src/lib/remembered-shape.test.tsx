@@ -284,6 +284,7 @@ const NO_THEN_YES = {
   "mux-programActions": ["no", "yes"],
   "mux-programHistory": ["no", "yes"],
   "mux-reopenConversation": ["no", "yes"],
+  "mux-splitPane": ["no", "yes"],
   "mux-spaces": ["one", "many"],
   "stt-offered": [false, true],
   "home-launch-count": [0, 3],

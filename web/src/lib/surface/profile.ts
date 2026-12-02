@@ -173,6 +173,21 @@ export interface FooterRow {
 }
 
 /**
+ * Blank rows the harness may leave between its box's bottom edge and its own status rows, over a named
+ * footer run (`idle.volatile.below.edgeGap`). Claude Code keeps a row for a statusline that prints an
+ * empty line, or that has not printed yet, and draws its mode row under that row.
+ */
+export interface EdgeGap {
+  /** At most this many blank rows straight under the bottom edge: 1 or 2. */
+  readonly rows: number;
+  /**
+   * A regular expression source, matched on each row between the gap and the named footer run with its
+   * trailing space cut (Claude Code's mode row). A row it does not match fails the walk.
+   */
+  readonly statusRow: string;
+}
+
+/**
  * A row under a box that says the box belongs to another screen of the harness, not to the
  * conversation (`idle.volatile.below.otherScreens`).
  */
@@ -717,11 +732,20 @@ export interface Profile {
          */
         readonly footerRows?: readonly FooterRow[];
         /**
+         * Blank rows that may stand between the bottom edge and the status rows over a named footer
+         * run ({@link EdgeGap}): the frame walk accepts the gap only when a named run stands at the
+         * bottom and every row between the gap and that run matches `statusRow`. A popup, a dialog or
+         * a person's statusline text there still fails the walk. Needs `footerRows`. Optional.
+         */
+        readonly edgeGap?: EdgeGap;
+        /**
          * Rows that another screen of the harness draws under a box of its own, each with the
          * screen's name in plain words and a regular expression source (Claude Code's agents screen
          * and its key-hint row, "enter to return · ..."). A box with such a row under it is not the
          * conversation's box: once text is typed, a message never gets Enter there, whatever the
-         * row count under the box. Optional.
+         * row count under the box. The Surface reads such a box as `unreadable`, and a send is refused
+         * at S0. Claude also names its agents panel's mode row with an agent picked, where the keys act
+         * on the panel. Optional.
          */
         readonly otherScreens?: readonly OtherScreenRow[];
         /**
@@ -1052,6 +1076,69 @@ export interface Profile {
    * profile without it holds nothing, and every permission stays a screen ask.
    */
   readonly hold?: HoldProfile;
+  /**
+   * The events Collie writes into the harness's own hook file when a person asks for it
+   * (`collie hooks install codex --native`, ADR 0197), each with the seconds that file gives Collie's
+   * command. Each event is an `edge` in `hooks` and a `start`, `prompt`, `stop` or `end` in
+   * `edges.events`; that edge kind also says the status the hook's beacon writes
+   * ({@link nativeHookStatus}). Optional: a profile without it has no such install.
+   */
+  readonly nativeHooks?: Readonly<Record<string, number>>;
+  /**
+   * How the harness reads a file reference typed in its box (ADR 0203). Optional: a profile without it
+   * has no proven form, and no client offers files for its panes.
+   */
+  readonly mention?: MentionProfile;
+}
+
+/** The edge kinds a native hook may have: the four that say where a session's turn stands. */
+export const NATIVE_HOOK_KINDS = ["start", "prompt", "stop", "end"] as const;
+export type NativeHookKind = (typeof NATIVE_HOOK_KINDS)[number];
+
+/** What a native hook's beacon says the agent is doing, by the event's edge kind: only a prompt is a turn. */
+export function nativeHookStatus(kind: NativeHookKind): "idle" | "working" {
+  return kind === "prompt" ? "working" : "idle";
+}
+
+/** One native hook event as a hook writer needs it: the event, its edge kind, its beacon status, its seconds. */
+export interface NativeHookEvent {
+  readonly event: string;
+  readonly kind: NativeHookKind;
+  readonly status: "idle" | "working";
+  readonly timeout: number;
+}
+
+/** The profile's native hook events, in the file's order. Empty for a profile without `nativeHooks`. */
+export function nativeHookEvents(profile: Profile): readonly NativeHookEvent[] {
+  return Object.entries(profile.nativeHooks ?? {}).flatMap(([event, timeout]) => {
+    const kind = profile.edges?.events[event];
+    const native = NATIVE_HOOK_KINDS.find((k) => k === kind);
+    return native === undefined ? [] : [{ event, kind: native, status: nativeHookStatus(native), timeout }];
+  });
+}
+
+/**
+ * The `mention` block (ADR 0203): the text a harness reads as a reference to a file in its folder, and
+ * what Collie does when a send ENDS on one. The harness opens its own file list for the last word of the
+ * box, and on most harnesses Enter then takes that list's highlight instead of sending. A profile names the
+ * block only where both the form and the end are proven, each in `note`.
+ */
+export interface MentionProfile {
+  /** The sign before the path (`@`). Never empty, never white space or a control character. */
+  readonly lead: string;
+  /**
+   * How a path with white space is written: `double` wraps it as `lead"path"`; null means such a name
+   * is not offered. A name with a `"` is never offered where quoting is on.
+   */
+  readonly quote: "double" | null;
+  /**
+   * What makes a send that ends on a mention safe. `submit`: the submit key ignores the harness's list
+   * (it needs `idle.volatile.below.popups`, whose `submitIgnores` says so), so nothing changes. `space`:
+   * the Send Protocol types one space after the text before the submit key, which closes the list.
+   */
+  readonly end: "submit" | "space";
+  /** Where the form and the end are proven: a document, a recording, a test. */
+  readonly note: string;
 }
 
 /** A profile that failed its check. `path` names the field, for example `keys.clear.slack`. */
@@ -1071,6 +1158,7 @@ const FRAME_WALKS = ["edges", "interior"] as const;
 const SCROLL_KEEPS = ["tail"] as const satisfies readonly FrameScroll["keeps"][];
 const ENTER_MODES = ["queues", "steers", "submits", "ignored"] as const;
 const COMMAND_MODES = ["queues", "runs", "drops", "steers"] as const;
+const MENTION_ENDS = ["submit", "space"] as const;
 const SEMVER = /^\d+\.\d+\.\d+$/;
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const RANGE = /^(\d+\.\d+\.\d+) - (\d+\.\d+\.\d+|\*)$/;
@@ -1341,6 +1429,20 @@ function footerRows(value: JsonValue | undefined): FooterRow[] {
   });
 }
 
+/** The most blank rows an edge gap may name: one is what Claude draws, two leaves room and no more. */
+const EDGE_GAP_MAX_ROWS = 2;
+
+/** `idle.volatile.below.edgeGap`: one or two rows, and a status row pattern that cannot match a blank row. */
+function edgeGap(value: JsonValue): EdgeGap {
+  const path = "idle.volatile.below.edgeGap";
+  const node = object(value, path);
+  const rows = whole(field(node, "rows", path), `${path}.rows`, 1);
+  if (rows > EDGE_GAP_MAX_ROWS) fail(`${path}.rows`, `must be at most ${String(EDGE_GAP_MAX_ROWS)}`);
+  const compiled = pattern(field(node, "statusRow", path), `${path}.statusRow`);
+  if (compiled.test("")) fail(`${path}.statusRow`, "must not match a blank row");
+  return { rows, statusRow: compiled.source };
+}
+
 /** `idle.volatile.below.otherScreens`: each row a unique name and a pattern that cannot match a blank row. */
 function otherScreens(value: JsonValue | undefined): OtherScreenRow[] {
   const path = "idle.volatile.below.otherScreens";
@@ -1433,7 +1535,7 @@ function commandListFooter(value: JsonValue, path: string): CommandListFooter {
   return { pattern: compiled.source, maxRows: whole(field(node, "maxRows", path), `${path}.maxRows`, 1) };
 }
 
-/** `idle.volatile.below`: its row counts, `losesText` (only true, only beside hints) and `losesRows` (only true), the hint rows, named footer rows, other screens' rows and command list only when the profile names them. */
+/** `idle.volatile.below`: its row counts, `losesText` (only true, only beside hints) and `losesRows` (only true), the hint rows, named footer rows, the edge gap (only beside named footer rows), other screens' rows and command list only when the profile names them. */
 function volatileBelow(node: JsonObject): Profile["idle"]["volatile"]["below"] {
   const maxRows = whole(field(node, "maxRows", "idle.volatile.below"), "idle.volatile.below.maxRows", 0);
   const footerMaxRows = whole(field(node, "footerMaxRows", "idle.volatile.below"), "idle.volatile.below.footerMaxRows", 0);
@@ -1450,7 +1552,9 @@ function volatileBelow(node: JsonObject): Profile["idle"]["volatile"]["below"] {
       ? base
       : { ...base, hints: list(node.hints, "idle.volatile.below.hints").map((item, i) => pattern(item, `idle.volatile.below.hints[${String(i)}]`).source) };
   const withFooter = node.footerRows === undefined ? withHints : { ...withHints, footerRows: footerRows(node.footerRows) };
-  const withScreens = node.otherScreens === undefined ? withFooter : { ...withFooter, otherScreens: otherScreens(node.otherScreens) };
+  if (node.edgeGap !== undefined && node.footerRows === undefined) fail("idle.volatile.below.edgeGap", "needs idle.volatile.below.footerRows: the gap stands only over a named footer run");
+  const withGap = node.edgeGap === undefined ? withFooter : { ...withFooter, edgeGap: edgeGap(node.edgeGap) };
+  const withScreens = node.otherScreens === undefined ? withGap : { ...withGap, otherScreens: otherScreens(node.otherScreens) };
   const withList = node.commandList === undefined ? withScreens : { ...withScreens, commandList: commandList(node.commandList) };
   return node.popups === undefined ? withList : { ...withList, popups: popupRows(node.popups) };
 }
@@ -1985,12 +2089,55 @@ export function parseProfile(raw: JsonValue): Profile {
 
   const hold = root.hold === undefined ? undefined : parseHold(root.hold, hooks);
 
+  const nativeHooks = root.nativeHooks === undefined ? undefined : parseNativeHooks(root.nativeHooks, hooks, edges);
+
   const parsedProfile: Profile = { id, identity: agentNames === undefined ? identity : { ...identity, agentNames }, versions, idle: idleBlock, keys, collapse, reservedLeads, probe, hooks };
   const withNotes = reservedLeadNotes === undefined ? parsedProfile : { ...parsedProfile, reservedLeadNotes };
   const withPaste = paste === undefined ? withNotes : { ...withNotes, paste };
   const withAsk = ask === undefined ? withPaste : { ...withPaste, ask };
   const withEdges = edges === undefined ? withAsk : { ...withAsk, edges };
-  return hold === undefined ? withEdges : { ...withEdges, hold };
+  const withHold = hold === undefined ? withEdges : { ...withEdges, hold };
+  const withNative = nativeHooks === undefined ? withHold : { ...withHold, nativeHooks };
+  return root.mention === undefined ? withNative : { ...withNative, mention: parseMention(root.mention, idleBlock) };
+}
+
+/**
+ * The `nativeHooks` block: event to the seconds the harness's hook file gives Collie's command. Each
+ * event must be an `edge` in `hooks` and map to a {@link NATIVE_HOOK_KINDS} kind in `edges.events`, so
+ * the event's status is data too and never a second table in code.
+ */
+function parseNativeHooks(value: JsonValue, hooks: Readonly<Record<string, HookKind>>, edges: EdgeProfile | undefined): Readonly<Record<string, number>> {
+  const node = object(value, "nativeHooks");
+  const events = Object.keys(node);
+  if (events.length === 0) fail("nativeHooks", "must name at least one event");
+  return Object.fromEntries(
+    events.map((event) => {
+      const at = `nativeHooks.${event}`;
+      if (hooks[event] !== "edge") fail(at, `names ${event}, which hooks does not list as an edge`);
+      const kind = edges?.events[event];
+      if (kind === undefined || !NATIVE_HOOK_KINDS.some((k) => k === kind)) fail(at, `names ${event}, which edges.events does not map to ${NATIVE_HOOK_KINDS.join(", ")}`);
+      const seconds = asJsonNumber(node[event]);
+      if (seconds === undefined || !Number.isInteger(seconds) || seconds < 1 || seconds > 60) fail(at, "must be a whole number of seconds from 1 to 60");
+      return [event, seconds];
+    }),
+  );
+}
+
+/**
+ * The `mention` block (ADR 0203). The lead is a short sign with no white space and no control character;
+ * `end: "submit"` needs the popups block that says the submit key ignores the harness's list.
+ */
+function parseMention(value: JsonValue, idle: Profile["idle"]): MentionProfile {
+  const node = object(value, "mention");
+  const lead = text(field(node, "lead", "mention"), "mention.lead");
+  if (lead.length === 0 || lead.length > 8 || /[\s\p{Cc}"]/u.test(lead)) fail("mention.lead", "must be 1 to 8 characters with no white space, quote or control character");
+  const quoteNode = field(node, "quote", "mention");
+  if (quoteNode !== null && quoteNode !== "double") fail("mention.quote", 'must be "double" or null');
+  const end = oneOf(field(node, "end", "mention"), "mention.end", MENTION_ENDS);
+  if (end === "submit" && idle.volatile.below.popups?.submitIgnores !== true) fail("mention.end", "submit needs idle.volatile.below.popups");
+  const proof = text(field(node, "note", "mention"), "mention.note");
+  if (proof.trim().length === 0) fail("mention.note", "must not be empty");
+  return { lead, quote: quoteNode === "double" ? "double" : null, end, note: proof };
 }
 
 /**

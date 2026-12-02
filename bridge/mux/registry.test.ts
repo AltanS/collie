@@ -31,6 +31,7 @@ function stubAdapter(mux: string, target: MuxTarget): MuxAdapter {
     closePane: () => Promise.resolve(muxUnsupported("closePane", "stub")),
     setFocus: () => Promise.resolve(muxUnsupported("setFocus", "stub")),
     createTab: () => Promise.resolve(muxUnsupported("createTab", "stub")),
+    splitPane: () => Promise.resolve(muxUnsupported("splitPane", "stub")),
     renameTab: () => Promise.resolve(muxUnsupported("renameTab", "stub")),
     closeTab: () => Promise.resolve(muxUnsupported("closeTab", "stub")),
     createSpace: () => Promise.resolve(muxUnsupported("createSpace", "stub")),

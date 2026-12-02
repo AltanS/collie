@@ -17,9 +17,11 @@ import {
   resolveHookCommand,
   type HookTarget,
 } from "./hooks.ts";
+import { CODEX_DAEMON_RULE, NATIVE_FLAG, NATIVE_MARKER_VERSION, readNativeState, type NativeReading } from "./codex-native.ts";
 import { BY_HAND, skillReport } from "./skill-install.ts";
 import { oldMorphSkillCopies, oldMorphSteps } from "./old-morph-skill.ts";
 import { HOST, type Host } from "../bridge/host.ts";
+import { doubledNameNote } from "../bridge/instance-name.ts";
 import { beaconReader } from "../bridge/beacon-io.ts";
 import { readBeacons, type BeaconSweepDeps } from "../bridge/beacon/reader.ts";
 import { hasStartTimeProbe } from "../bridge/beacon/liveness.ts";
@@ -64,13 +66,13 @@ import {
   telemetryState,
 } from "../bridge/telemetry.ts";
 import { asJsonBoolean, asJsonObject, asJsonString, parseJson } from "../web/src/lib/json.ts";
-import { identityHeader, readOwnSnapshot } from "./snapshot-read.ts";
+import { identityHeader, readOwnSnapshot, restartVerdictOf } from "./snapshot-read.ts";
 import { collieVersionBare, type CliContext } from "./context.ts";
 import { CrewOpsStore } from "../bridge/crew/ops-store.ts";
 import { crewDelta, deltaLines } from "./crew-delta.ts";
 import { projectFileFindings } from "./project-file-finding.ts";
 import { shortcutsFinding } from "./shortcuts-finding.ts";
-import { aboutCrew, bad, ok, skipped, warn, type DoctorStatus, type Finding } from "./finding.ts";
+import { aboutCrew, bad, blockingUpdate, ok, skipped, warn, type DoctorStatus, type Finding } from "./finding.ts";
 import { statusLineState } from "./statusline.ts";
 import { parseAccountWindowsSetting } from "../bridge/account-windows-setting.ts";
 import { accountWindowsDoctorLine } from "../bridge/account-windows.ts";
@@ -101,7 +103,7 @@ import { packageCommand } from "./package-command.ts";
 import { linkPath, type LinkReader, realLinkFs, resolveLinkTarget } from "./link.ts";
 import { classifyExe, exePathOf, type ExeEvidence } from "../bridge/exe-replaced.ts";
 import { queryTask, TASK_QUERY_PATIENT_MS, taskOwner, windowsPathKey } from "./task-scheduler.ts";
-import { agentLabel, collieBinary, unitName } from "./unit.ts";
+import { collieBinary, scheduledTaskName, unitName } from "./unit.ts";
 import { pidFilePath } from "./lifecycle.ts";
 import { DEFAULT_COLUMNS, type Ui } from "./render.ts";
 import { layoutFindings } from "./doctor-layout.ts";
@@ -257,6 +259,10 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
   // The emitter's two findings ride together: the second one's wording depends on whether an install
   // was found, and reading the settings files twice would be two answers to one question.
   const hookEntries = installedEntries(deps);
+  // Codex's own hooks (`hooks install codex --native`), read once: their row, and whether ANY emitter
+  // is installed, which the beacon and session rows ask (the bridge's own probe counts both too).
+  const codexNative = readNativeState({ files: deps.files, fs: deps.link, ctx: deps.ctx }, resolveHookCommand(deps.ctx, deps.link).binary);
+  const anyHooks = hookEntries.length > 0 || codexNativeInstalled(codexNative);
   // The third thing that rides with them: whether the configured multiplexer names its own agents.
   // An unknown mux name reads as `true` here — `mux` is already an error about exactly that, and a
   // second red line derived from the same typo teaches an operator to skim.
@@ -318,7 +324,7 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
     // The programs in `sources.json` (M55): one row for the file, then one block per program, each row
     // named `<row>:<program>`. Nothing when there is no file. The `durable-lead` row comes once: with
     // the env form's rows above on a durable-only install, after these blocks otherwise.
-    ...(await sourcesFindings({ ctx: deps.ctx, crew: chosen.name === DURABLE_MUX ? undefined : { mode, marker: runtimeMarker } })),
+    ...(await sourcesFindings({ ctx: deps.ctx, durableOnly: chosen.name === DURABLE_MUX, crew: chosen.name === DURABLE_MUX ? undefined : { mode, marker: runtimeMarker } })),
     // Windows only: who the Task Scheduler task belongs to (M43 spec 05), the long-path switch, and
     // whether the secret folders are owner-only by their access list (M43 spec 04). No line elsewhere:
     // on POSIX the mode bits are checked where the files are read, as before.
@@ -326,7 +332,8 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
     beaconHooks(deps, hookEntries, declaration?.supports.agentDetection ?? true, sessionsFromHooks),
     ...statusLineWrap(deps, hookEntries.length > 0),
     ...askReminderHook(deps, hookEntries),
-    await beacons(deps, hookEntries.length > 0),
+    codexHooks(deps, codexNative, declaration?.supports.agentDetection ?? true, sessionsFromHooks),
+    await beacons(deps, anyHooks),
     skillWalkyTalky(deps),
     // The local door (ADR 0181): on, off, or on but closed and why. No row before anyone switched it or a
     // bridge of this build ran.
@@ -357,7 +364,7 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
       files: deps.files,
       snapshot: ownRead,
       host: deps.host,
-      ...sessionRefDeps(declaration, chosen, sessionsFromHooks, hookEntries.length > 0),
+      ...sessionRefDeps(declaration, chosen, sessionsFromHooks, anyHooks),
     })),
     // Whether the prompt-cache chip is telling the truth: every TTL's date, and the one variable
     // `doctor` can read that the bridge deliberately cannot (ADR 0041). Its own module for the same
@@ -401,8 +408,9 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
   //                       above. Its own remedy says "whichever machine is off", so the machine at
   //                       fault may be the far one. Stamped there, at its line.
   //   `store-drift`     — CAN be an error, and is NOT a crew fact. It compares this machine's running
-  //                       bridge to this machine's own store, so it is local and stays red, exactly
-  //                       as it was before ADR 0050. Not stamped; see the note at the list below.
+  //                       bridge to this machine's own store, so it is local. The update's restart
+  //                       cures it, so it holds an update back (`blocksUpdate`) only on a packaged
+  //                       install, where no update restarts anything; see the note at the list below.
   //   `secret-generation` — `warn` at worst, so it never reaches the preflight's error filter and the
   //                       stamp changes nothing for it. A rotation a member slept through does strand
   //                       that member, which is why it is reported at all, but the strand is already
@@ -412,8 +420,9 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
   //                       on the wire, so it is never an error to begin with.
   //
   // `cli/doctor.test.ts` holds that last pair to `warn` by reading this file, so a future `bad(` in
-  // either is a failing test rather than a silent downgrade to amber. Two checks can therefore turn
-  // the preflight amber: `reach` and `clock`. Stamping anything else means re-arguing it here.
+  // either is a failing test rather than a silent downgrade to amber. Two crew checks can therefore
+  // turn the preflight amber: `reach` and `clock`. Stamping anything else crew means re-arguing it
+  // here. A local error is amber too unless its line stamps `blocksUpdate` (cli/finding.ts).
   const crew: Finding[] =
     inCrew && data !== null
       ? [
@@ -422,9 +431,9 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
           // anywhere else, and its remedy is `collie restart` HERE. `scope` says which machine a
           // finding is about (`cli/finding.ts`), so stamping this one `crew` would be the group pass
           // ADR 0050 refuses, and it would read on the phone as "the crew reports: store-drift" when
-          // no other machine reported anything. Left local, it also stays red on a PACKAGED install,
-          // where `collie update` refuses outright, so no update is ever going to restart anything.
-          storeDrift(deps, data),
+          // no other machine reported anything. On a PACKAGED install it is stamped `blocksUpdate`, so
+          // it stays red there: `collie update` refuses outright, and no update will restart anything.
+          storeDrift(deps, data, install),
           ...[
             secretGeneration(data, members),
             reach(data, members, reaches),
@@ -516,7 +525,7 @@ async function render(
 ): Promise<void> {
   const heading = `collie doctor — ${collieVersionBare(deps.ctx.root, (p) => deps.files.read(p))} · mode ${mode}`;
   // The first line, before the heading, so a person with two lanes sees which one this run read.
-  const instance = instanceLine(deps.ctx);
+  const instance = [instanceLine(deps.ctx), doubledNote(deps)].filter((line) => line !== null).join("\n");
   const crewNote = ["crew: none — this collie is not in a crew.", soloCrewHint(deps.host, deps.ctx.env)];
   // One findings list, two renderings. The terminal gets the columns laid out and the statuses
   // coloured; everything else gets exactly the lines below, which are what `--json`'s human twin has
@@ -533,7 +542,7 @@ async function render(
     return;
   }
   const columns = deps.columns ?? DEFAULT_COLUMNS;
-  deps.io.out(instance);
+  for (const line of instance.split("\n")) deps.io.out(line);
   deps.io.out(heading);
   deps.io.out("");
   deps.io.out("local:");
@@ -553,7 +562,8 @@ async function render(
 
 /** The `collie` finding, with the instance and state directory this run read. */
 interface IdentityFinding extends Finding {
-  readonly instance: string | null;
+  /** The full name (`collie`, `collie-next`), never null (ADR 0194). */
+  readonly instance: string;
   readonly stateDir: string;
 }
 
@@ -569,9 +579,19 @@ function identity(deps: DoctorDeps): IdentityFinding {
   return { ...ok("collie", `v${version} · ${platform}`), instance: deps.ctx.instance, stateDir: deps.ctx.stateDir };
 }
 
-/** The first line of the human report: the instance (`COLLIE_INSTANCE`, or the default) and the state directory read. */
+/** The first line of the human report: the instance's full name and the state directory read. */
 function instanceLine(ctx: CliContext): string {
-  return `instance: ${ctx.instance ?? "default"} · state ${ctx.stateDir}`;
+  return `instance: ${ctx.instance} · state ${ctx.stateDir}`;
+}
+
+/**
+ * The plain note for an install 1.31.0 ran under a doubled name (ADR 0194, `doubledNameNote`): it
+ * keeps that name, so the note gives no line to edit.
+ */
+function doubledNote(deps: DoctorDeps): string | null {
+  const { ctx } = deps;
+  const configRoot = join(ctx.home, ".config", "herdr", "plugins", "config");
+  return doubledNameNote(ctx.env.COLLIE_INSTANCE, { configRoot, injectedDir: ctx.configDir, home: ctx.home, fileExists: (p) => deps.files.exists(p) });
 }
 
 /**
@@ -790,19 +810,22 @@ function versionsLayout(deps: DoctorDeps, install: InstallKind): Finding {
   const previous = newestFirst.filter((v) => v.complete && v.dir !== at).map((v) => v.dir);
   const kept = `${previous.length} retained${previous.length === 0 ? "" : ` (${previous.join(", ")})`}`;
   const drift = staged ? worktreeDrift(deps, layout, newestFirst.map((v) => v.dir)) : null;
+  // Both errors below block an update: the runner rolls back only to the `current` it found, so with
+  // no complete one a new version that fails its health check has nothing to switch back to, and
+  // the service stays down. A retained version is no help there: the runner never picks one.
   if (at === null) {
-    return bad(
+    return blockingUpdate(bad(
       "versions",
       `${layout.currentLink} resolves to no version under ${layout.versionsDir} — ${kept}`,
       "`collie update` re-stages and re-points it; a binary install reinstalls with docs/install.md",
-    );
+    ));
   }
   if (live === undefined || !live.complete) {
-    return bad(
+    return blockingUpdate(bad(
       "versions",
       `${layout.currentLink} → ${at}, which is ${live === undefined ? "not on disk" : `incomplete (no ${BUILD_MARKER})`} — ${kept}`,
       "`collie update --rollback` returns to the newest retained version",
-    );
+    ));
   }
   if (drift !== null) return warn("versions", `current ${at} · ${kept} · ${drift}`, "`git worktree prune`");
   return ok("versions", `current ${at} · ${kept}`);
@@ -870,11 +893,12 @@ function updateSource(deps: DoctorDeps, install: InstallKind): Finding {
     );
   }
   const named = origin.kind === "repo" ? `github.com/${origin.repo}` : origin.url;
-  return bad(
+  // Blocks an update: it refuses before the fetch.
+  return blockingUpdate(bad(
     "update-source",
     `origin is ${named} but updates are configured to come from github.com/${repo}`,
     '`collie update` will refuse; see docs/upgrading.md → "You run a fork"',
-  );
+  ));
 }
 
 /**
@@ -984,11 +1008,12 @@ function bindCheck(input: {
       allowNonLoopbackBind: envBool("COLLIE_ALLOW_NON_LOOPBACK_BIND", false, deps.ctx.env),
     }) !== null
   ) {
-    return bad(
+    // Blocks an update: the new bridge and the rollback both exit at boot on the same setting.
+    return blockingUpdate(bad(
       "bind",
       `COLLIE_HOST=${shown} is not loopback and this collie is in no crew — the bridge refuses to start`,
       `set COLLIE_HOST=127.0.0.1 in ${join(deps.ctx.configDir, ".env")} and put your ingress in front, or set COLLIE_ALLOW_NON_LOOPBACK_BIND=1 if you meant it`,
-    );
+    ));
   }
   return ok("bind", `${shown} (mode ${mode})`);
 }
@@ -1086,7 +1111,7 @@ function acl(deps: DoctorDeps): Finding {
  * record is ours (ADR 0001); a mapping we do not own is REPORTED, never touched — and a **peer** with
  * any mapping at all is an error, because a peer publishes nothing (ADR 0013).
  */
-function frontDoor(deps: DoctorDeps, mode: string): Finding {
+export function frontDoor(deps: DoctorDeps, mode: string): Finding {
   const skip = deps.ctx.env.COLLIE_SKIP_SERVE === "1";
   const raw = deps.files.read(deps.ctx.handlerFile);
 
@@ -1169,6 +1194,8 @@ function frontDoor(deps: DoctorDeps, mode: string): Finding {
       return skipped("front-door", "the serve status was not readable", "run `tailscale serve status --json` by hand");
     }
     if (mode === "peer") {
+      // Does not block an update: the mapping listens on the serve port, not on the port the peer
+      // binds, so the new version starts beside it, and the update leaves it no worse.
       return availability === "adoptable"
         ? bad(
             "front-door",
@@ -1310,34 +1337,6 @@ function once<T>(run: () => Promise<T>): () => Promise<T> {
   return () => (pending ??= run());
 }
 
-/**
- * The running bridge's own answer to "am I still executing the collie on disk?", read off its
- * snapshot: `update.restartNeeded`, and the restart command it spells for its install kind.
- *
- * `null` when the read carried no such verdict — a refusal, a silence, or a body from a bridge old
- * enough not to report one — and the caller falls back to reading the process from outside.
- */
-function bridgeRestartVerdict(read: SnapshotRead): { restartNeeded: boolean; restartCommand: string | null } | null {
-  if (read.kind !== "body") return null;
-  let parsed: RestartWire;
-  try {
-    // SAFETY: the shape `bridge/server.ts` serialises for `/api/snapshot`, of which only the two
-    // `update` fields this check reads are declared, both optional. A body that disagrees yields no
-    // verdict below and the process is read from outside instead — never a pass.
-    parsed = JSON.parse(read.text.trim() === "" ? "{}" : read.text) as RestartWire;
-  } catch {
-    return null;
-  }
-  const restartNeeded = parsed.update?.restartNeeded;
-  if (restartNeeded !== true && restartNeeded !== false) return null;
-  return { restartNeeded, restartCommand: parsed.update?.restartCommand ?? null };
-}
-
-/** The two fields of `UpdateStatus` (bridge/types.ts) this verb reads off the snapshot wire. */
-interface RestartWire {
-  update?: { restartNeeded?: boolean; restartCommand?: string } | null;
-}
-
 /** Why the bridge's own verdict was not available, for the sentence that falls back to the process. */
 function ownAnswerSentence(read: SnapshotRead): string {
   switch (read.kind) {
@@ -1409,7 +1408,7 @@ function restartPending(
       "`collie restart` after any build if in doubt; `collie logs` dates the running process",
     );
   }
-  const own = bridgeRestartVerdict(read);
+  const own = restartVerdictOf(read);
   if (own !== null) {
     const binary = collieBinary(deps.ctx.root, deps.host);
     if (own.restartNeeded) {
@@ -1614,8 +1613,9 @@ function sessionRefDeps(
     return hooksInstalled
       ? { noSessionRefs: undefined, noSessionRefsRemedy: undefined, sessionsFromHooks: true }
       : {
-          noSessionRefs: "the hooks are not installed, and a hook is what adds a Claude pane's session",
-          noSessionRefsRemedy: "`collie hooks install claude`, then relaunch the Claude in the pane",
+          noSessionRefs: "the hooks are not installed, and a hook is what adds a Claude or Codex pane's session",
+          noSessionRefsRemedy:
+            `\`collie hooks install claude\` for Claude, \`collie hooks install codex --native\` for Codex (${CODEX_DAEMON_RULE}), then relaunch the agent in the pane`,
           sessionsFromHooks: false,
         };
   }
@@ -1758,7 +1758,7 @@ export function secretsPrivate(deps: Pick<DoctorDeps, "ctx" | "host" | "ownerOnl
  */
 export function windowsTask(deps: Pick<DoctorDeps, "ctx" | "exec" | "host" | "link">): Finding {
   const check = "windows-task";
-  const name = agentLabel(deps.ctx.instance);
+  const name = scheduledTaskName(deps.ctx.instance);
   const lookup = queryTask(deps.exec, name, deps.host, TASK_QUERY_PATIENT_MS);
   // Not "no task is registered": the query did not answer, so Collie does not know (#762).
   if (lookup.kind === "unknown") {
@@ -2011,6 +2011,60 @@ function beaconHooks(
   );
 }
 
+/** Whether the native Codex hooks are in the file at all, current or not: an emitter is installed. */
+function codexNativeInstalled(reading: NativeReading): boolean {
+  const kind = reading.state.kind;
+  return kind === "installed" || kind === "behind" || kind === "partial" || kind === "duplicate";
+}
+
+/**
+ * `beacon-hooks-codex` — are Codex's own hooks (`collie hooks install codex --native`) in its
+ * `hooks.json`, complete, and running a binary that is still there?
+ *
+ * The verdict is `readNativeState`'s, the one `hooks status` prints, so the two never disagree. A
+ * missing install is tiered by the multiplexer, as `beacon-hooks-claude` tiers it: where only a hook
+ * can name a Codex pane or its session (tmux, zellij, herdr-core) the row is skipped and names the
+ * install; under Herdr, which names both itself, the hooks add edges only and the row is ok.
+ */
+function codexHooks(deps: DoctorDeps, reading: NativeReading, muxReportsAgents: boolean, hooksGiveSessions: boolean): Finding {
+  const check = "beacon-hooks-codex";
+  const { path, state } = reading;
+  const name = muxSettings(deps).name;
+  const install = `\`collie hooks install codex ${NATIVE_FLAG}\` and trust the hooks when Codex shows "Hooks need review"; ${CODEX_DAEMON_RULE}`;
+  const rerun = `\`collie hooks install codex ${NATIVE_FLAG}\``;
+  switch (state.kind) {
+    case "absent":
+    case "not-installed":
+      if (!muxReportsAgents || hooksGiveSessions) {
+        const gives = muxReportsAgents ? "a Codex pane's session, which gives it Chat and History" : "a Codex pane and its session";
+        return skipped(check, `${name} cannot name ${gives} on its own; Collie's native Codex hooks do. Hooks installed: no`, install);
+      }
+      return ok(check, `not needed — ${name} names Codex panes and their sessions itself; native hooks installed: no`);
+    case "symlink":
+      return warn(check, `${path} is a symlink, so the install will not write it`, `replace it with the real file, then ${rerun}`);
+    case "unreadable":
+      return warn(check, `${path} is there and cannot be read, so the install will not merge into it`, `give your user read access to it, then ${rerun}`);
+    case "invalid":
+      return warn(check, `${path} is not valid JSON, so Codex cannot read its hooks and the install will not merge into it`, `fix it or move it aside, then ${rerun}`);
+    case "duplicate":
+      return warn(check, `${path} has two Collie entries on ${state.event}`, `remove one by hand, then ${rerun}`);
+    case "partial":
+      return warn(check, `${path} carries only some of the native hooks; ${state.missing.join(", ")} missing`, `${rerun} to complete it`);
+    case "behind":
+    case "installed": {
+      // The path first: a hook that points at nothing never runs, whatever its version.
+      if (!deps.files.exists(state.binary)) {
+        return warn(check, `the native hooks run \`${state.binary}\`, which is not there any more, so they fire and do nothing`, `\`collie link\` here, then ${rerun} to re-pin them`);
+      }
+      if (state.kind === "behind" && state.version !== NATIVE_MARKER_VERSION) {
+        return warn(check, `installed at v${String(state.version)}, and this build writes v${String(NATIVE_MARKER_VERSION)}`, `${rerun} — it replaces only Collie's own entries`);
+      }
+      const daemon = hooksGiveSessions ? `; on ${name}, ${CODEX_DAEMON_RULE}` : "";
+      return ok(check, `installed in ${path}, running \`${state.binary}\`; Codex runs them once you trust them${daemon}`);
+    }
+  }
+}
+
 /**
  * `skill-walky-talky` — does any instruction file carry a walky talky skill older than this build's?
  *
@@ -2206,7 +2260,7 @@ async function beacons(deps: DoctorDeps, installed: boolean): Promise<Finding> {
  * The comparison is `parseMarker` + `rosterDrift`, i.e. the two pure functions `crew status`'s
  * `reportDrift` prints from, so the two verbs cannot disagree about what drift is.
  */
-function storeDrift(deps: DoctorDeps, data: TrustStoreData): Finding {
+export function storeDrift(deps: DoctorDeps, data: TrustStoreData, install: InstallKind): Finding {
   const marker = parseMarker(deps.files.read(crewRuntimePath(deps.ctx.stateDir)));
   if (marker === null) {
     return skipped(
@@ -2222,11 +2276,14 @@ function storeDrift(deps: DoctorDeps, data: TrustStoreData): Finding {
   if (drift.gained.length > 0) parts.push(`not yet active: ${drift.gained.join(", ")}`);
   if (drift.lost.length > 0) parts.push(`still wired for: ${drift.lost.join(", ")}`);
   if (drift.modeChanged !== null) parts.push(`a ${drift.modeChanged} on disk, a ${marker.mode} in memory`);
-  return bad(
+  const drifted = bad(
     "store-drift",
     `enrolled but INACTIVE — ${parts.join("; ")}`,
     "`collie restart` on THIS machine (nothing is lost meanwhile: the store is correct, the process is behind)",
   );
+  // An update's restart is the cure everywhere but a packaged install, where `collie update` refuses
+  // and no update will ever restart anything (ADR 0050), so only there does the drift hold it back.
+  return install.kind === "packaged" ? blockingUpdate(drifted) : drifted;
 }
 
 /** A member that missed a rotation (§8.4), or one a rotation already dropped. */

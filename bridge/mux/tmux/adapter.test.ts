@@ -552,3 +552,58 @@ describe("TmuxMux when a run is killed on its budget", () => {
     expect(await new TmuxMux(hung([])).readGrid("%3", { scope: "viewport", lines: 10, styling: "strip" })).toMatchObject({ ok: false, reason: "unreachable" });
   });
 });
+
+describe("a tab moved in tmux itself (ADR 0202)", () => {
+  /** The seeded first session with three windows, and the ids of its windows in tmux's order. */
+  async function threeTabs(): Promise<{ fake: FakeTmux; adapter: TmuxMux; spaceId: string }> {
+    const fake = new FakeTmux();
+    const adapter = new TmuxMux(fake);
+    const spaceId = (await adapter.snapshot()).spaces[0]?.spaceId ?? "";
+    for (const _ of [1, 2]) expect((await adapter.createTab({ spaceId })).ok).toBe(true);
+    return { fake, adapter, spaceId };
+  }
+  async function tabsOf(adapter: TmuxMux, spaceId: string): Promise<string[]> {
+    return (await adapter.snapshot()).tabs.filter((tab) => tab.spaceId === spaceId).map((tab) => tab.tabId);
+  }
+  async function threeIds(adapter: TmuxMux, spaceId: string): Promise<[string, string, string]> {
+    const [a, b, c] = await tabsOf(adapter, spaceId);
+    if (a === undefined || b === undefined || c === undefined) throw new Error("the fake lost a window");
+    return [a, b, c];
+  }
+
+  test("before another window: move-window -d -b, and the snapshot shows the new order", async () => {
+    const { fake, adapter, spaceId } = await threeTabs();
+    const [a, b, c] = await threeIds(adapter, spaceId);
+    expect(await adapter.moveTab(c, a)).toEqual({ ok: true, value: "moved" });
+    expect(fake.invocations().at(-1)).toEqual(["move-window", "-d", "-b", "-s", c, "-t", a]);
+    expect(await tabsOf(adapter, spaceId)).toEqual([c, a, b]);
+  });
+
+  test("to the end: move-window -d -a after the session's last window; the last one already there runs nothing", async () => {
+    const { fake, adapter, spaceId } = await threeTabs();
+    const [a, b, c] = await threeIds(adapter, spaceId);
+    expect(await adapter.moveTab(a, null)).toEqual({ ok: true, value: "moved" });
+    expect(fake.invocations().at(-1)).toEqual(["move-window", "-d", "-a", "-s", a, "-t", c]);
+    expect(await tabsOf(adapter, spaceId)).toEqual([b, c, a]);
+    const ran = fake.invocations().length;
+    expect(await adapter.moveTab(a, null)).toEqual({ ok: true, value: "moved" });
+    expect(fake.invocations().slice(ran).some((group) => group.at(0) === "move-window")).toBe(false);
+  });
+
+  test("a window that is gone, or a before in another session, is gone; nothing moves", async () => {
+    const { fake, adapter, spaceId } = await threeTabs();
+    const [a] = await threeIds(adapter, spaceId);
+    const other = (await adapter.snapshot()).tabs.find((tab) => tab.spaceId !== spaceId)?.tabId ?? "";
+    expect(await adapter.moveTab("@999", a)).toMatchObject({ ok: false, reason: "gone" });
+    expect(await adapter.moveTab(a, other)).toMatchObject({ ok: false, reason: "gone" });
+    expect(fake.invocations().some((group) => group.at(0) === "move-window")).toBe(false);
+  });
+
+  test("a tmux that does not know the flags answers keep, so the bridge keeps its own list", async () => {
+    const { fake, adapter, spaceId } = await threeTabs();
+    const [a, b, c] = await threeIds(adapter, spaceId);
+    fake.moveWindowFlags = false;
+    expect(await adapter.moveTab(c, a)).toEqual({ ok: true, value: "keep" });
+    expect(await tabsOf(adapter, spaceId)).toEqual([a, b, c]);
+  });
+});

@@ -1,6 +1,7 @@
 import type { JsonObject } from "../../json.ts";
 import type { AgentStatus } from "../../types.ts";
 import { dialHerdr, mayHaveReachedPeer, type DialMode, type SockHandle } from "../../dial.ts";
+import { cleanSuggestionText } from "../../suggestions.ts";
 import { decodeReplyLine, decodeStreamLine, type EventData } from "../../wire.ts";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -115,6 +116,14 @@ export interface WirePane {
     max_offset_from_bottom: number;
     viewport_rows: number;
   } | null;
+  /**
+   * Named strings a process reported on its pane (herdr 0.9.4, `herdr pane report-metadata --token
+   * NAME=VALUE`). Herdr cuts each value to 80 code points. Absent or `{}` when none are set.
+   *
+   * Collie reads only `suggestion_1..3` ({@link paneSuggestions}) and the `collie_*` names (adapter.ts,
+   * `paneTreeOf`), and carries nothing else. Optional: older servers omit it.
+   */
+  tokens?: Record<string, string> | null;
 }
 
 /**
@@ -187,11 +196,52 @@ export function paneAgentSession(raw: WirePane["agent_session"]): PaneAgentSessi
   return { kind: raw.kind, value: raw.value, agent };
 }
 
+/** The pane tokens an agent writes its suggested next prompts to, in display order. */
+const SUGGESTION_TOKENS = ["suggestion_1", "suggestion_2", "suggestion_3"] as const;
+
+/**
+ * The suggested next prompts off a raw pane's `tokens`, in order, cleaned. Empty when there are none.
+ *
+ * A token value is text a program wrote, like a terminal title, so it is cleaned here at the wire
+ * boundary by the one cleaner of program text ({@link cleanSuggestionText}). A missing name, a
+ * non-string value or a value empty after cleaning is skipped, so the list keeps the agent's order and
+ * has no holes.
+ */
+export function paneSuggestions(raw: WirePane["tokens"]): string[] {
+  if (typeof raw !== "object" || raw === null) return [];
+  const suggestions: string[] = [];
+  for (const name of SUGGESTION_TOKENS) {
+    const value = raw[name];
+    if (typeof value !== "string") continue;
+    const text = cleanSuggestionText(value);
+    if (text !== undefined) suggestions.push(text);
+  }
+  return suggestions;
+}
+
 /** Wire params of `tab.create`. `focus` is always false — never yank the desktop TUI's focus. */
 type TabCreateParams = { workspace_id: string; focus: false; label?: string; cwd?: string };
 
 /** Wire params of `workspace.create`. */
 type WorkspaceCreateParams = { cwd: string; focus: false; label?: string };
+
+/** Wire params of `pane.split` (protocol 22). `focus` is always false and `ratio` is never sent (M110). */
+type PaneSplitParams = { target_pane_id: string; direction: "right" | "down"; focus: false; cwd?: string };
+
+/**
+ * What `pane.layout` says about the tab a pane is in, the two facts a split reads before it runs (M110 round 2):
+ * whether the tab shows one pane zoomed, and each pane's size in cells. Probed on herdr 0.9.5, protocol 22.
+ */
+export type PaneLayout = {
+  zoomed: boolean;
+  panes: ReadonlyArray<{ paneId: string; width: number; height: number }>;
+};
+
+/** The part of `pane.layout`'s answer {@link PaneLayout} reads. */
+type WireLayout = {
+  zoomed?: boolean;
+  panes?: Array<{ pane_id: string; rect?: { width?: number; height?: number } }>;
+};
 
 /** What {@link HerdrClient.subscribeEvents} is asked for. */
 export type SubscribeOptions = {
@@ -229,8 +279,12 @@ export type HerdrRpc = Pick<
   | "closePane"
   | "focusPane"
   | "createTab"
+  | "splitPane"
+  | "paneLayout"
   | "renameTab"
   | "closeTab"
+  | "moveWorkspace"
+  | "moveTab"
   | "createWorkspace"
   | "openWorktree"
   | "subscribeEvents"
@@ -553,6 +607,36 @@ export class HerdrClient {
   }
 
   /**
+   * Split one pane, opening a fresh shell beside it: on its right or below it, half of its area, in its tab
+   * (`pane.split`, protocol 22, M110). `focus:false` ALWAYS, so the operator's screen never moves, and no
+   * `ratio`: Collie's `splitPane` means half. Probed on a scratch server, herdr 0.9.5: the answer is
+   * `{ type: "pane_info", pane: <the new pane record> }`, the anchor keeps the focus, a gone anchor answers
+   * `pane_not_found`. It never refuses a small pane: from a pane 1 column wide it made one 0 columns wide, so the
+   * adapter refuses that itself (adapter.ts § splitPane). In a ZOOMED tab it unzooms the tab, for a split of the
+   * zoomed pane and of another pane alike, so the adapter refuses that too.
+   */
+  /**
+   * The layout of the tab a pane is in (`pane.layout`, protocol 22), read only, moves nothing. Probed on a
+   * scratch server, herdr 0.9.5: `{ type: "pane_layout", layout: { zoomed, panes: [{ pane_id, rect }] } }`, and a
+   * gone pane answers `pane_not_found`. A field the answer lacks reads as not zoomed and as size 0.
+   */
+  async paneLayout(paneId: string): Promise<PaneLayout> {
+    const r = await this.request<{ layout: WireLayout }>("pane.layout", { pane_id: paneId });
+    return {
+      zoomed: r.layout.zoomed === true,
+      panes: (r.layout.panes ?? []).map((p) => ({ paneId: p.pane_id, width: p.rect?.width ?? 0, height: p.rect?.height ?? 0 })),
+    };
+  }
+
+  async splitPane(paneId: string, direction: "right" | "down", opts: { cwd?: string } = {}): Promise<CreatedShell> {
+    const params: PaneSplitParams = { target_pane_id: paneId, direction, focus: false };
+    if (opts.cwd) params.cwd = opts.cwd;
+    const r = await this.request<{ pane: WirePane }>("pane.split", params);
+    const p = r.pane;
+    return { paneId: p.pane_id, workspaceId: p.workspace_id, tabId: p.tab_id, cwd: p.cwd };
+  }
+
+  /**
    * Create a new workspace ("space") with a fresh shell pane rooted at `cwd`. `focus:false` to
    * leave the desktop TUI undisturbed. Returns the new shell pane (with its workspace label).
    */
@@ -690,6 +774,26 @@ export class HerdrClient {
    */
   closeTab(tabId: string): Promise<void> {
     return this.request<void>("tab.close", { tab_id: tabId });
+  }
+
+  /**
+   * Move a workspace to a gap of the workspace list (`workspace.move`, ADR 0202). `insertIndex` is a GAP index
+   * counted BEFORE the workspace is taken out (0 is in front of the first, the list's length is the end), as
+   * herdr's own `move_workspace` reads it (src/app/actions.rs, herdr 0.9.5). A workspace's id stays; its
+   * `number` is its new position. Herdr emits `workspace_moved`. Bad id: `workspace_not_found`; an index past
+   * the end: `workspace_move_failed`. A Herdr that predates the verb answers "unknown variant".
+   */
+  moveWorkspace(workspaceId: string, insertIndex: number): Promise<void> {
+    return this.request<void>("workspace.move", { workspace_id: workspaceId, insert_index: insertIndex });
+  }
+
+  /**
+   * Move a tab to a gap of its workspace's tab list (`tab.move`, ADR 0202), the gap counted as for
+   * {@link moveWorkspace} (src/workspace.rs `move_tab`, herdr 0.9.5). The tab keeps its id and its number;
+   * the person's active tab stays the active tab. Bad id: `tab_not_found`.
+   */
+  moveTab(tabId: string, insertIndex: number): Promise<void> {
+    return this.request<void>("tab.move", { tab_id: tabId, insert_index: insertIndex });
   }
 
   /** Reachability check for the connected/disconnected banner. */

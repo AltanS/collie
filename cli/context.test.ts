@@ -499,15 +499,18 @@ describe("resolveHome", () => {
 // something serialises it.
 
 describe("resolveInstance", () => {
-  test("no variable, an empty one and whitespace are all the solo instance", () => {
+  test("no variable, an empty one and whitespace are all the solo instance, by its full name `collie`", () => {
     for (const env of [{}, { COLLIE_INSTANCE: "" }, { COLLIE_INSTANCE: "   " }]) {
-      expect(resolveInstance(env)).toBeNull();
+      expect(resolveInstance(env)).toBe("collie");
     }
   });
 
   test("a valid suffix needs an explicit port and then resolves to itself", () => {
-    expect(resolveInstance({ COLLIE_INSTANCE: "v1", COLLIE_PORT: "8788" })).toBe("v1");
-    expect(resolveInstance({ COLLIE_INSTANCE: "next-2", COLLIE_PORT: "9000" })).toBe("next-2");
+    // The value keeps 1.31.0's meaning (the short word); the result is the full name (ADR 0194).
+    expect(resolveInstance({ COLLIE_INSTANCE: "v1", COLLIE_PORT: "8788" })).toBe("collie-v1");
+    expect(resolveInstance({ COLLIE_INSTANCE: "next-2", COLLIE_PORT: "9000" })).toBe("collie-next-2");
+    expect(resolveInstance({ COLLIE_INSTANCE: "collie-x", COLLIE_PORT: "9000" })).toBe("collie-collie-x");
+    expect(resolveInstance({ COLLIE_INSTANCE: "default", COLLIE_PORT: "9000" })).toBe("collie-default");
   });
 
   test("REFUSES a named instance with no explicit port — two instances would fight for 8787", () => {
@@ -530,8 +533,8 @@ describe("resolveInstance", () => {
 
 describe("instanceSuffix", () => {
   test("the solo instance contributes NOTHING to a name", () => {
-    expect(instanceSuffix(null)).toBe("");
-    expect(instanceSuffix("v1")).toBe("-v1");
+    expect(instanceSuffix("collie")).toBe("");
+    expect(instanceSuffix("collie-v1")).toBe("-v1");
   });
 });
 

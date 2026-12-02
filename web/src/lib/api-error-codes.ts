@@ -43,10 +43,27 @@ export const API_ERROR_CODES = [
   "prompt_changed",
   "prompt.read_failed",
 
+  // Reading a pane's screen — GET /api/pane/:id
+  "pane.no_screen",
+
   // Pane structure — POST /api/pane/:id/{close,rename,focus}
   "pane.close_failed",
   "pane.rename_failed",
   "pane.focus_failed",
+  "pane.create_failed",
+
+  // The seen mark — POST /api/pane/:id/seen
+  "seen.bad_body",
+  "seen.not_found",
+  "seen.not_agent",
+  "seen.not_settled",
+
+  // The order of the rows — POST /api/order
+  "order.bad_body",
+  "order.unknown_row",
+  "order.id_reused",
+  "order.mux_failed",
+  "order.member_too_old",
 
   // Tab & space structure — POST /api/tab[/:id/…], /api/workspace
   "tab.create_failed",
@@ -63,6 +80,9 @@ export const API_ERROR_CODES = [
   "launch.row_not_from_lead",
   "launch.bad_folder",
   "launch.folder_missing",
+  "launch.bad_place",
+  "launch.place_unsupported",
+  "launch.member_too_old",
   "launch.no_device",
   "launch.run_off",
   "launch.bad_line",

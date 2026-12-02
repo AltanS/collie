@@ -11,21 +11,16 @@ import {
   BINARY,
   capture,
   STATE,
-  context,
   type FakeExec,
-  fakeExec,
-  type FakeFiles,
   fakeFiles,
-  type FakeLinkFs,
-  fakeLinkFs,
   HOME,
   posixKey,
   ROOT,
   type Scripted,
-  type SeededFiles,
 } from "./fakes.ts";
-import type { Net } from "./sys.ts";
+
 import { collieBinary } from "./unit.ts";
+
 import { crewTurnStart, parseUpdateRun, STALE_AFTER_MS, UPDATE_RUN_SCHEMA } from "../bridge/update-run.ts";
 import {
   boundTail,
@@ -42,7 +37,7 @@ import {
 import { EXIT } from "./io.ts";
 import { WINDOWS_CHECKOUT_SENTENCE } from "./install-kind.ts";
 import { stagingLogPath, tailOf } from "../bridge/staging-log.ts";
-import type { JsonObject } from "../bridge/json.ts";
+
 import { latestUpdateInMajor, mirrorValue, parseReleaseManifest } from "../bridge/update.ts";
 import { updateStartCommand } from "../bridge/update-action.ts";
 import { parseUpdateLine } from "../bridge/update-line.ts";
@@ -73,174 +68,56 @@ import {
   releaseInMajor,
   trainInMajor,
   updateCheckout,
-  type UpdateDeps,
   wantsMajor,
   wantsRunId,
   wantsToTag,
   STATUSLINE_LAG_WORD,
 } from "./update.ts";
 import { STATUSLINE_BEHIND_WORD } from "./hooks.ts";
-
-// The fakes model a POSIX box and every fixture here is spelled that way (`/opt/collie`, `/inst`), but
-// the code under test builds its paths with `join`, which hands back `\opt\collie\cli\main.ts` on
-// Windows. `fakeFiles` and `fakeLinkFs` already fold every path through `posixKey`; `posixExec` does
-// the same for the exec seam, so a recorded call line and a scripted answer's prefix are POSIX
-// whichever way the host spells a path. Where a test compares a string the CODE built (a run
-// record's recovery command, an operator-facing sentence), it builds the expected value with `join`
-// instead, because that string really does carry the host's separators. Off Windows `posixKey`
-// returns its input, so nothing here changes what Linux and macOS record.
-const posixArg = (s: string): string => (s.includes("\\") ? posixKey(s) : s);
-
-function posixExec(scripted: Scripted = {}): FakeExec {
-  const inner = fakeExec(scripted);
-  const args = (a: readonly string[]): string[] => a.map(posixArg);
-  return {
-    ...inner,
-    capture: (tool, a, ...rest) => inner.capture(posixArg(tool), args(a), ...rest),
-    inherit: (tool, a) => inner.inherit(posixArg(tool), args(a)),
-    runIn: (tool, a, cwd, pathPrefix, ...rest) =>
-      inner.runIn(posixArg(tool), args(a), posixArg(cwd), pathPrefix === undefined ? undefined : posixArg(pathPrefix), ...rest),
-    runLogged: (command, opts) =>
-      inner.runLogged(args(command), { ...opts, cwd: posixArg(opts.cwd), logPath: posixArg(opts.logPath) }),
-    spawnDetached: (command, opts) => inner.spawnDetached(args(command), { ...opts, logPath: posixArg(opts.logPath) }),
-  };
-}
+import {
+  NOW,
+  posixExec,
+  GIT,
+  TAG_REMOTE,
+  DIST,
+  LS_REMOTE,
+  ONLY_0X,
+  BETA_TRAIN,
+  TRAIN_DONE,
+  FAKE_PID,
+  STAGED_TARGET,
+  MANAGED,
+  LINKED,
+  SHALLOW,
+  FULL,
+  harness,
+  gitRuns,
+  INST,
+  BROOT,
+  NEW,
+  PAYLOAD,
+  DIGEST,
+  apiTags,
+  manifestDoc,
+  binaryHarness,
+  windowsBinaryHarness,
+  currentTarget,
+  runner,
+  BINARY_APPLY,
+  CLONE,
+  VERSIONS,
+  CURRENT,
+  WT,
+  legacyClone,
+  stagedHarness,
+  type Harness,
+  type BinaryOptions,
+} from "./update.rig.ts";
 
 // `update` against fakes. The shell suite proves the git grammar against REAL throwaway repos
 // (scripts/collie-cli.test.sh) — what is proved here is the branching: one predicate, two strategies,
 // the target selection that keeps a routine update inside its major (ADR 0020), and the rule that a
 // managed checkout is never re-linked.
-
-const GIT = `git -C ${ROOT}`;
-const TAG_REMOTE = "https::https://github.com/AltanS/collie.git";
-const DIST = `${ROOT}/web/dist`;
-
-// `git ls-remote --tags` as the remote actually answers: an ANNOTATED tag appears twice, and
-// the peeled (`^{}`) line is the one naming a commit. `nightly` is the ref the anchor must drop;
-// `v1.1.0-rc.1` is parsed but reachable only by an install that is itself on a major-1 prerelease.
-const LS_REMOTE = [
-  "a1a1a1a1\trefs/tags/v0.31.1",
-  "b2b2b2b2\trefs/tags/v0.32.0",
-  "b2peeled\trefs/tags/v0.32.0^{}",
-  "cccccccc\trefs/tags/v1.0.0",
-  "dddddddd\trefs/tags/v1.1.0-rc.1",
-  "eeeeeeee\trefs/tags/nightly",
-  "",
-].join("\n");
-/** The same remote before v1.0.0 was ever tagged. */
-const ONLY_0X = "a1a1a1a1\trefs/tags/v0.31.1\nb2peeled\trefs/tags/v0.32.0\n";
-/** A remote mid-beta-train: the 1.x line exists only as prereleases. */
-const BETA_TRAIN = [
-  "a1a1a1a1\trefs/tags/v0.32.0",
-  "b9b9b9b9\trefs/tags/v1.0.0-beta.9",
-  "c0c0c0c0\trefs/tags/v1.0.0-beta.10",
-  "",
-].join("\n");
-/** The same train once v1.0.0 was cut. */
-const TRAIN_DONE = `${BETA_TRAIN}d0d0d0d0\trefs/tags/v1.0.0\n`;
-
-interface Harness {
-  deps: UpdateDeps;
-  io: ReturnType<typeof capture>;
-  exec: FakeExec;
-  files: FakeFiles;
-  link: FakeLinkFs;
-  restarts: number;
-}
-
-// The detached updater's three new seams (M15/04), faked once for every harness in this file: a
-// clock a test moves by sleeping, a sleep that moves it, and a pid the fake process table does not
-// know — so a lock this suite writes always reads as "the updater is gone".
-export const FAKE_PID = 4242;
-/** The release every checkout fixture in this file updates TO — what its health gate expects back. */
-const STAGED_TARGET = "0.32.0";
-let NOW = 1_700_000_000_000;
-const clock = () => ({
-  now: () => NOW,
-  sleep: (ms: number) => {
-    NOW += ms;
-    return Promise.resolve();
-  },
-  pid: FAKE_PID,
-  execPath: BINARY,
-});
-
-/** A `Net` that reaches nothing: every case scripts the two GETs it expects. */
-const deadNet: Net = {
-  getJson: () => Promise.resolve({ ok: false, failure: { status: null, message: "no network in tests" } }),
-  download: () => Promise.resolve({ ok: false, failure: { status: null, message: "no network in tests" } }),
-  probe: () => Promise.resolve({ ok: false, failure: { status: null, message: "no network in tests" } }),
-  tlsCertificate: () => Promise.resolve({ ok: false, failure: { status: null, message: "no network in tests" } }),
-};
-
-/** `git symbolic-ref -q HEAD` answering non-zero is what "detached, i.e. Herdr-managed" means. */
-const MANAGED: Scripted["answers"] = [[`${GIT} symbolic-ref -q HEAD`, { code: 1 }]];
-/** What `git remote get-url origin` answers on a checkout of Collie itself. Every case needs one:
- *  `update` refuses to fetch a remote that is not the configured update source, so a fixture with no
- *  origin would be refused before it reached the strategy under test. */
-const ORIGIN: NonNullable<Scripted["answers"]> = [
-  [`${GIT} remote get-url origin`, { stdout: "https://github.com/AltanS/collie.git\n" }],
-];
-const LINKED: Scripted["answers"] = [[`${GIT} symbolic-ref -q HEAD`, { code: 0, stdout: "refs/heads/main\n" }]];
-const SHALLOW: Scripted["answers"] = [
-  [`${GIT} rev-parse --is-shallow-repository`, { stdout: "true\n" }],
-];
-const FULL: Scripted["answers"] = [
-  [`${GIT} rev-parse --is-shallow-repository`, { stdout: "false\n" }],
-];
-
-function harness(
-  over: Partial<
-    Scripted & {
-      env: Record<string, string | undefined>;
-      restart: number;
-      /** The version in the checkout's `herdr-plugin.toml` — where the installed MAJOR is read from. */
-      installed: string;
-      /** What `/api/health` answers the detached runner's gate, in order. */
-      health: readonly HealthReply[];
-    }
-  > = {},
-): Harness {
-  const io = capture();
-  const exec = posixExec({
-    ...over,
-    answers: [...(over.answers ?? []), ["/fake/bun --version", { stdout: "1.4.4\n" }], ...ORIGIN],
-  });
-  const seed: SeededFiles = { [`${DIST}/index.html`]: "OLD", [BINARY]: "OLD BINARY" };
-  if (over.installed !== undefined) {
-    seed[`${ROOT}/herdr-plugin.toml`] = `id = "herdr.collie"\nversion = "${over.installed}"\n`;
-  }
-  const files = fakeFiles(seed);
-  const link = fakeLinkFs();
-  const health = healthNet(over.health, STAGED_TARGET);
-  const h: Harness = {
-    io,
-    exec,
-    files,
-    link,
-    restarts: 0,
-    deps: {
-      ctx: context(over.env ?? {}),
-      io,
-      exec,
-      files,
-      link,
-      net: { ...deadNet, getJson: (url) => (url.includes("/api/health") ? health() : deadNet.getJson(url)) },
-      host: hostFor("linux"),
-      arch: "x64",
-      restart: () => {
-        h.restarts++;
-        return Promise.resolve(over.restart ?? EXIT.OK);
-      },
-      ...clock(),
-    },
-  };
-  return h;
-}
-
-/** Only the mutating git calls — `runIn` records its cwd, the predicates use `capture`. */
-const gitRuns = (exec: FakeExec): string[] =>
-  exec.calls.filter((c) => c.startsWith(`${ROOT}$ git `)).map((c) => c.slice(`${ROOT}$ `.length));
 
 describe("one predicate, both decisions", () => {
   test("no branch means Herdr-managed", () => {
@@ -496,10 +373,10 @@ describe("updateCheckout", () => {
   });
 
   test("the consent command names THIS instance's plugin id, not the host's first Collie", () => {
-    // `COLLIE_INSTANCE=next` is registered with Herdr as `herdr.collie-next`. Printing the bare id
+    // `collie-next` is registered with Herdr as `herdr.collie-next`. Printing the bare id
     // here would send the operator to cross a major on a different service on the same host.
     const h = linked("main", "1.0.0");
-    expect(updateCheckout({ ...h.deps, ctx: { ...h.deps.ctx, instance: "next" } }).code).toBe(EXIT.OK);
+    expect(updateCheckout({ ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-next" } }).code).toBe(EXIT.OK);
     expect(h.io.stdout.join("\n")).toContain("update-major --plugin herdr.collie-next");
   });
 
@@ -817,14 +694,14 @@ describe("_apply-update", () => {
     expect(h.io.stdout.join("\n")).not.toContain("update complete");
   });
 
-  // This path has no health gate of its own (ADR 0006), so the restart's code is the whole verdict:
-  // a failed one must not end on `✓ update complete`, and `update` then records no `pass` either.
+  // A failed restart must not end on `✓ update complete`, and `update` then records no `pass` either.
   test("a failed restart stops before the ✓", async () => {
     const h = harness({ answers: [...LINKED, ...SHALLOW], restart: EXIT.FAIL });
     expect(await cmdApplyUpdate(h.deps)).toBe(EXIT.FAIL);
     expect(h.restarts).toBe(1);
     expect(h.io.stdout.join("\n")).not.toContain("update complete");
   });
+
 });
 
 describe("update", () => {
@@ -1116,6 +993,8 @@ describe("update", () => {
   test("a consented crossing does not advertise the release it just took", async () => {
     const h = harness({
       installed: "0.31.1",
+      // The bridge comes up on the major it crossed to.
+      health: [{ version: "1.0.0" }],
       answers: [
         ...MANAGED,
         [`${GIT} ls-remote --tags ${TAG_REMOTE}`, { stdout: LS_REMOTE }],
@@ -1127,7 +1006,6 @@ describe("update", () => {
     expect(h.io.stdout.join("\n")).toContain("crossing to Collie 1.0.0");
     expect(h.io.stdout.join("\n")).not.toContain("NEW MAJOR");
   });
-
 
   // ── One update at a time on this machine ───────────────────────────────────
   // 2026-10-14: two detached updaters for one run built into one tree. The in-place path took no lock
@@ -1276,7 +1154,7 @@ describe("update", () => {
 
   test("a suffixed instance refuses inside its own unit and nowhere else", async () => {
     const h = harness({ installed: "0.31.1", answers: MANAGED_UPDATE });
-    const core = { ...h.deps, ctx: { ...h.deps.ctx, instance: "core" } };
+    const core = { ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-core" } };
     h.files.write("/proc/self/cgroup", `${USER_UNITS}/collie-core.service\n`);
     expect(await cmdUpdate(core)).toBe(EXIT.FAIL);
     expect(parseUpdateRun(h.files.read(`${STATE}/update.json`))?.reason).toContain("collie-core.service");
@@ -1386,233 +1264,6 @@ describe("platformId", () => {
     expect(platformId("win32", "ia32")).toBeNull();
   });
 });
-
-const INST = "/inst";
-const BROOT = `${INST}/versions/1.0.0`;
-const NEW = "1.1.0";
-const PAYLOAD = `collie-${NEW}-linux-x64`;
-const DIGEST = "3f786850e387550fdab836ed7e6dc881de23001b9d9dbb3b9b2b0b0f1a2c3d4e";
-
-/** The `/tags` payload as GitHub actually answers it — the document `parseTagsResponse` reads. */
-const apiTags = (...names: string[]) => names.map((name) => ({ name, commit: { sha: `sha-${name}` } }));
-
-const manifestDoc = (over: JsonObject = {}) => ({
-  schemaVersion: 1,
-  repo: "AltanS/collie",
-  tag: `v${NEW}`,
-  version: NEW,
-  artifacts: [
-    {
-      name: `${PAYLOAD}.tar.gz`,
-      platform: "linux-x64",
-      sha256: DIGEST,
-      size: 4,
-      payloadRoot: PAYLOAD,
-    },
-  ],
-  ...over,
-});
-
-interface BinaryOptions {
-  tags?: readonly { name: string; commit: { sha: string } }[];
-  manifest?: JsonObject | null;
-  /** Fail the manifest GET with this instead of answering it. `manifest: null` is the 404 case. */
-  manifestFailure?: { status: number | null; message: string };
-  /** The digest the download reports — a different one is the corruption case. */
-  digest?: string;
-  tagsFailure?: { status: number | null; message: string };
-  downloadFailure?: { status: number | null; message: string; kind?: "stall" | "slow" };
-  restart?: number;
-  smoke?: { pre?: boolean; post?: boolean };
-  /** The laid candidate's whole answer to `version`, when a case needs more than a wrong word. */
-  smokeAnswer?: Partial<import("./sys.ts").ExecResult>;
-  /** What `<root>/current/bin/collie version` answers — the post-flip check reads it. */
-  currentSays?: string;
-  env?: Record<string, string | undefined>;
-  /** Versions already on disk beside the running one. */
-  others?: readonly string[];
-  /** What `current/bin/collie hooks status --check` answers. Default: exit 0, i.e. nothing to say. */
-  hooksCheck?: Partial<import("./sys.ts").ExecResult>;
-  /** What `current/bin/collie skill status --check` answers. Default: exit 0. */
-  skillCheck?: Partial<import("./sys.ts").ExecResult>;
-  /** What `/api/health` answers, in order — the detached runner's gate polls it (M15/04). */
-  health?: readonly HealthReply[];
-  /** Extra scripted answers, appended after the fixture's own — e.g. a failing systemd bus probe. */
-  answers?: Scripted["answers"];
-  /** What the handoff's synchronous client answers — the user manager accepting, refusing or wedged. */
-  logged?: Scripted["logged"];
-}
-
-/** One `/api/health` answer for the fake net: down, deposed, or up as some version. */
-type HealthReply = { down: true } | { version: string; deposed?: boolean };
-
-/**
- * `/api/health` over the same `Net` seam every other GET goes through, answering `replies` in order
- * and repeating the last one for ever — so a gate that polls sees "down, down, up" without a clock.
- */
-function healthNet(replies: readonly HealthReply[] | undefined, fallback: string) {
-  const queue = [...(replies ?? [{ version: fallback }])];
-  return () => {
-    const reply = queue.length > 1 ? queue.shift()! : (queue[0] ?? { version: fallback });
-    if ("down" in reply) {
-      return Promise.resolve({ ok: false as const, failure: { status: null, message: "connection refused" } });
-    }
-    return Promise.resolve({
-      ok: true as const,
-      value: { version: reply.version, deposed: reply.deposed === true },
-    });
-  };
-}
-
-function binaryHarness(over: BinaryOptions = {}): Harness {
-  const io = capture();
-  const version = (v: string, out = v): [string, Partial<import("./sys.ts").ExecResult>] => [
-    `/inst/versions/${v}/bin/collie version`,
-    { stdout: `${out}\n` },
-  ];
-  const answers: NonNullable<Scripted["answers"]> = [
-    // Not a git checkout: the whole point of this shape.
-    [`git -C ${BROOT} rev-parse --show-prefix`, { code: 1 }],
-    [
-      `/inst/versions/${NEW}/bin/collie version`,
-      over.smokeAnswer ?? { stdout: over.smoke?.pre === false ? "boom\n" : `${NEW}\n` },
-    ],
-    [
-      `${INST}/current/bin/collie version`,
-      { stdout: over.smoke?.post === false ? "boom\n" : `${over.currentSays ?? NEW}\n` },
-    ],
-    version("1.0.0"),
-    [`${INST}/current/bin/collie hooks status --check`, over.hooksCheck ?? { code: EXIT.OK }],
-    [`${INST}/current/bin/collie skill status --check`, over.skillCheck ?? { code: EXIT.OK }],
-  ];
-  const seed: SeededFiles = {
-    [`${BROOT}/herdr-plugin.toml`]: 'id = "herdr.collie"\nversion = "1.0.0"\n',
-    [`${BROOT}/bin/collie`]: "OLD BINARY",
-    [`${BROOT}/web/dist/index.html`]: "OLD",
-  };
-  for (const v of over.others ?? []) seed[`${INST}/versions/${v}/bin/collie`] = "OLDER BINARY";
-  const files = fakeFiles(seed);
-  const exec = posixExec({
-    answers: [...answers, ...(over.answers ?? [])],
-    logged: over.logged,
-    // The client's own output goes where the runner's would have — the file `--status` points at.
-    logSink: (at, text) => files.write(at, (files.read(at) ?? "") + text),
-  });
-  const link = fakeLinkFs({ [`${INST}/current`]: { kind: "symlink", target: BROOT } });
-  const health = healthNet(over.health, NEW);
-  const net: Net = {
-    probe: () => Promise.resolve({ ok: false, failure: { status: null, message: "no probe in this case" } }),
-    tlsCertificate: () => Promise.resolve({ ok: false, failure: { status: null, message: "no probe in this case" } }),
-    getJson: (url) => {
-      if (url.includes("/api/health")) return health();
-      if (url.includes("api.github.com")) {
-        return Promise.resolve(
-          over.tagsFailure === undefined
-            ? { ok: true as const, value: over.tags ?? apiTags("v1.0.0", `v${NEW}`) }
-            : { ok: false as const, failure: over.tagsFailure },
-        );
-      }
-      if (over.manifestFailure !== undefined) {
-        return Promise.resolve({ ok: false as const, failure: over.manifestFailure });
-      }
-      const manifest = over.manifest === undefined ? manifestDoc() : over.manifest;
-      return Promise.resolve(
-        manifest === null
-          ? { ok: false as const, failure: { status: 404, message: "HTTP 404" } }
-          : { ok: true as const, value: manifest },
-      );
-    },
-    download: (_url, dest) => {
-      if (over.downloadFailure !== undefined) {
-        return Promise.resolve({ ok: false as const, failure: over.downloadFailure });
-      }
-      files.write(dest, "tarball bytes");
-      // The fake `tar` cannot write, so the unpacked payload is seeded here — after the scratch
-      // sweep, which is the only ordering that matters to the code under test.
-      const at = `${INST}/.staging/x/${PAYLOAD}`;
-      files.write(`${at}/bin/collie`, "NEW BINARY");
-      files.write(`${at}/web/dist/index.html`, "NEW");
-      files.write(`${at}/herdr-plugin.toml`, `version = "${NEW}"\n`);
-      files.write(`${at}/package.json`, `{"version":"${NEW}"}`);
-      return Promise.resolve({ ok: true as const, sha256: over.digest ?? DIGEST, size: 4 });
-    },
-  };
-  const h: Harness = {
-    io,
-    exec,
-    files,
-    link,
-    restarts: 0,
-    deps: {
-      ctx: context(over.env ?? {}, { root: BROOT }),
-      io,
-      exec,
-      files,
-      link,
-      net,
-      host: hostFor("linux"),
-      arch: "x64",
-      restart: () => {
-        h.restarts++;
-        return Promise.resolve(over.restart ?? EXIT.OK);
-      },
-      ...clock(),
-    },
-  };
-  return h;
-}
-
-/**
- * {@link binaryHarness} on a Windows host: the binary is `collie.exe`, and a rename moves the junction
- * the link seam holds, as `rename(2)` moves a link on a real disk (see `legacyClone` below).
- */
-function windowsBinaryHarness(over: BinaryOptions = {}): Harness {
-  const exe = (at: string, rest: string): string => `${at}/bin/collie.exe ${rest}`;
-  const h = binaryHarness({
-    ...over,
-    answers: [
-      [exe(`${INST}/versions/${NEW}`, "version"), { stdout: `${NEW}\n` }],
-      [exe(`${INST}/current`, "version"), { stdout: `${over.currentSays ?? "0.9.0"}\n` }],
-      [exe(`${INST}/current`, "hooks status --check"), { code: EXIT.OK }],
-      ...(over.answers ?? []),
-    ],
-  });
-  h.deps.host = hostFor("win32");
-  for (const v of over.others ?? []) h.files.write(`${INST}/versions/${v}/bin/collie.exe`, "OLDER BINARY");
-  h.files.write(`${BROOT}/bin/collie.exe`, "OLD BINARY");
-  const rename = h.files.rename;
-  h.files.rename = (from, to) => {
-    rename(from, to);
-    const moved = h.link.entries.get(from);
-    if (moved === undefined) return;
-    h.link.entries.delete(from);
-    h.link.entries.set(to, moved);
-  };
-  return h;
-}
-
-/** What `current` names in the link seam, in the POSIX spelling the fixtures use. */
-const currentTarget = (h: Harness): string | null => {
-  const probe = h.link.entries.get(`${INST}/current`);
-  return probe?.kind === "symlink" ? posixKey(probe.target) : null;
-};
-
-/**
- * The DETACHED RUNNER, driven directly — `collie update` stages and hands off to exactly this
- * (M15/04), so the flip, the restart, the health gate and the rollback are all proved here rather
- * than through the verb that no longer performs them.
- */
-const runner = (h: Harness, a: Omit<ApplyArgs, "handoff">): Promise<number> =>
-  cmdApplyUpdate(h.deps, applyArgv({ ...a, handoff: FAKE_PID }));
-
-/** The runner's argv for the binary fixture: 1.0.0 is on disk, 1.1.0 is being made live. */
-const BINARY_APPLY: Omit<ApplyArgs, "handoff"> = {
-  to: NEW,
-  from: "1.0.0",
-  version: NEW,
-  commit: "",
-  kind: "binary",
-};
 
 describe("collie update on a binary install", () => {
   test("reads the tag list past its first page: the newest release at position 120 of 130 is still found", async () => {
@@ -1811,12 +1462,13 @@ describe("collie update on a binary install", () => {
         ],
       ],
     });
-    expect(await cmdUpdate({ ...h.deps, ctx: { ...h.deps.ctx, instance: "core" } })).toBe(EXIT.OK);
+    expect(await cmdUpdate({ ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-core" } })).toBe(EXIT.OK);
     const client = h.exec.ran[0];
     expect(client?.command[0]).toBe("systemd-run");
     expect(client?.command).toContain("--setenv=COLLIE_INSTANCE=core");
     expect(client?.command.join(" ")).not.toContain("XDG_RUNTIME_DIR");
     expect(client?.env.XDG_RUNTIME_DIR).toBe(`/run/user/${uid}`);
+    // The runner gets the 1.31.0 form of the name (ADR 0194), the same word the unit carries.
     expect(client?.env.COLLIE_INSTANCE).toBe("core");
   });
 
@@ -2694,101 +2346,6 @@ describe("the skill sync after a swap", () => {
 // running install is untouched until that flip, that the flip demands the build's own completeness
 // marker, and that nothing is pruned by an update.
 
-const CLONE = ROOT;
-const VERSIONS = `${CLONE}/versions`;
-const CURRENT = `${CLONE}/current`;
-const WT = (tag: string): string => `${VERSIONS}/${tag}`;
-
-/** A LINKED CLONE that has never staged a version — the shape the first staged update migrates. */
-function legacyClone(over: { answers?: Scripted["answers"]; absent?: string[]; installed?: string } = {}): Harness {
-  const h = harness({
-    installed: over.installed ?? "0.31.1",
-    absent: over.absent,
-    answers: [
-      ...(over.answers ?? []),
-      ...(LINKED ?? []),
-      [`${GIT} ls-remote --tags ${TAG_REMOTE}`, { stdout: LS_REMOTE }],
-      [`${GIT} rev-parse HEAD`, { stdout: "a1a1a1a1\n" }],
-      ...(FULL ?? []),
-    ],
-  });
-  // The two seams are separate fakes, so a `rename(2)` over a symlink has to be joined up here: the
-  // flip renames `.current.new` onto `current` through the FILES seam, and what moves is a symlink
-  // the LINK seam owns. Every probe after the flip — `publishedBinary`, `currentVersionDir` — reads
-  // the link seam, so a fixture that did not model this would answer as if the flip never happened.
-  const rename = h.files.rename;
-  h.files.rename = (from, to) => {
-    rename(from, to);
-    const moved = h.link.entries.get(from);
-    if (moved === undefined) return;
-    h.link.entries.delete(from);
-    h.link.entries.set(to, moved);
-  };
-  return h;
-}
-
-interface StagedOptions {
-  /** The version directories on disk: name → the version its marker names, or null for no marker. */
-  versions?: Record<string, string | null>;
-  /** The directory `current` points at. */
-  current?: string;
-  answers?: Scripted["answers"];
-  /** What `/api/health` answers the detached runner's gate, in order. */
-  health?: readonly HealthReply[];
-}
-
-/** An already-staged checkout: the running root IS a worktree under `versions/`. */
-function stagedHarness(over: StagedOptions = {}): Harness {
-  const current = over.current ?? "v1.0.0";
-  const versions = over.versions ?? { "v1.0.0": "1.0.0" };
-  const root = WT(current);
-  const io = capture();
-  const exec = posixExec({
-    answers: [
-      ...(over.answers ?? []),
-      // A worktree of a tag is detached — which is exactly why the layout, not the HEAD, decides
-      // that this install stages.
-      [`git -C ${root} symbolic-ref -q HEAD`, { code: 1 }],
-      [`git -C ${root} remote get-url origin`, { stdout: "https://github.com/AltanS/collie.git\n" }],
-    ],
-  });
-  const seed: SeededFiles = {
-    [`${root}/herdr-plugin.toml`]: `id = "herdr.collie"\nversion = "${current.slice(1)}"\n`,
-  };
-  for (const [dir, marker] of Object.entries(versions)) {
-    seed[`${VERSIONS}/${dir}/bin/collie`] = "BINARY";
-    if (marker !== null) {
-      seed[`${VERSIONS}/${dir}/.collie-build`] = JSON.stringify({ version: marker, commit: "abc1234" });
-    }
-  }
-  const files = fakeFiles(seed);
-  const link = fakeLinkFs({ [CURRENT]: { kind: "symlink", target: `versions/${current}` } });
-  const health = healthNet(over.health, STAGED_TARGET);
-  const h: Harness = {
-    io,
-    exec,
-    files,
-    link,
-    restarts: 0,
-    deps: {
-      ctx: context({}, { root }),
-      io,
-      exec,
-      files,
-      link,
-      net: { ...deadNet, getJson: (url) => (url.includes("/api/health") ? health() : deadNet.getJson(url)) },
-      host: hostFor("linux"),
-      arch: "x64",
-      restart: () => {
-        h.restarts++;
-        return Promise.resolve(EXIT.OK);
-      },
-      ...clock(),
-    },
-  };
-  return h;
-}
-
 describe("the staged checkout path", () => {
   test("stages the release as a git worktree, builds inside it, then flips `current` with one rename", async () => {
     const h = legacyClone();
@@ -3328,7 +2885,7 @@ describe("the detached updater's health gate", () => {
 });
 
 describe("the detached updater's launch seam", () => {
-  const base = { binary: "/inst/current/bin/collie", args: ["_apply-update", "--to", "1.1.0"], unit: "collie", stamp: "abc", env: {} };
+  const base = { binary: "/inst/current/bin/collie", args: ["_apply-update", "--to", "1.1.0"], unit: "collie", stamp: "abc", env: {}, configDir: null };
 
   test("linux launches the runner with systemd-run --user --collect and a transient unit name", () => {
     const plan = launchPlan({ ...base, host: hostFor("linux"), hasSystemdRun: true, hasSetsid: true });
@@ -3415,6 +2972,7 @@ describe("the detached updater's launch seam", () => {
       hasSetsid: true,
       mirror: mirrorValue(env),
       env,
+      configDir: null,
     });
     const handoff = launchPlan({ ...base, env, host: hostFor("linux"), hasSystemdRun: true, hasSetsid: true });
     expect(setenvOf(handoff.command)).toEqual(setenvOf(api.command));
@@ -3423,7 +2981,7 @@ describe("the detached updater's launch seam", () => {
 
   test("a handoff on a suffixed instance names that instance to its runner", async () => {
     const h = binaryHarness({ env: { COLLIE_INSTANCE: "core", OPENROUTER_API_KEY: "x" } });
-    await cmdUpdate({ ...h.deps, ctx: { ...h.deps.ctx, instance: "core" } });
+    await cmdUpdate({ ...h.deps, ctx: { ...h.deps.ctx, instance: "collie-core" } });
     const command = h.exec.ran.at(-1)?.command ?? [];
     expect(command[0]).toBe("systemd-run");
     expect(command[4]?.startsWith("collie-core-update-")).toBe(true);
@@ -3443,6 +3001,7 @@ describe("the detached updater's launch seam", () => {
     // A narrow, named environment: no credential ever reaches a `--setenv` or a `ps` line.
     expect(Object.keys(client?.env ?? {})).not.toContain("COLLIE_VAPID_PRIVATE");
   });
+
 });
 
 describe("the handoff waits for the manager that will own the runner", () => {
@@ -3525,6 +3084,7 @@ describe("the handoff waits for the manager that will own the runner", () => {
     expect(h.exec.spawned[0]?.command[0]).toBe("setsid");
     expect(parseUpdateRun(h.files.read(RUN_FILE))?.state).toBe("staging");
   });
+
 });
 
 describe("the recorded log tail", () => {

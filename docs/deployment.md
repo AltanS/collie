@@ -580,29 +580,54 @@ allocates one instance per Unix user. Here, one user runs multiple instances.
 
 ### Create the second instance
 
-Set `COLLIE_INSTANCE=<name>` to name the instance. The name must match `[a-z0-9-]{1,16}`. A named
-instance also requires an explicit `COLLIE_PORT`. The CLI exits with an error if this port is
-missing; it infers no default value.
+An instance is named by its full name. The first instance on a host is `collie`. Another one is
+`collie-` and 1 to 16 characters of `[a-z0-9-]`, for example `collie-next`. Inside Collie the
+variable `COLLIE_INSTANCE` holds the short part, `next`, and is absent for `collie`. A named instance
+also requires an explicit `COLLIE_PORT`. The CLI exits with an error if this port is missing; it
+infers no default value.
 
 Create `~/.config/herdr/plugins/config/herdr.collie-<name>/.env`:
 
 ```bash
-COLLIE_INSTANCE=<name>        # required — [a-z0-9-], max 16 chars
+COLLIE_INSTANCE=<name>        # required — the short part: next for collie-next
 COLLIE_PORT=8788              # required for a named instance — no default is inferred
 # Unset, this defaults to ~/.local/state/collie, with no instance suffix
 COLLIE_STATE_DIR=/home/you/.local/state/collie-<name>
 ```
 
-`COLLIE_INSTANCE`, `COLLIE_PORT`, and `COLLIE_STATE_DIR` can all reside in that `.env` file. The
-merged environment resolves the instance. `HERDR_PLUGIN_CONFIG_DIR` overrides the directory where
-the CLI searches for configuration.
+Files and process lists keep the short word (`COLLIE_INSTANCE=next`, `--instance next` in a unit).
+Collie's output and your commands use the full name.
+
+| You type or read | The file holds |
+| --- | --- |
+| `collie status --instance collie-next` | `COLLIE_INSTANCE=next` in `herdr.collie-next/.env` |
+| `collie status --instance collie` | no `COLLIE_INSTANCE` line in `herdr.collie/.env` |
+| `instance  collie-next` in `collie status` | `ExecStart=... _exec-bridge --instance next` in `collie-next.service` |
+
+`COLLIE_INSTANCE`, `COLLIE_PORT`, and `COLLIE_STATE_DIR` can all reside
+in that `.env` file. The merged environment resolves the instance. `HERDR_PLUGIN_CONFIG_DIR`
+overrides the directory where the CLI searches for configuration.
+
+The config folder, the unit (`collie-<name>.service`), the launchd label (`herdr.collie-<name>`), the
+state folder, the log (`collie-<name>.log`) and the `tailscale serve` handler record are named
+`collie-<name>`, the instance's full name. A crew member id is `<host>-<name>`, for example
+`lodge-next` for the instance `collie-next`.
+
+If `COLLIE_INSTANCE` holds a full name by mistake (`COLLIE_INSTANCE=collie-next`), only
+`herdr.collie-next` exists, and no Collie ever ran under the doubled name `collie-collie-next`, the
+command stops with the fix. When the value is in the `.env` file, it says to write
+`COLLIE_INSTANCE=next`, not `collie-next`, in that file. When it is only in your environment, it says
+to set `COLLIE_INSTANCE=next`, or to use `--instance collie-next`. An install
+an older Collie already ran under the doubled name keeps that name and keeps working; `collie doctor`
+says so in one note.
 
 ### Run a service unit per instance
 
 `collie start` writes the unit when the environment sets the instance. The operator does not write
 it by hand. On macOS it writes a launchd plist under `~/Library/LaunchAgents/` instead. The unit
 sets `COLLIE_PORT`, `COLLIE_INSTANCE`, `COLLIE_PLUGIN_ROOT`, `HERDR_PLUGIN_CONFIG_DIR`, and
-`EnvironmentFile=-<config dir>/.env`. `--instance <name>` on `ExecStart` exists solely so two
+`EnvironmentFile=-<config dir>/.env`. Here `<name>` is the short part, `next` for the instance
+`collie-next`. `--instance <name>` on `ExecStart` exists solely so two
 instances that share one binary can distinguish their bridges (`cli/unit.ts` `systemdUnit()`):
 
 ```ini
@@ -617,23 +642,27 @@ EnvironmentFile=-<config dir>/.env
 The CLI maintains a per-instance `tailscale serve` handler file, so running `unserve` on one
 instance does not delete the mapping for another.
 
+Instances that share one install also share its files, so an update started on one restarts only that
+one: the others keep running the old bridge until `collie restart --instance collie-<name>`, and
+`collie status` on each names the restart while the two differ.
+
 ### Target a named instance from the CLI
 
 Every CLI verb (`pair`, `devices`, `url`, `qr`, `crew …`, `logs`, `push-test`, …) resolves its
-target instance from the process environment. Set `COLLIE_INSTANCE` before invoking the verb:
+target instance from `--instance` with the full name, or from `COLLIE_INSTANCE` with the short part:
 
 ```bash
-COLLIE_INSTANCE=next bin/collie pair
+bin/collie pair --instance collie-next
 COLLIE_INSTANCE=next bin/collie devices list
 ```
 
-Without `COLLIE_INSTANCE`, the CLI queries Herdr. Herdr tracks only the unsuffixed plugin, so the
-command executes against the first instance. Always set `COLLIE_INSTANCE` explicitly when running
+Without either, the CLI queries Herdr. Herdr tracks only the unsuffixed plugin, so the
+command executes against the first instance. Always name the instance explicitly when running
 multiple instances on one host to avoid modifying the wrong instance.
 
 ### The refusal rule
 
-If `COLLIE_INSTANCE` is set but `herdr.collie-<name>/.env` is missing, the CLI exits with an error.
+If `COLLIE_INSTANCE=<name>` is set but `herdr.collie-<name>/.env` is missing, the CLI exits with an error.
 It does not fall back to another instance's configuration.
 
 ### Pairing is per instance

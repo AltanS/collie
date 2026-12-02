@@ -8,6 +8,10 @@ import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { AgentList } from "@/components/agent-list";
 import { DurableHome } from "@/components/durable-home";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
+import { canReorder } from "@/lib/order-move";
+import { treeMoveIds } from "@/lib/pane-tree";
+import { sendMove } from "@/components/move-rows";
+import { useOrder } from "@/hooks/use-order";
 import { ProgramSection } from "@/components/program-section";
 import { TrickSpaceSection } from "@/components/trick-session";
 import { LaunchStrip } from "@/components/launch-strip";
@@ -69,6 +73,7 @@ import { Button } from "@/components/ui/button";
 import { FabButton } from "@/components/ui/fab";
 import { Icon } from "@/components/icons/icon";
 import { DashboardViews } from "@/components/dashboard-views";
+import { Dock, DockCell } from "@/components/wide-dashboard";
 
 const NO_TRICK_SESSIONS: readonly AgentView[] = [];
 
@@ -281,10 +286,21 @@ export function HomeRoute() {
   // itself, scrolled into view and focused in its new place (`reveal`), not a toast.
   const pins = usePins();
   const [held, setHeld] = useState<AgentView | null>(null);
+  // Whether the held row can move (lib/order-move.ts `canReorder`), as the list that drew it answered: its Move
+  // entries follow the same answer its drag did.
+  const [heldMovable, setHeldMovable] = useState(false);
+  const holdRow = useCallback((pane: AgentView, movable: boolean) => {
+    setHeld(pane);
+    setHeldMovable(movable);
+  }, []);
   const [reveal, setReveal] = useState<{ rowKey: string } | null>(null);
   const revalidator = useRevalidator();
   const { refused: notPaired } = usePairing();
   const readOnly = isReadOnly(data.device) || notPaired;
+  // A drag in the list moves a pane among the panes of its tab (ADR 0202): where the front machine takes
+  // `POST /api/order` and this device may write. A member that does not answers `order.member_too_old` in a toast.
+  const orderRoute = useOrder(undefined);
+  const canMoveRows = canReorder({ route: orderRoute, writable: !readOnly && data.stale !== true });
 
   // THE FLOATING NEW BUTTON (DESIGN.md §1, M48 spec 01), on the Dashboard tab only: Crew and Files
   // are other lists, and a create entry over them would read as theirs. Drawn when this machine can
@@ -383,8 +399,9 @@ export function HomeRoute() {
   // "+ New" shrinks to the round "+" once the list has scrolled, and grows back at the top (card 3.2).
   const scrolled = useScrolledPast(scrollRef, 24);
   // Only the Dashboard tab with herd rows is the grid. Crew, Files and the durable home keep the phone's column,
-  // centred under the wide header, and the parts under the grid (Launch, the Spaces navigator, Programs, the
-  // Tricks Space) stand in one Space's width, centred in the window, after the last Space.
+  // centred under the wide header. The parts under the grid (Launch, the Spaces navigator, Programs, the Tricks
+  // Space) are the dock: side by side on the grid's own columns, after the last Space (ADR 0158, addendum
+  // 2026-12-01). The empty dashboard has no grid to stand on, so there they keep one centred column.
   const gridList = wide && view === "dashboard" && !screenless;
   const inColumn = (node: ReactNode) => (wide ? <WideColumn width={columnWidth}>{node}</WideColumn> : node);
   // The Files view on a large screen (ADR 0173): one line a space, in a column of at most
@@ -403,15 +420,22 @@ export function HomeRoute() {
     ) : (
       node
     );
-  const underGrid = (node: ReactNode) =>
-    gridList ? (
+  const docked = gridList && !emptyHome;
+  const underGrid = (parts: readonly ReactNode[]) =>
+    docked ? (
+      <Dock columns={columns}>
+        {parts.map((part, i) => (
+          <DockCell key={i}>{part}</DockCell>
+        ))}
+      </Dock>
+    ) : gridList ? (
       <div data-slot="wide-under-grid" className="mx-auto" style={{ width: SPACE_WIDTH }}>
-        <PhoneParts on>{node}</PhoneParts>
+        <PhoneParts on>{parts}</PhoneParts>
       </div>
     ) : (
-      node
+      parts
     );
-  // The scroller's foot, in the phone's order, and on a large screen in one Space's width under the grid.
+  // The scroller's foot, in the phone's order, and on a large screen in one Space's width, centred under the dock.
   const footer = (
     <>
       {/* The footer is the dashboard's meta zone, in widening order: the crew you're part of, an
@@ -485,7 +509,7 @@ export function HomeRoute() {
             {/* The Actions palette (ADR 0165): this screen's commands and the panes to go to, in one list. */}
             <ActionsButton />
             <ServerSwitcher servers={data.servers} scope={data.scope} agents={data.agents} />
-            <SessionSwitcher sessions={sessionsHere} scope={data.scope} viewAll={data.viewAll} />
+            <SessionSwitcher sessions={sessionsHere} scope={data.scope} viewAll={data.viewAll} canWrite={!readOnly && data.stale !== true} onMoved={() => revalidator.revalidate()} />
           </>
         }
         rightTrail={<SettingsGear scope={data.scope} />}
@@ -592,7 +616,9 @@ export function HomeRoute() {
               // The same per-device preference the pane switcher and Settings write (ADR 0071).
               order={prefs.paneOrder}
               onOrderChange={setPaneOrder}
-              onHold={setHeld}
+              onHold={holdRow}
+              {...(!readOnly && data.stale !== true ? { onSeen: () => void revalidator.revalidate() } : {})}
+              {...(canMoveRows ? { onMove: (pane: AgentView, before: string | null) => void sendMove({ level: "pane", id: pane.paneId, before }, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
               // The empty dashboard's large "Start your first agent" card opens the same sheet.
               onFirstStart={fabOffered ? openNew : undefined}
               reveal={reveal}
@@ -631,16 +657,18 @@ export function HomeRoute() {
               with the needs-you switch off. The filtered list and the other tabs are narrower, and
               a launcher under them would read as part of that list. */}
           {view === "dashboard" && needsYouOnly && !screenless &&
-            underGrid(<ProgramSection programs={programsWaiting} servers={data.servers} onOpen={openProgram} />)}
+            underGrid([<ProgramSection key="programs" programs={programsWaiting} servers={data.servers} onOpen={openProgram} />])}
+          {/* Each part is one entry: on a large screen each is a cell of the dock, in this order, and the phone
+              draws them one under the other as before. An entry that is `false` or draws nothing leaves no cell. */}
           {view === "dashboard" && !needsYouOnly && !screenless &&
-            underGrid(
-            <>
-              {/* Above Launch, so Launch keeps its place directly over the Spaces it creates into. */}
-              {programsFirst && <ProgramSection programs={programs} servers={data.servers} onOpen={openProgram} />}
-              <LaunchStrip open={launchOpen} onOpenChange={setLaunchOpen} scope={data.scope} />
-              {/* With no Space and no session the centred empty state is the whole page: no "Spaces (0)" beside it. */}
-              {!(wide && herdEmpty && data.workspaces.length === 0) && (
+            underGrid([
+              /* Above Launch, so Launch keeps its place directly over the Spaces it creates into. */
+              programsFirst && <ProgramSection key="programs" programs={programs} servers={data.servers} onOpen={openProgram} />,
+              <LaunchStrip key="launch" open={launchOpen} onOpenChange={setLaunchOpen} scope={data.scope} />,
+              /* With no Space and no session the centred empty state is the whole page: no "Spaces (0)" beside it. */
+              !(wide && herdEmpty && data.workspaces.length === 0) && (
               <SpaceOverview
+                key="spaces"
                 workspaces={isolateSpaces(data.workspaces, isolatedSpaces)}
                 agents={navPanes.agents}
                 shellPanes={navPanes.shellPanes}
@@ -652,21 +680,20 @@ export function HomeRoute() {
                 onOpenChange={setSpacesOpen}
                 scope={data.scope}
               />
-              )}
-              {!programsFirst && <ProgramSection programs={programs} servers={data.servers} onOpen={openProgram} />}
-              {/* The Tricks Space (M94 slice 03): a trick's own sessions, after the Programs, outside the
-                  herd's groups and counts. Nothing when no trick has a session part. */}
-              <TrickSpaceSection sessions={data.trickSessions ?? NO_TRICK_SESSIONS} onOpen={openTrickSession} />
-            </>,
-            )}
+              ),
+              !programsFirst && <ProgramSection key="programs" programs={programs} servers={data.servers} onOpen={openProgram} />,
+              /* The Tricks Space (M94 slice 03): a trick's own sessions, after the Programs, outside the
+                 herd's groups and counts. Nothing when no trick has a session part. */
+              <TrickSpaceSection key="tricks" sessions={data.trickSessions ?? NO_TRICK_SESSIONS} onOpen={openTrickSession} />,
+            ])}
             </>,
           )}
         </main>
 
         {wide ? (
           <WideColumn width={columnWidth}>
-            {/* The foot lines centre in the window with the parts above them (ADR 0158, addendum 2026-11-23); only the
-                Files view keeps them on its column's left edge. */}
+            {/* The foot lines centre in the window, under the header's views control (ADR 0158, addenda 2026-11-23 and
+                2026-12-01); only the Files view keeps them on its column's left edge. */}
             <div data-slot="wide-foot" className={cn(!filesWide && "mx-auto")} style={{ width: SPACE_WIDTH }}>
               <PhoneParts on>{footer}</PhoneParts>
             </div>
@@ -728,6 +755,10 @@ export function HomeRoute() {
         onClosed={() => revalidator.revalidate()}
         herd={herd}
         onPinChange={(pane) => setReveal({ rowKey: paneRowKey(pane) })}
+        onSeenChange={() => revalidator.revalidate()}
+        // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only. The list nests
+        // by space, so only the roots of the tab take part, and a child drawn under its parent has none (ADR 0204).
+        {...(held !== null && heldMovable ? { move: { ids: treeMoveIds(herd, held, workspaceGroupKey), axis: "y" as const } } : {})}
       />
 
       {fabFloat && !sheetOpen && !keyboardOpen && (

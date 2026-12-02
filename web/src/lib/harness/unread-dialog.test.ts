@@ -265,6 +265,19 @@ const CARD_FIXTURES = {
       // `Enter to select · Esc to cancel`; it showed the card before `idle.dialogRows` and still does.
       "claude--v2325-theme-command--w40.txt",
       "claude--v2325-theme-command--w61.txt",
+      // README: 2.1.333's `/tasks` sheet at 82 columns (issue 879). Its key row now wraps onto a second row
+      // ending `Esc to close`, so the menu grammar declines; the card and its Escape close the sheet.
+      "claude--v2-1-333-tasks-sheet--w82.txt",
+      // README: 2.1.333's agent view opened from the agents panel (issue 879), with the focus in the agent's box
+      // and with the panel's pointer on `◯ main`. Escape is no way back here: in the agent's box it stops the
+      // agent (`esc to stop`). Down, then Enter on `◯ main`, returns to the main session.
+      "claude--v2-1-333-agent-view-escape--w82.txt",
+      "claude--v2-1-333-agent-view-main-focused--w82.txt",
+      // README: 2.1.333's agents panel with an agent picked (`enter to view · x to stop · …`), on the rule and under
+      // the blank row of issue 885. The profile names that key row in `otherScreens`, so the screen reads as a modal
+      // with no grammar.
+      "claude--v2-1-333-agents-panel-agent-picked--w120.txt",
+      "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt",
     ],
     notModals: [
       // corpus, DELIBERATE: a statusline printing numbered rows is refused by ADR 0048 step 4

@@ -44,7 +44,9 @@ export interface TriageSection {
  * Both timestamps absent (an older bridge) yields `false`, so the section is simply empty there.
  */
 export function isUnseen(a: AgentView): boolean {
-  return a.kind !== "shell" && (a.status === "done" || a.status === "idle") && settledUnseen(a);
+  // A child the multiplexer recorded reports its finish to its parent (`quietWhenDone`, set by the bridge,
+  // ADR 0204): it is never unseen on its own. A blocked one still needs you; that is `bucketOf`'s first rule.
+  return a.kind !== "shell" && a.quietWhenDone !== true && (a.status === "done" || a.status === "idle") && settledUnseen(a);
 }
 
 /**
@@ -136,7 +138,7 @@ export function countAlerting(agents: readonly AgentView[], kinds: { blocked: bo
   let n = 0;
   for (const a of realAgentPanes(agents)) {
     const bucket = bucketOf(a);
-    if ((bucket === "needs" && kinds.blocked) || (bucket === "ready" && kinds.done)) n++;
+    if ((bucket === "needs" && kinds.blocked) || (bucket === "ready" && kinds.done && a.manualUnseen !== true)) n++;
   }
   return n;
 }

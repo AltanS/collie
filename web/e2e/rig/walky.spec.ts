@@ -91,6 +91,7 @@ import {
   ensureDraft,
   escape,
   firstRow,
+  inboxCall,
   mintId,
   nudgePattern,
   outsideVerdict,
@@ -815,7 +816,7 @@ test.describe("walky talky", () => {
         // The line the pane receives: the header, `outside` after the sender (its label, or the older form's parenthesis), and no body.
         const nudge = new RegExp(nudgePattern({ id, from: addressPattern(addressOf(sender)), harness: "claude", outside: true }));
         const nudged = (await rig.screenUntil(pane, nudge, 60_000, 200)) !== null;
-        const inbox = new RegExp(`Bash\\(collie walky inbox ${id}\\)[\\s\\S]*${token}`);
+        const inbox = new RegExp(`${inboxCall(id)}[\\s\\S]*${token}`);
         const read = (await rig.screenUntil(pane, inbox, REPLY_MS, 200)) !== null;
         // The answer: a model may rightly decline a peer agent's request (Claude Code 2.1.332, 2 of 4 live runs), so the
         // `collie walky reply` that crosses the border back to the sender is a note only, and the verdict waits for the

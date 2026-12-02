@@ -8,6 +8,7 @@ import type { MachineSample, MuxConfig, SessionCard, SnapshotResponse } from "..
 import { CLIENT_FORWARD_MESSAGE, CLIENT_FORWARD_WRITES, forwardToPeer, MemberPaneReads, type ForwardDeps, type ForwardTransport } from "./forward.ts";
 import {
   mergeSnapshot,
+  narrowedSessionOf,
   narrowPeerBody,
   parsePeerSnapshot,
   SWEEP_VIEW,
@@ -300,7 +301,7 @@ export interface CrewLeadDeps {
   readonly hello?: (
     link: CrewLink,
   ) => Promise<
-    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number }>
+    PeerOutcome<{ readonly version: string | null; readonly mux?: MuxConfig | null; readonly sessions?: readonly SessionCard[] | null; readonly surfaceVersion?: number; readonly clientForward?: number; readonly launchPlace?: number; readonly suggestions?: number; readonly mention?: number; readonly paneSeen?: number; readonly order?: number; readonly paneRelation?: number }>
   >;
   /** This collie's member id and label — the `servers[0]` entry (§9.2). */
   readonly self: { readonly id: string; readonly name: string };
@@ -478,7 +479,7 @@ export interface FollowDistribution {
    * the release from one whose update rolled back and will never state the target (A1). Optional:
    * a caller that passes none leaves the queue to its wall clock and its run bound.
    */
-  readonly leadRun?: () => Pick<UpdateRun, "state" | "runId" | "to"> | null;
+  readonly leadRun?: () => Pick<UpdateRun, "state" | "runId" | "to" | "reason"> | null;
   /** The in-memory queue. Never persisted — a lead restart re-derives it and re-grants. */
   readonly turns: UpdateTurns;
   /** `enrolledAt` per member, the trust store's own ordering. Read through the store each sweep. */
@@ -548,6 +549,17 @@ export class CrewLead {
   private readonly surfaceVersions = new Map<string, number>();
   /** The client path's version each member sent on its last hello (M109 spec 04b), assigned like {@link surfaceVersions}. */
   private readonly clientForwards = new Map<string, number>();
+  /** The `place` grammar each member sent on its last hello (M110), assigned like {@link surfaceVersions}. */
+  private readonly launchPlaces = new Map<string, number>();
+  private readonly suggestionVersions = new Map<string, number>();
+  /** The file-mention number each member sent on its last hello (ADR 0203), assigned like {@link suggestionVersions}. */
+  private readonly mentionVersions = new Map<string, number>();
+  /** The seen route's number each member's last hello announced (ADR 0201). */
+  private readonly paneSeens = new Map<string, number>();
+  /** The order route's number each member's last hello announced (ADR 0202). */
+  private readonly orders = new Map<string, number>();
+  /** The relation contract's number each member's last hello announced (ADR 0204). */
+  private readonly paneRelations = new Map<string, number>();
   /**
    * Members whose CURRENT link has already answered a hello, so their block is as fresh as the link.
    *
@@ -688,6 +700,12 @@ export class CrewLead {
         this.sessionCards.delete(id);
         this.surfaceVersions.delete(id);
         this.clientForwards.delete(id);
+        this.launchPlaces.delete(id);
+        this.suggestionVersions.delete(id);
+        this.mentionVersions.delete(id);
+        this.paneSeens.delete(id);
+        this.orders.delete(id);
+        this.paneRelations.delete(id);
         this.sweptVersions.delete(id);
         this.muxAsked.delete(id);
         this.loggedState.delete(id);
@@ -1245,6 +1263,18 @@ export class CrewLead {
         if (outcome.ok) this.setSurfaceVersion(link.memberId, outcome.value.surfaceVersion ?? null);
         // M109 spec 04b: ASSIGNED too. A member that stops sending it takes no client token's write any more.
         if (outcome.ok) this.setClientForward(link.memberId, outcome.value.clientForward ?? null);
+        // M110: ASSIGNED too. A member that stops sending it takes no launch with `place` any more.
+        if (outcome.ok) this.setLaunchPlace(link.memberId, outcome.value.launchPlace ?? null);
+        // ADR 0200: ASSIGNED too. A member that stops sending it has no suggested prompts for the phone.
+        if (outcome.ok) this.setSuggestionsVersion(link.memberId, outcome.value.suggestions ?? null);
+        // ADR 0203: ASSIGNED too. A member that stops sending it offers no files for its panes.
+        if (outcome.ok) this.setMentionVersion(link.memberId, outcome.value.mention ?? null);
+        // ADR 0201: ASSIGNED too. A member that stops sending it has no seen route for a phone to offer.
+        if (outcome.ok) this.setPaneSeen(link.memberId, outcome.value.paneSeen ?? null);
+        // ADR 0202: ASSIGNED too. A member that stops sending it takes no move any more.
+        if (outcome.ok) this.setOrder(link.memberId, outcome.value.order ?? null);
+        // ADR 0204: ASSIGNED too. A member that stops sending it answers flat rows.
+        if (outcome.ok) this.setPaneRelation(link.memberId, outcome.value.paneRelation ?? null);
       }
     } catch (err) {
       // Defensive, exactly as `sweep` is: failure is a value everywhere in the crew client, so a
@@ -1288,6 +1318,83 @@ export class CrewLead {
     else this.clientForwards.set(memberId, version);
   }
 
+  /**
+   * Whether this member's current link has answered a hello (M110 round 2). {@link muxAsked} holds exactly
+   * that: a successful hello adds the member, and any failed dial forgets it. It dials nobody.
+   */
+  helloAnswered(memberId: string): boolean {
+    return this.muxAsked.has(memberId);
+  }
+
+  /** Record the placement grammar one hello carried, or drop the entry when it carried none. */
+  private setLaunchPlace(memberId: string, version: number | null): void {
+    if (version === null) this.launchPlaces.delete(memberId);
+    else this.launchPlaces.set(memberId, version);
+  }
+
+  /** Record the suggested-prompts number one hello carried, or drop the entry when it carried none. */
+  private setSuggestionsVersion(memberId: string, version: number | null): void {
+    if (version === null) this.suggestionVersions.delete(memberId);
+    else this.suggestionVersions.set(memberId, version);
+  }
+
+  /** The suggested-prompts number a member's last hello announced (ADR 0200), or `null`. It dials nobody. */
+  suggestionsFor(memberId: string): number | null {
+    return this.suggestionVersions.get(memberId) ?? null;
+  }
+
+  /** Record the file-mention number one hello carried, or drop the entry when it carried none. */
+  private setMentionVersion(memberId: string, version: number | null): void {
+    if (version === null) this.mentionVersions.delete(memberId);
+    else this.mentionVersions.set(memberId, version);
+  }
+
+  /** The file-mention number a member's last hello announced (ADR 0203), or `null`. It dials nobody. */
+  mentionFor(memberId: string): number | null {
+    return this.mentionVersions.get(memberId) ?? null;
+  }
+
+  /**
+   * The `place` grammar a member's last hello announced (M110), or `null` for an older build or a member this
+   * lead has not managed a hello with yet. It dials nobody: `/api/config?host=` reads it on every page load.
+   */
+  launchPlaceFor(memberId: string): number | null {
+    return this.launchPlaces.get(memberId) ?? null;
+  }
+
+  /** Record the seen route's number one hello carried, or drop the entry when it carried none. */
+  private setPaneSeen(memberId: string, version: number | null): void {
+    if (version === null) this.paneSeens.delete(memberId);
+    else this.paneSeens.set(memberId, version);
+  }
+
+  /** The seen route's number a member's last hello announced (ADR 0201), or `null` for an older build. It dials nobody. */
+  paneSeenFor(memberId: string): number | null {
+    return this.paneSeens.get(memberId) ?? null;
+  }
+
+  /** Record the order route's number one hello carried, or drop the entry when it carried none. */
+  private setOrder(memberId: string, version: number | null): void {
+    if (version === null) this.orders.delete(memberId);
+    else this.orders.set(memberId, version);
+  }
+
+  /** The order route's number a member's last hello announced (ADR 0202), or `null` for an older build. It dials nobody. */
+  orderFor(memberId: string): number | null {
+    return this.orders.get(memberId) ?? null;
+  }
+
+  /** Record the relation contract's number one hello carried, or drop the entry when it carried none. */
+  private setPaneRelation(memberId: string, version: number | null): void {
+    if (version === null) this.paneRelations.delete(memberId);
+    else this.paneRelations.set(memberId, version);
+  }
+
+  /** The relation contract's number a member's last hello announced (ADR 0204), or `null` for an older build. It dials nobody. */
+  paneRelationFor(memberId: string): number | null {
+    return this.paneRelations.get(memberId) ?? null;
+  }
+
   /** Whether a member's last hello announced the client path this build sends (M109 spec 04b). It dials nobody. */
   takesClientForward(memberId: string): boolean {
     return (this.clientForwards.get(memberId) ?? 0) >= CLIENT_FORWARD_WRITES;
@@ -1328,6 +1435,11 @@ export class CrewLead {
     // a newer member's extra key.
     const capabilities = { ...card.caps } as MuxConfig["capabilities"];
     return { name: card.mux, capabilities, unsupportedKeys: same ? [...block.unsupportedKeys] : [], notes: same ? { ...block.notes } : {} };
+  }
+
+  /** The block that answers for one member session: its card when it sent one by that name, else its block. */
+  private memberMuxOf(memberId: string, session: string | null): MuxConfig | null {
+    return (session === null ? null : this.sessionMuxFor(memberId, session)) ?? this.muxFor(memberId);
   }
 
   /**
@@ -1381,6 +1493,15 @@ export class CrewLead {
       clientForward: this.takesClientForward(resolved.link.memberId),
       // Whether it announced version 2: without it a program's message is refused before any dial (M109 spec 04).
       clientMessage: this.takesClientMessage(resolved.link.memberId),
+      // M110: the `place` grammar it reads (`null` for an older build) and what it said its multiplexer can do,
+      // for the session the request names, so a launch with `place` it cannot read is refused before any dial.
+      launchPlace: this.launchPlaceFor(resolved.link.memberId),
+      // ADR 0202: the order route's number it reads (`null` for an older build), so a move it cannot take is
+      // refused before any dial.
+      order: this.orderFor(resolved.link.memberId),
+      memberMux: this.memberMuxOf(resolved.link.memberId, url.searchParams.get("session")),
+      // Whether its current link has answered a hello yet: no answer is "try again", never "too old".
+      helloAnswered: this.helloAnswered(resolved.link.memberId),
       // This lead's own cap, for §13's refuse-before-forward. The peer enforces its own on arrival.
       maxUploadBytes: this.deps.maxUploadBytes,
       // Every landed forward refreshes this member's receipt, so a watched peer's freshness tracks
@@ -1532,15 +1653,21 @@ export class CrewLead {
    */
   merge(local: SnapshotResponse, plan: SnapshotPlan): SnapshotResponse {
     const now = this.now();
-    return mergeSnapshot(local, {
+    // The session each machine's untagged panes live in, so a parent on another machine is addressed in
+    // full whichever machine the request widened (ADR 0204, `PaneRelationParent`).
+    const ctx: MergeContext = {
       self: this.selfWithMux(),
       peers: this.contributions().map((c) => {
         const view = plan.peer(c.state.memberId);
         const topology = this.sessionTopology(c.state.memberId, c.body, view, now);
-        return Object.assign({}, c, { body: withSessionTopology(narrowPeerBody(c.body, view), topology) });
+        const narrowed: PeerContribution = Object.assign({}, c, { body: withSessionTopology(narrowPeerBody(c.body, view), topology) });
+        const session = c.body === null ? undefined : narrowedSessionOf(c.body.sessions, view);
+        return session === undefined ? narrowed : Object.assign(narrowed, { session });
       }),
       now,
-    });
+    };
+    const selfSession = narrowedSessionOf(local.sessions, plan.local);
+    return mergeSnapshot(local, selfSession === undefined ? ctx : Object.assign(ctx, { selfSession }));
   }
 
   /**

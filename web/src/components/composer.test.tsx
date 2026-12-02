@@ -1,5 +1,5 @@
 import { createRef, useEffect, useMemo, useState } from "react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, Ref } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -3421,12 +3421,12 @@ describe("Composer — draft persistence", () => {
 
   /** Mounts the composer under a harness that can swap `paneId` IN PLACE (no remount) — the harder
    *  of the two realities the component has to survive. */
-  function renderSwitchable(initialPane: string) {
+  function renderSwitchable(initialPane: string, ref?: Ref<ComposerHandle>) {
     let swap: ((id: string) => void) | null = null;
     function Harness() {
       const [paneId, setPaneId] = useState(initialPane);
       swap = setPaneId;
-      return <Composer {...draftProps({ paneId })} />;
+      return <Composer ref={ref} {...draftProps({ paneId })} />;
     }
     const router = createMemoryRouter([{ path: "/", element: <Harness /> }]);
     const view = render(<RouterProvider router={router} />);
@@ -3488,6 +3488,33 @@ describe("Composer — draft persistence", () => {
 
     mount();
     expect(screen.getByPlaceholderText(/type a reply/i)).toHaveValue("");
+  });
+
+  // The suggestion chips' door (ADR 0200): a draft, never a send.
+  it("insertDraft fills an empty box, appends after a space to a typed one, and keeps the draft", async () => {
+    const user = userEvent.setup();
+    const ref = createRef<ComposerHandle>();
+    renderSwitchable("w1:p1", ref);
+    const box = screen.getByPlaceholderText(/type a reply/i);
+
+    act(() => ref.current?.insertDraft("run the tests"));
+    expect(box).toHaveValue("run the tests");
+
+    await user.clear(box);
+    await user.type(box, "first  ");
+    act(() => ref.current?.insertDraft("then commit"));
+    expect(box).toHaveValue("first then commit");
+    expect(loadDraft(undefined, "w1:p1")).toBe("first then commit");
+  });
+
+  it("insertDraft writes into the pane on screen after an in-place pane swap", () => {
+    const ref = createRef<ComposerHandle>();
+    const { swap } = renderSwitchable("w1:p1", ref);
+
+    swap("w1:p2");
+    act(() => ref.current?.insertDraft("for pane B"));
+    expect(loadDraft(undefined, "w1:p2")).toBe("for pane B");
+    expect(loadDraft(undefined, "w1:p1")).toBeNull();
   });
 });
 

@@ -8,6 +8,13 @@ import { chooseDoctorInstance } from "./doctor-instance.ts";
 import { capture, posixKey } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import { COMMANDS, run } from "./program.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
+
+// This machine has no plain folder: a lookup of another name says the first instance was not looked up.
+const NOT_LOOKED_UP = "The first instance, collie, is not in this list: no folder at a fixed place holds its .env, and only --instance collie asks Herdr for its folder.";
 
 // M71 spec 04: `collie doctor --instance <name>`. The lane comes from the flag, wins over a
 // different COLLIE_INSTANCE, and nothing exported for another lane leaks in. Doctor alone takes it.
@@ -15,18 +22,19 @@ import { COMMANDS, run } from "./program.ts";
 const HOME = "/home/pat";
 const ROOT = `${HOME}/.config/herdr/plugins/config`;
 
-/** A fake config root: the dirs `readdir` lists, and the `.env` files that exist. */
-function fakeFs(dirs: readonly string[], envs: readonly string[]) {
+/** A fake config root: the dirs `readdir` lists, and the `.env` files that exist (with their text). */
+function fakeFs(dirs: readonly string[], envs: readonly string[], texts: Readonly<Record<string, string>> = {}) {
   const files = new Set(envs);
   // `listInstances` joins with the machine's separator, so a lookup folds to the POSIX spelling first.
   return {
     fileExists: (p: string) => files.has(posixKey(p)),
     listDir: (p: string): string[] => (posixKey(p) === ROOT ? [...dirs] : []),
+    readFile: (p: string): string | null => (files.has(posixKey(p)) ? (texts[posixKey(p)] ?? "") : null),
   };
 }
 
 describe("listInstances", () => {
-  test("lists each herdr.collie-<name> with a .env, and default first", () => {
+  test("lists each herdr.collie-<name> with a .env, and `collie` first", () => {
     const fs = fakeFs(
       ["herdr.collie", "herdr.collie-zellij", "herdr.collie-next", "herdr.collie-tmux", "herdr.pouch"],
       [
@@ -36,7 +44,7 @@ describe("listInstances", () => {
         `${ROOT}/herdr.collie-zellij/.env`,
       ],
     );
-    expect(listInstances(HOME, fs.fileExists, fs.listDir)).toEqual(["default", "next", "tmux", "zellij"]);
+    expect(listInstances(HOME, fs)).toEqual(["collie", "collie-next", "collie-tmux", "collie-zellij"]);
   });
 
   test("skips a dir with no .env and a name that is not an instance shape", () => {
@@ -44,17 +52,36 @@ describe("listInstances", () => {
       ["herdr.collie-empty", "herdr.collie-Bad", "herdr.collie-next"],
       [`${ROOT}/herdr.collie-Bad/.env`, `${ROOT}/herdr.collie-next/.env`],
     );
-    expect(listInstances(HOME, fs.fileExists, fs.listDir)).toEqual(["next"]);
+    expect(listInstances(HOME, fs)).toEqual(["collie-next"]);
   });
 
-  test("the legacy ~/.config/collie/.env counts as default", () => {
+  test("the order is a plain comparison of the folder names, the same in every locale", () => {
+    const dirs = ["herdr.collie-a1", "herdr.collie-a-b", "herdr.collie-ab", "herdr.collie-a"];
+    const fs = fakeFs(dirs, dirs.map((dir) => `${ROOT}/${dir}/.env`));
+    expect(listInstances(HOME, fs)).toEqual(["collie-a", "collie-a-b", "collie-a1", "collie-ab"]);
+  });
+
+  test("the legacy ~/.config/collie/.env counts as `collie`", () => {
     const fs = fakeFs([], [`${HOME}/.config/collie/.env`]);
-    expect(listInstances(HOME, fs.fileExists, fs.listDir)).toEqual(["default"]);
+    expect(listInstances(HOME, fs)).toEqual(["collie"]);
+  });
+
+  test("a folder is named by the instance its .env makes it, by the 1.31.0 rule (ADR 0194)", () => {
+    // A member made by `crew add --instance collie-hc`: the plain folder with COLLIE_INSTANCE=hc.
+    const member = fakeFs(["herdr.collie"], [`${ROOT}/herdr.collie/.env`], { [`${ROOT}/herdr.collie/.env`]: "COLLIE_PORT=9000\nCOLLIE_INSTANCE=hc\n" });
+    expect(listInstances(HOME, member)).toEqual(["collie-hc"]);
+    // A named folder whose line 1.31.0 read under a doubled name, and ran (its unit exists).
+    const env = `${ROOT}/herdr.collie-x/.env`;
+    const ran = fakeFs(["herdr.collie-x"], [env, `${HOME}/.config/systemd/user/collie-collie-x.service`], { [env]: "COLLIE_INSTANCE=collie-x\n" });
+    expect(listInstances(HOME, ran)).toEqual(["collie-collie-x"]);
+    // The same, never run: the guard's case, listed by the name the person meant.
+    const fresh = fakeFs(["herdr.collie-x"], [env], { [env]: "COLLIE_INSTANCE=collie-x\n" });
+    expect(listInstances(HOME, fresh)).toEqual(["collie-x"]);
   });
 
   test("no config at all is no instances", () => {
     const fs = fakeFs([], []);
-    expect(listInstances(HOME, fs.fileExists, fs.listDir)).toEqual([]);
+    expect(listInstances(HOME, fs)).toEqual([]);
   });
 });
 
@@ -67,12 +94,12 @@ describe("instanceAmbient", () => {
     HOME,
   };
 
-  test("a name replaces COLLIE_INSTANCE and drops the three values that would leak", () => {
+  test("a lane replaces COLLIE_INSTANCE and drops the three values that would leak", () => {
     expect(instanceAmbient(leaky, "next")).toEqual({ COLLIE_INSTANCE: "next", HOME });
   });
 
-  test("default removes COLLIE_INSTANCE instead of setting it", () => {
-    expect(instanceAmbient(leaky, "default")).toEqual({ HOME });
+  test("the plain lane removes COLLIE_INSTANCE instead of setting it", () => {
+    expect(instanceAmbient(leaky, null)).toEqual({ HOME });
   });
 
   test("the input env is left alone", () => {
@@ -81,18 +108,20 @@ describe("instanceAmbient", () => {
   });
 });
 
+const L = "collie, collie-next, collie-tmux, collie-zellij";
+
 describe("chooseDoctorInstance", () => {
-  const known = () => ["default", "next", "tmux", "zellij"];
+  const known = () => ["collie", "collie-next", "collie-tmux", "collie-zellij"];
 
   test("reads --instance <name> and --instance=<name>, and passes the other args through", () => {
-    expect(chooseDoctorInstance(["--json", "--instance", "next"], known)).toEqual({
+    expect(chooseDoctorInstance(["--json", "--instance", "collie-next"], known)).toEqual({
       ok: true,
-      instance: "next",
+      instance: "collie-next",
       rest: ["--json"],
     });
-    expect(chooseDoctorInstance(["--instance=tmux", "--json"], known)).toEqual({
+    expect(chooseDoctorInstance(["--instance=collie-tmux", "--json"], known)).toEqual({
       ok: true,
-      instance: "tmux",
+      instance: "collie-tmux",
       rest: ["--json"],
     });
   });
@@ -101,36 +130,73 @@ describe("chooseDoctorInstance", () => {
     expect(chooseDoctorInstance(["--json"], known)).toEqual({ ok: true, instance: undefined, rest: ["--json"] });
   });
 
-  test("default is accepted even when no config lists it", () => {
-    expect(chooseDoctorInstance(["--instance", "default"], () => [])).toEqual({
-      ok: true,
-      instance: "default",
-      rest: [],
+  test("`collie` where no first instance exists is refused with the list, like any unknown name", () => {
+    expect(chooseDoctorInstance(["--instance", "collie"], () => ["collie-hc"])).toEqual({
+      ok: false,
+      message: 'error: no instance "collie" here. Instances here: collie-hc.',
+    });
+    expect(chooseDoctorInstance(["--instance", "collie"], () => ["collie", "collie-hc"])).toEqual({ ok: true, instance: "collie", rest: [] });
+  });
+
+  test("`default` names collie-default too, when that instance is here", () => {
+    expect(chooseDoctorInstance(["--instance", "default"], () => ["collie", "collie-default"])).toEqual({
+      ok: false,
+      message:
+        'error: no instance "default" here. The first instance is named collie: use --instance collie. An instance named collie-default is here too: use --instance collie-default for it. Instances here: collie, collie-default.',
+      fullName: "collie-default",
     });
   });
 
   test("an unknown name is refused with the list", () => {
+    expect(chooseDoctorInstance(["--instance", "collie-nxt"], known)).toEqual({
+      ok: false,
+      message: 'error: no instance "collie-nxt" here. Instances here: collie, collie-next, collie-tmux, collie-zellij.',
+    });
     expect(chooseDoctorInstance(["--instance", "nxt"], known)).toEqual({
       ok: false,
-      message: 'error: no instance "nxt" here; instances: default, next, tmux, zellij',
+      message: 'error: no instance "nxt" here. An instance is named collie, or collie- and a word, for example collie-nxt. Instances here: collie, collie-next, collie-tmux, collie-zellij.',
+    });
+  });
+
+  test("a short word is refused, and the refusal names the full name when that instance is here", () => {
+    expect(chooseDoctorInstance(["--instance", "next"], known)).toEqual({
+      ok: false,
+      message: 'error: no instance "next" here. Its name is collie-next: use --instance collie-next. Instances here: collie, collie-next, collie-tmux, collie-zellij.',
+      fullName: "collie-next",
+    });
+    // A short word with no such instance here names no full name, and shows the rule with an example.
+    expect(chooseDoctorInstance(["--instance", "work"], known)).toEqual({
+      ok: false,
+      message: 'error: no instance "work" here. An instance is named collie, or collie- and a word, for example collie-work. Instances here: collie, collie-next, collie-tmux, collie-zellij.',
+    });
+  });
+
+  test("`default` is no instance name any more", () => {
+    expect(chooseDoctorInstance(["--instance", "default"], known)).toEqual({
+      ok: false,
+      message: 'error: no instance "default" here. The first instance is named collie: use --instance collie. Instances here: collie, collie-next, collie-tmux, collie-zellij.',
     });
   });
 
   test("a bad shape is refused with the list", () => {
     const r = chooseDoctorInstance(["--instance", "Next"], known);
-    expect(r).toEqual({ ok: false, message: 'error: no instance "Next" here; instances: default, next, tmux, zellij' });
+    expect(r).toEqual({ ok: false, message: 'error: no instance "Next" here. An instance is named collie, or collie- and a word, for example collie-work. Instances here: collie, collie-next, collie-tmux, collie-zellij.' });
   });
 
   test("a missing value is refused, not read as the next flag", () => {
     for (const args of [["--instance"], ["--instance", "--json"]]) {
       const r = chooseDoctorInstance(args, known);
-      expect(r.ok).toBe(false);
+      expect(r).toEqual({ ok: false, message: `error: --instance needs a name. An instance is named collie, or collie- and a word, for example collie-work. Instances here: ${L}.` });
     }
+    // An empty value is refused, with the naming rule.
+    const empty = chooseDoctorInstance(["--instance="], known);
+    expect(empty.ok).toBe(false);
+    expect(empty.ok ? "" : empty.message).toContain("--instance needs a name. An instance is named collie, or collie- and a word");
   });
 
   test("no instances on the machine says none", () => {
-    const r = chooseDoctorInstance(["--instance=next"], () => []);
-    expect(r).toEqual({ ok: false, message: 'error: no instance "next" here; instances: none' });
+    const r = chooseDoctorInstance(["--instance=collie-next"], () => []);
+    expect(r).toEqual({ ok: false, message: 'error: no instance "collie-next" here. Instances here: none.' });
   });
 });
 
@@ -160,7 +226,7 @@ describe("loadContext with an instance", () => {
   test("the flag beats a different COLLIE_INSTANCE, and nothing exported for it leaks", () => {
     const home = machine();
     const ctx = loadContext(quiet, {
-      instance: "next",
+      instance: "collie-next",
       ambient: {
         HOME: home,
         PATH: "",
@@ -170,16 +236,16 @@ describe("loadContext with an instance", () => {
         COLLIE_PORT: "9999",
       },
     });
-    expect(ctx.instance).toBe("next");
+    expect(ctx.instance).toBe("collie-next");
     expect(ctx.configDir).toBe(join(home, ".config", "herdr", "plugins", "config", "herdr.collie-next"));
     expect(ctx.stateDir).toBe(`${home}/state-next`);
     expect(ctx.env.COLLIE_PORT).toBe("8788");
   });
 
-  test("default clears the instance the environment named", () => {
+  test("`collie` clears the instance the environment named", () => {
     const home = machine();
     const ctx = loadContext(quiet, {
-      instance: "default",
+      instance: "collie",
       ambient: {
         HOME: home,
         PATH: "",
@@ -188,7 +254,7 @@ describe("loadContext with an instance", () => {
         COLLIE_STATE_DIR: `${home}/state-leaked`,
       },
     });
-    expect(ctx.instance).toBeNull();
+    expect(ctx.instance).toBe("collie");
     expect(ctx.configDir).toBe(join(home, ".config", "herdr", "plugins", "config", "herdr.collie"));
     expect(ctx.stateDir).not.toContain("state-leaked");
   });
@@ -196,7 +262,7 @@ describe("loadContext with an instance", () => {
   test("without the option the ambient environment still decides", () => {
     const home = machine();
     const ctx = loadContext(quiet, { ambient: { HOME: home, PATH: "", COLLIE_INSTANCE: "tmux", COLLIE_PORT: "8789" } });
-    expect(ctx.instance).toBe("tmux");
+    expect(ctx.instance).toBe("collie-tmux");
   });
 });
 
@@ -226,7 +292,15 @@ describe("the doctor verb", () => {
     const io = capture();
     expect(await run(["doctor", "--instance", "nxt"], io, COMMANDS)).toBe(EXIT.USAGE);
     expect(io.stdout).toEqual([]);
-    expect(io.stderr).toEqual(['error: no instance "nxt" here; instances: next']);
+    expect(io.stderr).toEqual(['error: no instance "nxt" here. An instance is named collie, or collie- and a word, for example collie-nxt. Instances here: collie-next. ' + NOT_LOOKED_UP]);
+  });
+
+  test("a short word exits 2 and names the full name", async () => {
+    machineWithNext();
+    const io = capture();
+    expect(await run(["doctor", "--instance", "next"], io, COMMANDS)).toBe(EXIT.USAGE);
+    expect(io.stdout).toEqual([]);
+    expect(io.stderr).toEqual(['error: no instance "next" here. Its name is collie-next: use --instance collie-next. Instances here: collie-next. ' + NOT_LOOKED_UP]);
   });
 
   test("a bad shape exits 2", async () => {

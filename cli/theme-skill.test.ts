@@ -14,6 +14,10 @@ import { EXIT } from "./io.ts";
 import { run } from "./program.ts";
 import { cmdThemeCheck, type ThemeFiles } from "./theme-check.ts";
 import { pageSection, THEME_SKILL_SECTIONS, themeSkillText } from "./theme-skill.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // `collie theme skill` (M59): the brief an agent reads before it writes a theme. These tests hold it
 // to the parser, so the brief can never teach a key the parser refuses or miss one it accepts.

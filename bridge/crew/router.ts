@@ -22,7 +22,14 @@ import {
 import { CREW_MACHINE_FIELD } from "../machine-stats.ts";
 import type { MachineSample } from "../types.ts";
 import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./follow.ts";
+import { LEAD_READS_HEADER, parseLeadReads } from "./lead-reads.ts";
 import type { ClientRecord } from "../client-mark.ts";
+import { LAUNCH_PLACE_VERSION } from "../launch-place.ts";
+import { SUGGESTIONS_VERSION } from "../suggestions.ts";
+import { MENTION_VERSION } from "../mention.ts";
+import { PANE_SEEN_VERSION } from "../pane-seen.ts";
+import { ORDER_VERSION } from "../order-store.ts";
+import { leadReadsRelations, PANE_RELATION_VERSION, withoutRelationFields } from "../pane-relation.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -143,6 +150,29 @@ export const CREW_SURFACE_FIELD = "surfaceVersion";
  * a client token's write to this member before any dial (`owner.member_too_old`).
  */
 export const CREW_CLIENT_FORWARD_FIELD = "clientForward";
+
+/**
+ * The OPTIONAL field a `hello` answer announces the placement grammar on (M110): one small integer,
+ * `LAUNCH_PLACE_VERSION` (bridge/launch-place.ts), the `place` object of `POST /api/launch` this build reads.
+ * **Absent means "an older build"**: the lead then refuses a launch whose body holds `place` before any dial
+ * (`launch.member_too_old`), so an older member never reads a wanted split as a new tab or a new space.
+ * Every later addition inside `place` raises the number.
+ */
+export const CREW_LAUNCH_PLACE_FIELD = "launchPlace";
+
+/**
+ * The OPTIONAL field a `hello` answer announces the suggested-prompts list on (ADR 0200): one small integer,
+ * `SUGGESTIONS_VERSION` (bridge/suggestions.ts). **Absent means "an older build"**: that member sends no
+ * `suggestions` on its panes, and the lead publishes no `suggestions` for it in `/api/config?host=`.
+ */
+export const CREW_SUGGESTIONS_FIELD = "suggestions";
+
+/**
+ * The OPTIONAL field a `hello` answer announces the file mention on (ADR 0203): one small integer,
+ * `MENTION_VERSION` (bridge/mention.ts). **Absent means "an older build"**: that member sends no `mention` on
+ * its panes and no `cwdDir` on its Files listing, and the lead publishes no `mention` for it in `/api/config?host=`.
+ */
+export const CREW_MENTION_FIELD = "mention";
 
 /**
  * The lead's REQUEST for a fresh preflight on the snapshot it is about to read (§19).
@@ -964,6 +994,18 @@ type HelloBody = {
   surfaceVersion?: number;
   /** The client path's version this peer takes (M109 spec 04b). See {@link CREW_CLIENT_FORWARD_FIELD}. */
   clientForward?: number;
+  /** The `place` grammar this peer's launch route reads (M110). See {@link CREW_LAUNCH_PLACE_FIELD}. */
+  launchPlace?: number;
+  /** The suggested-prompts list this peer sends on its panes (ADR 0200). See {@link CREW_SUGGESTIONS_FIELD}. */
+  suggestions?: number;
+  /** The file mention this peer serves (ADR 0203). See {@link CREW_MENTION_FIELD}. */
+  mention?: number;
+  /** The seen route's number this peer reads (ADR 0201, `bridge/pane-seen.ts`). */
+  paneSeen?: number;
+  /** The order route's number this peer reads (ADR 0202, `bridge/order-store.ts`). */
+  order?: number;
+  /** The relation contract's number this peer serves (ADR 0204, `bridge/pane-relation.ts`). */
+  paneRelation?: number;
 };
 
 /**
@@ -1417,6 +1459,20 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       // M109 spec 04b: this build takes a client token's write on the client path, whenever it serves the
       // 1:1 routes at all. One integer, no secret.
       if (deps.dispatch !== undefined) hello.clientForward = CLIENT_FORWARD_VERSION;
+      // M110: the `place` grammar this build's launch route reads, whenever it serves the 1:1 routes at all.
+      // One integer, no secret.
+      if (deps.dispatch !== undefined) hello.launchPlace = LAUNCH_PLACE_VERSION;
+      // ADR 0200: this build sends `suggestions` on its panes, whenever it serves the 1:1 routes at all. One
+      // integer, no secret.
+      if (deps.dispatch !== undefined) hello.suggestions = SUGGESTIONS_VERSION;
+      // ADR 0203: this build sends `mention` on its panes, by the same rule. One integer, no secret.
+      if (deps.dispatch !== undefined) hello.mention = MENTION_VERSION;
+      // ADR 0201: the seen route's number, on the same terms. One integer, no secret.
+      if (deps.dispatch !== undefined) hello.paneSeen = PANE_SEEN_VERSION;
+      // ADR 0202: the order route's number, on the same terms. One integer, no secret.
+      if (deps.dispatch !== undefined) hello.order = ORDER_VERSION;
+      // ADR 0204: the relation contract's number, on the same terms. One integer, no secret.
+      if (deps.dispatch !== undefined) hello.paneRelation = PANE_RELATION_VERSION;
       return new Response(JSON.stringify(hello), {
         status: 200,
         headers: crewResponseHeaders(verdict.self),
@@ -1550,13 +1606,18 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       // **WIDENING NEVER TRAVELS AS A HOST.** It is a second dimension of one machine, so a widened
       // ask says `sessions=all` and never a `host=`, and the refusal below still stands for the
       // dispatched routes.
-      const body = deps.snapshot(selectView(url));
-      if (body === undefined) {
+      const answer = deps.snapshot(selectView(url));
+      if (answer === undefined) {
         return new Response(JSON.stringify({ error: "unknown session" }), {
           status: 404,
           headers: crewResponseHeaders(verdict.self),
         });
       }
+      // ADR 0204: the raw relation claims and this member's own resolution go only to a lead that reads
+      // them, known by the numbers its sweep states (`X-Crew-Lead-Reads`). An older lead would pass them
+      // through to its phone and a read token unmasked; it sends no such header and gets rows with no
+      // trace of the feature.
+      const body = leadReadsRelations(parseLeadReads(headerValue(req, LEAD_READS_HEADER))) ? answer : withoutRelationFields(answer);
       // No `etag` and no conditional handling: the lead re-serialises this body into its merged
       // snapshot, so a 304 here would save a transfer the lead cannot pass on and would leave it
       // with nothing to merge. Proxied reads (§9.1, M4/05) are the opposite case and keep theirs.

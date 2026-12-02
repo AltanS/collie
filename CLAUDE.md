@@ -767,6 +767,11 @@ lint guard, the crew-wire guard or the `flake.lock` guard.
   person saw. The ground truth is
   [`ASK_FIELD_NOTES.md`](./web/src/lib/grammar/ASK_FIELD_NOTES.md); re-walk it before touching the
   recipe. Other harnesses' free-text rows (Grok, pi, opencode) stay `free-text` and untyped.
+- **The bridge resolves who started whom; clients only draw it.** Raw claims (`relationClaim`: the
+  multiplexer's parent record, Collie's Herdr pane tags) cross the crew wire, and one resolver per answer
+  (`bridge/pane-relation.ts`) puts `relation` and `quietWhenDone` on each row. A tag never silences a
+  row; only a `mux` child is quiet when done, and a blocked child always alerts
+  ([ADR 0204](./.adr/0204-the-bridge-resolves-who-started-whom.md)).
 - **The phone parses what the phone draws; the bridge parses only what it must act on alone.** Every
   pane grammar is client-side, under `web/src/lib/harness/`. The bridge holds one,
   `extractClaudeSessionName`, and only because the bridge itself consumes it, for a label that must

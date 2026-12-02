@@ -219,6 +219,31 @@ const NEUTRAL = new Set([
   "claude--v2325-first-run-thirdparty-methods--w61.txt",
   "claude--v2325-theme-command--w40.txt",
   "claude--v2325-theme-command--w61.txt",
+  // Claude Code 2.1.333's agents panel under a free box, with a blank row under the box or none (issue
+  // 885), a fresh box before a slow statusline prints, and an agent's own view opened from the panel
+  // (issue 879): ordinary boxes with a footer, no dialog. The `/tasks` sheet asks no question; it shows
+  // the unread-dialog card (unread-dialog.test.ts).
+  "claude--v2-1-333-agents-panel-statusline-gap--w120.txt",
+  "claude--v2-1-333-agents-panel-statusline-gap-tick--w120.txt",
+  "claude--v2-1-333-agents-panel-statusline-gap--w82.txt",
+  "claude--v2-1-333-agents-panel-statusline-gap--w40.txt",
+  "claude--v2-1-333-agents-panel-no-statusline--w120.txt",
+  "claude--v2-1-333-agents-panel-no-statusline--w82.txt",
+  "claude--v2-1-333-agents-panel-slow-statusline--w120.txt",
+  "claude--v2-1-333-agents-panel-slow-statusline--w82.txt",
+  "claude--v2-1-333-statusline-not-drawn--w120.txt",
+  "claude--v2-1-333-agent-view--w120.txt",
+  "claude--v2-1-333-agent-view--w82.txt",
+  "claude--v2-1-333-agent-view-escape--w82.txt",
+  "claude--v2-1-333-agent-view-main-focused--w82.txt",
+  "claude--v2-1-333-tasks-sheet--w82.txt",
+  // The same panel focused (`❯ ● main`) or an agent picked in it, on the rule and under the blank row, and
+  // issue 885's 2.1.325 layout (the report's shape with neutral words): no dialog for a reader to lift.
+  "claude--v2-1-333-agents-panel-focused--w120.txt",
+  "claude--v2-1-333-agents-panel-agent-picked--w120.txt",
+  "claude--v2-1-333-agents-panel-statusline-gap-focused--w120.txt",
+  "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt",
+  "claude--v2-1-325-agents-panel-statusline-gap--w165.txt",
 ]);
 
 const allClaudeFixtures = readdirSync(PANES_DIR)

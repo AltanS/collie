@@ -13,6 +13,7 @@ import {
   type MuxSnapshot,
   type MuxSpaceRequest,
   type MuxSubscription,
+  type MuxSplitRequest,
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../mux/types.ts";
@@ -170,6 +171,11 @@ class StubAdapter implements MuxAdapter {
     return Promise.resolve(muxOk({ paneId: "%9", spaceId: "space", spaceLabel: "space", tabId: "tab", cwd: "/tmp" }));
   }
 
+  splitPane(_request: MuxSplitRequest) {
+    this.calls.push("splitPane");
+    return Promise.resolve(muxOk({ paneId: "%10", spaceId: "space", spaceLabel: "space", tabId: "tab", cwd: "/tmp" }));
+  }
+
   renameTab(_tabId: string, _label: string) {
     this.calls.push("renameTab");
     return Promise.resolve(muxAck());
@@ -247,6 +253,7 @@ describe("withAgentHints", () => {
     await wrapped.renamePane("%1", "label");
     await wrapped.closePane("%1");
     await wrapped.createTab({ spaceId: "space" });
+    await wrapped.splitPane({ paneId: "%1", direction: "right" });
     await wrapped.renameTab("tab", "label");
     await wrapped.closeTab("tab");
     await wrapped.createSpace({ cwd: "/tmp" });
@@ -259,6 +266,7 @@ describe("withAgentHints", () => {
       "renamePane",
       "closePane",
       "createTab",
+      "splitPane",
       "renameTab",
       "closeTab",
       "createSpace",

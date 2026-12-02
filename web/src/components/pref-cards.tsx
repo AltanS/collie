@@ -7,7 +7,7 @@ import { Button, PILL_HOVER } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useDashPrefs } from "@/hooks/use-dash-prefs";
-import { CHAT_FONT_MAX, CHAT_FONT_MIN, useDisplayPrefs } from "@/hooks/use-display-prefs";
+import { CHAT_FONT_MAX, CHAT_FONT_MIN, suggestedPromptsOf, useDisplayPrefs } from "@/hooks/use-display-prefs";
 import { useLocale } from "@/hooks/use-locale";
 import { t, type MessageKey } from "@/lib/i18n";
 import { useMuxUnsupportedKeys } from "@/lib/mux-capability";
@@ -97,6 +97,21 @@ export function TapToTypeControl() {
   const { prefs, setTapToFocus } = useDisplayPrefs();
   return (
     <SwitchCard icon="type-into-terminal" label="settings.display.tapToType.label" hint="settings.display.tapToType.hint" checked={prefs.tapToFocus} onChange={setTapToFocus} />
+  );
+}
+
+/** Whether Chat draws the agent's suggested next prompts as chips above the box (ADR 0200). On by default. */
+export function SuggestedPromptsControl() {
+  useLocale();
+  const { prefs, setSuggestedPrompts } = useDisplayPrefs();
+  return (
+    <SwitchCard
+      icon="message-agent"
+      label="settings.suggestedPrompts.title"
+      hint="settings.suggestedPrompts.description"
+      checked={suggestedPromptsOf(prefs)}
+      onChange={setSuggestedPrompts}
+    />
   );
 }
 

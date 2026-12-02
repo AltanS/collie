@@ -1844,6 +1844,25 @@ svg[data-mark].mark-steps .ct-tw {
   }
 }
 
+/* A ROW IN A MOVE (hooks/use-reorder-drag.ts, ADR 0202). The dragged row dims; the row a drop would land in front of
+   carries a 2px bar of the focus ink on its leading edge (the last row on its trailing edge, for the end). Inset
+   shadows, so no row's box moves (DESIGN.md §2). A strip runs across, so its bar stands on the left edge. */
+[data-reordering] {
+  opacity: 0.5;
+}
+[data-drop-before] {
+  box-shadow: inset 0 2px 0 0 var(--color-ring);
+}
+[data-drop-after] {
+  box-shadow: inset 0 -2px 0 0 var(--color-ring);
+}
+[data-order-axis="x"] [data-drop-before] {
+  box-shadow: inset 2px 0 0 0 var(--color-ring);
+}
+[data-order-axis="x"] [data-drop-after] {
+  box-shadow: inset -2px 0 0 0 var(--color-ring);
+}
+
 /* THE KEYBOARD'S RING over the sidebar (M108, lib/shortcuts/sidebar-focus.ts). Navigate mode marks the row
    it stands on with `data-shortcut-focus`. DESIGN.md's focus channel, set apart from the row's own state
    border: a 2px outline in the focus ring ink, 2px out, so it never moves the row and shows on the current
