@@ -2,6 +2,7 @@
 
 Status: **Accepted** (2026-08-06)
 Date: 2026-08-06
+Amended by: [ADR 0198](./0198-a-typed-image-path-is-proven-by-its-token-never-by-the-disk.md) (2026-12-02: which image paths S1 expects as tokens)
 
 ## Context
 
@@ -173,3 +174,10 @@ the line-break count, the default. Every other rule of the addendum above holds 
 This record is about the screen path. A plain send to a session whose harness is linked (`collie harness link`)
 goes to a part inside the agent as data and is never typed, so no paste placeholder is read for it.
 Every send that keeps the screen path follows this record as written.
+
+## Note 2026-12-02 (ADR 0198)
+
+The rule of the 2026-10-21 addendum that an image path outside Collie's uploads stays text to S1, and
+that the send stalls when Claude takes it, is replaced by ADR 0198. S1 now also takes the box where
+every image path of the text became a token, and the kept text drops the blank pieces once an image
+is taken. Every other rule of this record holds as written.
