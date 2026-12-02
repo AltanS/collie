@@ -64,9 +64,11 @@ back target reads the new form.
   next `start` of either build loads one agent.
 - An agent under the other label that is loaded while its plist was deleted by hand is not retired:
   the retire keys on the file, as launchd's own login load does.
-- A Home Manager agent declared under the other label is left alone, and `collie start` still loads
-  Collie's own: two bridges can run. The docs already say not to run `collie start` under Home
-  Manager.
+- A Home Manager agent declared under the other label is left alone, and Collie loads no agent of its
+  own beside it. When the other label's plist is a symlink, `start`, `restart` and the update's restart
+  print one line that names the label and says Collie does not manage that agent, and they end with
+  nothing to do: nothing is stopped, nothing is written, and the bridge keeps running under the
+  person's own manager (`foreignOtherAgent`). Two agents never hold one port.
 - None of this was run on a Mac. Before step 2 ships, a real Mac proves: a bootout of a running agent
   and a bootstrap of the other label in one `start`; `launchctl enable` on a label whose plist is
   gone; that two labels with `KeepAlive` crash loop as described; that a disable record survives a

@@ -272,13 +272,29 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     expect(h.exec.spawned.length).toBe(1);
   });
 
-  test("an agent under the other label that is a symlink is another manager's: start leaves it alone", async () => {
-    const h = mac({ files: { [plistOf(NEW)]: "Home Manager owns this agent" } });
+  test("an agent under the other label that is a symlink is another manager's: start loads no agent beside it", async () => {
+    const h = mac({ files: { [plistOf(NEW)]: "Home Manager owns this agent" } }, [NEW]);
     h.files.entryTypes.set(plistOf(NEW), "symlink");
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
-    // The banner may read it (a read shows what serves); nothing boots it out, disables or removes it.
-    expect(h.exec.calls.filter((call) => call.includes(`/${NEW}`) && !call.startsWith("launchctl print "))).toEqual([]);
-    expect(h.files.exists(plistOf(NEW))).toBe(true);
+    // One line, and nothing to do: no launchctl call at all, no plist written, no front door.
+    expect(h.io.stdout).toEqual([`this instance runs under the launchd agent ${NEW}, which Collie does not manage; nothing to do`]);
+    expect(h.exec.calls.filter((call) => call.startsWith("launchctl "))).toEqual([]);
+    expect(plists(h)).toEqual([plistOf(NEW)]);
+    expect(h.files.exists(plistOf(OLD))).toBe(false);
+    const after = replay(h.exec.calls, { loaded: new Set([NEW]), disabled: new Set() });
+    expect(agentsFor(after.loaded, "")).toEqual([NEW]);
+    expect(after.doubled).toEqual([]);
+  });
+
+  test("restart, and so the update's restart, leaves another manager's agent running and loads none of Collie's", async () => {
+    const h = mac({ files: { [plistOf(NEW)]: "Home Manager owns this agent" } }, [NEW]);
+    h.files.entryTypes.set(plistOf(NEW), "symlink");
+    expect(await cmdRestart(h.deps)).toBe(EXIT.OK);
+    expect(h.io.stdout).toEqual([`this instance runs under the launchd agent ${NEW}, which Collie does not manage; nothing to do`]);
+    // Nothing is stopped either: no bootout, no disable, no kill of a pidfile bridge.
+    expect(h.exec.calls.filter((call) => call.startsWith("launchctl "))).toEqual([]);
+    expect(h.exec.killed).toEqual([]);
+    expect(plists(h)).toEqual([plistOf(NEW)]);
   });
 
   test("uninstall removes the agent under either label and clears both records", async () => {

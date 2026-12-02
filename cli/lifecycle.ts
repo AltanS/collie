@@ -213,6 +213,29 @@ const hasOtherAgent = (deps: LifecycleDeps): boolean =>
   deps.files.entryType(otherAgentFilePath(deps.ctx.home, deps.ctx.instance)) === "file";
 
 /**
+ * The label of an agent under the other label of ADR 0196 that another manager owns, or null. Collie
+ * writes its plist in place, so a symlink there is not Collie's (Home Manager and Nix link their agents
+ * in from the store). While one is there, `start`, `restart` and the update (which runs `restart`) load
+ * no agent of Collie's own beside it, because two agents would hold one port; the bridge keeps running
+ * under the person's own manager. The platform and the link are read first, so a host with no such link
+ * makes no extra call.
+ */
+function foreignOtherAgent(deps: Pick<LifecycleDeps, "ctx" | "files" | "exec" | "host">): string | null {
+  if (deps.host.platform !== "darwin") return null;
+  if (deps.files.entryType(otherAgentFilePath(deps.ctx.home, deps.ctx.instance)) !== "symlink") return null;
+  if (supervisionTier(deps.exec, deps.host, deps.ctx.env) !== "launchd") return null;
+  return otherAgentLabel(deps.ctx.instance);
+}
+
+/** One line and "nothing to do" when another manager's agent runs this instance ({@link foreignOtherAgent}); false otherwise. */
+function leaveForeignAgent(deps: LifecycleDeps): boolean {
+  const label = foreignOtherAgent(deps);
+  if (label === null) return false;
+  deps.io.out(`this instance runs under the launchd agent ${label}, which Collie does not manage; nothing to do`);
+  return true;
+}
+
+/**
  * Retire the agent a later Collie installed under the other label, before this build loads its own
  * (ADR 0196, step 1). Both would run a bridge on the same port, and the loser would crash-loop under
  * KeepAlive. That is the roll back from a build that writes the other label to this one: the update
@@ -1150,6 +1173,7 @@ export function serviceBackend(deps: LifecycleDeps): ServiceBackend {
  * setup lines would repeat on a machine whose operator did not ask to be told about setup.
  */
 export async function cmdStart(deps: LifecycleDeps): Promise<number> {
+  if (leaveForeignAgent(deps)) return EXIT.OK;
   const chosen = await ensureMuxChosen(deps);
   if (chosen !== EXIT.OK) return chosen;
   const open = reportSetup(deps);
@@ -1313,6 +1337,8 @@ export function windowsBinaryRemoval(deps: Pick<LifecycleDeps, "ctx" | "host" | 
 }
 
 export async function cmdRestart(deps: LifecycleDeps): Promise<number> {
+  // Another manager's agent runs this instance (ADR 0196): nothing is stopped and nothing is loaded.
+  if (leaveForeignAgent(deps)) return EXIT.OK;
   // The multiplexer question is asked BEFORE anything is stopped, and it is the whole reason this
   // verb is not `cmdStop` + `cmdStart`. `start` asks it too, and on every run after the first both
   // calls return at once on an explicit `COLLIE_MUX`. It is the FIRST run that matters: a refusal
