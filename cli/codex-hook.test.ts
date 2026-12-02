@@ -248,6 +248,18 @@ describe("codex: what it writes on herdr-core", () => {
     expect(edges(bare.files)[0]?.session).toBeUndefined();
   });
 
+  test("codex: the start edge says how the session began, so a new conversation reads as one with no prompt yet", async () => {
+    const d = rig();
+    await cmdCodexHook(d);
+    expect(edges(d.files)[0]?.source).toBe("startup");
+    const resumed = rig({ stdin: payload("SessionStart", { source: "resume" }) });
+    await cmdCodexHook(resumed);
+    expect(edges(resumed.files)[0]?.source).toBe("resume");
+    const stop = rig({ stdin: payload("Stop", { source: "startup" }) });
+    await cmdCodexHook(stop);
+    expect(edges(stop.files)[0]?.source).toBeUndefined();
+  });
+
   test("codex: a prompt edge holds the salted hash of the prompt, never the text", async () => {
     const d = rig({ stdin: payload("UserPromptSubmit") });
     d.files.write(`${STATE}/sends/.salt`, `${SALT}\n`);

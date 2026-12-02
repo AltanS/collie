@@ -386,8 +386,9 @@ or newer. The card then lists the options, and the pane says it needs you.
 
 **A Codex pane has no Chat or History.** The core does not know Codex's conversation, and Collie's
 native Codex hooks supply it. Run `collie hooks install codex --native`. Trust the Collie hooks when
-Codex shows "Hooks need review", and start Codex as `codex --no-daemon`. Plain `codex` runs its hooks
-in a shared background process that names no pane, so those hooks write nothing. A fresh pane gets
+Codex shows "Hooks need review". On Linux plain `codex` works while one Codex runs in a folder. On
+macOS, or for two Codex windows in one folder, start Codex as `codex --no-daemon`: plain `codex` runs
+its hooks in a shared background process, and there the hook cannot tell the panes apart. A fresh pane gets
 its Chat at the first prompt. `collie doctor` says what is missing in its `beacon-hooks-codex` row.
 
 **An Oh My Pi (`omp`) pane reads as a shell, and a send to it is not checked.** The core names an agent

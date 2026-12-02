@@ -1,4 +1,4 @@
-import { edgeModelOf } from "../bridge/beacon/parse.ts";
+import { edgeModelOf, edgeSourceOf } from "../bridge/beacon/parse.ts";
 import { BEACON_SCHEMA_VERSION, EDGE_SCHEMA_VERSION, type BeaconMarker, type BeaconRecord, type EdgeRecord } from "../bridge/beacon/types.ts";
 import type { JsonObject } from "../bridge/json.ts";
 import { asJsonString, parseJsonObject } from "../web/src/lib/json.ts";
@@ -172,9 +172,13 @@ export async function cmdCodexHook(deps: CodexHookDeps): Promise<number> {
     // The start's model rides on its edge, as Claude's does: the pane names it before the first turn.
     const model = row.kind === "start" ? edgeModelOf(payload.model) : null;
     const withModel = model === null ? base : { ...base, model };
+    // How the session began rides on the start edge (`startup`, `resume`, ...), as on Claude's, so the
+    // bridge can tell a new conversation from one with a past (`noPromptYet`, bridge/surface/edges.ts).
+    const source = row.kind === "start" ? edgeSourceOf(payload.source) : null;
+    const withSource = source === null ? withModel : { ...withModel, source };
     // The agent session rides on the edge, as `beacon emit` writes it, so the bridge knows which
     // conversation the edge belongs to (bridge/surface/edges.ts agentSessionOf).
-    writeEdges(emit, stateDirs(), session === null ? withModel : { ...withModel, session }, payload);
+    writeEdges(emit, stateDirs(), session === null ? withSource : { ...withSource, session }, payload);
 
     // A Herdr TUI pane gets edges only: Herdr names the agent and its session on its own wire.
     if (herdrOnly(markers)) return EXIT.OK;

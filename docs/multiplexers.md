@@ -313,7 +313,7 @@ as a separate multiplexer.
 COLLIE_MUX=herdr-core collie start
 collie hooks install claude           # History and Chat for Claude panes
 collie hooks install codex --native   # History and Chat for Codex panes
-codex --no-daemon                     # how to start Codex in a core terminal
+codex --no-daemon                     # on macOS, or two Codex in one folder
 ```
 
 With `COLLIE_MUX` unset, Collie picks the core on its own only when the core's socket is there and
@@ -354,10 +354,10 @@ What works:
   hook never changes the agent name or the status the core reported. A pane that stays quiet for
   more than twelve hours keeps its Chat and History while the Claude process still runs. Collie drops
   the session when the process is gone.
-- History and Chat for a Codex pane, once `collie hooks install codex --native` is done and Codex
-  runs as `codex --no-daemon`. Codex asks you to trust the new hooks at its next start. Plain
-  `codex` runs its hooks in a shared background process that names no pane, so that pane gets no
-  Chat. See [Codex native hooks](#codex-native-hooks).
+- History and Chat for a Codex pane, once `collie hooks install codex --native` is done. Codex asks
+  you to trust the new hooks at its next start. On Linux plain `codex` works while one Codex runs in
+  a folder. On macOS, or for two Codex windows in one folder, start Codex as `codex --no-daemon`.
+  See [Codex native hooks](#codex-native-hooks).
 - History and Chat for a pi or Oh My Pi pane, with no hook. Collie finds the pane's session log from
   the pane's folder: pi keeps one log folder per working directory, and the newest log whose header
   names that folder is the pane's.
@@ -376,7 +376,8 @@ What looks different on the core:
   words and the layout of the screen, and none of the agent's colours.
 - **Claude's and Codex's History needs a hook.** The core does not know the agent's conversation. A
   Claude pane has History and Chat once `collie hooks install claude` is done. A Codex pane has them
-  once `collie hooks install codex --native` is done and Codex runs as `codex --no-daemon`. pi and Oh My Pi need no hook, because
+  once `collie hooks install codex --native` is done (on macOS, or for two Codex windows in one
+  folder, start Codex as `codex --no-daemon`). pi and Oh My Pi need no hook, because
   Collie finds their log from the pane's folder. A fresh pi or Oh My Pi pane shows an empty Chat until
   the agent's first reply, because pi writes its log only then. An older log in the same folder is not
   shown for a pane whose program started after it, and `pi --resume` keeps its Chat.
@@ -1021,9 +1022,15 @@ Codex session, which gives the pane Chat and History. On Herdr it writes hook ed
 > **Note.** At its next start Codex shows "Hooks need review". Trust the Collie hooks there, or
 > Codex never runs them. Codex asks again after every change to `hooks.json`.
 
-Start Codex in the pane as `codex --no-daemon`. Plain `codex` runs its sessions in a shared
-background process (`codex app-server`), and runs the hooks there too. That process belongs to no
-pane, so the hook cannot tell which pane the session is in. It then writes nothing, not even an edge.
+Plain `codex` runs its sessions in a shared background process (`codex app-server`), and runs the
+hooks there too. That process belongs to no pane. On Linux the hook then looks for the Codex window
+behind it: the one Codex on the same `CODEX_HOME` whose working folder is the session's folder. It
+names that window's pane, by that window's own environment. When it finds no such window, or two in
+one folder, it writes nothing, not even an edge. On macOS it cannot look, so it writes nothing.
+
+So on Linux plain `codex` works while one Codex runs in a folder. On macOS, or for two Codex windows
+in one folder, start Codex in the pane as `codex --no-daemon`. Codex then runs each hook in the
+window itself.
 
 | Codex event | Hook edge | Beacon status |
 | --- | --- | --- |
@@ -1043,9 +1050,10 @@ How the install treats the file:
 - Running it twice changes no bytes. The first change keeps a copy as `hooks.json.collie-backup`.
 - It does not read or change `config.toml`. The `notify` line of `collie hooks install codex` can
   stay beside the native hooks.
-- `collie hooks uninstall codex` removes the notify line and the native hooks, each only Collie's own.
-  `collie hooks uninstall codex --native` removes the native hooks only. When the install created
-  `hooks.json`, the uninstall removes the file again.
+- `collie hooks uninstall codex --native` removes the native hooks only, and nothing else in the
+  file. When the install created `hooks.json`, the uninstall removes the file again.
+  `collie hooks uninstall codex` removes the notify line only and never writes `hooks.json`; it says
+  when the native hooks are still there.
 - It refuses a `hooks.json` that is a symlink or not valid JSON, and writes nothing.
 - macOS and Linux only. On Windows the install refuses.
 
@@ -1057,6 +1065,8 @@ The limits:
 - The bridge reads `hooks.json` too, to know the hooks are installed. It uses its own `CODEX_HOME`,
   so a service needs `Environment=CODEX_HOME=...` when your shell sets `CODEX_HOME`.
 - `collie doctor` reports the install in its `beacon-hooks-codex` row.
+- The events, their timeouts and their edge kinds are data in the Codex profile (`nativeHooks` in
+  `web/src/lib/surface/profiles/codex.json`).
 
 ## Harness profiles
 
