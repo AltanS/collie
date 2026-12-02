@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from "../json.ts";
 import { cleanProgramStatus, type ProgramStatus, type RawProgramStatus } from "../mux/program-status.ts";
 import { cleanSessionLabel } from "../operator-space-labels.ts";
+import { memberMention } from "../mention.ts";
 import { NARROW_VIEW, type SnapshotView } from "../sessions.ts";
 import { STATUS_RANK } from "../types.ts";
 import { cleanSuggestions, isSuggestionSource, settleSuggestions } from "../suggestions.ts";
@@ -446,7 +447,7 @@ function untagSession(s: SessionSummary): SessionSummary {
  * is then a plain `blocked`, what an older member sends.
  */
 function untagPane(p: PaneWire): PaneWire {
-  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, suggestions, ...rest } = p;
+  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, suggestions, mention, ...rest } = p;
   // The program's own words (`programStatus`) are the member's text and reach the phone: cleaned again by
   // the lead's own rule (mux/program-status.ts), and dropped when they are not a record.
   const record = memberProgramStatus(programStatus);
@@ -454,7 +455,10 @@ function untagPane(p: PaneWire): PaneWire {
   // The agent's suggested prompts are program text too (ADR 0200): read again as the lead's own rule
   // reads them (bridge/suggestions.ts), and dropped unless the member's agent has settled.
   const suggested = settleSuggestions({ status: p.status, tags: memberSuggestions(suggestions) });
-  const worded = suggested.length === 0 ? said : { ...said, suggestions: suggested };
+  const suggestedWorded = suggested.length === 0 ? said : { ...said, suggestions: suggested };
+  // A file mention's form lands in the person's draft (ADR 0203): kept only in the profile's own shape.
+  const form = memberMention(mention);
+  const worded = form === undefined ? suggestedWorded : { ...suggestedWorded, mention: form };
   const errored = p.status === "blocked" && blockedBy === "error" ? { ...worded, blockedBy } : worded;
   const tokened = typeof instance === "string" && INSTANCE_TOKEN.test(instance) ? { ...errored, instance } : errored;
   // M98: the space's "named" fact is kept only as a boolean; anything else reads as absent, which is the default.

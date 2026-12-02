@@ -25,6 +25,7 @@ import { LEAD_LINE_HEADER, LEAD_RELEASE_HEADER, UPDATE_TURN_HEADER } from "./fol
 import type { ClientRecord } from "../client-mark.ts";
 import { LAUNCH_PLACE_VERSION } from "../launch-place.ts";
 import { SUGGESTIONS_VERSION } from "../suggestions.ts";
+import { MENTION_VERSION } from "../mention.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -161,6 +162,13 @@ export const CREW_LAUNCH_PLACE_FIELD = "launchPlace";
  * `suggestions` on its panes, and the lead publishes no `suggestions` for it in `/api/config?host=`.
  */
 export const CREW_SUGGESTIONS_FIELD = "suggestions";
+
+/**
+ * The OPTIONAL field a `hello` answer announces the file mention on (ADR 0203): one small integer,
+ * `MENTION_VERSION` (bridge/mention.ts). **Absent means "an older build"**: that member sends no `mention` on
+ * its panes and no `cwdDir` on its Files listing, and the lead publishes no `mention` for it in `/api/config?host=`.
+ */
+export const CREW_MENTION_FIELD = "mention";
 
 /**
  * The lead's REQUEST for a fresh preflight on the snapshot it is about to read (§19).
@@ -986,6 +994,8 @@ type HelloBody = {
   launchPlace?: number;
   /** The suggested-prompts list this peer sends on its panes (ADR 0200). See {@link CREW_SUGGESTIONS_FIELD}. */
   suggestions?: number;
+  /** The file mention this peer serves (ADR 0203). See {@link CREW_MENTION_FIELD}. */
+  mention?: number;
 };
 
 /**
@@ -1445,6 +1455,8 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       // ADR 0200: this build sends `suggestions` on its panes, whenever it serves the 1:1 routes at all. One
       // integer, no secret.
       if (deps.dispatch !== undefined) hello.suggestions = SUGGESTIONS_VERSION;
+      // ADR 0203: this build sends `mention` on its panes, by the same rule. One integer, no secret.
+      if (deps.dispatch !== undefined) hello.mention = MENTION_VERSION;
       return new Response(JSON.stringify(hello), {
         status: 200,
         headers: crewResponseHeaders(verdict.self),

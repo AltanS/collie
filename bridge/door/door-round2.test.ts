@@ -280,9 +280,9 @@ linuxDescribe("the routes as the door answers them", () => {
  * which every subscribing browser gets anyway. `launchPlace` (M110, 2026-12-01) is the number of the `place`
  * grammar the launch route reads: a version, no secret. `suggestions` (ADR 0200, 2026-12-02) is the number of the
  * suggested-prompts list a pane may carry: a version, no secret, and the way a terminal client learns that this
- * bridge has the feature.
+ * bridge has the feature. `mention` (ADR 0203, 2026-12-02) is the number of the file-mention contract, the same kind.
  */
-const CONFIG_KEYS: string[] = ["apiVersion", "build", "launchPlace", "mux", "push", "redact", "suggestions", "upload", "vapidPublicKey", "whistle"];
+const CONFIG_KEYS: string[] = ["apiVersion", "build", "launchPlace", "mention", "mux", "push", "redact", "suggestions", "upload", "vapidPublicKey", "whistle"];
 
 linuxDescribe("the connection's life", () => {
   test("a refusal sent before the body is read closes the connection; bytes after it are never a request", async () => {

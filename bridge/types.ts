@@ -497,6 +497,14 @@ export type PaneWire = Omit<AgentView, "agentSession" | "sessionAgent"> & {
    */
   canStop?: true;
   /**
+   * How this pane's harness reads a reference to a file in its folder (ADR 0203), copied from the matched
+   * profile's `mention` block: the sign before the path (`lead`) and whether a name with white space is
+   * written `lead"path"` (`quote: "double"`) or not offered (`null`). A client offers files only with it.
+   * Present on a pane with a screen Surface whose profile names the block; absent otherwise, on a program
+   * pane and from every older bridge, which reads as "offer no files here".
+   */
+  mention?: PaneMention;
+  /**
    * Present (and `true`) when a send on this pane may steer the running turn (M69): the pane carries
    * `sendProtocol`, its harness's profile names a steer key (`keys.steer`), the binary's version may be
    * trusted with a turn, and the pane is no program's (a durable pane never steers). The phone offers
@@ -1821,7 +1829,24 @@ export type FileReadAnswer =
  * the Changes answer's, on every answer. A refused path is not one of these: it is
  * `404 { error: "unknown-path" }`.
  */
-export type PaneFilesResponse = { paneId: string } & ChangesWorkspace & (FilesListing | FileReadAnswer);
+export type PaneFilesResponse = { paneId: string } & ChangesWorkspace & ((FilesListing & PaneCwdDir) | FileReadAnswer);
+
+/**
+ * On a pane's folder listing (ADR 0203): the pane's own folder as a path under `root`, `/`-separated, `""`
+ * when it is the root itself, `null` when the folder is outside the root. A client starts a file list
+ * there without working out the path itself. Absent from an older bridge and on an unavailable answer.
+ */
+export interface PaneCwdDir {
+  cwdDir?: string | null;
+}
+
+/** A pane's {@link PaneWire.mention}: the harness's own form of a file reference. */
+export interface PaneMention {
+  /** The sign before the path, such as `@`. Never empty, no white space, no quote, no control character. */
+  lead: string;
+  /** `double`: a path with white space is written `lead"path"`. `null`: such a name is not offered. */
+  quote: "double" | null;
+}
 /** GET /api/workspace/:id/files — the same, asked by workspace. */
 export type WorkspaceFilesResponse = { workspaceId: string; workspaceLabel?: string } & (FilesListing | FileReadAnswer);
 
@@ -2570,6 +2595,12 @@ export interface BridgeConfig {
    * older bridge or member, whose panes carry none.
    */
   suggestions?: number;
+  /**
+   * The contract number of the file mention (ADR 0203, `MENTION_VERSION`): `1` means this host's panes may carry
+   * `mention`, and its pane Files listing carries `cwdDir`. On a `?host=<member>` answer, what that member
+   * announced, capped at the lead's own. Absent from an older bridge or member, whose panes carry none.
+   */
+  mention?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

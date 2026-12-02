@@ -540,10 +540,33 @@ describe("GET /api/pane/:id/files and /api/workspace/:id/files", () => {
     const body = await byPane.json();
     expect(body).toMatchObject({ paneId: "w1:p1", workspaceId: "w1", workspaceLabel: "ws", available: true, root, dir: "" });
     const byWs = await (await workspaceFiles(engine, "w1", at(), req, deny(), home)).json();
-    const { paneId: _paneId, ...rest } = body;
+    // The pane's listing alone says where the pane's own folder sits under the root (ADR 0203).
+    const { paneId: _paneId, cwdDir, ...rest } = body;
+    expect(cwdDir).toBe("c/deep");
     expect(byWs).toEqual(rest);
     const file = await (await workspaceFiles(engine, "w1", at("?path=c%2Finner.txt"), req, deny(), home)).json();
     expect(file).toMatchObject({ workspaceId: "w1", available: true, path: "c/inner.txt", text: "inner\n" });
+  });
+
+  test("cwdDir: on a pane's folder listing only, empty at the root, the same at every dir (ADR 0203)", async () => {
+    expect(await (await paneFiles(engine, "w1:p2", at("?dir=c"), req, deny(), home)).json()).toMatchObject({ available: true, dir: "c", cwdDir: "sub" });
+    const file = await (await paneFiles(engine, "w1:p1", at("?path=c%2Finner.txt"), req, deny(), home)).json();
+    expect(file).toMatchObject({ available: true, path: "c/inner.txt" });
+    expect("cwdDir" in file).toBe(false);
+    const own = { current: (): RootSnapshot => ({ agents: [pane("w8:p1", "w8", join(root, "c"))], shellPanes: [], workspaces: [space("w8", "own")] }) };
+    expect(await (await paneFiles(own, "w8:p1", at(), req, deny(), home)).json()).toMatchObject({ available: true, root: join(root, "c"), cwdDir: "" });
+    expect("cwdDir" in (await (await paneFiles(engine, "w2:p1", at(), req, deny(), home)).json())).toBe(false);
+  });
+
+  test.if(POSIX)("cwdDir: a pane that reaches the root through a symlink is placed by the disk (ADR 0203)", async () => {
+    const link = join(home, "link-to-root");
+    symlinkSync(root, link);
+    try {
+      const s = { current: (): RootSnapshot => ({ agents: [pane("w7:p1", "w7", join(link, "c"))], shellPanes: [], workspaces: [space("w7", "ws", root)] }) };
+      expect(await (await paneFiles(s, "w7:p1", at(), req, deny(), home)).json()).toMatchObject({ available: true, root, cwdDir: "c" });
+    } finally {
+      rmSync(link);
+    }
   });
 
   test("a refused path is 404 { error: unknown-path }, as JSON, on both routes", async () => {
