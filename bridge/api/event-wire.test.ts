@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { EventBus } from "../events/bus.ts";
+import { EventBus, type BusEvent } from "../events/bus.ts";
 import { encodeSessionId } from "../events/session-id.ts";
 import { wireEvent } from "./event-wire.ts";
 
@@ -43,5 +43,19 @@ describe("the events wire shape", () => {
     b.publish({ type: "turn.end", session: SESSION });
     expect(wireEvent(b.since("other.5").events[0]!)).toMatchObject({ type: "reset", session: null, data: { reason: "other-boot" } });
     expect(wireEvent(b.since("not a cursor").events[0]!)).toMatchObject({ type: "reset", session: null, data: { reason: "unreadable" } });
+  });
+
+  test("text a bus event might carry, such as a trick's error line, never reaches the wire", () => {
+    const MARKER = "ZEBRAQUOTE";
+    const b = bus();
+    b.publish({ type: "session.status", session: SESSION, data: { state: "blocked" } });
+    b.publish({ type: "turn.end", session: SESSION });
+    for (const event of b.since("boot1.0").events) {
+      // The bus's type allows no such field; a later one might. The mapper copies field by field, so it stays out.
+      const planted: BusEvent = JSON.parse(JSON.stringify({ ...event, error: MARKER, label: MARKER, data: { ...event.data, error: MARKER, problem: MARKER } }));
+      const wire = wireEvent(planted);
+      expect(Object.keys(wire)).toEqual(KEYS);
+      expect(JSON.stringify(wire)).not.toContain(MARKER);
+    }
   });
 });
