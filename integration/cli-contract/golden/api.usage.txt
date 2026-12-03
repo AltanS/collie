@@ -3,7 +3,7 @@ exit: 2
 --- stdout
 --- stderr
 error: unknown operation `frobnicate`
-usage: collie api {sessions|read|chat|receipts|config|machines|events|message send|message inbox|ask post|ask status|ask withdraw} [flags] [--json]
+usage: collie api {sessions|read|chat|receipts|config|machines|events|tricks|message send|message inbox|ask post|ask status|ask withdraw} [flags] [--json]
 == an operation with an unknown flag ==
 exit: 2
 --- stdout
