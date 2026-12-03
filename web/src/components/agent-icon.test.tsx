@@ -56,6 +56,19 @@ describe("AgentIcon", () => {
     ]);
   });
 
+  // agy and antigravity are one brand: the same arch, on the same white tile, painted with a gradient.
+  it("draws agy and antigravity as one gradient mark on a white tile", () => {
+    const [agy, antigravity] = ["agy", "antigravity"].map((agent) => {
+      const { container } = render(<AgentIcon agent={agent} />);
+      const svg = container.querySelector("svg")!;
+      expect(svg.querySelector("rect")?.getAttribute("fill")).toBe("#FFFFFF");
+      expect(svg.querySelector("g")?.getAttribute("fill")).toMatch(/^url\(#.+\)$/);
+      expect(svg.querySelectorAll("linearGradient stop").length).toBeGreaterThanOrEqual(2);
+      return svg.querySelector("path")!.getAttribute("d");
+    });
+    expect(agy).toBe(antigravity);
+  });
+
   // Two tiles share one document (the dashboard renders a column of them), so a shared gradient id
   // would point every mark at whichever tile mounted first.
   it("gives each mounted gradient tile its own id", () => {

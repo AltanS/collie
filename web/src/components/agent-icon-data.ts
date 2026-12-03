@@ -2,7 +2,8 @@
 // official logo, paired with the brand's tile color. Sources (all verified against each project's
 // own favicon/site): Claude + Codex(OpenAI) via Simple Icons (CC0); pi via Simple Icons / pi.dev
 // favicon (#09090b tile); opencode via opencode.ai's site mark (#080808 tile, theme_color); agy
-// (Antigravity) via its Google-blue #1A73E8 tile, keyed under both "agy" and "antigravity"; omp
+// (Antigravity, keyed under both "agy" and "antigravity") via the arch of antigravity.google/favicon.svg
+// on the white tile of its apple-touch-icon, copied 2026-12-03, no terms stated; omp
 // via omp.sh/favicon.svg (#0f0a14 tile, and the one mark whose official paint is a gradient,
 // `grad`); grok via grok.com/images/favicon.svg (the slashed circle its app icon also wears;
 // grok.com's page header draws a different, animated bot face, which is not the brand mark); muse
@@ -25,7 +26,7 @@ export interface AgentBrand {
    *  future flattening would take, which for omp is the gradient's mid stop. */
   fg: string;
   /** Stops of the mark's own gradient, top-left → bottom-right, evenly spaced, for a brand whose
-   *  official mark IS a gradient (omp, muse). Not a contrast device: flat `#9B4DFF` on omp's tile measures
+   *  official mark IS a gradient (omp, muse, and agy as an approximation). Not a contrast device: flat `#9B4DFF` on omp's tile measures
    *  4.56:1 and would read fine. It is fidelity — flattening ships a mark omp itself never paints.
    *
    *  Two stops minimum, by type: one stop (or none) is a gradient that paints nothing, and a mark
@@ -55,8 +56,32 @@ export const AGENT_BRANDS = new Map<string, AgentBrand>([
   ["codex", { bg: "#000000", fg: "#FFFFFF", mode: "fill", d: "M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z" }],
   ["pi", { bg: "#09090B", fg: "#FFFFFF", mode: "fill", d: "M0 0v24h6v-6h6v-6H6V6h6v6h6V0Zm18 12v12h6V12Z" }],
   ["opencode", { bg: "#080808", fg: "#FFFFFF", mode: "stroke", d: "M8.75 8.75V2.75H21.25V15.25H15.25M15.25 8.75H2.75V21.25H15.25V8.75Z" }],
-  ["agy", { bg: "#1A73E8", fg: "#FFFFFF", accent: "#1A73E8", mode: "fill", d: "M12 2L2 22h4.5l2-4.5h7l2 4.5H22L12 2zm0 6.5L14.2 14H9.8L12 8.5z" }],
-  ["antigravity", { bg: "#1A73E8", fg: "#FFFFFF", accent: "#1A73E8", mode: "fill", d: "M12 2L2 22h4.5l2-4.5h7l2 4.5H22L12 2zm0 6.5L14.2 14H9.8L12 8.5z" }],
+  // agy (Antigravity): the arch from antigravity.google/favicon.svg, its one path rescaled to fill the
+  // 24×24 width and centred — the same path, not a redrawing. Antigravity paints it with blurred
+  // colour blobs, which one linear gradient cannot copy; `grad` is the nearest reading of it along
+  // our axis (warm top, blue legs, the blue of the favicon's #3186FF). Keyed under both names.
+  [
+    "agy",
+    {
+      bg: "#FFFFFF",
+      fg: "#3186FF",
+      accent: "#3186FF",
+      mode: "fill",
+      grad: ["#00B95C", "#FFE432", "#FC413D", "#3186FF", "#3186FF", "#3186FF", "#3186FF"],
+      d: "M21.75 22.55C23.09 23.56 25.1 22.89 23.26 21.04C17.73 15.68 18.9 0.95 12.04 0.95C5.17 0.95 6.34 15.68 0.81 21.04C-1.2 23.05 0.98 23.56 2.32 22.55C7.51 19.03 7.18 12.84 12.04 12.84C16.89 12.84 16.56 19.03 21.75 22.55z",
+    },
+  ],
+  [
+    "antigravity",
+    {
+      bg: "#FFFFFF",
+      fg: "#3186FF",
+      accent: "#3186FF",
+      mode: "fill",
+      grad: ["#00B95C", "#FFE432", "#FC413D", "#3186FF", "#3186FF", "#3186FF", "#3186FF"],
+      d: "M21.75 22.55C23.09 23.56 25.1 22.89 23.26 21.04C17.73 15.68 18.9 0.95 12.04 0.95C5.17 0.95 6.34 15.68 0.81 21.04C-1.2 23.05 0.98 23.56 2.32 22.55C7.51 19.03 7.18 12.84 12.04 12.84C16.89 12.84 16.56 19.03 21.75 22.55z",
+    },
+  ],
   ["mcode", { bg: "#5B50E6", fg: "#FFFFFF", accent: "#5B50E6", mode: "fill", d: "M3 4h4.5l4.5 7 4.5-7H21v16h-4V9.5l-5 7.5h-1l-5-7.5V20H3V4z" }],
   // program: the speech bubble of a durable program's own mark (bridge/mux/durable/logo.ts), as one
   // 24×24 silhouette, for the belt section that holds its Steer and Stop. Keyed by what the mark IS,
