@@ -113,7 +113,8 @@ describe("the floor job runs MIN_BUN", () => {
     expect(setup).toHaveLength(1);
     expect(String(setup[0]?.with?.["bun-version"])).toBe(minBun());
     const runs = job!.steps.map((s) => s.run);
-    for (const suite of ["./bridge", "./cli", "./scripts"]) expect(runs).toContain(`bun test ${suite}`);
+    // The bridge imports `tree/` at run time (the text form of a trick's part), so its suite runs here too.
+    for (const suite of ["./bridge", "./cli", "./scripts", "./tree"]) expect(runs).toContain(`bun test ${suite}`);
   });
 });
 
