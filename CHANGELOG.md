@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **A session row moves across its whole space, and the dragged row follows your finger.** On the Dashboard, in a space and in the large-screen sidebar, dragging a session past another tab or choosing Move at the edge of its tab now moves the whole tab to that place, while dragging inside its own tab moves the session as before. While you drag any row or strip chip, it lifts and tracks your finger directly as neighbours slide aside to make room, then settles into the gap without jumping back.
+
 ### Fixed
 
 - **On a busy Mac, Collie keeps reading the screen in time.** macOS slows a background service down when the machine is under load. Collie's screen reads then timed out, so a send was held with "Collie could not read the screen again", or the app said something was open at the box while the box was empty. The service now runs as an interactive process, which macOS does not slow down. `collie restart` applies it; there is nothing to turn on. Thanks @waynehoover (#892).

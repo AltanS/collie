@@ -9,7 +9,7 @@ import { AgentList } from "@/components/agent-list";
 import { DurableHome } from "@/components/durable-home";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
 import { canReorder } from "@/lib/order-move";
-import { treeMoveIds } from "@/lib/pane-tree";
+import { treeSpaceMoveRows } from "@/lib/pane-tree";
 import { sendMove } from "@/components/move-rows";
 import { useOrder } from "@/hooks/use-order";
 import { ProgramSection } from "@/components/program-section";
@@ -63,7 +63,7 @@ import { panePlaceParts } from "@/lib/pane-name";
 import { scopeKey, type Scope } from "@/lib/scope";
 import { countAlerting } from "@/lib/triage";
 import { usePairing } from "@/lib/pairing";
-import { usePins } from "@/lib/pins";
+import { pinMatcher, usePins } from "@/lib/pins";
 import { programScope, programSessions, programsAbove, waitingPrograms } from "@/lib/session-cards";
 import { cn } from "@/lib/utils";
 import { contentWidth, gridWidth, SPACE_WIDTH, spaceColumns, WIDE_GUTTER } from "@/lib/wide-dashboard";
@@ -618,7 +618,7 @@ export function HomeRoute() {
               onOrderChange={setPaneOrder}
               onHold={holdRow}
               {...(!readOnly && data.stale !== true ? { onSeen: () => void revalidator.revalidate() } : {})}
-              {...(canMoveRows ? { onMove: (pane: AgentView, before: string | null) => void sendMove({ level: "pane", id: pane.paneId, before }, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
+              {...(canMoveRows ? { onMove: (pane: AgentView, move) => sendMove(move, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
               // The empty dashboard's large "Start your first agent" card opens the same sheet.
               onFirstStart={fabOffered ? openNew : undefined}
               reveal={reveal}
@@ -756,9 +756,11 @@ export function HomeRoute() {
         herd={herd}
         onPinChange={(pane) => setReveal({ rowKey: paneRowKey(pane) })}
         onSeenChange={() => revalidator.revalidate()}
-        // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only. The list nests
-        // by space, so only the roots of the tab take part, and a child drawn under its parent has none (ADR 0204).
-        {...(held !== null && heldMovable ? { move: { ids: treeMoveIds(herd, held, workspaceGroupKey), axis: "y" as const } } : {})}
+        // Move up and down (ADR 0202): across the whole space, in the list's place order only. The list nests
+        // by space, so only unpinned roots of the space take part, and a child drawn under its parent has none (ADR 0204).
+        {...(held !== null && heldMovable
+          ? { move: { rows: treeSpaceMoveRows(herd.filter((p) => !pinMatcher(pins)(p)), held, workspaceGroupKey, data.tabs), axis: "y" as const } }
+          : {})}
       />
 
       {fabFloat && !sheetOpen && !keyboardOpen && (

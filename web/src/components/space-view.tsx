@@ -8,7 +8,7 @@ import type { Scope } from "@/lib/scope";
 import { AgentCard } from "./agent-card";
 import { PlaceTreeRows } from "./place-tree";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
-import { canReorder } from "@/lib/order-move";
+import { canReorder, type SpaceMove } from "@/lib/order-move";
 import { t, tn } from "@/lib/i18n";
 import { useLocale } from "@/hooks/use-locale";
 
@@ -27,8 +27,8 @@ interface SpaceViewProps {
   onPress?: (pane: AgentView) => void;
   /** Hold on a row opens the pane actions sheet; `movable` is the row's `canReorder` answer, the one its drag read. */
   onHold?: (pane: AgentView, movable: boolean) => void;
-  /** A drop that moves a pane among the panes of its tab (ADR 0202). Given only where the device may write. */
-  onMove?: (pane: AgentView, before: string | null) => void;
+  /** A drop that moves a pane inside its tab or its whole tab in the space (ADR 0202). Given only where the device may write. */
+  onMove?: (pane: AgentView, move: SpaceMove) => Promise<boolean | void> | void;
   /** The unseen mark is a control (components/seen-mark-target.tsx); this runs after a mark. Given only where the device may write. */
   onSeen?: () => void;
   /** The machine this space is on — the WORKSPACE's host, not the crew's lead. Undefined when solo. */
@@ -65,18 +65,18 @@ export function SpaceView({
   sessions,
 }: SpaceViewProps) {
   useLocale();
-  // HOLD, THEN DRAG a row among the panes of its own tab (ADR 0202). Each tab's section is its own list.
+  // HOLD, THEN DRAG a row across its whole space (ADR 0202). All tab sections share one host so a drag can cross tabs.
   const reorder = useReorderDrag({
     axis: "y",
     enabled: onMove !== undefined,
     scroller: () => (document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null),
-    onMove: (key, before, group) => {
-      const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && p.tabId === group);
-      if (pane !== undefined) onMove?.(pane, before);
+    onSpaceMove: (key, move) => {
+      const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && p.workspaceId === workspace.workspaceId);
+      return pane === undefined ? undefined : onMove?.(pane, move);
     },
     // A row that can move opens its menu from the list's hold (hooks/use-row-hold.ts): at the lift of a still hold.
-    onMenu: (key, group) => {
-      const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && p.tabId === group);
+    onMenu: (key) => {
+      const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && p.workspaceId === workspace.workspaceId);
       if (pane !== undefined) onHold?.(pane, true);
     },
   });
@@ -85,7 +85,7 @@ export function SpaceView({
   const groups = selectedTab ? allGroups.filter((g) => g.tabId === selectedTab) : allGroups;
 
   return (
-    <div className="flex flex-col gap-5 px-4 py-4">
+    <div {...reorder} className="flex flex-col gap-5 px-4 py-4">
       <div>
         <h2 className="truncate text-sm font-semibold">
           <CrossfadeText text={workspace.label} identity={spaceKey(host, workspace.workspaceId)} />
@@ -127,7 +127,7 @@ export function SpaceView({
           {g.panes.length === 0 ? (
             <p className="text-xs text-muted-foreground">{t("space.view.emptyTab")}</p>
           ) : (
-            <div {...reorder} className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2">
               {/* scope="tab": this list already sits under its space heading and per-tab section,
                   so the cards lead with each pane's own name rather than repeating both. */}
               {/* Each child under its parent in the tab's place order (ADR 0204). */}
@@ -143,7 +143,7 @@ export function SpaceView({
                   // THE ROW CAN MOVE (lib/order-move.ts `canReorder`), read where `onMove` was given (routes/space.tsx). A
                   // child drawn under its parent moves with it: no order key (ADR 0204, lib/pane-tree.ts `treeMoveIds`).
                   {...(canReorder({ route: onMove === undefined ? undefined : 1, writable: onMove !== undefined, nested: tree?.nested === true })
-                    ? { order: { key: p.paneId, group: p.tabId } }
+                    ? { order: { key: p.paneId, group: workspace.workspaceId, tab: p.tabId } }
                     : {})}
                   onClick={(el) => onOpen(p, el)}
                   glideKey={glideKeyOf?.(p)}

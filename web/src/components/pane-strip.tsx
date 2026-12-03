@@ -103,9 +103,7 @@ export function PaneStrip({
     axis: "x",
     enabled: canMove && panes.length > 1,
     scroller: () => scrollerRef.current,
-    onMove: (id, before) => {
-      void sendMove({ level: "pane", id, before }, scope, onRenamed);
-    },
+    onMove: (id, before) => sendMove({ level: "pane", id, before }, scope, onRenamed),
     // The pill's menu opens at the lift of a still hold (hooks/use-row-hold.ts), the sheet a hold has always opened.
     onMenu: (id) => {
       const pane = panes.find((p) => p.paneId === id);

@@ -26,10 +26,9 @@ import { useNoPromptsGuard } from "@/hooks/use-no-prompts-guard";
 import type { FoldPosture } from "@/hooks/use-fold-posture";
 import { useRootOverscrollLock } from "@/hooks/use-root-overscroll-lock";
 import { useRowDrag, useVerticalSwipe, type DropTarget } from "@/hooks/use-row-drag";
-import { gapAt } from "@/hooks/use-reorder-drag";
 import { useOrder } from "@/hooks/use-order";
 import { sendMove } from "@/components/move-rows";
-import { beforeForDrop, canReorder } from "@/lib/order-move";
+import { canReorder, moveForDrop, snapSpaceGap } from "@/lib/order-move";
 import { useShortcutHandler } from "@/hooks/use-shortcut-handler";
 import { tabCreateKey, useSpaceActions } from "@/hooks/use-spaces";
 import { useStripSnap } from "@/hooks/use-strip-snap";
@@ -43,7 +42,7 @@ import { useLaunchers } from "@/lib/launchers";
 import { homePath, trickSessionPath, newPath, panePath } from "@/lib/nav";
 import { useTabLook } from "@/lib/tab-look";
 import { workspaceGroupKey, type WorkspaceGroup } from "@/lib/pane-groups";
-import { treeMoveIds } from "@/lib/pane-tree";
+import { treeSpaceMoveRows } from "@/lib/pane-tree";
 import { paneName } from "@/lib/pane-name";
 import { isOpenBeside, queueOpenBeside, takeOpenBeside } from "@/lib/open-beside";
 import { usePairing } from "@/lib/pairing";
@@ -442,8 +441,8 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
     else if (x <= r.right && x > r.right - 56) node.scrollLeft += 14;
   }, []);
   // A DROP IN THE LIST MOVES THE ROW (ADR 0202): a drag released in the sidebar's list, not in the strip of columns,
-  // puts the pane at that place among the panes of its own tab, in the list's place order, where the pane's machine
-  // takes `POST /api/order` and this device may write. The rows of other tabs do not count.
+  // puts the pane at that place across its whole space, in the list's place order, where the pane's machine
+  // takes `POST /api/order` and this device may write. The rows of other spaces do not count.
   const sidebarList = useRef<HTMLDivElement>(null);
   const dashPrefs = useDashPrefs();
   const orderRoute = useOrder(undefined);
@@ -454,17 +453,21 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
     if (!canMoveRows || list === null || pane === undefined) return;
     const box = list.getBoundingClientRect();
     if (x < box.left || x > box.right || y < box.top || y > box.bottom) return;
-    const sameTab = (p: AgentView) => p.tabId === pane.tabId && (p.host ?? "") === (pane.host ?? "") && (p.session ?? "") === (pane.session ?? "");
+    const sameSpace = (p: AgentView) => p.workspaceId === pane.workspaceId && (p.host ?? "") === (pane.host ?? "") && (p.session ?? "") === (pane.session ?? "");
     // A child drawn under its parent moves with it (ADR 0204): it neither moves on its own nor counts as a gap,
     // so a drop names a root, which the bridge's order and the drawing agree on.
     const rows = [...list.querySelectorAll<HTMLElement>("[data-pane-key]")].flatMap((el) => {
       const row = byRow.get(el.dataset.paneKey ?? "");
-      return row !== undefined && sameTab(row) && !isNestedRow(el) ? [{ el, id: row.paneId }] : [];
+      return row !== undefined && sameSpace(row) && !isNestedRow(el) ? [{ el, id: row.paneId, tabId: row.tabId }] : [];
     });
-    const ids = rows.map((r) => r.id);
-    const gap = gapAt(rows.map((r) => ({ start: r.el.getBoundingClientRect().top, size: r.el.getBoundingClientRect().height })), y);
-    const before = beforeForDrop(ids, pane.paneId, gap);
-    if (before !== undefined) void sendMove({ level: "pane", id: pane.paneId, before }, scopeOfPane(pane, places), revalidate);
+    const spaceRows = rows.map((r) => ({ id: r.id, tabId: r.tabId }));
+    const rects = rows.map((r) => {
+      const rect = r.el.getBoundingClientRect();
+      return { start: rect.top, size: rect.height };
+    });
+    const gap = snapSpaceGap(spaceRows, rects, pane.paneId, y);
+    const move = moveForDrop(spaceRows, pane.paneId, gap);
+    if (move !== undefined) void sendMove(move, scopeOfPane(pane, places), revalidate);
   };
   const { drag, hostProps } = useRowDrag({
     onMenu: setMenuRow,
@@ -953,9 +956,9 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
         }}
         onSeenChange={revalidate}
         herd={herd}
-        // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only. The sidebar and
-        // the Dashboard nest by space, so only the tab's roots take part, and a nested child has none (ADR 0204).
-        {...(menuPane !== undefined && canMoveRows ? { move: { ids: treeMoveIds(herd, menuPane, workspaceGroupKey), axis: "y" as const } } : {})}
+        // Move up and down (ADR 0202): across the whole space, in the list's place order only. The sidebar and
+        // the Dashboard nest by space, so only the space's roots take part, and a nested child has none (ADR 0204).
+        {...(menuPane !== undefined && canMoveRows ? { move: { rows: treeSpaceMoveRows(herd, menuPane, workspaceGroupKey, root.tabs), axis: "y" as const } } : {})}
       />
       <SpaceActionsSheet
         open={renamingSpace !== null}

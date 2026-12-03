@@ -21,7 +21,7 @@ import { peekSpaceLanding } from "@/lib/space-landing";
 import type { AgentView, BridgeStatus, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
 import { hostKey, paneRowKey, paneScope } from "@/lib/hosts";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
-import { canReorder } from "@/lib/order-move";
+import { canReorder, type SpaceMove } from "@/lib/order-move";
 import { machinesHiddenFrom } from "@/lib/hidden-machines";
 import { pinMatcher, type Pin } from "@/lib/pins";
 import { inRankOrder, type PaneOrder } from "@/lib/pane-order";
@@ -199,7 +199,7 @@ interface AgentListProps {
    * A drop that moves a pane among the panes of its tab (ADR 0202): in front of `before`, or to the end. Given only
    * where the device may write and the machine takes `POST /api/order`; the rows take the drag only in place order.
    */
-  onMove?: (pane: AgentView, before: string | null) => void;
+  onMove?: (pane: AgentView, move: SpaceMove) => Promise<boolean | void> | void;
   /**
    * The unseen mark is a control (components/seen-mark-target.tsx): a tap on a row's mark marks that session seen,
    * and this runs after the bridge took it. Given only where the device may write; absent, the mark is a picture.
@@ -347,9 +347,9 @@ function revealElement(el: HTMLElement): void {
 // A PIN IS ONE MORE PLACE, THE ONE THE OPERATOR CHOSE (ADR 0070). A pinned pane leads every tab in a
 // Pinned group under the summary line, and leaves its workspace group, so it is still listed once.
 // It moves when the operator pins or unpins it, and never because of a state.
-/** The list a pane row moves in (ADR 0202): its tab, on its machine, in its session. */
+/** The list a pane row moves in (ADR 0202): its whole space, on its machine, in its session. */
 function orderGroupOf(pane: AgentView): string {
-  return `${hostKey(pane)}|${pane.session ?? ""}|${pane.tabId}`;
+  return `${hostKey(pane)}|${pane.session ?? ""}|${pane.workspaceId}`;
 }
 
 export function AgentList({
@@ -563,9 +563,9 @@ export function AgentList({
   // change never moves a row or a group, because the operator finds a pane by where it sits, and the urgent sections that used to pull a pane to the top broke exactly
   // that. Urgency is a MARK now, never a position: a full-row wash, a lit heading, a lit chip, and
   // the one summary line. Push and the badge carry the alarm; this screen answers "where".
-  // HOLD, THEN DRAG a row among the panes of its own tab (ADR 0202), in place order only: a row's list is its tab on
-  // its machine and in its session, so a drop never crosses a tab (`data-order-group`). Within one group a pane id is
-  // unique, so the row's key is the pane id the route names.
+  // HOLD, THEN DRAG a row across its whole space (ADR 0202), in place order only: a row's list is its space on
+  // its machine and in its session, so a drop never crosses a space (`data-order-group`). Within one group a pane id is
+  // unique, so the row's key is the pane id and `data-order-tab` carries its tab for pane vs tab moves.
   // `onMove` is given only where the machine takes the route and this device may write (routes/home.tsx, `canReorder`).
   const movable = onMove !== undefined && order === "place";
   const paneOfKey = (key: string, group: string | undefined) => [...agents, ...shellPanes].find((p) => p.paneId === key && orderGroupOf(p) === group);
@@ -573,9 +573,9 @@ export function AgentList({
     axis: "y",
     enabled: movable,
     scroller: () => (document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null),
-    onMove: (key, before, group) => {
+    onSpaceMove: (key, move, group) => {
       const pane = paneOfKey(key, group);
-      if (pane !== undefined) onMove?.(pane, before);
+      return pane === undefined ? undefined : onMove?.(pane, move);
     },
     // A row that can move opens its menu from the list's hold (hooks/use-row-hold.ts): at the lift of a still hold.
     onMenu: (key, group) => {
@@ -792,7 +792,7 @@ export function AgentList({
     return (
     <AgentCard
       key={paneRowKey(a)}
-      {...(canMove ? { order: { key: a.paneId, group: orderGroupOf(a) } } : {})}
+      {...(canMove ? { order: { key: a.paneId, group: orderGroupOf(a), tab: a.tabId } } : {})}
       id={band ? undefined : rowDomId(paneRowKey(a))}
       agent={a}
       onClick={(el) => onOpen(a, el)}

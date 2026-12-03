@@ -4,7 +4,7 @@ import { Icon } from "@/components/icons/icon";
 import { BottomSheet } from "@/components/ui/sheet";
 import { MoveRows, type MoveAxis } from "@/components/move-rows";
 import { useOrder } from "@/hooks/use-order";
-import { moveEdges } from "@/lib/order-move";
+import { moveEdges, spaceMoveEdges, type SpaceRow } from "@/lib/order-move";
 import { UnseenMark } from "@/components/ui/unseen-mark";
 import { WalkyIcon, WalkyOffIcon } from "@/components/walky-icon";
 import { ActionRow, DestructiveActionRow, RenameView } from "@/components/action-sheet-rows";
@@ -221,7 +221,7 @@ interface PaneActionsSheetProps {
    * The ids of the panes drawn beside this one in the list the menu was opened from, in their order, and the way
    * that list runs, for the Move entries (ADR 0202). Absent: no Move (the header menu, a list not in place order).
    */
-  move?: { readonly ids: readonly string[]; readonly axis: MoveAxis };
+  move?: { readonly ids: readonly string[]; readonly axis: MoveAxis } | { readonly rows: readonly SpaceRow[]; readonly axis: MoveAxis };
 }
 
 const NO_HERD: readonly AgentView[] = [];
@@ -353,7 +353,12 @@ export function PaneActionsSheet({
   const paneSeen = usePaneSeen(pane?.host);
   // The order route's number of the pane's own machine (ADR 0202): no Move entry until a bridge says it has it.
   const order = useOrder(pane?.host);
-  const edges = move !== undefined && pane !== null && (order ?? 0) >= 1 ? moveEdges(move.ids, pane.paneId) : undefined;
+  const edges =
+    move !== undefined && pane !== null && (order ?? 0) >= 1
+      ? "rows" in move
+        ? spaceMoveEdges(move.rows, pane.paneId)
+        : moveEdges(move.ids, pane.paneId)
+      : undefined;
   // THE ROW MENU TABLE (lib/row-menu.ts): which entries this row has. The capability reads above stay the
   // truth about what the machine can do; the table takes them as facts and says which rows to draw.
   const facts: RowFacts = {
@@ -790,7 +795,16 @@ export function PaneActionsSheet({
           )}
           {/* Move (ADR 0202), by the table: above Mark seen and Close, so the destructive row stays last. */}
           {pane && move !== undefined && (
-            <MoveRows menu={menu} level="pane" id={pane.paneId} ids={move.ids} axis={move.axis} scope={scope} onClose={onClose} onMoved={onRenamed} />
+            <MoveRows
+              menu={menu}
+              level="pane"
+              id={pane.paneId}
+              {...("rows" in move ? { rows: move.rows } : { ids: move.ids })}
+              axis={move.axis}
+              scope={scope}
+              onClose={onClose}
+              onMoved={onRenamed}
+            />
           )}
           {/* Right above Close, below the Move rows (ADR 0201). A mark on a finished session (ADR 0003, 0201); the table
               (`mark_seen`) decides that this row, this pane and this machine have it. */}

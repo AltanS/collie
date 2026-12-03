@@ -5,7 +5,7 @@ import * as api from "@/lib/api";
 import { describeApiError, describeThrownError } from "@/lib/api-error-message";
 import { t } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/i18n/messages/en";
-import { beforeForStep, type MoveStep } from "@/lib/order-move";
+import { beforeForStep, moveForStep, type MoveStep, type SpaceRow } from "@/lib/order-move";
 import { stampTopology } from "@/lib/poll-intent";
 import { MOVE_ENTRIES, type RowEntry } from "@/lib/row-menu";
 import type { Scope } from "@/lib/scope";
@@ -55,19 +55,21 @@ export interface MoveRequest {
 
 /**
  * Send one move and report a refusal; `onMoved` runs after a move the bridge took. Shared by the Move entries and
- * the drag (hooks/use-reorder-drag.ts).
+ * the drag (hooks/use-reorder-drag.ts). Returns `true` when the bridge took the move, `false` when refused or failed.
  */
-export async function sendMove(move: MoveRequest, scope: Scope | undefined, onMoved?: () => void): Promise<void> {
+export async function sendMove(move: MoveRequest, scope: Scope | undefined, onMoved?: () => void): Promise<boolean> {
   try {
     const res = await api.moveRow(move, scope);
     stampTopology();
     if (res.ok) {
       onMoved?.();
-      return;
+      return true;
     }
     setStatus(describeApiError(res, t("order.move.failed")), "error");
+    return false;
   } catch (e) {
     setStatus(describeThrownError(e), "error");
+    return false;
   }
 }
 
@@ -77,7 +79,9 @@ export interface MoveRowsProps {
   level: OrderLevel;
   /** The row's id, and the ids of the rows drawn beside it in their order, the row among them. */
   id: string;
-  ids: readonly string[];
+  ids?: readonly string[] | undefined;
+  /** Space-wide rows (pane id + tab id) for a session row that moves across its whole space. */
+  rows?: readonly SpaceRow[] | undefined;
   axis: MoveAxis;
   scope?: Scope | undefined;
   onClose: () => void;
@@ -85,7 +89,7 @@ export interface MoveRowsProps {
   onMoved?: (() => void) | undefined;
 }
 
-export function MoveRows({ menu, level, id, ids, axis, scope, onClose, onMoved }: MoveRowsProps) {
+export function MoveRows({ menu, level, id, ids, rows, axis, scope, onClose, onMoved }: MoveRowsProps) {
   const entries = MOVE_ENTRIES.filter((entry) => menu.includes(entry));
   if (entries.length === 0) return null;
   return (
@@ -99,10 +103,16 @@ export function MoveRows({ menu, level, id, ids, axis, scope, onClose, onMoved }
             icon={<Icon name={look.icon} className="size-4 shrink-0 text-muted-foreground" />}
             label={t(look.label)}
             onClick={() => {
-              const before = beforeForStep(ids, id, step);
+              const next: MoveRequest | undefined =
+                rows !== undefined
+                  ? moveForStep(rows, id, step)
+                  : (() => {
+                      const before = beforeForStep(ids ?? [], id, step);
+                      return before === undefined ? undefined : { level, id, before };
+                    })();
               onClose();
-              if (before === undefined) return;
-              void sendMove({ level, id, before }, scope, onMoved);
+              if (next === undefined) return;
+              void sendMove(next, scope, onMoved);
             }}
           />
         );

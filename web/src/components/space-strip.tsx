@@ -124,9 +124,7 @@ export function SpaceStrip({
     axis: "x",
     enabled: moveOpen && hasSpaces,
     scroller: () => scrollerRef.current,
-    onMove: (id, before) => {
-      void sendMove({ level: "space", id, before }, scope, onRenamed);
-    },
+    onMove: (id, before) => sendMove({ level: "space", id, before }, scope, onRenamed),
     // The chip's menu opens at the lift of a still hold (hooks/use-row-hold.ts), the sheet a hold has always opened.
     onMenu: (id) => {
       const space = workspaces.find((w) => w.workspaceId === id);

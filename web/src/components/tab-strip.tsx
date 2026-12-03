@@ -332,9 +332,7 @@ export function TabStrip({
     axis: "x",
     enabled: canReorder({ route: order, writable: tabWrites }) && wsTabs.length > 1,
     scroller: () => scrollerRef.current,
-    onMove: (id, before) => {
-      void sendMove({ level: "tab", id, before }, scope, onRenamed);
-    },
+    onMove: (id, before) => sendMove({ level: "tab", id, before }, scope, onRenamed),
     // The tab's menu opens at the lift of a still hold (hooks/use-row-hold.ts), the sheet a hold has always opened.
     onMenu: (id) => {
       const tab = wsTabs.find((x) => x.tabId === id);
