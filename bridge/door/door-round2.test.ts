@@ -10,7 +10,8 @@ import type { AuditEntry } from "../audit.ts";
 import { procBeaconLiveness } from "../beacon-io.ts";
 import { herdrCoreBeaconMatcher } from "../mux/herdr-core/markers.ts";
 import { herdrBeaconMatcher } from "../mux/herdr/markers.ts";
-import { codeOf, keys, onDoor, rig, type Rig } from "./door.rig.ts";
+import type { TricksSurface } from "../tricks/service.ts";
+import { codeOf, keys, onDoor, plainPart, rig, type Rig } from "./door.rig.ts";
 import { DoorKeyReceipts, KEY_RECEIPT_MS } from "./key-receipts.ts";
 import { DOOR_CONNECTIONS_PER_PID, DoorSocket, doorSocketPath, type DoorSocketDeps } from "./listener.ts";
 import { doorCallerOf } from "./mark.ts";
@@ -271,6 +272,34 @@ linuxDescribe("the routes as the door answers them", () => {
     const res = await onDoor(solo.sock, "/api/config");
     expect(res.status).toBe(200);
     expect(Object.keys(parseJsonObject(await res.text()) ?? {}).toSorted()).toEqual(CONFIG_KEYS);
+  });
+
+  test("a machine that serves the tricks read names it on the web port, and never through the door", async () => {
+    const read = { rev: 1000, tricks: [], parts: [], order: [] };
+    const tricks = plainPart<TricksSurface>({
+      rev: () => 1000,
+      noteWatched: () => undefined,
+      reply: () => Promise.resolve({ rev: 1000, tricks: [], parts: [], present: [] }),
+      gateLine: () => null,
+      switchedOn: () => true,
+      sessionPanes: () => undefined,
+      servesClientRead: () => true,
+      clientRead: () => Promise.resolve(read),
+    });
+    const served = await rig(false, tricks);
+    try {
+      const front = await fetch(`${served.base}/api/config`, { headers: { authorization: `Bearer ${served.phone}` } });
+      expect(parseJsonObject(await front.text())?.tricks).toBe(1);
+      const res = await onDoor(served.sock, "/api/config");
+      expect(res.status).toBe(200);
+      const body = parseJsonObject(await res.text()) ?? {};
+      expect("tricks" in body).toBe(false);
+      expect(Object.keys(body).toSorted()).toEqual(CONFIG_KEYS);
+      // Off the door's list: 404, as every route the door does not carry.
+      expect((await onDoor(served.sock, "/api/tricks/parts?tier=text&schema=1")).status).toBe(404);
+    } finally {
+      await served.stop();
+    }
   });
 });
 

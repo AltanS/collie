@@ -153,6 +153,7 @@ describe.skipIf(process.platform !== "linux")("the local door on the real front 
   test("a route outside the allow-list answers 404 on the door, local-key routes and static files included", async () => {
     for (const [method, path] of [
       ["GET", "/api/tricks"],
+      ["GET", "/api/tricks/parts"],
       ["GET", "/api/telemetry"],
       ["GET", "/api/update/check"],
       ["GET", "/api/devices"],
