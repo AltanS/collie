@@ -10,6 +10,8 @@ import { KINDS, KIND_NAMES, OPEN_KIND_NAMES, kindsOfTier, openChildren, tierOf, 
 const BASE = ["para", "line", "run", "spacer", "chip", "row", "list", "group", "card", "button", "bar", "link", "meter", "number"] as const satisfies readonly KindName[];
 /** The kinds a trick may use, in the order the trick schema listed them before the table existed: the oracle, written out. */
 const OPEN_KINDS_LISTED = ["card", "group", "list", "row", "bar", "chip", "button", "para", "line", "run", "code", "link", "image", "meter", "spacer", "number", "compare", "table", "col", "cell", "diff", "spark"];
+/** A list of names as plain strings, so a test compares it with a written-out list. */
+const strings = (list: readonly string[]): string[] => [...list];
 const RICH = ["table", "col", "cell", "diff", "code", "spark", "image", "compare"] as const satisfies readonly KindName[];
 
 describe("the tiers", () => {
@@ -41,9 +43,9 @@ function trickKids(kind: NodeKind): readonly string[] {
 
 describe("the trick schema takes its kinds and tiers from the table", () => {
   test("its kinds are the 22 listed, in the order it has always listed them, and the table's open kinds are the same", () => {
-    expect([...NODE_KINDS]).toEqual(OPEN_KINDS_LISTED);
-    expect([...OPEN_KIND_NAMES]).toEqual(OPEN_KINDS_LISTED);
-    expect(KIND_NAMES.filter((name) => KINDS[name].open)).toEqual(OPEN_KINDS_LISTED);
+    expect(strings(NODE_KINDS)).toEqual(OPEN_KINDS_LISTED);
+    expect(strings(OPEN_KIND_NAMES)).toEqual(OPEN_KINDS_LISTED);
+    expect(strings(KIND_NAMES.filter((name) => KINDS[name].open))).toEqual(OPEN_KINDS_LISTED);
     expect(NODE_KINDS).toHaveLength(22);
   });
 

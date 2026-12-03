@@ -26,6 +26,8 @@ import {
 
 /** The 22 open kinds as the trick schema listed them before the table existed: the oracle for the order and the names. */
 const OPEN_KINDS_BEFORE = ["card", "group", "list", "row", "bar", "chip", "button", "para", "line", "run", "code", "link", "image", "meter", "spacer", "number", "compare", "table", "col", "cell", "diff", "spark"];
+/** A list of names as plain strings, so a test compares it with a written-out list. */
+const strings = (list: readonly string[]): string[] => [...list];
 const VALUE_TAGS: readonly ValueTag[] = ["text", "free", "flag", "whole", "number", "numbers", "instant", "address", "url", "id", "scope", "look", "icon", "intent", "badge", "focus", "pref"];
 
 describe("the table of node kinds is well formed", () => {
@@ -121,7 +123,7 @@ describe("the table of node kinds is well formed", () => {
       for (const [attr, spec] of Object.entries(table)) {
         const values = spec.value;
         if (!Array.isArray(values)) {
-          expect(VALUE_TAGS, `${attr}`).toContain(values);
+          expect(VALUE_TAGS.map(String), `${attr}`).toContain(String(values));
           continue;
         }
         expect(values.length).toBeGreaterThan(0);
@@ -133,7 +135,7 @@ describe("the table of node kinds is well formed", () => {
   });
 
   test("the open kinds are the 22 the trick schema always listed, in that order, as a literal", () => {
-    expect([...OPEN_KIND_NAMES]).toEqual(OPEN_KINDS_BEFORE);
+    expect(strings(OPEN_KIND_NAMES)).toEqual(OPEN_KINDS_BEFORE);
     expect(OPEN_KINDS_BEFORE).toHaveLength(22);
     expect([...RICH_KIND_NAMES]).toEqual(["table", "col", "cell", "diff", "code", "spark", "image", "compare"]);
   });
@@ -148,9 +150,9 @@ describe("the table of node kinds is well formed", () => {
   });
 
   test("kinds.ts and the table agree: the rich list is the rich tier, the lists are the table's open and closed kinds", () => {
-    expect([...kinds.RICH_KIND_NAMES].toSorted()).toEqual(kindsOfTier("rich").toSorted());
-    expect([...kinds.OPEN_KIND_NAMES].toSorted()).toEqual([...kindsOfTier("base"), ...kindsOfTier("rich")].toSorted());
-    expect([...kinds.CLOSED_KIND_NAMES]).toEqual(kindsOfTier("closed"));
+    expect(strings(kinds.RICH_KIND_NAMES).toSorted()).toEqual(strings(kindsOfTier("rich")).toSorted());
+    expect(strings(kinds.OPEN_KIND_NAMES).toSorted()).toEqual(strings([...kindsOfTier("base"), ...kindsOfTier("rich")]).toSorted());
+    expect(strings(kinds.CLOSED_KIND_NAMES)).toEqual(strings(kindsOfTier("closed")));
     for (const name of kinds.RICH_KIND_NAMES) expect(isOpenKindName(name)).toBe(true);
     expect([...KIND_NAMES]).toEqual([...kinds.KIND_NAMES]);
   });

@@ -122,7 +122,7 @@ describe("a wrong node is refused, with a path", () => {
     expect(validateNode(chain(MAX_DEPTH))).toEqual([]);
     const over = validateNode(chain(MAX_DEPTH + 1));
     expect(over.map((problem) => problem.code)).toEqual(["depth"]);
-    expect(over[0]?.path.split(".kids").length - 1).toBe(MAX_DEPTH);
+    expect((over[0]?.path ?? "").split(".kids").length - 1).toBe(MAX_DEPTH);
     expect(over[0]?.text).toBe(`a tree is at most ${MAX_DEPTH} levels deep`);
     // A list of nodes is not a level.
     expect(validateNodes([chain(MAX_DEPTH), chain(MAX_DEPTH)])).toEqual([]);

@@ -582,7 +582,7 @@ describe("hints: the lines read no hint attribute", () => {
       for (const table of [KINDS[kind].attrs, KINDS[kind].own]) {
         for (const [attr, spec] of Object.entries(table)) {
           if (!spec.hint) continue;
-          const values = Array.isArray(spec.value) ? spec.value : [SAMPLE[spec.value]];
+          const values = Array.isArray(spec.value) ? spec.value : Object.entries(SAMPLE).filter(([tag]) => tag === spec.value).map(([, sample]) => sample);
           for (const value of values) {
             tried += 1;
             const node = asObject(JSON.parse(JSON.stringify(base)));
