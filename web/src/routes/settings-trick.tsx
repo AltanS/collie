@@ -106,7 +106,7 @@ function TrickPage({ store = tricksStore, onOfficialList, readOnly, timeZone, on
   // Tricks switched off by the reply (the snapshot's own `tricksOff` redirects above): readable, nothing writes.
   const canWrite = mayWrite && state.off !== true;
   const address = readTrickDetailKey(key);
-  const rows = trickListRows(state.tricks, official.list);
+  const rows = trickListRows(state.tricks, official.list, state.order);
   const row = address === undefined ? undefined : rowOfAddress(rows, address);
   // Nothing true to say yet: the first tricks reply has not come, or an official id waits for the list's first answer.
   const waiting = state.rev === null || (row === undefined && address?.kind === "official" && !official.settled);

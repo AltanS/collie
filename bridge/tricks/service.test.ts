@@ -173,7 +173,7 @@ describe("zero tricks", () => {
     await r.service.refresh(true);
     await r.service.tick();
     expect(r.service.rev()).toBeUndefined();
-    expect(await r.service.reply(undefined)).toEqual({ rev: 1000, tricks: [], parts: [], present: [] });
+    expect(await r.service.reply(undefined)).toEqual({ rev: 1000, tricks: [], parts: [], present: [], order: [] });
     expect(r.warnings).toEqual([]);
     expect(await readdir(r.stateDir)).toEqual([]);
     expect(r.specs).toEqual([]);

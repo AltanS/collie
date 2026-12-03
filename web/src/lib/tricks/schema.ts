@@ -1960,6 +1960,11 @@ export interface TricksReply {
   /** Every part key present now (`partKey`). A key the phone holds and this list lacks is gone. */
   present: string[];
   /**
+   * The order every client draws the tricks in, as trick ids (bridge/tricks/order.ts): the official ones in the
+   * official list's order, then the others by name. `tricks` itself stays in id order. Absent from an older bridge.
+   */
+  order?: string[];
+  /**
    * Set when this bridge schedules no tricks because another machine of its crew does: a crew member,
    * a deputy or a deposed lead (bridge/index.ts). Absent on a lead and a solo bridge.
    */

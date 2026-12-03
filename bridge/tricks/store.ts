@@ -99,6 +99,8 @@ export class TricksStore {
    * facts were read (bound.ts, the binding generation). A session's generation null: checked by its token.
    */
   private readonly generations = new Map<string, Map<string, string | null>>();
+  /** Each trick's part ids in the order of its last document that parsed (`memberId/trick` → ids), for a client's read. */
+  private readonly documentOrder = new Map<string, string[]>();
 
   constructor(base: number) {
     this.counter = base;
@@ -150,7 +152,9 @@ export class TricksStore {
   applyDocument(memberId: string, trick: string, parsed: ParsedTrickDocument, stamp: DocumentStamp, bound?: ReadonlyMap<string, WireBound[]>, generations?: ReadonlyMap<string, string | null>): void {
     const keep = new Set<string>();
     const taken = new Set<string>();
+    const ids: string[] = [];
     for (const accepted of parsed.parts) {
+      ids.push(accepted.part.id);
       const part = accepted.part.id;
       keep.add(partKey({ host: memberId, trick, part }));
       const sessions = bound?.get(part);
@@ -170,6 +174,7 @@ export class TricksStore {
       if (slots.some((slot) => taken.has(slot))) continue;
       for (const slot of slots) taken.add(slot);
       keep.add(key);
+      ids.push(part);
       const why = parsed.refusals.find((r) => r.part === part)?.reason ?? "This part was refused.";
       const { rev: _rev, ...rest } = old;
       this.put({ ...rest, stale: true, problem: problemLine(why) });
@@ -179,6 +184,7 @@ export class TricksStore {
       this.forget(key);
       this.next();
     }
+    this.documentOrder.set(`${memberId}/${trick}`, ids);
   }
 
   private forget(key: string): void {
@@ -233,6 +239,7 @@ export class TricksStore {
 
   /** Drop every part of a trick (switched off, folder gone). */
   dropParts(memberId: string, trick: string): void {
+    this.documentOrder.delete(`${memberId}/${trick}`);
     const keys = this.keysOf(memberId, trick);
     for (const key of keys) this.forget(key);
     if (keys.length > 0) this.next();
@@ -283,5 +290,17 @@ export class TricksStore {
     if (path !== undefined) out.path = path;
     if (runsOn !== undefined && runsOn !== null) out.runsOn = runsOn;
     return out;
+  }
+
+  /**
+   * Parts in the order of their trick's last document that parsed (a stable sort: a part the document did not
+   * name keeps its place after the named ones). The order of the tricks is the caller's; this orders within one.
+   */
+  inDocumentOrder(parts: readonly WireTrickPart[]): WireTrickPart[] {
+    const at = (p: WireTrickPart): number => {
+      const i = this.documentOrder.get(`${p.host}/${p.trick}`)?.indexOf(p.part) ?? -1;
+      return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    return parts.toSorted((a, b) => at(a) - at(b));
   }
 }

@@ -94,7 +94,7 @@ describe("windows gate", () => {
     await tick(win, T0 + 31_000);
     expect(win.specs).toEqual([]);
     expect(win.service.rev()).toBe(1000);
-    expect(await win.service.reply(undefined)).toEqual({ rev: 1000, tricks: [], parts: [], present: [], gate: "windows" });
+    expect(await win.service.reply(undefined)).toEqual({ rev: 1000, tricks: [], parts: [], present: [], gate: "windows", order: [] });
     expect(win.service.sessionPanes()).toBeUndefined();
     // The folder is not even read: no approved copy is made beside it.
     expect(await readdir(join(win.configDir, TRICKS_DIR))).toEqual(["legs"]);
