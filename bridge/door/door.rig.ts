@@ -21,6 +21,7 @@ import { SessionRegistry, type SessionParts } from "../sessions.ts";
 import { Snooze } from "../snooze.ts";
 import type { AgentView } from "../types.ts";
 import type { UpdateMonitor } from "../update.ts";
+import type { TricksSurface } from "../tricks/service.ts";
 import { DoorSocket, doorSocketPath, type DoorHandler } from "./listener.ts";
 import { loadPeerReader } from "./peer.ts";
 
@@ -37,13 +38,20 @@ const DIALOG_PANE = { ...PANE_BASE, paneId: "w1:p1", status: "blocked" } satisfi
 
 export interface Rig {
   readonly sock: string;
+  /** The front door's own address, for a check of what the web port answers beside the door. */
+  readonly base: string;
+  /** A paired phone's token on the front door. */
+  readonly phone: string;
   readonly pressed: string[][];
   readonly typed: string[];
   stop(): Promise<void>;
 }
 
-/** The real front door with the door wired; `lead` adds a crew router, so `?host=` names a member. */
-export async function rig(lead: boolean): Promise<Rig> {
+/**
+ * The real front door with the door wired; `lead` adds a crew router, so `?host=` names a member. `tricks` hands
+ * the server a tricks surface (absent: none).
+ */
+export async function rig(lead: boolean, tricks?: TricksSurface): Promise<Rig> {
   const stateDir = mkdtempSync(join(tmpdir(), "collie-door-review-"));
   const pressed: string[][] = [];
   const typed: string[] = [];
@@ -77,6 +85,8 @@ export async function rig(lead: boolean): Promise<Rig> {
   const updateMonitor: Pick<UpdateMonitor, "status"> = {
     status: () => ({ current: "1.0.0", latest: "1.0.0", latestUrl: null, releaseAvailable: false, majorAvailable: null, majorUrl: null, installKind: "binary", dismissedVersion: null, dismissedCrewVersion: null, bridgeStale: false, restartNeeded: false, checkedAt: null }),
   };
+  const pairing = new PairingStore(filePairingIo(stateDir));
+  const phone = (await pairing.enrolApproved("phone")).token;
   const server = startServer({
     cfg,
     door: { instance: "lab", ready: (h) => (handler = h) },
@@ -90,7 +100,8 @@ export async function rig(lead: boolean): Promise<Rig> {
     audit,
     activity: new ActivityLedger(cfg),
     crew: { mode: lead ? "lead" : "solo", peerServesBrowser: false, conflict: null, trickReads: false },
-    pairing: new PairingStore(filePairingIo(stateDir)),
+    pairing,
+    tricks,
     // A lead's crew router; the door's `?host=` rule needs only that one exists. It answers nothing here.
     crewRouter: lead ? () => () => Promise.resolve(null) : undefined,
   });
@@ -108,6 +119,8 @@ export async function rig(lead: boolean): Promise<Rig> {
   if (!(await door.start())) throw new Error("the door did not open");
   return {
     sock,
+    base: `http://127.0.0.1:${String(server.port)}`,
+    phone,
     pressed,
     typed,
     stop: async () => {

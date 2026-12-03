@@ -219,7 +219,7 @@ export function TricksSettingsCard(props: TricksSettingsCardProps) {
   // A Windows bridge runs no trick (bridge/tricks/service.ts `gated`): no rows and no list read. The switch
   // card above says the Windows line, once on the page (components/tricks-switch-card.tsx), so this card draws nothing but the Hill's row.
   if (state.gate === "windows") return alone;
-  return <TricksList {...props} tricks={state.tricks} runsOn={state.runsOn} replyOff={state.off === true} />;
+  return <TricksList {...props} tricks={state.tricks} order={state.order} runsOn={state.runsOn} replyOff={state.off === true} />;
 }
 
 /** The warnings under a row: one quiet line each, then the line that they are a text search. */
@@ -492,6 +492,7 @@ function SwitchOnlyRow({ id, checked, canWrite, onFlip }: { id: string; checked:
 
 function TricksList({
   tricks,
+  order,
   runsOn,
   onOfficialList,
   onRepoList,
@@ -503,7 +504,7 @@ function TricksList({
   tricksOff,
   replyOff = false,
   ...calls
-}: TricksSettingsCardProps & { tricks: readonly WireTrickInfo[]; runsOn?: TricksRunsOn; replyOff?: boolean }) {
+}: TricksSettingsCardProps & { tricks: readonly WireTrickInfo[]; order?: readonly string[]; runsOn?: TricksRunsOn; replyOff?: boolean }) {
   useLocale();
   const clock = useBridgeNow(now);
   const root = useOptionalRootData();
@@ -522,7 +523,7 @@ function TricksList({
   const writes = useTrickWrites(calls, tricks, official);
   const { adding } = writes;
 
-  const rows = trickListRows(tricks, official.list);
+  const rows = trickListRows(tricks, official.list, order);
   const officialUpdates = new Map((official.list?.tricks ?? []).filter((e) => e.state === "update" || adding.get(e.id) === "update").map((e) => [e.id, e]));
 
   return (

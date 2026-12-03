@@ -59,7 +59,7 @@ describe("generated from the client rows", () => {
       expect(text).toContain(`(${row?.level ?? ""}) ${row?.reason ?? ""}`);
       expect(httpRouteOf(op.sample, op.method ?? "GET")).toBe(row);
     }
-    expect(CLIENT_OPS.map((op) => op.name)).toEqual(["sessions", "read", "chat", "receipts", "config", "machines", "events", "message send", "message inbox", "ask post", "ask status", "ask withdraw"]);
+    expect(CLIENT_OPS.map((op) => op.name)).toEqual(["sessions", "read", "chat", "receipts", "config", "machines", "events", "tricks", "message send", "message inbox", "ask post", "ask status", "ask withdraw"]);
   });
 
   test("the flags of events are the operation table's own declaration", () => {
@@ -151,6 +151,9 @@ describe("the calls", () => {
       [["events"], "/api/events"],
       [["events", "--after", "boot.7", "--wait", "5"], "/api/events?after=boot.7&wait=5"],
       [["events", "--wait=25"], "/api/events?wait=25"],
+      [["tricks"], "/api/tricks/parts?tier=text&schema=1"],
+      [["tricks", "--tier", "base", "--places", "belt,session", "--looks", "1"], "/api/tricks/parts?tier=base&schema=1&places=belt%2Csession&looks=1"],
+      [["tricks", "--hash", "ab"], "/api/tricks/parts?tier=text&schema=1&hash=ab"],
     ];
     for (const [argv, path] of cases) {
       const { calls, deps } = rig(() => json({}));
@@ -197,6 +200,35 @@ describe("the answer", () => {
     const entry = { role: "assistant", parts: [{ kind: "text", text: "done  with\nit" }, { kind: "tool", name: "x" }] };
     expect(linesOf("chat", JSON.stringify({ upserts: [entry] }))).toEqual(["assistant: done with it [tool]"]);
     expect(linesOf("read", JSON.stringify({ text: "line one\nline two\n" }))).toEqual(["line one", "line two"]);
+    const tricks = [
+      { id: "clock", name: "Clock", on: true, state: "ok" },
+      { id: "legs", name: "Browser leg", on: false, state: "failing", error: "exit 1" },
+    ];
+    const parts = [
+      { trick: "legs", part: "belt", place: "belt", rev: 3, stale: true, asOf: "2026-12-03T10:00:00Z", problem: "\"text\" is empty.", text: { lines: ["[1] Legs"] } },
+      { trick: "legs", part: "pet", place: "float", rev: 4, fallback: "picture", text: { lines: [] } },
+      { trick: "clock", part: "page", place: "session", rev: 2, value: { at: "session", id: "page" } },
+    ];
+    expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks, parts }))).toEqual([
+      "Clock  ok",
+      "  session page",
+      "    [the part itself: add --json]",
+      "Browser leg  failing (off)",
+      "  error: exit 1",
+      "  belt belt (stale)  as of 2026-12-03T10:00:00Z",
+      '    problem: "text" is empty.',
+      "    [1] Legs",
+      "  float pet",
+      "    [a picture, not served to a token]",
+      "rev: 9  hash: h",
+    ]);
+    // No control or hidden character reaches the terminal, from any string of the answer.
+    const hostile = { id: "x", name: "X\u001b[2J\u202e", on: true, state: "ok\u0007", error: "e\u009b31m" };
+    const said = linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h\u0000", tricks: [hostile], parts: [{ trick: "x", part: "p\u200b", place: "belt", rev: 1, text: { lines: ["a\u001bb", "c\u2028d"] } }] }));
+    expect(said).toEqual(["X[2J  ok", "  error: e31m", "  belt p", "    ab", "    cd", "rev: 9  hash: h"]);
+    expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", unchanged: true }))).toEqual(["unchanged at rev 9"]);
+    expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks: [tricks[0]], parts: [], off: true }))).toEqual(["Clock  ok", "tricks are switched off on this machine", "rev: 9  hash: h"]);
+    expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks: [], parts: [] }))).toEqual(["no tricks", "rev: 9  hash: h"]);
     expect(linesOf("config", JSON.stringify({ readLines: 200, redact: true, rows: [{ id: "a", on: false }] }))).toEqual(["readLines: 200", "redact: true", "rows: 1", "  - id=a on=false"]);
     expect(linesOf("config", "not json")).toEqual(["not json"]);
   });

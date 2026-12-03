@@ -54,6 +54,8 @@ export interface TricksState {
   rev: number | null;
   /** The tricks in manifest order, as the last reply listed them. */
   tricks: readonly WireTrickInfo[];
+  /** The service's order of the tricks, as trick ids (the reply's `order`), for Settings, Tricks. Absent from an older bridge. */
+  order?: readonly string[];
   /** Every held part by `partKey`, in the order the phone first saw it. */
   parts: ReadonlyMap<string, WireTrickPart>;
   /** The last tap on a part, by `partKey`. */
@@ -190,6 +192,7 @@ export function createTricksStore(transport: TricksTransport, clock: () => numbe
     mergeParts(parts, taps, reply.parts, replace);
     dropAbsent(parts, taps, new Set(reply.present));
     const next: TricksState = { rev: reply.rev, tricks: reply.tricks, parts, taps };
+    if (reply.order !== undefined) next.order = reply.order;
     if (reply.runsOn !== undefined) next.runsOn = reply.runsOn;
     if (reply.gate !== undefined) next.gate = reply.gate;
     if (reply.off === true) next.off = true;

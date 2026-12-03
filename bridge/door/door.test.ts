@@ -47,6 +47,7 @@ describe("the door's allow-list", () => {
       ["POST", "/api/pane/w1%3Ap1/close"],
       ["POST", "/api/pane/w1%3Ap1/upload"],
       ["GET", "/api/tricks"],
+      ["GET", "/api/tricks/parts"],
       ["GET", "/api/snapshot/extra"],
     ] as const) {
       expect({ method, path, open: isDoorRoute(path, method) }).toEqual({ method, path, open: false });

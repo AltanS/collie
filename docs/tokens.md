@@ -54,7 +54,7 @@ refuses every other route, before it does anything else.
 | Level | Routes |
 | --- | --- |
 | `see` | `GET /api/snapshot` and `GET /api/config` with no screen or message text, `POST /api/refresh`, `GET /api/crew`, `GET /api/telemetry`, `GET /api/events` (ids and states, never text), and the short forms of `GET /api/tricks` and `GET /api/update/check`. |
-| `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, and the send receipts. |
+| `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, the send receipts, and the parts of this machine's tricks (`GET /api/tricks/parts`). |
 | `send` | All of `read`, `POST /api/pane/<session id>/message` (a program's message to one session), `GET /api/client/inbox` (the replies and the answers), and `POST /api/client/ask`, `GET` and `DELETE /api/client/ask/<id>` (a program's ask). |
 | `control` | All of `send`, `GET /api/client/launchers` (your `launchers.toml` rows), `POST /api/client/session` (start one) and `POST /api/client/session/<session id>/stop` (stop a session it started). |
 
@@ -65,13 +65,81 @@ The pairing routes are open routes for an unpaired phone and ignore a bearer tok
 nothing there.
 
 A token never reaches pairing, the device list, other tokens, updates, settings that change,
-uploads, push, tricks other than their list, the Hill, WalkyTalky, the Changes view or the crew's own
-routes. Only an owner token reaches the Files view of a pane, and no token reaches the Files view of a
+uploads, push, tricks other than their list and their parts, the Hill, WalkyTalky, the Changes view or the crew's own
+routes. It never taps a trick, switches one, approves one or reads its code. Only an owner token reaches the Files view of a pane, and no token reaches the Files view of a
 space. In a crew, a `read` token on the lead can read a member's pane with `?host=`. The
 member sees the request as `token:<name>`.
 
 Secrets on a screen are masked for a token as for a phone, unless `COLLIE_REDACT=off` turns the
 mask off.
+
+## The parts of tricks
+
+A `read` token, and every level above it, reads what this machine's tricks show: `collie api tricks`, or
+`GET /api/tricks/parts`. The feature is experimental.
+
+**Is it there.** Read `GET /api/config` first. It carries `"tricks": 1` where this machine serves the read.
+The key is absent on a machine where tricks do not run, or where they run on its lead (a crew member, a
+deputy): ask the lead. An older Collie answers this path with a plain `403`.
+
+**Ask.** Send `tier` and `schema`, both required. Send `schema=1` today.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" "http://<host>:<port>/api/tricks/parts?tier=text&schema=1"
+```
+
+| Field | Value |
+| --- | --- |
+| `tier` | `text`: lines of text. `base`: the part itself when it uses only the plain kinds, else text. `rich`: the part itself. |
+| `schema` | The highest schema number your client draws. Send `1`. |
+| `places` | A comma list of places (`belt`, `session`, `dashboard`, `status`, `tabbar`, `menu`, `float`). Absent: every place. |
+| `hash` | The `hash` of your last answer. When nothing changed, the answer is `{ok, rev, hash, unchanged: true}`. |
+| `looks` | `1` or `0`. See below. |
+
+The plain kinds are the base kinds of a view: `card`, `group`, `list`, `row`, `bar`, `chip`, `button`,
+`para`, `line`, `run`, `link`, `meter`, `spacer` and `number`. The others (`code`, `image`, `compare`,
+`table`, `col`, `cell`, `diff`, `spark`) are rich. [Tricks reference](tricks-reference.md#parts) says what
+each kind is.
+
+**The numbers.** `tricks` in `/api/config` is the version of this read. `schema` is what you send.
+`schemaMax` in the answer is the highest schema number this Collie writes. `text.version` is the version of
+the text form of a part.
+
+**The answer.** `tricks` lists each trick in the order the phone shows them (the official ones first, then
+the others by name): `id`, `name`, `icon`, `on`, `state`, `lastRunAt`, `error`. `parts` holds each part in
+the order of its trick, then in the order its program wrote them: `trick`, `part`, `place`, `rev`, and
+either `value` or `text`, never both.
+
+- `value` is the part as its trick wrote it, less what a client cannot use: no control's intent or value,
+  no binding, no file path.
+- `text` is the text form: `lines`, `targets`, `notes`, `truncated`, `version`. Targets are for display
+  only. A token cannot tap a part.
+- `asOf`: when the trick's program said its data was true. `fresh`: how long the trick says it stays true, as a duration such as `90s`.
+- `stale: true`: the last run could not replace this part, so it shows the one before. `problem` says why.
+- `fallback`: why a part came as text when you asked for more. `picture`: it holds a picture, which a token
+  is not served, in every tier. `schema`: it needs a higher `schema` than you sent; its targets carry
+  `disabled: "client.schema"`. `kinds`: you asked `base`, and it uses a rich kind.
+- `off: true`: tricks are switched off on this machine. The list stays, and no part comes. The key is
+  absent otherwise.
+- The `hash` covers everything a client sees, also `lastRunAt`, `asOf` and `fresh`. It does not cover `rev`.
+
+Accept a `state`, `icon` or `place` word that you do not know. Draw it plainly or leave it out.
+
+**What comes with it.** Nothing Collie keeps about a trick comes with it: no approval, code, setting, rule,
+About text or file path. Text the trick writes comes as written, with secrets masked.
+
+**Looks.** `looks=1` keeps the tricks' programs running for 5 minutes after the read. Send it only while a
+person watches. A client that polls with it keeps approved programs, and what they cost, running until you
+revoke its token. A read without it changes nothing.
+
+**Refusals.** Each carries `ok: false`, an `error` sentence and a `code`.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `trick.bad_query` | The query cannot be read. `field` names the first field at fault, or `unknown` for a field the read does not take. |
+| `400` | `trick.local_only` | The query names a host. The read is this machine's only. |
+| `404` | `trick.unavailable` | Tricks do not run here, or they run on its lead. |
+| `500` | `trick.read_failed` | The read failed on this machine. Try again later. |
 
 ## A program's message
 
@@ -235,7 +303,7 @@ Use it only for a client that you drive. For an agent, a script or an assistant,
 `read` token instead.
 
 An owner token does not reach pairing, devices, tokens, crew trust, updates, settings that change,
-tricks, push or uploads. It cannot start a one-off line or a sign-in. On a crew lead it writes to a
+tricks beyond their list and their parts, push or uploads. It cannot start a one-off line or a sign-in. On a crew lead it writes to a
 member's panes with `?host=`, as the phone does: the lead checks the token, and the member takes the
 write on its lead's word, also when the member's own device list would not name it. A member that runs
 an older Collie answers `409` with the code `owner.member_too_old`; update Collie on that member. A send

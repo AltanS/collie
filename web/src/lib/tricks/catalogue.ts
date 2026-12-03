@@ -1164,7 +1164,7 @@ const INPUTS_FIELD_WORDS = {
 /** One entry per trigger kind of the facts' schema. A new kind there is a compile error until it is here. */
 const TRIGGER_WORDS = {
   start: { sent: true, when: () => "The first run after the trick loads, is switched on, a new version is approved or its `config.toml` changes." },
-  timer: { sent: true, when: (n: ProgramNumbers) => `Every \`every\` after the last run, while a phone has looked in the last ${spanWords(n.watchWindowMs)}. A trick with no \`every\` gets none.` },
+  timer: { sent: true, when: (n: ProgramNumbers) => `Every \`every\` after the last run, while a phone, or a client whose read said a person looks, has looked in the last ${spanWords(n.watchWindowMs)}. A trick with no \`every\` gets none.` },
   tap: { sent: true, when: () => "A person tapped a control of the trick, or answered one of its asks." },
   watch: { sent: true, when: () => "A file of the manifest's `watch` changed. `path` is the path as the manifest wrote it, and `count` is how many files changed in the same burst." },
   event: { sent: true, when: () => "An event of the manifest's `on` reached the trick. `session` is the `id` of the newest event's session, and `count` is how many events were folded into this run." },
@@ -1264,7 +1264,7 @@ function reactingOf(n: ProgramNumbers): ReactingEntry {
       { rule: "One at a time", value: "A trick runs once at a time and has at most one run waiting. Events that arrive meanwhile fold into that run. Its `trigger` names the newest event, and `count` is how many were folded." },
       { rule: "Lost events", value: "When Collie's queue overflows, it adds the events it lost to `count`, because it cannot know their types." },
       { rule: "The same road as the timer", value: `A run has the same limits of time and size, the same slots and the same backoff. No run starts for a trick that has not had its start run, that is stopped, or that is backing off after a failure, or on a machine that does not schedule tricks. Collie drops such a request. It never keeps one. A run that already waited when a backoff began keeps waiting, and runs with the next request or after the next tap.` },
-      { rule: "No phone needed", value: `An event run or a file run happens also when no phone is open, so a trick can send an ask while you are away. Only the timer waits for a phone: it runs only while a phone has looked in the last ${spanWords(n.watchWindowMs)}.` },
+      { rule: "No phone needed", value: `An event run or a file run happens also when no phone is open, so a trick can send an ask while you are away. Only the timer waits for a phone: it runs only while a phone, or a client whose read said a person looks, has looked in the last ${spanWords(n.watchWindowMs)}.` },
       { rule: "Spacing", value: `Two runs of one trick that an event or a file started begin at least ${seconds(n.reactFloorMs)} apart. A request inside that time is the one waiting run, or folds into it, and starts when the time ends. A tap, an answer to an ask and a timer run neither wait for it nor count toward it.` },
       { rule: "Taps first", value: "A tap, or an answer to an ask, goes before a waiting run of an event or a file." },
     ],

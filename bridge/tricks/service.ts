@@ -54,6 +54,8 @@ import type { TrickInputs } from "./inputs.ts";
 import { codeFile, codeIndex, codeShowsWhole, codeSource, type CodeFile, type CodeIndex } from "./code-view.ts";
 import { readTrickMedia, TrickMediaSync, TrickMediaVersions, type TrickMediaFile } from "./media.ts";
 import { isUnlistedOfficialOrigin, shippedOfficialList, type OfficialEntry } from "./official.ts";
+import { officialIds, trickOrder } from "./order.ts";
+import type { ClientTricksSource } from "./read.ts";
 import { originRepoName, type ProposalOrigin } from "./origin.ts";
 import { replaceTrickCode, writeProposedTrick } from "./proposal-install.ts";
 import { proposalHash, splitPictures, type ProposedFile } from "./propose-wire.ts";
@@ -241,6 +243,17 @@ export interface TricksSurface {
    * which no phone gets.
    */
   reply(since: number | undefined, opts?: BoundAsk & { readonly forCli?: boolean }): Promise<TricksReply & CliTricksExtra>;
+  /**
+   * `GET /api/tricks/parts` (read.ts): every unbound part and the list, with the order, for a client's read. It
+   * starts no outside read: no repository facts are asked for. Absent on a surface that serves no such read.
+   */
+  clientRead?(): Promise<ClientTricksSource>;
+  /**
+   * Whether this machine serves {@link clientRead}: tricks run here (no Windows gate) and this machine schedules
+   * them (no `runsOn`: not a crew member, a deputy or a deposed lead). A deputy that takes over serves it again.
+   * Absent: not served.
+   */
+  servesClientRead?(): boolean;
   /** `POST /api/tricks/<host>/<id>/tap`, its receipt's parts with bound ones only for `bound=1`. */
   tap(host: string, id: string, body: JsonValue | undefined, opts?: BoundAsk): Promise<TapAnswer>;
   /**
@@ -1072,16 +1085,51 @@ export class TricksService implements TricksSurface {
   }
 
   async reply(since: number | undefined, opts?: BoundAsk & { readonly forCli?: boolean }): Promise<TricksReply & CliTricksExtra> {
-    if (this.gated()) return { rev: this.store.rev, tricks: [], parts: [], present: [], gate: "windows" };
+    if (this.gated()) return { rev: this.store.rev, tricks: [], parts: [], present: [], gate: "windows", order: [] };
     await this.refresh();
     this.rebind();
     // A phone's read asks for the repositories' facts (repo-facts.ts): lazily, in the background, within the
     // cap. The host's own CLI shows none, so its read asks for none.
     if (opts?.forCli !== true) this.deps.repoFacts?.want(this.sourceUrls());
     const out = this.store.reply(since, opts?.forCli === true && this.folderExists ? this.runnerPath() : undefined, this.deps.runsOn?.(), { bound: opts?.bound === true });
+    out.order = this.order(out.tricks);
     // Switched off: the list stays readable, and no part rides along, even one a scan has not dropped yet.
     if (this.switchedOff()) return { ...out, parts: [], present: [], off: true };
     return out;
+  }
+
+  /**
+   * The read of a client (`GET /api/tricks/parts`, read.ts): the list, the order and every part with no
+   * binding, at the store's rev. The same scan as {@link reply}, and nothing more: it asks for no repository
+   * facts (an outside read the phone's list starts), takes no runner PATH and no bound part. Gated or
+   * switched off, it holds no part.
+   */
+  async clientRead(): Promise<ClientTricksSource> {
+    if (this.gated()) return { rev: this.store.rev, tricks: [], parts: [], order: [] };
+    await this.refresh();
+    this.rebind();
+    const out = this.store.reply(undefined, undefined, undefined, { bound: false });
+    // This machine's tricks and parts only: the read keys a part by its trick's id alone.
+    const here = this.deps.memberId;
+    const tricks = out.tricks.filter((trick) => trick.host === here);
+    const order = this.order(tricks);
+    if (this.switchedOff()) return { rev: out.rev, tricks, parts: [], order, off: true };
+    const parts = out.parts.filter((part) => part.host === here && part.bound === undefined);
+    return { rev: out.rev, tricks, parts: this.store.inDocumentOrder(parts), order };
+  }
+
+  servesClientRead(): boolean {
+    return !this.gated() && (this.deps.runsOn?.() ?? null) === null;
+  }
+
+  /**
+   * The one order of this machine's tricks (order.ts): the official ones in the official list's order, then
+   * the others by name. A machine that runs no tricks of its own (a crew member, a deputy) or a gated one
+   * names no official trick, as the phone reads no official list from it. Reads memory only.
+   */
+  order(tricks: readonly WireTrickInfo[]): string[] {
+    const listed = this.gated() || (this.deps.runsOn?.() ?? null) !== null ? [] : officialIds(this.officialEntries(), (id) => this.runtimes.get(id)?.found);
+    return trickOrder(tricks, listed);
   }
 
   sessionPanes(): TrickSessionPanes | undefined {

@@ -2721,6 +2721,13 @@ export interface BridgeConfig {
    * its rows flat.
    */
   paneRelation?: number;
+  /**
+   * The version of a client's tricks read (`GET /api/tricks/parts`, bridge/tricks/read.ts) this machine serves; `1`
+   * is the first. Never on a `?host=<member>` answer. Absent: an older bridge, a machine where tricks do not run, a
+   * machine that schedules none (a crew member, a deputy, a deposed lead), the local door, or a member read through
+   * its lead. A client then reads no tricks through the API.
+   */
+  tricks?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

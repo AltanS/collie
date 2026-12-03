@@ -452,6 +452,9 @@ export function readTricksReply(raw: JsonValue | undefined): TricksReply | undef
     tricks.push(trick);
   }
   const reply: TricksReply = { rev, tricks, parts, present };
+  // The service's order of the tricks: a list of another shape is left out and the reply kept, as from an older bridge.
+  const order = readKeys(body.order);
+  if (order !== undefined) reply.order = order;
   const runsOn = readRunsOn(body.runsOn);
   if (runsOn !== undefined) reply.runsOn = runsOn;
   // The Windows gate: a word of another shape is left out, so an older or newer bridge reads as ungated.

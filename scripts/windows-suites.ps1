@@ -2,7 +2,7 @@
 # (`make win-test`, guest-test.ps1 in the workspace) both call this file, so they cannot drift.
 #
 # The caller gets the code, the toolchain and `bun install` ready. This script does none of that.
-# It runs `bun test` over bridge, cli and scripts, and prints one line per suite. Exit 0 means: no
+# It runs `bun test` over bridge, cli, scripts and tree, and prints one line per suite. Exit 0 means: no
 # failing test, and every suite passed at least one. Any other result exits 1.
 #
 # The skip count is printed, not judged. A test that cannot run on Windows says why where it skips
@@ -57,6 +57,7 @@ $suites = [ordered]@{
   bridge  = "bun test ./bridge"
   cli     = "bun test ./cli"
   scripts = "bun test ./scripts"
+  tree    = "bun test ./tree"
 }
 foreach ($name in $suites.Keys) {
   $log = "$Out\$name.log"

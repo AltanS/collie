@@ -301,6 +301,7 @@ import { modeForWire } from "./crew/mode.ts";
 import type { CrewRuntime } from "./crew/config.ts";
 import type { CrewLead } from "./crew/lead.ts";
 import { crewDeviceOf, crewGate, type GateLevel } from "./crew/peer-gate.ts";
+import { parseTrickReadQuery, TRICK_READ_REFUSALS, trickReadAnswer, trickReadRefusalBody, TRICKS_API_VERSION, type ClientTricksSource, type TrickReadField, type TrickReadRefusal } from "./tricks/read.ts";
 import { asksBound, TRICKS_ROUTE_RIGHTS, tricksAutoRoute, tricksCodeRoute, tricksMediaRoute, tricksOfficialRoute, tricksRemoveRoute, tricksSwitchRoute, tricksTapRoute, tricksUndoRoute, tricksValueRoute, parseSince } from "./tricks/routes.ts";
 import type { OfficialTricksSurface } from "./tricks/official-install.ts";
 import type { RepoIndexSurface } from "./tricks/repo-index.ts";
@@ -738,6 +739,8 @@ const TRICKS_TAP_ROUTE = /^\/api\/tricks\/([^/]+)\/([^/]+)\/tap$/;
 const TRICKS_SWITCH_ROUTE = /^\/api\/tricks\/([^/]+)\/([^/]+)\/switch$/;
 /** The switch for tricks as a whole: two segments, so it never meets a trick's `<host>/<id>/switch`. */
 const TRICKS_FEATURE_ROUTE = "/api/tricks/switch";
+/** A client's read of the parts (bridge/tricks/read.ts): two segments too, so it never meets a trick's own routes. */
+const TRICKS_PARTS_ROUTE = "/api/tricks/parts";
 // Pairing by a request a paired phone approves (ADR 0139, bridge/pair-request.ts). The asking browser's
 // poll is OPEN (its poll secret, in a header, is its credential; `OPEN_API_PATTERNS`), and the approver's
 // read and answer of one request need a paired device's token (`pairApproveGateLevel`). Each id's shape
@@ -1328,6 +1331,11 @@ export function bridgeConfigBody(opts: {
    * {@link launchPlace} is. Optional for the reason `upload` is; the real handler passes it.
    */
   paneRelation?: number;
+  /**
+   * The number of a client's tricks read this machine serves (`TRICKS_API_VERSION`, bridge/tricks/read.ts). Never
+   * on a `?host=<member>` answer: a member's tricks are not read through its lead. Optional for the reason `upload` is.
+   */
+  tricks?: number;
 }): BridgeConfig {
   const mode = modeForWire(opts.mode);
   const mine = opts.operatorCommands ?? [];
@@ -1382,6 +1390,8 @@ export function bridgeConfigBody(opts: {
   if (opts.order !== undefined) wire.order = opts.order;
   // Appended last and omit-when-absent: no key is an older bridge or member, whose rows a client draws flat.
   if (opts.paneRelation !== undefined) wire.paneRelation = opts.paneRelation;
+  // Appended last and omit-when-absent: no key means this machine serves no tricks read, which a client reads as no tricks.
+  if (opts.tricks !== undefined) wire.tricks = opts.tricks;
   return wire;
 }
 
@@ -4059,6 +4069,29 @@ export function startServer(opts: {
         if (forCli || clientLocalView(req, pathname, pairingGate)) return json(localTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
         return json(reply, req.headers.get("accept-encoding"));
       }
+      // A client's read of the parts (bridge/tricks/read.ts): a token at `read` and above (the rights table), a
+      // paired device too. This machine's only: `?host=` is refused, never forwarded. No refusal names a trick,
+      // a part or the token, and the one log line (a failed read) names none. A look counts only when the client says so.
+      if (pathname === TRICKS_PARTS_ROUTE && req.method === "GET") {
+        const denied = guard(req, cfg, TRICKS_ROUTE_RIGHTS.clientRead, pairingGate);
+        if (denied) return denied;
+        const parsed = parseTrickReadQuery(url.searchParams);
+        if (!parsed.ok) return trickReadRefusal(parsed.refusal.code, parsed.refusal.code === "trick.bad_query" ? parsed.refusal.field : undefined);
+        const read = clientTricksRead(opts.tricks);
+        if (read === undefined) return trickReadRefusal("trick.unavailable");
+        let answer: ReturnType<typeof trickReadAnswer>;
+        try {
+          answer = trickReadAnswer(await read(), parsed.query);
+        } catch {
+          // A read or a copy that failed is a 500 with its code, never an `ok` answer of nothing. The line
+          // names no trick, part or token.
+          console.warn("[tricks] a client's tricks read failed");
+          return trickReadRefusal("trick.read_failed");
+        }
+        // A look only for a read that came back whole: a failed read counts none.
+        if (parsed.query.looks) opts.tricks?.noteWatched();
+        return json(answer, req.headers.get("accept-encoding"));
+      }
       // The official list: the read is gated like the list, the add and the update like the switch,
       // since they bring code onto the machine. Only a paired phone with the write right gets past the
       // write gate; the host's own read credential and a request with no token do not.
@@ -4759,6 +4792,9 @@ export function startServer(opts: {
             order: scoped?.kind === "peer" ? memberOrder(crewLead?.orderFor(scoped.link.memberId) ?? null) : orderServed ? ORDER_VERSION : undefined,
             // ADR 0204: the relation contract's number of THIS host, per host the same way.
             paneRelation: scoped?.kind === "peer" ? memberPaneRelation(crewLead?.paneRelationFor(scoped.link.memberId) ?? null) : paneRelationServed(parentsServed),
+            // The tricks read of THIS machine (bridge/tricks/read.ts): never for a member, whose tricks are not read
+            // through the lead, and never through the local door, which does not serve the read.
+            tricks: scoped?.kind !== "peer" && doorCallerOf(req) === null && clientTricksRead(opts.tricks) !== undefined ? TRICKS_API_VERSION : undefined,
           }),
           req.headers.get("accept-encoding"),
         );
@@ -11352,6 +11388,22 @@ function json<TBody>(data: TBody, acceptEncoding: string | null, status = 200): 
  * the Files view's `404 { error: "unknown-path" }` (ADR 0083), whose `error` IS the machine word, as
  * Changes' `reason: "unknown-path"` is, and which the web tells apart from an older member's 404 by it.
  */
+/** A refusal of a client's tricks read: `{ok: false, error, code}` with its own status, never cached. */
+/**
+ * The client's tricks read of this machine, or undefined where it is not served: no read on the surface, or
+ * the surface says this machine serves none (the Windows gate; a crew member, a deputy or a deposed lead,
+ * which schedule no tricks). The capability in `/api/config` and the route ask this one function, so the two
+ * never differ.
+ */
+function clientTricksRead(tricks: TricksSurface | undefined): (() => Promise<ClientTricksSource>) | undefined {
+  if (tricks?.clientRead === undefined || tricks.servesClientRead?.() !== true) return undefined;
+  return tricks.clientRead.bind(tricks);
+}
+
+function trickReadRefusal(code: TrickReadRefusal, field?: TrickReadField): Response {
+  return secure(new Response(JSON.stringify(trickReadRefusalBody(code, field)), { status: TRICK_READ_REFUSALS[code].status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }));
+}
+
 function jsonError(
   body: ApiErrorBody | { error: string },
   status: number,

@@ -11,6 +11,7 @@ import type { CodeAnswer, TricksSurface, SwitchAnswer, TapAnswer, ValueAnswer, V
 // dispatches. The gate, the watch stamp and the response are server.ts's.
 //
 //   GET  /api/tricks?since=<rev>          → TricksReply (web/src/lib/tricks/schema.ts)
+//   GET  /api/tricks/parts?tier=&schema=  → a client's read (read.ts): the list, the order and the parts, projected
 //   POST /api/tricks/<host>/<id>/tap      → TrickTapReply (`rid`, a tree receipt code), or 400 `tap-invalid`,
 //                                         404 `unknown-host` / `unknown-trick`, 409 `request-id-reused`
 //   GET|POST /api/tricks/switch           → the switch for tricks as a whole: `{ on }`, body `{ "on": boolean }`
@@ -47,6 +48,9 @@ import type { CodeAnswer, TricksSurface, SwitchAnswer, TapAnswer, ValueAnswer, V
  */
 export const TRICKS_ROUTE_RIGHTS = {
   reply: "read",
+  // A client's read of the parts (read.ts): the list's level for a paired device; a client token needs `read`
+  // in the rights table (bridge/api/http-routes.ts), and the local key is refused before this gate.
+  clientRead: "read",
   tap: "write",
   switch: "write",
   media: "read",
@@ -72,7 +76,7 @@ export const TRICKS_ROUTE_RIGHTS = {
   // Removing a trick (ADR 0168): it deletes the trick's folder, its saved settings and its approved code, so the
   // write right, as the switch. A read-only device and the host's own read key are refused at the gate.
   remove: "write",
-} as const satisfies Readonly<Record<"reply" | "tap" | "switch" | "media" | "code" | "auto" | "undo" | "official" | "officialAdd" | "repoList" | "repoAdd" | "feature" | "value" | "remove", GateLevel>>;
+} as const satisfies Readonly<Record<"reply" | "clientRead" | "tap" | "switch" | "media" | "code" | "auto" | "undo" | "official" | "officialAdd" | "repoList" | "repoAdd" | "feature" | "value" | "remove", GateLevel>>;
 
 /** `since` as a rev, or undefined (every part) when absent or not a whole number at or above 0. */
 export function parseSince(raw: string | null): number | undefined {
