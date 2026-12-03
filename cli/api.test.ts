@@ -153,7 +153,7 @@ describe("the calls", () => {
       [["events", "--wait=25"], "/api/events?wait=25"],
       [["tricks"], "/api/tricks/parts?tier=text&schema=1"],
       [["tricks", "--tier", "base", "--places", "belt,session", "--looks", "1"], "/api/tricks/parts?tier=base&schema=1&places=belt%2Csession&looks=1"],
-      [["tricks", "--since", "1009", "--hash", "ab"], "/api/tricks/parts?tier=text&schema=1&since=1009&hash=ab"],
+      [["tricks", "--hash", "ab"], "/api/tricks/parts?tier=text&schema=1&hash=ab"],
     ];
     for (const [argv, path] of cases) {
       const { calls, deps } = rig(() => json({}));
@@ -205,10 +205,27 @@ describe("the answer", () => {
       { id: "legs", name: "Browser leg", on: false, state: "failing", error: "exit 1" },
     ];
     const parts = [
-      { trick: "legs", part: "belt", place: "belt", rev: 3, stale: true, text: { lines: ["[1] Legs"] } },
+      { trick: "legs", part: "belt", place: "belt", rev: 3, stale: true, asOf: "2026-12-03T10:00:00Z", problem: "\"text\" is empty.", text: { lines: ["[1] Legs"] } },
+      { trick: "legs", part: "pet", place: "float", rev: 4, fallback: "picture", text: { lines: [] } },
       { trick: "clock", part: "page", place: "session", rev: 2, value: { at: "session", id: "page" } },
     ];
-    expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks, parts }))).toEqual(["Clock  ok", "  session page", "    [drawn: see --json]", "Browser leg  failing (off)", "  error: exit 1", "  belt belt (stale)", "    [1] Legs", "rev: 9  hash: h"]);
+    expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks, parts }))).toEqual([
+      "Clock  ok",
+      "  session page",
+      "    [the part itself: add --json]",
+      "Browser leg  failing (off)",
+      "  error: exit 1",
+      "  belt belt (stale)  as of 2026-12-03T10:00:00Z",
+      '    problem: "text" is empty.',
+      "    [1] Legs",
+      "  float pet",
+      "    [a picture, not served to a token]",
+      "rev: 9  hash: h",
+    ]);
+    // No control or hidden character reaches the terminal, from any string of the answer.
+    const hostile = { id: "x", name: "X\u001b[2J\u202e", on: true, state: "ok\u0007", error: "e\u009b31m" };
+    const said = linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h\u0000", tricks: [hostile], parts: [{ trick: "x", part: "p\u200b", place: "belt", rev: 1, text: { lines: ["a\u001bb", "c\u2028d"] } }] }));
+    expect(said).toEqual(["X[2J  ok", "  error: e31m", "  belt p", "    ab", "    cd", "rev: 9  hash: h"]);
     expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", unchanged: true }))).toEqual(["unchanged at rev 9"]);
     expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks: [tricks[0]], parts: [], off: true }))).toEqual(["Clock  ok", "tricks are switched off on this machine", "rev: 9  hash: h"]);
     expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks: [], parts: [] }))).toEqual(["no tricks", "rev: 9  hash: h"]);

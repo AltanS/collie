@@ -7,6 +7,7 @@ import { resolveBridgeHost } from "../bridge/config.ts";
 import { TRICK_PARTS_SCHEMA } from "../bridge/tricks/read.ts";
 import { bindIsWildcard } from "../bridge/crew/config.ts";
 import type { JsonObject, JsonValue } from "../bridge/json.ts";
+import { isHiddenChar } from "../web/src/lib/hidden-chars.ts";
 import { asJsonNumber, asJsonObject, asJsonString, parseJsonObject } from "../web/src/lib/json.ts";
 import type { CliContext, Environment, InstanceNames } from "./context.ts";
 import { chooseDoctorInstance } from "./doctor-instance.ts";
@@ -90,12 +91,11 @@ export const CLIENT_OPS: readonly ClientOp[] = [
     flags: [
       { name: "tier", type: "string", required: false, help: "What to get each part as: text, base or rich. Default: text, the lines this command prints." },
       { name: "places", type: "string", required: false, help: "A comma list of places: belt, session, dashboard, status, tabbar, menu, float. Default: every place." },
-      { name: "since", type: "integer", required: false, help: "The rev of the last answer. With --hash, an answer with nothing new says unchanged." },
-      { name: "hash", type: "string", required: false, help: "The hash of the last answer, with --since." },
+      { name: "hash", type: "string", required: false, help: "The hash of the last answer: when nothing changed, the answer says unchanged." },
       { name: "looks", type: "integer", required: false, help: "1 only while a person looks at what this prints: the tricks' timers run while someone looks. Default: 0." },
     ],
     // This command draws the text form, so it states the schema number of today's parts.
-    url: (_pane, flags) => `/api/tricks/parts?tier=${encodeURIComponent(flags.get("tier") ?? "text")}&schema=${String(TRICK_PARTS_SCHEMA)}${queryOf(flags, ["places", "since", "hash", "looks"]).replace(/^\?/u, "&")}`,
+    url: (_pane, flags) => `/api/tricks/parts?tier=${encodeURIComponent(flags.get("tier") ?? "text")}&schema=${String(TRICK_PARTS_SCHEMA)}${queryOf(flags, ["places", "hash", "looks"]).replace(/^\?/u, "&")}`,
   },
   {
     name: "message send",
@@ -457,37 +457,59 @@ function eventLines(body: JsonObject): string[] {
   return [...lines, `next: ${asJsonString(body.next) ?? ""}`];
 }
 
+/**
+ * A string of the answer as this command prints it: no control or hidden character reaches the terminal (a
+ * line break reads as a space). The bridge cleans its strings already; a terminal does not take that on trust.
+ */
+function printable(value: JsonValue | undefined): string | undefined {
+  const text = asJsonString(value);
+  if (text === undefined) return undefined;
+  let out = "";
+  for (const ch of text) {
+    if (ch === "\n") out += " ";
+    else if (ch === "\t" || !isHiddenChar(ch)) out += ch;
+  }
+  return out;
+}
+
 /** Each trick in the answer's order with its state, then each of its parts: its place and id, then its text lines. */
 function trickLines(body: JsonObject): string[] {
-  if (body.unchanged === true) return [`unchanged at rev ${scalarOf(body.rev) ?? ""}`];
+  if (body.unchanged === true) return [`unchanged at rev ${printable(String(scalarOf(body.rev) ?? "")) ?? ""}`];
   const tricks = Array.isArray(body.tricks) ? body.tricks : [];
   const parts = Array.isArray(body.parts) ? body.parts : [];
   const lines: string[] = [];
   for (const entry of tricks) {
     const trick = asJsonObject(entry);
     if (trick === undefined) continue;
-    const id = asJsonString(trick.id) ?? "";
-    const error = asJsonString(trick.error);
-    lines.push(`${asJsonString(trick.name) ?? id}  ${asJsonString(trick.state) ?? "?"}${trick.on === true ? "" : " (off)"}`);
+    const id = printable(trick.id) ?? "";
+    const error = printable(trick.error);
+    lines.push(`${printable(trick.name) ?? id}  ${printable(trick.state) ?? "?"}${trick.on === true ? "" : " (off)"}`);
     if (error !== undefined) lines.push(`  error: ${clip(error, 160)}`);
     for (const raw of parts) {
       const part = asJsonObject(raw);
-      if (part === undefined || asJsonString(part.trick) !== id) continue;
-      lines.push(`  ${asJsonString(part.place) ?? "?"} ${asJsonString(part.part) ?? "?"}${part.stale === true ? " (stale)" : ""}`);
-      const text = asJsonObject(part.text);
-      if (!Array.isArray(text?.lines)) {
-        lines.push("    [drawn: see --json]");
+      if (part === undefined || asJsonString(part.trick) !== asJsonString(trick.id)) continue;
+      const asOf = printable(part.asOf);
+      lines.push(`  ${printable(part.place) ?? "?"} ${printable(part.part) ?? "?"}${part.stale === true ? " (stale)" : ""}${asOf === undefined ? "" : `  as of ${asOf}`}`);
+      const problem = printable(part.problem);
+      if (problem !== undefined) lines.push(`    problem: ${clip(problem, 160)}`);
+      if (part.fallback === "picture") {
+        lines.push("    [a picture, not served to a token]");
         continue;
       }
-      for (const line of text.lines) {
-        const said = asJsonString(line);
-        if (said !== undefined) lines.push(`    ${said}`);
+      const text = asJsonObject(part.text);
+      if (!Array.isArray(text?.lines)) {
+        lines.push("    [the part itself: add --json]");
+        continue;
+      }
+      for (const said of text.lines) {
+        const shown = printable(said);
+        if (shown !== undefined) lines.push(`    ${shown}`);
       }
     }
   }
   if (body.off === true) lines.push("tricks are switched off on this machine");
   if (lines.length === 0) lines.push("no tricks");
-  lines.push(`rev: ${scalarOf(body.rev) ?? ""}  hash: ${asJsonString(body.hash) ?? ""}`);
+  lines.push(`rev: ${printable(String(scalarOf(body.rev) ?? "")) ?? ""}  hash: ${printable(body.hash) ?? ""}`);
   return lines;
 }
 
