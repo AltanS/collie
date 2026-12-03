@@ -607,6 +607,12 @@ export interface Profile {
     /** A regular expression source. The first match in the command output is the version. */
     readonly versionRegex: string;
     /**
+     * True when the harness can move a session into a host process of its own and leave a viewer in the
+     * pane (surface/relay.ts). The parent walk is switched on only for a profile that says so: an agent
+     * that starts children under its own name would otherwise have their edges placed on the pane.
+     */
+    readonly viewerInFront?: boolean;
+    /**
      * Other names a multiplexer reports for this harness (Herdr reports Antigravity as `agy` and as
      * `antigravity`). The bridge files each of them under this profile. Optional; never the id of a profile.
      */
@@ -1694,11 +1700,14 @@ export function parseProfile(raw: JsonValue): Profile {
   if (!/^[a-z][a-z0-9-]*$/.test(id)) fail("id", "must be lower-case letters, digits and dashes");
 
   const identityNode = object(field(root, "identity", ""), "identity");
-  const identity = {
+  const viewerInFront = identityNode.viewerInFront;
+  if (viewerInFront !== undefined && viewerInFront !== true && viewerInFront !== false) fail("identity.viewerInFront", "must be true or false");
+  let identity: Profile["identity"] = {
     binary: text(field(identityNode, "binary", "identity"), "identity.binary"),
     versionCommand: textList(field(identityNode, "versionCommand", "identity"), "identity.versionCommand", 1),
     versionRegex: pattern(field(identityNode, "versionRegex", "identity"), "identity.versionRegex").source,
   };
+  if (viewerInFront === true) identity = { ...identity, viewerInFront: true };
   let agentNames: readonly string[] | undefined;
   if (identityNode.agentNames !== undefined) {
     agentNames = textList(identityNode.agentNames, "identity.agentNames", 1);

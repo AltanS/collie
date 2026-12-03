@@ -195,7 +195,7 @@ export interface ProcTableDeps {
   readonly platform?: NodeJS.Platform;
   /** One file's text, or null. Defaults to a real read. */
   readonly readText?: (path: string) => string | null;
-  /** The stdout of `ps -o ppid=,lstart=,comm= -p <pid>`, or null when it failed. Defaults to a real `execFile`. */
+  /** The stdout of `ps -o ppid=,lstart=,args= -p <pid>`, or null when it failed. Defaults to a real `execFile`. */
   readonly ps?: (pid: number) => Promise<string | null>;
   /** Fast in-process existence check run before forking `ps` on macOS. Defaults to `process.kill(pid, 0)`. */
   readonly isAlive?: (pid: number) => boolean;
@@ -204,7 +204,7 @@ export interface ProcTableDeps {
 
 async function runPsRow(pid: number): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync(PS_ROW_COMMAND.file, ["-o", "ppid=,lstart=,comm=", "-p", String(pid)], {
+    const { stdout } = await execFileAsync(PS_ROW_COMMAND.file, ["-o", "ppid=,lstart=,args=", "-p", String(pid)], {
       encoding: "utf8",
       env: { ...PS_ROW_COMMAND.env },
       timeout: PS_ROW_COMMAND.timeoutMs,
@@ -218,8 +218,8 @@ async function runPsRow(pid: number): Promise<string | null> {
 
 /**
  * The process table the edge router walks for a viewer in front (surface/relay.ts): `/proc/<pid>/stat` and
- * `/proc/<pid>/cmdline` on Linux, one `ps` run on macOS (kept for {@link COMMAND_PROBE_CACHE_MS}, like the
- * pid probe's, and never run for a pid that is gone), nothing elsewhere. The start time is the pid probe's
+ * `/proc/<pid>/cmdline` on Linux, one `ps -o ppid=,lstart=,args=` run on macOS (kept for
+ * {@link COMMAND_PROBE_CACHE_MS}, like the pid probe's, and never run for a pid that is gone), nothing elsewhere. The start time is the pid probe's
  * unit on both, so it compares with `EdgeRecord.pidStartTime`. Every failure is null. It reads and never writes.
  */
 export function procProcessTable(deps: ProcTableDeps = {}): ProcessTable {

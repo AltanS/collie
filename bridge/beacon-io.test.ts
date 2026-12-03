@@ -288,7 +288,7 @@ describe("procProcessTable (a viewer in front, surface/relay.ts)", () => {
     const runs: number[] = [];
     const table = procProcessTable({ platform: "darwin", ps: (pid) => (runs.push(pid), Promise.resolve(LINE)), isAlive: (pid) => pid === PID, now: () => clock });
     const row = await table.row(PID);
-    expect(row).toEqual({ ppid: 4100, start: parseLstart("Mon Nov  2 10:15:33 2026")!, argv0: "/Users/pat/.local/bin/claude" });
+    expect(row).toEqual({ ppid: 4100, start: parseLstart("Mon Nov  2 10:15:33 2026")!, argv0: "/Users/pat/.local/bin/claude", argv: ["/Users/pat/.local/bin/claude"] });
     clock += COMMAND_PROBE_CACHE_MS - 1;
     await table.row(PID);
     expect(runs).toEqual([PID]);
@@ -307,7 +307,7 @@ describe("procProcessTable (a viewer in front, surface/relay.ts)", () => {
     ]);
     const ps = () => Promise.reject(new Error("ps must not run"));
     const linux = procProcessTable({ platform: "linux", readText: (path) => files.get(path) ?? null, ps });
-    expect(await linux.row(PID)).toEqual({ ppid: 4100, start: 987_654, argv0: "/home/pat/.local/bin/claude" });
+    expect(await linux.row(PID)).toEqual({ ppid: 4100, start: 987_654, argv0: "/home/pat/.local/bin/claude", argv: ["/home/pat/.local/bin/claude", "--resume"] });
     expect(await linux.row(PID + 1)).toBeNull();
     expect(await procProcessTable({ platform: "win32", ps }).row(PID)).toBeNull();
     expect(await linux.row(0)).toBeNull();
