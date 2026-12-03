@@ -32,6 +32,8 @@ import {
 } from "./hooks.ts";
 import { lifecycleDeps, updateDeps } from "./deps.ts";
 import { cmdDoctor, doctorDeps } from "./doctor.ts";
+import { cmdConsole, type ConsoleDeps, CONSOLE_USAGE, realConsoleReader } from "./console.ts";
+import { commandsModel, pickList } from "./console-model.ts";
 import { cmdDoor, DOOR_USAGE } from "./door.ts";
 import { chooseDoctorInstanceHere } from "./doctor-instance.ts";
 import { cmdDocs, cmdSkill } from "./docs.ts";
@@ -102,7 +104,7 @@ import {
 } from "./push.ts";
 import { cmdPushKeys } from "./push-keys.ts";
 import { cmdQr } from "./qr.ts";
-import { loadUi, renderInputs, takePlainFlag, terminalColumns, type Ui, wantsRich } from "./render.ts";
+import { loadUi, type RenderInputs, renderInputs, takePlainFlag, terminalColumns, type Ui, wantsRich } from "./render.ts";
 import { cmdCrewDeputy } from "./crew-deputy.ts";
 import { cmdCrewUpdate } from "./crew-update.ts";
 import { cmdCrewAdd, crewAddDeps, type CrewAddDeps } from "./remote.ts";
@@ -196,6 +198,11 @@ export interface Session {
    * or plain `collie url` must not pay for a UI it will never draw.
    */
   ui(): Promise<Ui | null>;
+  /**
+   * The inputs `rich` was decided from (`renderInputs`): stdout a terminal, CI, `--plain`. Read by
+   * `collie console`'s gate, which needs each one on its own. Absent reads as no terminal.
+   */
+  readonly rendering?: RenderInputs;
 }
 
 /**
@@ -565,6 +572,42 @@ function durableVerbDeps(io: Io): DurableAttachDeps {
 }
 
 /** `sessions`: the context, the filesystem, and the one network read of this instance's own bridge. */
+/**
+ * `collie console`'s seams (M116 spec 03): the gate's facts read here at the edge, the pane asked as
+ * `pair` asks it (the loose rule: only a proven agent pane refuses), and the screen behind the same lazy
+ * door as every other terminal view. The instance list is read only after the gate opened.
+ */
+function consoleDeps(s: Session): ConsoleDeps {
+  const quiet: Io = { out: () => {}, err: () => {} };
+  return {
+    io: s.io,
+    facts: {
+      stdinIsTty: process.stdin.isTTY === true,
+      stdoutIsTty: s.rendering?.isTTY === true,
+      stderrIsTty: process.stderr.isTTY === true,
+      ci: s.rendering?.ci === true,
+      plain: s.rendering?.plain === true,
+      term: process.env.TERM,
+    },
+    pane: async () => (await askPanePlace(walkyDeps(quiet, loadContext(quiet.err)))).kind,
+    app: () => {
+      // A run that names its instance (the early `--instance`, or `COLLIE_INSTANCE`) opens it; with no
+      // name and more than one instance here, the console asks first.
+      const named = flagTaken() || (process.env.COLLIE_INSTANCE ?? "").trim() !== "";
+      let onDisk: readonly string[] = [];
+      if (!named) {
+        try {
+          onDisk = listInstancesOnDisk(process.env);
+        } catch {
+          onDisk = [];
+        }
+      }
+      return { pick: pickList({ named, onDisk }), reader: realConsoleReader, commands: commandsModel(COMMANDS, verbUsage) };
+    },
+    ui: () => s.ui(),
+  };
+}
+
 function sessionsDeps(io: Io): SessionsDeps {
   const deps = lifecycleDeps(io);
   return { ctx: deps.ctx, io, files: deps.files, fetch: (url, init) => fetch(url, init) };
@@ -934,6 +977,17 @@ export const COMMANDS: readonly Command[] = [
         chosen.rest,
       );
     },
+  },
+  // ── The console (M116 spec 03) ─────────────────────────────────────────────
+  // EXPERIMENTAL and read only: one terminal screen for a person over the reads `status` and `doctor`
+  // make. Only this verb opens it, only on a terminal, and never in a pane where an agent works
+  // (`cli/console-gate.ts`). Declared beside `doctor`, whose findings it shows.
+  {
+    name: "console",
+    instanceFlag: "lane",
+    summary: "experimental, read only: one terminal screen with the service, the doctor's findings and every verb (--instance <name>)",
+    usage: () => [...CONSOLE_USAGE],
+    run: (args, s) => cmdConsole(consoleDeps(s), args),
   },
   // ── The name on PATH (ADR 0021) ────────────────────────────────────────────
   // The other publish/tear-down pair: `serve` publishes a URL, `link` publishes a NAME. Both only
@@ -1778,14 +1832,17 @@ async function helpGuard(
     session.io.err(`error: \`collie ${name}\` is internal and has no usage; nothing was run`);
     return EXIT.USAGE;
   }
-  if (usage !== undefined) {
-    for (const line of usage()) session.io.out(line);
-    return EXIT.OK;
-  }
-  session.io.out(`usage: collie ${name} [options]`);
-  session.io.out("");
-  session.io.out(`  ${summary}`);
+  for (const line of verbUsage(name, summary, usage)) session.io.out(line);
   return EXIT.OK;
+}
+
+/**
+ * What `collie <words> --help` prints for a row: its own usage, or the table's three lines. One function,
+ * so the help guard and `collie console`'s Commands view cannot print two different texts.
+ */
+export function verbUsage(name: string, summary: string, usage?: () => readonly string[]): readonly string[] {
+  if (usage !== undefined) return usage();
+  return [`usage: collie ${name} [options]`, "", `  ${summary}`];
 }
 
 /**
@@ -2036,10 +2093,12 @@ export async function run(
   isTTY = false,
 ): Promise<number> {
   const { plain, rest } = takePlainFlag(argv);
-  const rich = wantsRich(renderInputs(process.env, isTTY, plain));
+  const rendering = renderInputs(process.env, isTTY, plain);
+  const rich = wantsRich(rendering);
   let loaded: Ui | null = null;
   const session: Session = {
     io,
+    rendering,
     async ui() {
       if (!rich) return null;
       loaded ??= await loadUi();

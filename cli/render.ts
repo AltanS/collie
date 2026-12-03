@@ -12,6 +12,7 @@
 // The inputs are arguments rather than reads of `process`, so the decision is a pure function a
 // unit test can drive through all of its corners without monkeypatching the runtime.
 
+import type { ConsoleApp } from "./console.ts";
 import type { Io } from "./io.ts";
 import { wordIndexes } from "./plain-words.ts";
 
@@ -702,6 +703,11 @@ export interface Ui {
   crewAdd?(): AddSurface;
   /** The same, for `crew update`. Optional for the same reason. */
   crewUpdate?(): UpdateSurface;
+  /**
+   * `collie console`'s screen (`cli/ui/console.tsx`). It holds the terminal until the person leaves, and
+   * may, because it owns every byte written while it is up. Optional for the same reason as the two above.
+   */
+  console?(app: ConsoleApp): Promise<void>;
 }
 
 /**

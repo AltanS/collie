@@ -1,0 +1,12 @@
+== collie console --help ==
+exit: 0
+--- stdout
+usage: collie console [--instance <name>]
+
+  A screen in the terminal for a person, read only and experimental: the service of one instance,
+  the doctor's findings with the command for each, and every verb with its usage.
+  Keys: 1 2 3 or Tab switch views, arrows or j/k move, Enter shows a usage, Esc goes back,
+  r reads again, q or Ctrl-C leaves. It runs no command and changes nothing.
+  It opens only on a terminal, not in CI, not with --plain, not with TERM set to dumb, and not in a pane
+  where an agent works; then it prints one sentence and exits 4.
+--- stderr

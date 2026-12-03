@@ -31,11 +31,17 @@ type FakeInput = EventEmitter & {
   unref(): void;
 };
 
-function fakeOutput(): FakeOutput {
+/** The size the fake terminal reports. */
+export interface TestSize {
+  readonly columns: number;
+  readonly rows: number;
+}
+
+function fakeOutput(size: TestSize = { columns: 100, rows: 24 }): FakeOutput {
   const frames: string[] = [];
   const fake = Object.assign(new EventEmitter(), {
-    columns: 100,
-    rows: 24,
+    columns: size.columns,
+    rows: size.rows,
     write: (frame: string): boolean => {
       frames.push(frame);
       return true;
@@ -80,8 +86,8 @@ export interface TestRender {
 }
 
 /** Draw `tree` into memory, as `ink-testing-library`'s `render` does (debug mode, no console patch). */
-export function render(tree: ReactElement): TestRender {
-  const stdout = fakeOutput();
+export function render(tree: ReactElement, size?: TestSize): TestRender {
+  const stdout = fakeOutput(size);
   const stdin = fakeInput();
   // SAFETY: the input ink reads, as `ink-testing-library` fakes it (see `FakeInput`).
   const input = stdin as NodeJS.ReadStream;
