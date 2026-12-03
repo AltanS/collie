@@ -36,7 +36,8 @@ describe("the embedded docs registry", () => {
     for (const page of DOC_PAGES) {
       expect(page.text.length).toBeGreaterThan(0);
       expect(page.text.split("\n").some((l) => l.startsWith("# "))).toBe(true);
-      expect(pageTitle(page)).not.toBe(page.name);
+      // The heading line above is the proof; a title may equal the file stem (`tmux`, `zellij`), so no `not.toBe` here.
+      expect(pageTitle(page).length).toBeGreaterThan(0);
     }
   });
 
@@ -56,6 +57,17 @@ describe("the embedded docs registry", () => {
     expect(values).toContain("herdr-core");
     // The core reads "the Herdr core" in prose, never `herdr-core`.
     for (const value of values) expect(page!.purpose.toLowerCase()).toContain(value === "herdr-core" ? "herdr core" : value);
+  });
+
+  test("Terminals opens with a list that links every terminal page, and each page links back", () => {
+    const overview = DOC_PAGES.find((p) => p.name === "multiplexers")!.text;
+    const firstSection = overview.split("\n").find((l) => l.startsWith("## "));
+    expect(firstSection).toBe("## Pick your terminal");
+    const section = overview.split("\n## ")[1]!.split("\n## ")[0]!;
+    for (const name of ["herdr", "tmux", "zellij", "rex"]) {
+      expect(section).toContain(`](${name}.md)`);
+      expect(DOC_PAGES.find((p) => p.name === name)?.text).toContain("](multiplexers.md)");
+    }
   });
 
   test("the generated table names every registry key and every title", () => {
