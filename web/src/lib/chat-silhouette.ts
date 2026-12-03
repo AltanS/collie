@@ -16,7 +16,7 @@
 // most {@link PANES_KEPT} panes: the oldest written is dropped first. Every storage access is behind a
 // try/catch: a private-mode browser keeps the memory copy only. It goes with the pairing (lib/wipe.ts).
 
-import type { ChatItem } from "@/lib/chat-items";
+import { isProgressLine, type ChatItem } from "@/lib/chat-items";
 import { asJsonBoolean, asJsonNumber, asJsonObject, asJsonString, parseJsonObject, type JsonValue } from "@/lib/json";
 
 /** The key prefix. The version is part of it, so a changed silhouette starts empty. */
@@ -404,10 +404,11 @@ export function kindOfBlock(group: readonly ChatItem[], drawnSingle: boolean): R
       return "person";
     case "reply":
       return "agent";
+    case "thinking":
+      return isProgressLine(first) ? "agent" : "other";
     case "tool":
     case "image":
       return "card";
-    case "thinking":
     case "notice":
     case "compacted":
       return "other";

@@ -62,6 +62,11 @@ describe("groupRuns", () => {
     expect(groupRuns(items).map((g) => g.length)).toEqual([3]);
   });
 
+  it("never folds a progress line the agent printed to the person: it splits the run like a reply", () => {
+    const items: ChatItem[] = [t("a"), t("b"), t("c"), { id: "k", kind: "thinking", text: "P2 is done", update: true }, t("d")];
+    expect(groupRuns(items).map((g) => g.map((i) => i.id).join(""))).toEqual(["abc", "k", "d"]);
+  });
+
   it("never folds an agent call or a question: it stands alone and splits the run around it", () => {
     const x = (id: string): ChatItem => tool({ kind: "execute", command: "ls" }, { id });
     const agent = tool({ kind: "task", agent: "Explore", summary: "Look around" }, { id: "agent" });
@@ -518,6 +523,12 @@ describe("ItemView", () => {
     expect(screen.queryByText("weighing it up")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Thinking/ }));
     expect(screen.getByText("weighing it up")).toBeInTheDocument();
+  });
+
+  it("draws a progress line the agent printed to the person as speech, not behind a fold", () => {
+    render(<ItemView item={{ id: "k", kind: "thinking", text: "P2 is done, waiting on P1", update: true }} />);
+    expect(screen.getByText("P2 is done, waiting on P1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Thinking/ })).not.toBeInTheDocument();
   });
 
   it("sets a notice apart from speech", () => {
