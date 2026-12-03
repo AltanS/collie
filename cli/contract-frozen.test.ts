@@ -28,6 +28,7 @@ import type { HillDecision } from "../web/src/lib/hill/wire.ts";
 import { parseJsonObject } from "../web/src/lib/json.ts";
 import { cmdWalkyAsk, cmdWalkyAsks } from "./ask.ts";
 import { cmdHillState, type HillDeps } from "./hill.ts";
+import { takePlainFlag } from "./render.ts";
 import { realFiles } from "./sys.ts";
 import { askSocket, cmdWalky, cmdWalkyCancel, cmdWalkyInbox, cmdWalkyOff, cmdWalkyOn, cmdWalkyReply, cmdWalkySend, cmdWalkyStatus, cmdWalkyWho, type WalkyDeps } from "./walky.ts";
 
@@ -588,6 +589,34 @@ row("walky-send", "success", async () => {
     b.stop();
   }
 });
+
+// `--plain` in `walky send` (M116 spec 02): the whole argv goes through `takePlainFlag`, as `collie` takes it,
+// and the case also prints whether the output was switched, the line the pane was given, and the body pane 2 reads.
+function plainSendCase(id: string, label: string, argv: readonly string[]): void {
+  row(id, "success", async () => {
+    const typed: string[] = [];
+    const b = await walkyBridge({
+      panes: walkyPanes,
+      send: async (_pane, _sendId, text) => {
+        typed.push(text);
+        return { outcome: "sent" };
+      },
+      sendState: () => ({ outcome: "sent" }),
+      cancelHeld: () => undefined,
+    });
+    try {
+      const taken = takePlainFlag(argv);
+      const sent = await observe(label, async (io) => await cmdWalkySend(walkyDeps(b, io, inPane("%1")), taken.rest.slice(2)), () => [`plain: ${String(taken.plain)}`, "typed:", ...typed].join("\n"));
+      // The body as the receiving pane reads it.
+      return sent + (await walkyStep("pane 2 reads it", b, inPane("%2"), {}, (d) => cmdWalkyInbox(d, ["wt_aaaaaaaaaaa1"])));
+    } finally {
+      b.stop();
+    }
+  });
+}
+plainSendCase("walky-send-plain-before", "--plain before the words is the switch", ["--plain", "walky", "send", "local/%2", "Tests", "are", "green."]);
+plainSendCase("walky-send-plain-among", "--plain among the words is a word", ["walky", "send", "local/%2", "pass", "--plain", "to", "it"]);
+plainSendCase("walky-send-plain-last", "--plain as the last word is a word", ["walky", "send", "local/%2", "tell", "him", "to", "pass", "--plain"]);
 
 row("walky-reply", "usage", async () => {
   const b = walkyScratch();
