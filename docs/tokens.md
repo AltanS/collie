@@ -98,7 +98,7 @@ curl -H "Authorization: Bearer $TOKEN" "http://<host>:<port>/api/tricks/parts?ti
 | `tier` | `text`: lines of text. `base`: the part itself when it uses only the plain kinds, else text. `rich`: the part itself. |
 | `schema` | The highest schema number your client draws. Send `1`. |
 | `places` | A comma list of places (`belt`, `session`, `dashboard`, `status`, `tabbar`, `menu`, `float`). Absent: every place. |
-| `hash` | The `hash` of your last answer. When nothing changed, the answer is `{ok, rev, hash, unchanged: true}`. |
+| `hash` | The `hash` of your last answer. When nothing changed, the answer is `{ok, now, rev, hash, unchanged: true}`. |
 | `looks` | `1` or `0`. See below. |
 
 The plain kinds are the base kinds of a view: `card`, `group`, `list`, `row`, `bar`, `chip`, `button`,
@@ -110,7 +110,9 @@ each kind is.
 `schemaMax` in the answer is the highest schema number this Collie writes. `text.version` is the version of
 the text form of a part.
 
-**The answer.** `tricks` lists each trick in the order the phone shows them (the official ones first, then
+**How often.** Ask with the `hash` of your last answer, so a read with nothing new is small. About every 5 seconds is a good rate while a person looks, and slower otherwise. The service enforces no rate.
+
+**The answer.** `now` is the service's clock when it made the answer, an ISO 8601 instant in UTC. `tricks` lists each trick in the order the phone shows them (the official ones first, then
 the others by name): `id`, `name`, `icon`, `on`, `state`, `lastRunAt`, `error`. `parts` holds each part in
 the order of its trick, then in the order its program wrote them: `trick`, `part`, `place`, `rev`, and
 either `value` or `text`, never both.
@@ -119,6 +121,8 @@ either `value` or `text`, never both.
   no binding, no file path.
 - `text` is the text form: `lines`, `targets`, `notes`, `truncated`, `version`. Targets are for display
   only. A token cannot tap a part.
+- Every time in the answer is an ISO 8601 instant in UTC, such as `2026-12-03T10:05:00.000Z`: `now`, `lastRunAt`, `asOf`, and the `at` of a status chip or of a chip or run in a view. A time that is none is left out.
+- A clock chip (a chip or a run with `at` and `clock`) says only the instant and how to tell it. Work out its `ago`, `elapsed` and `left` from `now`, not from your own clock, so a client whose clock is off still draws the service's time.
 - `asOf`: when the trick's program said its data was true. `fresh`: how long the trick says it stays true, as a duration such as `90s`.
 - `stale: true`: the last run could not replace this part, so it shows the one before. `problem` says why.
 - `fallback`: why a part came as text when you asked for more. `picture`: it holds a picture, which a token
@@ -126,7 +130,9 @@ either `value` or `text`, never both.
   `disabled: "client.schema"`. `kinds`: you asked `base`, and it uses a rich kind.
 - `off: true`: tricks are switched off on this machine. The list stays, and no part comes. The key is
   absent otherwise.
-- The `hash` covers everything a client sees, also `lastRunAt`, `asOf` and `fresh`. It does not cover `rev`.
+- The `hash` covers everything a client sees, also `lastRunAt`, `asOf` and `fresh`. It does not cover `rev` or `now`, so two answers with the same content and another clock have the same `hash`.
+- A part nests to 64 nodes deep, the limit of the node table, which is about two JSON levels for each node. A parser with a nesting limit must raise it.
+- While tricks are switched off as a whole, the snapshot holds no pane of kind `trick`.
 
 Accept a `state`, `icon` or `place` word that you do not know. Draw it plainly or leave it out.
 

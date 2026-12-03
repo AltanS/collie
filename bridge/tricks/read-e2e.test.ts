@@ -184,7 +184,8 @@ describe("the read end to end, with the real service", () => {
       expect(stale?.problem).toBe('"text" is empty.');
       expect(stale?.value).toEqual({ at: "status", id: "chip", chip: { text: "2 notes" } });
       // The stamps as the service holds them: when the data was true, and how long it stays so.
-      expect({ asOf: stale?.asOf, fresh: stale?.fresh }).toEqual({ asOf: ASOF, fresh: "90s" });
+      // The trick wrote `asOf` without milliseconds; the read gives every time as an ISO instant in UTC.
+      expect({ asOf: stale?.asOf, fresh: stale?.fresh }).toEqual({ asOf: new Date(ASOF).toISOString(), fresh: "90s" });
       for (const tier of ["text", "base", "rich"]) {
         const read = await readAs(rig, `/api/tricks/parts?tier=${tier}&schema=1`);
         expect({ tier, path: read.text.includes("media/") || read.text.includes("shot.png") }).toEqual({ tier, path: false });
@@ -197,6 +198,39 @@ describe("the read end to end, with the real service", () => {
       expect({ status: off.status, off: off.body.off, parts: off.body.parts, tricks: off.body.tricks.map((t) => t.id) }).toEqual({ status: 200, off: true, parts: [], tricks: ["legs", "board", "notes"] });
       const config = parseJsonObject(await (await get(rig, "/api/config", "read")).text());
       expect(asJsonObject(config)?.tricks).toBe(1);
+    } finally {
+      rig.stop();
+    }
+  });
+});
+
+describe("time in the read", () => {
+  test("a chip's instant in milliseconds is an ISO instant, `now` is the service's clock, and `now` does not move the hash", async () => {
+    const w = await world();
+    const at = Date.parse("2026-11-08T08:59:00Z");
+    w.documents.set("notes", doc([{ at: "status", id: "chip", chip: { text: "built", at: String(at), clock: "ago" } }]));
+    await runAll(w);
+    const rig = await startReadRig({ rev: 0, tricks: [], parts: [], order: [] }, { rev: 0, tricks: [], parts: [], present: [] }, w.service);
+    try {
+      const before = Date.now();
+      const first = await readAs(rig, "/api/tricks/parts?tier=rich&schema=1");
+      const after = Date.now();
+      expect(first.status).toBe(200);
+      const chipOf = (trick: string) => asJsonObject(asJsonObject(first.body.parts.find((p) => p.trick === trick && p.part === "chip")?.value)?.chip);
+      expect(chipOf("notes")).toEqual({ text: "built", at: "2026-11-08T08:59:00.000Z", clock: "ago" });
+      // The service's own parser refuses a chip whose instant is no whole number of milliseconds (that case is in
+      // read-projection.test.ts), so no junk reaches the read from a program.
+      expect(first.body.tricks.map((t) => t.lastRunAt)).toEqual(Array(3).fill(new Date(T0).toISOString()));
+      // `now` is the real clock of the front door, read when the answer is made, in the one form.
+      expect(first.body.now).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u);
+      expect(Date.parse(first.body.now)).toBeGreaterThanOrEqual(before);
+      expect(Date.parse(first.body.now)).toBeLessThanOrEqual(after);
+      // A read that holds the hash is `unchanged`, with its own, later `now`.
+      await Bun.sleep(5);
+      const quiet = await readAs(rig, `/api/tricks/parts?tier=rich&schema=1&hash=${first.body.hash}`);
+      expect(Object.keys(quiet.body).toSorted()).toEqual(["hash", "now", "ok", "rev", "unchanged"]);
+      expect(quiet.body.hash).toBe(first.body.hash);
+      expect(Date.parse(quiet.body.now)).toBeGreaterThan(Date.parse(first.body.now));
     } finally {
       rig.stop();
     }
