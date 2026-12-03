@@ -589,7 +589,7 @@ interface OpenStretches {
  * The blocks to draw and the control over this text's stretches. With `drawn` false the control is
  * null and the blocks are the plain parse, exactly as the text was drawn before stretches existed.
  */
-function useStretchBlocks(text: string, withImages: boolean, drawn: boolean, query: string, math: boolean) {
+function useStretchBlocks(text: string, withImages: boolean, drawn: boolean, query: string, math: boolean, hideComments: boolean) {
   const segments = useMemo(() => (drawn ? parseStretches(text, math) : null), [drawn, text, math]);
   const [open, setOpen] = useState<OpenStretches>(() => ({ keys: new Map(), opened: 0 }));
   // A FIND ALWAYS WINS (transcript-view.tsx): while a query is on screen every stretch is drawn open,
@@ -597,11 +597,11 @@ function useStretchBlocks(text: string, withImages: boolean, drawn: boolean, que
   // none of them the newest, so every one is drawn faded.
   const finding = drawn && query.trim() !== "";
   const blocks = useMemo(() => {
-    if (segments === null) return parseMarkdown(text, { images: withImages, math });
+    if (segments === null) return parseMarkdown(text, { images: withImages, math, hideComments });
     const shown = finding ? new Map(allStretches(segments).map((s) => [s.key, 0])) : open.keys;
     const composed = composeStretches(segments, shown);
-    return liftStretches(parseMarkdown(composed.source, { images: withImages, math }), composed);
-  }, [segments, text, withImages, finding, open, math]);
+    return liftStretches(parseMarkdown(composed.source, { images: withImages, math, hideComments }), composed);
+  }, [segments, text, withImages, finding, open, math, hideComments]);
   const control = useMemo<StretchControl>(
     () => ({
       open: (key) => setOpen((was) => ({ keys: new Map(was.keys).set(key, was.opened + 1), opened: was.opened + 1 })),
@@ -795,6 +795,8 @@ export function MarkdownText({
     stretches && drawsStretches && text.includes("{{"),
     query,
     math,
+    // A file's preview is a rendered page: a comment in it is a note for whoever edits the file.
+    variant === "document",
   );
   const anchors = useMemo(() => (headingIds ? headingAnchors(blocks) : null), [blocks, headingIds]);
   // Chat look G (lib/chat-look.ts): agent reply prose one pixel over the stream's text token. `stretches`
