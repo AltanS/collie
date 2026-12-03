@@ -6,7 +6,7 @@
 // disabled. No real launchd answers here; ADR 0196 lists the checks that need a Mac.
 
 import { describe, expect, test } from "bun:test";
-import { basename } from "node:path";
+import { basename, join, sep } from "node:path";
 
 import { CONFIG, HOME, ROOT, STATE, type Scripted } from "./fakes.ts";
 import { hostFor } from "../bridge/host.ts";
@@ -27,11 +27,11 @@ import { parseUpdateRun } from "../bridge/update-run.ts";
 import { cmdApplyUpdate, cmdUpdate } from "./update.ts";
 import { GIT, harness as updateHarness, LS_REMOTE, MANAGED, SHALLOW, STAGED_TARGET, TAG_REMOTE } from "./update.rig.ts";
 
-const AGENTS = `${HOME}/Library/LaunchAgents`;
+const AGENTS = join(HOME, "Library", "LaunchAgents");
 /** The label every Collie up to this build writes, and the one a later build writes. */
 const OLD = "herdr.collie";
 const NEW = "dev.colliepwa.collie";
-const plistOf = (label: string): string => `${AGENTS}/${label}.plist`;
+const plistOf = (label: string): string => join(AGENTS, `${label}.plist`);
 
 /** A plist as Collie writes one, spelled out by hand so the test does not lean on the writer it checks. */
 const literalPlist = (label: string, binary: string, hosts = ""): string =>
@@ -97,7 +97,7 @@ const atLogin = (h: Harness, launchd: Launchd): string[] =>
     .filter((label) => !launchd.disabled.has(label))
     .toSorted();
 
-const plists = (h: Harness): string[] => [...h.files.entries.keys()].filter((path) => path.startsWith(`${AGENTS}/`)).toSorted();
+const plists = (h: Harness): string[] => [...h.files.entries.keys()].filter((path) => path.startsWith(`${AGENTS}${sep}`)).toSorted();
 
 /** The labels that serve the instance with this suffix: never more than one may run, now or after a login. */
 const agentsFor = (labels: Iterable<string>, suffix: string): string[] =>
@@ -350,7 +350,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
   test("another instance whose only agent is under the new label still counts as installed", () => {
     const h = mac({
       files: {
-        [`${HOME}/.config/herdr/plugins/config/herdr.collie-next/.env`]: "COLLIE_PORT=8788\n",
+        [join(HOME, ".config", "herdr", "plugins", "config", "herdr.collie-next", ".env")]: "COLLIE_PORT=8788\n",
         [plistOf(`${NEW}-next`)]: literalPlist(`${NEW}-next`, BIN),
       },
     });
@@ -363,7 +363,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
 // does its file work and ends as the heal ends when nothing may be restarted, with no wait for a bridge
 // nothing restarted, the `idle` record the phone and a crew leg read, and one line for the person.
 describe("an update while another manager's agent runs this instance", () => {
-  const FOREIGN = `${AGENTS}/${NEW}.plist`;
+  const FOREIGN = plistOf(NEW);
   const MOVES: NonNullable<Scripted["answers"]> = [
     ...MANAGED,
     [`${GIT} ls-remote --tags ${TAG_REMOTE}`, { stdout: LS_REMOTE }],
