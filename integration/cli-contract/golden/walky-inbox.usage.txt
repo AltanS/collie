@@ -1,0 +1,12 @@
+== not a message id ==
+exit: 2
+--- stdout
+--- stderr
+error: `nope` is not a message id
+usage: collie walky inbox [<id>] [--all] [--keep] [--json]
+== --all with an id ==
+exit: 2
+--- stdout
+--- stderr
+error: an id names one message: drop `--all`
+usage: collie walky inbox [<id>] [--all] [--keep] [--json]

@@ -1,0 +1,6 @@
+== push is not set up: the refusal, nothing sent ==
+exit: 1
+--- stdout
+--- stderr
+✗ push is disabled — COLLIE_VAPID_PUBLIC/PRIVATE aren't set (or web-push isn't installed).
+  Set them in <scratch>/config/.env and retry.

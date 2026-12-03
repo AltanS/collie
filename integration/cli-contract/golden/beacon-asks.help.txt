@@ -1,0 +1,7 @@
+== collie beacon asks --help ==
+exit: 0
+--- stdout
+usage: collie beacon asks [options]
+
+  internal: at a prompt or a session start, put the agent's open asks next to it as context (.adr/0178)
+--- stderr

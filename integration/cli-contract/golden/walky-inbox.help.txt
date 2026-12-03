@@ -1,0 +1,7 @@
+== collie walky inbox --help ==
+exit: 0
+--- stdout
+usage: collie walky inbox [options]
+
+  read one message by id, or this pane's unread ones and mark them read (`--keep`, `--all`)
+--- stderr

@@ -1,0 +1,7 @@
+== collie beacon emit --help ==
+exit: 0
+--- stdout
+usage: collie beacon emit [options]
+
+  internal: write this pane's beacon from the hook payload on stdin
+--- stderr

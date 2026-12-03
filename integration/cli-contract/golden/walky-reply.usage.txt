@@ -1,0 +1,12 @@
+== no id ==
+exit: 2
+--- stdout
+--- stderr
+error: name the message id to reply to (wt_ and 12 characters)
+usage: collie walky reply <id> [--subject <words>] [--outside] [text...]   (no text: the body is read from stdin)
+== --wake on a reply ==
+exit: 2
+--- stdout
+--- stderr
+error: a reply goes to one pane: `--wake` is for a scope or `all`
+usage: collie walky reply <id> [--subject <words>] [--outside] [text...]   (no text: the body is read from stdin)

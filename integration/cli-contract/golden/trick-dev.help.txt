@@ -1,0 +1,7 @@
+== collie trick dev --help ==
+exit: 0
+--- stdout
+usage: collie trick dev [options]
+
+  run a trick once with fixture facts and summarise what the phone gets: <folder|id> (--tap <intent>, --json, --watch)
+--- stderr

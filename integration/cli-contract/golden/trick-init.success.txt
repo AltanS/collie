@@ -1,0 +1,40 @@
+== outside an agent's pane: a trick in the tricks folder, off ==
+exit: 0
+--- stdout
+Made <scratch>/config/tricks/demo with trick.toml, program.ts, trick.ts (the helper), config.toml and AGENTS.md. The trick is off.
+Try it: collie trick dev <scratch>/config/tricks/demo
+Check it: collie trick check --run <scratch>/config/tricks/demo
+Switch it on: collie trick on demo
+--- stderr
+--- also
+the folder holds: AGENTS.md, config.toml, program.ts, trick.toml, trick.ts
+trick.toml:
+# Collie trick "demo". Check it with: collie trick check --run <this folder>
+id = "demo"
+name = "demo"
+run = "program.ts"
+every = "30s"
+icon = "plug"
+places = ["status", "dashboard", "session"]
+# The trick contract this trick is written for. A Collie that does not know it refuses the trick.
+contract = 1
+== --sh --dir: a draft with a shell provider ==
+exit: 0
+--- stdout
+Made your draft ./drafts/demo with trick.toml, program.sh and AGENTS.md. It is outside the tricks folder: nothing is added to this machine's tricks before the person's yes.
+Try it: collie trick dev ./drafts/demo
+Check it: collie trick check --run ./drafts/demo
+Hand it to the person: collie trick propose ./drafts/demo
+--- stderr
+--- also
+the folder holds: AGENTS.md, program.sh, trick.toml
+trick.toml:
+# Collie trick "demo". Check it with: collie trick check --run <this folder>
+id = "demo"
+name = "demo"
+run = "./program.sh"
+every = "30s"
+icon = "plug"
+places = ["belt"]
+# The trick contract this trick is written for. A Collie that does not know it refuses the trick.
+contract = 1

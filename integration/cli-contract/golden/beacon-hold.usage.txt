@@ -1,0 +1,16 @@
+== no multiplexer: the bridges only hear that nothing was held ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+sent to the bridge: ["{\"v\":1,\"harness\":\"claude\",\"skip\":\"no_markers\"}"]
+== a payload that is not JSON ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+sent to the bridge: []
+== the context fails to load: the verb still ends with exit 0 ==
+exit: 0
+--- stdout
+--- stderr

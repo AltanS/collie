@@ -1,0 +1,8 @@
+== under systemd ==
+exit: 0
+--- stdout
+bridge stopped
+tailscale serve: no Collie-managed mapping recorded
+✓ uninstalled: service stopped & disabled, service definition removed, Collie's tailscale serve mapping removed
+  kept: /cfg/.env and the checkout — delete those to remove every trace
+--- stderr

@@ -1,0 +1,7 @@
+== collie walky on --help ==
+exit: 0
+--- stdout
+usage: collie walky on [options]
+
+  turn this session's WalkyTalky on again
+--- stderr

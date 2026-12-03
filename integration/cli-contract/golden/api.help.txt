@@ -1,0 +1,40 @@
+== collie api --help ==
+exit: 0
+--- stdout
+usage: collie api <operation> [flags] [--instance <name>] [--token-file <path>] [--json]
+
+Experimental: the shapes of the API may change in a minor release. It reads, and with a token at level send, `message send` writes to one agent session as a program.
+It is a client of the HTTP port: it needs a client token, from COLLIE_API_TOKEN or the first line of --token-file <path>.
+A token never goes in a flag, because a flag shows in the process list. Make one with: collie token mint <name> --level read
+
+  sessions                (see) the list of spaces, tabs and panes; `see` gets the local key's view, with no title, ask or held send
+  read <pane>             (read) a pane's screen, masked
+                            --lines <number>  How many lines of the screen. Default: the bridge's own.
+  chat <pane>             (read) the Chat view, the scrollback and the pins of a pane
+  receipts <pane>         (read) the receipts of a pane's recent sends
+  config                  (see) the bridge's settings; `see` gets the local key's view (none of the operator's rows)
+  machines                (see) the crew report on a lead; no screen or message text
+  events                  (see) the events after a cursor, waiting up to 25 seconds for one: ids and states, never text; `?host=` is refused, events are per machine
+                            --after <text>  The cursor of an earlier answer. Default: now.
+                            --wait <number>  Seconds to wait when there is no event, 0 to 25. Default: 0.
+  message send <session>  (send) a program's message to one agent session, named by its session id; the agent sees a program wrote it, never the operator; `?host=` names a crew member
+                            --text <text>  The message, 1 to 4,000 characters. The agent sees that a program wrote it.
+                            --subject <text>  A short subject the agent sees in the header.
+                            --request-id <text>  8 to 64 of A-Z, a-z, 0-9, _ and -. The same id again sends nothing new. Default: a new one.
+  message inbox           (send) the replies to this token's own messages, and the answers to its own asks, after a cursor, waiting up to 25 seconds for one; no other token's
+                            --after <text>  The cursor of the last answer: only newer replies.
+                            --wait <number>  Wait up to this many seconds (0 to 25) for a reply.
+                            --limit <number>  At most this many replies (1 to 50). Default 20.
+  ask post                (send) a program's question with 2 to 5 options on the person's phone, through Asks; it reaches no session and its answer is never typed
+                            --question <text>  The question, at most 90 characters, ending with "?". Your person sees that a program asks.
+                            --option <text>  One answer your person can tap, at most 60 characters. Give it 2 to 5 times.
+                            --details <text>  Plain text under the question, at most 240 characters.
+                            --expires-hours <number>  Close the ask after this many hours (1 to 168). Default 24.
+                            --request-id <text>  8 to 64 of A-Z, a-z, 0-9, _ and -. The same id again asks nothing new. Default: a new one.
+  ask status <ask>        (send) where this token's own ask stands, and the person's answer as data, waiting up to 25 seconds for one; another token's ask is not found
+                            --wait <number>  Wait up to this many seconds (0 to 25) while the ask is open.
+  ask withdraw <ask>      (send) this token takes its own open ask back; another token's ask is not found
+
+  --json                  print the answer as the bridge sent it
+  --instance              which Collie on this machine to ask (needed when it has several)
+--- stderr

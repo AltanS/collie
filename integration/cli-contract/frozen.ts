@@ -44,10 +44,10 @@ export const FROZEN: readonly FrozenRow[] = [
   { id: "beacon-asks", argv: ["beacon", "asks"], caller: "Claude Code runs it on a prompt and on a session start to put the open asks next to the prompt; its stdout is injected as context.", pinned: true, kinds: ALL },
   { id: "beacon-statusline", argv: ["beacon", "statusline", "<encoded>"], caller: "Claude Code runs it as the wrapped statusLine command; it passes the numbers to Collie and runs the person's own command.", pinned: true, kinds: ALL },
   { id: "beacon-codex-hook", argv: ["beacon", "codex-hook"], caller: "Codex runs it from its native hooks after `hooks install codex --native`, with the event on stdin.", pinned: true, kinds: ALL },
-  { id: "beacon", argv: ["beacon"], caller: "A hook that names no sub-verb or a misspelt one: it must stay silent and exit 0.", pinned: true, kinds: ALL },
+  { id: "beacon", argv: ["beacon"], caller: "A hook that names no sub-verb or a misspelt one: it must stay silent and exit 0.", pinned: true, kinds: ["usage", "help"], reason: "no success path: a bare `beacon` does nothing by design." },
 
   // ── WalkyTalky: agents message each other and their operator ───────────────────────────────────────
-  { id: "walky", argv: ["walky"], caller: "An agent or a script that types `collie walky` with no sub-verb or a misspelt one.", pinned: true, kinds: ALL },
+  { id: "walky", argv: ["walky"], caller: "An agent or a script that types `collie walky` with no sub-verb or a misspelt one.", pinned: true, kinds: ["usage", "help"], reason: "no success path: the bare verb only prints its usage." },
   { id: "walky-who", argv: ["walky", "who"], caller: "An agent lists the agent panes it can message; the WalkyTalky skill names it.", pinned: true, kinds: ALL },
   { id: "walky-send", argv: ["walky", "send", "<address>", "<text>"], caller: "An agent (or an operator's script) messages one pane, a machine or everyone; the WalkyTalky skill names it.", pinned: true, kinds: ALL },
   { id: "walky-reply", argv: ["walky", "reply", "<id>", "<text>"], caller: "An agent answers a message by its id; the WalkyTalky skill names it.", pinned: true, kinds: ALL },
@@ -81,18 +81,19 @@ export const FROZEN: readonly FrozenRow[] = [
   { id: "theme-check", argv: ["theme", "check", "<file>"], caller: "A theme author, or an agent that writes a theme, proves the file with the app's parser (theme repositories run it in CI).", pinned: true, kinds: ALL },
   { id: "theme-skill", argv: ["theme", "skill"], caller: "An agent that is asked for a theme reads the brief first; `cli/skill.md` names it.", pinned: true, kinds: ALL },
   { id: "sessions", argv: ["sessions"], caller: "An agent or a script lists the agent sessions of the whole crew.", pinned: true, kinds: ALL },
-  { id: "version", argv: ["version"], caller: "The Herdr plugin action `version`, install scripts and agents print the running version.", pinned: true, kinds: ["usage", "success"], reason: "`version` takes no argument, and a help request is the table's generic usage, which this file does not pin for it." },
+  { id: "version", argv: ["version"], caller: "The Herdr plugin action `version`, install scripts and agents print the running version.", pinned: true, kinds: ["success"], reason: "no usage error: the verb takes no argument, and a help request is the table's generic usage." },
   { id: "version-flag", argv: ["--version"], caller: "A script that types the flag spelling of `version`; it rewrites to `version`.", pinned: true, kinds: ["success"] },
-  { id: "url", argv: ["url"], caller: "The Herdr plugin action `url`, the install guides and scripts print the bridge URL.", pinned: true, kinds: ALL },
+  { id: "url", argv: ["url"], caller: "The Herdr plugin action `url`, the install guides and scripts print the bridge URL.", pinned: true, kinds: ["usage", "help", "success"] },
 
   // ── The verbs the Herdr plugin calls (herdr-plugin.toml, through scripts/collie-ctl.sh) ───────────
+  { id: "build", argv: ["build"], caller: "The Herdr plugin build hook (`bash scripts/collie-ctl.sh build`, line 32 of herdr-plugin.toml) on install and update; not in the spec's list, found in the plugin file.", pinned: false, kinds: [], reason: "it typechecks both sides, compiles the binary and builds the PWA: no fake seam, and a run replaces `bin/collie` and `web/dist`." },
   { id: "start", argv: ["start"], caller: "The Herdr plugin action `start` (`bash scripts/collie-ctl.sh start`).", pinned: true, kinds: ALL },
-  { id: "stop", argv: ["stop"], caller: "The Herdr plugin action `stop`.", pinned: true, kinds: ALL },
+  { id: "stop", argv: ["stop"], caller: "The Herdr plugin action `stop`.", pinned: true, kinds: ["help", "success"], reason: "no usage error and no refusal: a stop that finds nothing running still says it stopped." },
   { id: "restart", argv: ["restart"], caller: "The Herdr plugin action `restart`.", pinned: true, kinds: ALL },
-  { id: "status", argv: ["status"], caller: "The Herdr plugin action `status`; agents and scripts read `status --json`.", pinned: true, kinds: ALL },
+  { id: "status", argv: ["status"], caller: "The Herdr plugin action `status`; agents and scripts read `status --json`.", pinned: true, kinds: ["help", "success"], reason: "no usage error and no refusal: status reports a stopped bridge as a banner, exit 0." },
   { id: "update", argv: ["update"], caller: "The Herdr plugin action `update`.", pinned: true, kinds: ALL },
   { id: "update-major", argv: ["update", "--major"], caller: "The Herdr plugin action `update-major`, the consent to cross one major version.", pinned: true, kinds: ALL },
-  { id: "uninstall", argv: ["uninstall"], caller: "The Herdr plugin action `uninstall`.", pinned: true, kinds: ALL },
+  { id: "uninstall", argv: ["uninstall"], caller: "The Herdr plugin action `uninstall`.", pinned: true, kinds: ["help", "success"], reason: "no usage error and no refusal on systemd: an uninstall of what is not there still succeeds." },
   { id: "push-keys", argv: ["push-keys"], caller: "The Herdr plugin action `push-keys`.", pinned: true, kinds: ALL },
-  { id: "push-test", argv: ["push-test"], caller: "The Herdr plugin action `push-test`.", pinned: true, kinds: ALL },
+  { id: "push-test", argv: ["push-test"], caller: "The Herdr plugin action `push-test`.", pinned: true, kinds: ["usage", "help"], reason: "success sends a real Web Push to every subscribed device; no seam exists without changing product code. The refusal (push not set up) is pinned." },
 ];

@@ -1,0 +1,7 @@
+== collie theme skill --help ==
+exit: 0
+--- stdout
+usage: collie theme skill [options]
+
+  print the brief for an AI agent that writes a theme (also `collie theme --skill`)
+--- stderr

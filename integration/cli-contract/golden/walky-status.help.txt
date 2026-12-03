@@ -1,0 +1,7 @@
+== collie walky status --help ==
+exit: 0
+--- stdout
+usage: collie walky status [options]
+
+  a message's receipt, or an ask's state: `walky status <wt_ or ak_ id>`
+--- stderr

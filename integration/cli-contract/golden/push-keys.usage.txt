@@ -1,0 +1,5 @@
+== a subject that is not mailto: or https: ==
+exit: 2
+--- stdout
+--- stderr
+✗ subject must be a mailto: address or an https: URL, got: frobnicate

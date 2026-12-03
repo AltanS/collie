@@ -1,0 +1,9 @@
+== a native SessionStart in a herdr-core terminal: the pane's Codex session is named ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+/state/beacons/f77804ca2ee897a1.json
+{"schemaVersion":1,"harness":"codex","session":{"kind":"id","value":"01a1b0a5-b1ce-7951-953b-cd404f5b8c7d"},"status":"idle","pid":4400,"pidStartTime":1793960000,"markers":[{"namespace":"herdr-core","scope":"/run/user/1000/herdr-core/default.sock","pane":"t1kh"}],"heartbeatMs":1793960100000}
+/state/edges/1793960100000-4400-<random>.json
+{"schemaVersion":1,"harness":"codex","event":"SessionStart","detail":null,"pid":4400,"pidStartTime":1793960000,"markers":[{"namespace":"herdr-core","scope":"/run/user/1000/herdr-core/default.sock","pane":"t1kh"}],"at":1793960100000,"promptHash":null,"model":"gpt-6-luna","source":"startup","session":"01a1b0a5-b1ce-7951-953b-cd404f5b8c7d"}

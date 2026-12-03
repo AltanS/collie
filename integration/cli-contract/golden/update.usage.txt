@@ -1,0 +1,9 @@
+== a checkout that is no git checkout: the reinstall command, nothing moved ==
+exit: 1
+--- stdout
+--- stderr
+error: cannot tell how this Collie was installed (no herdr-plugin.toml at /opt/collie).
+       `collie update` will not guess. A git checkout refreshes with:
+       herdr plugin install AltanS/collie --yes
+       A downloaded install — and a staged checkout — lives under a `versions/` layout
+       with a `current` symlink beside it; see docs/install.md.

@@ -1,0 +1,15 @@
+== with no id: how to write a trick ==
+exit: 0
+--- stdout
+A trick is a folder with a trick.toml and a program. The phone draws what the program prints.
+To write one:
+  1. Run `collie trick init <id>`. In your pane it makes ./<id>/ in your current folder, with a sample program and an AGENTS.md. That folder is your draft.
+  2. Read ./<id>/AGENTS.md. It says what the program gets, what it may print, and the limits.
+  3. Write the trick. `collie trick dev ./<id>` runs it once and says what the phone would get; `--watch` runs it on each change.
+     Then run `collie trick check --run ./<id>`. It reads the folder, runs the program once and greps it.
+  4. Fix what it reports, and run it again until it is clean.
+The draft lives in your own work folder. Nothing is added to this machine's tricks before the person's yes.
+Never switch it on yourself: `collie trick on <id>` is the person's approval of the code, and it refuses inside an agent's pane.
+To hand it to the person, run `collie trick propose ./<id>`: they see your code on a card in this session on the phone and in Settings, Tricks, and nothing runs before their yes. `collie trick guide` says more.
+To teach other agents what the trick asks of them, add a SKILL.md to the folder. `collie trick skill <id>` prints it while the trick is on. SKILL.md is part of the trick's code: the trick runs the copy a person approved, so an edit waits for their yes before agents read it.
+--- stderr

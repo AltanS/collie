@@ -1,0 +1,7 @@
+== a permission request that a person allows on the phone ==
+exit: 0
+--- stdout
+{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}
+--- stderr
+--- also
+sent to the bridge: ["{\"v\":1,\"harness\":\"claude\",\"pid\":4242,\"pidStartTime\":987654,\"markers\":[{\"namespace\":\"tmux\",\"scope\":\"/tmp/tmux-1000/default\",\"pane\":\"%7\"}],\"tool\":\"Bash\",\"input\":\"mkfifo fixture-fifo\",\"agent\":null,\"hold\":true,\"at\":1700000000000,\"cwd\":\"/work/repo\"}"]

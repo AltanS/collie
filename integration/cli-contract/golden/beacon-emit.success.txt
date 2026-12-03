@@ -1,0 +1,9 @@
+== a Stop event inside tmux: one edge and one beacon ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+/state/beacons/79487966109b824e.json
+{"schemaVersion":1,"harness":"claude","session":{"kind":"id","value":"ff2dd3c2-e3d5-40db-9474-eea02e606c6c"},"status":"idle","pid":4242,"pidStartTime":987654,"markers":[{"namespace":"tmux","scope":"/tmp/tmux-1000/default","pane":"%7"}],"heartbeatMs":1700000000000}
+/state/edges/1700000000000-4242-<random>.json
+{"schemaVersion":1,"harness":"claude","event":"Stop","detail":null,"pid":4242,"pidStartTime":987654,"markers":[{"namespace":"tmux","scope":"/tmp/tmux-1000/default","pane":"%7"}],"at":1700000000000,"promptHash":null,"holds":false,"session":"ff2dd3c2-e3d5-40db-9474-eea02e606c6c"}

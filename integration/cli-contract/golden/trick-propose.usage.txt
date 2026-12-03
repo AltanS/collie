@@ -1,0 +1,16 @@
+== no folder ==
+exit: 2
+--- stdout
+--- stderr
+usage: collie trick propose <folder> [--request-id <uuid>] [--json]
+== a --request-id that is no UUID ==
+exit: 2
+--- stdout
+--- stderr
+error: --request-id takes a UUID
+usage: collie trick propose <folder> [--request-id <uuid>] [--json]
+== not a folder ==
+exit: 2
+--- stdout
+--- stderr
+error: /nowhere/at/all is not a folder.

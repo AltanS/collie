@@ -1,0 +1,7 @@
+== collie beacon statusline --help ==
+exit: 0
+--- stdout
+usage: collie beacon statusline [options]
+
+  internal: run the operator's own statusLine, and pass its usage numbers to the phone (.adr/0115)
+--- stderr

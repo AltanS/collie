@@ -1,0 +1,7 @@
+== collie theme check --help ==
+exit: 0
+--- stdout
+usage: collie theme check [options]
+
+  validate theme files with the app's parser; refusals, contrast warnings, exit 1 on a refusal (--json, --shipped)
+--- stderr

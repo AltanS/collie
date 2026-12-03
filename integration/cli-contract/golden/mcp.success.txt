@@ -1,0 +1,26 @@
+== --print-config claude ==
+exit: 0
+--- stdout
+{
+  "mcpServers": {
+    "collie": {
+      "command": "collie",
+      "args": [
+        "mcp"
+      ],
+      "env": {
+        "COLLIE_API_TOKEN": "${COLLIE_API_TOKEN}"
+      }
+    }
+  }
+}
+Put this in .mcp.json. Set COLLIE_API_TOKEN in the environment Claude Code starts in; Claude Code fills in ${COLLIE_API_TOKEN}.
+--- stderr
+== --print-config codex --http ==
+exit: 0
+--- stdout
+[mcp_servers.collie]
+url = "http://127.0.0.1:18999/api/mcp"
+bearer_token_env_var = "COLLIE_API_TOKEN"
+Put this in ~/.codex/config.toml. Set COLLIE_API_TOKEN in the environment Codex starts in; Codex reads it from there.
+--- stderr

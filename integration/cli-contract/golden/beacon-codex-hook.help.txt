@@ -1,0 +1,7 @@
+== collie beacon codex-hook --help ==
+exit: 0
+--- stdout
+usage: collie beacon codex-hook [options]
+
+  internal: a native Codex hook (`hooks install codex --native`): name this pane's Codex session from the payload on stdin
+--- stderr

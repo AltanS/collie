@@ -1,0 +1,10 @@
+== no multiplexer chosen: nothing is stopped ==
+exit: 1
+--- stdout
+--- stderr
+error: no COLLIE_MUX is set, and no multiplexers are running. Collie has nothing to mirror.
+
+       Start a multiplexer, or name the one to drive:
+         COLLIE_MUX=<durable|herdr|herdr-core|rex|tern|tmux|tuios|zellij> collie start
+
+       start writes that name to /cfg/.env.

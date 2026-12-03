@@ -1,0 +1,21 @@
+== an operation that does not exist ==
+exit: 2
+--- stdout
+--- stderr
+error: unknown operation `frobnicate`
+usage: collie api {sessions|read|chat|receipts|config|machines|events|message send|message inbox|ask post|ask status|ask withdraw} [flags] [--json]
+== an operation with an unknown flag ==
+exit: 2
+--- stdout
+--- stderr
+error: unknown flag `--bogus` for sessions
+== no token ==
+exit: 3
+--- stdout
+--- stderr
+error: no token. Set COLLIE_API_TOKEN, or give --token-file <path>. Make a token with: collie token mint <name> --level read
+== --token is refused: a flag shows in the process list ==
+exit: 2
+--- stdout
+--- stderr
+error: --token is refused: a flag value shows in the process list of this machine. Put the token in COLLIE_API_TOKEN, or in a file and give --token-file <path>.

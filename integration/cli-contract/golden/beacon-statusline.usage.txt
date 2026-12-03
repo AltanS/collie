@@ -1,0 +1,16 @@
+== no encoded command: nothing to run, nothing printed ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+ran: []
+/state/usage/445798ace8b3c7594ab98c3dfa09dc86.json
+{"schemaVersion":1,"harness":"claude","at":1700000000000,"context":42,"window":200000,"windowBy":"statusline","limits":[{"window":"5h","used":23.5,"resetsAt":1800003600000},{"window":"7d","used":41.2,"resetsAt":1800500000000}]}
+== a token that is not base64url of text: nothing to run ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+ran: []
+/state/usage/445798ace8b3c7594ab98c3dfa09dc86.json
+{"schemaVersion":1,"harness":"claude","at":1700000000000,"context":42,"window":200000,"windowBy":"statusline","limits":[{"window":"5h","used":23.5,"resetsAt":1800003600000},{"window":"7d","used":41.2,"resetsAt":1800500000000}]}

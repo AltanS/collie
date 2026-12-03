@@ -1,0 +1,7 @@
+== collie stop --help ==
+exit: 0
+--- stdout
+usage: collie stop [options]
+
+  stop the bridge service
+--- stderr

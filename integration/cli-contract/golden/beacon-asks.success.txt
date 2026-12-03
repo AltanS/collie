@@ -1,0 +1,7 @@
+== a session start after /clear: the open asks as context, one JSON line ==
+exit: 0
+--- stdout
+{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Collie: your open asks.\n  ak_aaaaaaaaaaaa \"Ship the retry fix before the migration?\"\nIf this message or your work settles one, close it with your next command:\n  /opt/collie/bin/collie walky cancel <id>... --answered   (or --because \"<reason>\", or ask --replaces <id>)\nStill true: do nothing."}}
+--- stderr
+--- also
+asked the bridge: ["{\"v\":1,\"markers\":[{\"namespace\":\"tmux\",\"scope\":\"/tmp/tmux-1000/default\",\"pane\":\"%7\"}],\"op\":\"ask.remind\",\"event\":\"start\",\"source\":\"clear\",\"sessionId\":\"s1\"}"]

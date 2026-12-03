@@ -1,0 +1,7 @@
+== collie walky cancel --help ==
+exit: 0
+--- stdout
+usage: collie walky cancel [options]
+
+  take back a held message you sent (`wt_`), or an ask (`ak_`, with --answered or --because <reason>)
+--- stderr

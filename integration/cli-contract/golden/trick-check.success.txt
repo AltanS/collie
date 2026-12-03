@@ -1,0 +1,80 @@
+== a folder `trick init --sh` made ==
+exit: 0
+--- stdout
+trick demo (demo) in <scratch>/drafts/demo
+  places: belt
+  every:  30s
+  run:    ./program.sh
+  note: Add an `about` text so a person can read what this trick does before they switch it on.
+  code:   sha256 384cad47f1f687d264e08217992618f15abec0e029da29af1d7d646b2999bd57 (what `collie trick on` approves)
+  not grepped (docs, data, tests): AGENTS.md
+  runs:
+    program.sh:4  facts=$(cat)
+    program.sh:5  n=$(printf '%s' "$facts" | grep -o '"paneId"' | wc -l | tr -d ' ')
+  warning: program.sh:4 starts a process: facts=$(cat)
+  warning: program.sh:5 starts a process: n=$(printf '%s' "$facts" | grep -o '"paneId"' | wc -l | tr -d ' ')
+  (the warnings come from a grep, not a proof: a program can do any of this in a way no pattern sees, and the trick runs with your full rights)
+  cards:  This trick shows as 1 card. A proposal shows on at most 8 cards: card 1 holds the facts, and 7 cards hold every line of the code, about 6 KB each (42 KB in all, 64 files at most). A larger trick, a file that is not text, a line with a key or a hidden character, or a run of more than 40 spaces cannot be proposed.
+ok: no problems.
+--- stderr
+== --json ==
+exit: 0
+--- stdout
+{
+  "folder": "<scratch>/drafts/demo",
+  "id": "demo",
+  "refusals": [],
+  "problems": [],
+  "files": [
+    "<scratch>/drafts/demo/program.sh"
+  ],
+  "runs": [
+    {
+      "file": "program.sh",
+      "line": 4,
+      "text": "facts=$(cat)"
+    },
+    {
+      "file": "program.sh",
+      "line": 5,
+      "text": "n=$(printf '%s' \"$facts\" | grep -o '\"paneId\"' | wc -l | tr -d ' ')"
+    }
+  ],
+  "warnings": [
+    {
+      "kind": "spawn",
+      "file": "program.sh",
+      "line": 4,
+      "text": "facts=$(cat)"
+    },
+    {
+      "kind": "spawn",
+      "file": "program.sh",
+      "line": 5,
+      "text": "n=$(printf '%s' \"$facts\" | grep -o '\"paneId\"' | wc -l | tr -d ' ')"
+    }
+  ],
+  "notScanned": [
+    "AGENTS.md"
+  ],
+  "env": [],
+  "manifest": {
+    "id": "demo",
+    "name": "demo",
+    "run": "./program.sh",
+    "mode": "once",
+    "contract": 1,
+    "icon": "plug",
+    "places": [
+      "belt"
+    ],
+    "every": "30s",
+    "everyMs": 30000
+  },
+  "codeHash": "384cad47f1f687d264e08217992618f15abec0e029da29af1d7d646b2999bd57",
+  "cards": {
+    "ok": true,
+    "cards": 1
+  }
+}
+--- stderr

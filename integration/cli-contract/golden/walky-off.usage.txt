@@ -1,0 +1,6 @@
+== an unknown argument ==
+exit: 2
+--- stdout
+--- stderr
+error: unknown argument `--bogus`
+usage: collie walky off [--json]   (this session: other agents cannot message it, and it cannot message them)

@@ -1,0 +1,8 @@
+== collie beacon ==
+exit: 0
+--- stdout
+--- stderr
+== collie beacon frobnicate ==
+exit: 0
+--- stdout
+--- stderr

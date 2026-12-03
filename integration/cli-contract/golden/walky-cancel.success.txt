@@ -1,0 +1,16 @@
+== pane 1 sends to a pane whose box is not free: the message is held ==
+exit: 0
+--- stdout
+wt_aaaaaaaaaaa1
+to local/%2#bbbb, agent-y, repo#two
+to: - · work · desk
+held: draft present
+typed when the box clears or the turn ends, up to 60 minutes. Do not send it again.
+check later: collie walky status wt_aaaaaaaaaaa1
+--- stderr
+== pane 1 takes it back ==
+exit: 0
+--- stdout
+wt_aaaaaaaaaaa1
+waiting in the inbox, not typed: cancelled by sender
+--- stderr

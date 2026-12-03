@@ -1,0 +1,8 @@
+== already on the newest release of its major ==
+exit: 0
+--- stdout
+already current — v0.32.0 is the newest release of major 0.
+note: Collie 1.0.0 is out — a NEW MAJOR, which a routine update never takes.
+      Read its release notes, then consent to it with:  herdr plugin action invoke update-major --plugin herdr.collie
+note: Collie 1.0.0 is out — a NEW MAJOR. Take it with:  herdr plugin action invoke update-major --plugin herdr.collie
+--- stderr

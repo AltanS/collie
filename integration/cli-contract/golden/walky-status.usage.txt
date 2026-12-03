@@ -1,0 +1,12 @@
+== no id ==
+exit: 2
+--- stdout
+--- stderr
+error: name one message id (wt_ and 12 characters)
+usage: collie walky status <id> [--json]   (a message, wt_; or an ask, ak_)
+== not a message id ==
+exit: 2
+--- stdout
+--- stderr
+error: name one message id (wt_ and 12 characters)
+usage: collie walky status <id> [--json]   (a message, wt_; or an ask, ak_)

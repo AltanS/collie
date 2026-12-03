@@ -1,0 +1,27 @@
+== collie trick view --help ==
+exit: 0
+--- stdout
+usage: collie trick view <trick> <verb> [args]
+An agent view is a view of a session that a trick adds and the operator switches on per session, on the phone. The session's agent draws one screen in it.
+Run `collie trick view <trick> help` inside the session for Collie's view help and the trick's own rules.
+
+Commands:
+  collie trick view <trick> start [--session <address>] [--rules <id>] ["<what you do>"] [--json]
+    Say first that you are drawing: the phone shows "Drawing…" and your note (3 to 6 words, at most 80 characters) until your show lands.
+    --rules names the rules you hold, by the id `trick view <trick> help` prints. With the current id, the next request comes without the [rules: ...] tail.
+  collie trick view <trick> show [--session <address>] <file.json | -> [--title "<one line, at most 80>"] [--image <path>[=<caption>]]... [--json]
+    The file holds the view (a list of nodes), or { "title"?, "view": [...], "choice"? }. `-` reads stdin.
+    --image adds a picture (PNG, JPEG or WebP, at most 2 MB, at most 4); the first is ref "0". A caption is at most 80 characters.
+    A picture under /tmp is copied for the bridge, so you need not move it.
+  collie trick view <trick> set [--session <address>] <id> <file.json | -> [--after <id> | --first] [--image <path>[=<caption>]]... [--json]
+    Put ONE block on the screen: the file holds one node (or a list of one). The block with that id is replaced where it stands; a new id goes at the end, or --first, or --after another block.
+    --image ADDS a picture to the screen's set (4 in all); a ref counts the whole set, the screen's pictures first.
+  collie trick view <trick> pending [--session <address>] <id> "<label>" [--after <id> | --first] [--json]
+    A placeholder block for one still in work: the phone shows the label (at most 40 characters) until `trick view <trick> set` fills it.
+  collie trick view <trick> remove [--session <address>] <id> [--json]   (one block goes; `trick view <trick> clear` takes the whole screen)
+  collie trick view <trick> choice [--session <address>] <file.json | -> | --clear [--json]   (set or drop the choice block alone; the file holds the choice object)
+  collie trick view <trick> keep [--session <address>] <id>... | --all [--json]   (these blocks still hold for the new request; `choice` names the choice block)
+  collie trick view <trick> clear [--session <address>] [--json]   (the screen goes; the switch stays)
+  collie trick view <trick> status [--session <address>] [--json]   (the session, the switch, the screen, and the tail line)
+  collie trick view <trick> help [--session <address>]   (Collie's view help; while your session's view of the trick is on, the trick's own rules after it)
+--- stderr

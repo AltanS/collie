@@ -1,0 +1,7 @@
+== collie trick skill --help ==
+exit: 0
+--- stdout
+usage: collie trick skill [options]
+
+  what a trick that is on asks of an agent: <id>; with no id, how to write a trick
+--- stderr

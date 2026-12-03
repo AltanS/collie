@@ -1,0 +1,15 @@
+== pane 2 asks pane 1 ==
+exit: 0
+--- stdout
+wt_aaaaaaaaaaa1
+to local/%1#aaaa, agent-x, repo#one
+to: - · work · desk
+typed into the pane
+--- stderr
+== pane 1 answers ==
+exit: 0
+--- stdout
+wt_aaaaaaaaaaa2
+to local/%2#bbbb, agent-y, repo#two
+typed into the pane
+--- stderr

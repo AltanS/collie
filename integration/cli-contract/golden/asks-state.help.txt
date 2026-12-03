@@ -1,0 +1,7 @@
+== collie asks state --help ==
+exit: 0
+--- stdout
+usage: collie asks state [options]
+
+  the crew state (here, quiet or away) and since when; `asks state away` sets it, from your own terminal
+--- stderr

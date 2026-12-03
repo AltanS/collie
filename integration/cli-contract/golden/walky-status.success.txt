@@ -1,0 +1,14 @@
+== pane 1 sends ==
+exit: 0
+--- stdout
+wt_aaaaaaaaaaa1
+to local/%2#bbbb, agent-y, repo#two
+to: - · work · desk
+typed into the pane
+--- stderr
+== the receipt ==
+exit: 0
+--- stdout
+wt_aaaaaaaaaaa1
+local/%2: typed into the pane (this machine)
+--- stderr

@@ -1,0 +1,5 @@
+== no Tailscale name: the loopback address, said so ==
+exit: 0
+--- stdout
+http://127.0.0.1:18999 (Tailscale name unavailable)
+--- stderr

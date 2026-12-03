@@ -1,0 +1,10 @@
+== two open asks... one ==
+exit: 0
+--- stdout
+ak_test00000001 Ship the fix on Edge first, round 1?
+--- stderr
+== none open ==
+exit: 0
+--- stdout
+No open asks.
+--- stderr

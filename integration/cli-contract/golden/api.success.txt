@@ -1,0 +1,10 @@
+== collie api config ==
+exit: 0
+--- stdout
+{"sessions":[]}
+--- stderr
+== collie api sessions, as the bridge answered it ==
+exit: 0
+--- stdout
+{"sessions":[]}
+--- stderr

@@ -1,0 +1,14 @@
+== the table ==
+exit: 0
+--- stdout
+MEMBER  MUX    SEAT       HARNESS                 STATE    SESSION  ACTIVE
+annex   herdr  repo (t1)  claude claude-opus-5-5  blocked  yes      3m
+annex   herdr  zeta (t2)  codex gpt-9             working  yes      2h
+
+2 sessions: 1 blocked, 1 working
+--- stderr
+== --json ==
+exit: 0
+--- stdout
+{"rows":[{"paneId":"t1","workspaceId":"w1","workspaceLabel":"repo","workspaceNumber":1,"tabId":"w1:t1","agent":"claude","status":"blocked","cwd":"/work/repo","focused":false,"kind":"agent","hasSession":true,"lastActiveAt":1799999820000,"host":"lead-01","session":"yes","model":"claude-opus-5-5","member":"lead-01","memberName":"annex","mux":"herdr","seat":"repo (t1)","harness":"claude claude-opus-5-5","state":"blocked","active":"3m"},{"paneId":"t2","workspaceId":"w1","workspaceLabel":"zeta","workspaceNumber":2,"tabId":"w1:t1","agent":"codex","status":"working","cwd":"/work/repo","focused":false,"kind":"agent","hasSession":true,"lastActiveAt":1799992800000,"host":"lead-01","model":"gpt-9","session":"yes","member":"lead-01","memberName":"annex","mux":"herdr","seat":"zeta (t2)","harness":"codex gpt-9","state":"working","active":"2h"}]}
+--- stderr
