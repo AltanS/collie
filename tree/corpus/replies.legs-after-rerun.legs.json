@@ -1,0 +1,9 @@
+[
+  {
+    "kind": "meter",
+    "attrs": {
+      "role": "progress",
+      "label": "case 24"
+    }
+  }
+]

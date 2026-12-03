@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 3,
+      "kind": "button",
+      "label": "Rerun",
+      "context": "case 24, send after restart",
+      "intent": "rerun",
+      "value": "24"
+    }
+  ],
+  "notes": [
+    {
+      "line": 0,
+      "kind": "row",
+      "attr": "tone",
+      "value": "danger"
+    }
+  ]
+}

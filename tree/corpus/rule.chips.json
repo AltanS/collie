@@ -1,0 +1,55 @@
+[
+  {
+    "kind": "bar",
+    "kids": [
+      {
+        "kind": "chip",
+        "text": "a"
+      },
+      {
+        "kind": "chip",
+        "text": "b"
+      },
+      {
+        "kind": "chip",
+        "text": "c",
+        "attrs": {
+          "at": "1",
+          "clock": "ago"
+        }
+      },
+      {
+        "kind": "chip",
+        "text": "d"
+      },
+      {
+        "kind": "chip",
+        "attrs": {
+          "at": "1",
+          "clock": "ago"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "para",
+    "kids": [
+      {
+        "kind": "run",
+        "text": "Status"
+      },
+      {
+        "kind": "chip",
+        "text": "ok"
+      },
+      {
+        "kind": "chip",
+        "text": "done"
+      },
+      {
+        "kind": "run",
+        "text": " now"
+      }
+    ]
+  }
+]

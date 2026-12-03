@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 2,
+      "kind": "button",
+      "label": "Rerun",
+      "context": "Legs",
+      "intent": "rerun"
+    },
+    {
+      "number": 2,
+      "line": 3,
+      "kind": "link",
+      "label": "Report",
+      "context": "Legs",
+      "href": "https://github.com/AltanS/collie/actions/runs/1234"
+    }
+  ],
+  "notes": []
+}

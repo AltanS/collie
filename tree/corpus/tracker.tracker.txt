@@ -1,0 +1,15 @@
+Due (3)
+  Harness drift check: 1d late
+    ritual, due 2026-11-07
+    [1] Run
+  WebKit scheduled run: today
+    vigil, due today
+    [2] Run
+  Release size recap: today
+    ritual, due 2026-11-08
+    [3] Run
+Next task
+  Milestone: M93 Math engines
+  Spec: 03, KaTeX fallback
+  Draw a formula with KaTeX when the MathJax bundle is not cached. Keep the height of the block fixed.
+[4] Copy the task

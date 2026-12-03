@@ -139,6 +139,10 @@ export const GUARD_BUN: readonly (readonly [file: string, rule: string])[] = [
   ["scripts/api-reference.test.ts", "the API reference page is the rights table's output"],
   ["scripts/check-quarantine.test.ts", "every quarantined test file says since when and why"],
   ["scripts/test-file-size.test.ts", "no test file is over 100 KB, and a listed one stays under its ceiling"],
+  ["tree/neutral.guard.test.ts", "the shared table of node kinds names no element, no markup attribute and no terminal cell word"],
+  ["tree/tiers.test.ts", "the base and rich tiers and the trick schema's kinds are the table's, and the web bundle takes only the names"],
+  ["tree/differential.test.ts", "a node the trick schema accepts passes the shared check, and every place the table is wider is listed"],
+  ["scripts/tree-vocabulary.test.ts", "the generated node vocabulary file is the table's output"],
 ];
 
 /** One `bun test -t <name>` run over a file that is not a guard as a whole. */
@@ -175,7 +179,7 @@ export const GUARD_WEB: readonly (readonly [file: string, rule: string])[] = [
 // are named after a changed source file: `foo.ts` gives `foo.test.ts` and `foo.<part>.test.ts`.
 // The web app uses `vitest --changed`, which follows imports.
 
-export const BUN_NEAR_AREAS = ["bridge", "cli", "scripts", "herdr-app-mod", "omp-extension", "pi-extension"] as const;
+export const BUN_NEAR_AREAS = ["bridge", "cli", "scripts", "tree", "herdr-app-mod", "omp-extension", "pi-extension"] as const;
 /** Shell tests (`*.test.sh`) are picked the same way and run with `bash`. */
 export const SHELL_NEAR_AREAS = [...BUN_NEAR_AREAS, "packaging"] as const;
 

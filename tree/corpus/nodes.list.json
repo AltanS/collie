@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "list",
+    "kids": [
+      {
+        "kind": "row",
+        "text": "case 25",
+        "attrs": {
+          "end": "green"
+        }
+      },
+      {
+        "kind": "group",
+        "attrs": {
+          "label": "core"
+        },
+        "kids": [
+          {
+            "kind": "row",
+            "text": "case 26"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,33 @@
+[
+  {
+    "kind": "para",
+    "kids": [
+      {
+        "kind": "run",
+        "text": "Open "
+      },
+      {
+        "kind": "link",
+        "text": "the composer session",
+        "attrs": {
+          "href": "lodge:w6X:3",
+          "rel": "pane",
+          "icon": "terminal"
+        }
+      },
+      {
+        "kind": "run",
+        "text": " or "
+      },
+      {
+        "kind": "link",
+        "text": "the log",
+        "attrs": {
+          "href": "http://lodge:8832/legs/24.log",
+          "rel": "url",
+          "badge": ""
+        }
+      }
+    ]
+  }
+]

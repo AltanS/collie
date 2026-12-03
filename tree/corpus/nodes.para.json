@@ -1,0 +1,33 @@
+[
+  {
+    "kind": "para",
+    "attrs": {
+      "bullet": "-"
+    },
+    "kids": [
+      {
+        "kind": "run",
+        "text": "The core leg replays "
+      },
+      {
+        "kind": "run",
+        "text": "recorded",
+        "attrs": {
+          "style": "bold"
+        }
+      },
+      {
+        "kind": "run",
+        "text": " turns. "
+      },
+      {
+        "kind": "link",
+        "text": "The report",
+        "attrs": {
+          "href": "http://lodge:8832/legs",
+          "icon": "link"
+        }
+      }
+    ]
+  }
+]

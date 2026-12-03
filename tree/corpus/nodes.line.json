@@ -1,0 +1,10 @@
+[
+  {
+    "kind": "line",
+    "text": "make\tok",
+    "attrs": {
+      "style": "fg-green bold",
+      "role": "status"
+    }
+  }
+]

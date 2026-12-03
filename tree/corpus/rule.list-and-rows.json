@@ -1,0 +1,39 @@
+[
+  {
+    "kind": "list",
+    "kids": [
+      {
+        "kind": "row",
+        "text": "One",
+        "attrs": {
+          "end": "x"
+        },
+        "kids": [
+          {
+            "kind": "para",
+            "text": "second line"
+          },
+          {
+            "kind": "button",
+            "attrs": {
+              "label": "Go",
+              "intent": "go"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "group",
+        "attrs": {
+          "label": "Inner"
+        },
+        "kids": [
+          {
+            "kind": "row",
+            "text": "Two"
+          }
+        ]
+      }
+    ]
+  }
+]

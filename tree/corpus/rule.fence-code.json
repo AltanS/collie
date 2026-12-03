@@ -1,0 +1,43 @@
+[
+  {
+    "kind": "code",
+    "attrs": {
+      "lang": "sh"
+    },
+    "kids": [
+      {
+        "kind": "line",
+        "text": "if (x) {"
+      },
+      {
+        "kind": "line",
+        "text": "\t  tab and two spaces after   "
+      },
+      {
+        "kind": "line",
+        "text": ""
+      },
+      {
+        "kind": "line",
+        "text": "  trailing   "
+      },
+      {
+        "kind": "line",
+        "text": "}"
+      }
+    ]
+  },
+  {
+    "kind": "code",
+    "kids": [
+      {
+        "kind": "line",
+        "text": "no language"
+      }
+    ]
+  },
+  {
+    "kind": "code",
+    "kids": []
+  }
+]

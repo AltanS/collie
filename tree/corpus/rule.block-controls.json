@@ -1,0 +1,34 @@
+[
+  {
+    "kind": "bar",
+    "attrs": {
+      "label": "Actions"
+    },
+    "kids": [
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Go",
+          "intent": "go"
+        }
+      },
+      {
+        "kind": "link",
+        "text": "Docs",
+        "attrs": {
+          "href": "https://example.org/docs"
+        },
+        "id": "docs"
+      }
+    ]
+  },
+  {
+    "kind": "row",
+    "text": "Open row",
+    "attrs": {
+      "href": "https://example.org/row",
+      "end": "now",
+      "badge": "2"
+    }
+  }
+]

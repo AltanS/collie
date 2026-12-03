@@ -1,0 +1,41 @@
+[
+  {
+    "kind": "para",
+    "attrs": {
+      "term": "Started"
+    },
+    "kids": [
+      {
+        "kind": "run",
+        "text": "at "
+      },
+      {
+        "kind": "run",
+        "text": "09:38",
+        "attrs": {
+          "at": "1794130692000",
+          "clock": "time"
+        }
+      },
+      {
+        "kind": "run",
+        "text": " in "
+      },
+      {
+        "kind": "run",
+        "text": "web/",
+        "attrs": {
+          "code": "",
+          "style": "dim"
+        }
+      },
+      {
+        "kind": "run",
+        "text": " (log)",
+        "attrs": {
+          "href": "http://lodge:8832/legs/log"
+        }
+      }
+    ]
+  }
+]

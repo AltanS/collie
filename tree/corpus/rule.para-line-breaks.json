@@ -1,0 +1,23 @@
+[
+  {
+    "kind": "para",
+    "text": "\n\nfirst   line\nsecond\n\n\nafter two blanks\n\n"
+  },
+  {
+    "kind": "para",
+    "kids": [
+      {
+        "kind": "run",
+        "text": "one\n  two"
+      },
+      {
+        "kind": "run",
+        "text": " "
+      },
+      {
+        "kind": "run",
+        "text": "\nthree"
+      }
+    ]
+  }
+]

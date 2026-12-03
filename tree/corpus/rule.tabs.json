@@ -1,0 +1,18 @@
+[
+  {
+    "kind": "line",
+    "text": "a\tb"
+  },
+  {
+    "kind": "line",
+    "text": "abcd\te"
+  },
+  {
+    "kind": "line",
+    "text": "\t\tx\t"
+  },
+  {
+    "kind": "para",
+    "text": "a\tb"
+  }
+]

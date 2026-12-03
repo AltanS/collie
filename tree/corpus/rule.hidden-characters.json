@@ -1,0 +1,23 @@
+[
+  {
+    "kind": "para",
+    "text": "zero\u200bwidth, joiner\u200d, marks\u200e\u200f, embed\u202a\u202e\u202c, word\u2060join, isolate\u2066\u2069, bom\ufeff, tag\udb40\udc41\udb40\udc7f"
+  },
+  {
+    "kind": "para",
+    "text": "bell\u0007 escape\u001b[31m del\u007f c1\u0085next"
+  },
+  {
+    "kind": "code",
+    "kids": [
+      {
+        "kind": "line",
+        "text": "a\u200bb\tc \u202e"
+      }
+    ]
+  },
+  {
+    "kind": "chip",
+    "text": "\u200b"
+  }
+]

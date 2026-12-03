@@ -1,0 +1,5 @@
+[-] Rerun (no free runner)
+[-] Stop
+[-] Idle
+[-] Report (run still going)
+[-] Wipe (3) (needs a session)

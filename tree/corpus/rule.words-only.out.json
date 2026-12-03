@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 6,
+      "kind": "button",
+      "label": "Go",
+      "context": "Move",
+      "intent": "go"
+    }
+  ],
+  "notes": []
+}

@@ -1,0 +1,49 @@
+[
+  {
+    "kind": "table",
+    "kids": [
+      {
+        "kind": "col",
+        "text": "Case"
+      },
+      {
+        "kind": "col",
+        "text": "Before"
+      },
+      {
+        "kind": "col",
+        "text": "After",
+        "attrs": {
+          "align": "end"
+        }
+      },
+      {
+        "kind": "cell",
+        "text": "pane glide"
+      },
+      {
+        "kind": "cell",
+        "text": "612 ms"
+      },
+      {
+        "kind": "cell",
+        "text": "380 ms",
+        "attrs": {
+          "tone": "ok"
+        }
+      },
+      {
+        "kind": "cell",
+        "text": "first paint"
+      },
+      {
+        "kind": "cell",
+        "text": "1.2 s"
+      },
+      {
+        "kind": "cell",
+        "text": ""
+      }
+    ]
+  }
+]

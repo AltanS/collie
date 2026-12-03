@@ -1,0 +1,21 @@
+[
+  {
+    "kind": "spacer"
+  },
+  {
+    "kind": "spacer",
+    "attrs": {
+      "label": "Top"
+    }
+  },
+  {
+    "kind": "para",
+    "text": "middle"
+  },
+  {
+    "kind": "spacer"
+  },
+  {
+    "kind": "spacer"
+  }
+]

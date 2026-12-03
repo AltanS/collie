@@ -1,0 +1,24 @@
+[
+  {
+    "kind": "button",
+    "attrs": {
+      "label": "Does nothing"
+    }
+  },
+  {
+    "kind": "button",
+    "attrs": {
+      "label": "Copies",
+      "does": "copy",
+      "value": "text"
+    }
+  },
+  {
+    "kind": "button",
+    "attrs": {
+      "label": "Icon only",
+      "icon": "check",
+      "intent": "x"
+    }
+  }
+]

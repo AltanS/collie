@@ -1,0 +1,3 @@
+See [1] the log <https://example.org/x> for details.
+Open [2] the run <https://example.org/run> or [3] the pane <lodge:w6X:3>
+  at [4] a.ts:3 <https://example.org/a>  (here)

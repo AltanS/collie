@@ -1,0 +1,11 @@
+[
+  {
+    "kind": "number",
+    "text": "23/34",
+    "attrs": {
+      "label": "cases green",
+      "tone": "accent",
+      "unit": "cases"
+    }
+  }
+]

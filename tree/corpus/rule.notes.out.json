@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 4,
+      "kind": "button",
+      "label": "Toggle",
+      "context": "Notes",
+      "intent": "t",
+      "confirm": "Sure?",
+      "pressed": "mixed"
+    }
+  ],
+  "notes": [
+    {
+      "line": 1,
+      "kind": "row",
+      "attr": "tone",
+      "value": "danger"
+    },
+    {
+      "line": 1,
+      "kind": "row",
+      "attr": "state",
+      "value": "working"
+    },
+    {
+      "line": 2,
+      "kind": "row",
+      "attr": "tone",
+      "value": "warn"
+    },
+    {
+      "line": 2,
+      "kind": "row",
+      "attr": "current",
+      "value": ""
+    },
+    {
+      "line": 4,
+      "kind": "button",
+      "attr": "pressed",
+      "value": "mixed"
+    },
+    {
+      "line": 4,
+      "kind": "button",
+      "attr": "confirm",
+      "value": "Sure?"
+    },
+    {
+      "line": 5,
+      "kind": "chip",
+      "attr": "tone",
+      "value": "warn"
+    },
+    {
+      "line": 6,
+      "kind": "turn",
+      "attr": "state",
+      "value": "done"
+    },
+    {
+      "line": 6,
+      "kind": "turn",
+      "attr": "who",
+      "value": "agent"
+    }
+  ]
+}

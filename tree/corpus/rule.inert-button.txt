@@ -1,0 +1,3 @@
+[-] Does nothing
+[1] Copies
+[2] Icon only

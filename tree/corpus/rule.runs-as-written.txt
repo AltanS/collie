@@ -1,0 +1,4 @@
+case 24 red: draft
+a b
+a b
+make   ok

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [],
+  "notes": [
+    {
+      "line": 0,
+      "kind": "chip",
+      "attr": "state",
+      "value": "done"
+    },
+    {
+      "line": 0,
+      "kind": "chip",
+      "attr": "state",
+      "value": "working"
+    },
+    {
+      "line": 0,
+      "kind": "chip",
+      "attr": "current",
+      "value": ""
+    }
+  ]
+}
