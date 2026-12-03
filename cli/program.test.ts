@@ -78,7 +78,9 @@ const CREW_VERBS = ["join", "leave", "crew", "pack", "promote", "reconnect"];
 
 // The diagnostic verbs (M7/02). No shell ancestor either, and they sit between the two groups above
 // because that is where they are declared — the usage line's order is the table's order.
-const DIAGNOSTIC_VERBS = ["doctor"];
+// `console` (M116 spec 03) sits right after `doctor`: a screen over the same reads, and world-touching
+// here for the same reason (a real context, the pane socket). cli/console.test.ts drives it against fakes.
+const DIAGNOSTIC_VERBS = ["doctor", "console"];
 
 // The PATH-name verbs (ADR 0021). No shell ancestor either, and declared right after the
 // diagnostics — they answer "where does the binary live", not "is the service healthy".

@@ -1157,6 +1157,19 @@ helpOf("push-test", ["push-test"]);
 
 // @@CASES@@
 
+// ── The console ─────────────────────────────────────────────────────────────────────────────────────────
+// A screen for a person. What an agent or a script gets is the refusal: no terminal here, so one sentence
+// that names what to type instead, and exit 4, whether or not `--plain` is given. A stray word is the usage
+// error, exit 2. Run through the table in process, with no terminal: nothing is drawn and no pane is asked.
+
+row("console", "usage", async () => {
+  const bare = await viaRun("collie console", ["console"]);
+  const plain = await viaRun("collie console --plain", ["console", "--plain"]);
+  const stray = await viaRun("collie console status", ["console", "status"]);
+  return bare + plain + stray;
+});
+helpOf("console", ["console"]);
+
 // ── The runner ──────────────────────────────────────────────────────────────────────────────────────────
 
 function goldenPath(id: string, kind: FrozenKind): string {

@@ -100,4 +100,7 @@ export const FROZEN: readonly FrozenRow[] = [
   { id: "uninstall", argv: ["uninstall"], caller: "The Herdr plugin action `uninstall`.", pinned: true, kinds: ["help", "success"], reason: "no usage error and no refusal on systemd: an uninstall of what is not there still succeeds." },
   { id: "push-keys", argv: ["push-keys"], caller: "The Herdr plugin action `push-keys`.", pinned: true, kinds: ALL },
   { id: "push-test", argv: ["push-test"], caller: "The Herdr plugin action `push-test`.", pinned: true, kinds: ["usage", "help"], reason: "success sends a real Web Push to every subscribed device; no seam exists without changing product code. The refusal (push not set up) is pinned." },
+
+  // ── The console: a person's screen, and what an agent gets instead (M116 spec 03) ────────────────────
+  { id: "console", argv: ["console"], caller: "An agent or a script that types `collie console` gets one sentence that names what to type instead, and exit 4; only a person on a terminal gets the screen.", pinned: true, kinds: ["usage", "help"], reason: "no success path without a terminal: the screen is a person's, drawn in cli/ui/console.test.tsx. The usage golden holds the refusal with no terminal (also with --plain) and the usage error of a stray word." },
 ];

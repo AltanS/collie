@@ -1,0 +1,16 @@
+== collie console ==
+exit: 4
+--- stdout
+--- stderr
+error: collie console is a screen for a person and needs a terminal; an agent or a script types collie status, collie doctor or collie help instead.
+== collie console --plain ==
+exit: 4
+--- stdout
+--- stderr
+error: collie console is a screen for a person and needs a terminal; an agent or a script types collie status, collie doctor or collie help instead.
+== collie console status ==
+exit: 2
+--- stdout
+--- stderr
+error: collie console takes no arguments; give --instance <name> to pick an instance.
+usage: collie console [--instance <name>]

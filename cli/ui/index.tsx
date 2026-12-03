@@ -1,6 +1,7 @@
 import { Box, render, Text } from "ink";
 import React from "react";
 
+import { runConsole } from "./console.tsx";
 import { createAddSurface } from "./crew-add.tsx";
 import { createUpdateSurface } from "./crew-update.tsx";
 import type { DoctorView, StatusView, TonedLine, Ui, UiFinding } from "../render.ts";
@@ -161,5 +162,7 @@ export function createUi(): Ui {
     // allowed to, because it owns every byte written while it is up (`cli/render.ts`).
     crewAdd: () => createAddSurface(),
     crewUpdate: () => createUpdateSurface(),
+    // `collie console`: mounted until the person leaves, on the same one-writer terms.
+    console: (app) => runConsole(app),
   };
 }

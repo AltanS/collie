@@ -1632,7 +1632,7 @@ export interface StatusFacts {
   readonly muxNamed: boolean;
 }
 
-async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
+export async function statusFacts(deps: LifecycleDeps): Promise<StatusFacts> {
   // Through the files seam (the real one reads exactly as `collieVersion`'s default does), so a test
   // can set the version the files name beside the one the bridge answers.
   const version = collieVersion(deps.ctx.root, (path) => deps.files.read(path));
