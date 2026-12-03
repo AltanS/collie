@@ -86,7 +86,7 @@ export const ASK_NO_FACT_NO_BACKGROUND = "No fact and no background. Your operat
 export const ASK_DRY_RUN = "dry run: nothing was sent. Your operator would see:";
 
 /** The flags that take a value. */
-const VALUE_FLAGS = new Set(["--fact", "--option", "--does", "--cost", "--recommend", "--why", "--body", "--file", "--image", "--replaces", "--request-id", "--from"]);
+export const VALUE_FLAGS = new Set(["--fact", "--option", "--does", "--cost", "--recommend", "--why", "--body", "--file", "--image", "--replaces", "--request-id", "--from"]);
 /** The flags that may be given more than once. */
 const REPEAT_FLAGS = new Set(["--option", "--does", "--cost", "--file", "--image"]);
 /** The flags that take no value. */

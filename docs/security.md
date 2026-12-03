@@ -89,6 +89,17 @@ shell pane or a terminal of your own. With no bridge running, or a bridge that d
 pane, it does not refuse. The check is a speed bump, not a wall
 ([What a program running as you can still do](#what-a-program-running-as-you-can-still-do)).
 
+Two rules use this check. `collie trick on`, `collie trick auto <id> on`, `collie tricks on`,
+`collie asks on`, `collie asks clear --spoken`, `collie asks state here|quiet|away` and every
+`collie token` verb run in a multiplexer pane only when the running bridge says the pane is a shell.
+They refuse when no bridge answers, too. `collie pair` and `collie door on` refuse only when the
+bridge says an agent works in the pane, and run when it cannot tell. A process with no pane markers
+is never refused by either rule. `pair` and `door on` keep the second rule on purpose. The bridge can
+tell only about panes of the multiplexer it watches. A pane of another multiplexer, or of another
+tmux server or Herdr socket, always reads as "cannot tell", also while Collie runs. With the first
+rule, a person who works in such a pane could not pair a phone from inside it, and starting Collie
+would not help.
+
 Each pairing writes one `pair` line to the audit log. The line names the device's label, the route
 the claim came by, and the pane that made the code. The route is an address class: `loopback`,
 `tailnet`, `lan` or `internet`, never the address. Behind a front door on the same machine, such as

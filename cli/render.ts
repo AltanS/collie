@@ -13,6 +13,7 @@
 // unit test can drive through all of its corners without monkeypatching the runtime.
 
 import type { Io } from "./io.ts";
+import { wordIndexes } from "./plain-words.ts";
 
 /** What the decision is made from. Nothing here is read from `process` — the caller supplies it. */
 export interface RenderInputs {
@@ -64,11 +65,13 @@ export interface PlainFlag {
  *
  * It is stripped rather than declared as a commander option so it works in every position — after
  * the verb, after a subcommand, in the middle of a crew invite's flags — without every leaf command
- * having to redeclare it. Nothing else in the CLI's grammar spells a bare `--plain`, so there is no
- * value it could be shadowing.
+ * having to redeclare it. The one exception is a verb whose rest is a person's or an agent's text
+ * (`cli/plain-words.ts`): there a `--plain` among or after the words, after `--`, or as a flag's value
+ * is a word of the message, and it stays.
  */
 export function takePlainFlag(argv: readonly string[]): PlainFlag {
-  const rest = argv.filter((a) => a !== "--plain");
+  const words = wordIndexes(argv);
+  const rest = argv.filter((a, i) => a !== "--plain" || words.has(i));
   return { plain: rest.length !== argv.length, rest };
 }
 

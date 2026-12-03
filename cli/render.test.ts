@@ -84,6 +84,76 @@ describe("takePlainFlag", () => {
     });
     expect(takePlainFlag(["--plain=1"])).toEqual({ plain: false, rest: ["--plain=1"] });
   });
+
+  // M116 spec 02: in a verb whose rest is text (cli/plain-words.ts), `--plain` is the switch only before the words.
+  describe("in a verb that takes words", () => {
+    test("before the words it is the switch", () => {
+      expect(takePlainFlag(["--plain", "walky", "send", "a/1", "hi"])).toEqual({ plain: true, rest: ["walky", "send", "a/1", "hi"] });
+      expect(takePlainFlag(["walky", "--plain", "send", "a/1", "hi"])).toEqual({ plain: true, rest: ["walky", "send", "a/1", "hi"] });
+      expect(takePlainFlag(["walky", "send", "--plain", "a/1", "hi"])).toEqual({ plain: true, rest: ["walky", "send", "a/1", "hi"] });
+      expect(takePlainFlag(["walky", "send", "a/1", "--wake", "--plain", "hi"])).toEqual({ plain: true, rest: ["walky", "send", "a/1", "--wake", "hi"] });
+    });
+
+    test("among the words it is a word of the message, and the output is not switched", () => {
+      const argv = ["walky", "send", "a/1", "tell", "him", "to", "pass", "--plain", "now"];
+      expect(takePlainFlag(argv)).toEqual({ plain: false, rest: argv });
+      const reply = ["walky", "reply", "wt_abcdefghijkl", "use", "--plain", "there"];
+      expect(takePlainFlag(reply)).toEqual({ plain: false, rest: reply });
+    });
+
+    test("as the last word it stays the last word", () => {
+      const argv = ["walky", "send", "a/1", "tell", "him", "to", "pass", "--plain"];
+      expect(takePlainFlag(argv)).toEqual({ plain: false, rest: argv });
+    });
+
+    test("after `--` it is never the switch, in a verb that takes words", () => {
+      const send = ["walky", "send", "a/1", "--", "--plain", "is", "the", "flag"];
+      expect(takePlainFlag(send)).toEqual({ plain: false, rest: send });
+      const ask = ["walky", "ask", "Which flag?", "--option", "a=A", "--option", "b=B", "--", "--plain"];
+      expect(takePlainFlag(ask)).toEqual({ plain: false, rest: ask });
+    });
+
+    test("the switch before the words and a word after them, in one call", () => {
+      expect(takePlainFlag(["--plain", "walky", "send", "a/1", "say", "--plain"])).toEqual({ plain: true, rest: ["walky", "send", "a/1", "say", "--plain"] });
+    });
+
+    test("a flag's value is never the switch", () => {
+      const subject = ["walky", "send", "a/1", "--subject", "--plain", "hi"];
+      expect(takePlainFlag(subject)).toEqual({ plain: false, rest: subject });
+      const because = ["walky", "cancel", "ak_abcdefghijkl", "--because", "--plain"];
+      expect(takePlainFlag(because)).toEqual({ plain: false, rest: because });
+      const text = ["api", "message", "send", "s1", "--text", "--plain"];
+      expect(takePlainFlag(text)).toEqual({ plain: false, rest: text });
+      // A flag of the verb that is no text flag leaves the switch where it was.
+      expect(takePlainFlag(["api", "message", "send", "s1", "--text", "hi", "--plain"])).toEqual({ plain: true, rest: ["api", "message", "send", "s1", "--text", "hi"] });
+    });
+
+    test("an address named by --to: the next word starts the text", () => {
+      const argv = ["walky", "send", "--to", "a/1", "hi", "--plain"];
+      expect(takePlainFlag(argv)).toEqual({ plain: false, rest: argv });
+    });
+
+    test("a quoted message that holds --plain inside one word is unchanged, as before", () => {
+      const argv = ["walky", "send", "a/1", "tell him to pass --plain"];
+      expect(takePlainFlag(argv)).toEqual({ plain: false, rest: argv });
+      expect(takePlainFlag(["--plain", ...argv])).toEqual({ plain: true, rest: argv });
+    });
+
+    test("trick view start and pending are no word verbs: their parser refuses a word that starts with a dash", () => {
+      expect(takePlainFlag(["trick", "view", "my-trick", "start", "drawing", "--plain"])).toEqual({ plain: true, rest: ["trick", "view", "my-trick", "start", "drawing"] });
+      expect(takePlainFlag(["trick", "view", "my-trick", "pending", "b1", "the", "--plain", "label"])).toEqual({ plain: true, rest: ["trick", "view", "my-trick", "pending", "b1", "the", "label"] });
+    });
+
+    test("every other verb takes it out of every position, as before, also after `--`", () => {
+      expect(takePlainFlag(["walky", "who", "--plain"])).toEqual({ plain: true, rest: ["walky", "who"] });
+      expect(takePlainFlag(["walky", "inbox", "--", "--plain"])).toEqual({ plain: true, rest: ["walky", "inbox", "--"] });
+      expect(takePlainFlag(["trick", "view", "my-trick", "show", "--plain"])).toEqual({ plain: true, rest: ["trick", "view", "my-trick", "show"] });
+      expect(takePlainFlag(["api", "sessions", "--plain"])).toEqual({ plain: true, rest: ["api", "sessions"] });
+      expect(takePlainFlag(["beacon", "statusline", "ZW5j", "--plain"])).toEqual({ plain: true, rest: ["beacon", "statusline", "ZW5j"] });
+      // A `--` before the verb word names no verb.
+      expect(takePlainFlag(["--", "walky", "send", "a/1", "--plain"])).toEqual({ plain: true, rest: ["--", "walky", "send", "a/1"] });
+    });
+  });
 });
 
 // ── `crew add`'s two readers ─────────────────────────────────────────────────
