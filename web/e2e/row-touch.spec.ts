@@ -269,3 +269,113 @@ test("a hold that starts on the unseen mark arms the row: the lift opens the row
   expect(posted.seen).toHaveLength(0);
   expect(posted.order).toHaveLength(0);
 });
+
+/** One space with three tabs: t1 holds two sessions (p1, p2), t2 holds one (p3), t3 holds one (p4). */
+function multiTabWorld(): SnapshotResponse {
+  const base = fixtureSnapshot.agents[0]!;
+  const workspaces: WorkspaceView[] = [
+    { workspaceId: "w1", number: 1, label: "space-1", focused: true, activeTabId: "w1:t1", tabCount: 3, paneCount: 4 },
+  ];
+  const tabs: TabView[] = [
+    { tabId: "w1:t1", workspaceId: "w1", number: 1, label: "tab-1", focused: true, paneCount: 2 },
+    { tabId: "w1:t2", workspaceId: "w1", number: 2, label: "tab-2", focused: false, paneCount: 1 },
+    { tabId: "w1:t3", workspaceId: "w1", number: 3, label: "tab-3", focused: false, paneCount: 1 },
+  ];
+  const make = (paneId: string, tabId: string, tabPosition: number, label: string): AgentView => ({
+    ...base,
+    paneId,
+    paneLabel: label,
+    workspaceId: "w1",
+    workspaceLabel: "space-1",
+    workspaceNumber: 1,
+    tabId,
+    tabPosition,
+    agent: "claude",
+    status: "idle",
+    lastActiveAt: 1000,
+    lastSeenAt: 2000,
+    focused: false,
+  });
+  const agents: AgentView[] = [
+    make("w1:p1", "w1:t1", 0, "row-1"),
+    make("w1:p2", "w1:t1", 1, "row-2"),
+    make("w1:p3", "w1:t2", 0, "row-3"),
+    make("w1:p4", "w1:t3", 0, "row-4"),
+  ];
+  return { ...fixtureSnapshot, agents, shellPanes: [], workspaces, tabs };
+}
+
+test("dragged row follows the finger, neighbour shifts, and drop inside the tab sends level pane", async ({ page }) => {
+  await page.clock.install();
+  const posted = await installWorld(page, multiTabWorld());
+  await page.goto("/");
+  await expect(page.locator(ROW("w1:p4"))).toBeVisible();
+
+  const p1Before = await page.locator(ROW("w1:p1")).boundingBox();
+  const p2Before = await page.locator(ROW("w1:p2")).boundingBox();
+  if (p1Before === null || p2Before === null) throw new Error("no boxes");
+
+  const cdp = await page.context().newCDPSession(page);
+  const f = finger(cdp);
+  const from = { x: p1Before.x + p1Before.width * 0.35, y: p1Before.y + p1Before.height / 2 };
+  const targetY = p2Before.y + p2Before.height / 2 + 12;
+
+  await f.down(from);
+  await page.clock.runFor(600);
+  await androidContextMenu(page, from);
+
+  for (let i = 1; i <= 8; i++) {
+    await f.move({ x: from.x, y: from.y + ((targetY - from.y) * i) / 8 });
+    await page.clock.runFor(20);
+  }
+  await page.clock.runFor(200);
+
+  const p1During = await page.locator(ROW("w1:p1")).boundingBox();
+  const p2During = await page.locator(ROW("w1:p2")).boundingBox();
+  if (p1During === null || p2During === null) throw new Error("no boxes during drag");
+  await expect(page.locator(ROW("w1:p1"))).toHaveAttribute("data-reordering", "");
+  expect(p1During.y).toBeGreaterThan(p1Before.y + 30);
+  expect(p2During.y).toBeLessThan(p2Before.y - 10);
+
+  await f.up();
+  await page.clock.runFor(200);
+  await expect.poll(() => posted.order.length).toBe(1);
+  expect(posted.order[0]).toMatchObject({ level: "pane", id: "w1:p1", before: null });
+});
+
+test("drop past another tab lifts companion rows and sends level tab with the right before", async ({ page }) => {
+  await page.clock.install();
+  const posted = await installWorld(page, multiTabWorld());
+  await page.goto("/");
+  await expect(page.locator(ROW("w1:p4"))).toBeVisible();
+
+  const p1Before = await page.locator(ROW("w1:p1")).boundingBox();
+  const p3Before = await page.locator(ROW("w1:p3")).boundingBox();
+  if (p1Before === null || p3Before === null) throw new Error("no boxes");
+
+  const cdp = await page.context().newCDPSession(page);
+  const f = finger(cdp);
+  const from = { x: p1Before.x + p1Before.width * 0.35, y: p1Before.y + p1Before.height / 2 };
+  const targetY = p3Before.y + p3Before.height / 2 + 12;
+
+  await f.down(from);
+  await page.clock.runFor(600);
+  await androidContextMenu(page, from);
+
+  for (let i = 1; i <= 10; i++) {
+    await f.move({ x: from.x, y: from.y + ((targetY - from.y) * i) / 10 });
+    await page.clock.runFor(20);
+  }
+  await page.clock.runFor(200);
+
+  // p2 shares t1 with p1, so it lifts as a companion; p3 (t2) shifts up out of the way.
+  await expect(page.locator(ROW("w1:p2"))).toHaveAttribute("data-reordering", "companion");
+  const p3During = await page.locator(ROW("w1:p3")).boundingBox();
+  if (p3During === null) throw new Error("no p3 box during drag");
+  expect(p3During.y).toBeLessThan(p3Before.y - 20);
+
+  await f.up();
+  await page.clock.runFor(200);
+  await expect.poll(() => posted.order.length).toBe(1);
+  expect(posted.order[0]).toMatchObject({ level: "tab", id: "w1:t1", before: "w1:t3" });
+});
