@@ -18,6 +18,20 @@ import { useRowHold, type RowPress } from "@/hooks/use-row-hold";
 // row's list with `data-order-group`: a drag sees only the rows of its own row's group. When rows also carry
 // `data-order-tab`, a drag spans the whole space: dropping inside the row's tab writes a pane move, dropping past
 // another tab's block writes a tab move (and multi-row tab companions lift and travel with it).
+//
+// A ROW IS A BLOCK. What moves is not the keyed element alone: a row drawn in a tree (components/place-tree.tsx) has a
+// wrapper (the guides, the fold toggle), a "Started by" line and every row drawn under it, and all of them travel,
+// shift, settle and slide back together. The tree marks this where it draws it, never guessed from sibling order:
+//   `data-order-item="<block id>"`  the element that moves for a keyed row, when that is not the keyed element itself
+//                                   (the row's wrapper); a row with no such ancestor moves by its own element.
+//   `data-order-with="<block id>"`  an element that belongs to that row's block and moves with it (a child's wrapper,
+//                                   a "Started by" line), in document order after the item.
+// The block id is unique to one drawn list, so one row shown in two lists never mixes them. The press, the hold and the
+// menu still read the keyed element. A block's box for all the maths is its item's top to its last part's bottom.
+//
+// A LIFTED ELEMENT IS SOLID. The dragged block, the companions of a tab move and everything that settles or slides
+// back carry `data-reordering-solid` and `--reorder-own`: index.css paints the raised surface (`--card`) under them
+// and the element's own fill (read once at drag start, so a chip's `bg-primary` or `bg-muted` stays) on top of it.
 
 /** The band at each end of the scroller where a held drag scrolls it, and the step of one tick. */
 const EDGE_PX = 40;
@@ -57,11 +71,23 @@ export interface ReorderDragOptions {
 }
 
 interface MeasuredRow {
+  /** The keyed element: what the press, the hold and the menu read. */
   readonly el: HTMLElement;
+  /** Every element that moves for this row: its item first, then what is attached to it. */
+  readonly parts: readonly HTMLElement[];
+  /** Each part's own `background-color`, read once at drag start (parallel to `parts`). */
+  readonly own: readonly string[];
   readonly key: string;
   readonly tabId: string | undefined;
+  /** The block's top (or left) edge and its extent: from its item's start to its last part's end. */
   readonly start: number;
   readonly size: number;
+}
+
+/** A part that was lifted (solid) and the fill it carries, kept for a slide back after the drop left the DOM state. */
+interface Lifted {
+  readonly el: HTMLElement;
+  readonly own: string;
 }
 
 interface Drag {
@@ -83,11 +109,19 @@ interface Held {
   readonly host: HTMLElement;
   readonly group: string | undefined;
   readonly beforeKeys: readonly string[];
+  /** Every part of every row: what holds a landed transform. */
   readonly rows: readonly HTMLElement[];
+  /** The dragged block's parts, which settle on a slide back. */
+  readonly dragged: readonly HTMLElement[];
+  /** The parts that were solid at the drop, solid again if the write is refused and they slide back. */
+  readonly lifted: readonly Lifted[];
   timer: ReturnType<typeof setTimeout> | null;
 }
 
 const KEY_SELECTOR = "[data-order-key]";
+const ITEM_SELECTOR = "[data-order-item]";
+const WITH_SELECTOR = "[data-order-with]";
+const OWN = "--reorder-own";
 
 function keyOf(press: RowPress): string {
   return press.row.dataset.orderKey ?? "";
@@ -124,11 +158,70 @@ function translate(axis: ReorderAxis, px: number): string {
   return axis === "y" ? `translate3d(0, ${String(px)}px, 0)` : `translate3d(${String(px)}px, 0, 0)`;
 }
 
-function clearRow(el: HTMLElement): void {
+/**
+ * Take every mark of a move off a part; a row held at its landed place (`keepTransform`) keeps its transform until the
+ * snapshot draws it there. A part that was solid goes back to its own fill AT ONCE: its `transition-colors` would
+ * otherwise fade it from the surface to its fill over 150 ms, a flash on a primary chip. The inline `transition: none`
+ * holds for exactly one style flush.
+ */
+function release(el: HTMLElement, keepTransform: boolean): void {
+  const solid = el.dataset.reorderingSolid !== undefined;
+  if (solid) el.style.transition = "none";
   delete el.dataset.reordering;
   delete el.dataset.reorderingShift;
   delete el.dataset.reorderingSettle;
-  el.style.removeProperty("transform");
+  delete el.dataset.reorderingSolid;
+  el.style.removeProperty(OWN);
+  if (!keepTransform) el.style.removeProperty("transform");
+  if (!solid) return;
+  void getComputedStyle(el).backgroundColor;
+  el.style.removeProperty("transition");
+}
+
+function clearRow(el: HTMLElement): void {
+  release(el, false);
+}
+
+/** The element that moves for a keyed row: its `data-order-item` ancestor inside the host, else the row itself. */
+function itemOf(row: HTMLElement, host: HTMLElement): HTMLElement {
+  const item = row.closest<HTMLElement>(ITEM_SELECTOR);
+  return item !== null && host.contains(item) ? item : row;
+}
+
+/** Every attached element in the host by block id, each list in document order. */
+function attachedIn(host: HTMLElement): Map<string, HTMLElement[]> {
+  const out = new Map<string, HTMLElement[]>();
+  for (const el of host.querySelectorAll<HTMLElement>(WITH_SELECTOR)) {
+    const id = el.dataset.orderWith ?? "";
+    out.set(id, [...(out.get(id) ?? []), el]);
+  }
+  return out;
+}
+
+function partsOf(rows: readonly MeasuredRow[]): HTMLElement[] {
+  return rows.flatMap((r) => r.parts);
+}
+
+/** Write one transform to every part of a block. */
+function moveBlock(row: MeasuredRow, value: string): void {
+  for (const el of row.parts) el.style.transform = value;
+}
+
+/** Make a part a lifted, solid thing: the state word, the solid mark, and the fill it keeps on top of the surface. */
+function lift(el: HTMLElement, state: string, own: string): void {
+  el.dataset.reordering = state;
+  delete el.dataset.reorderingShift;
+  el.dataset.reorderingSolid = "";
+  if (own === "") el.style.removeProperty(OWN);
+  else el.style.setProperty(OWN, own);
+}
+
+/** A part that leaves the lifted set and only shifts out of the way. */
+function shiftOnly(el: HTMLElement): void {
+  delete el.dataset.reordering;
+  delete el.dataset.reorderingSolid;
+  el.style.removeProperty(OWN);
+  el.dataset.reorderingShift = "";
 }
 
 function clearAll(rows: readonly HTMLElement[]): void {
@@ -213,15 +306,12 @@ function planShifts(g: Drag, gap: number | null): ShiftPlan {
 function applyShifts(g: Drag, plan: ShiftPlan): void {
   for (let i = 0; i < g.rows.length; i += 1) {
     if (i === g.dragIdx) continue;
-    const el = g.rows[i]!.el;
-    if (plan.companions.has(i)) {
-      el.dataset.reordering = "companion";
-      delete el.dataset.reorderingShift;
-    } else {
-      delete el.dataset.reordering;
-      el.dataset.reorderingShift = "";
-    }
-    el.style.transform = translate(g.axis, plan.shifts[i] ?? 0);
+    const row = g.rows[i]!;
+    row.parts.forEach((el, p) => {
+      if (plan.companions.has(i)) lift(el, "companion", row.own[p] ?? "");
+      else shiftOnly(el);
+    });
+    moveBlock(row, translate(g.axis, plan.shifts[i] ?? 0));
   }
 }
 
@@ -271,7 +361,7 @@ export function useReorderDrag(options: ReorderDragOptions) {
   }, []);
 
   const slideBack = useCallback(
-    (rows: readonly HTMLElement[], draggedRow?: HTMLElement) => {
+    (rows: readonly HTMLElement[], dragged: readonly HTMLElement[] = [], draggedRow?: HTMLElement) => {
       clearSettle();
       if (prefersReducedMotion() || (draggedRow !== undefined && !draggedRow.isConnected)) {
         clearAll(rows);
@@ -280,8 +370,10 @@ export function useReorderDrag(options: ReorderDragOptions) {
       settlingRows.current = rows;
       for (const el of rows) {
         delete el.dataset.reordering;
-        if (el === draggedRow) el.dataset.reorderingSettle = "";
-        else el.dataset.reorderingShift = "";
+        if (dragged.includes(el)) {
+          delete el.dataset.reorderingShift;
+          el.dataset.reorderingSettle = "";
+        } else el.dataset.reorderingShift = "";
         el.style.transform = "";
       }
       settleTimer.current = setTimeout(() => {
@@ -298,7 +390,9 @@ export function useReorderDrag(options: ReorderDragOptions) {
     if (h === null) return;
     held.current = null;
     if (h.timer !== null) clearTimeout(h.timer);
-    slideBack(h.rows);
+    // The lifted parts are solid again for the slide back: a refusal returns them as the things they were held as.
+    for (const { el, own } of h.lifted) lift(el, "", own);
+    slideBack(h.rows, h.dragged);
   }, [slideBack]);
 
   // Clear landed transforms synchronously before paint the moment the fresh snapshot renders the new order.
@@ -317,7 +411,7 @@ export function useReorderDrag(options: ReorderDragOptions) {
     clearHeld();
     const g = drag.current;
     drag.current = null;
-    if (g !== null) clearAll(g.rows.map((r) => r.el));
+    if (g !== null) clearAll(partsOf(g.rows));
   }, [cancelRaf, stopEdge, clearSettle, clearHeld]);
 
   useEffect(() => cleanup, [cleanup]);
@@ -332,8 +426,8 @@ export function useReorderDrag(options: ReorderDragOptions) {
       const scroller = scrollerOf(g);
       const scrollDelta = scrollOffset(scroller, down) - g.startScroll;
       const offset = pointer - g.startPointer + scrollDelta;
-      g.row.style.transform = translate(g.axis, offset);
       const dragged = g.rows[g.dragIdx]!;
+      moveBlock(dragged, translate(g.axis, offset));
       const center = dragged.start + dragged.size / 2 + offset;
       const nextGap = g.spaceWide ? snapSpaceGap(spaceRowsOf(g.rows), g.rows, g.key, center) : gapAt(g.rows, center);
       if (nextGap === g.gap) return;
@@ -383,22 +477,33 @@ export function useReorderDrag(options: ReorderDragOptions) {
       clearSettle();
       clearHeld();
       const prev = drag.current;
-      if (prev !== null) clearAll(prev.rows.map((r) => r.el));
+      if (prev !== null) clearAll(partsOf(prev.rows));
       drag.current = null;
 
       const axis = opts.current.axis;
       const down = axis === "y";
       const group = press.row.dataset.orderGroup;
       const els = rowsIn(press.host, group);
-      // Read all boxes ONCE before writing any transform or attribute.
+      const attached = attachedIn(press.host);
+      // Read all boxes and fills ONCE before writing any transform or attribute. A row's box is its whole block.
       const rows: MeasuredRow[] = els.map((el) => {
-        const rect = el.getBoundingClientRect();
+        const item = itemOf(el, press.host);
+        const parts = [item, ...(item === el ? [] : (attached.get(item.dataset.orderItem ?? "") ?? []))];
+        let start = Infinity;
+        let end = -Infinity;
+        for (const part of parts) {
+          const rect = part.getBoundingClientRect();
+          start = Math.min(start, down ? rect.top : rect.left);
+          end = Math.max(end, down ? rect.bottom : rect.right);
+        }
         return {
           el,
+          parts,
+          own: parts.map((part) => getComputedStyle(part).backgroundColor),
           key: el.dataset.orderKey ?? "",
           tabId: el.dataset.orderTab,
-          start: down ? rect.top : rect.left,
-          size: down ? rect.height : rect.width,
+          start,
+          size: end - start,
         };
       });
       const dragIdx = rows.findIndex((r) => r.el === press.row);
@@ -408,9 +513,11 @@ export function useReorderDrag(options: ReorderDragOptions) {
       const spaceWide = press.row.dataset.orderTab !== undefined;
       const origin = downPoint.current ?? { x, y };
 
-      press.row.dataset.reordering = "";
+      // The dragged block is lifted and solid: its item as the dragged row, the rest as parts that follow it.
+      rows[dragIdx]!.parts.forEach((el, p) => lift(el, p === 0 ? "" : "part", rows[dragIdx]!.own[p] ?? ""));
       for (let i = 0; i < rows.length; i += 1) {
-        if (i !== dragIdx) rows[i]!.el.dataset.reorderingShift = "";
+        if (i === dragIdx) continue;
+        for (const el of rows[i]!.parts) el.dataset.reorderingShift = "";
       }
 
       drag.current = {
@@ -444,31 +551,31 @@ export function useReorderDrag(options: ReorderDragOptions) {
       drag.current = null;
       lastPoint.current = { x, y };
       if (!g.row.isConnected) {
-        clearAll(g.rows.map((r) => r.el));
+        clearAll(partsOf(g.rows));
         return;
       }
       // Flush the final pointer position before deciding the drop.
       paintNow(g);
-      const els = g.rows.map((r) => r.el);
+      const els = partsOf(g.rows);
+      const dragged = g.rows[g.dragIdx]!;
       const spaceMove = g.spaceWide && g.gap !== null ? moveForDrop(spaceRowsOf(g.rows), g.key, g.gap) : undefined;
       const singleBefore = !g.spaceWide && g.gap !== null ? beforeForDrop(g.rows.map((r) => r.key), g.key, g.gap) : undefined;
       if ((g.spaceWide && spaceMove === undefined) || (!g.spaceWide && singleBefore === undefined)) {
-        slideBack(els, g.row);
+        slideBack(els, dragged.parts, g.row);
         return;
       }
 
       const plan = planShifts(g, g.gap);
       const commit = () => {
-        for (const el of els) {
-          delete el.dataset.reordering;
-          delete el.dataset.reorderingSettle;
-          delete el.dataset.reorderingShift;
-        }
+        const lifted = els.filter((el) => el.dataset.reorderingSolid !== undefined).map((el) => ({ el, own: el.style.getPropertyValue(OWN) }));
+        for (const el of els) release(el, true);
         const h: Held = {
           host: g.host,
           group: g.group,
           beforeKeys: g.rows.map((r) => r.key),
           rows: els,
+          dragged: dragged.parts,
+          lifted,
           timer: setTimeout(() => {
             if (held.current === h) clearHeld();
           }, HOLD_TIMEOUT_MS),
@@ -485,15 +592,18 @@ export function useReorderDrag(options: ReorderDragOptions) {
         }
       };
 
+      const landed = translate(g.axis, plan.settleOffset);
       if (prefersReducedMotion()) {
-        delete g.row.dataset.reordering;
-        g.row.style.transform = translate(g.axis, plan.settleOffset);
+        for (const el of dragged.parts) delete el.dataset.reordering;
+        moveBlock(dragged, landed);
         commit();
         return;
       }
-      delete g.row.dataset.reordering;
-      g.row.dataset.reorderingSettle = "";
-      g.row.style.transform = translate(g.axis, plan.settleOffset);
+      for (const el of dragged.parts) {
+        delete el.dataset.reordering;
+        el.dataset.reorderingSettle = "";
+      }
+      moveBlock(dragged, landed);
       settlingRows.current = els;
       settleTimer.current = setTimeout(() => {
         settleTimer.current = null;
@@ -507,7 +617,7 @@ export function useReorderDrag(options: ReorderDragOptions) {
       const g = drag.current;
       if (g === null || g.dropped) return;
       drag.current = null;
-      slideBack(g.rows.map((r) => r.el), g.row);
+      slideBack(partsOf(g.rows), g.rows[g.dragIdx]!.parts, g.row);
     },
   });
 

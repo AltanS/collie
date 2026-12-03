@@ -25,7 +25,8 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ### Changed
 
-- **A session row moves across its whole space, and the dragged row follows your finger.** On the Dashboard, in a space and in the large-screen sidebar, dragging a session past another tab or choosing Move at the edge of its tab now moves the whole tab to that place, while dragging inside its own tab moves the session as before. While you drag any row or strip chip, it lifts and tracks your finger directly as neighbours slide aside to make room, then settles into the gap without jumping back.
+- **A session row moves across its whole space, and the dragged row follows your finger.** On the Dashboard, in a space and in the large-screen sidebar, dragging a session past another tab or choosing Move at the edge of its tab now moves the whole tab to that place, while dragging inside its own tab moves the session as before. While you drag any row or strip chip, it lifts as a solid piece with its own background, so you carry the whole row and not only its text, and it tracks your finger directly as neighbours slide aside to make room, then settles into the gap without jumping back.
+- **A session moves together with the sessions started under it.** While you drag it, its children and its "Started by" line travel with it as one block, and they make room when another row passes, so a row dropped after it lands below them and not on top of them.
 
 ### Fixed
 

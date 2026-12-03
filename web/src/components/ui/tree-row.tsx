@@ -41,6 +41,8 @@ export function TreeRow({
   folded,
   name,
   onToggle,
+  orderItem,
+  orderWith,
   children,
 }: {
   guides: readonly TreeGuide[];
@@ -50,12 +52,22 @@ export function TreeRow({
   /** The row's name, for the toggle's accessible name. */
   name: string;
   onToggle: () => void;
+  /** The block id of a row that moves with the children and lines under it: this wrapper is what moves (hooks/use-reorder-drag.ts). */
+  orderItem?: string;
+  /** The block id of the row this one is drawn under: it moves with that row's block. */
+  orderWith?: string;
   children: ReactNode;
 }) {
   useLocale();
   return (
     // `data-nested`: a row drawn under its parent, which moves with it and takes no drop of its own (ADR 0204).
-    <div data-slot="tree-row" data-nested={guides.length > 0 ? "" : undefined} className="flex min-w-0 items-stretch">
+    <div
+      data-slot="tree-row"
+      data-nested={guides.length > 0 ? "" : undefined}
+      data-order-item={orderItem}
+      data-order-with={orderWith}
+      className="flex min-w-0 items-stretch"
+    >
       <TreeGuides guides={guides} />
       {branch ? (
         <button
@@ -108,12 +120,24 @@ export function FoldSummary({ hidden, waiting, className }: { hidden: number; wa
  * The one line under a child whose parent stands in another space or on another machine: "Started by <name>",
  * a tap that opens the parent. 44px tall, its own button beside the row's, never inside it.
  */
-export function StartedByLine({ name, onOpen, className }: { name: string; onOpen: () => void; className?: string }) {
+export function StartedByLine({
+  name,
+  onOpen,
+  orderWith,
+  className,
+}: {
+  name: string;
+  onOpen: () => void;
+  /** The block id of the row this line stands under: the line moves with that row (hooks/use-reorder-drag.ts). */
+  orderWith?: string;
+  className?: string;
+}) {
   useLocale();
   return (
     <button
       type="button"
       data-slot="started-by"
+      data-order-with={orderWith}
       onClick={onOpen}
       className={cn(
         "flex min-h-11 w-full min-w-0 items-center gap-1.5 rounded-sm pl-9 text-left text-xs text-muted-foreground active:bg-muted",
