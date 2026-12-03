@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { inServiceOrder, trickListRows, type TrickListRow } from "./list-order";
+import { compareByName, inServiceOrder, trickListRows, type TrickListRow } from "./list-order";
 import type { OfficialState, OfficialTricksReply, WireOfficialTrick, WireTrickInfo } from "./schema";
 
 const COMMIT = "0c1e5d82346486815073fedcdb994bc4c2041b55";
@@ -105,6 +105,12 @@ describe("trickListRows: the order of Settings, Tricks", () => {
     expect(rowWords(trickListRows(byId, official, order))).toEqual(rows);
   });
 
+  it.each(cases)("with no `order` in the reply, the same rows by name: $name", ({ tricks, list: official, rows }) => {
+    // A reply with no `order` (an older bridge, a playground or a stubbed reply) keeps the rule of before: by name.
+    expect(rowWords(trickListRows(tricks.toReversed(), official))).toEqual(rows);
+    expect(rowWords(trickListRows(tricks.toReversed(), official, undefined))).toEqual(rows);
+  });
+
   it("no trick id appears twice, and every trick appears once", () => {
     const tricks = [trick("morph", "Morph"), trick("pr-inbox", "Mine"), trick("legs", "Legs"), trick("clock", "Clock")];
     const rows = trickListRows(tricks, list({ morph: "added", "pr-inbox": "taken" }), ["morph", "clock", "legs", "pr-inbox"]);
@@ -152,14 +158,21 @@ describe("the list takes the bridge's order", () => {
     expect(rowWords(trickListRows(tricks, null, ["mid", "zeta", "alpha"]))).toEqual(["none:mid", "none:zeta", "none:alpha"]);
   });
 
-  it("with no official list read yet, the rows are the bridge's order, official tricks first", () => {
+  it("with no official list read yet, the rows are the bridge's order, official tricks first; with no order, by name", () => {
     const tricks = [trick("clock", "Clock"), trick("morph", "Morph")];
     expect(rowWords(trickListRows(tricks, null, ["morph", "clock"]))).toEqual(["none:morph", "none:clock"]);
+    expect(rowWords(trickListRows(tricks.toReversed(), null))).toEqual(["none:clock", "none:morph"]);
   });
 
-  it("a trick the order does not name (an older bridge sends none) follows, in the order the list came", () => {
+  it("the fallback compare: a locale-blind lower-case name by code unit, then id, then host", () => {
+    const rows = [trick("b", "beta"), trick("a2", "Alpha"), trick("a1", "alpha"), trick("u", "émile"), trick("z", "Zulu"), trick("c", "Beta", { host: "there" }), trick("c", "Beta", { host: "away" })];
+    expect(rows.toSorted(compareByName).map((r) => `${r.id}@${r.host}`)).toEqual(["a1@lodge", "a2@lodge", "b@lodge", "c@away", "c@there", "z@lodge", "u@lodge"]);
+  });
+
+  it("a trick the order does not name follows, in the order the list came; a reply with no order is by name", () => {
     const tricks = [trick("b", "Zed"), trick("a", "Alpha"), trick("c", "Mid")];
-    expect(inServiceOrder(tricks, undefined).map((t) => t.id)).toEqual(["b", "a", "c"]);
+    expect(inServiceOrder(tricks, undefined).map((t) => t.id)).toEqual(["a", "c", "b"]);
+    expect(inServiceOrder(tricks, []).map((t) => t.id)).toEqual(["b", "a", "c"]);
     expect(inServiceOrder(tricks, ["c"]).map((t) => t.id)).toEqual(["c", "b", "a"]);
     expect(inServiceOrder(tricks, ["c", "c", "gone", "a"]).map((t) => t.id)).toEqual(["c", "a", "b"]);
   });
