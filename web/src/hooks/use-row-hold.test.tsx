@@ -182,6 +182,16 @@ describe("useRowHold on touch", () => {
     expect(s.onDragStart).not.toHaveBeenCalled();
   });
 
+  it("a document touchend with no touch list throws nothing and counts as no touch left", () => {
+    const s = spies();
+    render(<List s={s} />);
+    fireEvent.pointerDown(row("a"), { ...touch, clientX: 10, clientY: 10 });
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(touchMovePrevented()).toBe(true);
+    expect(() => document.dispatchEvent(new Event("touchend", { bubbles: true }))).not.toThrow();
+    expect(touchMovePrevented()).toBe(false);
+  });
+
   it("a touchend with a finger still down keeps the flag", () => {
     const s = spies();
     render(<List s={s} />);
