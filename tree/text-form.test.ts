@@ -139,6 +139,47 @@ describe("the rules of a line", () => {
     expect(lines({ kind: "bar", kids: [{ kind: "chip", text: "a" }, { kind: "chip", text: "b" }, { kind: "chip", attrs: { at: "1", clock: "ago" } }, { kind: "chip", text: "c" }] })).toEqual(["a b c"]);
   });
 
+  test("a para's runs sit together as written: a run carries its own spaces", () => {
+    const para = (...runs: string[]): JsonValue => ({ kind: "para", kids: runs.map((text) => ({ kind: "run", text })) });
+    expect(lines(para("case 24 red", ": draft"))).toEqual(["case 24 red: draft"]);
+    expect(lines(para("a ", "b"))).toEqual(["a b"]);
+    expect(lines(para("ab", "cd"))).toEqual(["abcd"]);
+    expect(lines(para("The core leg replays ", "recorded", " turns. "))).toEqual(["The core leg replays recorded turns."]);
+  });
+
+  test("a para collapses white space to one space and trims its ends, as the web view lets it", () => {
+    const para = (...runs: string[]): JsonValue => ({ kind: "para", kids: runs.map((text) => ({ kind: "run", text })) });
+    expect(lines(para("a  ", "  b"))).toEqual(["a b"]);
+    expect(lines(para("  a\tb  "))).toEqual(["a b"]);
+    expect(lines({ kind: "para", text: "x   y" })).toEqual(["x y"]);
+    expect(lines(para("   ", "  "))).toEqual([]);
+  });
+
+  test("a line keeps every inner space and trims only its end", () => {
+    const line = (...runs: string[]): JsonValue => ({ kind: "line", kids: runs.map((text) => ({ kind: "run", text })) });
+    expect(lines(line("make   ", "ok"))).toEqual(["make   ok"]);
+    expect(lines(line("  indent", "   x   "))).toEqual(["  indent   x"]);
+  });
+
+  test("a chip next to a run gets one space unless an edge already has white space", () => {
+    const bar = (...kids: JsonValue[]): JsonValue => ({ kind: "para", kids });
+    const run = (text: string): JsonValue => ({ kind: "run", text });
+    const chip = (text: string): JsonValue => ({ kind: "chip", text });
+    expect(lines(bar(run("Status"), chip("ok")))).toEqual(["Status ok"]);
+    expect(lines(bar(run("Status "), chip("ok")))).toEqual(["Status ok"]);
+    expect(lines(bar(chip("ok"), run(" now")))).toEqual(["ok now"]);
+    expect(lines(bar(chip("a"), chip("b")))).toEqual(["a b"]);
+    expect(lines(bar(run("a"), chip("b"), run("c")))).toEqual(["a b c"]);
+  });
+
+  test("a run with an address splits the text in place, and the text around it loses nothing but the ends", () => {
+    const run = (text: string, href?: string): JsonValue => ({ kind: "run", text, attrs: href === undefined ? undefined : { href } });
+    const result = form({ kind: "para", kids: [run("See "), run("the log", "https://example.org/l"), run(", then  "), run("go.")] });
+    expect(result.lines).toEqual(["See", "[1] the log (https://example.org/l)", ", then go."]);
+    const mono = form({ kind: "line", kids: [run("a  "), run("x", "https://example.org/x"), run("  b   ")] });
+    expect(mono.lines).toEqual(["a", "[1] x (https://example.org/x)", "  b"]);
+  });
+
   test("a list item starts with a dash, and its next lines sit under it", () => {
     const result = lines({ kind: "list", kids: [{ kind: "row", text: "One", attrs: { end: "x" }, kids: [{ kind: "para", text: "second line" }] }, { kind: "row", text: "Two" }] });
     expect(result).toEqual(["- One: x", "    second line", "- Two"]);
@@ -183,7 +224,8 @@ describe("the rules of a line", () => {
 
   test("no trailing space, no control character, a tab and a line break become words, not marks", () => {
     expect(lines({ kind: "para", text: "one  \ntwo\u0007\t" })).toEqual(["one", "two"]);
-    expect(lines({ kind: "line", text: "a\tb" })).toEqual(["a    b"]);
+    expect(lines({ kind: "line", text: "a\tb" })).toEqual(["a   b"]);
+    expect(lines({ kind: "line", text: "abcd\te" })).toEqual(["abcd    e"]);
     expect(lines({ kind: "para", text: "a\u001b[31mred" })).toEqual(["a[31mred"]);
     expect(lines({ kind: "para", text: "a b" })).toEqual(["a", "b"]);
   });

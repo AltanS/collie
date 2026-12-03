@@ -8,7 +8,12 @@
 //   * Only the node's own words, and ASCII punctuation. The function adds no word of any language: the
 //     app is translated, and a pure function has no catalogue. `[3]`, `-`, `:`, `|`, `->`, `/`, `%` and
 //     a count in brackets are the punctuation it adds.
-//   * Inline kinds (a chip, a run) join into their parent's line with one space.
+//   * Inline pieces join into their parent's line. Runs carry their own spacing (the web view draws them
+//     side by side with nothing between), so two runs sit together exactly as written. Any other
+//     neighbours (a chip next to a run, two chips) get one space, unless one side already has white
+//     space at that edge. In a paragraph white space then collapses to one space and the ends are
+//     trimmed, as the web view lets it; in a fixed-width line every inner space is kept and only the
+//     end is trimmed. A run with an address is a control and splits the line in place.
 //   * A control is a numbered line: a button is `[n] label`, a link is `[n] label (address)`. The
 //     numbers count up from 1 in document order across the whole form. `targets` lists each number with
 //     the node's id (when it has one), its kind and what a client needs to act on it, the fields the
@@ -73,13 +78,23 @@ function isControl(code: number): boolean {
   return code < 0x20 || (code >= 0x7f && code <= 0x9f);
 }
 
-/** Take the control characters out of one line, and turn a tab into four spaces. */
+/** The width of a tab stop: the web view draws a screen line with `tab-size: 4`. */
+const TAB = 4;
+
+/** Take the control characters out of one line, and turn a tab into spaces up to the next tab stop. */
 function clean(line: string): string {
   let out = "";
+  let column = 0;
   for (const char of line) {
     const code = char.codePointAt(0) ?? 0;
-    if (char === "\t") out += "    ";
-    else if (!isControl(code)) out += char;
+    if (char === "\t") {
+      const pad = TAB - (column % TAB);
+      out += " ".repeat(pad);
+      column += pad;
+    } else if (!isControl(code)) {
+      out += char;
+      column += 1;
+    }
   }
   return out.trimEnd();
 }
@@ -144,41 +159,68 @@ function target(cx: Cx, node: JsonObject, kind: string, label: string, fields: r
 }
 
 // ---------------------------------------------------------------------------------------------- kinds
-/** The text of a kind that is a run of inline words, or undefined when the kind is a block or a control. */
-function inlineWords(node: JsonValue): string | undefined {
+/**
+ * How inline words are read. `flow` is a paragraph's way (the web view lets white space collapse to one
+ * space); `line` is the fixed-width kind's (the web view keeps every space, `whitespace-pre`).
+ */
+type Mode = "flow" | "line";
+
+interface Inline {
+  readonly text: string;
+  /** A run carries its own spacing and sits against its neighbour runs with nothing between. */
+  readonly run: boolean;
+}
+
+/** The inline words of a chip or a run with no address, or undefined when the kind is a block or a control. */
+function inlineOf(node: JsonValue): Inline | undefined {
   const obj = asObject(node);
   const kind = asString(obj?.kind);
   if (obj === undefined || (kind !== "chip" && kind !== "run")) return undefined;
-  if (kind === "run" && attrOf(obj, "href") !== undefined) return undefined;
-  return oneLine(asString(obj.text));
+  if (kind === "run") return attrOf(obj, "href") === undefined ? { text: asString(obj.text) ?? "", run: true } : undefined;
+  return { text: oneLine(asString(obj.text)), run: false };
 }
 
-/** The lines of a list of nodes, in order. Neighbouring inline words share one line. */
-function renderKids(kids: readonly JsonValue[], cx: Cx): string[] {
+/** The lines of words joined from inline pieces: white space collapsed in a paragraph, kept in a screen line. */
+function finish(joined: string, mode: Mode): string[] {
+  const lines = linesOf(joined);
+  const result = mode === "line" ? lines : lines.map((line) => line.replace(/\s+/g, " ").trim());
+  return result.every((line) => line.trim() === "") ? [] : result;
+}
+
+/**
+ * The lines of a list of nodes, in order. Neighbouring inline pieces share one line. Two runs sit
+ * together exactly as written, because a run carries its own spaces. Any other neighbours (a chip and
+ * a run, two chips) get one space between them, unless one side already has white space at that edge.
+ */
+function renderKids(kids: readonly JsonValue[], cx: Cx, mode: Mode): string[] {
   const out: string[] = [];
-  let run: string[] = [];
+  let joined = "";
+  let lastRun = false;
   const flush = (): void => {
-    if (run.length > 0) out.push(run.join(" "));
-    run = [];
+    out.push(...finish(joined, mode));
+    joined = "";
   };
   for (const kid of kids) {
-    const inline = inlineWords(kid);
-    if (inline !== undefined) {
-      if (inline !== "") run.push(inline);
+    const inline = inlineOf(kid);
+    if (inline === undefined) {
+      flush();
+      out.push(...blockLines(kid, cx));
       continue;
     }
-    flush();
-    out.push(...blockLines(kid, cx));
+    if (inline.text === "") continue;
+    const apart = joined !== "" && !(lastRun && inline.run) && !/\s$/.test(joined) && !/^\s/.test(inline.text);
+    joined += apart ? ` ${inline.text}` : inline.text;
+    lastRun = inline.run;
   }
   flush();
   return out;
 }
 
 /** The lines of a node's children, one level down. Past MAX_DEPTH nothing is read. */
-function children(node: JsonObject, cx: Cx): string[] {
+function children(node: JsonObject, cx: Cx, mode: Mode = "flow"): string[] {
   if (cx.depth >= MAX_DEPTH) return [];
   cx.depth += 1;
-  const lines = renderKids(kidsOf(node), cx);
+  const lines = renderKids(kidsOf(node), cx, mode);
   cx.depth -= 1;
   return lines;
 }
@@ -221,7 +263,7 @@ function rowLines(node: JsonObject, cx: Cx): string[] {
 
 function paraLines(node: JsonObject, cx: Cx): string[] {
   const own = asString(node.text);
-  const body = own === undefined ? children(node, cx) : linesOf(own);
+  const body = own === undefined ? children(node, cx) : finish(own, "flow");
   const term = words(node, "term");
   const bullet = words(node, "bullet");
   const head = [bullet, term === "" ? "" : `${term}:`].filter((part) => part !== "").join(" ");
@@ -232,7 +274,7 @@ function paraLines(node: JsonObject, cx: Cx): string[] {
 function lineLines(node: JsonObject, cx: Cx): string[] {
   const own = asString(node.text);
   if (own !== undefined) return linesOf(own);
-  const body = children(node, cx);
+  const body = children(node, cx, "line");
   // A mono screen line with no words is a blank line.
   return body.length === 0 ? [""] : body;
 }
@@ -333,7 +375,7 @@ function cardLines(node: JsonObject, cx: Cx): string[] {
   if (heading === "") return children(node, cx);
   if (cx.depth >= MAX_DEPTH) return [heading];
   cx.depth += 1;
-  const rest = renderKids(kids.slice(1), cx);
+  const rest = renderKids(kids.slice(1), cx, "flow");
   cx.depth -= 1;
   return titled(heading, rest);
 }
@@ -449,6 +491,6 @@ export function textForm(input: JsonValue | undefined): TextForm {
   const cx: Cx = { targets: [], depth: 0 };
   const list = asList(input);
   const nodes = list ?? (input === undefined ? [] : [input]);
-  const lines = renderKids(nodes, cx).map((line) => line.trimEnd());
+  const lines = renderKids(nodes, cx, "flow").map((line) => line.trimEnd());
   return { lines, targets: cx.targets };
 }
