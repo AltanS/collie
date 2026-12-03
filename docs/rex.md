@@ -1,8 +1,26 @@
 # Rex
 
-This page covers Rex: which agents Rex names, what works, what to know before you turn it on, and what
-works differently. Rex support is an experiment. [Terminals](multiplexers.md) says how to point Collie
-at a terminal and compares them.
+This page covers Rex: how to set it up, which agents Rex names, what works, what to know before you turn
+it on, and what works differently. Rex support is an experiment. [Terminals](multiplexers.md) compares
+the terminals.
+
+## Set it up
+
+Name the backend in `COLLIE_MUX`, point it at an endpoint, restart, and install the beacon hooks.
+
+| variable | value | what it means |
+| --- | --- | --- |
+| `COLLIE_MUX_ENDPOINT_REX` | `unix:///run/user/1000/rex/server.sock` | a Rex server, as `rex -S` takes it: an address or a host label |
+| `COLLIE_MUX_ENDPOINT_REX` | empty | the server `rex` finds by itself |
+| `COLLIE_REX_BIN` | `/opt/rex/bin/rex` | only if the `rex` binary sits somewhere unusual |
+
+```bash
+collie restart                 # after every .env edit
+```
+
+The start line and the hooks step are in the [Rex notes](#rex-notes).
+
+[Pointing Collie at a multiplexer](multiplexers.md#pointing-collie-at-a-multiplexer) has the full table and says what those commands did.
 
 ## Rex notes
 

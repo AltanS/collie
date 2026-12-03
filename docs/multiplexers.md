@@ -15,10 +15,10 @@ Open the page for your terminal, or the notes for it further down this page.
 
 | Terminal | What it covers |
 | --- | --- |
-| [Herdr](herdr.md) | The default terminal, the Herdr core (`herdr-core`) and herdr-app, and its Collie panel |
-| [tmux](tmux.md) | The binary and socket notes, the window-size crash case, and getting your windows back after a reboot |
-| [zellij](zellij.md) | Sessions, `XDG_RUNTIME_DIR`, and what to do after a reboot |
-| [Rex](rex.md) | The experimental support: which agents Rex names, what works, and what works differently |
+| [Herdr](herdr.md) | Setting it up, the default terminal, the Herdr core (`herdr-core`) and herdr-app, and its Collie panel |
+| [tmux](tmux.md) | Setting it up, the binary and socket notes, the window-size crash case, and getting your windows back after a reboot |
+| [zellij](zellij.md) | Setting it up, sessions, `XDG_RUNTIME_DIR`, and what to do after a reboot |
+| [Rex](rex.md) | Setting it up, and the experimental support: which agents Rex names, what works, and what works differently |
 | [Tern](#tern-notes) | The notes for Tern, further down this page |
 | [tuios](#tuios-notes) | The notes for tuios, further down this page |
 | [durable](#durable-notes) | A durable agent has no screen and is not a terminal: its notes, further down this page, name its pages |

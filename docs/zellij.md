@@ -1,9 +1,45 @@
 # zellij
 
-This page covers zellij: the notes on its binary, its sessions and its limits, and the tips for what to
-do after a reboot. [Terminals](multiplexers.md) says how to point Collie at zellij and compares it
-with the other terminals. zellij needs Collie's hooks to show an agent: [Collie writes hooks into
+This page covers zellij: how to set it up, the notes on its binary, its sessions and its limits, and the
+tips for what to do after a reboot. [Terminals](multiplexers.md) compares it with the other terminals.
+zellij needs Collie's hooks to show an agent: [Collie writes hooks into
 Claude's own settings](multiplexers.md#collie-writes-hooks-into-claudes-own-settings).
+
+## Set it up
+
+Name the backend in `COLLIE_MUX`, point it at an endpoint, restart, and install the beacon hooks.
+
+```bash
+COLLIE_MUX=zellij collie start
+```
+
+```bash
+# in your .env: ~/.config/collie/.env, or Herdr's plugin config dir on a Herdr
+# install. See Configure for the full precedence.
+COLLIE_MUX_ENDPOINT_ZELLIJ=collie-zellij
+
+# only if the binary sits somewhere unusual
+# COLLIE_ZELLIJ_BIN=/home/you/.local/bin/zellij
+```
+
+| variable | value | what it means |
+| --- | --- | --- |
+| `COLLIE_MUX_ENDPOINT_ZELLIJ` | `collie-zellij` | a session NAME, not a path |
+| `COLLIE_MUX_ENDPOINT_ZELLIJ` | empty | the single running session |
+| `COLLIE_ZELLIJ_BIN` | `/home/you/.local/bin/zellij` | only if zellij sits somewhere unusual |
+
+```bash
+collie restart                 # after every .env edit
+collie hooks install claude    # once per host; tmux, zellij and tern need it, Herdr gets hook edges
+                               # (on Rex it only gives a Claude pane its History)
+```
+
+```bash
+# open a window or a tab for the agent
+zellij --session collie-zellij action new-tab --name claude
+```
+
+[Pointing Collie at a multiplexer](multiplexers.md#pointing-collie-at-a-multiplexer) has the full table and says what those commands did.
 
 ## zellij notes
 

@@ -1,9 +1,47 @@
 # tmux
 
-This page covers tmux: the notes on its binary, its socket paths, window creation and a start beside a
-pane, and the tips for getting your windows back after a reboot. [Terminals](multiplexers.md) says
-how to point Collie at tmux and compares it with the other terminals. tmux needs Collie's hooks to
-show an agent: [Collie writes hooks into Claude's own settings](multiplexers.md#collie-writes-hooks-into-claudes-own-settings).
+This page covers tmux: how to set it up, the notes on its binary, its socket paths, window creation and
+a start beside a pane, and the tips for getting your windows back after a reboot.
+[Terminals](multiplexers.md) compares it with the other terminals. tmux needs Collie's hooks to show an
+agent: [Collie writes hooks into Claude's own settings](multiplexers.md#collie-writes-hooks-into-claudes-own-settings).
+
+## Set it up
+
+Name the backend in `COLLIE_MUX`, point it at an endpoint, restart, and install the beacon hooks.
+
+```bash
+COLLIE_MUX=tmux collie start
+```
+
+```bash
+# in your .env: ~/.config/collie/.env, or Herdr's plugin config dir on a Herdr
+# install. See Configure for the full precedence.
+COLLIE_MUX=tmux
+COLLIE_MUX_ENDPOINT_TMUX=/run/user/1000/collie-tmux.sock
+
+# only if the binary sits somewhere unusual
+# COLLIE_TMUX_BIN=/usr/bin/tmux
+```
+
+| variable | value | what it means |
+| --- | --- | --- |
+| `COLLIE_MUX_ENDPOINT_TMUX` | `/run/user/1000/collie-tmux.sock` | a socket PATH (`tmux -S`), because it has a `/` |
+| `COLLIE_MUX_ENDPOINT_TMUX` | `work` | a socket NAME (`tmux -L work`), no `/` |
+| `COLLIE_MUX_ENDPOINT_TMUX` | empty | tmux's own default server |
+| `COLLIE_TMUX_BIN` | `/usr/bin/tmux` | only if tmux sits somewhere unusual |
+
+```bash
+collie restart                 # after every .env edit
+collie hooks install claude    # once per host; tmux, zellij and tern need it, Herdr gets hook edges
+                               # (on Rex it only gives a Claude pane its History)
+```
+
+```bash
+# open a window or a tab for the agent
+tmux -S /run/user/1000/collie-tmux.sock new-window -n claude
+```
+
+[Pointing Collie at a multiplexer](multiplexers.md#pointing-collie-at-a-multiplexer) has the full table and says what those commands did.
 
 ## tmux notes
 

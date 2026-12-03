@@ -1,9 +1,34 @@
 # Herdr
 
-Herdr is the terminal Collie drives by default. This page covers the Herdr core (`herdr-core`) and
-herdr-app, the Collie panel for herdr-app, and how a Claude pane's Chat and History follow its own
-Claude process on Herdr. [Terminals](multiplexers.md) says how to point Collie at a terminal and
-compares them.
+Herdr is the terminal Collie drives by default. This page covers how to set it up, the Herdr core
+(`herdr-core`) and herdr-app, the Collie panel for herdr-app, and how a Claude pane's Chat and History
+follow its own Claude process on Herdr. [Terminals](multiplexers.md) compares the terminals.
+
+## Set it up
+
+Name the backend in `COLLIE_MUX`, point it at an endpoint, restart, and install the beacon hooks.
+
+```bash
+COLLIE_MUX=herdr collie start
+```
+
+The start line for the Herdr core is in the [herdr-core notes](#herdr-core-notes).
+
+| variable | value | what it means |
+| --- | --- | --- |
+| `COLLIE_MUX_ENDPOINT_HERDR_CORE` | `/run/user/1000/herdr-core/work.sock` | the core's socket PATH |
+| `COLLIE_MUX_ENDPOINT_HERDR_CORE` | empty | the socket `hc` would dial: `HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<session>.sock`, else `/run/user/<uid>/herdr-core/<session>.sock` when that directory exists, else `${XDG_STATE_HOME:-~/.local/state}/herdr-core/<session>/<session>.sock` (macOS); the session is `HC_SESSION` or `default` |
+
+Herdr has no endpoint variable here: its socket is `HERDR_SOCKET_PATH`, not a
+`COLLIE_MUX_ENDPOINT_` name.
+
+```bash
+collie restart                 # after every .env edit
+collie hooks install claude    # once per host; tmux, zellij and tern need it, Herdr gets hook edges
+                               # (on Rex it only gives a Claude pane its History)
+```
+
+[Pointing Collie at a multiplexer](multiplexers.md#pointing-collie-at-a-multiplexer) has the full table and says what those commands did.
 
 ## herdr-core notes
 
