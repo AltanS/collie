@@ -272,6 +272,8 @@ export const SHEET_LABEL_FOLDS: readonly SheetFold[] = [
   {"words":"modallta zen"},
   {"words":"mode zen"},
   {"words":"modo zen"},
+  {"words":"move out"},
+  {"words":"move under"},
   {"words":"name thls pane"},
   {"words":"nao fol posslvel focar no termlnal"},
   {"words":"neuer agent ln elnem worktree"},
