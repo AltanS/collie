@@ -6,9 +6,9 @@
 // disabled. No real launchd answers here; ADR 0196 lists the checks that need a Mac.
 
 import { describe, expect, test } from "bun:test";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 
-import { CONFIG, HOME, ROOT, STATE, type Scripted } from "./fakes.ts";
+import { CONFIG, HOME, posixKey, ROOT, STATE, type Scripted } from "./fakes.ts";
 import { hostFor } from "../bridge/host.ts";
 import { EXIT } from "./io.ts";
 import {
@@ -27,11 +27,11 @@ import { parseUpdateRun } from "../bridge/update-run.ts";
 import { cmdApplyUpdate, cmdUpdate } from "./update.ts";
 import { GIT, harness as updateHarness, LS_REMOTE, MANAGED, SHALLOW, STAGED_TARGET, TAG_REMOTE } from "./update.rig.ts";
 
-const AGENTS = `${HOME}/Library/LaunchAgents`;
+const AGENTS = join(HOME, "Library", "LaunchAgents");
 /** The label every Collie up to this build writes, and the one a later build writes. */
 const OLD = "herdr.collie";
 const NEW = "dev.colliepwa.collie";
-const plistOf = (label: string): string => `${AGENTS}/${label}.plist`;
+const plistOf = (label: string): string => join(AGENTS, `${label}.plist`);
 
 /** A plist as Collie writes one, spelled out by hand so the test does not lean on the writer it checks. */
 const literalPlist = (label: string, binary: string, hosts = ""): string =>
@@ -97,7 +97,8 @@ const atLogin = (h: Harness, launchd: Launchd): string[] =>
     .filter((label) => !launchd.disabled.has(label))
     .toSorted();
 
-const plists = (h: Harness): string[] => [...h.files.entries.keys()].filter((path) => path.startsWith(`${AGENTS}/`)).toSorted();
+// The fake keeps its keys in the POSIX spelling (`posixKey`), also on Windows.
+const plists = (h: Harness): string[] => [...h.files.entries.keys()].filter((path) => path.startsWith(`${posixKey(AGENTS)}/`)).toSorted();
 
 /** The labels that serve the instance with this suffix: never more than one may run, now or after a login. */
 const agentsFor = (labels: Iterable<string>, suffix: string): string[] =>
@@ -156,7 +157,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     expect(h.exec.calls.filter((call) => call.includes(NEW))).toEqual([`launchctl print gui/501/${NEW}`]);
     // What a roll back to 1.31 finds on disk is what 1.31 wrote: one plist, its own label. Its start
     // boots out and bootstraps that label only, so it still runs one agent.
-    expect(plists(h)).toEqual([plistOf(OLD)]);
+    expect(plists(h)).toEqual([posixKey(plistOf(OLD))]);
     const rolledBack = replay([`launchctl bootout gui/501/${OLD}`, `launchctl enable gui/501/${OLD}`, `launchctl bootstrap gui/501 ${plistOf(OLD)}`], after);
     expect([...rolledBack.loaded]).toEqual([OLD]);
   });
@@ -174,7 +175,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     expect(agentsFor(after.loaded, "")).toEqual([OLD]);
     expect(after.doubled).toEqual([]);
     // The new label's plist is gone and its record is clear, so no login loads it again.
-    expect(plists(h)).toEqual([plistOf(OLD)]);
+    expect(plists(h)).toEqual([posixKey(plistOf(OLD))]);
     expect(atLogin(h, after)).toEqual([OLD]);
     expect(after.disabled.has(NEW)).toBe(false);
     expect(h.io.stdout).toContain(`retired the launchd agent ${NEW}; Collie now runs as ${OLD}`);
@@ -283,7 +284,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     // One line, and nothing to do: no launchctl call at all, no plist written, no front door.
     expect(h.io.stdout).toEqual([`this instance runs under the launchd agent ${NEW}, which Collie does not manage; nothing to do`]);
     expect(h.exec.calls.filter((call) => call.startsWith("launchctl "))).toEqual([]);
-    expect(plists(h)).toEqual([plistOf(NEW)]);
+    expect(plists(h)).toEqual([posixKey(plistOf(NEW))]);
     expect(h.files.exists(plistOf(OLD))).toBe(false);
     const after = replay(h.exec.calls, { loaded: new Set([NEW]), disabled: new Set() });
     expect(agentsFor(after.loaded, "")).toEqual([NEW]);
@@ -298,7 +299,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     // Nothing is stopped either: no bootout, no disable, no kill of a pidfile bridge.
     expect(h.exec.calls.filter((call) => call.startsWith("launchctl "))).toEqual([]);
     expect(h.exec.killed).toEqual([]);
-    expect(plists(h)).toEqual([plistOf(NEW)]);
+    expect(plists(h)).toEqual([posixKey(plistOf(NEW))]);
   });
 
   test("a loaded agent under the other label whose plist is gone: start asks launchctl once and boots it out", async () => {
@@ -350,7 +351,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
   test("another instance whose only agent is under the new label still counts as installed", () => {
     const h = mac({
       files: {
-        [`${HOME}/.config/herdr/plugins/config/herdr.collie-next/.env`]: "COLLIE_PORT=8788\n",
+        [join(HOME, ".config", "herdr", "plugins", "config", "herdr.collie-next", ".env")]: "COLLIE_PORT=8788\n",
         [plistOf(`${NEW}-next`)]: literalPlist(`${NEW}-next`, BIN),
       },
     });
@@ -363,7 +364,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
 // does its file work and ends as the heal ends when nothing may be restarted, with no wait for a bridge
 // nothing restarted, the `idle` record the phone and a crew leg read, and one line for the person.
 describe("an update while another manager's agent runs this instance", () => {
-  const FOREIGN = `${AGENTS}/${NEW}.plist`;
+  const FOREIGN = plistOf(NEW);
   const MOVES: NonNullable<Scripted["answers"]> = [
     ...MANAGED,
     [`${GIT} ls-remote --tags ${TAG_REMOTE}`, { stdout: LS_REMOTE }],

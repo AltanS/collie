@@ -18,6 +18,9 @@ isolateTestProcess();
 // resolved there (the fixture, generated from the 1.31.0 tree; its `_how` says how to regenerate it).
 // The only cells that may differ are the one guard's, and the fixture names them.
 
+// Each sweep builds a scratch HOME per cell (2,058 of them); a Windows runner needs about 15 s for one.
+const SWEEP_MS = 60_000;
+
 const now: Loader = { loadContext: (warn, opts) => loadContext(warn, opts), unitName: (instance) => unitName(instance ?? "collie") };
 const cells = tableCells();
 const expected = new Map(Object.entries(fixture.rows));
@@ -56,18 +59,18 @@ describe("the CLI's reader against 1.31.0's, cell by cell", () => {
       const [, , file = "", env = ""] = key.split("|");
       expect([file, env].some((v) => v === "collie" || v === "collie-x")).toBe(true);
     }
-  });
+  }, SWEEP_MS);
 
   test("1.31.0 ran under its doubled reading (its unit file exists): 0 cells differ", () => {
     const { differ, guardHits } = compare(cells, "unit");
     expect(differ).toEqual([]);
     expect(guardHits).toEqual([]);
-  });
+  }, SWEEP_MS);
 
   test("each trace on its own stops the guard in every guard cell: unit, agent, pidfile, log, record, task file, serve record", () => {
     const guardCells = cells.filter((c) => guard.has(c.key));
     for (const trace of TRACES.slice(1)) expect({ trace, ...compare(guardCells, trace) }).toEqual({ trace, differ: [], guardHits: [] });
-  });
+  }, SWEEP_MS);
 });
 
 const REACHED = 26;
@@ -102,7 +105,7 @@ describe("--instance <the name a layout shows> lands where the layout lands (1.3
       reached += 1;
     }
     expect({ reached, two }).toEqual({ reached: REACHED, two: TWO });
-  });
+  }, SWEEP_MS);
 });
 
 describe("the bridge's half, through _exec-bridge's environment, against 1.31.0's rows", () => {
@@ -128,5 +131,5 @@ describe("the bridge's half, through _exec-bridge's environment, against 1.31.0'
       });
     }
     expect(guarded).toBe(102);
-  });
+  }, SWEEP_MS);
 });

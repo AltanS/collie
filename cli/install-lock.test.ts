@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join, sep } from "node:path";
 
 import { installLockInstance, installLockSentence, parseInstallLock } from "../bridge/install-lock-file.ts";
 import { parseUpdateRun } from "../bridge/update-run.ts";
@@ -24,7 +25,7 @@ describe("the per-install lock", () => {
   test("lives in the home state folder, keyed by the install root's real path, never inside the install", () => {
     const deps = at(0);
     const dir = installLockDir(HOME, "/inst", (p) => deps.files.realpath(p));
-    expect(dir.startsWith(`${HOME}/.local/state/collie-install-locks/`)).toBe(true);
+    expect(dir.startsWith(`${join(HOME, ".local", "state", "collie-install-locks")}${sep}`)).toBe(true);
     expect(dir.startsWith("/inst")).toBe(false);
     // A trailing slash and a link to the same root name the same lock.
     expect(installLockDir(HOME, "/inst/", (p) => deps.files.realpath(p))).toBe(dir);

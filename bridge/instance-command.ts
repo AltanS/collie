@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { posix, win32 } from "node:path";
 
 import { instanceSuffixOf, PLUGIN_ID } from "./front-door.ts";
 import { collieBinary, type Host } from "./host.ts";
@@ -75,6 +75,8 @@ export const psString = (word: string): string => `'${word.replaceAll(/['\u2018\
 export type InstanceSelector = { readonly kind: "flag"; readonly name: string } | { readonly kind: "folder"; readonly value: string };
 
 export function instanceSelector(lane: CommandLane, exists: (path: string) => boolean): InstanceSelector | null {
+  // The lane's own platform spells the folders it compares, so a lane is read the same on any host.
+  const { join } = lane.platform === "win32" ? win32 : posix;
   const root = join(lane.home, ".config", "herdr", "plugins", "config");
   const conventional = join(root, `${PLUGIN_ID}${instanceSuffixOf(lane.instance)}`);
   if (lane.configDir === conventional) return lane.instance === DEFAULT_INSTANCE ? null : { kind: "flag", name: lane.instance };

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { join } from "node:path";
+import { win32 } from "node:path";
 
 import { hostFor } from "./host.ts";
 import { type CommandLane, instanceCommand, pathCollieIs, posixWord, psString, stableBinaryOf } from "./instance-command.ts";
@@ -57,7 +57,7 @@ describe("instanceCommand", () => {
     );
     expect(instanceCommand(lane({ ...win, instance: "collie-hc", configDir: winCfg, onPath: true }), none, "restart")).toBe(`$env:HERDR_PLUGIN_CONFIG_DIR='C:\\Users\\op\\it''s'; collie restart`);
     // A named instance in its own folder: the flag, and no `$env:` line.
-    const named = join(win.home, ".config", "herdr", "plugins", "config", "herdr.collie-next");
+    const named = win32.join(win.home, ".config", "herdr", "plugins", "config", "herdr.collie-next");
     expect(instanceCommand(lane({ ...win, instance: "collie-next", configDir: named, onPath: false }), none, "restart")).toBe(
       "& 'C:\\Users\\op\\.collie\\current\\bin\\collie.exe' restart --instance collie-next",
     );
