@@ -1,0 +1,4 @@
+[1] Rerun red (1)
+[-] Copy the log path
+=== targets
+{"number":1,"kind":"button","label":"Rerun red","intent":"rerun","value":"red","confirm":"Rerun now?","pressed":"false"}

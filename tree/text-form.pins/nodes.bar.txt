@@ -1,0 +1,7 @@
+Legs
+  core
+  [1] Rerun
+  [2] Report (https://github.com/AltanS/collie/actions/runs/1234)
+=== targets
+{"number":1,"kind":"button","label":"Rerun","intent":"rerun"}
+{"number":2,"kind":"link","label":"Report","href":"https://github.com/AltanS/collie/actions/runs/1234"}

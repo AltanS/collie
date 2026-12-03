@@ -1,0 +1,3 @@
+Case | Before | After
+pane glide | 612 ms | 380 ms
+first paint | 1.2 s |

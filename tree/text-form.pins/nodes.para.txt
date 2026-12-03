@@ -1,0 +1,4 @@
+- The core leg replays recorded turns.
+[1] The report (http://lodge:8832/legs)
+=== targets
+{"number":1,"kind":"link","label":"The report","href":"http://lodge:8832/legs"}

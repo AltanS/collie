@@ -1,0 +1,6 @@
+- [-] case 24, send after restart: red (2)
+    solo leg, herdr
+    core
+    [1] Rerun
+=== targets
+{"number":1,"kind":"button","label":"Rerun","intent":"rerun","value":"24"}
