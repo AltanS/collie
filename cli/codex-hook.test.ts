@@ -296,7 +296,9 @@ describe("codex: on the other multiplexers", () => {
 // The shared daemon on Linux: a fake /proc as in cli/codex-notify.test.ts. Plain `codex` starts one
 // `codex app-server` per CODEX_HOME, and the daemon runs the hook with the environment of the pane that
 // started it. The hook must find the window by the payload's `cwd` and use THAT window's markers.
-describe("codex: a hook run by the shared daemon (Linux)", () => {
+// The shared app-server daemon is found by reading `/proc` (its children's command lines, environments
+// and working folders): Linux only. Windows has no `/proc` and no such daemon scan, so it skips there.
+describe.skipIf(process.platform === "win32")("codex: a hook run by the shared daemon (Linux)", () => {
   const CODEX_HOME = "/home/pat/.codex";
   const DAEMON_ARGS = ["/home/pat/.codex/packages/app-server-daemon/bin/codex", "app-server", "--listen", "unix://", "--manage"];
   const WIN_A = 5100;

@@ -18,6 +18,11 @@ import { markLockChild } from "./update-run.ts";
 // add`'s exit 29 (point 5) in `cli/crew-update.test.ts` and below, point 7 in
 // `cli/context-exec.test.ts`.
 
+// The crew push's member legs are `sh` scripts that run on a Linux or macOS member through ssh; Windows
+// has no `/bin/sh` and no such leg, so the tests that run a leg in a real shell skip there. So does the
+// read-only lock folder: Windows has no POSIX folder modes (`chmod 0o500` leaves it writable).
+const memberShell = test.skipIf(process.platform === "win32");
+
 const scratch: string[] = [];
 afterEach(() => {
   for (const dir of scratch.splice(0)) {
@@ -70,7 +75,7 @@ describe("point 6: a lock that cannot be written refuses the leg, as `collie upd
     expect(a.out).toEqual(["could not take the install lock: EACCES: permission denied, mkdir '/home/op/.local/state'"]);
   });
 
-  test("in a real shell: the same read-only lock folder stops the member's own update (`takeInstallLock` throws) and the crew leg (exit 29), nothing changed", () => {
+  memberShell("in a real shell: the same read-only lock folder stops the member's own update (`takeInstallLock` throws) and the crew leg (exit 29), nothing changed", () => {
     const home = tempDir("home");
     const member = tempDir("member");
     const dir = installLockDir(home, pluginRoot(), (p) => realpathSync(p));
@@ -92,7 +97,7 @@ describe("point 6: a lock that cannot be written refuses the leg, as `collie upd
     expect(binary).toContain("collie");
   }, 30_000);
 
-  test("only exit 2 (a binary older than the verb) means no lock there: the leg goes on", () => {
+  memberShell("only exit 2 (a binary older than the verb) means no lock there: the leg goes on", () => {
     for (const [code, goesOn] of [[2, true], [1, false], [127, false]] as const) {
       const member = tempDir("member");
       writeFileSync(join(mkdirP(join(member, "bin")), "collie"), [
@@ -109,7 +114,7 @@ describe("point 6: a lock that cannot be written refuses the leg, as `collie upd
   });
 });
 
-describe("points 3 and 4 in a real shell, on the release leg", () => {
+describe.skipIf(process.platform === "win32")("points 3 and 4 in a real shell, on the release leg", () => {
   /** The release leg for `member`, with `installer` as the installer it runs. */
   const releaseLeg = (member: string, installer: string): string =>
     installReleaseScript({ installRoot: member, tag: "v1.2.3", repo: "AltanS/collie", version: "1.2.3", instance: "hc" }).replace("#__COLLIE_STDIN__", () => installer);
