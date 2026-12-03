@@ -53,7 +53,33 @@ export function useRowDrag(options: Options) {
   const opts = useRef(options);
   opts.current = options;
   const lastPoint = useRef({ x: 0, y: 0 });
+  const activeRow = useRef<HTMLElement | null>(null);
+  const raf = useRef<number | null>(null);
+  const pending = useRef<{ key: string; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<RowDrag | null>(null);
+
+  const cancelRaf = useCallback(() => {
+    if (raf.current !== null) {
+      cancelAnimationFrame(raf.current);
+      raf.current = null;
+    }
+    pending.current = null;
+  }, []);
+
+  const clearRowMark = useCallback(() => {
+    if (activeRow.current !== null) {
+      delete activeRow.current.dataset.reordering;
+      activeRow.current = null;
+    }
+  }, []);
+
+  useEffect(
+    () => () => {
+      cancelRaf();
+      clearRowMark();
+    },
+    [cancelRaf, clearRowMark],
+  );
 
   // While dragging, the strip scrolls at its edges even if the pointer holds still.
   const dragging = drag !== null;
@@ -70,21 +96,40 @@ export function useRowDrag(options: Options) {
       const key = row.dataset.paneKey;
       if (key !== undefined) opts.current.onMenu(key);
     },
-    onDragStart: () => {},
+    onDragStart: (press) => {
+      cancelRaf();
+      clearRowMark();
+      activeRow.current = press.row;
+      press.row.dataset.reordering = "";
+    },
     onDragMove: (press, x, y) => {
       const key = press.row.dataset.paneKey;
       if (key === undefined) return;
       lastPoint.current = { x, y };
-      setDrag({ key, x, y, drop: opts.current.locate(x, y) });
+      pending.current = { key, x, y };
+      if (raf.current !== null) return;
+      raf.current = requestAnimationFrame(() => {
+        raf.current = null;
+        const p = pending.current;
+        pending.current = null;
+        if (p === null) return;
+        setDrag({ key: p.key, x: p.x, y: p.y, drop: opts.current.locate(p.x, p.y) });
+      });
     },
     onDrop: (press, x, y) => {
+      cancelRaf();
+      clearRowMark();
       const key = press.row.dataset.paneKey;
       if (key === undefined) return;
       const drop = opts.current.locate(x, y);
       if (drop !== null) opts.current.onDrop(key, drop.index);
       else opts.current.onRelease?.(key, x, y);
     },
-    onDragEnd: () => setDrag(null),
+    onDragEnd: () => {
+      cancelRaf();
+      clearRowMark();
+      setDrag(null);
+    },
   });
 
   return { drag, hostProps };

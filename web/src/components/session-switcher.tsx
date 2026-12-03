@@ -56,7 +56,7 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
   const reorder = useReorderDrag({
     axis: "y",
     enabled: movable,
-    onMove: (id, before) => void sendMove({ level: "group", id, before }, scope.host === undefined ? undefined : { host: scope.host }, onMoved),
+    onMove: (id, before) => sendMove({ level: "group", id, before }, scope.host === undefined ? undefined : { host: scope.host }, onMoved),
     // The row's menu (its Move entries) opens at the lift of a still hold (hooks/use-row-hold.ts).
     onMenu: (name) => setHeld(name),
   });

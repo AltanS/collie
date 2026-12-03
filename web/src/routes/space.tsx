@@ -4,7 +4,7 @@ import { useParams, useRevalidator } from "react-router";
 import { RouteHeader, SettingsGear } from "@/components/app-header";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
 import { canReorder } from "@/lib/order-move";
-import { tabNestKey, treeMoveIds } from "@/lib/pane-tree";
+import { tabNestKey, treeMoveIds, treeSpaceMoveRows } from "@/lib/pane-tree";
 import { sendMove } from "@/components/move-rows";
 import { useOrder } from "@/hooks/use-order";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
@@ -216,7 +216,7 @@ export function SpaceRoute() {
                 onPress={paneOpen.press}
                 onHold={holdRow}
               {...(!readOnly && data.stale !== true ? { onSeen: () => void revalidator.revalidate() } : {})}
-                {...(canMoveRows ? { onMove: (pane: AgentView, before: string | null) => void sendMove({ level: "pane", id: pane.paneId, before }, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
+                {...(canMoveRows ? { onMove: (pane: AgentView, move) => sendMove(move, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
                 host={navHost}
                 scope={data.scope}
                 servers={data.servers}
@@ -251,9 +251,13 @@ export function SpaceRoute() {
         onClosed={() => revalidator.revalidate()}
         herd={herd}
         onSeenChange={() => revalidator.revalidate()}
-        // Move up and down (ADR 0202): among the panes of its own tab, in the list's place order only. A space's view
-        // nests by tab, so only the tab's roots take part, and a child drawn under its parent has none (ADR 0204).
-        {...(held !== null && heldMovable ? { move: { ids: treeMoveIds(herd, held, tabNestKey), axis: "y" as const } } : {})}
+        // Move up and down (ADR 0202): across the whole space when showing all tabs, or within the selected tab.
+        // A space's view nests by tab, so only roots take part, and a child drawn under its parent has none (ADR 0204).
+        {...(held !== null && heldMovable
+          ? tab === null
+            ? { move: { rows: treeSpaceMoveRows(herd, held, tabNestKey, data.tabs), axis: "y" as const } }
+            : { move: { ids: treeMoveIds(herd, held, tabNestKey), axis: "y" as const } }
+          : {})}
       />
     </div>
   );

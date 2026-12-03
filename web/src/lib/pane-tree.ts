@@ -14,10 +14,10 @@
 // (`TreeEntry.waiting`, by the one triage rule), and that child stays in the Needs you lists, which
 // never fold.
 import { paneRowKey } from "./hosts";
-import { paneSiblings } from "./order-move";
+import { paneSiblings, type SpaceRow } from "./order-move";
 import { workspaceGroupKey } from "./pane-groups";
 import { needsYou } from "./triage";
-import type { AgentView } from "./types";
+import type { AgentView, TabView } from "./types";
 
 /** The deepest indent a row draws. A deeper row draws at this depth, still under its parent. */
 export const TREE_DEPTH_MAX = 4;
@@ -105,6 +105,57 @@ export function treeMoveIds(panes: readonly AgentView[], pane: AgentView, nestGr
   for (const rows of groups.values()) for (const key of nestedRowKeys(rows)) nested.add(key);
   if (nested.has(paneRowKey(pane))) return [];
   return paneSiblings(panes.filter((p) => !nested.has(paneRowKey(p))), pane);
+}
+
+/**
+ * THE ROWS A PANE'S MOVE ENTRIES STEP THROUGH ACROSS ITS WHOLE SPACE (ADR 0202 with ADR 0204). Only the movable
+ * roots of `pane`'s own space (same machine, session and workspaceId) take part, ordered by tab order (from `tabs`
+ * when given, else first-seen order in `panes`) and then by position in each tab. A child drawn under its parent
+ * gets no rows: it moves with its parent, never alone.
+ */
+export function treeSpaceMoveRows(
+  panes: readonly AgentView[],
+  pane: AgentView,
+  nestGroup: (p: AgentView) => string,
+  tabs?: readonly TabView[],
+): SpaceRow[] {
+  const groups = new Map<string, AgentView[]>();
+  for (const p of panes) {
+    const g = nestGroup(p);
+    groups.set(g, [...(groups.get(g) ?? []), p]);
+  }
+  const nested = new Set<string>();
+  for (const rows of groups.values()) for (const key of nestedRowKeys(rows)) nested.add(key);
+  if (nested.has(paneRowKey(pane))) return [];
+  const sameSpace = panes.filter(
+    (p) =>
+      !nested.has(paneRowKey(p)) &&
+      p.workspaceId === pane.workspaceId &&
+      (p.host ?? "") === (pane.host ?? "") &&
+      (p.session ?? "") === (pane.session ?? ""),
+  );
+  const tabRank = new Map<string, number>();
+  if (tabs !== undefined) {
+    tabs.forEach((t, i) => {
+      if (t.workspaceId === pane.workspaceId && (t.host ?? "") === (pane.host ?? "") && !tabRank.has(t.tabId)) {
+        tabRank.set(t.tabId, i);
+      }
+    });
+  }
+  const firstSeen = new Map<string, number>();
+  sameSpace.forEach((p, i) => {
+    if (!firstSeen.has(p.tabId)) firstSeen.set(p.tabId, i);
+  });
+  const rankOf = (tabId: string) => tabRank.get(tabId) ?? Number.MAX_SAFE_INTEGER;
+  return sameSpace
+    .toSorted(
+      (a, b) =>
+        rankOf(a.tabId) - rankOf(b.tabId) ||
+        (firstSeen.get(a.tabId) ?? 0) - (firstSeen.get(b.tabId) ?? 0) ||
+        (a.tabPosition ?? Number.MAX_SAFE_INTEGER) - (b.tabPosition ?? Number.MAX_SAFE_INTEGER) ||
+        a.paneId.localeCompare(b.paneId),
+    )
+    .map((p) => ({ id: p.paneId, tabId: p.tabId }));
 }
 
 /** The nest group of a space's own view, which nests inside one tab: the tab, on its machine, in its session. */

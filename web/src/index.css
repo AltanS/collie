@@ -1844,23 +1844,35 @@ svg[data-mark].mark-steps .ct-tw {
   }
 }
 
-/* A ROW IN A MOVE (hooks/use-reorder-drag.ts, ADR 0202). The dragged row dims; the row a drop would land in front of
-   carries a 2px bar of the focus ink on its leading edge (the last row on its trailing edge, for the end). Inset
-   shadows, so no row's box moves (DESIGN.md §2). A strip runs across, so its bar stands on the left edge. */
+/* A ROW IN A MOVE (hooks/use-reorder-drag.ts, hooks/use-row-drag.ts, ADR 0202). The dragged row lifts above its
+   neighbours with the house elevation shadow (`--shadow-md`, DESIGN.md) and follows the pointer by `transform` only;
+   its neighbours and any companion rows of a multi-row tab moving together ease out of the way in 150ms. No layout
+   change and no drop line (the open gap shows where the row lands). Reduced motion snaps without sliding. */
 [data-reordering] {
-  opacity: 0.5;
+  position: relative;
+  z-index: 10;
+  box-shadow: var(--shadow-md);
+  will-change: transform;
 }
-[data-drop-before] {
-  box-shadow: inset 0 2px 0 0 var(--color-ring);
+[data-reordering="companion"] {
+  z-index: 9;
+  transition: transform 150ms ease-out;
 }
-[data-drop-after] {
-  box-shadow: inset 0 -2px 0 0 var(--color-ring);
+[data-reordering-shift] {
+  transition: transform 150ms ease-out;
+  will-change: transform;
 }
-[data-order-axis="x"] [data-drop-before] {
-  box-shadow: inset 2px 0 0 0 var(--color-ring);
+[data-reordering-settle] {
+  position: relative;
+  z-index: 10;
+  transition: transform 150ms ease-out;
 }
-[data-order-axis="x"] [data-drop-after] {
-  box-shadow: inset -2px 0 0 0 var(--color-ring);
+@media (prefers-reduced-motion: reduce) {
+  [data-reordering="companion"],
+  [data-reordering-shift],
+  [data-reordering-settle] {
+    transition: none;
+  }
 }
 
 /* THE KEYBOARD'S RING over the sidebar (M108, lib/shortcuts/sidebar-focus.ts). Navigate mode marks the row

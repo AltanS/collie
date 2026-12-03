@@ -91,6 +91,153 @@ export interface ReorderFacts {
   readonly nested?: boolean;
 }
 
+/** The gap a point stands at among the rows: how many rows have their middle before it, on the axis. */
+export function gapAt(rects: readonly { readonly start: number; readonly size: number }[], at: number): number {
+  return rects.filter((r) => r.start + r.size / 2 < at).length;
+}
+
+/** One movable row in a space's list: its pane id and the tab it belongs to. */
+export interface SpaceRow {
+  readonly id: string;
+  readonly tabId: string;
+}
+
+/** One move across a space: either a pane inside its tab or its whole tab in the space. */
+export interface SpaceMove {
+  readonly level: "pane" | "tab";
+  readonly id: string;
+  readonly before: string | null;
+}
+
+/** Distinct tab ids in the order they first appear in `rows`. */
+function distinctTabIds(rows: readonly SpaceRow[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const r of rows) {
+    if (seen.has(r.tabId)) continue;
+    seen.add(r.tabId);
+    out.push(r.tabId);
+  }
+  return out;
+}
+
+/**
+ * Whether `gap` (0..rows.length, counted with the dragged row still in `rows`) is a valid drop gap for `id`.
+ * A gap between two rows of one other tab is not valid: a tab cannot land inside another tab.
+ */
+export function isValidSpaceGap(rows: readonly SpaceRow[], id: string, gap: number): boolean {
+  const at = rows.findIndex((r) => r.id === id);
+  if (at < 0 || !Number.isInteger(gap) || gap < 0 || gap > rows.length) return false;
+  if (gap === at || gap === at + 1) return true;
+  const row = rows[at]!;
+  const without = rows.filter((_, i) => i !== at);
+  const ins = gap <= at ? gap : gap - 1;
+  const prev = without[ins - 1];
+  const next = without[ins];
+  if (prev !== undefined && next !== undefined && prev.tabId === next.tabId && prev.tabId !== row.tabId) return false;
+  return true;
+}
+
+/**
+ * The nearest valid drop gap for `id` when its dragged centre is at `at` on the axis. When `at` falls inside
+ * another tab's multi-row block, snaps to the edge of that block closer to `at` (before or after the block).
+ */
+export function snapSpaceGap(
+  rows: readonly SpaceRow[],
+  rects: readonly { readonly start: number; readonly size: number }[],
+  id: string,
+  at: number,
+): number {
+  const raw = gapAt(rects, at);
+  if (isValidSpaceGap(rows, id, raw)) return raw;
+  let lo = raw - 1;
+  while (lo > 0 && !isValidSpaceGap(rows, id, lo)) lo -= 1;
+  let hi = raw + 1;
+  while (hi < rows.length && !isValidSpaceGap(rows, id, hi)) hi += 1;
+  const first = rects[lo];
+  const last = rects[hi - 1];
+  if (first === undefined || last === undefined) return lo;
+  const mid = (first.start + last.start + last.size) / 2;
+  return at < mid ? lo : hi;
+}
+
+/**
+ * What a drop of row `id` at `gap` (0..rows.length, with `id` still in `rows`) writes across its whole space:
+ * - `next` is in `T(R)` -> pane move before `next`;
+ * - else `prev` is in `T(R)` -> pane move to end of its tab (`before: null`);
+ * - else -> tab move of `T(R)` before `T(next)` (or `null` for the end).
+ * Returns `undefined` for an invalid gap (between two rows of one other tab) or a drop that changes nothing.
+ */
+export function moveForDrop(rows: readonly SpaceRow[], id: string, gap: number): SpaceMove | undefined {
+  const at = rows.findIndex((r) => r.id === id);
+  if (at < 0 || !Number.isInteger(gap) || gap < 0 || gap > rows.length) return undefined;
+  if (gap === at || gap === at + 1) return undefined;
+  const row = rows[at]!;
+  const without = rows.filter((_, i) => i !== at);
+  const ins = gap <= at ? gap : gap - 1;
+  const prev = without[ins - 1];
+  const next = without[ins];
+  if (prev !== undefined && next !== undefined && prev.tabId === next.tabId && prev.tabId !== row.tabId) return undefined;
+  if (next !== undefined && next.tabId === row.tabId) {
+    const paneIds = rows.filter((r) => r.tabId === row.tabId).map((r) => r.id);
+    const pi = paneIds.indexOf(id);
+    const bi = paneIds.indexOf(next.id);
+    if (bi === pi || bi === pi + 1) return undefined;
+    return { level: "pane", id, before: next.id };
+  }
+  if (prev !== undefined && prev.tabId === row.tabId) {
+    const paneIds = rows.filter((r) => r.tabId === row.tabId).map((r) => r.id);
+    if (paneIds.indexOf(id) === paneIds.length - 1) return undefined;
+    return { level: "pane", id, before: null };
+  }
+  const before = next === undefined ? null : next.tabId;
+  const tabIds = distinctTabIds(rows);
+  const ti = tabIds.indexOf(row.tabId);
+  if (before === null) {
+    if (ti === tabIds.length - 1) return undefined;
+  } else {
+    const bi = tabIds.indexOf(before);
+    if (bi === ti || bi === ti + 1) return undefined;
+  }
+  return { level: "tab", id: row.tabId, before };
+}
+
+/**
+ * What a Move menu entry writes for row `id` across its whole space, agreeing with {@link moveForDrop}:
+ * inside a tab it moves the pane; at a tab's edge (or when alone in its tab) it moves the whole tab.
+ */
+export function moveForStep(rows: readonly SpaceRow[], id: string, step: MoveStep): SpaceMove | undefined {
+  const row = rows.find((r) => r.id === id);
+  if (row === undefined) return undefined;
+  const tabRows = rows.filter((r) => r.tabId === row.tabId);
+  const pi = tabRows.findIndex((r) => r.id === id);
+  const tabIds = distinctTabIds(rows);
+  const ti = tabIds.indexOf(row.tabId);
+  const lastPane = tabRows.length - 1;
+  const lastTab = tabIds.length - 1;
+  switch (step) {
+    case "back":
+      if (pi > 0) return { level: "pane", id, before: tabRows[pi - 1]!.id };
+      return ti > 0 ? { level: "tab", id: row.tabId, before: tabIds[ti - 1]! } : undefined;
+    case "forward":
+      if (pi < lastPane) return { level: "pane", id, before: tabRows[pi + 2]?.id ?? null };
+      return ti < lastTab ? { level: "tab", id: row.tabId, before: tabIds[ti + 2] ?? null } : undefined;
+    case "start":
+      if (pi > 0) return { level: "pane", id, before: tabRows[0]!.id };
+      return ti > 0 ? { level: "tab", id: row.tabId, before: tabIds[0]! } : undefined;
+    case "end":
+      if (pi < lastPane) return { level: "pane", id, before: null };
+      return ti < lastTab ? { level: "tab", id: row.tabId, before: null } : undefined;
+  }
+}
+
+/** Where a row stands in its space's list of movable rows, for the Move menu entries. */
+export function spaceMoveEdges(rows: readonly SpaceRow[], id: string): MoveEdges | undefined {
+  const at = rows.findIndex((r) => r.id === id);
+  if (at < 0) return undefined;
+  return { atStart: at === 0, atEnd: at === rows.length - 1 };
+}
+
 /** Whether a row can be moved by hand: by a hold then a drag, and by its menu's Move entries. */
 export function canReorder(facts: ReorderFacts): boolean {
   return (facts.route ?? 0) >= 1 && facts.writable && facts.placeOrder !== false && facts.filtered !== true && facts.nested !== true;
