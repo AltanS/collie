@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { diskFolderDeps, instanceListing, loadContext, plainRunAnswer, type Environment, type PlainRunAnswer } from "./context.ts";
@@ -8,7 +8,7 @@ import { listInstancesOnDisk } from "./context.ts";
 import { capture } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import { run } from "./program.ts";
-import { isolateTestProcess } from "./test-isolation.ts";
+import { isolateTestProcess, writeStandInHerdr } from "./test-isolation.ts";
 
 // Round 9 point 1: `--instance collie` where only Herdr knows the first instance's folder (on Windows
 // Herdr keeps its config under %APPDATA%, and on any machine Herdr may answer another folder). The
@@ -28,10 +28,7 @@ function folder(dir: string, dotenv: string | null): string {
 
 /** A fake `herdr` in the scratch HOME's `.local/bin` that answers `dir` to every question. */
 function fakeHerdr(dir: string): void {
-  const bin = join(home(), ".local", "bin");
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho '${dir}'\n`);
-  chmodSync(join(bin, "herdr"), 0o755);
+  writeStandInHerdr(join(home(), ".local", "bin"), dir);
 }
 
 /** The scratch machine's environment: no PATH (the fake is found in HOME's `.local/bin`), no core socket. */
@@ -107,10 +104,7 @@ describe("--instance collie through the real command table, Herdr's folder only"
   test("another name on that machine starts no program: the refusal says the first instance was not looked up", async () => {
     folder(named("collie-next"), "COLLIE_PORT=18972\nCOLLIE_INSTANCE=next\n");
     const marker = join(home(), "herdr-was-asked");
-    const bin = join(home(), ".local", "bin");
-    mkdirSync(bin, { recursive: true });
-    writeFileSync(join(bin, "herdr"), `#!/bin/sh\ntouch '${marker}'\necho '${herdrsOwn()}'\n`);
-    chmodSync(join(bin, "herdr"), 0o755);
+    writeStandInHerdr(join(home(), ".local", "bin"), herdrsOwn(), marker);
     const io = capture();
     expect(await run(["config", "show", "--instance", "collie-nope"], io)).toBe(EXIT.USAGE);
     expect(io.stderr).toEqual([

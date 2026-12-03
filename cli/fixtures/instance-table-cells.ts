@@ -3,9 +3,9 @@
 // (`cli/instance-table.test.ts`). Each cell is one config layout on a scratch HOME; `rowOf` runs a
 // tree's own loader over it and writes the result as `unit config state record`, or `stops`.
 
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 
 import type { Environment } from "../context.ts";
 
@@ -69,7 +69,8 @@ export interface Layout {
 
 /** Builds the cell's layout, with the trace `trace` of both doubled names, and hands it to `body`. */
 export function inLayout<T>(c: Cell, trace: string, body: (layout: Layout) => T): T {
-  const home = mkdtempSync(join(tmpdir(), "collie-table-"));
+  // The long real path: Windows runners hand out an 8.3 short temp folder (`RUNNER~1`).
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "collie-table-")));
   const root = join(home, ".config", "herdr", "plugins", "config");
   const dirOf = (folder: string): string => {
     if (folder === "own") return join(home, "own");
@@ -85,8 +86,13 @@ export function inLayout<T>(c: Cell, trace: string, body: (layout: Layout) => T)
     if (c.herdr !== "none") {
       const bin = join(home, ".local", "bin");
       mkdirSync(bin, { recursive: true });
-      writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho '${dirOf(c.herdr)}'\n`);
-      chmodSync(join(bin, "herdr"), 0o755);
+      // Windows cannot start a `#!/bin/sh` file: there the stand-in is the `.cmd` shim `findTool` takes.
+      if (process.platform === "win32") {
+        writeFileSync(join(bin, "herdr.cmd"), `@echo off\r\necho ${dirOf(c.herdr)}\r\n`);
+      } else {
+        writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho '${dirOf(c.herdr)}'\n`);
+        chmodSync(join(bin, "herdr"), 0o755);
+      }
     }
     plantTrace(home, c.set.map(dirOf), trace);
     // `COLLIE_MUX` and `XDG_RUNTIME_DIR` keep this machine's own sockets out: a Herdr core running here
@@ -151,12 +157,20 @@ export interface Loader {
   readonly unitName: (instance: string | null) => string;
 }
 
-/** The row of one run: `unit config state record`, paths relative to the config root or HOME, else absolute. */
+/** A relative path with `/` between its parts, on every host. */
+const slashed = (p: string): string => p.split(sep).join("/");
+
+/**
+ * The row of one run: `unit config state record`, paths relative to the config root or HOME (with `/`
+ * on every host, as the fixture was written), else absolute as the loader gave them.
+ */
 export function rowOf(loader: Loader, layout: Layout, instance?: string): string {
-  const short = (p: string): string => {
-    if (!relative(layout.root, p).startsWith("..")) return relative(layout.root, p);
-    return relative(layout.home, p).startsWith("..") ? p : relative(layout.home, p);
+  // Under `from` only: on Windows a path on another drive comes back absolute, not as `..`.
+  const under = (from: string, p: string): string | null => {
+    const rel = relative(from, p);
+    return rel.startsWith("..") || isAbsolute(rel) ? null : slashed(rel);
   };
+  const short = (p: string): string => under(layout.root, p) ?? under(layout.home, p) ?? p;
   try {
     const opts = instance === undefined ? { ambient: layout.ambient } : { ambient: layout.ambient, instance };
     const c = loader.loadContext(() => {}, opts);
