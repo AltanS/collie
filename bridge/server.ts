@@ -4081,7 +4081,7 @@ export function startServer(opts: {
         if (read === undefined) return trickReadRefusal("trick.unavailable");
         let answer: ReturnType<typeof trickReadAnswer>;
         try {
-          answer = trickReadAnswer(await read(), parsed.query);
+          answer = trickReadAnswer(await read(), parsed.query, Date.now());
         } catch {
           // A read or a copy that failed is a 500 with its code, never an `ok` answer of nothing. The line
           // names no trick, part or token.

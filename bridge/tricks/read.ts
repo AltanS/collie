@@ -5,7 +5,12 @@
 // update or remove a trick, and the media route stays closed to it.
 //
 //   GET /api/tricks/parts?tier=<text|base|rich>&schema=<n>[&places=<a,b>][&hash=<hex>][&looks=1]
-//     → { ok, rev, hash, schemaMax, tricks, parts[, off] }, or { ok, rev, hash, unchanged: true }
+//     → { ok, now, rev, hash, schemaMax, tricks, parts[, off] }, or { ok, now, rev, hash, unchanged: true }
+//
+// EVERY TIME in the answer is an ISO 8601 instant in UTC, as `new Date(ms).toISOString()` writes it: `now`, `asOf`,
+// `lastRunAt`, a status chip's `at` and the `at` of a view's chip or run ({@link instantOf}). The phone's own form
+// of an instant, epoch milliseconds as digits, is converted; a value that is neither is left out. `now` is the
+// service's clock when the answer is made, so a client tells "ago", "elapsed" and "left" from it, not from its own.
 //
 // THE ANSWER IS AN ALLOW LIST, built field by field from the store's wire types ({@link projectTrickRead}).
 // No object of those types is spread into it, so a field added to `WireTrickInfo`, `WireTrickPart` or a
@@ -31,8 +36,8 @@
 // that needs a higher schema number than the client stated is `text`, each of its controls carries
 // `disabled: "client.schema"`, and `fallback: "schema"` unless the client asked for text.
 //
-// `hash` is a hash of the projected answer without `rev`; `unchanged` is decided by it alone, because `rev`
-// moves for parts a client never sees (a bound part, a place it filtered out).
+// `hash` is a hash of the projected answer without `rev` and `now`; `unchanged` is decided by it alone, because
+// `rev` moves for parts a client never sees (a bound part, a place it filtered out), and `now` moves on every read.
 
 import { createHash } from "node:crypto";
 
@@ -45,6 +50,7 @@ import {
   ACTION_ICONS,
   CHIP_STATES,
   CLOCKS,
+  isInstant,
   MENU_ROW_KINDS,
   NAME_MAX,
   parseDuration,
@@ -264,6 +270,11 @@ export interface ReadPart {
 /** The whole answer of `GET /api/tricks/parts`. */
 export interface TrickReadAnswer {
   ok: true;
+  /**
+   * The service's clock when the answer was made, an ISO 8601 instant in UTC. A client tells a clock chip's
+   * "ago", "elapsed" and "left" from it, not from its own clock. It is not in the hash.
+   */
+  now: string;
   /** The store's counter, for information: it moves for parts a client never sees, so it decides nothing. */
   rev: number;
   hash: string;
@@ -283,6 +294,8 @@ export interface TrickReadAnswer {
 /** The answer when `hash` matches: nothing changed for this client. */
 export interface TrickReadUnchanged {
   ok: true;
+  /** The service's clock when the answer was made ({@link TrickReadAnswer.now}). */
+  now: string;
   rev: number;
   hash: string;
   unchanged: true;
@@ -320,13 +333,31 @@ function asJsonArray(value: JsonValue | undefined): JsonValue[] | undefined {
   return Array.isArray(value) ? value : undefined;
 }
 
-/** A time stamp the service wrote (an ISO instant): only its own alphabet, else left out. */
-const STAMP = /^[0-9T:.+Z-]{1,40}$/u;
+/** The phone's form of an instant: epoch milliseconds as digits. */
+const EPOCH_MS = /^\d{1,15}$/u;
 
-function stamp(value: JsonValue | undefined): string | undefined {
+/** The latest instant whose ISO form has a four digit year: 9999-12-31T23:59:59.999Z, in epoch milliseconds. */
+const INSTANT_MAX_MS = 253_402_300_799_999;
+
+/** An ISO 8601 instant in UTC, the form `Date.prototype.toISOString` writes. */
+const UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
+
+/**
+ * The one form of time in this read: an ISO 8601 instant in UTC. A whole number of milliseconds as digits (the
+ * phone's form) is converted, an ISO instant with a zone is moved to UTC, and any other text, or a time out of
+ * range, is left out.
+ */
+export function instantOf(value: JsonValue | undefined): string | undefined {
   const text = asJsonString(value);
-  return text !== undefined && STAMP.test(text) ? text : undefined;
+  if (text === undefined) return undefined;
+  const ms = EPOCH_MS.test(text) ? Number(text) : isInstant(text) ? Date.parse(text) : Number.NaN;
+  if (!Number.isFinite(ms) || ms < 0 || ms > INSTANT_MAX_MS) return undefined;
+  const iso = new Date(ms).toISOString();
+  return UTC_INSTANT.test(iso) ? iso : undefined;
 }
+
+/** A time a trick row, a part or a chip holds, in the one form ({@link instantOf}). */
+const stamp = instantOf;
 
 function oneOf<T extends string>(list: readonly T[], value: JsonValue | undefined): T | undefined {
   const text = asJsonString(value);
@@ -531,7 +562,8 @@ function copyNode(raw: JsonValue | undefined, depth: number, kinds: Set<string>,
         if (acts && attrOf(kind, name)?.attr.acts === true && asJsonString(value) !== undefined) kept.intent = "tap";
         continue;
       }
-      const word = line(value);
+      // An attribute that holds an instant (a chip's or a run's `at`) comes in the one form of time.
+      const word = attrOf(kind, name)?.attr.value === "instant" ? instantOf(value) : line(value);
       if (word !== undefined) kept[name] = word;
     }
     if (Object.keys(kept).length > 0) out.attrs = kept;
@@ -755,7 +787,7 @@ function readPart(raw: JsonObject, ask: TrickReadAsk, need: PartSchemaNeed, name
 }
 
 /** The answer's body without its hash. */
-export type TrickReadBody = Omit<TrickReadAnswer, "ok" | "hash">;
+export type TrickReadBody = Omit<TrickReadAnswer, "ok" | "now" | "hash">;
 
 /**
  * The projection of one read. Tricks come in the service's order; parts in the order of their trick, then
@@ -799,16 +831,20 @@ export function projectTrickRead(source: ClientTricksSource, ask: TrickReadAsk, 
   return body;
 }
 
-/** The hash of a projected answer: SHA-256 over its JSON, rev left out, so it names the content alone. */
+/** The hash of a projected answer: SHA-256 over its JSON, rev left out (and `now`, which is not in the body), so it names the content alone. */
 export function trickReadHash(body: TrickReadBody): string {
   const { rev: _rev, ...content } = body;
   return createHash("sha256").update(JSON.stringify(content)).digest("hex");
 }
 
-/** The read's answer: `unchanged` when `hash` matches, else the whole projection. */
-export function trickReadAnswer(source: ClientTricksSource, query: Pick<TrickReadQuery, "hash"> & TrickReadAsk, need: PartSchemaNeed = partSchemaNeed): TrickReadAnswer | TrickReadUnchanged {
+/**
+ * The read's answer: `unchanged` when `hash` matches, else the whole projection. `now` is the service's clock in
+ * epoch milliseconds, passed in by the caller, and both answers carry it as an ISO instant. It is not hashed.
+ */
+export function trickReadAnswer(source: ClientTricksSource, query: Pick<TrickReadQuery, "hash"> & TrickReadAsk, now: number, need: PartSchemaNeed = partSchemaNeed): TrickReadAnswer | TrickReadUnchanged {
+  const clock = new Date(now).toISOString();
   const body = projectTrickRead(source, query, need);
   const hash = trickReadHash(body);
-  if (query.hash !== undefined && query.hash === hash) return { ok: true, rev: body.rev, hash, unchanged: true };
-  return { ok: true, hash, ...body };
+  if (query.hash !== undefined && query.hash === hash) return { ok: true, now: clock, rev: body.rev, hash, unchanged: true };
+  return { ok: true, now: clock, hash, ...body };
 }
