@@ -4,6 +4,7 @@ import type { AgentView, SnapshotResponse, TabView, WorkspaceView } from "@/lib/
 import { fixtureSnapshot } from "@/test/handlers";
 
 import { installApiStub } from "./fixtures/api";
+import { shippedLook, wear, type ShippedTheme } from "./fixtures/strip-head";
 
 // A FINGER ON A SESSION ROW (hooks/use-row-hold.ts, ADR 0202's addendum). The phone's list takes three gestures on
 // one row, and only a real touch pipeline tells them apart: a still hold arms the row, a move after that is a drag,
@@ -378,4 +379,239 @@ test("drop past another tab lifts companion rows and sends level tab with the ri
   await page.clock.runFor(200);
   await expect.poll(() => posted.order.length).toBe(1);
   expect(posted.order[0]).toMatchObject({ level: "tab", id: "w1:t1", before: "w1:t3" });
+});
+
+// A LIFTED ROW IS SOLID, AND A ROW'S PARTS TRAVEL WITH IT (hooks/use-reorder-drag.ts, index.css "A LIFTED ROW IS SOLID").
+// Only text used to move: the row had no surface of its own. The dragged row and the chip paint the raised surface
+// (`--card`) with their own fill on top, in every theme; and a row in a tree moves with the lines and rows under it.
+
+/** The colour of `--card` as this page paints it, read off a probe so the case needs no table of themes. */
+async function cardColour(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = "var(--card)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+}
+
+/** Whether a computed colour has full alpha: no slash alpha, no `rgba` with a fraction, not transparent. */
+function opaque(colour: string): boolean {
+  if (colour === "transparent") return false;
+  if (/\/\s*[\d.]+(%?)\s*\)/u.test(colour)) return /\/\s*(1|100%|1\.0+)\s*\)/u.test(colour);
+  const rgba = /^rgba\(.*,\s*([\d.]+)\)$/u.exec(colour);
+  return rgba === null || Number(rgba[1]) === 1;
+}
+
+/** Hold a row until it is armed, then drag it by `dy`, in steps; the finger stays down. */
+async function holdAndDrag(page: Page, f: ReturnType<typeof finger>, from: Point, dx: number, dy: number): Promise<Point> {
+  await f.down(from);
+  await page.clock.runFor(600);
+  await androidContextMenu(page, from);
+  for (let i = 1; i <= 8; i++) {
+    await f.move({ x: from.x + (dx * i) / 8, y: from.y + (dy * i) / 8 });
+    await page.clock.runFor(20);
+  }
+  await page.clock.runFor(200);
+  return { x: from.x + dx, y: from.y + dy };
+}
+
+const THEMES: readonly (readonly [ShippedTheme, "light" | "dark"])[] = [
+  ["collie", "light"],
+  ["collie", "dark"],
+  ["nightwatch", "dark"],
+];
+
+for (const [theme, scheme] of THEMES) {
+  test(`while a Dashboard row is dragged it is opaque, on the raised surface (${theme}, ${scheme})`, async ({ page }) => {
+    await wear(page, theme, scheme, shippedLook(theme));
+    await page.clock.install();
+    await openWorld(page, world());
+    const card = await cardColour(page);
+    const cdp = await page.context().newCDPSession(page);
+    const f = finger(cdp);
+    const from = await centreOf(page, "w1:p1");
+    const rest = await page.locator(ROW("w1:p1")).evaluate((el) => getComputedStyle(el).backgroundColor);
+
+    await holdAndDrag(page, f, from, 0, 30);
+    const row = page.locator(ROW("w1:p1"));
+    await expect(row).toHaveAttribute("data-reordering", "");
+    const during = await row.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const box = el.getBoundingClientRect();
+      const top = document.elementFromPoint(box.x + box.width * 0.8, box.y + box.height / 2);
+      return { colour: cs.backgroundColor, radius: cs.borderRadius, shadow: cs.boxShadow, covered: top !== null && el.contains(top) };
+    });
+    expect(opaque(during.colour)).toBe(true);
+    expect(during.colour).toBe(card);
+    // Nothing of another row is drawn over the lifted one, and none shows through it.
+    expect(during.covered).toBe(true);
+    await f.up();
+    await page.clock.runFor(500);
+    // At rest nothing is left of it.
+    await expect(row).not.toHaveAttribute("data-reordering-solid", /./u);
+    expect(await row.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(rest);
+    expect(await row.evaluate((el) => el.style.getPropertyValue("--reorder-own"))).toBe("");
+  });
+}
+
+/** The same chip row as the world's first tab, read on the pane screen: three pills, the first is the open one. */
+for (const [theme, scheme] of THEMES) {
+  test(`while a strip chip is dragged it is opaque and keeps its own fill (${theme}, ${scheme})`, async ({ page }) => {
+    await wear(page, theme, scheme, shippedLook(theme));
+    await page.clock.install();
+    await installWorld(page, world());
+    await page.goto(`/pane/${encodeURIComponent("w1:p1")}`);
+    await expect(page.locator(ROW("w1:p2"))).toBeVisible();
+    const card = await cardColour(page);
+    const fills = await page.evaluate(() => {
+      const [open, other] = ["w1:p1", "w1:p2"].map((id) => getComputedStyle(document.querySelector(`[data-order-key="${id}"]`)!).backgroundColor);
+      return { open: open!, other: other! };
+    });
+    // The open pill and the others are drawn in different fills: the case needs that to prove one is kept.
+    expect(fills.open).not.toBe(fills.other);
+
+    const cdp = await page.context().newCDPSession(page);
+    const f = finger(cdp);
+    for (const [id, own] of [["w1:p1", fills.open], ["w1:p2", fills.other]] as const) {
+      const box = await page.locator(ROW(id)).boundingBox();
+      if (box === null) throw new Error(`chip ${id} has no box`);
+      await holdAndDrag(page, f, { x: box.x + box.width / 2, y: box.y + box.height / 2 }, 20, 0);
+      const chip = page.locator(ROW(id));
+      await expect(chip).toHaveAttribute("data-reordering", "");
+      const during = await chip.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { colour: cs.backgroundColor, image: cs.backgroundImage, radius: cs.borderRadius };
+      });
+      expect(opaque(during.colour)).toBe(true);
+      expect(during.colour).toBe(card);
+      // Its own fill is drawn over the surface, as it was at rest.
+      expect(during.image).toContain(own);
+      await f.up();
+      await page.clock.runFor(500);
+      await expect(chip).not.toHaveAttribute("data-reordering-solid", /./u);
+      expect(await chip.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(own);
+    }
+  });
+}
+
+/** Space 1's first tab as a tree: x (a root, first), p (a root) with c under it, and the row that sits last. */
+function treeWorld(): SnapshotResponse {
+  const snap = world();
+  const agents = snap.agents.map((a) => {
+    if (a.paneId === "w1:p3") return { ...a, relation: { parent: { paneId: "w1:p2" }, source: "mux" as const } };
+    return a;
+  });
+  return { ...snap, agents };
+}
+
+async function openWorld(page: Page, snapshot: SnapshotResponse): Promise<Posted> {
+  const posted = await installWorld(page, snapshot);
+  await page.goto("/");
+  await expect(page.locator(ROW("w1:p2"))).toBeVisible();
+  return posted;
+}
+
+test("a parent drawn with a child: the child and the wrapper move by the parent's own distance", async ({ page }) => {
+  await page.clock.install();
+  await openWorld(page, treeWorld());
+  // The child draws under its parent, takes no order key of its own, and is attached to the parent's block.
+  await expect(page.locator(ROW("w1:p3"))).toHaveCount(0);
+  const item = page.locator('[data-order-item]:has([data-order-key="w1:p2"])');
+  await expect(item).toHaveCount(1);
+  const block = await item.getAttribute("data-order-item");
+  const attached = page.locator(`[data-order-with="${block ?? ""}"]`);
+  await expect(attached).toHaveCount(1);
+
+  const parentBefore = await page.locator(ROW("w1:p2")).boundingBox();
+  const wrapperBefore = await item.boundingBox();
+  const childBefore = await attached.boundingBox();
+  if (parentBefore === null || wrapperBefore === null || childBefore === null) throw new Error("no boxes");
+
+  const cdp = await page.context().newCDPSession(page);
+  const f = finger(cdp);
+  // 18 px: the block moves, and stays inside its own place, so no neighbour has to shift.
+  await holdAndDrag(page, f, { x: parentBefore.x + parentBefore.width * 0.35, y: parentBefore.y + parentBefore.height / 2 }, 0, 18);
+  await expect(item).toHaveAttribute("data-reordering", "");
+  await expect(attached).toHaveAttribute("data-reordering", "part");
+  const parentDuring = await page.locator(ROW("w1:p2")).boundingBox();
+  const wrapperDuring = await item.boundingBox();
+  const childDuring = await attached.boundingBox();
+  if (parentDuring === null || wrapperDuring === null || childDuring === null) throw new Error("no boxes during the drag");
+  const moved = parentDuring.y - parentBefore.y;
+  expect(moved).toBeGreaterThan(10);
+  expect(wrapperDuring.y - wrapperBefore.y).toBeCloseTo(moved, 1);
+  expect(childDuring.y - childBefore.y).toBeCloseTo(moved, 1);
+  // The block's own box did not change: the move is a transform.
+  expect(childDuring.height).toBe(childBefore.height);
+  expect(wrapperDuring.height).toBe(wrapperBefore.height);
+  await f.up();
+  await page.clock.runFor(500);
+  await expect(item).not.toHaveAttribute("data-reordering-solid", /./u);
+  await expect(attached).not.toHaveAttribute("data-reordering-solid", /./u);
+});
+
+test("a row dragged past a parent lands below its child, not on it", async ({ page }) => {
+  await page.clock.install();
+  const posted = await openWorld(page, treeWorld());
+  const x = await centreOf(page, "w1:p1");
+  const child = page.locator('[data-slot="tree-row"][data-nested]');
+  await expect(child).toHaveCount(1);
+  const childBox = await child.boundingBox();
+  if (childBox === null) throw new Error("no child box");
+
+  const cdp = await page.context().newCDPSession(page);
+  const f = finger(cdp);
+  // Down past the parent's block: x is first in its tab, then the parent (p2) with its child under it.
+  const to = { x: x.x, y: childBox.y + childBox.height + 14 };
+  await f.down(x);
+  await page.clock.runFor(600);
+  await androidContextMenu(page, x);
+  for (let i = 1; i <= 12; i++) {
+    await f.move({ x: x.x, y: x.y + ((to.y - x.y) * i) / 12 });
+    await page.clock.runFor(20);
+  }
+  await page.clock.runFor(200);
+  // The block makes room by its whole size: the parent's wrapper and the child both stand one row (x's) higher.
+  const childDuring = await child.boundingBox();
+  if (childDuring === null) throw new Error("no child box during the drag");
+  expect(childDuring.y).toBeLessThan(childBox.y - 20);
+  await f.up();
+  await page.clock.runFor(400);
+  await expect.poll(() => posted.order.length).toBe(1);
+  // After the child and the parent: the end of the tab, never between them.
+  expect(posted.order[0]).toMatchObject({ level: "pane", id: "w1:p1", before: null });
+  const landed = await page.locator(ROW("w1:p1")).boundingBox();
+  const childNow = await child.boundingBox();
+  if (landed === null || childNow === null) throw new Error("no boxes after the drop");
+  expect(landed.y).toBeGreaterThanOrEqual(childNow.y + childNow.height - 1);
+});
+
+test("a row with a wash keeps it while dragged, and a row without one has none", async ({ page }) => {
+  await page.clock.install();
+  const snap = world();
+  const agents = snap.agents.map((a) => (a.paneId === "w1:p1" ? { ...a, status: "blocked" as const } : a));
+  await openWorld(page, { ...snap, agents });
+  const card = await cardColour(page);
+  // The wash is the fill of the row's own face, inside the keyed button; the button itself draws none.
+  const face = (id: string) => page.locator(ROW(id)).first().evaluate((el) => getComputedStyle(el.firstElementChild!).backgroundColor);
+  const washed = await face("w1:p1");
+  const plain = await face("w1:p3");
+  expect(washed).not.toBe(plain);
+  expect(opaque(washed)).toBe(false);
+
+  const cdp = await page.context().newCDPSession(page);
+  const f = finger(cdp);
+  const box = await page.locator(ROW("w1:p1")).first().boundingBox();
+  if (box === null) throw new Error("no box");
+  await holdAndDrag(page, f, { x: box.x + box.width * 0.35, y: box.y + box.height / 2 }, 0, 30);
+  const row = page.locator(ROW("w1:p1")).first();
+  await expect(row).toHaveAttribute("data-reordering", "");
+  // The surface is opaque under it, and the wash is still drawn over it.
+  expect(await row.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(card);
+  expect(await face("w1:p1")).toBe(washed);
+  await f.up();
+  await page.clock.runFor(500);
 });
