@@ -1,0 +1,7 @@
+== collie url --help ==
+exit: 0
+--- stdout
+usage: collie url [options]
+
+  print the bridge URL
+--- stderr

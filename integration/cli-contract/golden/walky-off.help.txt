@@ -1,0 +1,7 @@
+== collie walky off --help ==
+exit: 0
+--- stdout
+usage: collie walky off [options]
+
+  turn this session's WalkyTalky off: other agents cannot message it, your operator still can
+--- stderr

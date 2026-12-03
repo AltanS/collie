@@ -1,0 +1,7 @@
+== collie trick guide --help ==
+exit: 0
+--- stdout
+usage: collie trick guide [options]
+
+  how to write a trick and hand it to your person, in plain text (--json)
+--- stderr

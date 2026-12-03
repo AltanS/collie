@@ -1,0 +1,7 @@
+== collie uninstall --help ==
+exit: 0
+--- stdout
+usage: collie uninstall [options]
+
+  remove the service, the front door and its ownership record
+--- stderr

@@ -1,0 +1,11 @@
+== no folder ==
+exit: 2
+--- stdout
+--- stderr
+error: name a trick folder or id
+usage: collie trick dev <folder|id> [--tap <intent> [--text <words>] [--node <node>] [--rid <uuid>]] [--facts <file.json>] [--state <dir>] [--inputs <dir>] [--json] [--watch]
+== not a folder ==
+exit: 2
+--- stdout
+--- stderr
+error: /nowhere/at/all is not a trick folder.

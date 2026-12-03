@@ -37,6 +37,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **The list of tricks keeps its order, now set by the bridge.** Official tricks come first in the list's order, then the others by name, as before. Phone and client show the same order. Nothing to turn on or off.
 - **Groundwork for other clients: one shared list of what a trick may draw.** Nothing changes in how a trick is written, read or drawn, and there is nothing to turn on or off.
 - **Groundwork for other clients: the same list is also written as a data file.** A client in another language can read it. Nothing changes in how a trick is written, read or drawn, and there is nothing to turn on or off.
+- **The hooks Collie installs in your agents start faster.** Claude Code and Codex run a small Collie command before and after each prompt and tool call, and wait for it. That command now loads only its own code and no longer the rest of the command line, so each call starts about a seventh sooner (150 ms down to 125 ms on a quiet machine). What it does and prints is unchanged.
 
 ### Fixed
 

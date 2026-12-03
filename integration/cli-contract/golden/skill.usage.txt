@@ -1,0 +1,12 @@
+== collie skill frobnicate ==
+exit: 2
+--- stdout
+--- stderr
+error: unknown skill subcommand `frobnicate`
+usage: collie skill [{install|uninstall|sync|status|print}]
+  (no argument)  print the general brief on Collie
+  install        write the WalkyTalky skill: `skill install <harness|all>`
+  uninstall      remove only the file or block Collie wrote
+  sync           bring every harness on this machine up to this build's skill (--json, --dry-run)
+  status         what each target carries now, and whether it is behind (--check for the exit code)
+  print          the text an install writes: `skill print <harness|all|generic>`

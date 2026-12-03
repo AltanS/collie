@@ -1,0 +1,8 @@
+== the numbers are kept, then the person's own command runs with the document on its stdin ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+ran: ["printf 'ready'\n<<< {\"session_id\":\"ff2dd3c2-e3d5-40db-9474-eea02e606c6c\",\"model\":{\"id\":\"claude-opus-5-5\",\"display_name\":\"Opus\"},\"context_window\":{\"used_percentage\":42,\"remaining_percentage\":58,\"context_window_size\":200000},\"rate_limits\":{\"five_hour\":{\"used_percentage\":23.5,\"resets_at\":1800003600},\"seven_day\":{\"used_percentage\":41.2,\"resets_at\":1800500000}}}"]
+/state/usage/445798ace8b3c7594ab98c3dfa09dc86.json
+{"schemaVersion":1,"harness":"claude","at":1700000000000,"context":42,"window":200000,"windowBy":"statusline","limits":[{"window":"5h","used":23.5,"resetsAt":1800003600000},{"window":"7d","used":41.2,"resetsAt":1800500000000}]}

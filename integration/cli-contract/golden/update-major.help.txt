@@ -1,0 +1,7 @@
+== collie update --major --help ==
+exit: 0
+--- stdout
+usage: collie update [options]
+
+  advance to the newest release of this major (--check is a read-only preflight, and --check --local checks this instance only, skipping crew members; --major crosses one; --rollback flips current back to the previous version; --status shows the run)
+--- stderr

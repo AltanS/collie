@@ -1,0 +1,7 @@
+== collie walky who --help ==
+exit: 0
+--- stdout
+usage: collie walky who [options]
+
+  the agent panes you can message: address, machine, harness, label, state
+--- stderr

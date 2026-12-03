@@ -1,0 +1,7 @@
+== collie restart --help ==
+exit: 0
+--- stdout
+usage: collie restart [options]
+
+  stop then start
+--- stderr

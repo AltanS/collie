@@ -1,0 +1,12 @@
+== who, from agent pane 1 ==
+exit: 0
+--- stdout
+ADDRESS        MACHINE  HARNESS  SPACE  FOLDER    NAME  TITLE  STATE
+local/%1#aaaa  desk     agent-x  work   repo#one  -     -      idle  (you)
+local/%2#bbbb  desk     agent-y  work   repo#two  -     -      working
+--- stderr
+== who --json, from agent pane 1 ==
+exit: 0
+--- stdout
+{"self":"local/%1#aaaa","ownSpace":{"key":"work","named":true,"label":"work"},"targets":[{"address":"local/%1#aaaa","memberId":"local","machine":"desk","harness":"agent-x","label":"repo#one","state":"idle","space":{"key":"work","named":true,"label":"work"}},{"address":"local/%2#bbbb","memberId":"local","machine":"desk","harness":"agent-y","label":"repo#two","state":"working","space":{"key":"work","named":true,"label":"work"}}]}
+--- stderr

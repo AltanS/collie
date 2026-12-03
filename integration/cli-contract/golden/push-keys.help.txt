@@ -1,0 +1,7 @@
+== collie push-keys --help ==
+exit: 0
+--- stdout
+usage: collie push-keys [options]
+
+  generate the VAPID keypair and write it into this install's .env
+--- stderr

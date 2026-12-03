@@ -1,0 +1,16 @@
+== pane 1 sends ==
+exit: 0
+--- stdout
+wt_aaaaaaaaaaa1
+to local/%2#bbbb, agent-y, repo#two
+to: - · work · desk
+typed into the pane
+--- stderr
+== pane 2 reads its inbox ==
+exit: 0
+--- stdout
+[walky-talky wt_aaaaaaaaaaa1] from agent local/%1#aaaa on agent-x in "repo#one"
+Tests are green.
+[/walky-talky wt_aaaaaaaaaaa1]
+Reply: collie walky reply wt_aaaaaaaaaaa1 "<text>"
+--- stderr

@@ -1,0 +1,10 @@
+== no id ==
+exit: 2
+--- stdout
+--- stderr
+usage: collie trick init [--sh] [--dir <folder>] <id>   (an id is 1 to 32 of a-z, 0-9 and -; in an agent's pane the draft goes to ./<id>)
+== an id that is no id ==
+exit: 2
+--- stdout
+--- stderr
+usage: collie trick init [--sh] [--dir <folder>] <id>   (an id is 1 to 32 of a-z, 0-9 and -; in an agent's pane the draft goes to ./<id>)

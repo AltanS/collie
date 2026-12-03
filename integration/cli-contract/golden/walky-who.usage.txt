@@ -1,0 +1,17 @@
+== --bogus ==
+exit: 2
+--- stdout
+--- stderr
+error: unknown argument `--bogus`
+usage: collie walky who [--all | --here] [--workspace <repo>[#<branch>]] [--json]   (from an agent pane the list is your space, the default; --all lists every pane)
+== --all --here ==
+exit: 2
+--- stdout
+--- stderr
+error: `--all` lists every pane and `--here` lists your space: use one of them
+usage: collie walky who [--all | --here] [--workspace <repo>[#<branch>]] [--json]   (from an agent pane the list is your space, the default; --all lists every pane)
+== no bridge answers ==
+exit: 5
+--- stdout
+--- stderr
+walky talky: no running Collie bridge answers on this machine

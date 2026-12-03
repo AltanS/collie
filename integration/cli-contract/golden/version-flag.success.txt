@@ -1,0 +1,5 @@
+== collie --version ==
+exit: 0
+--- stdout
+9.9.9 (manifest; web not built)
+--- stderr

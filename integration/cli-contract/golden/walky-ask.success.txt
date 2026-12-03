@@ -1,0 +1,33 @@
+== --dry-run prints the card and sends nothing ==
+exit: 0
+--- stdout
+dry run: nothing was sent. Your operator would see:
+Question: Ship the fix on Edge first?
+Fact: The fix is green on the leg.
+  edge: Ship it on Edge first (recommended)
+    Then: Testers get it today.
+  stable: Ship it on Stable now
+    Then: Everyone gets it today.
+Why: Testers see it first.
+  more-context: I need more context  ·  own: Your own answer
+No background. Your operator gets only the fact.
+--- stderr
+== an ask the bridge takes: its id and its card ==
+exit: 0
+--- stdout
+ak_test00000001
+Question: Ship the fix on Edge first, round 1?
+Fact: The fix is green on the leg.
+  edge: Ship it on Edge first (recommended)
+    Then: Testers get it today.
+  stable: Ship it on Stable now
+    Then: Everyone gets it today.
+Why: Testers see it first.
+  more-context: I need more context  ·  own: Your own answer
+Background:
+  ## Why
+  
+  Testers see it first.
+No background. Your operator gets only the fact.
+Open until answered. Settled first? collie walky cancel ak_test00000001 [--answered]
+--- stderr

@@ -1,0 +1,10 @@
+== pane 1 turns it on ==
+exit: 0
+--- stdout
+walky talky on for this session.
+--- stderr
+== --json ==
+exit: 0
+--- stdout
+{"off":false}
+--- stderr

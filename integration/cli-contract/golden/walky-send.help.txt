@@ -1,0 +1,7 @@
+== collie walky send --help ==
+exit: 0
+--- stdout
+usage: collie walky send [options]
+
+  message one pane, a machine or everyone: `walky send <address> <text>` (no text: stdin)
+--- stderr

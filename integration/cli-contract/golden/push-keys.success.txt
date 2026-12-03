@@ -1,0 +1,23 @@
+== first run: keys written, mode 600 ==
+exit: 0
+--- stdout
+✓ wrote COLLIE_VAPID_PUBLIC / _PRIVATE to <scratch>/config/.env (mode 600)
+  subject: mailto:ops@example.com
+
+Next:
+  1. herdr plugin action invoke restart --plugin herdr.collie
+  2. On your phone: open Collie → Settings → enable notifications
+  3. collie push test
+--- stderr
+--- also
+.env mode: 600
+.env lines: # --- Web Push (VAPID) — written by `collie push-keys` ---, COLLIE_VAPID_PUBLIC, COLLIE_VAPID_PRIVATE, COLLIE_VAPID_SUBJECT
+== a second run with no flag: refused, nothing replaced ==
+exit: 1
+--- stdout
+--- stderr
+✗ push keys are already configured in <scratch>/config/.env
+  Replacing them invalidates EVERY existing subscription: each device must open Collie and
+  re-enable notifications, and until it does it will silently receive nothing.
+  If that's what you want: `collie push-keys --force`.
+  (To change only the contact subject, pass it — that never touches the keys.)

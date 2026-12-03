@@ -1,0 +1,30 @@
+== an unknown argument ==
+exit: 2
+--- stdout
+--- stderr
+error: unknown argument `--bogus`
+usage: collie mcp [--instance <name>] [--token-file <path>]
+       collie mcp --print-config claude|codex|opencode|gemini [--http] [--instance <name>]
+Experimental. The stdio MCP server: an MCP client starts it, and it asks this machine's Collie with a client token
+from COLLIE_API_TOKEN or the first line of --token-file. A see or read token only reads; a send token also gets send_message and inbox; a control token also list_launchers, start_session and stop_session.
+Make a token with: collie token mint <name> --level read --out <file>
+== --print-config names a client that is none ==
+exit: 2
+--- stdout
+--- stderr
+error: --print-config knows claude, codex, opencode, gemini, not `emacs`
+usage: collie mcp [--instance <name>] [--token-file <path>]
+       collie mcp --print-config claude|codex|opencode|gemini [--http] [--instance <name>]
+Experimental. The stdio MCP server: an MCP client starts it, and it asks this machine's Collie with a client token
+from COLLIE_API_TOKEN or the first line of --token-file. A see or read token only reads; a send token also gets send_message and inbox; a control token also list_launchers, start_session and stop_session.
+Make a token with: collie token mint <name> --level read --out <file>
+== --http without --print-config ==
+exit: 2
+--- stdout
+--- stderr
+error: --http goes with --print-config
+usage: collie mcp [--instance <name>] [--token-file <path>]
+       collie mcp --print-config claude|codex|opencode|gemini [--http] [--instance <name>]
+Experimental. The stdio MCP server: an MCP client starts it, and it asks this machine's Collie with a client token
+from COLLIE_API_TOKEN or the first line of --token-file. A see or read token only reads; a send token also gets send_message and inbox; a control token also list_launchers, start_session and stop_session.
+Make a token with: collie token mint <name> --level read --out <file>

@@ -1,0 +1,7 @@
+== collie start --help ==
+exit: 0
+--- stdout
+usage: collie start [options]
+
+  start the bridge service (and publish the front door)
+--- stderr

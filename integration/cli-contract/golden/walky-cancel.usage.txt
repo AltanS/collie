@@ -1,0 +1,12 @@
+== no id ==
+exit: 2
+--- stdout
+--- stderr
+error: name one message id (wt_ and 12 characters)
+usage: collie walky cancel <id> [--json]   (a held message you sent, wt_: it stays in the inbox, not typed; 1 to 5 asks, ak_: closed, with --answered or --because <reason>)
+== not a message id ==
+exit: 2
+--- stdout
+--- stderr
+error: name one message id (wt_ and 12 characters)
+usage: collie walky cancel <id> [--json]   (a held message you sent, wt_: it stays in the inbox, not typed; 1 to 5 asks, ak_: closed, with --answered or --because <reason>)

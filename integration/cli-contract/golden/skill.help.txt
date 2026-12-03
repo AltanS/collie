@@ -1,0 +1,121 @@
+== collie skill --help ==
+exit: 0
+--- stdout
+---
+name: collie
+description: How Collie works, and how to help the operator run it from this terminal.
+---
+
+# Collie
+
+Collie is a phone web UI for the AI agents running in a terminal. One bridge mirrors one
+multiplexer on one machine, and the phone reaches it over Tailscale. A crew joins several machines
+behind one URL.
+
+## The four layers
+
+| Layer | What it is |
+| --- | --- |
+| Web | The PWA the operator opens on a phone. It talks to the bridge that served it. |
+| Crew | An optional link from a lead machine to its members, so one URL reaches all of them. |
+| Bridge | The service on the machine. It serves the PWA and answers the phone. |
+| Mux adapter | The one multiplexer this install mirrors: Herdr, tmux or zellij. |
+
+## Get the facts, do not guess them
+
+- `collie status`, whether the bridge runs, and on which URLs.
+- `collie crew status`, every member of this crew, and what each one reports.
+- `collie doctor`, the checks that say why something does not work.
+- `collie docs <name>`, one operator page, printed from this binary. `collie docs` lists them.
+
+## Helping with a crew
+
+Give the operator the commands to type on the lead machine. Do not run ssh, and do not run
+`collie crew add`, on their behalf unless they ask you to.
+
+The operator adds a machine with `collie crew add <ssh-host>` on the lead, then reads
+`collie crew status` to see it arrive. Run `collie docs crew` for the full flow, and for the section
+"Herdr machines and the crew".
+
+The crew's own name is display data the lead shows. `collie crew rename <name>` on the lead changes
+it; it writes only that machine's trust store and sends nothing to a member.
+
+A machine saved in Herdr is not a crew member. Herdr's saved machines are ssh targets in the
+operator's own Herdr window. A crew is Collie on every machine, reached over Collie's own link. The
+operator sets ssh up once, and both tools use it.
+
+## Write a theme
+
+When the operator asks for a theme, run `collie theme skill` first and follow it. It holds every key a
+theme file may use, and the loop with `collie theme check` that proves the file before the operator
+imports it.
+
+## Durable agents (experimental)
+
+A durable agent is a long-running agent built on the durable SDK. Collie shows it on the phone beside the
+terminal, and each of its conversations is one session. Collie holds no model key for it.
+
+Give the operator the commands to type, and read the state yourself:
+
+```bash
+collie durable attach <name> --socket <path>
+collie durable attach <name> --url <https-url> --token-env <VAR>
+collie durable detach <name>
+collie durable list
+collie restart
+```
+
+`attach`, `detach` and `list` are the three verbs. `attach` and `detach` change `sources.json` and
+restart nothing until the operator runs `collie restart`, or adds `--restart`. `list` only reads, and
+so does `collie doctor`. Run `list` and `doctor` for the operator. Do not run `attach`, `detach` or
+`restart` on their behalf unless they ask. Never print a token.
+
+When a durable agent does not show on the phone, read the doctor rows. The `sources` row checks the file.
+Each durable agent in `sources.json` has six, with its name after a colon: `durable-env:desk`, `durable-socket:desk`, `durable-url:desk`,
+`durable-token:desk`, `durable-hello:desk` and `durable-ready:desk`. A row that fails stops the ones
+after it. An instance with no terminal prints the same six rows without the name. On a member of a
+crew, `durable-lead` says whether the lead is new enough to show the question card.
+
+Run `collie docs durable-agents` for the full flow.
+
+## The operator pages
+
+| Page | Title | What it covers |
+| --- | --- | --- |
+| `five-minute-install` | Install in five minutes | The recommended setup end to end: Tailscale, Herdr, Collie, and a paired phone |
+| `install` | Install Collie | Requirements, the two routes in, first run, and opening it on your phone |
+| `windows` | Collie on Windows | Windows 11 with Herdr: what is supported, the unsigned binary, updating, and the limits |
+| `claude-code-on-your-phone` | Run Claude Code in tmux or Herdr, and control it from your phone | One path end to end: Claude Code in a pane, answered from your phone |
+| `changes` | Changes: see what an agent changed | What an agent changed: the changed files, their diffs and the last commit, read-only |
+| `configure` | Configure | The `.env`, your own commands, keys, quick replies, typefaces and language |
+| `keyboard-shortcuts` | Keyboard shortcuts | Drive Collie from a keyboard: the prefix, every action and its keys, and shortcuts.toml |
+| `local-door` | The local door: a socket for your own programs | The socket a program of your own user uses with no pairing: its path, routes, ids and refusals |
+| `tokens` | Client tokens | Client tokens for your own programs: mint, the levels, list, revoke, off, and the limit |
+| `api` | The API over HTTP | The API over HTTP a client token calls: every route and its level, the events wait, and collie api |
+| `mcp` | The MCP server | The MCP server for an agent's client: a token with --out, the config for each client, the three tools, the quote marks |
+| `commands` | Commands | Every verb, putting `collie` on your PATH, and the Herdr actions that mirror them |
+| `crew` | Crew commands | Several machines behind one URL: invite, join, deputy, failover |
+| `durable-agents` | Durable agents (experimental) | Show your own durable agent on your phone: attach it, its tokens, its files, its versions |
+| `durable-agents-on-the-phone` | Durable agents on the phone | What a durable agent's section, conversations, questions and receipts look like on the phone |
+| `durable-agents-troubleshooting` | Troubleshooting a durable agent | A durable agent that does not show up or says Unreachable: first checks, every reason, doctor rows, cases |
+| `durable-agents-security` | Security of a durable agent | What a durable agent can and cannot do, the trust rules per transport, text cleaning, the audit log |
+| `durable-sdk` | The durable SDK (experimental) | Every part of the npm package a durable agent uses: entries, panes, questions, hooks, caps |
+| `durable-wire` | The durable wire (experimental) | What travels between Collie and a durable agent: routes, hello, asks, transports, limits |
+| `upgrading` | Manage & update | Update from the phone or the terminal, roll back, update a crew, cross a major |
+| `sessions` | Sessions | What a session is, and where sessions come from: a terminal or a durable agent |
+| `multiplexers` | Terminals | Pointing Collie at Herdr, the Herdr core, tern, tmux, zellij, tuios or rex, and what each terminal can answer |
+| `walky-talky` | WalkyTalky: messages between agent sessions | Messages between agent sessions: who, send, reply, inbox, receipts, the phone, the skill and limits |
+| `asks` | Asks | The open questions of all your sessions: collie walky ask, how you answer and send, the reminder, Clear, Here, Quiet and Away, proposals |
+| `tricks` | Tricks | How tricks work: where a trick can show, the two kinds, the parts, three examples, trust, adding one, and troubleshooting |
+| `tricks-authoring` | Write a trick | Write a trick: the folder, one program trick, one agent view, proposing it, several tricks in one repository |
+| `tricks-reference` | Tricks reference | Every place, part, manifest key, limit and command of a trick, complete, generated from the code |
+| `voice-and-push` | Voice input and Web Push | The microphone in the composer, and notifications when an agent waits on you |
+| `themes` | Themes | Pick, import, export and write a theme: colours, shape, look and terminal palette |
+| `themes-reference` | Themes reference | Every key, colour token, shape word, palette key, typeface, character and glyph set of a theme file, complete, generated from the code |
+| `security` | Security — read before you run it | What a Collie exposes, the defences, and pairing a device as the write credential |
+| `deployment` | Deployment variants B–E | Front doors other than the default, and several Collies on one host |
+| `terminology` | Terminology | Collie's words in plain words, beside the names other tools use |
+| `troubleshooting` | Troubleshooting | Symptoms in the words you would actually search for |
+
+Collie 9.9.9 (manifest; web not built). This text is embedded in the binary; it matches the installed version.
+--- stderr

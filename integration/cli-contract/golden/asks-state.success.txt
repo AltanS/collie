@@ -1,0 +1,17 @@
+== the default state, read from the running bridge ==
+exit: 0
+--- stdout
+here
+since always: nobody set it, so it is the default
+--- stderr
+== a state a person set ==
+exit: 0
+--- stdout
+away
+since 2026-11-11 14:02 UTC, set by Pixel 9
+--- stderr
+== --json ==
+exit: 0
+--- stdout
+{"crewState":{"state":"away","at":1794405720000,"by":"Pixel 9","told":null}}
+--- stderr

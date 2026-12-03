@@ -1,0 +1,18 @@
+== the banner ==
+exit: 0
+--- stdout
+
+  ✓ Collie is running  ·  vunknown
+    instance  collie
+    service   systemd --user (collie) · unknown
+    mux       herdr
+    local     http://127.0.0.1:18999
+    tailnet   https://host.example
+    pairing   no device paired yet — run `collie pair` to pair your phone
+
+--- stderr
+== --json ==
+exit: 0
+--- stdout
+{"running":true,"version":"unknown","bridgeVersion":null,"instance":"collie","port":18999,"localUrl":"http://127.0.0.1:18999","phoneUrl":"https://host.example","crew":"solo","service":"systemd --user (collie) · unknown","pairedDevices":0,"mux":"herdr","muxPickedBecause":null}
+--- stderr

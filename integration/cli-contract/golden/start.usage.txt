@@ -1,0 +1,19 @@
+== no binary to start ==
+exit: 1
+--- stdout
+took COLLIE_MUX=herdr from your environment; wrote COLLIE_MUX=herdr to /cfg/.env
+building web UI (first run)…
+--- stderr
+error: could not resolve the checkout root at /opt/collie
+warn: web build failed; the API will run but the UI will 503 until it is built
+error: no collie binary at /opt/collie/bin/collie — build one with `bun run build:cli`
+== no multiplexer chosen ==
+exit: 1
+--- stdout
+--- stderr
+error: no COLLIE_MUX is set, and no multiplexers are running. Collie has nothing to mirror.
+
+       Start a multiplexer, or name the one to drive:
+         COLLIE_MUX=<durable|herdr|herdr-core|rex|tern|tmux|tuios|zellij> collie start
+
+       start writes that name to /cfg/.env.

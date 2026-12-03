@@ -1,0 +1,5 @@
+== under systemd ==
+exit: 0
+--- stdout
+bridge stopped
+--- stderr

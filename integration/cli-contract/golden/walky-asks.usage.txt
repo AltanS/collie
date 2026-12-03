@@ -1,0 +1,5 @@
+== an argument ==
+exit: 2
+--- stdout
+--- stderr
+ask: walky asks takes no argument.

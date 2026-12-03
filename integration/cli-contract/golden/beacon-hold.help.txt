@@ -1,0 +1,7 @@
+== collie beacon hold --help ==
+exit: 0
+--- stdout
+usage: collie beacon hold [options]
+
+  internal: hold one permission request for a tap on the phone (M56 spec 12)
+--- stderr

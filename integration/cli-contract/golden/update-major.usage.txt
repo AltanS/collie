@@ -1,0 +1,5 @@
+== --major with nothing above the installed major: nothing moves ==
+exit: 0
+--- stdout
+no release above major 1 exists yet — nothing to cross to.
+--- stderr

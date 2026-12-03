@@ -1,0 +1,13 @@
+== a theme file ==
+exit: 1
+--- stdout
+demo.collie-theme.json: refused: The file holds a key that is not part of a theme. (scheme: "scheme" is not part of a theme file. Remove it.)
+demo.collie-theme.json: refused: The file holds a key that is not part of a theme. (colors: "colors" is not part of a theme file. Remove it.)
+demo.collie-theme.json: refused: This file uses a theme version this Collie does not read. (version: The file has no version. This Collie reads version 1, 2, 3, 4 and 5.)
+demo.collie-theme.json: refused: The file sets no colours. ($: The file sets no colour. Give it a light half, a dark half, or both.)
+--- stderr
+== --json ==
+exit: 1
+--- stdout
+{"ok":false,"files":[{"file":"demo.collie-theme.json","ok":false,"refusals":[{"code":"unknown-key","headline":"The file holds a key that is not part of a theme.","path":"scheme","detail":"\"scheme\" is not part of a theme file. Remove it."},{"code":"unknown-key","headline":"The file holds a key that is not part of a theme.","path":"colors","detail":"\"colors\" is not part of a theme file. Remove it."},{"code":"version","headline":"This file uses a theme version this Collie does not read.","path":"version","detail":"The file has no version. This Collie reads version 1, 2, 3, 4 and 5."},{"code":"no-half","headline":"The file sets no colours.","path":"$","detail":"The file sets no colour. Give it a light half, a dark half, or both."}]}]}
+--- stderr

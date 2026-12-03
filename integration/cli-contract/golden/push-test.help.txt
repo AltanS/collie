@@ -1,0 +1,7 @@
+== collie push-test --help ==
+exit: 0
+--- stdout
+usage: collie push-test [options]
+
+  send a one-off Web Push to every subscribed device
+--- stderr

@@ -1,0 +1,5 @@
+== the tailnet name ==
+exit: 0
+--- stdout
+https://host.example
+--- stderr

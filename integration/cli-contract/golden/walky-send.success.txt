@@ -1,0 +1,8 @@
+== from pane 1 to pane 2 ==
+exit: 0
+--- stdout
+wt_aaaaaaaaaaa1
+to local/%2#bbbb, agent-y, repo#two
+to: - · work · desk
+typed into the pane
+--- stderr

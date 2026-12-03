@@ -1,0 +1,7 @@
+== collie trick init --help ==
+exit: 0
+--- stdout
+usage: collie trick init [options]
+
+  make a new trick folder with a TypeScript program and the helper: <id> (--sh for a shell provider; --dir <folder> or an agent's pane makes a draft outside the tricks folder)
+--- stderr

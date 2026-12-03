@@ -1,0 +1,22 @@
+== no multiplexer: nothing read, nothing written ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+(nothing written)
+== a payload that is not JSON ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+(nothing written)
+== a missing /proc file: the agent's start time is unknown ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+(nothing written)
+== the context fails to load: the verb still ends with exit 0 ==
+exit: 0
+--- stdout
+--- stderr

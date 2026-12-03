@@ -1,0 +1,10 @@
+== pane 1 turns it off ==
+exit: 0
+--- stdout
+walky talky off for this session. Other agents cannot message it; your operator still can. Turn it on: collie walky on
+--- stderr
+== --json ==
+exit: 0
+--- stdout
+{"off":true}
+--- stderr

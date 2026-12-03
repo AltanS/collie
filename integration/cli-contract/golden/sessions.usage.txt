@@ -1,0 +1,11 @@
+== an unknown flag ==
+exit: 2
+--- stdout
+--- stderr
+error: unknown argument `--bogus`
+usage: collie sessions [--state <state>] [--member <member>] [--all] [--json]
+== a state no session is in: an empty answer, not an error ==
+exit: 0
+--- stdout
+no agent sessions
+--- stderr

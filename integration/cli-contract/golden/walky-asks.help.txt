@@ -1,0 +1,7 @@
+== collie walky asks --help ==
+exit: 0
+--- stdout
+usage: collie walky asks [options]
+
+  the open asks this session sent (your own list; your person's verbs are `collie asks`)
+--- stderr

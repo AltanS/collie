@@ -1,0 +1,8 @@
+== one run on the fixture facts ==
+exit: 0
+--- stdout
+trick demo (demo) in <scratch>/drafts/demo, fixture facts, a timer run
+  belt  belt  "2"  icon plug  tone plain
+  asks: none listed, so the open ones stay as they are
+  ran in <n> ms of 10 s, exit 0, stdout 94 B of 64.0 KiB
+--- stderr

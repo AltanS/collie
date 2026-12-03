@@ -1,0 +1,6 @@
+== a managed checkout on 0.31.1 crosses to 1.0.0 ==
+exit: 0
+--- stdout
+crossing to Collie 1.0.0 (--major given: consented)…
+→ now at abc1234 the newest release
+--- stderr

@@ -1,0 +1,15 @@
+== no question ==
+exit: 2
+--- stdout
+--- stderr
+ask: the question is missing. Give one argument that ends with "?".
+== a question that does not end with a question mark ==
+exit: 2
+--- stdout
+--- stderr
+ask: the question must end with "?".
+== no options ==
+exit: 2
+--- stdout
+--- stderr
+ask: --option must be given 2 to 5 times. You gave 0. An ask with no options takes --words.

@@ -1,0 +1,7 @@
+== collie sessions --help ==
+exit: 0
+--- stdout
+usage: collie sessions [options]
+
+  list the agent sessions of the crew: member, mux, seat, harness, state (--state, --member, --all, --json)
+--- stderr

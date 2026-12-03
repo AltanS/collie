@@ -1,0 +1,7 @@
+== collie trick propose --help ==
+exit: 0
+--- stdout
+usage: collie trick propose [options]
+
+  hand a trick folder to your person: a card in the lead's Asks, nothing runs before their yes: <folder> (--json)
+--- stderr

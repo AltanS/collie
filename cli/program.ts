@@ -4,11 +4,13 @@ import { createInterface } from "node:readline";
 
 import { Command as Program, CommanderError } from "commander";
 
-import { agentPidOf, type BeaconEmitDeps, readProcessArgs, readProcessInfo, runBeaconEmit } from "./beacon.ts";
-import { cmdBeaconStatusline, runShell, type StatusLineDeps } from "./statusline.ts";
-import { type HoldDeps, netConnect, runBeaconHold } from "./hold.ts";
+import { runBeaconEmit } from "./beacon.ts";
+import { cmdBeaconStatusline } from "./statusline.ts";
+import { runBeaconHold } from "./hold.ts";
 import { CODEX_NOTIFY_HARNESS, runCodexNotify } from "./codex-notify.ts";
-import { type CodexHookDeps, runCodexHook } from "./codex-hook.ts";
+import { runCodexHook } from "./codex-hook.ts";
+import { asksDeps } from "./hook-asks.ts";
+import { beaconDeps, codexHookDeps, HOOK_CONTEXT, holdDeps, statusLineDeps } from "./hook-verbs.ts";
 import { cmdBuild } from "./build.ts";
 import {
   cmdConfig,
@@ -27,7 +29,6 @@ import {
   cmdHooksUninstall,
   type HooksDeps,
   HOOKS_SUBCOMMANDS,
-  resolveHookCommand,
 } from "./hooks.ts";
 import { lifecycleDeps, updateDeps } from "./deps.ts";
 import { cmdDoctor, doctorDeps } from "./doctor.ts";
@@ -148,7 +149,7 @@ import {
 import { apiHelp, cmdApi } from "./api.ts";
 import { cmdMcp, MCP_USAGE } from "./mcp.ts";
 import { ASK_HELP, cmdAskCancel, cmdAskStatus, cmdWalkyAsk, cmdWalkyAsks, namesAnAsk } from "./ask.ts";
-import { type BeaconAsksDeps, runBeaconAsks, socketAsk } from "./beacon-asks.ts";
+import { runBeaconAsks } from "./beacon-asks.ts";
 import { ASKS_SUBCOMMANDS, ASKS_WHAT, cmdAsks, cmdHillClear, cmdHillOn, cmdHillState, cmdHillSwitch, cmdOldHill, type HillDeps } from "./hill.ts";
 import { cmdTrickView, viewTopLines, type ViewDeps } from "./trick-view.ts";
 import { cmdTricks, cmdTricksOn, cmdTricksStatus, cmdTricksSwitch, TRICKS_SUBCOMMANDS } from "./tricks-switch.ts";
@@ -536,15 +537,6 @@ function sttDeps(io: Io): SttDeps {
   return deps;
 }
 
-/**
- * `beacon emit`: the state dir, the filesystem, stdin, and the AGENT's pid.
- *
- * There is no `Io` in this set, and that is the point — a hook's stdout is injected into the
- * conversation, so the verb has no way to print even by accident. The context's own stderr notes are
- * dropped for the same reason. `process.ppid` is the `claude` process where `sh` execs the command
- * (bash, macOS), and a short-lived dash where it does not, so the pid goes through `agentPidOf`
- * (probed 2026-08-20, amended for issue 689 — see `cli/beacon.ts`).
- */
 /** `config`'s seams: the context (which already carries the file layer), the io and the filesystem. */
 function configVerbDeps(io: Io): ConfigDeps {
   return configDeps(loadContext(io.err), io, realFiles);
@@ -578,83 +570,9 @@ function sessionsDeps(io: Io): SessionsDeps {
   return { ctx: deps.ctx, io, files: deps.files, fetch: (url, init) => fetch(url, init) };
 }
 
-/** The hooks and the statusline never stop for a full name written into COLLIE_INSTANCE (ADR 0194). */
-export const HOOK_CONTEXT = { followSlip: true } as const;
-
-function beaconDeps(): BeaconEmitDeps {
-  return {
-    ctx: loadContext(() => {}, HOOK_CONTEXT),
-    files: realFiles,
-    readStdin: () => Bun.stdin.text(),
-    agentPid: agentPidOf(process.ppid, readProcessInfo),
-    uid: process.getuid?.(),
-  };
-}
-
-/**
- * `beacon codex-hook`: the same world as `beacon emit`, but the agent is found after the payload is
- * read, because Codex's own window must be told from its shared daemon by its arguments, and that
- * costs a process read or two (cli/codex-hook.ts).
- */
-export function codexHookDeps(): CodexHookDeps {
-  return {
-    ctx: loadContext(() => {}, HOOK_CONTEXT),
-    files: realFiles,
-    readStdin: () => Bun.stdin.text(),
-    parentPid: process.ppid,
-    readProcess: readProcessInfo,
-    readArgs: readProcessArgs,
-    uid: process.getuid?.(),
-  };
-}
-
-/** The statusLine wrapper's world. The run and its stopping rules live in cli/statusline.ts. */
-function statusLineDeps(): StatusLineDeps {
-  return {
-    ctx: loadContext(() => {}, HOOK_CONTEXT),
-    files: realFiles,
-    readStdin: () => Bun.stdin.text(),
-    uid: process.getuid?.(),
-    run: runShell,
-  };
-}
-
-function holdDeps(): HoldDeps {
-  return {
-    ctx: loadContext(() => {}, HOOK_CONTEXT),
-    files: realFiles,
-    readStdin: () => Bun.stdin.text(),
-    agentPid: agentPidOf(process.ppid, readProcessInfo),
-    uid: process.getuid?.(),
-    connect: netConnect,
-    print: async (text) => {
-      await Bun.write(Bun.stdout, `${text}\n`);
-    },
-  };
-}
-
-/** `beacon asks` (.adr/0178): like the hold, no `Io`; it prints only the one line a bridge's list makes. */
-function asksDeps(): BeaconAsksDeps {
-  const ctx = loadContext(() => {}, HOOK_CONTEXT);
-  return {
-    ctx,
-    files: realFiles,
-    readStdin: () => Bun.stdin.text(),
-    uid: process.getuid?.(),
-    ask: socketAsk,
-    print: async (text) => {
-      await Bun.write(Bun.stdout, `${text}\n`);
-    },
-    // The binary the skill names for this install, so the commands in the text are the ones it already knows.
-    binary: () => {
-      try {
-        return resolveHookCommand(ctx, realLinkFs).binary;
-      } catch {
-        return "collie";
-      }
-    },
-  };
-}
+// The hook verbs' deps (`beaconDeps`, `holdDeps`, `asksDeps`, `statusLineDeps`, `codexHookDeps`) live in
+// `cli/hook-verbs.ts` and `cli/hook-asks.ts`: `cli/main.ts` runs the hook verbs from there, without this table.
+export { codexHookDeps, HOOK_CONTEXT };
 
 /** `mux list`'s seams: the resolved context, the process and filesystem, and the user id the registry folder is checked against. */
 function muxListDeps(io: Io): MuxListDeps {

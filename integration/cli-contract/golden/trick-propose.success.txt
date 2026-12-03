@@ -1,0 +1,14 @@
+== a draft the lead takes ==
+exit: 0
+--- stdout
+Sent 3 files. Left behind: 0 (dot files, node_modules, logs, inputs/, config.toml, and any file in media/ or captures/ that is not a picture).
+Proposed demo. Your person sees it as ak_aaaaaaaaaaaa in Asks, or in Settings, Tricks, while Asks is off. Nothing runs before their yes.
+Read the answer with: collie walky status ak_aaaaaaaaaaaa
+--- stderr
+warning: program.sh:4 starts a process: facts=$(cat)
+warning: program.sh:5 starts a process: n=$(printf '%s' "$facts" | grep -o '"paneId"' | wc -l | tr -d ' ')
+== --json ==
+exit: 0
+--- stdout
+{"ok":true,"kind":"proposal","id":"demo","hash":"c9894bfe1cd19f1b806d4e03d775319a9937f9c41058a5a586bc061b31341228","ask":"ak_aaaaaaaaaaaa","replaced":null,"requestId":"0f8b5c1e-5a7d-4b8e-9f00-1a2b3c4d5e6f","files":3,"pictures":[],"left":0,"leftPictures":[],"warnings":["spawn","spawn"],"needsConfig":false,"where":"in Asks, or in Settings, Tricks, while Asks is off"}
+--- stderr

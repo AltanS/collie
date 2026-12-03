@@ -1,0 +1,7 @@
+== collie trick check --help ==
+exit: 0
+--- stdout
+usage: collie trick check [options]
+
+  check a trick folder: its manifest, places and command lines (--run runs it once, --json)
+--- stderr

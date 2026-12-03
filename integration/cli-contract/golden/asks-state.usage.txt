@@ -1,0 +1,6 @@
+== a word that is no crew state ==
+exit: 2
+--- stdout
+--- stderr
+error: `sideways` is not a crew state: here, quiet or away
+usage: collie asks state [here|quiet|away] [--json]

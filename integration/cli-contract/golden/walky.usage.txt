@@ -1,0 +1,31 @@
+== collie walky ==
+exit: 2
+--- stdout
+--- stderr
+usage: collie walky {who|send|reply|inbox|status|cancel|off|on|ask|asks}
+  collie walky who [--all | --here] [--workspace <repo>[#<branch>]] [--json]   (from an agent pane the list is your space, the default; --all lists every pane)
+  collie walky send <address> [--subject <words>] [--wake] [--outside] [text...]   (no text: the body is read from stdin; --subject says in 4 to 6 words what the message is about; --wake types a scope or all into sessions that rest too; --outside lets the message leave your space, only when your operator asked)
+  collie walky reply <id> [--subject <words>] [--outside] [text...]   (no text: the body is read from stdin)
+  collie walky inbox [<id>] [--all] [--keep] [--json]
+  collie walky status <id> [--json]   (a message, wt_; or an ask, ak_)
+  collie walky cancel <id> [--json]   (a held message you sent, wt_: it stays in the inbox, not typed; 1 to 5 asks, ak_: closed, with --answered or --because <reason>)
+  collie walky off [--json]   (this session: other agents cannot message it, and it cannot message them)
+  collie walky on [--json]   (this session: agents can message it again)
+  collie walky ask "<question>" --option <id>=<label> ... [--fact <text>] [--does <id>=<text>] [--cost <id>=<text>]   (one open question to your operator; rules: collie walky ask --help)
+  collie walky asks [--json]   (the open asks of this session)
+== collie walky frobnicate ==
+exit: 2
+--- stdout
+--- stderr
+error: unknown walky command `frobnicate`
+usage: collie walky {who|send|reply|inbox|status|cancel|off|on|ask|asks}
+  collie walky who [--all | --here] [--workspace <repo>[#<branch>]] [--json]   (from an agent pane the list is your space, the default; --all lists every pane)
+  collie walky send <address> [--subject <words>] [--wake] [--outside] [text...]   (no text: the body is read from stdin; --subject says in 4 to 6 words what the message is about; --wake types a scope or all into sessions that rest too; --outside lets the message leave your space, only when your operator asked)
+  collie walky reply <id> [--subject <words>] [--outside] [text...]   (no text: the body is read from stdin)
+  collie walky inbox [<id>] [--all] [--keep] [--json]
+  collie walky status <id> [--json]   (a message, wt_; or an ask, ak_)
+  collie walky cancel <id> [--json]   (a held message you sent, wt_: it stays in the inbox, not typed; 1 to 5 asks, ak_: closed, with --answered or --because <reason>)
+  collie walky off [--json]   (this session: other agents cannot message it, and it cannot message them)
+  collie walky on [--json]   (this session: agents can message it again)
+  collie walky ask "<question>" --option <id>=<label> ... [--fact <text>] [--does <id>=<text>] [--cost <id>=<text>]   (one open question to your operator; rules: collie walky ask --help)
+  collie walky asks [--json]   (the open asks of this session)

@@ -1,0 +1,7 @@
+== collie status --help ==
+exit: 0
+--- stdout
+usage: collie status [options]
+
+  is it running, and on what URLs; then crew members, paired devices and agent sessions (`--json` for a program, `--verbose` adds the tailscale serve dump)
+--- stderr

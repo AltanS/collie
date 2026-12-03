@@ -1,0 +1,6 @@
+== collie trick view demo help: the bridge answers the trick's own rules ==
+exit: 0
+--- stdout
+Collie's core view help.
+The rules of demo.
+--- stderr

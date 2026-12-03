@@ -1,0 +1,7 @@
+== a turn that completed: one stop edge for the TUI's pane ==
+exit: 0
+--- stdout
+--- stderr
+--- also
+/state/edges/1700000000000-500-<random>.json
+{"schemaVersion":1,"harness":"codex","event":"agent-turn-complete","detail":null,"pid":500,"pidStartTime":100,"markers":[{"namespace":"herdr","scope":"/run/user/1000/herdr/herdr.sock","pane":"w9:p1"}],"at":1700000000000,"promptHash":null}

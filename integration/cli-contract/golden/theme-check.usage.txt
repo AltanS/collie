@@ -1,0 +1,25 @@
+== no file ==
+exit: 2
+--- stdout
+--- stderr
+error: name at least one theme file
+usage: collie theme check [--json] [--shipped] <file>... | collie theme skill
+  check   validate theme files with the app's parser and print the refusals and the contrast report
+  skill   print the brief for an AI agent that writes a theme (also `collie theme --skill`)
+  --json     print the report as one JSON object
+  --shipped  accept the id of a shipped theme (for Collie's own files; an import refuses one)
+== an unknown option ==
+exit: 2
+--- stdout
+--- stderr
+error: unknown option `--bogus`
+usage: collie theme check [--json] [--shipped] <file>... | collie theme skill
+  check   validate theme files with the app's parser and print the refusals and the contrast report
+  skill   print the brief for an AI agent that writes a theme (also `collie theme --skill`)
+  --json     print the report as one JSON object
+  --shipped  accept the id of a shipped theme (for Collie's own files; an import refuses one)
+== a file that is not there ==
+exit: 1
+--- stdout
+missing.collie-theme.json: refused: cannot read the file
+--- stderr

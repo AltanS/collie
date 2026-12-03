@@ -1,0 +1,10 @@
+== no folder ==
+exit: 2
+--- stdout
+--- stderr
+usage: collie trick check [--run] [--json] <folder>
+== not a folder ==
+exit: 2
+--- stdout
+--- stderr
+error: /nowhere/at/all is not a folder.
