@@ -25,6 +25,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ### Added
 
+- **Put a session under another one by hand.** Hold a session and drag it onto another session of the same space: a ring shows the session it will go under, and letting go puts it there. Drag a session you placed out of its parent, to the gap between the top sessions, and it is a top session again. You can also open a session's menu and choose **Move under…**, then the session to go under, or **Move out** to take it out. It works on tmux, zellij and Herdr, and only for a session you or a program's tag placed, not one the terminal program itself recorded under its parent. Where a session stands among its siblings still follows the normal order, and a session placed this way alerts on its own when it finishes. A machine on an older Collie shows none of this. A program with an owner token can do the same; the next entry has its route.
 - **An owner token can put a session under another one, and take it out again.** `POST /api/pane/<id>/parent` with a parent session of the same space, or `null` for none, keeps that choice on the machine the session runs on, on every multiplexer, and the session then draws under its parent in every client. A session placed this way always alerts on its own, and a parent the terminal program recorded itself still wins. `paneRelation: 2` in `/api/config` says a machine takes it, and a refusal carries a `relation.*` code, such as `relation.cycle` for a parent that already sits under the session.
 
 ### Changed

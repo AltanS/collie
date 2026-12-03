@@ -959,6 +959,9 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
         // Move up and down (ADR 0202): across the whole space, in the list's place order only. The sidebar and
         // the Dashboard nest by space, so only the space's roots take part, and a nested child has none (ADR 0204).
         {...(menuPane !== undefined && canMoveRows ? { move: { rows: treeSpaceMoveRows(herd, menuPane, workspaceGroupKey, root.tabs), axis: "y" as const } } : {})}
+        // Put under another session, or out of its parent (ADR 0205), in the list's place order only. The sidebar has no
+        // drop of its own for it: the two entries are how a person does it here.
+        {...(dashPrefs.prefs.paneOrder === "place" ? { parent: { tabs: root.tabs } } : {})}
       />
       <SpaceActionsSheet
         open={renamingSpace !== null}

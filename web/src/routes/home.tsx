@@ -10,7 +10,7 @@ import { DurableHome } from "@/components/durable-home";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
 import { canReorder } from "@/lib/order-move";
 import { treeSpaceMoveRows } from "@/lib/pane-tree";
-import { sendMove } from "@/components/move-rows";
+import { sendMove, sendParent } from "@/components/move-rows";
 import { useOrder } from "@/hooks/use-order";
 import { ProgramSection } from "@/components/program-section";
 import { TrickSpaceSection } from "@/components/trick-session";
@@ -619,6 +619,7 @@ export function HomeRoute() {
               onHold={holdRow}
               {...(!readOnly && data.stale !== true ? { onSeen: () => void revalidator.revalidate() } : {})}
               {...(canMoveRows ? { onMove: (pane: AgentView, move) => sendMove(move, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
+              {...(!readOnly && data.stale !== true ? { onParent: (pane: AgentView, parent: AgentView | null) => sendParent(pane.paneId, parent?.paneId ?? null, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
               // The empty dashboard's large "Start your first agent" card opens the same sheet.
               onFirstStart={fabOffered ? openNew : undefined}
               reveal={reveal}
@@ -756,6 +757,8 @@ export function HomeRoute() {
         herd={herd}
         onPinChange={(pane) => setReveal({ rowKey: paneRowKey(pane) })}
         onSeenChange={() => revalidator.revalidate()}
+        // Put under another session, or out of its parent (ADR 0205), in the list's place order only.
+        {...(prefs.paneOrder === "place" ? { parent: { tabs: data.tabs } } : {})}
         // Move up and down (ADR 0202): across the whole space, in the list's place order only. The list nests
         // by space, so only unpinned roots of the space take part, and a child drawn under its parent has none (ADR 0204).
         {...(held !== null && heldMovable

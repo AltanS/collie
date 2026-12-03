@@ -8,7 +8,8 @@ import type { Scope } from "@/lib/scope";
 import { AgentCard } from "./agent-card";
 import { PlaceTreeRows } from "./place-tree";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
-import { canReorder, type SpaceMove } from "@/lib/order-move";
+import { canPlace, canReorder, type SpaceMove } from "@/lib/order-move";
+import { usePaneRelation } from "@/hooks/use-pane-relation";
 import { t, tn } from "@/lib/i18n";
 import { useLocale } from "@/hooks/use-locale";
 
@@ -29,6 +30,11 @@ interface SpaceViewProps {
   onHold?: (pane: AgentView, movable: boolean) => void;
   /** A drop that moves a pane inside its tab or its whole tab in the space (ADR 0202). Given only where the device may write. */
   onMove?: (pane: AgentView, move: SpaceMove) => Promise<boolean | void> | void;
+  /**
+   * A drop that puts a pane under another one of this space, or a child out to the roots (`parent: null`) (ADR 0205). Given
+   * only where the device may write; the rows take it only where the space's machine says `paneRelation` 2 or more.
+   */
+  onParent?: (pane: AgentView, parent: AgentView | null) => Promise<boolean | void> | void;
   /** The unseen mark is a control (components/seen-mark-target.tsx); this runs after a mark. Given only where the device may write. */
   onSeen?: () => void;
   /** The machine this space is on — the WORKSPACE's host, not the crew's lead. Undefined when solo. */
@@ -58,6 +64,7 @@ export function SpaceView({
   onPress,
   onHold,
   onMove,
+  onParent,
   onSeen,
   host,
   scope,
@@ -65,14 +72,24 @@ export function SpaceView({
   sessions,
 }: SpaceViewProps) {
   useLocale();
+  // The relation contract's number of this space's machine (ADR 0205): a row takes a drop onto it, and a child moves by hand, from 2.
+  const relation = usePaneRelation(host);
+  const parentable = onParent !== undefined && (relation ?? 0) >= 2;
+  const placeable = (p: AgentView) => canPlace({ route: relation, writable: onParent !== undefined, source: p.relation?.source, unpaned: p.unpaned === true });
+  const paneOfKey = (key: string) => [...agents, ...shellPanes].find((p) => p.paneId === key && p.workspaceId === workspace.workspaceId);
   // HOLD, THEN DRAG a row across its whole space (ADR 0202). All tab sections share one host so a drag can cross tabs.
   const reorder = useReorderDrag({
     axis: "y",
-    enabled: onMove !== undefined,
+    enabled: onMove !== undefined || parentable,
     scroller: () => (document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null),
     onSpaceMove: (key, move) => {
       const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && p.workspaceId === workspace.workspaceId);
       return pane === undefined ? undefined : onMove?.(pane, move);
+    },
+    onParent: (key, parent) => {
+      const pane = paneOfKey(key);
+      const target = parent === null ? null : paneOfKey(parent);
+      return pane === undefined || target === undefined ? false : onParent?.(pane, target);
     },
     // A row that can move opens its menu from the list's hold (hooks/use-row-hold.ts): at the lift of a still hold.
     onMenu: (key) => {
@@ -135,6 +152,7 @@ export function SpaceView({
                 rows={g.panes}
                 all={groups.flatMap((x) => x.panes)}
                 onOpenParent={(parent) => onOpen(parent)}
+                ownBlock={(p) => parentable && placeable(p)}
                 render={(p, tree) => (
                 <AgentCard
                   key={p.paneId}
@@ -142,9 +160,11 @@ export function SpaceView({
                   tree={tree}
                   // THE ROW CAN MOVE (lib/order-move.ts `canReorder`), read where `onMove` was given (routes/space.tsx). A
                   // child drawn under its parent moves with it: no order key (ADR 0204, lib/pane-tree.ts `treeMoveIds`).
-                  {...(canReorder({ route: onMove === undefined ? undefined : 1, writable: onMove !== undefined, nested: tree?.nested === true })
+                  {...(canReorder({ route: onMove === undefined ? undefined : 1, writable: onMove !== undefined, nested: tree?.nested === true }) ||
+                  (parentable && tree?.nested === true && placeable(p))
                     ? { order: { key: p.paneId, group: workspace.workspaceId, tab: p.tabId } }
                     : {})}
+                  {...(parentable ? { drop: { id: p.paneId, group: workspace.workspaceId, under: tree?.nested === true ? tree.under : undefined } } : {})}
                   onClick={(el) => onOpen(p, el)}
                   glideKey={glideKeyOf?.(p)}
                   onPress={onPress && (() => onPress(p))}

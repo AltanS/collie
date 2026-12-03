@@ -1904,6 +1904,15 @@ svg[data-mark].mark-steps .ct-tw {
   }
 }
 
+/* THE DROP MARK of a row a dragged session would go under (hooks/use-reorder-drag.ts, ADR 0205). The hook sets
+   `data-order-drop` on the target row while the drag is over its middle half or a place that means it, and opens no gap
+   then: the mark and the gap never show together. The focus ring's ink (`--color-ring`, what the old drop line used) as a
+   2px outline drawn INSIDE the row's own box, on the face's own corners, so it moves nothing and shows on a tinted row. */
+[data-order-drop] > :first-child {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+
 /* THE KEYBOARD'S RING over the sidebar (M108, lib/shortcuts/sidebar-focus.ts). Navigate mode marks the row
    it stands on with `data-shortcut-focus`. DESIGN.md's focus channel, set apart from the row's own state
    border: a 2px outline in the focus ring ink, 2px out, so it never moves the row and shows on the current

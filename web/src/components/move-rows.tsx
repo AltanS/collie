@@ -73,6 +73,28 @@ export async function sendMove(move: MoveRequest, scope: Scope | undefined, onMo
   }
 }
 
+/**
+ * Put a session under another one of its space, or out of its parent (`parent: null`), and say a refusal in the
+ * bridge's own words (ADR 0205). Shared by the row menu's two entries and the drag. `true` when the bridge changed
+ * the tree; `false` when it refused, failed, or already held exactly that choice (nothing moves, so nothing to wait for).
+ */
+export async function sendParent(paneId: string, parent: string | null, scope: Scope | undefined, onMoved?: () => void): Promise<boolean> {
+  try {
+    const res = await api.setPaneParent(paneId, parent, scope);
+    stampTopology();
+    if (!res.ok) {
+      setStatus(describeApiError(res, t("order.parent.failed")), "error");
+      return false;
+    }
+    if (res.receipt.outcome === "unchanged") return false;
+    onMoved?.();
+    return true;
+  } catch (e) {
+    setStatus(describeThrownError(e), "error");
+    return false;
+  }
+}
+
 export interface MoveRowsProps {
   /** The row's menu, by the table: only its Move entries are drawn here. */
   menu: readonly RowEntry[];

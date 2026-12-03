@@ -37,6 +37,12 @@ interface AgentCardProps {
   agent: AgentView;
   /** The pane's id and its list, for the drag that moves it among the panes of its tab (hooks/use-reorder-drag.ts). */
   order?: { readonly key: string; readonly group: string; readonly tab?: string };
+  /**
+   * The row as a place a drop can mean (ADR 0205), keyed or not: its pane id, its list, and the id of the row it is drawn
+   * under (absent for a root). Given only where a person may put a session under another one; the drag reads it
+   * (hooks/use-reorder-drag.ts) and marks the row it would put the dragged session under.
+   */
+  drop?: { readonly id: string; readonly group: string; readonly under?: string | undefined };
   /** The tap. Handed the row's own button, which is the glide's origin when `glideKey` is set. */
   onClick: (row: HTMLButtonElement) => void;
   /**
@@ -166,6 +172,7 @@ interface RowLines {
 export function AgentCard({
   agent,
   order,
+  drop,
   onClick,
   glideKey,
   onPress,
@@ -312,8 +319,10 @@ export function AgentCard({
       }}
       {...hold}
       data-order-key={order?.key}
-      data-order-group={order?.group}
+      data-order-group={order?.group ?? drop?.group}
       data-order-tab={order?.tab}
+      data-order-row={drop?.id}
+      data-order-under={drop?.under}
       // Both halves of a press: the pane's read starts on the finger landing, and the hold's timer
       // arms on the same event. The same event remembers the row, for the click that may land elsewhere.
       onPointerDown={(e) => {

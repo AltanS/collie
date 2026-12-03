@@ -2,9 +2,12 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Icon } from "@/components/icons/icon";
 
 import { BottomSheet } from "@/components/ui/sheet";
-import { MoveRows, type MoveAxis } from "@/components/move-rows";
+import { MoveRows, sendParent, type MoveAxis } from "@/components/move-rows";
+import { MoveUnderView } from "@/components/move-under-view";
 import { useOrder } from "@/hooks/use-order";
-import { moveEdges, spaceMoveEdges, type SpaceRow } from "@/lib/order-move";
+import { usePaneRelation } from "@/hooks/use-pane-relation";
+import { canPlace, moveEdges, spaceMoveEdges, type SpaceRow } from "@/lib/order-move";
+import { placeTargets } from "@/lib/pane-tree";
 import { UnseenMark } from "@/components/ui/unseen-mark";
 import { WalkyIcon, WalkyOffIcon } from "@/components/walky-icon";
 import { ActionRow, DestructiveActionRow, RenameView } from "@/components/action-sheet-rows";
@@ -32,7 +35,7 @@ import { rowMenu, type RowFacts, type RowKind } from "@/lib/row-menu";
 import { isUnseen } from "@/lib/triage";
 import { usePaneSeen } from "@/hooks/use-pane-seen";
 import type { PaneView } from "@/lib/pane-view";
-import type { AgentView } from "@/lib/types";
+import type { AgentView, TabView } from "@/lib/types";
 import type { Scope } from "@/lib/scope";
 
 interface PaneActionsSheetProps {
@@ -222,11 +225,18 @@ interface PaneActionsSheetProps {
    * that list runs, for the Move entries (ADR 0202). Absent: no Move (the header menu, a list not in place order).
    */
   move?: { readonly ids: readonly string[]; readonly axis: MoveAxis } | { readonly rows: readonly SpaceRow[]; readonly axis: MoveAxis };
+  /**
+   * The list the menu was opened from is in place order, and this device may write there: the row may offer Move under
+   * and Move out (ADR 0205). The sessions the picker lists come from `herd`, in the order of `tabs`. Absent: neither entry
+   * (the header menu, a list not in place order). The sheet adds the rest itself: the pane's own machine says `paneRelation`
+   * 2 or more, and the multiplexer holds no parent for the row (`canPlace`).
+   */
+  parent?: { readonly tabs?: readonly TabView[] | undefined };
 }
 
 const NO_HERD: readonly AgentView[] = [];
 
-type Mode = "actions" | "rename";
+type Mode = "actions" | "rename" | "under";
 
 // The actions for a single pane. THREE entry points, one sheet: long-pressing (or re-tapping) a pane
 // pill in the strip, the ⋮ button in the pane header — which is why find, history and zen live
@@ -303,6 +313,7 @@ export function PaneActionsSheet({
   anchor,
   focusFirstRow,
   move,
+  parent,
 }: PaneActionsSheetProps) {
   useLocale();
   // Whether this pane is pinned on this device, read live from the store so the row's word is right
@@ -353,6 +364,8 @@ export function PaneActionsSheet({
   const paneSeen = usePaneSeen(pane?.host);
   // The order route's number of the pane's own machine (ADR 0202): no Move entry until a bridge says it has it.
   const order = useOrder(pane?.host);
+  // The relation contract's number of the same machine (ADR 0205): no Move under or out until it says 2 or more.
+  const relation = usePaneRelation(pane?.host);
   const edges =
     move !== undefined && pane !== null && (order ?? 0) >= 1
       ? "rows" in move
@@ -370,6 +383,14 @@ export function PaneActionsSheet({
     branchOff: onBranchOff !== undefined,
   };
   if (edges !== undefined) facts.move = edges;
+  // THE PICKER'S ROWS (ADR 0205), by the live herd so a poll that lands while the sheet is open is what it lists.
+  const targets =
+    parent !== undefined && pane !== null && currentPane != null && canPlace({ route: relation, writable: !readOnly && !savedCopy && !hostBlock, source: currentPane.relation?.source, unpaned: currentPane.unpaned === true })
+      ? placeTargets(herd === NO_HERD ? [pane] : herd, currentPane, parent.tabs)
+      : undefined;
+  if (targets !== undefined && currentPane != null) {
+    facts.parent = { source: currentPane.relation?.source, unpaned: currentPane.unpaned === true, targets: targets.length };
+  }
   if (currentPane != null) facts.pane = { kind: currentPane.kind, status: currentPane.status, lastActiveAt: currentPane.lastActiveAt, trick: isTrickPane(currentPane) };
   const menu = rowMenu(facts);
   const canToggleSeen = menu.includes("mark_seen");
@@ -806,6 +827,26 @@ export function PaneActionsSheet({
               onMoved={onRenamed}
             />
           )}
+          {/* Put the session under another one, or out of its parent (ADR 0205), by the table: right after the Move rows.
+              Move under opens the picker, a second view of this sheet as Rename is; Move out is one tap. Both
+              close the sheet and send one write, and a refusal says the bridge's own words in a toast. */}
+          {menu.includes("move_under") && (
+            <ActionRow
+              icon={<Icon name="move-right" className={ROW_ICON} />}
+              label={t("paneActions.moveUnder.label")}
+              onClick={() => setMode("under")}
+            />
+          )}
+          {menu.includes("move_out") && pane && (
+            <ActionRow
+              icon={<Icon name="move-left" className={ROW_ICON} />}
+              label={t("paneActions.moveOut.label")}
+              onClick={() => {
+                onClose();
+                void sendParent(pane.paneId, null, scope, onRenamed);
+              }}
+            />
+          )}
           {/* Right above Close, below the Move rows (ADR 0201). A mark on a finished session (ADR 0003, 0201); the table
               (`mark_seen`) decides that this row, this pane and this machine have it. */}
           {canToggleSeen && (
@@ -840,12 +881,22 @@ export function PaneActionsSheet({
           {/* An EMPTY sheet is the one case that must speak. Long-pressing a pane and being handed
               a blank box says nothing at all, so when every row is gone the adapter's own reason
               takes their place — hide the meaningless, explain the expected. */}
-          {!menu.includes("rename") && !menu.includes("close") && !menu.includes("focus") && !menu.includes("branch_off") && !canToggleSeen && edges === undefined && (
+          {!menu.includes("rename") && !menu.includes("close") && !menu.includes("focus") && !menu.includes("branch_off") && !canToggleSeen && edges === undefined && !menu.includes("move_under") && !menu.includes("move_out") && (
             <p className="py-2 text-sm leading-snug text-muted-foreground">
               {canRename.note || canClose.note || canFocus.note || t("paneActions.empty.fallback")}
             </p>
           )}
         </div>
+      ) : mode === "under" ? (
+        <MoveUnderView
+          targets={targets ?? []}
+          onBack={() => setMode("actions")}
+          onPick={(target) => {
+            if (!pane) return;
+            onClose();
+            void sendParent(pane.paneId, target.paneId, scope, onRenamed);
+          }}
+        />
       ) : (
         <RenameView
           inputRef={inputRef}

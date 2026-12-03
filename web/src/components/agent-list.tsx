@@ -21,7 +21,8 @@ import { peekSpaceLanding } from "@/lib/space-landing";
 import type { AgentView, BridgeStatus, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
 import { hostKey, paneRowKey, paneScope } from "@/lib/hosts";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
-import { canReorder, type SpaceMove } from "@/lib/order-move";
+import { canPlace, canReorder, type SpaceMove } from "@/lib/order-move";
+import { usePaneRelations } from "@/hooks/use-pane-relation";
 import { machinesHiddenFrom } from "@/lib/hidden-machines";
 import { pinMatcher, type Pin } from "@/lib/pins";
 import { inRankOrder, type PaneOrder } from "@/lib/pane-order";
@@ -200,6 +201,12 @@ interface AgentListProps {
    * where the device may write and the machine takes `POST /api/order`; the rows take the drag only in place order.
    */
   onMove?: (pane: AgentView, move: SpaceMove) => Promise<boolean | void> | void;
+  /**
+   * A drop that puts a pane under another one of its space, or a child out to the roots (`parent: null`) (ADR 0205).
+   * Given only where the device may write; the rows take the drop only in place order, and each only where its own
+   * machine says `paneRelation` 2 or more. Return `false` on refusal so the block slides back.
+   */
+  onParent?: (pane: AgentView, parent: AgentView | null) => Promise<boolean | void> | void;
   /**
    * The unseen mark is a control (components/seen-mark-target.tsx): a tap on a row's mark marks that session seen,
    * and this runs after the bridge took it. Given only where the device may write; absent, the mark is a picture.
@@ -387,6 +394,7 @@ export function AgentList({
   onOrderChange,
   onHold,
   onMove,
+  onParent,
   onSeen,
   reveal = null,
   filterEntry = DASH_FILTER_ENTRY,
@@ -444,6 +452,9 @@ export function AgentList({
   // Whether the multiplexer can say which agent a pane holds. Read unconditionally — a hook cannot
   // sit behind the early return below, and the answer is only consulted in the empty branch.
   const agentDetection = useMuxCapability("agentDetection", viewScope);
+  // What each row's own machine says of the relation contract (ADR 0205): a row takes a drop onto it, and a child moves by
+  // hand, only where it is 2 or more. Above the early return, like every hook here.
+  const relationOf = usePaneRelations([...agents, ...shellPanes].map((p) => p.host));
   // Whether this device retired the pin hint (lib/pin-hint.ts). Read here for the same
   // reason: above the early return.
   const pinHintRetired = usePinHintRetired();
@@ -569,13 +580,20 @@ export function AgentList({
   // `onMove` is given only where the machine takes the route and this device may write (routes/home.tsx, `canReorder`).
   const movable = onMove !== undefined && order === "place";
   const paneOfKey = (key: string, group: string | undefined) => [...agents, ...shellPanes].find((p) => p.paneId === key && orderGroupOf(p) === group);
+  // A drop that changes the tree (ADR 0205) is a second thing a hold-and-drag does, so the drag is on for it too.
+  const parentable = onParent !== undefined && order === "place";
   const reorder = useReorderDrag({
     axis: "y",
-    enabled: movable,
+    enabled: movable || parentable,
     scroller: () => (document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null),
     onSpaceMove: (key, move, group) => {
       const pane = paneOfKey(key, group);
       return pane === undefined ? undefined : onMove?.(pane, move);
+    },
+    onParent: (key, parent, group) => {
+      const pane = paneOfKey(key, group);
+      const target = parent === null ? null : paneOfKey(parent, group);
+      return pane === undefined || target === undefined ? false : onParent?.(pane, target);
     },
     // A row that can move opens its menu from the list's hold (hooks/use-row-hold.ts): at the lift of a still hold.
     onMenu: (key, group) => {
@@ -774,10 +792,19 @@ export function AgentList({
   // same hold.
   // `band` is the large screen's card in the band above the grid (ADR 0158): the same row's session, so it
   // carries no DOM id (the row in its Space has it) and draws the card density, with the question.
+  // Whether a row may be put under another one, or out of its parent, by hand: its machine, this device and the multiplexer's own
+  // record all agree (lib/order-move.ts `canPlace`). The list says "this device may write" by giving `onParent`.
+  const placeable = (a: AgentView) =>
+    canPlace({ route: relationOf(a.host), writable: onParent !== undefined, placeOrder: order === "place", source: a.relation?.source, unpaned: a.unpaned === true });
   const row = (a: AgentView, scope: "place" | "herd" = "place", band = false, tree?: TreeMarks) => {
     // THE ROW CAN MOVE (lib/order-move.ts `canReorder`): its order key and its menu's Move entries both follow this. A
     // child drawn under its parent moves with it, so the drag's gaps count the roots only (ADR 0204); a search leaves
     // rows the person cannot see between the ones drawn; a pinned row or the band's card is not in its tab's list.
+    // A PERSON'S CHOICE (ADR 0205, lib/order-move.ts `canPlace`): on a machine that takes it, every row of the list is a place a
+    // drop can mean, and a child drawn under a parent that a person or a tag put it under is a row that can move: it
+    // drags as a block of its own and puts itself under another row, or out to the roots.
+    const placeRow = parentable && scope === "place" && !band && hits === null && (relationOf(a.host) ?? 0) >= 2;
+    const canMoveChild = placeRow && tree?.nested === true && placeable(a);
     const canMove =
       scope === "place" &&
       !band &&
@@ -792,7 +819,8 @@ export function AgentList({
     return (
     <AgentCard
       key={paneRowKey(a)}
-      {...(canMove ? { order: { key: a.paneId, group: orderGroupOf(a), tab: a.tabId } } : {})}
+      {...(canMove || canMoveChild ? { order: { key: a.paneId, group: orderGroupOf(a), tab: a.tabId } } : {})}
+      {...(placeRow ? { drop: { id: a.paneId, group: orderGroupOf(a), under: tree?.nested === true ? tree.under : undefined } } : {})}
       id={band ? undefined : rowDomId(paneRowKey(a))}
       agent={a}
       onClick={(el) => onOpen(a, el)}
@@ -819,6 +847,7 @@ export function AgentList({
       rows={rows}
       all={allRows}
       nest={hits === null}
+      ownBlock={(a) => parentable && hits === null && (relationOf(a.host) ?? 0) >= 2 && placeable(a)}
       onOpenParent={(parent) => onOpen(parent, document.getElementById(rowDomId(paneRowKey(parent))) ?? undefined)}
       render={(a, tree) => row(a, workspaceGroupKey(a) === g.key ? "place" : "herd", false, tree)}
     />
