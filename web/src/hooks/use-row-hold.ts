@@ -150,7 +150,9 @@ export function useRowHold(options: RowHoldOptions) {
     // so a lost pointer event can never leave the page unable to scroll. It clears the flag only: it opens no menu,
     // starts no drag and leaves what the row's own pointer events decide to them.
     const onTouchEnd = (e: TouchEvent) => {
-      if (e.touches.length === 0) holdsTouch.current = false;
+      // A synthetic event can lack the list the DOM type promises: it counts as no touch left.
+      const left = "touches" in e ? e.touches.length : 0;
+      if (left === 0) holdsTouch.current = false;
     };
     const onHidden = () => {
       if (document.visibilityState === "hidden") holdsTouch.current = false;
