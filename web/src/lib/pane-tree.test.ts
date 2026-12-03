@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { paneRowKey } from "./hosts";
-import { beforeForDrop, beforeForStep } from "./order-move";
-import { nestInPlace, parentRowKey, startedByOf, tabNestKey, treeMoveIds, TREE_DEPTH_MAX } from "./pane-tree";
+import { beforeForDrop, beforeForStep, moveForDrop, moveForStep } from "./order-move";
+import { workspaceGroupKey } from "./pane-groups";
+import { nestInPlace, parentRowKey, startedByOf, tabNestKey, treeMoveIds, treeSpaceMoveRows, TREE_DEPTH_MAX } from "./pane-tree";
 import { bucketOf, isUnseen } from "./triage";
 import type { AgentView } from "./types";
 
@@ -142,5 +143,25 @@ describe("treeMoveIds (ADR 0202 with 0204): only the roots move, and a root take
     expect(drawn(apply(bridge, "C", before!))).toEqual(["C", "A", "B"]);
     // A drop between A's subtree and C is C's own place: nothing moves.
     expect(beforeForDrop(roots, "C", 1)).toBeUndefined();
+  });
+
+  it("across tabs in one space, nested children are excluded and roots move across tabs", () => {
+    const a = pane("A", { tabId: "w1:t1", tabPosition: 0 });
+    const b = child("B", "A", { tabId: "w1:t1", tabPosition: 1 });
+    const c = pane("C", { tabId: "w1:t2", tabPosition: 0 });
+    const d = pane("D", { tabId: "w2:t1", workspaceId: "w2", tabPosition: 0 });
+    const all = [a, b, c, d];
+    // Nested child B gets no rows.
+    expect(treeSpaceMoveRows(all, b, workspaceGroupKey)).toEqual([]);
+    // Roots of w1 are A(t1) and C(t2); D is in another space and excluded.
+    const rows = treeSpaceMoveRows(all, c, workspaceGroupKey);
+    expect(rows).toEqual([
+      { id: "A", tabId: "w1:t1" },
+      { id: "C", tabId: "w1:t2" },
+    ]);
+    // Dropping C at gap 0 moves tab w1:t2 before w1:t1.
+    expect(moveForDrop(rows, "C", 0)).toEqual({ level: "tab", id: "w1:t2", before: "w1:t1" });
+    // Move up on C also moves tab w1:t2 before w1:t1.
+    expect(moveForStep(rows, "C", "back")).toEqual({ level: "tab", id: "w1:t2", before: "w1:t1" });
   });
 });

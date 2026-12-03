@@ -138,4 +138,43 @@ describe("Move entries: the pane sheet", () => {
     render(<PaneActionsSheet open onClose={vi.fn()} pane={pane} onRenamed={vi.fn()} onClosed={vi.fn()} row="open-pane" />);
     expect(screen.queryByRole("button", { name: "Move up" })).toBeNull();
   });
+
+  it("moves a tab when Move up is tapped on the first row of its tab, and moves the pane inside the tab", async () => {
+    answerMoves();
+    const user = userEvent.setup();
+    const spaceRows = [
+      { id: "p1", tabId: "w1:t1" },
+      { id: "p2", tabId: "w1:t2" },
+      { id: "p3", tabId: "w1:t2" },
+    ];
+    const p2: AgentView = { ...pane, paneId: "p2", tabId: "w1:t2" };
+    render(<PaneActionsSheet open onClose={vi.fn()} pane={p2} onRenamed={vi.fn()} onClosed={vi.fn()} move={{ rows: spaceRows, axis: "y" }} />);
+    await user.click(screen.getByRole("button", { name: "Move up" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ level: "tab", id: "w1:t2", before: "w1:t1" });
+  });
+
+  it("moves the pane to the end of its tab when not at the tab edge, and moves the tab when at the edge", async () => {
+    answerMoves();
+    const user = userEvent.setup();
+    const spaceRows = [
+      { id: "p1", tabId: "w1:t1" },
+      { id: "p2", tabId: "w1:t1" },
+      { id: "p3", tabId: "w1:t2" },
+    ];
+    const p1: AgentView = { ...pane, paneId: "p1", tabId: "w1:t1" };
+    const { rerender } = render(
+      <PaneActionsSheet open onClose={vi.fn()} pane={p1} onRenamed={vi.fn()} onClosed={vi.fn()} move={{ rows: spaceRows, axis: "y" }} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Move to end" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ level: "pane", id: "p1", before: null });
+
+    bodies.length = 0;
+    const p2: AgentView = { ...pane, paneId: "p2", tabId: "w1:t1" };
+    rerender(<PaneActionsSheet open onClose={vi.fn()} pane={p2} onRenamed={vi.fn()} onClosed={vi.fn()} move={{ rows: spaceRows, axis: "y" }} />);
+    await user.click(screen.getByRole("button", { name: "Move down" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ level: "tab", id: "w1:t1", before: null });
+  });
 });
