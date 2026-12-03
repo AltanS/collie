@@ -63,7 +63,7 @@ describe("AgentIcon", () => {
       const svg = container.querySelector("svg")!;
       expect(svg.querySelector("rect")?.getAttribute("fill")).toBe("#FFFFFF");
       expect(svg.querySelector("g")?.getAttribute("fill")).toMatch(/^url\(#.+\)$/);
-      expect(svg.querySelectorAll("linearGradient stop").length).toBeGreaterThanOrEqual(2);
+      expect(svg.querySelector("linearGradient")!.querySelectorAll("stop").length).toBeGreaterThanOrEqual(2);
       return svg.querySelector("path")!.getAttribute("d");
     });
     expect(agy).toBe(antigravity);
