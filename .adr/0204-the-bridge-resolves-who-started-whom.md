@@ -2,6 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
+- **Amended in scope by:** [ADR 0205](./0205-a-person-puts-a-session-under-another-and-the-bridge-keeps-it.md) — a
+  person may put a session under another one by hand (`source: person`, between `mux` and `tag`); item 8 does not
+  cover such a row.
 - **Trail:** pull request 860 by @iwilltry42 (Collie's pane tags on Herdr, a tree of agents that start agents,
   its tree row, indent, guides and fold), and pull request 781 by @GGGODLIN (the Herdr core's `parent` record,
   a child in its parent's tab, quiet when done; its ADR text moves into this record). Files:
