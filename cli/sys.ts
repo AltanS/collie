@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { childEnvOf, githubHeaders, type GithubCredential } from "../bridge/update.ts";
+import { childEnvOf, githubHeaders, type GithubCredential } from "../bridge/outbound-env.ts";
 import {
   accessSync,
   closeSync,

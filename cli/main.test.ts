@@ -170,12 +170,15 @@ describe("the hook path", () => {
     expect(banned).toEqual([]);
   });
 
-  // KNOWN, NOT FIXED HERE: `cli/sys.ts` takes `childEnvOf` and `githubHeaders` from `bridge/update.ts` (1,779
-  // lines, with `bridge/update-run.ts`), so the file system seam every hook verb needs drags the bridge's update
-  // module in. Moving the two functions out is a change under `bridge/`, which this step leaves alone. The pin
-  // keeps the set from growing: any other update module in the closure fails here.
-  test("the only update modules in the closure are the two `cli/sys.ts` reaches through `bridge/update.ts`", () => {
-    expect(closure.files.filter((file) => /(^|\/)update[^/]*\.ts$/u.test(file)).toSorted()).toEqual(["bridge/update-run.ts", "bridge/update.ts"]);
+  // One update module is allowed in the closure, by name: `bridge/update-run.ts`. `cli/sys.ts` reaches it
+  // through `bridge/install-lock-file.ts`, which reads five lock helpers from it (`STALE_AFTER_MS`,
+  // `LOCK_MAX_HOLD_MS`, `lockHolderAlive`, `parseUpdateLock`, `pidIsAlive`). Moving them touches the lock code
+  // that the update, the install lock and the lifecycle share, so it is left for a later step. Any other
+  // `bridge/update*` file, `bridge/update.ts` first of all (the updater itself, which `cli/sys.ts` used to
+  // reach for two small functions that now live in `bridge/outbound-env.ts`), fails this test.
+  test("no update module is in the closure but `bridge/update-run.ts`, the lock helpers' home", () => {
+    expect(closure.files.filter((file) => /(^|\/)update[^/]*\.ts$/u.test(file)).toSorted()).toEqual(["bridge/update-run.ts"]);
+    expect(closure.files).not.toContain("bridge/update.ts");
   });
 
   test("`beacon asks` is the one hook verb with a file of its own, loaded on use, and it too loads no package or terminal code", () => {
