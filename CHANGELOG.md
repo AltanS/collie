@@ -33,6 +33,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A session row moves across its whole space, and the dragged row follows your finger.** On the Dashboard, in a space and in the large-screen sidebar, dragging a session past another tab or choosing Move at the edge of its tab now moves the whole tab to that place, while dragging inside its own tab moves the session as before. While you drag any row or strip chip, it lifts as a solid piece with its own background, so you carry the whole row and not only its text, and it tracks your finger directly as neighbours slide aside to make room, then settles into the gap without jumping back.
 - **A session moves together with the sessions started under it.** While you drag it, its children and its "Started by" line travel with it as one block, and they make room when another row passes, so a row dropped after it lands below them and not on top of them.
 - **Antigravity sessions wear Antigravity's own mark.** The stand-in letter A on a blue tile is gone; the tile now shows Antigravity's arch on white, in the colours of its own icon.
+- **The hooks Collie installs in your agents start faster.** Claude Code and Codex run a small Collie command before and after each prompt and tool call, and wait for it. That command now loads only its own code and no longer the rest of the command line, so each call starts about a seventh sooner (150 ms down to 125 ms on a quiet machine). What it does and prints is unchanged.
 
 ### Fixed
 

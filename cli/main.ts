@@ -28,7 +28,9 @@ import { cmdApplyUpdate } from "./update.ts";
 // of this file — commander have always been reached.
 //
 // The verb table, the parser and everything else live in `cli/program.ts`, one dynamic `import()`
-// away. The two verbs above are dispatched here instead, before it, by plain argv inspection. So is
+// away. The hook verbs (`beacon emit` and its four siblings) are dispatched here too, ahead of it: a
+// harness waits for them on every prompt and every tool call, so they load `cli/hook-verbs.ts` and
+// not the 500 modules and the parser of the other verbs. `cli/main.test.ts` pins that file's closure. The two verbs above are dispatched here instead, before it, by plain argv inspection. So is
 // a third, `_whistle-transcribe`, for a different reason: the bridge spawns it once per dictation
 // (bridge/stt/whistle.ts), and the verb table is weight a speech engine's child has no use for. Its
 // module is reached by a dynamic `import()` too, so it adds nothing to this file's import closure. The
@@ -54,6 +56,22 @@ export function bootstrapVerb(argv: readonly string[]): (typeof BOOTSTRAP_VERBS)
   // of a build, which is the safe way for that to fail.
   if (asksForHelp(rest.slice(1))) return null;
   return BOOTSTRAP_VERBS.find((v) => v === verb) ?? null;
+}
+
+/** The hook verbs: `collie beacon <sub-verb>`. The same names as `HOOK_SUBVERBS` in `cli/hook-verbs.ts`, which this module must not import (`cli/main.test.ts` holds the two equal). */
+export const HOOK_SUBVERB_NAMES = ["emit", "hold", "asks", "statusline", "codex-hook"] as const;
+
+/**
+ * The hook verb an argv names, or null. Only the exact call a harness makes is taken here:
+ * `beacon <sub-verb> [args]`, with `--plain` stripped as {@link bootstrapVerb} strips it. Everything
+ * else goes on to the table, which answers it as it always did: a bare `beacon` or a misspelt
+ * sub-verb (silent, exit 0), a help request (the guard's usage), a `--` (commander drops that literal
+ * before a verb sees its arguments) and a leading `--instance` (the table's own early flag).
+ */
+export function hookVerb(argv: readonly string[]): (typeof HOOK_SUBVERB_NAMES)[number] | null {
+  const { rest } = takePlainFlag(argv);
+  if (rest[0] !== "beacon" || rest.includes("--") || asksForHelp(rest.slice(1))) return null;
+  return HOOK_SUBVERB_NAMES.find((v) => v === rest[1]) ?? null;
 }
 
 /** The one-liner a missing dependency tree gets, instead of a module-resolution stack trace. */
@@ -98,6 +116,17 @@ export async function main(argv: readonly string[], io: Io, isTTY = false): Prom
     case "_install-lock":
       // A crew push's take and release of the member's install lock (`cli/install-lock.ts`).
       return await runInstallLockVerb(takePlainFlag(argv).rest.slice(1), io);
+  }
+  const hook = hookVerb(argv);
+  if (hook !== null) {
+    let verbs: typeof import("./hook-verbs.ts");
+    try {
+      verbs = await import("./hook-verbs.ts");
+    } catch (err) {
+      io.err(loadFailure(err));
+      return EXIT.FAIL;
+    }
+    return await verbs.runHookVerb(hook, takePlainFlag(argv).rest.slice(2), io);
   }
   let program: typeof import("./program.ts");
   try {
