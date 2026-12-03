@@ -1245,3 +1245,24 @@ describe("TricksSettingsCard: one request id per settings edit (review G, point 
     }
   });
 });
+
+describe("TricksSettingsCard: the rows in the reply's order", () => {
+  /** The trick ids of the drawn rows, top to bottom. */
+  const drawnIds = (): string[] => Array.from(document.querySelectorAll<HTMLElement>("[data-trick]"), (row) => row.dataset.trick ?? "");
+
+  it("draws the tricks in the reply's order, not in the order the reply listed them", async () => {
+    // Listed by id (legs, tracker), reversed here; the reply's order puts tracker first.
+    const reply: TricksReply = { rev: 5, tricks: [TRACKER, LEGS].toReversed(), parts: [], present: [], order: ["tracker", "legs"] };
+    const store = createTricksStore({ fetchTricks: async () => reply, tapTrick: async () => Promise.reject(new Error("no tap")), mintRequestId: () => "r" });
+    await store.syncTricks(5);
+    renderCard(store);
+    await vi.waitFor(() => rowOf("tracker"));
+    expect(drawnIds()).toEqual(["tracker", "legs"]);
+  });
+
+  it("draws the tricks by name when the reply carries no order", async () => {
+    renderCard(await storeWith([TRACKER, LEGS]));
+    await vi.waitFor(() => rowOf("tracker"));
+    expect(drawnIds()).toEqual(["legs", "tracker"]);
+  });
+});

@@ -107,7 +107,6 @@ describe("trickListRows: the order of Settings, Tricks", () => {
 
   it.each(cases)("with no `order` in the reply, the same rows by name: $name", ({ tricks, list: official, rows }) => {
     // A reply with no `order` (an older bridge, a playground or a stubbed reply) keeps the rule of before: by name.
-    expect(rowWords(trickListRows(tricks.toReversed(), official))).toEqual(rows);
     expect(rowWords(trickListRows(tricks.toReversed(), official, undefined))).toEqual(rows);
   });
 
@@ -161,7 +160,7 @@ describe("the list takes the bridge's order", () => {
   it("with no official list read yet, the rows are the bridge's order, official tricks first; with no order, by name", () => {
     const tricks = [trick("clock", "Clock"), trick("morph", "Morph")];
     expect(rowWords(trickListRows(tricks, null, ["morph", "clock"]))).toEqual(["none:morph", "none:clock"]);
-    expect(rowWords(trickListRows(tricks.toReversed(), null))).toEqual(["none:clock", "none:morph"]);
+    expect(rowWords(trickListRows(tricks.toReversed(), null, undefined))).toEqual(["none:clock", "none:morph"]);
   });
 
   it("the fallback compare: a locale-blind lower-case name by code unit, then id, then host", () => {

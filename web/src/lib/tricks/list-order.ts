@@ -78,10 +78,10 @@ export function inServiceOrder(tricks: readonly WireTrickInfo[], order: readonly
 
 /**
  * The rows of Settings → Tricks, in order. `order` is the bridge's order of the tricks (the reply's `order`), or
- * undefined for a reply with none (then by name). `list` is the official list as read, or null while it is unknown
+ * undefined for a reply with none (then by name). It is required, so no caller forgets to pass the reply's order. `list` is the official list as read, or null while it is unknown
  * (not read, a failed read, a machine that runs none): then every trick is a row in that order, with no label.
  */
-export function trickListRows(tricks: readonly WireTrickInfo[], list: OfficialTricksReply | null, order?: readonly string[]): TrickListRow[] {
+export function trickListRows(tricks: readonly WireTrickInfo[], list: OfficialTricksReply | null, order: readonly string[] | undefined): TrickListRow[] {
   const ranked = inServiceOrder(tricks, order);
   const official = officialOf(list);
   if (official === null) return ranked.map((trick) => ({ kind: "trick", key: `c:${trick.host}/${trick.id}`, trick, origin: undefined, entry: undefined }));
