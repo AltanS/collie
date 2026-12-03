@@ -38,6 +38,8 @@ export interface TricksStandIn {
   noRead: boolean;
   /** This machine schedules no tricks (a crew member, a deputy, a deposed lead): `servesClientRead` says no. */
   runsElsewhere: boolean;
+  /** Make the read fail: `reject` as a read that throws, `bad` as a source the projection cannot copy. */
+  failRead: "reject" | "bad" | null;
   looks: number;
   reads: number;
 }
@@ -87,7 +89,8 @@ export function get(rig: ReadRig, path: string, who: Caller | null | "unknown", 
   return fetch(`${rig.base}${path}`, write);
 }
 
-export async function startReadRig(source: ClientTricksSource, reply: TricksReply): Promise<ReadRig> {
+/** `real`: a real tricks service behind the route instead of the stand-in (the stand-in then sees nothing). */
+export async function startReadRig(source: ClientTricksSource, reply: TricksReply, real?: TricksSurface): Promise<ReadRig> {
   const stateDir = mkdtempSync(join(tmpdir(), "collie-tricks-read-"));
   const cfg = { ...loadConfig({ HOME: stateDir, COLLIE_STATE_DIR: stateDir }), host: "127.0.0.1", port: 0 };
   const pairing = new PairingStore(filePairingIo(stateDir));
@@ -99,7 +102,7 @@ export async function startReadRig(source: ClientTricksSource, reply: TricksRepl
   const e = mint(d.file, "desk", "read", true);
   writeClientTokensFile(stateDir, e.file);
   const secret = mintLocalSecret();
-  const tricks: TricksStandIn = { source, reply, gate: null, noRead: false, runsElsewhere: false, looks: 0, reads: 0 };
+  const tricks: TricksStandIn = { source, reply, gate: null, noRead: false, runsElsewhere: false, failRead: null, looks: 0, reads: 0 };
   const surface = stub<TricksSurface>({
     rev: () => tricks.source.rev,
     noteWatched: () => {
@@ -119,7 +122,10 @@ export async function startReadRig(source: ClientTricksSource, reply: TricksRepl
         ? undefined
         : () => {
             tricks.reads += 1;
-            return Promise.resolve(tricks.source);
+            if (tricks.failRead === "reject") return Promise.reject(new Error("the planted read failed"));
+            // A source with no rev, as a broken service might hand over: the projection must refuse it.
+            const bad: ClientTricksSource = JSON.parse('{"tricks":[],"parts":[],"order":[]}');
+            return Promise.resolve(tricks.failRead === "bad" ? bad : tricks.source);
           },
   });
   const parts = (): SessionParts => ({
@@ -159,7 +165,7 @@ export async function startReadRig(source: ClientTricksSource, reply: TricksRepl
     pairing,
     clients: new ClientTokenStore(fileClientTokensIo(stateDir)),
     localCredential: localCredentialOf(secret),
-    tricks: surface,
+    tricks: real ?? surface,
   });
   return {
     base: `http://127.0.0.1:${String(server.port)}`,

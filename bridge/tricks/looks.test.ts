@@ -59,6 +59,20 @@ describe("a client's tricks read and the looks", () => {
     }
   });
 
+  test("a read that fails answers 500 and counts no look", async () => {
+    for (const fail of ["reject", "bad"] as const) {
+      rig.tricks.failRead = fail;
+      try {
+        const res = await get(rig, "/api/tricks/parts?tier=text&schema=1&looks=1", "read");
+        const before = rig.tricks.looks;
+        const text = await res.text();
+        expect({ fail, status: res.status, looks: rig.tricks.looks - before, ok: text.includes('"ok":true') }).toEqual({ fail, status: 500, looks: 0, ok: false });
+      } finally {
+        rig.tricks.failRead = null;
+      }
+    }
+  });
+
   test("the paired device's rule is the one it was: its list read counts, a token's read of the list does not", async () => {
     expect(await looksAfter("/api/tricks", "phone")).toEqual({ status: 200, looks: 1 });
     for (const who of ["see", "read", "send", "control", "owner"] as const) {

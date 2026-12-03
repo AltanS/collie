@@ -1109,9 +1109,13 @@ export class TricksService implements TricksSurface {
     await this.refresh();
     this.rebind();
     const out = this.store.reply(undefined, undefined, undefined, { bound: false });
-    const order = this.order(out.tricks);
-    if (this.switchedOff()) return { rev: out.rev, tricks: out.tricks, parts: [], order, off: true };
-    return { rev: out.rev, tricks: out.tricks, parts: this.store.inDocumentOrder(out.parts), order };
+    // This machine's tricks and parts only: the read keys a part by its trick's id alone.
+    const here = this.deps.memberId;
+    const tricks = out.tricks.filter((trick) => trick.host === here);
+    const order = this.order(tricks);
+    if (this.switchedOff()) return { rev: out.rev, tricks, parts: [], order, off: true };
+    const parts = out.parts.filter((part) => part.host === here && part.bound === undefined);
+    return { rev: out.rev, tricks, parts: this.store.inDocumentOrder(parts), order };
   }
 
   servesClientRead(): boolean {

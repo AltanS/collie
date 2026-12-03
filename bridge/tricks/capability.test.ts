@@ -91,34 +91,39 @@ describe("the read's refusals", () => {
     expect(rig.tricks.reads).toBe(reads);
   });
 
-  test("a query of another shape is one 400 with one code, and the read never runs", async () => {
+  test("a query of another shape is one 400 with one code and the first field at fault, and the read never runs", async () => {
     const reads = rig.tricks.reads;
-    const bad = [
-      "",
-      "?tier=text",
-      "?schema=1",
-      "?tier=html&schema=1",
-      "?tier=text&schema=0",
-      "?tier=text&schema=-1",
-      "?tier=text&schema=1.5",
-      "?tier=text&schema=1&tier=rich",
-      "?tier=text&schema=1&bound=1",
-      "?tier=text&schema=1&session=x",
-      "?tier=text&schema=1&places=belt,pane",
-      "?tier=text&schema=1&places=",
-      "?tier=text&schema=1&since=abc",
-      "?tier=text&schema=1&hash=XYZ",
-      "?tier=text&schema=1&looks=yes",
+    const bad: readonly (readonly [string, string])[] = [
+      ["", "tier"],
+      ["?tier=text", "schema"],
+      ["?schema=1", "tier"],
+      ["?tier=html&schema=1", "tier"],
+      ["?tier=text&schema=0", "schema"],
+      ["?tier=text&schema=-1", "schema"],
+      ["?tier=text&schema=1.5", "schema"],
+      ["?tier=text&schema=1&tier=rich", "tier"],
+      ["?tier=text&schema=1&bound=1", "unknown"],
+      ["?tier=text&schema=1&session=x", "unknown"],
+      // The field the read no longer takes: `since` is refused like any other unknown field.
+      ["?tier=text&schema=1&since=1009", "unknown"],
+      ["?tier=text&schema=1&places=belt,pane", "places"],
+      ["?tier=text&schema=1&places=", "places"],
+      ["?tier=text&schema=1&hash=XYZ", "hash"],
+      ["?tier=text&schema=1&looks=yes", "looks"],
+      ["?tier=text&schema=1&looks=1&looks=1", "looks"],
     ];
-    for (const query of bad) {
-      expect(await refused(query)).toEqual({ query, status: 400, body: { ok: false, error: TRICK_READ_REFUSALS["trick.bad_query"].error, code: "trick.bad_query" }, store: "no-store" });
+    for (const [query, field] of bad) {
+      expect(await refused(query)).toEqual({ query, status: 400, body: { ok: false, error: TRICK_READ_REFUSALS["trick.bad_query"].error, code: "trick.bad_query", field }, store: "no-store" });
     }
+    // An unknown field's name is never echoed.
+    const echoed = await refused("?tier=text&schema=1&planted-name-x=1");
+    expect(JSON.stringify(echoed.body).includes("planted-name-x")).toBe(false);
     expect(rig.tricks.reads).toBe(reads);
   });
 
   test("the parse of a good query", () => {
-    const parsed = parseTrickReadQuery(new URLSearchParams("tier=base&schema=3&places=belt,status,belt&since=1009&hash=" + "a".repeat(64) + "&looks=1"));
-    expect(parsed.ok && { ...parsed.query, places: [...(parsed.query.places ?? [])] }).toEqual({ tier: "base", schema: 3, places: ["belt", "status"], since: 1009, hash: "a".repeat(64), looks: true });
+    const parsed = parseTrickReadQuery(new URLSearchParams("tier=base&schema=3&places=belt,status,belt&hash=" + "a".repeat(64) + "&looks=1"));
+    expect(parsed.ok && { ...parsed.query, places: [...(parsed.query.places ?? [])] }).toEqual({ tier: "base", schema: 3, places: ["belt", "status"], hash: "a".repeat(64), looks: true });
     const plain = parseTrickReadQuery(new URLSearchParams("tier=text&schema=1"));
     expect(plain).toEqual({ ok: true, query: { tier: "text", schema: 1, places: null, looks: false } });
   });

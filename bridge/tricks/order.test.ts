@@ -8,10 +8,14 @@ import { powersOfDir } from "./approved.ts";
 import type { OfficialEntry } from "./official.ts";
 import type { TrickOrigin } from "./origin.ts";
 import { compareByName, isOfficialFolder, officialIds, trickOrder, type OrderedTrick } from "./order.ts";
+import { OfficialTricks } from "./official-install.ts";
 import { TRICKS_DIR } from "./paths.ts";
 import { projectTrickRead } from "./read.ts";
 import type { RunOutcome } from "./run.ts";
 import { TricksService, type TricksServiceDeps } from "./service.ts";
+import { TricksStore } from "./store.ts";
+import { trickListRows } from "../../web/src/lib/tricks/list-order.ts";
+import { parseTrickDocument } from "../../web/src/lib/tricks/schema.ts";
 import { withSwitch, writeSwitches, type Switches } from "./switches.ts";
 
 // THE ONE ORDER of tricks (order.ts): the official ones in the official list's order, then the others by a
@@ -24,6 +28,13 @@ describe("compareByName", () => {
   test("a lower-case name by code unit, then id, then host", () => {
     const rows = [t("b", "beta"), t("a2", "Alpha"), t("a1", "alpha"), t("z", "Zulu"), t("u", "émile"), t("c", "Beta", "there"), t("c", "Beta", "away")];
     expect(rows.toSorted(compareByName).map((r) => `${r.id}@${r.host}`)).toEqual(["a1@here", "a2@here", "b@here", "c@away", "c@there", "z@here", "u@here"]);
+  });
+
+  test("the cleaned name: a leading zero-width or control character does not move a trick", () => {
+    const rows = [t("b", "beta"), t("a", "\u200bAlpha"), t("c", "\u0007Charlie"), t("z", "\u202ezulu")];
+    expect(rows.toSorted(compareByName).map((r) => r.id)).toEqual(["a", "b", "c", "z"]);
+    // A name that cleans to nothing compares as its id.
+    expect([t("m", "\u200b"), t("l", "lima")].toSorted(compareByName).map((r) => r.id)).toEqual(["l", "m"]);
   });
 
   test("blind to the locale: the same order whatever the runtime's language", () => {
@@ -249,8 +260,63 @@ describe("the service's order", () => {
     // In the answer, every part of `one` comes before any part of `two`, each in its document's order.
     const answer = projectTrickRead(read, { tier: "text", schema: 1, places: null });
     expect(answer.parts.map((p) => `${p.trick}/${p.part}`)).toEqual(["one/zz", "one/aa", "one/mm", "two/zz", "two/aa", "two/mm"]);
-    expect(answer.order).toEqual(["one", "two"]);
+    expect(answer.tricks.map((x) => x.id)).toEqual(["one", "two"]);
     expect(read.parts.filter((p) => p.trick === "one").map((p) => p.part)).toEqual(["zz", "aa", "mm"]);
     expect(read.parts.filter((p) => p.trick === "two").map((p) => p.part)).toEqual(["zz", "aa", "mm"]);
+  });
+});
+
+describe("a client's read holds this machine's tricks only", () => {
+  test("a trick and a part the store holds for another host are not read", async () => {
+    const r = await threeTricks();
+    await r.service.clientRead();
+    // The service's own store, as the scan left it: a test reaches past `private` to plant another host.
+    const store = r.service["store"];
+    expect(store).toBeInstanceOf(TricksStore);
+    store.setInfo({ host: "other-machine", id: "ghost", name: "Ghost", icon: "plug", on: true, state: "ok", places: ["belt"] });
+    const parsed = parseTrickDocument({ v: 1, asOf: "2026-11-08T09:00:00Z", parts: [{ at: "status", id: "far", chip: { text: "far away" } }] });
+    store.applyDocument("other-machine", "alpha", parsed, { asOf: "2026-11-08T09:00:00Z", fresh: "90s" });
+    // The store holds both now; the read the clients get does not.
+    const all = store.reply(undefined, undefined, undefined, { bound: false });
+    expect(all.tricks.some((x) => x.host === "other-machine")).toBe(true);
+    expect(all.parts.some((x) => x.host === "other-machine")).toBe(true);
+    const read = await r.service.clientRead();
+    expect(read.tricks.map((x) => x.id).toSorted()).toEqual(["alpha", "beta", "zed"]);
+    expect(read.tricks.every((x) => x.host === "lodge")).toBe(true);
+    expect(read.parts.every((x) => x.host === "lodge")).toBe(true);
+    expect(JSON.stringify(projectTrickRead(read, { tier: "rich", schema: 1, places: null })).includes("far away")).toBe(false);
+  });
+});
+
+describe("one order on the bridge and on the phone", () => {
+  test("Settings, Tricks draws the tricks in the service's order across the entry states", async () => {
+    // Entries: one not added (absent), one added at the listed version, one edited (taken), one at the
+    // previous version (update), and one trick added by hand.
+    const holder: EntriesHolder = { entries: [] };
+    const r = await rig({ officialEntries: () => holder.entries });
+    const zed = await makeTrick(r.configDir, "zed", "Zed");
+    await writeFile(join(zed, ".collie-origin.json"), JSON.stringify({ v: 1, ...origin("zed") }));
+    const beta = await makeTrick(r.configDir, "beta", "Beta");
+    await writeFile(join(beta, ".collie-origin.json"), JSON.stringify({ v: 1, ...origin("beta") }));
+    const betaListed = await hashOf(beta);
+    await writeFile(join(beta, "beta.sh"), "#!/bin/sh\nprintf '{ }'\n", { mode: 0o755 });
+    const old = await makeTrick(r.configDir, "old", "Old");
+    await writeFile(join(old, ".collie-origin.json"), JSON.stringify({ v: 1, ...origin("old", OLD_COMMIT) }));
+    const oldEntry: OfficialEntry = { ...entry("old"), previous: [{ commit: OLD_COMMIT, hash: await hashOf(old) }] };
+    await makeTrick(r.configDir, "alpha", "alpha");
+    holder.entries = [entry("missing"), oldEntry, entry("beta", betaListed), entry("zed", await hashOf(zed))];
+    const list = await new OfficialTricks({ configDir: r.configDir, stateDir: r.stateDir, env: {}, entries: () => holder.entries }).reply();
+    expect(list.tricks.map((e) => [e.id, e.state])).toEqual([
+      ["missing", "absent"],
+      ["old", "update"],
+      ["beta", "taken"],
+      ["zed", "added"],
+    ]);
+    const reply = await r.service.reply(undefined);
+    const read = await r.service.clientRead();
+    expect(read.order).toEqual(reply.order ?? []);
+    const drawn = trickListRows(reply.tricks.toReversed(), list, reply.order).flatMap((row) => (row.kind === "trick" ? [row.trick.id] : []));
+    expect(drawn).toEqual([...read.order]);
+    expect(projectTrickRead(read, { tier: "text", schema: 1, places: null }).tricks.map((x) => x.id)).toEqual(drawn);
   });
 });

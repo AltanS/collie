@@ -301,7 +301,7 @@ import { modeForWire } from "./crew/mode.ts";
 import type { CrewRuntime } from "./crew/config.ts";
 import type { CrewLead } from "./crew/lead.ts";
 import { crewDeviceOf, crewGate, type GateLevel } from "./crew/peer-gate.ts";
-import { parseTrickReadQuery, TRICK_READ_REFUSALS, trickReadAnswer, trickReadRefusalBody, TRICKS_API_VERSION, type ClientTricksSource, type TrickReadRefusal } from "./tricks/read.ts";
+import { parseTrickReadQuery, TRICK_READ_REFUSALS, trickReadAnswer, trickReadRefusalBody, TRICKS_API_VERSION, type ClientTricksSource, type TrickReadField, type TrickReadRefusal } from "./tricks/read.ts";
 import { asksBound, TRICKS_ROUTE_RIGHTS, tricksAutoRoute, tricksCodeRoute, tricksMediaRoute, tricksOfficialRoute, tricksRemoveRoute, tricksSwitchRoute, tricksTapRoute, tricksUndoRoute, tricksValueRoute, parseSince } from "./tricks/routes.ts";
 import type { OfficialTricksSurface } from "./tricks/official-install.ts";
 import type { RepoIndexSurface } from "./tricks/repo-index.ts";
@@ -4071,16 +4071,26 @@ export function startServer(opts: {
       }
       // A client's read of the parts (bridge/tricks/read.ts): a token at `read` and above (the rights table), a
       // paired device too. This machine's only: `?host=` is refused, never forwarded. No refusal names a trick,
-      // a part or the token, and nothing here writes a log line. A look counts only when the client says so.
+      // a part or the token, and the one log line (a failed read) names none. A look counts only when the client says so.
       if (pathname === TRICKS_PARTS_ROUTE && req.method === "GET") {
         const denied = guard(req, cfg, TRICKS_ROUTE_RIGHTS.clientRead, pairingGate);
         if (denied) return denied;
         const parsed = parseTrickReadQuery(url.searchParams);
-        if (!parsed.ok) return trickReadRefusal(parsed.code);
+        if (!parsed.ok) return trickReadRefusal(parsed.refusal.code, parsed.refusal.code === "trick.bad_query" ? parsed.refusal.field : undefined);
         const read = clientTricksRead(opts.tricks);
         if (read === undefined) return trickReadRefusal("trick.unavailable");
+        let answer: ReturnType<typeof trickReadAnswer>;
+        try {
+          answer = trickReadAnswer(await read(), parsed.query);
+        } catch {
+          // A read or a copy that failed is a 500 with its code, never an `ok` answer of nothing. The line
+          // names no trick, part or token.
+          console.warn("[tricks] a client's tricks read failed");
+          return trickReadRefusal("trick.read_failed");
+        }
+        // A look only for a read that came back whole: a failed read counts none.
         if (parsed.query.looks) opts.tricks?.noteWatched();
-        return json(trickReadAnswer(await read(), parsed.query), req.headers.get("accept-encoding"));
+        return json(answer, req.headers.get("accept-encoding"));
       }
       // The official list: the read is gated like the list, the add and the update like the switch,
       // since they bring code onto the machine. Only a paired phone with the write right gets past the
@@ -11390,8 +11400,8 @@ function clientTricksRead(tricks: TricksSurface | undefined): (() => Promise<Cli
   return tricks.clientRead.bind(tricks);
 }
 
-function trickReadRefusal(code: TrickReadRefusal): Response {
-  return secure(new Response(JSON.stringify(trickReadRefusalBody(code)), { status: TRICK_READ_REFUSALS[code].status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }));
+function trickReadRefusal(code: TrickReadRefusal, field?: TrickReadField): Response {
+  return secure(new Response(JSON.stringify(trickReadRefusalBody(code, field)), { status: TRICK_READ_REFUSALS[code].status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }));
 }
 
 function jsonError(

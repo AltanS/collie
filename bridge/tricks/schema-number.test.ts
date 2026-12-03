@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
+import { createHash } from "node:crypto";
+
 import type { JsonObject } from "../../web/src/lib/json.ts";
-import { KIND_NAMES, RICH_KIND_NAMES, tierOf } from "../../tree/vocabulary.ts";
+import { KIND_NAMES, KINDS, RICH_KIND_NAMES, tierOf } from "../../tree/vocabulary.ts";
 import { SCHEMA_DISABLED, TRICK_PARTS_SCHEMA, projectTrickRead, trickReadAnswer, trickReadHash, type ClientTricksSource, type PartSchemaNeed, type ReadPart, type TrickReadTier } from "./read.ts";
 
 // THE FORM OF A PART for one client: a value or a text form, by its tier, its pictures and the schema number it
@@ -55,6 +57,18 @@ describe("the tiers", () => {
     expect(forms("rich", 1)).toEqual({ belt: "value", status: "value", base: "value", rich: "value", image: "text", float: "text" });
   });
 
+  test("a part's `fallback` says why it is text where the tier asked a value", () => {
+    const fallbacks = (tier: TrickReadTier, schema: number, need?: PartSchemaNeed) =>
+      Object.fromEntries(projectTrickRead(source(), { tier, schema, places: null }, need).parts.map((part) => [part.part, part.fallback ?? null]));
+    // The text tier asked text: no fallback, but a picture always says so.
+    expect(fallbacks("text", 1)).toEqual({ belt: null, status: null, base: null, rich: null, image: "picture", float: "picture" });
+    expect(fallbacks("base", 1)).toEqual({ belt: null, status: null, base: null, rich: "kinds", image: "picture", float: "picture" });
+    expect(fallbacks("rich", 1)).toEqual({ belt: null, status: null, base: null, rich: null, image: "picture", float: "picture" });
+    const raised: PartSchemaNeed = () => TRICK_PARTS_SCHEMA + 1;
+    expect(fallbacks("rich", 1, raised)).toEqual({ belt: "schema", status: "schema", base: "schema", rich: "schema", image: "picture", float: "picture" });
+    expect(fallbacks("text", 1, raised)).toEqual({ belt: null, status: null, base: null, rich: null, image: "picture", float: "picture" });
+  });
+
   test("a picture's text form names no file and no source", () => {
     const body = projectTrickRead(source(), { tier: "rich", schema: 1, places: null });
     const image = body.parts.find((p) => p.part === "image");
@@ -65,9 +79,21 @@ describe("the tiers", () => {
 });
 
 describe("the schema number", () => {
-  test("today every part needs the one number, and the answer names it", () => {
+  test("today every part needs the one number, and the answer names it as `schemaMax`", () => {
     expect(TRICK_PARTS_SCHEMA).toBe(1);
-    expect(projectTrickRead(source(), { tier: "rich", schema: 1, places: null }).schema).toBe(1);
+    expect(projectTrickRead(source(), { tier: "rich", schema: 1, places: null }).schemaMax).toBe(1);
+  });
+
+  test("the vocabulary a part may use is frozen at this number", () => {
+    // The kind names, their tiers, and every attribute a trick may write with its value rule. A change here
+    // changes what an older client gets: raise TRICK_PARTS_SCHEMA in bridge/tricks/read.ts, teach
+    // `partSchemaNeed` which parts need the new number, and then update this hash.
+    const table = KIND_NAMES.map((kind) => {
+      const spec = KINDS[kind];
+      return [kind, spec.tier, Object.entries(spec.attrs).map(([name, attr]) => [name, attr.value, attr.acts, attr.hint]).toSorted((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1))];
+    });
+    const hash = createHash("sha256").update(JSON.stringify(table)).digest("hex");
+    expect({ schema: TRICK_PARTS_SCHEMA, hash }, "the vocabulary changed: raise TRICK_PARTS_SCHEMA, then update this hash").toEqual({ schema: 1, hash: "c2da3c3c1758915f0cf1261d2c69fc1d78fc9e698e076d85f9ba2838b0286c30" });
   });
 
   const raised: PartSchemaNeed = () => TRICK_PARTS_SCHEMA + 1;
@@ -110,29 +136,33 @@ describe("places", () => {
   test("only the places asked for", () => {
     const body = projectTrickRead(source(), { tier: "rich", schema: 1, places: new Set(["belt", "float"]) });
     expect(body.parts.map((p) => p.part)).toEqual(["belt", "float"]);
-    expect(body.present).toEqual([
-      { trick: "legs", part: "belt" },
-      { trick: "legs", part: "float" },
-    ]);
   });
 });
 
 describe("unchanged", () => {
-  const ask = { tier: "base" as const, schema: 1, places: null, looks: false };
+  const ask = { tier: "base" as const, schema: 1, places: null };
 
-  test("both `since` and `hash` must match; then the answer is the rev and the hash alone", () => {
+  test("the hash alone decides: a match is the rev and the hash alone, also at another rev", () => {
     const full = trickReadAnswer(source(), ask);
     if ("unchanged" in full) throw new Error("the first read is whole");
-    const same = trickReadAnswer(source(), { ...ask, since: 1009, hash: full.hash });
-    expect(same).toEqual({ ok: true, rev: 1009, hash: full.hash, unchanged: true });
-    for (const query of [
-      { ...ask, since: 1009 },
-      { ...ask, hash: full.hash },
-      { ...ask, since: 1008, hash: full.hash },
-      { ...ask, since: 1009, hash: "0".repeat(64) },
-    ]) {
-      expect("unchanged" in trickReadAnswer(source(), query)).toBe(false);
-    }
+    expect(trickReadAnswer(source(), { ...ask, hash: full.hash })).toEqual({ ok: true, rev: 1009, hash: full.hash, unchanged: true });
+    // The rev moved and nothing a client sees changed: still unchanged, with the new rev.
+    const later = { ...source(), rev: 1100 };
+    expect(trickReadAnswer(later, { ...ask, hash: full.hash })).toEqual({ ok: true, rev: 1100, hash: full.hash, unchanged: true });
+    for (const query of [ask, { ...ask, hash: "0".repeat(64) }]) expect("unchanged" in trickReadAnswer(source(), query)).toBe(false);
+  });
+
+  test("the hash covers lastRunAt, asOf and fresh", () => {
+    const base = trickReadAnswer(source(), ask);
+    const moved = (change: (raw: { tricks: JsonObject[]; parts: JsonObject[] }) => void) => {
+      const raw = JSON.parse(JSON.stringify(source()));
+      change(raw);
+      const answer = trickReadAnswer(raw, ask);
+      return answer.hash;
+    };
+    expect(moved((raw) => Object.assign(raw.tricks[0] ?? {}, { lastRunAt: "2026-12-03T11:00:00.000Z" }))).not.toBe(base.hash);
+    expect(moved((raw) => Object.assign(raw.parts[0] ?? {}, { asOf: "2026-12-03T11:00:00.000Z" }))).not.toBe(base.hash);
+    expect(moved((raw) => Object.assign(raw.parts[0] ?? {}, { fresh: "120s" }))).not.toBe(base.hash);
   });
 
   test("the hash is of the projected answer: another tier, another hash; another rev with the same content, the same hash", () => {

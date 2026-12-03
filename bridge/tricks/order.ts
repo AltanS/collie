@@ -13,6 +13,7 @@
 import type { WireTrickInfo } from "../../web/src/lib/tricks/schema.ts";
 import type { FoundTrick } from "./discover.ts";
 import { isListedOrigin, listedVersion, type OfficialEntry } from "./official.ts";
+import { shownName } from "./read.ts";
 
 /** What the order reads of a trick. */
 export type OrderedTrick = Pick<WireTrickInfo, "id" | "name" | "host">;
@@ -23,9 +24,12 @@ function codeUnitCompare(a: string, b: string): number {
   return 0;
 }
 
-/** The community order: by a locale-blind lower-case name, then id, then host, each by code unit. */
+/**
+ * The community order: by a locale-blind lower-case name, then id, then host, each by code unit. The name is the
+ * one every client shows (read.ts `shownName`: cleaned, or the id), so a hidden character never moves a row.
+ */
 export function compareByName(a: OrderedTrick, b: OrderedTrick): number {
-  const byName = codeUnitCompare(a.name.toLowerCase(), b.name.toLowerCase());
+  const byName = codeUnitCompare(shownName(a.name, a.id).toLowerCase(), shownName(b.name, b.id).toLowerCase());
   if (byName !== 0) return byName;
   const byId = codeUnitCompare(a.id, b.id);
   if (byId !== 0) return byId;
