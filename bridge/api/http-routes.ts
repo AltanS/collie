@@ -15,7 +15,8 @@
 //
 // `see` is lists and states, never the text of a screen or a message: where a route's body holds such
 // text, `view: "local"` makes a `see` client get the local key's view of it (bridge/local-key.ts), and a
-// `read` client the full body. `view: "local-always"` gives every client the view.
+// `read` client the full body. `view: "local-always"` gives every client the view; on the tricks list that
+// view also leaves out the error line, program text at every level (bridge/local-key.ts `clientTricksView`).
 //
 // THE OWNER'S CLIENT (M109 spec 04a). A token of kind `owner` (`collie token mint --owner`) is the person's
 // own client: it reaches every client row at `read`, and the rows marked `owner: true` below, which stay
@@ -81,7 +82,7 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/config"), level: "see", view: "local", op: "config", reason: "the bridge's settings; `see` gets the local key's view (none of the operator's rows)" },
   { methods: ["GET"], path: exact("/api/crew"), level: "see", op: "machines", reason: "the crew report on a lead; no screen or message text" },
   { methods: ["GET"], path: exact("/api/telemetry"), level: "see", op: "hello", reason: "whether the install ping is on, and which switch decided" },
-  { methods: ["GET"], path: exact("/api/tricks"), level: "see", view: "local-always", op: "sessions", reason: "each trick's switch, state and last error; every client gets the local key's view, never a part" },
+  { methods: ["GET"], path: exact("/api/tricks"), level: "see", view: "local-always", op: "sessions", reason: "each trick's switch, state and last run; every client gets the local key's view without the error line, which can hold program output, and never a part; a `read` client reads the line, masked, in the parts read below" },
   { methods: ["GET"], path: exact("/api/update/check"), level: "see", view: "local-always", op: "machines", reason: "the crew's update verdicts; every client gets the local key's view, never the log tail" },
   { methods: ["GET"], path: exact("/api/events"), level: "see", op: "events", reason: "the events after a cursor, waiting up to 25 seconds for one: ids and states, never text; `?host=` is refused, events are per machine" },
   { methods: ["POST", "GET", "DELETE"], path: exact("/api/mcp"), level: "see", op: "mcp", reason: "the MCP server for an agent's client: one JSON-RPC message per POST, three read tools, for a `send` token `send_message`, `inbox` and `ask_operator`, and for a `control` token `list_launchers`, `start_session` and `stop_session`, each held to the token's level; GET and DELETE answer 405; client tokens only" },

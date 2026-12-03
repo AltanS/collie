@@ -58,6 +58,11 @@ refuses every other route, before it does anything else.
 | `send` | All of `read`, `POST /api/pane/<session id>/message` (a program's message to one session), `GET /api/client/inbox` (the replies and the answers), and `POST /api/client/ask`, `GET` and `DELETE /api/client/ask/<id>` (a program's ask). |
 | `control` | All of `send`, `GET /api/client/launchers` (your `launchers.toml` rows), `POST /api/client/session` (start one) and `POST /api/client/session/<session id>/stop` (stop a session it started). |
 
+The short form of `GET /api/tricks` is the same for every level: each trick's `id`, `on`, `state`,
+`lastRunAt`, and `pending` when a new version waits. It holds no error line, because that line can quote the
+trick program's output. A `read` token reads the error line, with secrets masked, as `error` in
+`GET /api/tricks/parts`.
+
 The pane's command list for the composer (`…/claude-commands`) reads this machine's disk, so it stays with a paired device: a token gets `403` there.
 
 An unknown, revoked, switched-off or expired token answers `403` over HTTP and `401` on the MCP server.
