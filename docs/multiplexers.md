@@ -9,6 +9,20 @@ a pane. A durable agent with no screen is not a terminal, and [Durable agents](d
 Herdr, tmux, zellij and Rex use the word "session" for a grouping of their own. Collie calls a Herdr
 session a group, and a tmux, zellij or Rex session a space.
 
+## Pick your terminal
+
+Open the page for your terminal, or the notes for it further down this page.
+
+| Terminal | What it covers |
+| --- | --- |
+| [Herdr](herdr.md) | Setting it up, the default terminal, the Herdr core (`herdr-core`) and herdr-app, and its Collie panel |
+| [tmux](tmux.md) | Setting it up, the binary and socket notes, the window-size crash case, and getting your windows back after a reboot |
+| [zellij](zellij.md) | Setting it up, sessions, `XDG_RUNTIME_DIR`, and what to do after a reboot |
+| [Rex](rex.md) | Setting it up, and the experimental support: which agents Rex names, what works, and what works differently |
+| [Tern](#tern-notes) | The notes for Tern, further down this page |
+| [tuios](#tuios-notes) | The notes for tuios, further down this page |
+| [durable](#durable-notes) | A durable agent has no screen and is not a terminal: its notes, further down this page, name its pages |
+
 ## Pointing Collie at a multiplexer
 
 Name the backend in `COLLIE_MUX`, point it at an endpoint, restart, and install the beacon hooks.
@@ -98,7 +112,7 @@ writes the name to `.env`, so running `collie start` later drives the same multi
 
 With `COLLIE_MUX` unset, `start` probes for Herdr, tmux, and zellij, prompts for a backend, and
 writes the answer to `.env`. It looks for the Herdr core too, but only on a machine without the
-Herdr TUI ([herdr-core notes](#herdr-core-notes)). For the full configuration reference, see
+Herdr TUI ([herdr-core notes](herdr.md#herdr-core-notes)). For the full configuration reference, see
 [`MUX_CONTRACT.md` → Pointing a collie at a multiplexer](../MUX_CONTRACT.md#pointing-a-collie-at-a-multiplexer).
 
 `collie hooks install claude` installs Collie's [beacon](#agent-beacons-optional-linux) hooks, which
@@ -116,48 +130,16 @@ hooks while it runs. Restart an older Claude.
 
 ### tmux notes
 
-`COLLIE_TMUX_BIN` is usually left unset. Collie checks a list of standard paths and does not read
-`PATH`, which background services and Herdr actions do not share with login shells.
-
-> **Note.** Keep socket paths short. Unix domain sockets longer than roughly 100 characters fail to
-> connect, and tmux returns `error connecting to … (File name too long)`. Use `/run/user/<uid>/` or
-> `/tmp` rather than a deep directory path.
-
-On tmux versions before 3.7 with `window-size` set to `manual`, creating a window crashes the
-server. Collie blocks window creation in this state and tells you to run
-`tmux set -g window-size latest`; [Requirements](install.md#requirements) lists the tested
-versions.
-
-With `automatic-rename` on, tmux renames a window after whatever program is running in it; Collie
-shows the last folder of that window's active pane instead, since a screenful of tabs named `bash`
-says nothing. A window you named yourself keeps that name.
+On tmux a space is a tmux session and a tab is a window ([the table below](#what-changes-compared-with-herdr)).
+Collie finds the tmux binary in a list of standard paths and does not read `PATH`. [tmux](tmux.md#tmux-notes)
+has the notes on socket paths and the window-size crash case.
 
 ### zellij notes
 
-If your distribution lacks zellij packages, download a binary from
-[zellij's GitHub releases](https://github.com/zellij-org/zellij/releases) and place it in your
-`PATH`.
-
-Leaving the endpoint empty defaults to the single running session. If zero or multiple sessions
-exist, Collie halts with an error instead of selecting one. If a named session exits, Collie reports
-it by name instead of switching to an active one.
-
-Zellij requires `XDG_RUNTIME_DIR` to locate sessions. If Collie reports all sessions as exited,
-verify that the systemd service includes this environment variable
-([contract](../MUX_CONTRACT.md#pointing-a-collie-at-a-multiplexer)).
-
-Zellij sessions persist independently of their initial terminal. Create a session with
-`zellij -s collie-zellij` and detach using `Ctrl o` `d`. On headless hosts,
-`zellij attach --create-background collie-zellij` starts a detached session directly (verified on
-zellij 0.44.2).
-
-> **Note.** Collie manages active sessions, but it does not create or restart them.
-
-Zellij has no **New worktree**. A worktree opens as a new space, and Collie cannot open one on
-zellij.
-
-Zellij 0.44 and later reports each pane's folder, so zellij panes get the Files button and show
-their branch. An older zellij reports no folder, and its panes have neither.
+On zellij a space is the session, exactly one, so the phone drops the space strip
+([the table below](#what-changes-compared-with-herdr)). Collie manages active sessions and does not
+create or restart them. [zellij](zellij.md#zellij-notes) has the binary, the endpoint and the
+`XDG_RUNTIME_DIR` notes.
 
 ### Tern notes
 
@@ -178,78 +160,9 @@ Collie does not detect Tern on its own, as it does not detect tuios: name it wit
 
 ### Rex notes
 
-Rex is Superlogical's terminal server: it keeps your sessions running when you close the app.
-Collie mirrors it as an experiment.
-
-> **Experimental.** Rex support is new, and Rex itself is in beta. The support may change, or be
-> withdrawn, in a patch release. It is off until you name it with `COLLIE_MUX=rex`, and a first run
-> never picks it on its own. Collie was tested on **Rex 0.0.1795019727**, the Linux server.
-
-Rex names an agent from the status the agent reports about itself:
-
-| Agent | Rex names it | Chat and History |
-| --- | --- | --- |
-| Claude Code | yes, tested on 2.1.329 | yes, with `collie hooks install claude` |
-| Codex | yes, tested on 0.170.0, once you trust its folder | no |
-| pi | yes, tested on 1.3.0 | no |
-| Grok | yes, tested on 1.0.89 | no |
-| omp | from 18.8.7 on | no |
-| opencode | no, 1.19 reports nothing | no |
-
-An agent that Rex does not name shows as a shell. A tested version is the one Collie was checked
-with, and an older one may work too.
-
-What works: the terminal view, sends, the permission and question cards, the keys, new tabs and
-new spaces, closing a pane or a tab, and renaming a tab. Collie was developed and tested on a Linux
-Rex server, at API revisions 18 and 19. The
-contributor also ran the probe and the write test on a macOS Rex app at API revision 11, and the
-commit reports that both passed and that the keys arrived as on Linux. macOS reports are welcome.
-
-**Before you turn it on.** On Linux, `rex server install` enables systemd's `rex.socket`, and then
-any connection starts the server, Collie's too. Collie looks at the server every few seconds, so
-such a server never idles out while Collie runs. To keep it stopped, stop `rex.socket` and
-`rex.service` together.
-
-```bash
-COLLIE_MUX=rex collie start
-# optional: gives a Claude pane its History
-collie hooks install claude
-```
-
-Collie shows each Rex session as a space, each window as a tab, and each block as a pane. A
-block that is not a terminal has no screen, and Collie leaves it out. A window that you have not
-named shows as unnamed, because Rex gives it a label of its own (`Window` and the last 8
-characters of its id).
-
-The status is what the program in the block reports about itself, and any program can print one.
-Rex drops it when the program that printed it exits. Collie does not read a status that the block's
-own shell prints, for example with `printf` at the prompt, so a plain shell never shows as an agent
-that needs you. A program that you start from the shell can still claim any status while it runs.
-
-Rex does not know the conversation id, so a pane's History needs the hooks. They name the session
-through `$REX_BLOCK` and `$REX_SERVER`, which Rex sets in every block.
-
-The endpoint is the Rex server. Leave it empty to use the server that `rex` finds by itself, or set
-anything `rex -S` takes. Collie asks `rex` never to start a server: start yours with
-`rex server start`, or `rex server install` to start it at boot. `collie doctor` prints the `rex`
-binary it found, the server's address and its API revision, and it warns on a revision that Collie
-was not tested with.
-
-Some things work differently on Rex:
-
-- A pane counts as the one your terminal shows only while a Rex app is attached to its session. On
-  a server with no app attached, no pane is focused.
-- Rex has no screen client on Linux, so a Linux Rex server never shows a pane as focused.
-- Show in terminal is not offered. A Rex focus moves a screen only where a Rex app shows the
-  session, and Collie was never tested with one.
-- Pane rename is not offered: Rex gives every block a label of its own choosing, so Collie cannot
-  tell your name from its default. Tab rename works.
-- The Keys tray sends only keys that Rex can send as they are. A chord with Cmd or Super, Alt with
-  a capital letter and `+` under a modifier are refused, and so is a symbol that Rex has no key for,
-  such as `?`. Text you type in the composer is not a key press, and this limit does not touch it.
-- A read of a pane takes only the end of its output, in two short `rex` calls. Load older can need
-  more rows than that tail holds, and then it reads the whole scrollback, so it is slower on a very
-  long one. Rex keeps about 100,000 lines.
+Rex is Superlogical's terminal server: it keeps your sessions running when you close the app. Collie
+mirrors it as an experiment, and it stays off until you name it with `COLLIE_MUX=rex`.
+[Rex](rex.md#rex-notes) lists which agents Rex names, what works, and what works differently.
 
 ### durable notes
 
@@ -294,128 +207,15 @@ Some things work differently on tuios:
 
 ### herdr-core notes
 
-`herdr-core` is the new Herdr core. `hc` is its command line, and herdr-app is the window that draws
-its terminals. The core keeps terminals alive and knows nothing about panes, tabs or spaces.
-herdr-app keeps those in a document inside the core, and Collie reads that document to show the same
-spaces and tabs. The Herdr TUI (`herdr`) is another product with another socket, and Collie keeps it
-as a separate multiplexer.
-
-```bash
-COLLIE_MUX=herdr-core collie start
-collie hooks install claude   # History and Chat for Claude panes
-```
-
-With `COLLIE_MUX` unset, Collie picks the core on its own only when the core's socket is there and
-the Herdr TUI is neither running nor installed. Installed means `~/.config/herdr/config.toml` or a
-`herdr.collie` folder under `~/.config/herdr/plugins/config/`. The bridge says why in one log line,
-also when it does not pick the core, and `collie start` writes the choice to `.env`. A machine with
-the Herdr TUI keeps `herdr`, even while the TUI is not running yet. Name `herdr-core` to say
-otherwise. A socket file left by a core that stopped is still picked on a machine without the TUI,
-and then reads as unreachable in the log and in `collie doctor`. `collie status` shows the
-multiplexer and, when nobody named it, why.
-
-The core's machine list (`hc machine ls`) is a source of candidates for `collie crew add`, and a
-crew member may run the core with no Herdr TUI. See
-[Herdr machines and the crew](crew.md#herdr-machines-and-the-crew).
-
-The core can run several named sessions, and Collie calls each one a group. Collie drives one of them,
-so an instance has one group, and the phone does not show it. It dials the socket that `hc`
-would: `HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<session>.sock`, else
-`/run/user/<uid>/herdr-core/<session>.sock` when that directory exists, else
-`${XDG_STATE_HOME:-~/.local/state}/herdr-core/<session>/<session>.sock` (macOS). The session is
-`HC_SESSION` or `default`. Pick another
-session with `HC_SESSION` or `COLLIE_MUX_ENDPOINT_HERDR_CORE`, then `collie restart`. `collie start`
-writes `COLLIE_MUX`, `HC_SESSION` and `HC_SOCKET` (when you set them) into the service unit, so a
-restart dials the same session. `HERDR_SOCKET_PATH` is the TUI's and the core ignores it.
-
-What works:
-
-- Panes, with their screens, from the core. The screen is plain text, so the mirror shows no colour.
-- Typing, and the keys in the Keys tray. A Super or Command chord, Ctrl+Enter, and a modified key the
-  core has no name for are refused.
-- Which agent runs in a pane and what it does. The core takes this from the program's own status
-  report, so Claude Code reads as `claude`. A program that sends no report, such as Oh My Pi (`omp`),
-  is named from the program that runs in the terminal, and its pane shows no status.
-- Closing a terminal, and opening a new tab in a space (a new shell that herdr-app shows as a tab).
-- Live updates. The core pushes terminal and layout changes, so the phone does not wait for a poll.
-- History and Chat for a Claude pane, once `collie hooks install claude` is done. The core does not
-  know the agent's conversation, so the hook supplies it from the terminal's `HC_TERMINAL_ID`. The
-  hook never changes the agent name or the status the core reported. A pane that stays quiet for
-  more than twelve hours keeps its Chat and History while the Claude process still runs. Collie drops
-  the session when the process is gone.
-- History and Chat for a pi or Oh My Pi pane, with no hook. Collie finds the pane's session log from
-  the pane's folder: pi keeps one log folder per working directory, and the newest log whose header
-  names that folder is the pane's.
-- Two Oh My Pi or pi panes in one folder, each with its own Chat. Without help, Collie cannot tell
-  their logs apart, so both show the empty card. The extension labels its terminal with the path of
-  its session file (`omp.session_file` or `pi.session_file`), and Collie opens that file for that
-  pane. Copy `omp-extension/collie-session-label.ts` into `~/.omp/agent/extensions/` (see
-  `omp-extension/README.md`) or `pi-extension/collie-session-label.ts` into `~/.pi/agent/extensions/`
-  (see `pi-extension/README.md`), and copy it again after each Collie upgrade. Check the label with
-  `hc get <terminal> --json`, field `labels`. A wrong label can only point at one of your own
-  sessions in that same folder.
-
-What looks different on the core:
-
-- **The mirror has no colour.** The core hands out the screen as plain text. The phone shows the
-  words and the layout of the screen, and none of the agent's colours.
-- **Claude's History needs a hook.** The core does not know the agent's conversation. A Claude pane has
-  History and Chat once `collie hooks install claude` is done. pi and Oh My Pi need no hook, because
-  Collie finds their log from the pane's folder. A fresh pi or Oh My Pi pane shows an empty Chat until
-  the agent's first reply, because pi writes its log only then. An older log in the same folder is not
-  shown for a pane whose program started after it, and `pi --resume` keeps its Chat.
-- **Text and submit stay separate.** Collie checks the input box before submitting. Multiline
-  insertion and Oh My Pi's follow-up key use direct input, without the core's named-key quiet wait.
-- **The last viewer sets the width.** The terminal has the width of the last window that looked at it.
-  herdr-app on a phone makes Claude narrow, and the phone then shows it narrow too. When no window
-  looks at the terminal, it goes back to 200 columns.
-- **Some dialogs cannot be answered from the phone yet.** A dialog of pi, opencode or Oh My Pi that
-  marks the chosen row by colour alone shows no tappable options on the core, because the core sends
-  no colour. The card offers Escape, and you answer on the screen. This waits for a colour option in
-  the core, asked for in [herdr-core issue 68](https://github.com/herdrdev/herdr-core/issues/68). Claude and Codex dialogs are read from their words and work.
-  So does pi's question, when the core answers the read.
-- **The mirror shows the screen; older lines come when you ask.** The core holds a terminal's keys
-  while it reads older lines, and under a dialog one such read takes about 25 seconds. So the phone's
-  mirror reads the screen alone, and Load older at the top of the mirror reads the lines above it,
-  once per tap. While the agent waits on you, Load older waits too, and says so.
-  If the agent's transcript cannot be found, Load older remains available for any terminal rows the
-  core retained; it does not reconstruct output the terminal no longer holds.
-
-What the core cannot do:
-
-- Rename a terminal, a tab or a space. The names belong to herdr-app. A new space is named after
-  its folder.
-- Focus a terminal, so "Show in terminal" is missing. herdr-app keeps focus on its own screen.
-- Show colour. The core hands out the screen as text only.
-- Show History for a Claude pane before its hook is installed, or for an agent other than Claude, pi and Oh My Pi.
-- Show a terminal on another machine. Terminals of machines added to the core (`box/t7`) are not
-  shown. Add that machine to your [crew](crew.md) and its own Collie shows them.
-- List sessions.
-
-`collie doctor` has two rows for it. `hc-socket` dials the socket and shows the core's version and how
-many terminals it keeps. `hc-version` shows `hc --version`. [Troubleshooting](troubleshooting.md)
-lists the fixes.
+`herdr-core` is the new Herdr core, and `hc` is its command line. herdr-app is the window that draws
+its terminals. The Herdr TUI (`herdr`) is another product with another socket, and Collie keeps it
+as a separate multiplexer. [Herdr](herdr.md#herdr-core-notes) has how to name the core, what works,
+what looks different, and what the core cannot do.
 
 ### The Collie panel for herdr-app
 
-herdr-app can show a small Collie panel: the bridge's state, the phone URL, and a button to pair a
-phone. Collie never installs it. Copy the folder into herdr-app's mods folder by hand:
-
-```bash
-git clone --depth 1 https://github.com/AltanS/collie /tmp/collie-mod
-cp -r /tmp/collie-mod/herdr-app-mod/collie ~/.config/herdr-app/mods/collie
-herdr-app check ~/.config/herdr-app/mods/collie
-```
-
-> **Experimental.** The panel passes `herdr-app check`, but it has not run in a live herdr-app
-> window yet. It needs Collie 1.25.0 or newer on your PATH and herdr-app 0.1.7 or newer.
-
-The panel shows whether the bridge runs, its version, mode, port and service, the phone URL and how
-many devices are paired. Its buttons run `collie start`, `stop`, `restart` and `push-test`. **Pair a
-phone** shows a single-use code and its QR code, and writes the code nowhere. On a machine with two
-instances, give the panel's block the prop `{ "instance": "hc" }` in your layout to watch the named
-instance. To remove the panel, delete `~/.config/herdr-app/mods/collie`. The
-[mod's README](https://github.com/AltanS/collie/blob/main/herdr-app-mod/collie/README.md) lists every program it runs.
+herdr-app can show a small Collie panel, and Collie never installs it. It is experimental.
+[Herdr](herdr.md#the-collie-panel-for-herdr-app) has the steps to copy it in and to remove it.
 
 ### Two instances on one machine
 
@@ -639,12 +439,8 @@ exact specification.
 Without active beacons, tmux, zellij and Tern present panes as raw shells, and pane history is marked
 unavailable rather than returning empty content.
 
-On Herdr, a Claude pane's Chat and History follow the pane's own Claude process. Herdr names the
-conversation that last started in the pane, and a `claude -p` run started by the agent can start one
-there too. So on Linux, Collie also reads the file Claude Code keeps for the pane's own process,
-`~/.claude/sessions/<pid>.json` (or the same file under `CLAUDE_CONFIG_DIR`). It checks the process id
-and its start time first. When the file names another conversation, Collie shows that one. With no
-such file, Collie uses Herdr's answer.
+On Herdr, a Claude pane's Chat and History follow the pane's own Claude process.
+[Herdr](herdr.md#chat-and-history-for-a-claude-pane) says how.
 
 ### Two things that feel different on the phone
 
@@ -664,35 +460,13 @@ such file, Collie uses Herdr's answer.
 
 ### tmux tips, getting your windows back after a reboot
 
-```bash
-claude --resume      # reconnects the conversation, not the window
-```
-
-Collie does not store multiplexer state. Restarting a tmux server destroys its windows, leaving the
-dashboard empty. Standard tmux plugins restore the window layouts and working directories:
-[tpm](https://github.com/tmux-plugins/tpm) for plugin management,
-[tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) for saving session trees, and
-[tmux-continuum](https://github.com/tmux-plugins/tmux-continuum) for automated snapshots.
-
-> **Note.** Running agent processes are not preserved. Restart Claude Code manually after recovery.
+Restarting a tmux server destroys its windows, and Collie does not store multiplexer state.
+[tmux](tmux.md#tmux-tips-getting-your-windows-back-after-a-reboot) lists the plugins that restore them.
 
 ### zellij tips, after a reboot there is nothing to restore
 
-```bash
-zellij -s collie-zellij                                  # start the session
-zellij attach --create-background collie-zellij          # headless: start it detached
-claude --resume                                           # reconnects the agent
-```
-
-Zellij does not provide an equivalent to tmux-resurrect. Sessions persisted after terminal
-detachment show as `(EXITED - attach to resurrect)`, and attaching triggers re-execution of session
-commands, so a reboot means starting the session fresh with one of the commands above and launching
-agents inside it, reconnecting each with `claude --resume` or `claude --continue`.
-
-> **Note.** Because attaching produces side effects, Collie does not attach to or resurrect
-> sessions. Exited sessions appear as *unreachable*, and the UI displays a disconnection banner
-> instead of an empty session list.
-
+Zellij does not provide an equivalent to tmux-resurrect, so a reboot means starting the session fresh.
+[zellij](zellij.md#zellij-tips-after-a-reboot-there-is-nothing-to-restore) has the commands.
 
 ## Agent beacons (optional, Linux)
 

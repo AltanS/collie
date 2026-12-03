@@ -44,7 +44,7 @@ Claude Code running. Run `herdr` again to reattach.
 
 Run `zellij -s claude`, start `claude`, detach with `Ctrl o` then `d`, and reattach with
 `zellij attach claude`. Collie mirrors only one zellij session. See
-[zellij notes](multiplexers.md#zellij-notes).
+[zellij notes](zellij.md#zellij-notes).
 
 ## Run several Claude Code sessions at once
 

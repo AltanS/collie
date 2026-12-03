@@ -155,7 +155,11 @@ runs the client in your browser against mock data without requiring installation
 | | |
 | --- | --- |
 | [**Sessions**](./docs/sessions.md) | What a session is, where sessions come from, a terminal or a durable agent, and what the phone shows for each |
-| [**Terminals**](./docs/multiplexers.md) | Pointing Collie at Herdr, the Herdr core (`herdr-core`), tmux, zellij, tuios, Tern or Rex, what each can answer, two [instances](./docs/terminology.md#instance) on one machine, and agent beacons. Experimental for the Herdr core, tmux, zellij, tuios, Tern and Rex; bug reports wanted |
+| [**Terminals**](./docs/multiplexers.md) | The overview: a list that links to the page of each terminal, pointing Collie at Herdr, the Herdr core (`herdr-core`), tmux, zellij, tuios, Tern or Rex, what each can answer, two [instances](./docs/terminology.md#instance) on one machine, and agent beacons. Experimental for the Herdr core, tmux, zellij, tuios, Tern and Rex; bug reports wanted |
+| [**Herdr**](./docs/herdr.md) | The default terminal: setting it up, the Herdr core (`herdr-core`) and herdr-app, what works, what looks different and what the core cannot do, the Collie panel for herdr-app, and how a Claude pane's Chat and History follow its process |
+| [**tmux**](./docs/tmux.md) | tmux with Collie: setting it up, the binary and socket paths, the window-size crash case, and getting your windows back after a reboot |
+| [**zellij**](./docs/zellij.md) | zellij with Collie: setting it up, its binary, one session at a time, `XDG_RUNTIME_DIR`, what it cannot do, and what to do after a reboot |
+| [**Rex**](./docs/rex.md) | Rex with Collie, an experiment: setting it up, which agents Rex names, what works, what to know before you turn it on, and what works differently |
 
 ### Durable agents
 

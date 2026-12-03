@@ -296,7 +296,7 @@ When it picks the core, `collie start` says so and writes `COLLIE_MUX=herdr-core
 carries the same choice. `collie update` then runs no `herdr plugin` command. To drive one named
 core session, export `HC_SESSION` or `HC_SOCKET` before `collie start`; the unit keeps them. Install
 the Claude hooks with `collie hooks install claude` for History. What the core can and cannot do is
-in [herdr-core notes](multiplexers.md#herdr-core-notes).
+in [herdr-core notes](herdr.md#herdr-core-notes).
 
 Machines you add with `hc machine add` show up in `collie crew add` on this machine. A member with
 only the core installed joins the crew like any other. Run `hc machine add --install <host>`, then
@@ -306,7 +306,7 @@ An [instance](terminology.md#instance) that already drives the Herdr TUI keeps i
 the shell. To mirror the core on that machine too, run a second instance beside it:
 [Two instances on one machine](multiplexers.md#two-instances-on-one-machine). herdr-app can also show a
 Collie panel that pairs a phone. It is experimental and you copy it in by hand:
-[The Collie panel for herdr-app](multiplexers.md#the-collie-panel-for-herdr-app).
+[The Collie panel for herdr-app](herdr.md#the-collie-panel-for-herdr-app).
 
 ### Herdr plugin
 
