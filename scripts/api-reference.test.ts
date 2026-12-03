@@ -64,7 +64,7 @@ describe("the API reference page", () => {
     const owner = PAGE.slice(PAGE.indexOf("## The owner's client"), PAGE.indexOf("## What this page does not say"));
     const lines = owner.split("\n").filter((l) => /^\| (?:GET|POST|DELETE) /u.test(l));
     const rows = ownerRows().flatMap((row) => (row.methods === "*" ? [] : row.methods.map((method) => ({ row, method }))));
-    expect(rows.length).toBe(20);
+    expect(rows.length).toBe(21);
     expect(lines.length).toBe(rows.length);
     for (const { row, method } of rows) {
       const line = lines.find((l) => l.startsWith(`| ${method} | \`${displayPath(row.path)}\` |`));
@@ -78,6 +78,7 @@ describe("the API reference page", () => {
     expect(rule("POST", "/api/pane/<id>/close")).toContain("`requestId`, required");
     expect(rule("POST", "/api/tab/<id>/close")).toContain("`requestId`, required");
     expect(rule("POST", "/api/pane/<id>/abort")).toContain("`requestId`, required");
+    expect(rule("POST", "/api/pane/<id>/parent")).toContain("`requestId`, required");
     expect(rule("POST", "/api/pane/<id>/keys")).toContain("`id`, required");
     expect(rule("POST", "/api/pane/<id>/reply")).toContain("`id`, required");
     expect(rule("GET", "/api/pane/<id>/files")).toBe("none: it changes nothing");

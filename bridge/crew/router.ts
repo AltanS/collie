@@ -29,7 +29,7 @@ import { SUGGESTIONS_VERSION } from "../suggestions.ts";
 import { MENTION_VERSION } from "../mention.ts";
 import { PANE_SEEN_VERSION } from "../pane-seen.ts";
 import { ORDER_VERSION } from "../order-store.ts";
-import { leadReadsRelations, PANE_RELATION_VERSION, withoutRelationFields } from "../pane-relation.ts";
+import { leadReadsRelations, paneRelationServed, withoutRelationFields } from "../pane-relation.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -614,6 +614,12 @@ export interface CrewSurface {
    * with (ADR 0202). `false` ⇒ `hello` carries no `order`. Absent ⇒ served whenever `dispatch` is, as before.
    */
   readonly orderServed?: boolean | undefined;
+  /**
+   * Whether `POST /api/pane/<id>/parent` can be served here (ADR 0205), the one predicate bridge/server.ts also
+   * answers `/api/config`'s `paneRelation` with. `false` ⇒ `hello` carries `paneRelation: 1`. Absent ⇒ served
+   * whenever `dispatch` is.
+   */
+  readonly parentsServed?: boolean | undefined;
   /** The agent panes this machine serves, for its `snapshot` answer (M76 spec 04). See {@link CrewRouterDeps.panes}. */
   readonly panes?: () => number | null;
   /** This machine's own host name, for its `snapshot` answer (M77 spec 01). See {@link CrewRouterDeps.host}. */
@@ -696,6 +702,8 @@ export interface CrewRouterDeps {
   readonly surfaceVersion?: number | undefined;
   /** `false` ⇒ `hello` carries no `order`: the machine has no order store, so the route cannot serve it (ADR 0202). */
   readonly orderServed?: boolean | undefined;
+  /** `false` ⇒ `hello` carries `paneRelation: 1`: the machine keeps no parents, so the route cannot serve it (ADR 0205). */
+  readonly parentsServed?: boolean | undefined;
   /**
    * Whether the listener this handler is mounted on was built pin-enforcing
    * (`bridge/crew/transport.ts`). **Defaults to `false`, which admits nothing but a signed request.**
@@ -1479,8 +1487,9 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       // ADR 0202: the order route's number, on the same terms, and only where the route can serve it (a machine with
       // no order store answers `order.unavailable`, so it must not announce it). One integer, no secret.
       if (deps.dispatch !== undefined && deps.orderServed !== false) hello.order = ORDER_VERSION;
-      // ADR 0204: the relation contract's number, on the same terms. One integer, no secret.
-      if (deps.dispatch !== undefined) hello.paneRelation = PANE_RELATION_VERSION;
+      // ADR 0204: the relation contract's number, on the same terms. One integer, no secret. `2` only where the
+      // person's route can serve it (ADR 0205): a machine with no store answers `relation.unavailable`.
+      if (deps.dispatch !== undefined) hello.paneRelation = paneRelationServed(deps.parentsServed !== false);
       return new Response(JSON.stringify(hello), {
         status: 200,
         headers: crewResponseHeaders(verdict.self),

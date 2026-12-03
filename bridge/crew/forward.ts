@@ -1,4 +1,5 @@
-import { apiError, launchStatus, ORDER_STATUS, type ApiErrorDetail } from "../error-codes.ts";
+import { apiError, launchStatus, ORDER_STATUS, RELATION_REFUSALS, type ApiErrorDetail } from "../error-codes.ts";
+import { PANE_RELATION_PERSON } from "../pane-relation.ts";
 import type { JsonObject, JsonValue } from "../json.ts";
 import { MASK_VERSION } from "../redact.ts";
 import { REASON_HEADER, REFUSED_BY_HEADER, isRefusalReason, withRefusal, type RefusalReason } from "../refusal.ts";
@@ -124,7 +125,9 @@ const FORWARDABLE: readonly RegExp[] = [
   // keeps the receipt; additive-optional, a member that predates it answers 404.
   // `seen`: manual mark-seen / mark-unseen (`{ seen: boolean }`), a WRITE to the member whose
   // `activity.json` owns the pane's shared seen mark (ADR 0003). Additive-optional (§7.1).
-  /^pane\/[^/]+(?:\/(?:reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|answer|send|abort|clear|dequeue|action|pins|held|arrived))?$/,
+  // `parent` (ADR 0205): a person puts the pane under another one, a WRITE to the member whose `pane-parents.json`
+  // keeps the choice. A member below `paneRelation: 2` is refused before any dial (`relation.member_too_old`).
+  /^pane\/[^/]+(?:\/(?:reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|parent|answer|send|abort|clear|dequeue|action|pins|held|arrived))?$/,
   // One picture under the Files root, as bytes (ADR 0090): off the disk of the member that owns the
   // pane or the space, like the Files read it sits beside. Mirrors `PANE_FILES_IMAGE_ROUTE` and
   // `WORKSPACE_FILES_IMAGE_ROUTE` in bridge/server.ts one-for-one. Additive-optional (§7.1).
@@ -428,6 +431,9 @@ export function budgetOf(kind: ForwardKind, route: string): number | undefined {
   return PANE_SCREEN_ROUTE.test(route) ? PANE_READ_BUDGET_MS : undefined;
 }
 
+/** The route of a person's parent choice (ADR 0205), `pane/<id>/parent`. */
+const PARENT_ROUTE = /^pane\/[^/]+\/parent$/;
+
 /** The pane id a route addresses, for the lead's own audit line. `undefined` for tab/workspace. */
 export function forwardPaneId(route: string): string | undefined {
   if (!route.startsWith("pane/")) return undefined;
@@ -496,7 +502,7 @@ export function forwardAuditAction(route: string, method?: string): string | nul
   const action = route.split("/")[2];
   if (isPaneRead(action)) return null; // reads, and a read is audited on neither side
   // close, rename, focus and seen namespace themselves on the peer's own handler; the rest stay bare.
-  if (action === "close" || action === "rename" || action === "focus" || action === "seen") return `pane.${action}`;
+  if (action === "close" || action === "rename" || action === "focus" || action === "seen" || action === "parent") return `pane.${action}`;
   // The member writes the same name for the message it takes (bridge/walky/crew.ts).
   if (action === "walky") return "walky.deliver";
   // The member writes `client.message` for a program's message (bridge/walky/client-send.ts, M109 spec 04).
@@ -992,6 +998,12 @@ export interface ForwardDeps {
    */
   readonly order?: number | null | undefined;
   /**
+   * The relation contract's number this member announced in its last hello (ADR 0204, ADR 0205), `null` when it
+   * announced none (an older build). Absent means the caller does not know, which reads as `null`: a person's
+   * parent choice is refused before the dial with `409 relation.member_too_old` unless it is 2 or more.
+   */
+  readonly paneRelation?: number | null | undefined;
+  /**
    * What this member said its multiplexer can do, for the session the request names (M110), `null` when it
    * said nothing. Read FAIL CLOSED for a split: only a `splitPane` that is exactly `true` lets one through,
    * so a block from a build that predates the capability refuses it.
@@ -1407,6 +1419,25 @@ export async function forwardToPeer(req: Request, url: URL, deps: ForwardDeps): 
       deps.audit?.({ action: "order.move", host: deps.link.memberId, outcome: "old_member", reason: "member_old", by: "lead" });
       const { error } = apiError("order.member_too_old");
       const refused = new Response(JSON.stringify({ ok: false, code: "order.member_too_old", error }), { status: ORDER_STATUS["order.member_too_old"], headers: { "content-type": "application/json" } });
+      return withVersion(withRefusal(refused, "lead", "member_old"), deps.state.version);
+    }
+  }
+
+  // A person's parent choice (ADR 0205) to a member below `paneRelation: 2` is refused here, before any dial, as a
+  // move is. A member whose current link has not answered a hello yet is "try again", never "too old".
+  if (PARENT_ROUTE.test(route) && req.method === "POST") {
+    if (deps.helloAnswered === false) {
+      return forwardError("host_unreachable", `host ${deps.link.memberId} has not answered the lead yet; try again in a moment`, 503, { host: deps.link.memberId });
+    }
+    if ((deps.paneRelation ?? 0) < PANE_RELATION_PERSON) {
+      const entry: ForwardAuditEntry = { action: "pane.parent", host: deps.link.memberId, outcome: "old_member", reason: "member_old", by: "lead" };
+      const paneId = forwardPaneId(route);
+      const session = url.searchParams.get("session");
+      if (paneId !== undefined) entry.paneId = paneId;
+      if (session !== null) entry.session = session;
+      deps.audit?.(entry);
+      const { status, error } = RELATION_REFUSALS["relation.member_too_old"];
+      const refused = new Response(JSON.stringify({ ok: false, code: "relation.member_too_old", error }), { status, headers: { "content-type": "application/json" } });
       return withVersion(withRefusal(refused, "lead", "member_old"), deps.state.version);
     }
   }

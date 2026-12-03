@@ -15,6 +15,7 @@ import { type CommandLane, stableBinaryOf } from "./instance-command.ts";
 import { installLockHolderOnDisk, installLockSentence, installRootOf } from "./install-lock-file.ts";
 import { ActivityLedger } from "./activity.ts";
 import { OrderStore, orderFileIo } from "./order-store.ts";
+import { PaneParentStore, parentFileIo } from "./pane-parent-store.ts";
 import { trackActivity } from "./activity-tracking.ts";
 import { CacheTracker } from "./cache/tracker.ts";
 import { ARGV_NAMED_AGENT } from "./harness-name-sources.ts";
@@ -959,6 +960,12 @@ await activity.load();
 // Every session's state engine applies its lists on each poll; `POST /api/order` writes them.
 const orderStore = new OrderStore(orderFileIo(cfg.stateDir));
 await orderStore.load();
+
+// A person's choice of a pane's parent (ADR 0205, bridge/pane-parent-store.ts): one file per instance, read once
+// here. Every session's state engine puts its entries on the panes' claims and drops the entries of gone panes
+// after each poll the multiplexer answered; `POST /api/pane/<id>/parent` writes them.
+const parentStore = new PaneParentStore(parentFileIo(cfg.stateDir));
+await parentStore.load();
 
 // How long each pane's prompt cache stays warm (bridge/cache/tracker.ts). The registry is built HERE,
 // once, and handed to both the tracker and the server, so the probe and the history route share the
@@ -2067,6 +2074,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
     argvNames: museNames === undefined ? {} : { [ARGV_NAMED_AGENT]: museNames },
     titles: sessionTitles === null ? undefined : (pane) => sessionTitles.forPane(pane),
     order: () => orderStore.session(name),
+    parents: { entries: () => parentStore.session(name), sweep: (live) => void parentStore.sweep(name, live) },
   });
   // Bus events from this session's transitions. The engine stops with its session, and so does this feed.
   attachSessionSource({
@@ -4746,6 +4754,7 @@ const server = listenOrExit("front door", cfg.host, cfg.port, () => startServer(
   audit,
   activity,
   order: orderStore,
+  parents: parentStore,
   // Built above so the cache tracker probes through the same adapters this serves history from.
   journals: journals ?? undefined,
   cache: paneCache ?? undefined,

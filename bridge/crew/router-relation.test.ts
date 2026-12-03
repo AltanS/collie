@@ -122,6 +122,7 @@ describe("the member's crew snapshot and the lead's capability numbers", () => {
     expect(read?.has("n63")).toBe(false);
     expect(read?.has("n62")).toBe(true);
     expect(parseLeadReads([...many, "paneRelation=1"].join(", "))?.has("paneRelation")).toBe(false);
-    expect(leadReadsHeader()).toBe("paneRelation=1");
+    // ADR 0205: the lead states the contract's number, 2; a member keeps its fields from `paneRelation >= 1` on, as before.
+    expect(leadReadsHeader()).toBe("paneRelation=2");
   });
 });

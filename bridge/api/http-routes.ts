@@ -127,6 +127,8 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["POST"], path: exact("/api/order"), level: "device", owner: true, op: "control", reason: "move a group, a space, a tab or a pane to another place in its list; names a `requestId`, kept once per id for ten minutes" },
   // The seen mark (ADR 0201): sets a value, so a repeat is harmless and no request id is required; one may be named and is echoed.
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/seen$`, "u"), level: "device", owner: true, op: "control", reason: "mark a finished session seen or unseen for every device; sets a value, so a repeat is harmless; an owner token may name a `requestId`, which the answer echoes" },
+  // A person's parent choice (ADR 0205): the rights of a move, a `requestId` kept once per id, like `/api/order`.
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/parent$`, "u"), level: "device", owner: true, op: "control", reason: "put a session under another one of its space, or make it a root; names a `requestId`, kept once per id for ten minutes; ids only" },
   // A pane's Files view: a folder or a file, a picture, and which named paths exist.
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files$`, "u"), level: "device", owner: true, op: "device", reason: "the Files view of a pane: one folder or one file" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files/image$`, "u"), level: "device", owner: true, op: "device", reason: "one picture under a pane's Files root" },

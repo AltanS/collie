@@ -1499,6 +1499,9 @@ export class CrewLead {
       // ADR 0202: the order route's number it reads (`null` for an older build), so a move it cannot take is
       // refused before any dial.
       order: this.orderFor(resolved.link.memberId),
+      // ADR 0205: the relation contract's number it reads (`null` for an older build), so a person's parent choice
+      // it cannot keep is refused before any dial.
+      paneRelation: this.paneRelationFor(resolved.link.memberId),
       memberMux: this.memberMuxOf(resolved.link.memberId, url.searchParams.get("session")),
       // Whether its current link has answered a hello yet: no answer is "try again", never "too old".
       helloAnswered: this.helloAnswered(resolved.link.memberId),

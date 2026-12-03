@@ -282,6 +282,7 @@ the same handlers. There is no second handler set, no second semantic, and no He
 | `POST` | `/crew/v1/pane/:id/rename` | `POST …/rename` (`:283`) | forwarded |
 | `POST` | `/crew/v1/pane/:id/focus` | `POST …/focus` | forwarded — additive-optional (§7.1). Shows the pane on **the peer machine's** terminal; a lead that predates it never calls it, and a peer that predates it answers 404 to a lead that does |
 | `POST` | `/crew/v1/pane/:id/seen` | `POST …/seen` | forwarded — additive-optional (§7.1). Sets or clears **the peer machine's** shared seen mark (`{ seen: boolean }`, ADR 0003) in its own `activity.json` without moving `activeAt`; a WRITE refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12), audited `pane.seen` on both sides. A peer that predates it answers 404 and announces no `paneSeen` in its `hello`, so a client hides the row from `/api/config?host=` instead of from a failed tap; the answer is `{ ok, seen, changed }` and a refusal has the codes `seen.*` |
+| `POST` | `/crew/v1/pane/:id/parent` | `POST …/parent` | forwarded, additive-optional (§7.1), added 2026-12-03 (ADR 0205). A person puts a pane of **the peer machine** under another pane of the same session and space, or makes it a root (`{ requestId, parent: <pane id> \| null }`), kept in that member's own `pane-parents.json` and never in its multiplexer, and answers a receipt `{ requestId, outcome, stored, relation? }`. A WRITE: refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12), audited `pane.parent` on both sides. The receipt lives on the member, once per request id for ten minutes. The member's own status and `{ ok: false, code, error }` (`relation.*`) pass back unchanged. A member whose `hello` says `paneRelation` below `2` is refused by the lead before any dial with `409 relation.member_too_old`. |
 | `POST` | `/crew/v1/pane/:id/answer` | `POST …/answer` | forwarded, additive-optional (§7.1), added 2026-10-12 (ADR 0100). A person's tap answers one open ask of a pane that carries asks as data, by `requestId`, `askId` and `revision`. A WRITE: refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12). The answer receipt lives on **the member that owns the pane**, so a retry with the same request id replays there; the lead keeps no copy. A lead that predates it never calls it, and a peer that predates it answers 404, which the phone reads as "this answer did not land", never as taken |
 | `POST` | `/crew/v1/pane/:id/send\|abort` | `POST …/send`, `POST …/abort` | forwarded, additive-optional (§7.1), added 2026-10-12 (ADR 0101). A send or a stop on a pane that takes guarded controls, by `requestId` and exactly one of `turnId` and `askId`: the turn the phone last showed, or an open ask. A stale name is refused with 409 and the current `turnId` and `askIds`, before anything reaches the durable agent. A WRITE: refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12). The control receipt lives on **the member that owns the pane**, so a retry with the same request id replays there; the lead keeps no copy. A lead that predates them never calls them, and a peer that predates them answers 404, which the phone reads as stale, never as done |
 | `POST` | `/crew/v1/pane/:id/clear` | `POST …/clear` | forwarded, additive-optional (§7.1), added 2026-10-24 (ADR 0116, the Clear paragraph). A Clear of the harness's input box on a pane with a screen, by `requestId` alone; the member that owns the pane reads the Surface, presses the profile's clear key as a person's tap, reads back, and answers `{ requestId, outcome: "cleared" \| "refused", reason? }`. A WRITE, dialled once on the forwarded-write budget: a timeout is `write_outcome_unknown`, never a second dial. The receipt lives on **the member that owns the pane**, so a retry with the same request id replays there. A lead that predates it never calls it, and a peer that predates it answers a bare 404, which the phone reads as `unsupported_build`, never as cleared |
@@ -541,8 +542,9 @@ answering build:
 
 - `paneRelation` is **OPTIONAL**, added 2026-12-02 (ADR 0204): one positive integer, the version of the
   relation contract this member serves (`PANE_RELATION_VERSION`, `1`: its snapshot rows carry the raw
-  `relationClaim` and their resolved `relation` and `quietWhenDone`, §7.1). Sent by every build that serves
-  the 1:1 routes. **Absent means "an older build"**: the lead publishes no `paneRelation` for it on
+  `relationClaim` and their resolved `relation` and `quietWhenDone`, §7.1). `2` (ADR 0205, 2026-12-03): the
+  member also serves `POST /crew/v1/pane/:id/parent` and its claims may carry `person`; a member with no
+  store for that choice says `1`. Sent by every build that serves the 1:1 routes. **Absent means "an older build"**: the lead publishes no `paneRelation` for it on
   `/api/config?host=`, and its rows draw flat. A value that is not a positive whole number reads as absent.
   The lead replaces it on every successful hello and publishes the member's number capped at its own. The
   crew protocol's own version does not move for it.
@@ -966,6 +968,18 @@ updated machines, so build skew is the steady state (§7), and this section is t
   A name not read is a feature not sent. An older member ignores the header; an
   older lead sends none and gets clean rows. `CREW_PROTOCOL_VERSION` stays `2`, no new route and no new
   verb; the one new header is this request header.
+
+- **A claim gained an optional `person`** (added 2026-12-03, ADR 0205): a person's own choice of the pane's
+  parent, kept by the member in its `pane-parents.json`: exactly `{ parent: <pane id> }` (a pane of the same
+  machine, session and space; the id by the `muxParent` rule) or `{ root: true }` (a root whatever its tag
+  says). The lead reads it again by its own grammar (`memberPersonClaim`): any other shape is dropped alone
+  and the claim's other sources still count, and a claim that holds only `person` is a claim. It ranks below
+  `muxParent` and above `tag`, and a parent it names that is not in the answer, or stands in another space, is
+  no edge with no tag fallback. Additive-optional with the closed reading: an older lead's parser does not
+  read the key, so it drops it, a claim that held only `person` is no claim there, and the older lead draws what
+  it drew before. It rides inside `relationClaim`, so the `X-Crew-Lead-Reads` rule above covers it with no new
+  rule: a member sends it only to a lead that says `paneRelation=1` or more. That header now says
+  `paneRelation=2` from a lead of this build; a member still reads `1` or more. `CREW_PROTOCOL_VERSION` stays `2`.
 
 - **An addition a lead has no reader for is INERT, not merely tolerated — measured, not assumed**
   (2026-09-08, §16's version-skew leg). This section's promise used to rest on a unit test with a

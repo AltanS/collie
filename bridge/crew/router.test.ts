@@ -2427,10 +2427,11 @@ describe("a two-anchored peer requires an attested dial, and gives the deputy ZE
     }))!;
     expect(res.status).toBe(200);
     // `clientForward`: this harness serves the 1:1 routes, so its hello announces the client path (M109 spec 04b).
-    expect(await res.json()).toEqual({ protocol: 2, member: "laptop", warrantGeneration: 1, warrantRefreshedAt: T0, clientForward: 2, launchPlace: 1, suggestions: 1, mention: 1, paneSeen: 1, order: 1, paneRelation: 1 });
+    // `paneRelation: 2` (ADR 0205): a harness that does not say otherwise serves the person's parent route.
+    expect(await res.json()).toEqual({ protocol: 2, member: "laptop", warrantGeneration: 1, warrantRefreshedAt: T0, clientForward: 2, launchPlace: 1, suggestions: 1, mention: 1, paneSeen: 1, order: 1, paneRelation: 2 });
   });
 
-  test("a machine with no order store announces no `order` in its hello, while it serves the other 1:1 routes (ADR 0202)", async () => {
+  test("a machine with no order store announces no `order` in its hello, and one with no parent store `paneRelation: 1`, while it serves the other 1:1 routes (ADR 0202, ADR 0205)", async () => {
     const { data, deputyAnchor } = anchored();
     const res = (await call(
       createCrewRouter({
@@ -2442,6 +2443,7 @@ describe("a two-anchored peer requires an attested dial, and gives the deputy ZE
         dispatch: () => Promise.resolve(new Response("{}", { status: 200 })),
         deputyAnchor,
         orderServed: false,
+        parentsServed: false,
       }),
       CREW_HELLO_PATH,
       { headers: { ...authed, ...attested("desk", "GET", CREW_HELLO_PATH) } },

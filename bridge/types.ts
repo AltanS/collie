@@ -99,8 +99,18 @@ export interface PaneTree {
 export interface RelationClaim {
   readonly tag?: PaneTree;
   readonly muxParent?: string;
+  /**
+   * A person's choice (ADR 0205): the pane goes under another pane of the same machine, session and space
+   * (`parent`, a pane id), or stays a root whatever a tag says (`root`). Stored by the bridge of the machine
+   * the pane is on (bridge/pane-parent-store.ts), never in the multiplexer. Ranks below `muxParent` and above
+   * `tag`. An older lead drops the field, and a claim that held only it is then no claim.
+   */
+  readonly person?: PersonClaim;
   readonly ageMs: number;
 }
+
+/** A person's word on a pane's parent (ADR 0205): under one pane id of the same machine and session, or a root. */
+export type PersonClaim = { readonly parent: string } | { readonly root: true };
 
 /**
  * The parent row of a pane, by the parent row's own address fields. On the child's own machine, `host`
@@ -119,14 +129,21 @@ export interface PaneRelationParent {
 /**
  * The resolved relation of a pane (ADR 0204): its parent is a row IN THE SAME ANSWER, so a client
  * follows it with no join rule of its own. `source` says who stated it: `mux` (the multiplexer's own
- * record) or `tag` (a program's claim on the pane). `role` is the program's short word for this pane,
+ * record), `person` (a person's choice, ADR 0205) or `tag` (a program's claim on the pane). `role` is the program's short word for this pane,
  * program text: masked under COLLIE_REDACT and never in the local (`see`) view.
  */
 export interface PaneRelation {
   readonly parent: PaneRelationParent;
-  readonly source: "mux" | "tag";
+  readonly source: PaneRelationSource;
   readonly role?: string;
 }
+
+/**
+ * Who stated a relation: `mux` (the multiplexer's own record), `person` (a person put the pane there, ADR 0205)
+ * or `tag` (a program's claim on the pane). A client that knows only the first two draws `person` as it draws
+ * `tag`: an edge that alerts on its own.
+ */
+export type PaneRelationSource = "mux" | "person" | "tag";
 
 /**
  * A single pane the user might want to monitor or drive. Usually an agent-bearing pane (the
@@ -2698,8 +2715,10 @@ export interface BridgeConfig {
   order?: number;
   /**
    * The version of the relation contract (ADR 0204) this host serves; `1` is the first: its rows carry the
-   * resolved `relation` and `quietWhenDone`. Per host on a `?host=<member>` answer, as {@link launchPlace} is.
-   * Absent from an older bridge or member: a client draws its rows flat.
+   * resolved `relation` and `quietWhenDone`. `2` (ADR 0205): this host also serves `POST /api/pane/<id>/parent`,
+   * a person's choice of a pane's parent, and a `relation.source` may be `person`. Per host on a
+   * `?host=<member>` answer, as {@link launchPlace} is. Absent from an older bridge or member: a client draws
+   * its rows flat.
    */
   paneRelation?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */

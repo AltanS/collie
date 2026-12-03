@@ -549,6 +549,42 @@ export const ORDER_STATUS = {
 export type OrderStatusCode = keyof typeof ORDER_STATUS;
 
 /**
+ * THE REFUSALS OF A PERSON'S PARENT CHOICE: `POST /api/pane/<id>/parent` (ADR 0205). One family, `relation.*`, each
+ * with its status and its sentence, read by bridge/pane-parent-route.ts and the crew lead. 400 is "fix the
+ * request", 404 "read the list again", 409 "this row, this parent, this id or this machine cannot". The body is
+ * `{ ok: false, code, error }`.
+ *
+ * NOT IN {@link ERROR_CODES} YET, ON PURPOSE: a code there must be in the web mirror (`api-error-codes.ts`), and the
+ * web mirror needs a translated sentence for each code in every app catalog. This family ships before the app's
+ * side, so the app shows these English sentences as they are (`describeApiError` falls back to `error`), and the
+ * change that adds the app's own words moves this family into the catalogue. The wire does not change then.
+ */
+export const RELATION_REFUSALS = {
+  /** The body is not JSON, or `requestId` or `parent` is missing or of the wrong kind (400). Nothing changed. */
+  "relation.bad_body": { status: 400, error: "the body must be JSON with `requestId` and `parent` (a pane id, or null for no parent)" },
+  /** The pane is not in this session now (404). Read the list again. */
+  "relation.unknown_row": { status: 404, error: "that session is not in the list any more; read the list again" },
+  /** The parent pane is not in this session now (404). Read the list again. */
+  "relation.unknown_parent": { status: 404, error: "the session to put it under is not in the list any more; read the list again" },
+  /** The parent is the pane itself (409). */
+  "relation.self": { status: 409, error: "a session cannot go under itself" },
+  /** The parent stands under the pane already (409): the move would make a loop. */
+  "relation.cycle": { status: 409, error: "that session already sits under this one; move it out first" },
+  /** The multiplexer recorded the pane's parent, or keeps the pane in its parent's tab (409). Its record stands. */
+  "relation.recorded": { status: 409, error: "the terminal program started this session under its parent; Collie cannot move it" },
+  /** The parent is in another space, session or machine (409). A session goes only under one of its own space. */
+  "relation.other_space": { status: 409, error: "a session goes only under a session of the same space" },
+  /** The same request id came with another request in the last ten minutes (409). */
+  "relation.id_reused": { status: 409, error: "this request id was used with another request in the last ten minutes; a new request takes a new id" },
+  /** This machine keeps no parents, so it has no route (404). It announces `paneRelation` below 2. */
+  "relation.unavailable": { status: 404, error: "this machine cannot keep a session under another one" },
+  /** A crew member runs an older Collie that has no route (409). */
+  "relation.member_too_old": { status: 409, error: "this crew member runs an older Collie that cannot put a session under another one; update Collie on it" },
+} as const satisfies Record<string, { readonly status: number; readonly error: string }>;
+
+export type RelationRefusalCode = keyof typeof RELATION_REFUSALS;
+
+/**
  * The error half of a response body: today's sentence, its stable code, and the named values the
  * sentence was built from.
  *
