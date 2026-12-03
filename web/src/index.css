@@ -1867,6 +1867,35 @@ svg[data-mark].mark-steps .ct-tw {
   z-index: 10;
   transition: transform 150ms ease-out;
 }
+/* A part of the dragged block (a child row, a "Started by" line) follows the pointer exactly as the dragged row does:
+   the same lift, and no easing, or it would trail the row it belongs to. */
+[data-reordering="part"] {
+  position: relative;
+  z-index: 10;
+  will-change: transform;
+}
+/* A LIFTED ROW IS SOLID (hooks/use-reorder-drag.ts, DESIGN.md "A raised panel is `--card`"). The dragged row, a
+   companion of a tab move and a row that settles or slides back are things in the hand, so nothing under them shows
+   through: `--card` is the raised surface, edged by `--rule` and the theme's own `--shadow-md` (empty under the flat
+   shadow word, so the edge is what separates it). The row's OWN fill, read by the hook at drag start into
+   `--reorder-own`, is laid over the surface as a gradient, so an active chip stays primary and a muted chip stays
+   muted. This rule is unlayered and beats Tailwind's `bg-*`, which is why the fill has to be carried. The box is the
+   element's own, so the shadow and the edge follow its corner. The Tailwind ring variables are kept in the shadow list,
+   so a chip's open-pane ring stays. No transition on the dragged one: the surface is there from the first frame. */
+[data-reordering-solid] {
+  background-color: var(--card);
+  background-image: linear-gradient(var(--reorder-own, transparent), var(--reorder-own, transparent));
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000), 0 0 0 1px var(--rule), var(--shadow-md);
+}
+:is([data-reordering=""], [data-reordering="part"])[data-reordering-solid] {
+  transition: none;
+}
+/* A row's wrapper in a tree takes the group's corners where it is the first or last row, as its row does. */
+[data-reordering-solid][data-slot="tree-row"] {
+  border-radius: var(--row-top, 0px) var(--row-top, 0px) var(--row-bottom, 0px) var(--row-bottom, 0px);
+}
 @media (prefers-reduced-motion: reduce) {
   [data-reordering="companion"],
   [data-reordering-shift],

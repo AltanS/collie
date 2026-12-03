@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useId, type ReactNode } from "react";
 
 import { StartedByLine, TreeRow } from "@/components/ui/tree-row";
 import { paneRowKey } from "@/lib/hosts";
@@ -43,9 +43,15 @@ export function PlaceTreeRows({
 }) {
   const folds = useTreeFolds();
   const entries = nestInPlace(rows, nest ? folds : NO_FOLDS, nest);
+  // THE BLOCKS OF A DRAG (hooks/use-reorder-drag.ts). A root row moves with everything drawn under it: its wrapper is
+  // the element that moves (`data-order-item`), and its "Started by" line and every wrapper and line of its
+  // descendants are attached to it (`data-order-with`). The id is unique to this drawn list, so a row shown in two
+  // lists never mixes them. The entries run in the order they are drawn, so a nested entry belongs to the last root.
+  const list = useId();
+  let root = "";
   return (
     <>
-      {entries.map((entry) => {
+      {entries.map((entry, index) => {
         const { pane } = entry;
         const key = paneRowKey(pane);
         const outside = nest ? startedByOf(pane, all) : undefined;
@@ -53,6 +59,7 @@ export function PlaceTreeRows({
         const inTree = nested || entry.branch || outside !== undefined;
         if (!inTree) return <Fragment key={key}>{render(pane, undefined)}</Fragment>;
         const marks: TreeMarks = { hidden: entry.hidden, waiting: entry.waiting, nested };
+        if (!nested) root = `${list}:${String(index)}`;
         return (
           <Fragment key={key}>
             <TreeRow
@@ -60,11 +67,13 @@ export function PlaceTreeRows({
               branch={entry.branch}
               folded={entry.folded}
               name={paneName(pane)}
+              orderItem={nested ? undefined : root}
+              orderWith={nested ? root : undefined}
               onToggle={() => (entry.folded ? unfoldBranches([key]) : foldBranch(key))}
             >
               {render(pane, marks)}
             </TreeRow>
-            {outside !== undefined && <StartedByLine name={paneName(outside)} onOpen={() => onOpenParent(outside)} />}
+            {outside !== undefined && <StartedByLine name={paneName(outside)} orderWith={root} onOpen={() => onOpenParent(outside)} />}
           </Fragment>
         );
       })}
