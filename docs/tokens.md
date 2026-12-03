@@ -54,7 +54,7 @@ refuses every other route, before it does anything else.
 | Level | Routes |
 | --- | --- |
 | `see` | `GET /api/snapshot` and `GET /api/config` with no screen or message text, `POST /api/refresh`, `GET /api/crew`, `GET /api/telemetry`, `GET /api/events` (ids and states, never text), and the short forms of `GET /api/tricks` and `GET /api/update/check`. |
-| `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, and the send receipts. |
+| `read` | All of `see`, the full snapshot and config, and a pane's screen, Chat view, scrollback and pins (`GET /api/pane/<id>`, `…/chat`, `…/history`, `…/pins`), pictures (`/api/blobs/<hash>`), a durable agent's conversations, the send receipts, and the parts of this machine's tricks (`GET /api/tricks/parts`). |
 | `send` | All of `read`, `POST /api/pane/<session id>/message` (a program's message to one session), `GET /api/client/inbox` (the replies and the answers), and `POST /api/client/ask`, `GET` and `DELETE /api/client/ask/<id>` (a program's ask). |
 | `control` | All of `send`, `GET /api/client/launchers` (your `launchers.toml` rows), `POST /api/client/session` (start one) and `POST /api/client/session/<session id>/stop` (stop a session it started). |
 
@@ -65,13 +65,30 @@ The pairing routes are open routes for an unpaired phone and ignore a bearer tok
 nothing there.
 
 A token never reaches pairing, the device list, other tokens, updates, settings that change,
-uploads, push, tricks other than their list, the Hill, WalkyTalky, the Changes view or the crew's own
-routes. Only an owner token reaches the Files view of a pane, and no token reaches the Files view of a
+uploads, push, tricks other than their list and their parts, the Hill, WalkyTalky, the Changes view or the crew's own
+routes. It never taps a trick, switches one, approves one or reads its code. Only an owner token reaches the Files view of a pane, and no token reaches the Files view of a
 space. In a crew, a `read` token on the lead can read a member's pane with `?host=`. The
 member sees the request as `token:<name>`.
 
 Secrets on a screen are masked for a token as for a phone, unless `COLLIE_REDACT=off` turns the
 mask off.
+
+## The parts of tricks
+
+A `read` token, and every level above it, reads what this machine's tricks show: `collie api tricks`, or
+`GET /api/tricks/parts`. The feature is experimental. `/api/config` says it is there with `"tricks": 1`.
+
+- **Whole parts.** Each part comes whole, with its place, its rev and its freshness. Ask for the form your
+  client draws with `--tier`: `text` (lines of text, the default), `base` (the part itself when it uses
+  only the plain kinds, else text) or `rich` (the part itself). A part with a picture always comes as text.
+- **One order.** The tricks come in the order the phone shows them: the official ones first, then the
+  others by name. The parts follow that order, each trick's parts in the order its program wrote them.
+- **This machine only.** A read that names a crew member with `?host=` is refused.
+- **Only what a client draws.** No approval, code, settings, rules, About text or file path comes with it.
+  A token cannot tap a part, and a control in the text form only names what the phone would show.
+- **Timers.** A read does not keep trick timers running, unless it says a person looks at the answer
+  with `--looks 1`. Ask with `--since <rev> --hash <hash>` from the last answer to get a short
+  `unchanged` answer when nothing moved.
 
 ## A program's message
 
@@ -235,7 +252,7 @@ Use it only for a client that you drive. For an agent, a script or an assistant,
 `read` token instead.
 
 An owner token does not reach pairing, devices, tokens, crew trust, updates, settings that change,
-tricks, push or uploads. It cannot start a one-off line or a sign-in. On a crew lead it writes to a
+tricks beyond their list and their parts, push or uploads. It cannot start a one-off line or a sign-in. On a crew lead it writes to a
 member's panes with `?host=`, as the phone does: the lead checks the token, and the member takes the
 write on its lead's word, also when the member's own device list would not name it. A member that runs
 an older Collie answers `409` with the code `owner.member_too_old`; update Collie on that member. A send

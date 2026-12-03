@@ -321,7 +321,8 @@ tools it sees. Text a tool quotes from a session sits between two `collie-quote`
 
 A [client token](#client-token) of kind `owner`, for a client you use yourself: `collie token mint <name>
 --owner`. It does what you do on the phone for your sessions, writes included, on this machine's panes only,
-and nothing about pairing, devices, tokens, updates, settings, tricks or push ([Client tokens](tokens.md#your-own-client)).
+and nothing about pairing, devices, tokens, updates, settings or push. Of tricks it reads only the list and
+the parts, as a `read` token does ([Client tokens](tokens.md#your-own-client)).
 
 ## Release line
 

@@ -1442,7 +1442,7 @@ The `trigger` tells why the run happened:
 | `trigger.kind` | When | Other fields |
 | --- | --- | --- |
 | `start` | The first run after the trick loads, is switched on, a new version is approved or its `config.toml` changes. | none |
-| `timer` | Every `every` after the last run, while a phone has looked in the last 5 minutes. A trick with no `every` gets none. | none |
+| `timer` | Every `every` after the last run, while a phone, or a client whose read said a person looks, has looked in the last 5 minutes. A trick with no `every` gets none. | none |
 | `tap` | A person tapped a control of the trick, or answered one of its asks. | `rid`, `node`, `intent`, `value`, `from`, `seen` |
 | `watch` | A file of the manifest's `watch` changed. `path` is the path as the manifest wrote it, and `count` is how many files changed in the same burst. | `path`, `count` |
 | `event` | An event of the manifest's `on` reached the trick. `session` is the `id` of the newest event's session, and `count` is how many events were folded into this run. | `event`, `session`, `count` |

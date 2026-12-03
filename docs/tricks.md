@@ -495,7 +495,8 @@ both refuse; try again in a few seconds. A folder of the trick that is a link, o
 tricks folder, is left alone and nothing is removed. A trick of a crew member is removed on that member.
 
 A trick with a timer runs only while a paired phone is looking. Collie counts a phone as looking for
-five minutes after its last request. A trick that calls a paid service every 30 seconds makes no call
+five minutes after its last request. A client that reads the parts with a token counts only when it
+says a person looks (`collie api tricks --looks 1`). A trick that calls a paid service every 30 seconds makes no call
 while the phone is in your pocket.
 
 An agent does not approve its own trick. `collie trick on`, `collie trick auto <id> on` and `collie tricks on` refuse in a

@@ -163,7 +163,7 @@ Writes reach this instance's own panes only. A write that names a crew member wi
 with `door.local_only`, because the member would see only the lead's call and could not name your
 program. To write to a member's panes, use that member's own door on its machine, or a paired device.
 Reads may name a member. Pairing, devices, the crew's trust, updates,
-tricks, Asks, WalkyTalky, uploads, notifications, settings writes, tabs and spaces, and the Files and
+tricks (also their parts, which a client token reads over the web port), Asks, WalkyTalky, uploads, notifications, settings writes, tabs and spaces, and the Files and
 Changes views are not on the door.
 
 A client that also starts, closes or stops sessions, or reads a pane's files, uses an owner token over
