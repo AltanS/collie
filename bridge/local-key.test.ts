@@ -5,7 +5,18 @@ import { join } from "node:path";
 import type { JsonObject, JsonValue } from "./json.ts";
 import { asJsonObject, asJsonString } from "../web/src/lib/json.ts";
 import { localCredentialOf, mintLocalSecret } from "./local-secret.ts";
-import { isLocalKeyRoute, LOCAL_KEY_ROUTES, localConfigView, localSnapshotView, localTricksView, localUpdateCheckView } from "./local-key.ts";
+import {
+  CLASSIFIED_TRICK_FIELD_NAMES,
+  CLIENT_TRICK_FIELD_NAMES,
+  clientTricksView,
+  isLocalKeyRoute,
+  LOCAL_KEY_ROUTES,
+  LOCAL_TRICK_FIELD_NAMES,
+  localConfigView,
+  localSnapshotView,
+  localTricksView,
+  localUpdateCheckView,
+} from "./local-key.ts";
 import { parseCrewRows } from "./update-action.ts";
 import { apiFrontGate, browserPairingGate, type PairingGate } from "./server.ts";
 import { loadConfig } from "./config.ts";
@@ -175,6 +186,43 @@ describe("localTricksView: an allow-list of what trick list and doctor read", ()
   });
 });
 
+describe("clientTricksView: the trick rows a client token gets, at every level", () => {
+  test("each trick keeps its row without the error line; no PATH; the lead rides along", () => {
+    const view = clientTricksView(tricksWorld());
+    expect(view).toEqual({
+      tricks: [{ id: kept("trick.id"), on: true, state: "failing", lastRunAt: kept("lastRunAt"), pending: {} }],
+      runsOn: { lead: kept("runsOn.lead") },
+    });
+    const text = JSON.stringify(view);
+    expect(text).not.toContain(kept("trick.error"));
+    expect(text).not.toContain(kept("path"));
+    for (const value of PLANTED) expect({ value, found: text.includes(value) }).toEqual({ value, found: false });
+  });
+
+  test("the client table is the local table less `error`, and every local field is decided for a client", () => {
+    // A field added to the local table and not named in TRICK_FIELDS_FOR_CLIENT fails here (and does not compile).
+    expect(CLASSIFIED_TRICK_FIELD_NAMES.toSorted()).toEqual(LOCAL_TRICK_FIELD_NAMES.toSorted());
+    expect(CLIENT_TRICK_FIELD_NAMES).toEqual(["id", "on", "state", "lastRunAt", "pending"]);
+    expect(LOCAL_TRICK_FIELD_NAMES.filter((name) => !CLIENT_TRICK_FIELD_NAMES.includes(name))).toEqual(["error"]);
+    // The client's checks are the local table's own: the same row through both views differs only by `error`.
+    const rowsOf = (view: JsonObject) => (Array.isArray(view.tricks) ? view.tricks : []);
+    const [localRow] = rowsOf(localTricksView(tricksWorld()));
+    const [clientRow] = rowsOf(clientTricksView(tricksWorld()));
+    const { error, ...rest } = asJsonObject(localRow) ?? {};
+    expect(error).toBe(kept("trick.error"));
+    expect(clientRow).toEqual(rest);
+  });
+
+  test("a field the trick row gains later reaches neither view", () => {
+    const reply = tricksWorld();
+    const rows = Array.isArray(reply.tricks) ? reply.tricks : [];
+    const row = { ...asJsonObject(rows[0]), brandNewText: PLANTED[5] };
+    for (const view of [localTricksView({ ...reply, tricks: [row] }), clientTricksView({ ...reply, tricks: [row] })]) {
+      expect(JSON.stringify(view)).not.toContain(PLANTED[5]);
+    }
+  });
+});
+
 describe("localUpdateCheckView: the crew rows collie crew update prints, and nothing else", () => {
   test("each row keeps exactly name, verdict, reasons and asOf; the body keeps only crew", () => {
     const view = localUpdateCheckView(updateCheckWorld());
@@ -258,7 +306,11 @@ describe("the leak test: nothing planted reaches the local key", () => {
     expect(snapBody.indexOf("localSnapshotView(")).toBeGreaterThan(snapBody.indexOf("maskSnapshotTitles(merged)"));
     const tricks = src.indexOf('if (pathname === "/api/tricks" && req.method === "GET")');
     const tricksBody = src.slice(tricks, src.indexOf("\n      }\n", tricks));
-    expect(tricksBody).toContain("if (forCli || clientLocalView(req, pathname, pairingGate)) return json(localTricksView(");
+    // The host's own CLI gets the local view; a client token, at every level, the client view (no error line).
+    expect(tricksBody).toContain("if (forCli) return json(localTricksView(");
+    expect(tricksBody).toContain("if (clientLocalView(req, pathname, pairingGate)) return json(clientTricksView(");
+    expect(tricksBody.indexOf("clientLocalView(")).toBeGreaterThan(tricksBody.indexOf("if (forCli) return json(localTricksView("));
+    expect(tricksBody.match(/localTricksView\(/gu)?.length).toBe(1);
     const check = src.indexOf('if (pathname === "/api/update/check" && req.method === "GET")');
     const checkBody = src.slice(check, src.indexOf("\n      }\n", check));
     expect(checkBody).toContain("localUpdateCheckView(");

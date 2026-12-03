@@ -20,6 +20,7 @@ import { SessionRegistry, type SessionParts } from "../sessions.ts";
 import { Snooze } from "../snooze.ts";
 import type { UpdateMonitor } from "../update.ts";
 import type { TricksReply } from "../../web/src/lib/tricks/schema.ts";
+import type { TrickSessionPanes } from "./panes.ts";
 import type { ClientTricksSource } from "./read.ts";
 import type { TricksSurface } from "./service.ts";
 
@@ -40,6 +41,8 @@ export interface TricksStandIn {
   runsElsewhere: boolean;
   /** Make the read fail: `reject` as a read that throws, `bad` as a source the projection cannot copy. */
   failRead: "reject" | "bad" | null;
+  /** The Tricks Space the snapshot carries; undefined for none. */
+  sessionPanes: TrickSessionPanes | undefined;
   looks: number;
   reads: number;
 }
@@ -102,7 +105,7 @@ export async function startReadRig(source: ClientTricksSource, reply: TricksRepl
   const e = mint(d.file, "desk", "read", true);
   writeClientTokensFile(stateDir, e.file);
   const secret = mintLocalSecret();
-  const tricks: TricksStandIn = { source, reply, gate: null, noRead: false, runsElsewhere: false, failRead: null, looks: 0, reads: 0 };
+  const tricks: TricksStandIn = { source, reply, gate: null, noRead: false, runsElsewhere: false, failRead: null, sessionPanes: undefined, looks: 0, reads: 0 };
   const surface = stub<TricksSurface>({
     rev: () => tricks.source.rev,
     noteWatched: () => {
@@ -113,7 +116,7 @@ export async function startReadRig(source: ClientTricksSource, reply: TricksRepl
     // The service's own rule (service.ts `servesClientRead`): no gate, and tricks scheduled here.
     servesClientRead: () => tricks.gate === null && !tricks.runsElsewhere,
     switchedOn: () => true,
-    sessionPanes: () => undefined,
+    sessionPanes: () => tricks.sessionPanes,
   });
   // The read is there unless a test takes it away, read through a getter so the switch needs no new server.
   Object.defineProperty(surface, "clientRead", {

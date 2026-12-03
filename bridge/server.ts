@@ -296,7 +296,7 @@ import {
   type PairRequestDeps,
 } from "./pair-request.ts";
 import { LOCAL_LABEL, type LocalCredential } from "./local-secret.ts";
-import { isLocalKeyRoute, localConfigView, localSnapshotView, localTricksView, localUpdateCheckView } from "./local-key.ts";
+import { clientTricksView, isLocalKeyRoute, localConfigView, localSnapshotView, localTricksView, localUpdateCheckView } from "./local-key.ts";
 import { modeForWire } from "./crew/mode.ts";
 import type { CrewRuntime } from "./crew/config.ts";
 import type { CrewLead } from "./crew/lead.ts";
@@ -4066,7 +4066,9 @@ export function startServer(opts: {
         const forCli = isLocalRequest(req, pairingGate);
         const reply = await tricks.reply(parseSince(url.searchParams.get("since")), { bound: asksBound(url.searchParams), forCli });
         // The local key gets each trick's row and the PATH, and no part, About or rule (bridge/local-key.ts).
-        if (forCli || clientLocalView(req, pathname, pairingGate)) return json(localTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
+        if (forCli) return json(localTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
+        // A client token, at every level, gets the same rows without the error line, which is program text.
+        if (clientLocalView(req, pathname, pairingGate)) return json(clientTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
         return json(reply, req.headers.get("accept-encoding"));
       }
       // A client's read of the parts (bridge/tricks/read.ts): a token at `read` and above (the rights table), a

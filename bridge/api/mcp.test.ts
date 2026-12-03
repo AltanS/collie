@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { JsonObject, JsonValue } from "../json.ts";
 import { asJsonNumber, asJsonObject, asJsonString } from "../../web/src/lib/json.ts";
-import { depsOf, keyOf, world, type World } from "./fixtures/reads-world.ts";
+import { depsOf, keyOf, pane, world, type World } from "./fixtures/reads-world.ts";
 import { answerEvents, HttpWaitLedger } from "./http-events.ts";
 import { idOf } from "./ids.ts";
 import { answerMcp, LEGACY_DEFAULT, MCP_INSTRUCTIONS, MCP_VERSIONS, META_CAPABILITIES, META_CLIENT_INFO, META_VERSION, MODERN_VERSION, RPC, type McpDeps, type McpHttpAnswer } from "./mcp.ts";
@@ -287,6 +287,24 @@ describe("the tools and the level", () => {
     const read = (await rowsAt("read"))[0]!;
     expect(read).toMatchObject({ tab: "a tab", folder: "project", title: "a title", waits_for: "question" });
     for (const hidden of ["tab", "folder", "title", "waits_for"]) expect(seen.has(hidden)).toBe(false);
+  });
+
+  test("a trick's own session never reaches the tools: no row, no id, no label of it, at any level", async () => {
+    // Planted twice over: the world hands a trick pane with the marker in every label, although the bridge's
+    // real world filters them out first (`realAgentPanes`), and the tools' own filter (`apiListedPane`) must
+    // still keep it out. No tool lists or reads a trick's text; the tool list is pinned above.
+    const MARKER = "ZEBRAQUOTE";
+    const r = rig();
+    const trickPane = pane("trick:lodge:legs:p1", { kind: "trick", agent: "legs", paneLabel: `${MARKER} name`, sessionName: `${MARKER} name`, tabLabel: `${MARKER} tab`, workspaceLabel: "Tricks", agentTitle: `${MARKER} title` });
+    r.w.panes.push({ muxSession: "main", pane: trickPane });
+    r.w.instances.set(keyOf("main", "trick:lodge:legs:p1"), "t1c2");
+    for (const level of ["see", "read", "send", "control"] as const) {
+      const listed = await post(r, call(1, "sessions"), { level });
+      const text = JSON.stringify(listed.body);
+      expect({ level, marker: text.includes(MARKER), trick: text.includes(idOf(MACHINE, "trick:lodge:legs:p1", "t1c2")) }).toEqual({ level, marker: false, trick: false });
+      const read = await post(r, call(2, "read_session", { session: idOf(MACHINE, "trick:lodge:legs:p1", "t1c2") }), { level });
+      expect({ level, marker: JSON.stringify(read.body).includes(MARKER) }).toEqual({ level, marker: false });
+    }
   });
 
   test("an unknown session is a result with isError and one sentence, and a bad argument is -32602", async () => {
