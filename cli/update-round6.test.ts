@@ -15,6 +15,10 @@ import { idleRun, reduce } from "./update-run.ts";
 // Round 6 of the update scope fix, from the VM lab's second pass (R1, R2, R4; R3's guard is in
 // `cli/bridge-behind.test.ts`).
 
+// The crew push's member legs are `sh` scripts that run on a Linux or macOS member through ssh; Windows
+// has no `/bin/sh` and no such leg, so the tests that run a leg in a real shell skip there.
+const memberShell = test.skipIf(process.platform === "win32");
+
 const scratch: string[] = [];
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -46,7 +50,7 @@ describe("R1: `collie _install-lock`, the crew push's door to the one lock", () 
     expect(cmdInstallLock(["hold"], b.deps)).toBe(2);
   });
 
-  test("the whole chain in a real shell: a member's restart leg is refused while a sibling holds the lock, and runs and releases when it is free", () => {
+  memberShell("the whole chain in a real shell: a member's restart leg is refused while a sibling holds the lock, and runs and releases when it is free", () => {
     const home = tempDir("home");
     const member = tempDir("member");
     // The member's binary: `_install-lock` is THIS checkout's real verb; `restart` leaves a mark and

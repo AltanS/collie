@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { collieBinary, HOST } from "../bridge/host.ts";
+import { posixWord, psString } from "../bridge/instance-command.ts";
 import { pluginRoot } from "../bridge/root.ts";
 import { updateDeps } from "./deps.ts";
 import { capture } from "./fakes.ts";
@@ -23,7 +25,15 @@ function write(rel: string, text: string): string {
 }
 
 const CFG = ".config/herdr/plugins/config";
-const unit = (marker: string | null): string => `[Service]\nExecStart=${pluginRoot()}/bin/collie _exec-bridge${marker === null ? "" : ` --instance ${marker}`}\n`;
+// The supervisor is pinned to systemd below, so the units name this host's own binary (`collie.exe` on Windows).
+const BIN = collieBinary(pluginRoot(), HOST);
+const unit = (marker: string | null): string => `[Service]\nExecStart=${BIN} _exec-bridge${marker === null ? "" : ` --instance ${marker}`}\n`;
+/** A restart line as this host's shell reads it, quoted with the product's own quoting. */
+const restartLine = (a: { readonly folder?: string; readonly flag?: string }): string => {
+  const verb = a.flag === undefined ? "restart" : `restart --instance ${a.flag}`;
+  if (HOST.platform === "win32") return `${a.folder === undefined ? "" : `$env:HERDR_PLUGIN_CONFIG_DIR=${psString(a.folder)}; `}& ${psString(BIN)} ${verb}`;
+  return `${a.folder === undefined ? "" : `HERDR_PLUGIN_CONFIG_DIR=${posixWord(a.folder)} `}${posixWord(BIN)} ${verb}`;
+};
 
 describe("findSiblingBridges through the real loader", () => {
   test("a named sibling and the `crew add --instance` member are read as plain runs for them resolve, by their full names", async () => {
@@ -39,10 +49,9 @@ describe("findSiblingBridges through the real loader", () => {
     const deps = updateDeps(capture());
     expect(deps.ctx.instance).toBe("collie-next");
     const found = await deps.siblings?.(pluginRoot(), { audience: { terminal: false }, installed: "1.0.0" });
-    const bin = `${pluginRoot()}/bin/collie`;
     expect(found).toEqual([
-      { name: "collie-hc", running: null, restartNeeded: false, restart: `HERDR_PLUGIN_CONFIG_DIR=${join(iso.home(), CFG, "herdr.collie")} ${bin} restart` },
-      { name: "collie-tree", running: null, restartNeeded: false, restart: `${bin} restart --instance collie-tree` },
+      { name: "collie-hc", running: null, restartNeeded: false, restart: restartLine({ folder: join(iso.home(), CFG, "herdr.collie") }) },
+      { name: "collie-tree", running: null, restartNeeded: false, restart: restartLine({ flag: "collie-tree" }) },
     ]);
   });
 });

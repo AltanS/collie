@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 
 import { pluginIdFor } from "../bridge/front-door.ts";
 import { hostFor } from "../bridge/host.ts";
@@ -28,6 +29,7 @@ import {
 // code, where the input was the short name (`v1`) or none (`null`). The input is now the full name;
 // the file, unit, label, pipe and record names must come out byte for byte the same, or an updated
 // machine would lose track of its own running service, its ownership record or its Windows launcher.
+// A folder path is the 1.31.0 literal joined with the host's separator (`join`), as 1.31.0 joined it.
 
 const win = hostFor("win32");
 
@@ -62,14 +64,14 @@ describe("on-disk names: the full name gives the 1.31.0 names", () => {
       label: "herdr.collie-v1",
       pid: "collie-v1.pid",
       log: "collie-v1.log",
-      unitFile: "/h/.config/systemd/user/collie-v1.service",
-      agentFile: "/h/Library/LaunchAgents/herdr.collie-v1.plist",
+      unitFile: join("/h", ".config", "systemd", "user", "collie-v1.service"),
+      agentFile: join("/h", "Library", "LaunchAgents", "herdr.collie-v1.plist"),
       otherLabel: "dev.colliepwa.collie-v1",
-      otherAgentFile: "/h/Library/LaunchAgents/dev.colliepwa.collie-v1.plist",
+      otherAgentFile: join("/h", "Library", "LaunchAgents", "dev.colliepwa.collie-v1.plist"),
       task: "herdr.collie-v1",
       taskFile: "C:\\cfg\\herdr.collie-v1.task.xml",
-      pidPath: "/cfg/collie-v1.pid",
-      logPath: "/cfg/collie-v1.log",
+      pidPath: join("/cfg", "collie-v1.pid"),
+      logPath: join("/cfg", "collie-v1.log"),
       record: "C:\\cfg\\collie-v1-processes",
       restart: "C:\\cfg\\collie-v1-restart",
       pipe: "\\\\.\\pipe\\collie-supervise-v1-3cf14552cdaf",
@@ -84,14 +86,14 @@ describe("on-disk names: the full name gives the 1.31.0 names", () => {
       label: "herdr.collie",
       pid: "collie.pid",
       log: "collie.log",
-      unitFile: "/h/.config/systemd/user/collie.service",
-      agentFile: "/h/Library/LaunchAgents/herdr.collie.plist",
+      unitFile: join("/h", ".config", "systemd", "user", "collie.service"),
+      agentFile: join("/h", "Library", "LaunchAgents", "herdr.collie.plist"),
       otherLabel: "dev.colliepwa.collie",
-      otherAgentFile: "/h/Library/LaunchAgents/dev.colliepwa.collie.plist",
+      otherAgentFile: join("/h", "Library", "LaunchAgents", "dev.colliepwa.collie.plist"),
       task: "herdr.collie",
       taskFile: "C:\\cfg\\herdr.collie.task.xml",
-      pidPath: "/cfg/collie.pid",
-      logPath: "/cfg/collie.log",
+      pidPath: join("/cfg", "collie.pid"),
+      logPath: join("/cfg", "collie.log"),
       record: "C:\\cfg\\collie-processes",
       restart: "C:\\cfg\\collie-restart",
       pipe: "\\\\.\\pipe\\collie-supervise-default-3cf14552cdaf",
@@ -130,10 +132,11 @@ describe("the service definitions keep the 1.31.0 marker and value", () => {
     "Environment=HERDR_PLUGIN_CONFIG_DIR=/cfg",
     "Environment=COLLIE_PLUGIN_ROOT=/opt/collie",
     "Environment=COLLIE_INSTANCE=v1",
-    "EnvironmentFile=-/cfg/.env"
+    `EnvironmentFile=-${join("/cfg", ".env")}`
   ];
   const TASK_ARGUMENTS_1_31 = "<Arguments>_supervise --instance v1 HERDR_SOCKET_PATH=/h/herdr.sock COLLIE_PORT=8790 HERDR_PLUGIN_CONFIG_DIR=C:\\cfg COLLIE_PLUGIN_ROOT=C:\\c COLLIE_INSTANCE=v1</Arguments>";
-  const PLIST_1_31 = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n    <key>Label</key>\n    <string>herdr.collie-v1</string>\n    <key>ProgramArguments</key>\n    <array>\n        <string>/opt/collie/bin/collie</string>\n        <string>_exec-bridge</string>\n        <string>--instance</string>\n        <string>v1</string>\n    </array>\n    <key>WorkingDirectory</key>\n    <string>/opt/collie</string>\n    <key>EnvironmentVariables</key>\n    <dict>\n        <key>HERDR_SOCKET_PATH</key>\n        <string>/h/herdr.sock</string>\n        <key>COLLIE_PORT</key>\n        <string>8790</string>\n        <key>HERDR_PLUGIN_CONFIG_DIR</key>\n        <string>/cfg</string>\n        <key>COLLIE_PLUGIN_ROOT</key>\n        <string>/opt/collie</string>\n        <key>COLLIE_INSTANCE</key>\n        <string>v1</string>\n    </dict>\n    <key>RunAtLoad</key>\n    <true/>\n    <key>KeepAlive</key>\n    <dict>\n        <key>SuccessfulExit</key>\n        <false/>\n    </dict>\n    <key>ThrottleInterval</key>\n    <integer>5</integer>\n    <key>StandardOutPath</key>\n    <string>/cfg/collie-v1.log</string>\n    <key>StandardErrorPath</key>\n    <string>/cfg/collie-v1.log</string>\n</dict>\n</plist>\n";
+  // The log path is joined with the host separator, as 1.31.0 joined it.
+  const PLIST_1_31 = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n    <key>Label</key>\n    <string>herdr.collie-v1</string>\n    <key>ProgramArguments</key>\n    <array>\n        <string>/opt/collie/bin/collie</string>\n        <string>_exec-bridge</string>\n        <string>--instance</string>\n        <string>v1</string>\n    </array>\n    <key>WorkingDirectory</key>\n    <string>/opt/collie</string>\n    <key>EnvironmentVariables</key>\n    <dict>\n        <key>HERDR_SOCKET_PATH</key>\n        <string>/h/herdr.sock</string>\n        <key>COLLIE_PORT</key>\n        <string>8790</string>\n        <key>HERDR_PLUGIN_CONFIG_DIR</key>\n        <string>/cfg</string>\n        <key>COLLIE_PLUGIN_ROOT</key>\n        <string>/opt/collie</string>\n        <key>COLLIE_INSTANCE</key>\n        <string>v1</string>\n    </dict>\n    <key>RunAtLoad</key>\n    <true/>\n    <key>KeepAlive</key>\n    <dict>\n        <key>SuccessfulExit</key>\n        <false/>\n    </dict>\n    <key>ThrottleInterval</key>\n    <integer>5</integer>\n    <key>StandardOutPath</key>\n    <string>/cfg/collie-v1.log</string>\n    <key>StandardErrorPath</key>\n    <string>/cfg/collie-v1.log</string>\n</dict>\n</plist>\n".replaceAll("/cfg/collie-v1.log", join("/cfg", "collie-v1.log"));
 
   test("a named instance's unit: ExecStart and every Environment line byte for byte as 1.31.0", () => {
     const unit = systemdUnit(spec("collie-v1"));

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { runBeaconEmit } from "./beacon.ts";
 import { loadContext, type Environment } from "./context.ts";
-import { fakeFiles } from "./fakes.ts";
+import { fakeFiles, posixKey } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import { codexHookDeps, HOOK_CONTEXT } from "./program.ts";
 import { isolateTestProcess } from "./test-isolation.ts";
@@ -55,7 +55,9 @@ async function emitFromPane(env: Environment) {
     uid: 1000,
     pidProbe: { platform: "linux" },
   }));
-  const written = [...files.entries.keys()].filter((p) => p.startsWith(join(stateDir, "beacons")) && p.endsWith(".json"));
+  // The fake keeps its keys in the POSIX spelling (`posixKey`), also on Windows.
+  const beacons = posixKey(join(stateDir, "beacons"));
+  const written = [...files.entries.keys()].filter((p) => p.startsWith(beacons) && p.endsWith(".json"));
   return { code, written };
 }
 

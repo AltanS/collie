@@ -18,9 +18,11 @@
  * never on it, and the scratch HOME has none of the fallback folders `findTool` also searches.
  */
 import { afterEach, beforeEach } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+
+import { HOST } from "../bridge/host.ts";
 
 /** Variables a plain run reads beside `COLLIE_*` and `HERDR_*`; each points at the scratch HOME. */
 const HOME_KEYS = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR"] as const;
@@ -44,6 +46,27 @@ export function pathWithoutHerdr(path: string | undefined): string {
     .split(delimiter)
     .filter((dir) => dir.length > 0 && !existsSync(join(dir, "herdr")) && !existsSync(join(dir, "herdr.exe")))
     .join(delimiter);
+}
+
+/**
+ * A stand-in `herdr` in `bin` that prints `answer` to every question, as a real one answers `herdr
+ * plugin config-dir`. A `sh` script off Windows; on Windows a `herdr.cmd`, the shim form `findTool`
+ * takes there, because Windows cannot start a `#!/bin/sh` file. With `marker`, each run first makes that
+ * file, so a test can tell whether Herdr was asked at all. Returns the file.
+ */
+export function writeStandInHerdr(bin: string, answer: string, marker?: string): string {
+  mkdirSync(bin, { recursive: true });
+  if (HOST.platform === "win32") {
+    const file = join(bin, "herdr.cmd");
+    const touch = marker === undefined ? "" : `type nul > "${marker}"\r\n`;
+    writeFileSync(file, `@echo off\r\n${touch}echo ${answer}\r\n`);
+    return file;
+  }
+  const file = join(bin, "herdr");
+  const touch = marker === undefined ? "" : `touch '${marker}'\n`;
+  writeFileSync(file, `#!/bin/sh\n${touch}echo '${answer}'\n`);
+  chmodSync(file, 0o755);
+  return file;
 }
 
 /** The scratch HOME of the running test, made fresh before each test. */
