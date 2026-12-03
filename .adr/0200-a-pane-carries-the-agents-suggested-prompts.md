@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Trail:** pull request 434 (@kan, Herdr pane tokens as chips in Chat), taken over by the owner's word of
+- **Trail:** pull request 434 (@kankunnawat, Herdr pane tokens as chips in Chat), taken over by the owner's word of
   2026-12-02 with a switch in Settings, on by default; his choice of both sources the same day. Files:
   `bridge/suggestions.ts` (the one cleaner, the gate, the contract number), `bridge/mux/herdr/client.ts`
   (`paneSuggestions`), `bridge/state-engine.ts` (`readScreenGhosts`, the settle after the status is final),
