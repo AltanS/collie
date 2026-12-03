@@ -40,6 +40,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Groundwork for other clients: the same list is also written as a data file.** A client in another language can read it. Nothing changes in how a trick is written, read or drawn, and there is nothing to turn on or off.
 - **The hooks Collie installs in your agents start faster.** Claude Code and Codex run a small Collie command before and after each prompt and tool call, and wait for it. That command now loads only its own code and no longer the rest of the command line, so each call starts about a seventh sooner (150 ms down to 125 ms on a quiet machine). What it does and prints is unchanged.
 - **Herdr, tmux, zellij and Rex each have their own docs page.** The notes and tips for one terminal sit together on its page, and Terminals is now the overview, with a list at the top that links to each terminal. The old links to the notes still land on Terminals.
+- **Each terminal page starts with how to turn that terminal on.** Its "Set it up" section gives the start command, the endpoint settings and the hooks step for that one terminal, so you do not need to read Terminals first. `collie docs` lists the four new pages.
 
 ### Fixed
 

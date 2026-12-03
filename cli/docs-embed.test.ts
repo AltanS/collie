@@ -70,6 +70,19 @@ describe("the embedded docs registry", () => {
     }
   });
 
+  test("each terminal page opens with a Set it up section that holds how to turn it on", () => {
+    for (const name of ["herdr", "tmux", "zellij", "rex"]) {
+      const text = DOC_PAGES.find((p) => p.name === name)!.text;
+      const sections = text.split("\n## ");
+      // Title and opening paragraph first, then Set it up before any notes.
+      expect(sections[1]!.startsWith("Set it up\n")).toBe(true);
+      // Rex's notes already hold its start line, so its section links to them instead of saying it twice.
+      const holds = name === "rex" ? "](#rex-notes)" : `COLLIE_MUX=${name} collie start`;
+      expect(sections[1]).toContain(holds);
+      expect(sections[1]).toContain("collie restart");
+    }
+  });
+
   test("the generated table names every registry key and every title", () => {
     const table = docsTable().join("\n");
     for (const page of DOC_PAGES) {

@@ -203,22 +203,22 @@ export const DOC_PAGES: readonly DocPage[] = [
   },
   {
     name: "herdr",
-    purpose: "Herdr and the Herdr core with herdr-app: how to name the core, what works, what looks different, the Collie panel",
+    purpose: "Herdr and the Herdr core with herdr-app: setting it up, what works, what looks different, the Collie panel",
     text: herdr,
   },
   {
     name: "tmux",
-    purpose: "tmux with Collie: the binary and socket notes, the window-size crash case, and getting your windows back after a reboot",
+    purpose: "tmux with Collie: setting it up, the binary and socket notes, the window-size crash case, and getting your windows back after a reboot",
     text: tmux,
   },
   {
     name: "zellij",
-    purpose: "zellij with Collie: sessions, XDG_RUNTIME_DIR, what it cannot do, and what to do after a reboot",
+    purpose: "zellij with Collie: setting it up, sessions, XDG_RUNTIME_DIR, what it cannot do, and what to do after a reboot",
     text: zellij,
   },
   {
     name: "rex",
-    purpose: "Rex with Collie, an experiment: which agents Rex names, what works, and what works differently",
+    purpose: "Rex with Collie, an experiment: setting it up, which agents Rex names, what works, and what works differently",
     text: rex,
   },
   {
