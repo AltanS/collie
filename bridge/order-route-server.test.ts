@@ -181,7 +181,7 @@ describe("POST /api/order on the real front door", () => {
     expect(two.status).toBe(200);
     expect((await bodyOf(one))?.receipt).toMatchObject({ requestId: shared, outcome: "moved" });
     expect((await bodyOf(two))?.receipt).toMatchObject({ requestId: shared, outcome: "moved" });
-    expect(panes().at(-1)).toBe("p2");
+    expect(panes()?.at(-1)).toBe("p2");
     const reused = await move(rig.base, rig.tokens.tablet, { requestId: shared, level: "pane", id: "p3", before: null });
     expect(reused.status).toBe(409);
     expect((await bodyOf(reused))?.code).toBe("order.id_reused");
