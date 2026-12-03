@@ -45,7 +45,7 @@ describe("the tiers", () => {
   test("the fixture's kinds are what the table says", () => {
     expect(tierOf("code")).toBe("rich");
     expect(tierOf("image")).toBe("rich");
-    expect(["card", "para", "button"].map(tierOf)).toEqual(["base", "base", "base"]);
+    expect((["card", "para", "button"] as const).map(tierOf)).toEqual(["base", "base", "base"]);
     expect(RICH_KIND_NAMES.every((kind) => KIND_NAMES.includes(kind))).toBe(true);
   });
 

@@ -260,7 +260,7 @@ describe("every other trick route stays as closed as before", () => {
     for (const [path, methods] of TRICK_ROUTES) {
       for (const method of methods) {
         const row = httpRouteOf(path, method);
-        const expected = path === "/api/tricks" && method === "GET" ? { level: "see", source: "^\\/api\\/tricks$" } : { level: "device", source: FAMILY };
+        const expected = path === "/api/tricks" && method === "GET" ? ({ level: "see", source: "^\\/api\\/tricks$" } as const) : ({ level: "device", source: FAMILY } as const);
         expect({ path, method, level: row?.level, source: row?.path.source }).toEqual({ path, method, ...expected });
       }
     }

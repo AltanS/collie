@@ -84,6 +84,7 @@ describe("the service's own read is not a look", () => {
       memberId: "lodge",
       env: { PATH: "/usr/bin:/bin" },
       now: () => clock.t,
+      world: () => ({ machine: "desk", sessions: [], spaces: [] }),
       warn: () => undefined,
       revBase: 1000,
       officialEntries: () => [],

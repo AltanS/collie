@@ -236,7 +236,7 @@ describe("the service's order", () => {
     const read = await r.service.clientRead();
     expect(read.order).toEqual(["one", "two"]);
     // In the answer, every part of `one` comes before any part of `two`, each in its document's order.
-    const answer = projectTrickRead(read, { tier: "text", schema: 1, places: null, looks: false });
+    const answer = projectTrickRead(read, { tier: "text", schema: 1, places: null });
     expect(answer.parts.map((p) => `${p.trick}/${p.part}`)).toEqual(["one/zz", "one/aa", "one/mm", "two/zz", "two/aa", "two/mm"]);
     expect(answer.order).toEqual(["one", "two"]);
     expect(read.parts.filter((p) => p.trick === "one").map((p) => p.part)).toEqual(["zz", "aa", "mm"]);
