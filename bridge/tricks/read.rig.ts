@@ -36,6 +36,8 @@ export interface TricksStandIn {
   gate: string | null;
   /** Leave `clientRead` out, as a surface that serves no such read. */
   noRead: boolean;
+  /** This machine schedules no tricks (a crew member, a deputy, a deposed lead): `servesClientRead` says no. */
+  runsElsewhere: boolean;
   looks: number;
   reads: number;
 }
@@ -97,7 +99,7 @@ export async function startReadRig(source: ClientTricksSource, reply: TricksRepl
   const e = mint(d.file, "desk", "read", true);
   writeClientTokensFile(stateDir, e.file);
   const secret = mintLocalSecret();
-  const tricks: TricksStandIn = { source, reply, gate: null, noRead: false, looks: 0, reads: 0 };
+  const tricks: TricksStandIn = { source, reply, gate: null, noRead: false, runsElsewhere: false, looks: 0, reads: 0 };
   const surface = stub<TricksSurface>({
     rev: () => tricks.source.rev,
     noteWatched: () => {
@@ -105,6 +107,8 @@ export async function startReadRig(source: ClientTricksSource, reply: TricksRepl
     },
     reply: () => Promise.resolve(tricks.reply),
     gateLine: () => tricks.gate,
+    // The service's own rule (service.ts `servesClientRead`): no gate, and tricks scheduled here.
+    servesClientRead: () => tricks.gate === null && !tricks.runsElsewhere,
     switchedOn: () => true,
     sessionPanes: () => undefined,
   });

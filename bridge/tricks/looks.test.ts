@@ -48,12 +48,14 @@ describe("a client's tricks read and the looks", () => {
     expect(await looksAfter("/api/tricks/parts?tier=text&schema=1&looks=1&host=other", "read")).toEqual({ status: 400, looks: 0 });
   });
 
-  test("a machine that runs no tricks counts no look", async () => {
-    rig.tricks.gate = "Tricks do not run on a Windows machine yet.";
-    try {
-      expect(await looksAfter("/api/tricks/parts?tier=text&schema=1&looks=1", "read")).toEqual({ status: 404, looks: 0 });
-    } finally {
-      rig.tricks.gate = null;
+  test("a machine that runs no tricks, or schedules none, counts no look", async () => {
+    for (const change of [{ gate: "Tricks do not run on a Windows machine yet." }, { runsElsewhere: true }] as const) {
+      Object.assign(rig.tricks, change);
+      try {
+        expect(await looksAfter("/api/tricks/parts?tier=text&schema=1&looks=1", "read")).toEqual({ status: 404, looks: 0 });
+      } finally {
+        Object.assign(rig.tricks, { gate: null, runsElsewhere: false });
+      }
     }
   });
 

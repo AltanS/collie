@@ -955,7 +955,7 @@ describe("the routes", () => {
     expect(src).toContain('const TRICKS_PARTS_ROUTE = "/api/tricks/parts";');
     const parts = src.slice(src.indexOf("if (pathname === TRICKS_PARTS_ROUTE && req.method === \"GET\")"));
     expect(parts.slice(0, 200)).toContain("guard(req, cfg, TRICKS_ROUTE_RIGHTS.clientRead, pairingGate)");
-    expect(parts.slice(0, 800)).toContain("if (parsed.query.looks) tricks.noteWatched();");
+    expect(parts.slice(0, 800)).toContain("if (parsed.query.looks) opts.tricks?.noteWatched();");
     expect(parts.slice(0, 800)).not.toContain("pairedLabel");
   });
 });

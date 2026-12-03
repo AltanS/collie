@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { asJsonObject, parseJsonObject } from "../../web/src/lib/json.ts";
 import { bridgeConfigBody } from "../server.ts";
 import { TRICK_READ_REFUSALS, TRICKS_API_VERSION, parseTrickReadQuery } from "./read.ts";
 import { get, startReadRig, type ReadRig } from "./read.rig.ts";
+import { TricksService } from "./service.ts";
 
 // THE CAPABILITY NUMBER of a client's tricks read: `tricks` in `/api/config`, for this machine, while the read is
 // served. And the read's own refusals: a real status, `{ok: false, error, code}`, a `trick.*` code.
@@ -42,24 +44,30 @@ describe("/api/config on the front door", () => {
     expect(await config("local")).toEqual({});
   });
 
-  test("a machine where tricks do not run (the Windows gate), or that serves no read, carries no number, and the read is 404", async () => {
-    for (const change of [{ gate: "Tricks do not run on a Windows machine yet." }, { noRead: true }] as const) {
+  test("a machine where tricks do not run (the Windows gate), that schedules none (a crew member, a deputy, a deposed lead), or that serves no read, carries no number, and the read is 404", async () => {
+    for (const change of [{ gate: "Tricks do not run on a Windows machine yet." }, { runsElsewhere: true }, { noRead: true }] as const) {
       Object.assign(rig.tricks, change);
       try {
         expect("tricks" in (await config("read"))).toBe(false);
         const res = await get(rig, "/api/tricks/parts?tier=text&schema=1", "read");
         expect({ status: res.status, body: parseJsonObject(await res.text()) }).toEqual({ status: 404, body: { ok: false, error: TRICK_READ_REFUSALS["trick.unavailable"].error, code: "trick.unavailable" } });
       } finally {
-        Object.assign(rig.tricks, { gate: null, noRead: false });
+        Object.assign(rig.tricks, { gate: null, noRead: false, runsElsewhere: false });
       }
     }
+    // Served again once this machine schedules its tricks (a deputy that takes over).
+    expect((await config("read")).tricks).toBe(1);
+    expect((await get(rig, "/api/tricks/parts?tier=text&schema=1", "read")).status).toBe(200);
   });
 
   test("never for a crew member through its lead, and never through the local door, which does not serve the read", () => {
     const src = readFileSync(join(import.meta.dir, "..", "server.ts"), "utf8");
     const handler = src.slice(src.indexOf('if (pathname === "/api/config") {'));
     const body = handler.slice(0, handler.indexOf("\n      }\n"));
-    expect(body).toContain('tricks: scoped?.kind !== "peer" && doorCallerOf(req) === null && opts.tricks?.clientRead !== undefined && opts.tricks.gateLine() === null ? TRICKS_API_VERSION : undefined,');
+    expect(body).toContain('tricks: scoped?.kind !== "peer" && doorCallerOf(req) === null && clientTricksRead(opts.tricks) !== undefined ? TRICKS_API_VERSION : undefined,');
+    // The route asks the same function.
+    const route = src.slice(src.indexOf("if (pathname === TRICKS_PARTS_ROUTE"));
+    expect(route.slice(0, route.indexOf("\n      }\n"))).toContain("const read = clientTricksRead(opts.tricks);");
   });
 });
 
@@ -118,5 +126,37 @@ describe("the read's refusals", () => {
   test("no refusal sentence names a trick, a part or a token", () => {
     for (const { error } of Object.values(TRICK_READ_REFUSALS)) expect(error).not.toMatch(/ct_|\{/u);
     expect(Object.keys(TRICK_READ_REFUSALS).every((code) => code.startsWith("trick."))).toBe(true);
+  });
+});
+
+describe("the service says whether this machine serves the read", () => {
+  test("not while it schedules no tricks (runsOn names a lead), again once it does; never behind the Windows gate", () => {
+    const root = mkdtempSync(join(tmpdir(), "collie-tricks-serves-"));
+    try {
+      mkdirSync(join(root, "config"));
+      mkdirSync(join(root, "state"));
+      let leadName: string | null = "lead-machine";
+      const deps = {
+        configDir: join(root, "config"),
+        stateDir: join(root, "state"),
+        feature: { on: () => true },
+        memberId: "lodge",
+        world: () => ({ machine: "desk", sessions: [], spaces: [] }),
+        env: { PATH: "/usr/bin:/bin" },
+        warn: () => undefined,
+        revBase: 1000,
+        officialEntries: () => [],
+        runsOn: () => (leadName === null ? null : { lead: leadName }),
+      };
+      const service = new TricksService(deps);
+      expect(service.servesClientRead()).toBe(false);
+      leadName = null;
+      expect(service.servesClientRead()).toBe(true);
+      const windows = new TricksService({ ...deps, runsOn: () => null, platform: "win32" });
+      expect(windows.gateLine()).not.toBeNull();
+      expect(windows.servesClientRead()).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

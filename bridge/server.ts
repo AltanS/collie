@@ -301,7 +301,7 @@ import { modeForWire } from "./crew/mode.ts";
 import type { CrewRuntime } from "./crew/config.ts";
 import type { CrewLead } from "./crew/lead.ts";
 import { crewDeviceOf, crewGate, type GateLevel } from "./crew/peer-gate.ts";
-import { parseTrickReadQuery, TRICK_READ_REFUSALS, trickReadAnswer, trickReadRefusalBody, TRICKS_API_VERSION, type TrickReadRefusal } from "./tricks/read.ts";
+import { parseTrickReadQuery, TRICK_READ_REFUSALS, trickReadAnswer, trickReadRefusalBody, TRICKS_API_VERSION, type ClientTricksSource, type TrickReadRefusal } from "./tricks/read.ts";
 import { asksBound, TRICKS_ROUTE_RIGHTS, tricksAutoRoute, tricksCodeRoute, tricksMediaRoute, tricksOfficialRoute, tricksRemoveRoute, tricksSwitchRoute, tricksTapRoute, tricksUndoRoute, tricksValueRoute, parseSince } from "./tricks/routes.ts";
 import type { OfficialTricksSurface } from "./tricks/official-install.ts";
 import type { RepoIndexSurface } from "./tricks/repo-index.ts";
@@ -4077,10 +4077,10 @@ export function startServer(opts: {
         if (denied) return denied;
         const parsed = parseTrickReadQuery(url.searchParams);
         if (!parsed.ok) return trickReadRefusal(parsed.code);
-        const tricks = opts.tricks;
-        if (tricks?.clientRead === undefined || tricks.gateLine() !== null) return trickReadRefusal("trick.unavailable");
-        if (parsed.query.looks) tricks.noteWatched();
-        return json(trickReadAnswer(await tricks.clientRead(), parsed.query), req.headers.get("accept-encoding"));
+        const read = clientTricksRead(opts.tricks);
+        if (read === undefined) return trickReadRefusal("trick.unavailable");
+        if (parsed.query.looks) opts.tricks?.noteWatched();
+        return json(trickReadAnswer(await read(), parsed.query), req.headers.get("accept-encoding"));
       }
       // The official list: the read is gated like the list, the add and the update like the switch,
       // since they bring code onto the machine. Only a paired phone with the write right gets past the
@@ -4784,7 +4784,7 @@ export function startServer(opts: {
             paneRelation: scoped?.kind === "peer" ? memberPaneRelation(crewLead?.paneRelationFor(scoped.link.memberId) ?? null) : paneRelationServed(parentsServed),
             // The tricks read of THIS machine (bridge/tricks/read.ts): never for a member, whose tricks are not read
             // through the lead, and never through the local door, which does not serve the read.
-            tricks: scoped?.kind !== "peer" && doorCallerOf(req) === null && opts.tricks?.clientRead !== undefined && opts.tricks.gateLine() === null ? TRICKS_API_VERSION : undefined,
+            tricks: scoped?.kind !== "peer" && doorCallerOf(req) === null && clientTricksRead(opts.tricks) !== undefined ? TRICKS_API_VERSION : undefined,
           }),
           req.headers.get("accept-encoding"),
         );
@@ -11379,6 +11379,17 @@ function json<TBody>(data: TBody, acceptEncoding: string | null, status = 200): 
  * Changes' `reason: "unknown-path"` is, and which the web tells apart from an older member's 404 by it.
  */
 /** A refusal of a client's tricks read: `{ok: false, error, code}` with its own status, never cached. */
+/**
+ * The client's tricks read of this machine, or undefined where it is not served: no read on the surface, or
+ * the surface says this machine serves none (the Windows gate; a crew member, a deputy or a deposed lead,
+ * which schedule no tricks). The capability in `/api/config` and the route ask this one function, so the two
+ * never differ.
+ */
+function clientTricksRead(tricks: TricksSurface | undefined): (() => Promise<ClientTricksSource>) | undefined {
+  if (tricks?.clientRead === undefined || tricks.servesClientRead?.() !== true) return undefined;
+  return tricks.clientRead.bind(tricks);
+}
+
 function trickReadRefusal(code: TrickReadRefusal): Response {
   return secure(new Response(JSON.stringify(trickReadRefusalBody(code)), { status: TRICK_READ_REFUSALS[code].status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }));
 }

@@ -248,6 +248,12 @@ export interface TricksSurface {
    * starts no outside read: no repository facts are asked for. Absent on a surface that serves no such read.
    */
   clientRead?(): Promise<ClientTricksSource>;
+  /**
+   * Whether this machine serves {@link clientRead}: tricks run here (no Windows gate) and this machine schedules
+   * them (no `runsOn`: not a crew member, a deputy or a deposed lead). A deputy that takes over serves it again.
+   * Absent: not served.
+   */
+  servesClientRead?(): boolean;
   /** `POST /api/tricks/<host>/<id>/tap`, its receipt's parts with bound ones only for `bound=1`. */
   tap(host: string, id: string, body: JsonValue | undefined, opts?: BoundAsk): Promise<TapAnswer>;
   /**
@@ -1106,6 +1112,10 @@ export class TricksService implements TricksSurface {
     const order = this.order(out.tricks);
     if (this.switchedOff()) return { rev: out.rev, tricks: out.tricks, parts: [], order };
     return { rev: out.rev, tricks: out.tricks, parts: this.store.inDocumentOrder(out.parts), order };
+  }
+
+  servesClientRead(): boolean {
+    return !this.gated() && (this.deps.runsOn?.() ?? null) === null;
   }
 
   /**
