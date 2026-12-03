@@ -21,7 +21,7 @@
       "continuationIndent": 2,
       "maxDraftRows": 100,
       "maxTailRows": 60,
-      "scroll": { "keeps": "tail", "rows": 100, "marker": "^↑ \\d+ more$" }
+      "scroll": { "keeps": "tail", "rows": 100, "marker": "^↑ \\d+ more(?:\\s+─+\\s+\\S.*)?$" }
     },
     "frameAlternates": [
       {
