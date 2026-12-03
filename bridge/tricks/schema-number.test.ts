@@ -11,6 +11,9 @@ import { SCHEMA_DISABLED, TRICK_PARTS_SCHEMA, projectTrickRead, trickReadAnswer,
 // part does on an older client: a text form, its controls marked off for the schema.
 
 const STAMP = "2026-12-03T10:00:00.000Z";
+/** The service's clock a test passes in, in epoch milliseconds, and as the answer writes it. */
+const NOW_MS = Date.parse("2026-12-03T10:05:00.000Z");
+const NOW = "2026-12-03T10:05:00.000Z";
 
 function session(id: string, view: JsonObject[]): JsonObject {
   return { at: "session", id, name: `Page ${id}`, actions: [{ id: "go", label: "Go", intent: "go" }], view };
@@ -143,21 +146,38 @@ describe("unchanged", () => {
   const ask = { tier: "base" as const, schema: 1, places: null };
 
   test("the hash alone decides: a match is the rev and the hash alone, also at another rev", () => {
-    const full = trickReadAnswer(source(), ask);
+    const full = trickReadAnswer(source(), ask, NOW_MS);
     if ("unchanged" in full) throw new Error("the first read is whole");
-    expect(trickReadAnswer(source(), { ...ask, hash: full.hash })).toEqual({ ok: true, rev: 1009, hash: full.hash, unchanged: true });
+    expect(trickReadAnswer(source(), { ...ask, hash: full.hash }, NOW_MS)).toEqual({ ok: true, now: NOW, rev: 1009, hash: full.hash, unchanged: true });
     // The rev moved and nothing a client sees changed: still unchanged, with the new rev.
     const later = { ...source(), rev: 1100 };
-    expect(trickReadAnswer(later, { ...ask, hash: full.hash })).toEqual({ ok: true, rev: 1100, hash: full.hash, unchanged: true });
-    for (const query of [ask, { ...ask, hash: "0".repeat(64) }]) expect("unchanged" in trickReadAnswer(source(), query)).toBe(false);
+    expect(trickReadAnswer(later, { ...ask, hash: full.hash }, NOW_MS)).toEqual({ ok: true, now: NOW, rev: 1100, hash: full.hash, unchanged: true });
+    for (const query of [ask, { ...ask, hash: "0".repeat(64) }]) expect("unchanged" in trickReadAnswer(source(), query, NOW_MS)).toBe(false);
+  });
+
+  test("`now` is the clock passed in, in the whole answer and in `unchanged`, and it is not in the hash", () => {
+    const full = trickReadAnswer(source(), ask, NOW_MS);
+    if ("unchanged" in full) throw new Error("the first read is whole");
+    expect(full.now).toBe(NOW);
+    // The same content with another clock: the same hash, and a read that holds that hash is `unchanged`.
+    const later = Date.parse("2026-12-03T10:05:07.000Z");
+    const again = trickReadAnswer(source(), ask, later);
+    if ("unchanged" in again) throw new Error("no hash was sent");
+    expect({ now: again.now, hash: again.hash }).toEqual({ now: "2026-12-03T10:05:07.000Z", hash: full.hash });
+    const quiet = trickReadAnswer(source(), { ...ask, hash: full.hash }, later);
+    expect(quiet).toEqual({ ok: true, now: "2026-12-03T10:05:07.000Z", rev: 1009, hash: full.hash, unchanged: true });
+    // `now` is the one source of the field: the projection's body and its hash know no clock.
+    const body = projectTrickRead(source(), ask);
+    expect("now" in body).toBe(false);
+    expect(trickReadHash(body)).toBe(full.hash);
   });
 
   test("the hash covers lastRunAt, asOf and fresh", () => {
-    const base = trickReadAnswer(source(), ask);
+    const base = trickReadAnswer(source(), ask, NOW_MS);
     const moved = (change: (raw: { tricks: JsonObject[]; parts: JsonObject[] }) => void) => {
       const raw = JSON.parse(JSON.stringify(source()));
       change(raw);
-      const answer = trickReadAnswer(raw, ask);
+      const answer = trickReadAnswer(raw, ask, NOW_MS);
       return answer.hash;
     };
     expect(moved((raw) => Object.assign(raw.tricks[0] ?? {}, { lastRunAt: "2026-12-03T11:00:00.000Z" }))).not.toBe(base.hash);

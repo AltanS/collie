@@ -87,6 +87,8 @@ const FLOAT = fieldsOf("FloatPart");
 /** `Badge` is a union of two shapes, not an interface: its two fields. */
 const BADGE = ["count", "text"];
 const STAMP = "2026-12-03T10:00:00.000Z";
+/** The clock the answer is made with, in epoch milliseconds. */
+const NOW_MS = Date.parse("2026-12-03T10:05:00.000Z");
 
 /** A session view: a node keeps its kind, its text and the attributes a trick may write, never a control's. */
 function sessionView(mode: Mode): JsonValue[] {
@@ -263,21 +265,21 @@ describe("projectTrickRead: an allow list, built field by field", () => {
     }
   });
 
-  test("the answer's top level is exactly ok, hash, rev, schemaMax, tricks, parts, and off only when switched off", () => {
-    const on = trickReadAnswer(world(), ALL);
-    expect(Object.keys(on).toSorted()).toEqual(["hash", "ok", "parts", "rev", "schemaMax", "tricks"]);
-    const off = trickReadAnswer({ ...world(), off: true }, ALL);
-    expect(Object.keys(off).toSorted()).toEqual(["hash", "off", "ok", "parts", "rev", "schemaMax", "tricks"]);
+  test("the answer's top level is exactly ok, now, hash, rev, schemaMax, tricks, parts, and off only when switched off", () => {
+    const on = trickReadAnswer(world(), ALL, NOW_MS);
+    expect(Object.keys(on).toSorted()).toEqual(["hash", "now", "ok", "parts", "rev", "schemaMax", "tricks"]);
+    const off = trickReadAnswer({ ...world(), off: true }, ALL, NOW_MS);
+    expect(Object.keys(off).toSorted()).toEqual(["hash", "now", "off", "ok", "parts", "rev", "schemaMax", "tricks"]);
     if ("unchanged" in off || "unchanged" in on) throw new Error("both reads are whole");
     expect(off.off).toBe(true);
     expect(off.parts).toEqual([]);
     expect(off.tricks.map((t) => t.id)).toEqual(["clock", "legs"]);
     // `off` is in the hashed body: the same rev and tricks with no parts hash apart from a machine that is on.
-    const empty = trickReadAnswer({ ...world(), parts: [] }, ALL);
+    const empty = trickReadAnswer({ ...world(), parts: [] }, ALL, NOW_MS);
     if ("unchanged" in empty) throw new Error("whole");
     expect(off.hash).not.toBe(empty.hash);
     // A planted `off` of another value is not `off`.
-    const odd = trickReadAnswer(asSource({ ...parseJsonObject(JSON.stringify(world())), off: "yes" }), ALL);
+    const odd = trickReadAnswer(asSource({ ...parseJsonObject(JSON.stringify(world())), off: "yes" }), ALL, NOW_MS);
     expect("off" in odd).toBe(false);
   });
 
@@ -374,6 +376,81 @@ describe("projectTrickRead: an allow list, built field by field", () => {
     Object.assign(raw, { aFieldAddedLater: PLANTED[0] });
     // Every nested object of the world already carries `aFieldAddedLater` (planted()); the top level now too.
     expect(JSON.stringify(projectTrickRead(asSource(raw), ALL)).includes(PLANTED[0])).toBe(false);
+  });
+});
+
+describe("time: one form, an ISO instant in UTC", () => {
+  const MS = Date.parse(STAMP);
+
+  /** The world with the status chip's `at` and the `at` of a chip and a run in the session view set to `at`. */
+  function withAt(at: JsonValue): ClientTricksSource {
+    const raw = parseJsonObject(JSON.stringify(world())) ?? {};
+    const parts = Array.isArray(raw.parts) ? raw.parts : [];
+    const value = (place: string) => asJsonObject(asJsonObject(parts.find((p) => asJsonObject(asJsonObject(p)?.value)?.at === place))?.value) ?? {};
+    Object.assign(asJsonObject(value("status").chip) ?? {}, { at });
+    const view = Array.isArray(value("session").view) ? value("session").view : [];
+    const card = asJsonObject(view[0]);
+    const kids = Array.isArray(card?.kids) ? card.kids : [];
+    kids.push({ kind: "chip", attrs: { at, clock: "left" } }, { kind: "run", text: "since", attrs: { at, clock: "ago" } });
+    return asSource(raw);
+  }
+
+  const chipAt = (body: ReturnType<typeof projectTrickRead>): JsonValue | undefined => asJsonObject(asJsonObject(partAt(body.parts, "status").value)?.chip)?.at;
+  const viewAts = (body: ReturnType<typeof projectTrickRead>): (JsonValue | undefined)[] => {
+    const view = asJsonObject(partAt(body.parts, "session").value)?.view;
+    const card = asJsonObject(Array.isArray(view) ? view[0] : undefined);
+    const kids = Array.isArray(card?.kids) ? card.kids : [];
+    return kids.filter((k) => ["chip", "run"].includes(asJsonString(asJsonObject(k)?.kind) ?? "")).map((k) => asJsonObject(asJsonObject(k)?.attrs)?.at);
+  };
+
+  test("a chip's `at` in milliseconds comes out as an ISO instant, in a status part and in a view's chip and run", () => {
+    const body = projectTrickRead(withAt(String(MS)), ALL);
+    expect(chipAt(body)).toBe(STAMP);
+    expect(viewAts(body)).toEqual([STAMP, STAMP]);
+    expect(partAt(body.parts, "status").value).toEqual({ at: "status", id: "status", chip: { text: kept("chip.text"), icon: "plug", tone: "accent", at: STAMP, clock: "ago" } });
+  });
+
+  test("an ISO instant passes unchanged; one with a zone is moved to UTC", () => {
+    expect(chipAt(projectTrickRead(withAt(STAMP), ALL))).toBe(STAMP);
+    expect(viewAts(projectTrickRead(withAt(STAMP), ALL))).toEqual([STAMP, STAMP]);
+    expect(chipAt(projectTrickRead(withAt("2026-12-03T12:00:00+02:00"), ALL))).toBe(STAMP);
+    expect(chipAt(projectTrickRead(withAt("0"), ALL))).toBe("1970-01-01T00:00:00.000Z");
+  });
+
+  test("a junk value is left out: a fraction, a sign, words, a time out of range, a planted text, a number type", () => {
+    for (const junk of ["1.5", "-1", "1e12", " 1794130692000", "yesterday", "2026-13-45T99:00:00Z", "2026-12-03", "99999999999999999", "253402300800000", "0x10", PLANTED[1], "", 1794130692000, true, null, { at: STAMP }]) {
+      const body = projectTrickRead(withAt(junk), ALL);
+      expect({ junk, chip: chipAt(body), view: viewAts(body) }).toEqual({ junk, chip: undefined, view: [undefined, undefined] });
+    }
+  });
+
+  test("every time a trick row or a part holds is an ISO instant in UTC, or absent", () => {
+    const raw = parseJsonObject(JSON.stringify(world())) ?? {};
+    const tricks = Array.isArray(raw.tricks) ? raw.tricks : [];
+    const parts = Array.isArray(raw.parts) ? raw.parts : [];
+    Object.assign(asJsonObject(tricks[0]) ?? {}, { lastRunAt: "2026-12-03T12:00:00+02:00" });
+    Object.assign(asJsonObject(tricks[1]) ?? {}, { lastRunAt: String(MS) });
+    Object.assign(asJsonObject(parts[0]) ?? {}, { asOf: "2026-12-03T12:00:00.5+02:00" });
+    Object.assign(asJsonObject(parts[1]) ?? {}, { asOf: "later" });
+    const body = projectTrickRead(asSource(raw), ALL);
+    expect(body.tricks.map((t) => t.lastRunAt)).toEqual([STAMP, STAMP]);
+    expect(body.parts[0]?.asOf).toBe("2026-12-03T10:00:00.500Z");
+    expect(body.parts[1]?.asOf).toBeUndefined();
+  });
+
+  test("no planted text can reach `now`: it is the clock passed in, whatever the source says", () => {
+    const raw = parseJsonObject(JSON.stringify(world())) ?? {};
+    Object.assign(raw, { now: PLANTED[0], clock: PLANTED[1], asOf: PLANTED[2] });
+    for (const part of Array.isArray(raw.parts) ? raw.parts : []) Object.assign(asJsonObject(part) ?? {}, { now: PLANTED[3] });
+    for (const hash of [undefined, "0".repeat(64)]) {
+      const answer = trickReadAnswer(asSource(raw), { ...ALL, hash }, NOW_MS);
+      expect(answer.now).toBe("2026-12-03T10:05:00.000Z");
+      for (const value of PLANTED) expect(JSON.stringify(answer).includes(value)).toBe(false);
+    }
+    // An unchanged answer holds the clock too, and nothing else of the source.
+    const whole = trickReadAnswer(asSource(raw), ALL, NOW_MS);
+    const quiet = trickReadAnswer(asSource(raw), { ...ALL, hash: whole.hash }, NOW_MS + 1000);
+    expect(quiet).toEqual({ ok: true, now: "2026-12-03T10:05:01.000Z", rev: 1009, hash: whole.hash, unchanged: true });
   });
 });
 
