@@ -59,18 +59,20 @@ function world(unseen: readonly string[] = []): SnapshotResponse {
 interface Posted {
   readonly order: unknown[];
   readonly seen: { path: string; body: unknown }[];
+  /** The parent writes (ADR 0205), which only a machine that says `paneRelation` 2 takes. */
+  readonly parent: { path: string; body: unknown }[];
 }
 
 /** The world's routes: the snapshot, a config with the order and seen routes, and both writes recorded. */
-async function installWorld(page: Page, snapshot: SnapshotResponse): Promise<Posted> {
-  const posted: Posted = { order: [], seen: [] };
+async function installWorld(page: Page, snapshot: SnapshotResponse, paneRelation?: number): Promise<Posted> {
+  const posted: Posted = { order: [], seen: [], parent: [] };
   await page.route(
     (url) => url.pathname === "/api/snapshot",
     (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(snapshot) }),
   );
   await page.route(
     (url) => url.pathname === "/api/config",
-    (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ push: false, vapidPublicKey: "", order: 1, paneSeen: 1 }) }),
+    (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ push: false, vapidPublicKey: "", order: 1, paneSeen: 1, paneRelation }) }),
   );
   await page.route(
     (url) => url.pathname === "/api/order",
@@ -87,6 +89,16 @@ async function installWorld(page: Page, snapshot: SnapshotResponse): Promise<Pos
     (route) => {
       posted.seen.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
       return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, seen: true, changed: true }) });
+    },
+  );
+  await page.route(
+    (url) => /^\/api\/pane\/[^/]+\/parent$/u.test(url.pathname),
+    (route) => {
+      const body: unknown = route.request().postDataJSON();
+      posted.parent.push({ path: new URL(route.request().url()).pathname, body });
+      // SAFETY: the body is the app's own: `lib/api.ts`'s `setPaneParent` is the only caller and it posts `{ requestId, parent }`.
+      const requestId = (body as { requestId?: string }).requestId ?? "x";
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, receipt: { requestId, outcome: "set", stored: "under" } }) });
     },
   );
   return posted;
@@ -614,4 +626,149 @@ test("a row with a wash keeps it while dragged, and a row without one has none",
   expect(await face("w1:p1")).toBe(washed);
   await f.up();
   await page.clock.runFor(500);
+});
+
+// A DROP ONTO A ROW (ADR 0205, hooks/use-reorder-drag.ts, lib/order-move.ts `dropIntent`). One space of five sessions: p1 is a
+// root with two children, p3 (a person put it there) and p4 (the multiplexer recorded it); p2 and p5 are roots. A drop for
+// `under` or make root sends the parent write and no move; a root at a root gap sends today's move.
+
+/** One space: p1 root with children p3 (person) and p4 (mux); p2 and p5 roots. */
+function relationWorld(): SnapshotResponse {
+  const base = fixtureSnapshot.agents[0]!;
+  const make = (n: number, over: Partial<AgentView> = {}): AgentView => ({
+    ...base,
+    paneId: `w1:p${String(n)}`,
+    paneLabel: `row-${String(n)}`,
+    workspaceId: "w1",
+    workspaceLabel: "space-1",
+    workspaceNumber: 1,
+    tabId: "w1:t1",
+    tabPosition: n - 1,
+    agent: "claude",
+    status: "idle",
+    lastActiveAt: 1000,
+    lastSeenAt: 2000,
+    focused: false,
+    ...over,
+  });
+  const agents: AgentView[] = [
+    make(1),
+    make(3, { relation: { parent: { paneId: "w1:p1" }, source: "person" } }),
+    make(4, { relation: { parent: { paneId: "w1:p1" }, source: "mux" } }),
+    make(2),
+    make(5),
+  ];
+  const workspaces: WorkspaceView[] = [{ workspaceId: "w1", number: 1, label: "space-1", focused: true, activeTabId: "w1:t1", tabCount: 1, paneCount: 5 }];
+  const tabs: TabView[] = [{ tabId: "w1:t1", workspaceId: "w1", number: 1, label: "code", focused: true, paneCount: 5 }];
+  return { ...fixtureSnapshot, agents, shellPanes: [], workspaces, tabs };
+}
+
+const ROW_OF = (paneId: string) => `[data-order-row="${paneId}"]`;
+
+async function openTree(page: Page): Promise<Posted> {
+  const posted = await installWorld(page, relationWorld(), 2);
+  await page.goto("/");
+  await expect(page.locator(ROW_OF("w1:p5"))).toBeVisible();
+  return posted;
+}
+
+/** The row's own box, a fraction `at` of the way down it (0 top, 1 bottom), at the finger's usual column. */
+async function pointIn(page: Page, paneId: string, at: number): Promise<Point> {
+  const box = await page.locator(ROW_OF(paneId)).boundingBox();
+  if (box === null) throw new Error(`row ${paneId} has no box`);
+  return { x: box.x + box.width * 0.35, y: box.y + box.height * at };
+}
+
+/** Hold a row until it is armed, then move to `to` in small steps; the finger stays down. */
+async function dragStart(page: Page, f: ReturnType<typeof finger>, from: Point, to: Point): Promise<void> {
+  await f.down(from);
+  await page.waitForTimeout(600);
+  await androidContextMenu(page, from);
+  await page.waitForTimeout(100);
+  for (let i = 1; i <= 12; i++) {
+    await f.move({ x: from.x + ((to.x - from.x) * i) / 12, y: from.y + ((to.y - from.y) * i) / 12 });
+    await page.waitForTimeout(16);
+  }
+  await page.waitForTimeout(100);
+}
+
+test("a drop onto a row sends the parent write with that row and no move", async ({ page }) => {
+  const posted = await openTree(page);
+  const f = finger(await page.context().newCDPSession(page));
+  await dragStart(page, f, await centreOf(page, "w1:p5"), await pointIn(page, "w1:p2", 0.5));
+  await f.up();
+
+  await expect.poll(() => posted.parent.length).toBe(1);
+  expect(posted.parent[0]!.path).toBe(`/api/pane/${encodeURIComponent("w1:p5")}/parent`);
+  expect(posted.parent[0]!.body).toMatchObject({ parent: "w1:p2" });
+  await page.waitForTimeout(300);
+  expect(posted.order).toHaveLength(0);
+});
+
+test("during an under drop the target carries the mark, no other row shifts, and the gap stays shut", async ({ page }) => {
+  await openTree(page);
+  const ids = ["w1:p1", "w1:p2", "w1:p3", "w1:p4"];
+  const before = new Map<string, { x: number; y: number }>();
+  for (const id of ids) {
+    const box = await page.locator(ROW_OF(id)).boundingBox();
+    if (box === null) throw new Error(`no box for ${id}`);
+    before.set(id, { x: box.x, y: box.y });
+  }
+  const f = finger(await page.context().newCDPSession(page));
+  await dragStart(page, f, await centreOf(page, "w1:p5"), await pointIn(page, "w1:p2", 0.5));
+
+  await expect(page.locator("[data-order-drop]")).toHaveCount(1);
+  // The mark is on the target's own row, and on no other.
+  expect(await page.locator("[data-order-drop]").evaluate((el) => el.closest("[data-order-row]")?.getAttribute("data-order-row") ?? el.querySelector("[data-order-row]")?.getAttribute("data-order-row"))).toBe("w1:p2");
+  for (const id of ids) {
+    const box = await page.locator(ROW_OF(id)).boundingBox();
+    expect(box).not.toBeNull();
+    expect({ id, y: Math.round(box!.y) }).toEqual({ id, y: Math.round(before.get(id)!.y) });
+  }
+  await f.up();
+  // After the drop, nothing keeps the mark.
+  await expect(page.locator("[data-order-drop]")).toHaveCount(0);
+});
+
+test("a child dragged to a root gap sends parent null", async ({ page }) => {
+  const posted = await openTree(page);
+  const f = finger(await page.context().newCDPSession(page));
+  // The bottom quarter of p5, the last root: the root gap after it.
+  await dragStart(page, f, await centreOf(page, "w1:p3"), await pointIn(page, "w1:p5", 0.9));
+  await expect(page.locator("[data-order-drop]")).toHaveCount(0);
+  await f.up();
+
+  await expect.poll(() => posted.parent.length).toBe(1);
+  expect(posted.parent[0]!.path).toBe(`/api/pane/${encodeURIComponent("w1:p3")}/parent`);
+  expect(posted.parent[0]!.body).toMatchObject({ parent: null });
+  await page.waitForTimeout(300);
+  expect(posted.order).toHaveLength(0);
+});
+
+test("a root dragged to a root gap still sends the order write", async ({ page }) => {
+  const posted = await openTree(page);
+  const f = finger(await page.context().newCDPSession(page));
+  // The top quarter of p1, a root: the root gap before its block.
+  await dragStart(page, f, await centreOf(page, "w1:p5"), await pointIn(page, "w1:p1", 0.08));
+  await expect(page.locator("[data-order-drop]")).toHaveCount(0);
+  await f.up();
+
+  await expect.poll(() => posted.order.length).toBe(1);
+  expect(posted.order[0]).toMatchObject({ level: "pane", id: "w1:p5", before: "w1:p1" });
+  expect(posted.parent).toHaveLength(0);
+});
+
+test("a child the multiplexer recorded has no order key, a child a person placed has one", async ({ page }) => {
+  await openTree(page);
+  await expect(page.locator(ROW_OF("w1:p4"))).toBeVisible();
+  await expect(page.locator(ROW_OF("w1:p4"))).not.toHaveAttribute("data-order-key", /.*/u);
+  await expect(page.locator(ROW_OF("w1:p3"))).toHaveAttribute("data-order-key", "w1:p3");
+});
+
+test("a machine below 2 gives a child no key and no drop mark", async ({ page }) => {
+  await installWorld(page, relationWorld(), 1);
+  await page.goto("/");
+  await expect(page.locator(ROW("w1:p5"))).toBeVisible();
+  await expect(page.locator("[data-order-row]")).toHaveCount(0);
+  await expect(page.locator(ROW("w1:p3"))).toHaveCount(0);
 });
