@@ -83,7 +83,10 @@ A `read` token, and every level above it, reads what this machine's tricks show:
   only the plain kinds, else text) or `rich` (the part itself). A part with a picture always comes as text.
 - **One order.** The tricks come in the order the phone shows them: the official ones first, then the
   others by name. The parts follow that order, each trick's parts in the order its program wrote them.
-- **This machine only.** A read that names a crew member with `?host=` is refused.
+- **This machine only.** A read that names a crew member with `?host=` is refused. A crew member, whose
+  tricks run on its lead, does not serve the read: ask the lead.
+- **Switched off.** When tricks are switched off on the machine, the answer says `off: true` and holds the
+  list and no part.
 - **Only what a client draws.** No approval, code, settings, rules, About text or file path comes with it.
   A token cannot tap a part, and a control in the text form only names what the phone would show.
 - **Timers.** A read does not keep trick timers running, unless it says a person looks at the answer

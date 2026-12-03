@@ -485,6 +485,7 @@ function trickLines(body: JsonObject): string[] {
       }
     }
   }
+  if (body.off === true) lines.push("tricks are switched off on this machine");
   if (lines.length === 0) lines.push("no tricks");
   lines.push(`rev: ${scalarOf(body.rev) ?? ""}  hash: ${asJsonString(body.hash) ?? ""}`);
   return lines;

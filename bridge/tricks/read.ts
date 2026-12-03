@@ -54,6 +54,8 @@ export interface ClientTricksSource {
   /** The parts with no binding, each trick's in the order of its last document. */
   readonly parts: readonly WireTrickPart[];
   readonly order: readonly string[];
+  /** Tricks are switched off as a whole on this machine: the list stays, no part is sent. Absent otherwise. */
+  readonly off?: true;
 }
 
 /** Every refusal of the read: status, code and sentence. No sentence names a trick, a part or a token. */
@@ -190,6 +192,11 @@ export interface TrickReadAnswer {
   tricks: ReadTrick[];
   parts: ReadPart[];
   present: ReadPartKey[];
+  /**
+   * Tricks are switched off as a whole on this machine: the list is there and no part shows. Absent when they are
+   * on, so a client tells "switched off" from "no trick shows anything".
+   */
+  off?: true;
 }
 
 /** The answer when `since` and `hash` both match: nothing changed for this client. */
@@ -508,8 +515,10 @@ export function projectTrickRead(source: ClientTricksSource, ask: TrickReadAsk, 
     if (part !== undefined && rank.has(part.trick)) parts.push(part);
   }
   // A stable sort: the parts of one trick keep the order the service gave them, its document's.
-  const sorted = parts.toSorted((a, b) => (rank.get(a.trick) ?? 0) - (rank.get(b.trick) ?? 0));
-  return {
+  // Switched off as a whole: named, and no part rides along even if one reached here.
+  const off = raw.off === true;
+  const sorted = off ? [] : parts.toSorted((a, b) => (rank.get(a.trick) ?? 0) - (rank.get(b.trick) ?? 0));
+  const body: TrickReadBody = {
     rev: asJsonNumber(raw.rev) ?? 0,
     schema: TRICK_PARTS_SCHEMA,
     order,
@@ -517,6 +526,8 @@ export function projectTrickRead(source: ClientTricksSource, ask: TrickReadAsk, 
     parts: sorted,
     present: sorted.map((part) => ({ trick: part.trick, part: part.part })),
   };
+  if (off) body.off = true;
+  return body;
 }
 
 /** The hash of a projected answer: SHA-256 over its JSON, rev left out, so it names the content alone. */

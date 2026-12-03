@@ -1110,7 +1110,7 @@ export class TricksService implements TricksSurface {
     this.rebind();
     const out = this.store.reply(undefined, undefined, undefined, { bound: false });
     const order = this.order(out.tricks);
-    if (this.switchedOff()) return { rev: out.rev, tricks: out.tricks, parts: [], order };
+    if (this.switchedOff()) return { rev: out.rev, tricks: out.tricks, parts: [], order, off: true };
     return { rev: out.rev, tricks: out.tricks, parts: this.store.inDocumentOrder(out.parts), order };
   }
 

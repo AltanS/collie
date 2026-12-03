@@ -210,6 +210,7 @@ describe("the answer", () => {
     ];
     expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks, parts }))).toEqual(["Clock  ok", "  session page", "    [drawn: see --json]", "Browser leg  failing (off)", "  error: exit 1", "  belt belt (stale)", "    [1] Legs", "rev: 9  hash: h"]);
     expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", unchanged: true }))).toEqual(["unchanged at rev 9"]);
+    expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks: [tricks[0]], parts: [], off: true }))).toEqual(["Clock  ok", "tricks are switched off on this machine", "rev: 9  hash: h"]);
     expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks: [], parts: [] }))).toEqual(["no tricks", "rev: 9  hash: h"]);
     expect(linesOf("config", JSON.stringify({ readLines: 200, redact: true, rows: [{ id: "a", on: false }] }))).toEqual(["readLines: 200", "redact: true", "rows: 1", "  - id=a on=false"]);
     expect(linesOf("config", "not json")).toEqual(["not json"]);

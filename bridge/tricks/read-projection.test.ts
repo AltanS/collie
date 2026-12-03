@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { JsonObject, JsonValue } from "../json.ts";
 import { asJsonObject, asJsonString, parseJsonObject } from "../../web/src/lib/json.ts";
 import { httpRouteOf, clientMay, ownerMay } from "../api/http-routes.ts";
-import { projectTrickRead, TRICK_READ_TIERS, type ClientTricksSource, type TrickReadAsk } from "./read.ts";
+import { projectTrickRead, trickReadAnswer, TRICK_READ_TIERS, type ClientTricksSource, type TrickReadAsk } from "./read.ts";
 import { CALLERS, get, startReadRig, type Caller, type ReadRig } from "./read.rig.ts";
 
 // THE LEAK TEST OF A CLIENT'S TRICKS READ. Every field the wire types declare (read off the schema's source, so a
@@ -119,6 +119,25 @@ describe("projectTrickRead: an allow list, built field by field", () => {
       { id: "clock", name: kept("clock.name"), icon: "plug", on: true, state: "failing", lastRunAt: STAMP, error: kept("clock.error") },
       { id: "legs", name: kept("legs.name"), icon: "plug", on: true, state: "failing", lastRunAt: STAMP, error: kept("legs.error") },
     ]);
+  });
+
+  test("the answer's top level is exactly ok, hash, rev, schema, order, tricks, parts, present, and off only when switched off", () => {
+    const on = trickReadAnswer(world(), { ...ALL, looks: false });
+    expect(Object.keys(on).toSorted()).toEqual(["hash", "ok", "order", "parts", "present", "rev", "schema", "tricks"]);
+    const off = trickReadAnswer({ ...world(), off: true }, { ...ALL, looks: false });
+    expect(Object.keys(off).toSorted()).toEqual(["hash", "off", "ok", "order", "parts", "present", "rev", "schema", "tricks"]);
+    if ("unchanged" in off || "unchanged" in on) throw new Error("both reads are whole");
+    expect(off.off).toBe(true);
+    expect(off.parts).toEqual([]);
+    expect(off.present).toEqual([]);
+    expect(off.tricks.map((t) => t.id)).toEqual(["clock", "legs"]);
+    // `off` is in the hashed body: the same rev and tricks with no parts hash apart from a machine that is on.
+    const empty = trickReadAnswer({ ...world(), parts: [] }, { ...ALL, looks: false });
+    if ("unchanged" in empty) throw new Error("whole");
+    expect(off.hash).not.toBe(empty.hash);
+    // A planted `off` of another value is not `off`.
+    const odd = trickReadAnswer(asSource({ ...parseJsonObject(JSON.stringify(world())), off: "yes" }), { ...ALL, looks: false });
+    expect("off" in odd).toBe(false);
   });
 
   test("a part keeps exactly its key, place, rev, stamps, stale, problem and one form; a bound part is not sent", () => {

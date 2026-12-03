@@ -206,6 +206,17 @@ describe("the service's order", () => {
     expect(asked.length).toBe(1);
   });
 
+  test("switched off as a whole: the read names it and holds the list and no part; switched on, no `off` key", async () => {
+    let on = true;
+    const r = await threeTricks({ feature: { on: () => on } });
+    expect("off" in (await r.service.clientRead())).toBe(false);
+    on = false;
+    const read = await r.service.clientRead();
+    expect(read.off).toBe(true);
+    expect(read.parts).toEqual([]);
+    expect(read.tricks.map((row) => row.id).toSorted()).toEqual(["alpha", "beta", "zed"]);
+  });
+
   test("parts inside a trick follow its document, and the tricks follow the order", async () => {
     const doc = JSON.stringify({
       v: 1,
