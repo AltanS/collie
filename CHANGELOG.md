@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **The kinds a trick may draw now come from one shared list.** Nothing changes in how a trick is written, read or drawn. The list says what each kind means, which kinds it may hold and which are basic and which rich, with no word about how a kind looks, so a client other than the phone can use the same list. Every kind also has a plain-text form, lines with a number on each button and link, for a client that does not draw a kind.
+
 ## [1.32.0] - 2026-12-03
 
 ### Added

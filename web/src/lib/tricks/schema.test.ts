@@ -203,7 +203,9 @@ describe("the module", () => {
     const source = readRepo("web/src/lib/tricks/schema.ts");
     const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
     // `./limits` holds plain numbers; its one import (`../hill/wire`) takes only types back from here.
-    expect(imports).toEqual(["../fold", "../hidden-chars", "../json", "./contract", "./limits", "./sheet-labels"]);
+    // `tree/vocabulary.ts` is the one table of node kinds; it is pure data and imports nothing.
+    expect(imports).toEqual(["../fold", "../hidden-chars", "../json", "../../../../tree/vocabulary.ts", "./contract", "./limits", "./sheet-labels"]);
+    expect(readRepo("tree/vocabulary.ts")).not.toMatch(/^import /m);
     // The hidden-character rule is plain code and imports nothing.
     expect(readRepo("web/src/lib/hidden-chars.ts")).not.toMatch(/^import /m);
     // The fold (shared with the agent view) imports only the hidden-character rule; the sheet's labels are generated data.
