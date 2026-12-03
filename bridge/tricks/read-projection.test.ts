@@ -388,8 +388,8 @@ describe("time: one form, an ISO instant in UTC", () => {
     const parts = Array.isArray(raw.parts) ? raw.parts : [];
     const value = (place: string) => asJsonObject(asJsonObject(parts.find((p) => asJsonObject(asJsonObject(p)?.value)?.at === place))?.value) ?? {};
     Object.assign(asJsonObject(value("status").chip) ?? {}, { at });
-    const view = Array.isArray(value("session").view) ? value("session").view : [];
-    const card = asJsonObject(view[0]);
+    const viewOf = value("session").view;
+    const card = asJsonObject(Array.isArray(viewOf) ? viewOf[0] : undefined);
     const kids = Array.isArray(card?.kids) ? card.kids : [];
     kids.push({ kind: "chip", attrs: { at, clock: "left" } }, { kind: "run", text: "since", attrs: { at, clock: "ago" } });
     return asSource(raw);
