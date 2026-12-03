@@ -110,6 +110,8 @@ export const ERROR_CODES = {
   "order.id_reused": "this request id was used with another move in the last ten minutes; a new move takes a new id",
   /** The multiplexer refused the move (502). Nothing moved; `reason` is its own sentence. */
   "order.mux_failed": "{reason}",
+  /** This machine keeps no order, so it has no order route (404). It announces no `order` either. */
+  "order.unavailable": "this machine keeps no order of its rows, so it cannot move them",
   /** A crew member runs an older Collie that has no order route (409). */
   "order.member_too_old": "this crew member runs an older Collie that cannot move rows; update Collie on it",
 
@@ -540,6 +542,7 @@ export const ORDER_STATUS = {
   "order.unknown_row": 404,
   "order.id_reused": 409,
   "order.member_too_old": 409,
+  "order.unavailable": 404,
   "order.mux_failed": 502,
 } as const satisfies Partial<Record<ErrorCode, number>>;
 

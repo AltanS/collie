@@ -168,6 +168,54 @@ describe("useRowHold on touch", () => {
     expect(touchMovePrevented()).toBe(false);
   });
 
+  it("a document touchcancel with no touch left clears the flag at once, with no menu and no drag", () => {
+    const s = spies();
+    render(<List s={s} />);
+    fireEvent.pointerDown(row("a"), { ...touch, clientX: 10, clientY: 10 });
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(touchMovePrevented()).toBe(true);
+    const e = new Event("touchcancel", { bubbles: true });
+    Object.defineProperty(e, "touches", { value: [] });
+    document.dispatchEvent(e);
+    expect(touchMovePrevented()).toBe(false);
+    expect(s.onMenu).not.toHaveBeenCalled();
+    expect(s.onDragStart).not.toHaveBeenCalled();
+  });
+
+  it("a touchend with a finger still down keeps the flag", () => {
+    const s = spies();
+    render(<List s={s} />);
+    fireEvent.pointerDown(row("a"), { ...touch, clientX: 10, clientY: 10 });
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    const e = new Event("touchend", { bubbles: true });
+    Object.defineProperty(e, "touches", { value: [{}] });
+    document.dispatchEvent(e);
+    expect(touchMovePrevented()).toBe(true);
+  });
+
+  it("the page turning hidden clears the flag", () => {
+    const s = spies();
+    render(<List s={s} />);
+    fireEvent.pointerDown(row("a"), { ...touch, clientX: 10, clientY: 10 });
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(touchMovePrevented()).toBe(true);
+    const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    state.mockRestore();
+    expect(touchMovePrevented()).toBe(false);
+    expect(s.onMenu).not.toHaveBeenCalled();
+  });
+
+  it("the window losing focus clears the flag", () => {
+    const s = spies();
+    render(<List s={s} />);
+    fireEvent.pointerDown(row("a"), { ...touch, clientX: 10, clientY: 10 });
+    act(() => vi.advanceTimersByTime(LONG_PRESS_MS));
+    expect(touchMovePrevented()).toBe(true);
+    window.dispatchEvent(new Event("blur"));
+    expect(touchMovePrevented()).toBe(false);
+  });
+
   it("Android's contextmenu during the hold is the arm, never a menu; the browser's own is prevented", () => {
     const s = spies();
     render(<List s={s} />);

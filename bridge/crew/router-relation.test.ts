@@ -102,13 +102,26 @@ describe("the member's crew snapshot and the lead's capability numbers", () => {
     }
   });
 
-  test("the strict parse: pairs joined by `, `, unknown names kept apart, any bad pair is no header", () => {
+  test("the parse reads pair by pair: a bad pair is skipped alone, a name twice is absent, pairs past 64 are ignored", () => {
     expect(parseLeadReads(null)).toBeNull();
     expect(parseLeadReads("paneRelation=1")).toEqual(new Map([["paneRelation", 1]]));
     expect(parseLeadReads("a=1, b2=30")).toEqual(new Map([["a", 1], ["b2", 30]]));
-    expect(parseLeadReads("a=1, =2")).toBeNull();
+    expect(parseLeadReads("a=1, =2")).toEqual(new Map([["a", 1]]));
+    expect(parseLeadReads("paneRelation=1, a=12345")).toEqual(new Map([["paneRelation", 1]]));
+    expect(parseLeadReads(`paneRelation=1, ${"n".repeat(33)}=1`)).toEqual(new Map([["paneRelation", 1]]));
+    expect(parseLeadReads("1a=1, paneRelation=1")).toEqual(new Map([["paneRelation", 1]]));
     expect(parseLeadReads("a=12345")).toBeNull();
     expect(parseLeadReads("1a=1")).toBeNull();
+    expect(parseLeadReads("")).toBeNull();
+    expect(parseLeadReads("paneRelation=1, paneRelation=1, a=2")).toEqual(new Map([["a", 2]]));
+    expect(parseLeadReads("a=1, a=2, a=3")).toBeNull();
+    const many = Array.from({ length: 70 }, (_, i) => `n${i}=1`);
+    const read = parseLeadReads(["paneRelation=1", ...many].join(", "));
+    expect(read?.get("paneRelation")).toBe(1);
+    expect(read?.size).toBe(64);
+    expect(read?.has("n63")).toBe(false);
+    expect(read?.has("n62")).toBe(true);
+    expect(parseLeadReads([...many, "paneRelation=1"].join(", "))?.has("paneRelation")).toBe(false);
     expect(leadReadsHeader()).toBe("paneRelation=1");
   });
 });

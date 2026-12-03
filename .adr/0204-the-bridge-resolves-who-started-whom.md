@@ -75,6 +75,9 @@ three unseen marks while each worker only waits for the parent to read its resul
 - A member sends `relationClaim`, `relation` and `quietWhenDone` only to a lead whose sweep says it reads them:
   the lead sends its own capability numbers on every `snapshot` sweep (`X-Crew-Lead-Reads: paneRelation=1`,
   `bridge/crew/lead-reads.ts`), and the member keeps the three only when that header says `paneRelation >= 1`.
+  The member reads the header pair by pair: a malformed pair is skipped alone and the other pairs count, a name
+  that appears twice is absent, and pairs beyond the 64th are ignored. A name not read is a feature not sent, so
+  a later lead that adds a name this parser dislikes cannot turn off what the member already sends.
   An older lead sends no header and gets rows with no trace of the feature, so it cannot pass a raw claim on to
   its phone or a read token. A number, not a release: a dev build lead states it too, and nothing drifts from
   the release that carries this ADR.
