@@ -373,7 +373,7 @@ keeps it. To see both, run a second instance on the core:
 ## Herdr core
 
 These entries are for a pane on the Herdr core (`herdr-core`).
-[The core's notes](multiplexers.md#herdr-core-notes) say what looks different there on purpose.
+[The core's notes](herdr.md#herdr-core-notes) say what looks different there on purpose.
 
 **A Claude permission card says "refused", and the detail says Collie did not find the top edge of the
 dialog.** The core sends no colour, and Collie used to need the dialog's bold title to find the card. A
