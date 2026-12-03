@@ -336,8 +336,9 @@ export async function answerRequest(
       return { ok: true, off: service.setOff(pane, request.op === "off", "session") };
     case "pane":
       // What the asking pane runs, from the pane its markers place: an agent's session, or a bare shell.
-      // `collie trick on` and `collie pair` refuse only for an agent (cli/trick.ts, cli/pairing.ts); with
-      // no markers there is no pane to say. `session` and `paneId` are where the bridge placed it: `pair`
+      // `collie pair` and `collie door on` refuse only for an agent (cli/pairing.ts, cli/door.ts); `collie trick
+      // on` and the other person-only verbs refuse unless this says a shell (`paneNotProvenShell`, cli/walky.ts).
+      // With no markers there is no pane to say. `session` and `paneId` are where the bridge placed it: `pair`
       // carries them to the audit line of the pairing its code makes.
       if (pane === null) return { ok: false, error: "needs a pane" };
       return { ok: true, agent: pane.agent, session: pane.session, paneId: pane.paneId };

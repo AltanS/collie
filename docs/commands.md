@@ -81,6 +81,10 @@ the same time.
 **Ink or plain text.** The `start`, `status`, `doctor`, `crew add`, and `crew status` commands
 render an interactive terminal UI when stdout is a TTY. Passing `--plain`, or redirecting output to
 a pipe, file, systemd journal, or CI runner, falls back to raw line output.
+`--plain` works in any position, with one exception. In a command that carries a message
+(`walky send`, `walky reply`, `walky ask`, `walky cancel --because`, `api message send` and
+`api ask post`), it is the output switch only before the words of the message. Among or after those words, after `--`, or as the value of a
+flag such as `--subject`, it is a word of the message and is sent as typed.
 
 **`collie doctor` says which state it read.** Its first line names the instance (`collie` for
 the first one, `collie-<name>` for another) and the state directory it reads. If you run two lanes on one machine,

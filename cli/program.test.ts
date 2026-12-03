@@ -454,6 +454,19 @@ describe("dispatch", () => {
     ]);
   });
 
+  test("--plain among the words of a message reaches the verb as a word (M116 spec 02)", async () => {
+    const { command, seen } = spy("walky", ["send"]);
+    expect(await go(["walky", "send", "a/1", "tell", "him", "to", "pass", "--plain"], [command])).toBe(EXIT.OK);
+    expect(await go(["--plain", "walky", "send", "a/1", "hi"], [command])).toBe(EXIT.OK);
+    expect(await go(["walky", "send", "a/1", "hi", "--", "--plain"], [command])).toBe(EXIT.OK);
+    expect(seen).toEqual([
+      ["send", "a/1", "tell", "him", "to", "pass", "--plain"],
+      ["send", "a/1", "hi"],
+      // Commander drops the `--` before the verb sees its words; the word after it stays.
+      ["send", "a/1", "hi", "--plain"],
+    ]);
+  });
+
   test("a verb's exit code is the run's exit code — every family, unaltered", async () => {
     for (const code of [EXIT.OK, EXIT.FAIL, EXIT.USAGE, EXIT.STATE, EXIT.REFUSED, EXIT.UNREACHABLE]) {
       const command: Command = { name: "x", summary: "returns a code", instanceFlag: "lane", run: () => code };
