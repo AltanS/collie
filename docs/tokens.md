@@ -76,22 +76,70 @@ mask off.
 ## The parts of tricks
 
 A `read` token, and every level above it, reads what this machine's tricks show: `collie api tricks`, or
-`GET /api/tricks/parts`. The feature is experimental. `/api/config` says it is there with `"tricks": 1`.
+`GET /api/tricks/parts`. The feature is experimental.
 
-- **Whole parts.** Each part comes whole, with its place, its rev and its freshness. Ask for the form your
-  client draws with `--tier`: `text` (lines of text, the default), `base` (the part itself when it uses
-  only the plain kinds, else text) or `rich` (the part itself). A part with a picture always comes as text.
-- **One order.** The tricks come in the order the phone shows them: the official ones first, then the
-  others by name. The parts follow that order, each trick's parts in the order its program wrote them.
-- **This machine only.** A read that names a crew member with `?host=` is refused. A crew member, whose
-  tricks run on its lead, does not serve the read: ask the lead.
-- **Switched off.** When tricks are switched off on the machine, the answer says `off: true` and holds the
-  list and no part.
-- **Only what a client draws.** No approval, code, settings, rules, About text or file path comes with it.
-  A token cannot tap a part, and a control in the text form only names what the phone would show.
-- **Timers.** A read does not keep trick timers running, unless it says a person looks at the answer
-  with `--looks 1`. Ask with `--since <rev> --hash <hash>` from the last answer to get a short
-  `unchanged` answer when nothing moved.
+**Is it there.** Read `GET /api/config` first. It carries `"tricks": 1` where this machine serves the read.
+The key is absent on a machine where tricks do not run, or where they run on its lead (a crew member, a
+deputy): ask the lead. An older Collie answers this path with a plain `403`.
+
+**Ask.** Send `tier` and `schema`, both required. Send `schema=1` today.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" "http://<host>:<port>/api/tricks/parts?tier=text&schema=1"
+```
+
+| Field | Value |
+| --- | --- |
+| `tier` | `text`: lines of text. `base`: the part itself when it uses only the plain kinds, else text. `rich`: the part itself. |
+| `schema` | The highest schema number your client draws. Send `1`. |
+| `places` | A comma list of places (`belt`, `session`, `dashboard`, `status`, `tabbar`, `menu`, `float`). Absent: every place. |
+| `hash` | The `hash` of your last answer. When nothing changed, the answer is `{ok, rev, hash, unchanged: true}`. |
+| `looks` | `1` or `0`. See below. |
+
+The plain kinds are the base kinds of a view: `card`, `group`, `list`, `row`, `bar`, `chip`, `button`,
+`para`, `line`, `run`, `link`, `meter`, `spacer` and `number`. The others (`code`, `image`, `compare`,
+`table`, `col`, `cell`, `diff`, `spark`) are rich. [Tricks reference](tricks-reference.md#parts) says what
+each kind is.
+
+**The numbers.** `tricks` in `/api/config` is the version of this read. `schema` is what you send.
+`schemaMax` in the answer is the highest schema number this Collie writes. `text.version` is the version of
+the text form of a part.
+
+**The answer.** `tricks` lists each trick in the order the phone shows them (the official ones first, then
+the others by name): `id`, `name`, `icon`, `on`, `state`, `lastRunAt`, `error`. `parts` holds each part in
+the order of its trick, then in the order its program wrote them: `trick`, `part`, `place`, `rev`, and
+either `value` or `text`, never both.
+
+- `value` is the part as its trick wrote it, less what a client cannot use: no control's intent or value,
+  no binding, no file path.
+- `text` is the text form: `lines`, `targets`, `notes`, `truncated`, `version`. Targets are for display
+  only. A token cannot tap a part.
+- `asOf`: when the trick's program said its data was true. `fresh`: how long the trick says it stays true, as a duration such as `90s`.
+- `stale: true`: the last run could not replace this part, so it shows the one before. `problem` says why.
+- `fallback`: why a part came as text when you asked for more. `picture`: it holds a picture, which a token
+  is not served, in every tier. `schema`: it needs a higher `schema` than you sent; its targets carry
+  `disabled: "client.schema"`. `kinds`: you asked `base`, and it uses a rich kind.
+- `off: true`: tricks are switched off on this machine. The list stays, and no part comes. The key is
+  absent otherwise.
+- The `hash` covers everything a client sees, also `lastRunAt`, `asOf` and `fresh`. It does not cover `rev`.
+
+Accept a `state`, `icon` or `place` word that you do not know. Draw it plainly or leave it out.
+
+**What comes with it.** Nothing Collie keeps about a trick comes with it: no approval, code, setting, rule,
+About text or file path. Text the trick writes comes as written, with secrets masked.
+
+**Looks.** `looks=1` keeps the tricks' programs running for 5 minutes after the read. Send it only while a
+person watches. A client that polls with it keeps approved programs, and what they cost, running until you
+revoke its token. A read without it changes nothing.
+
+**Refusals.** Each carries `ok: false`, an `error` sentence and a `code`.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `trick.bad_query` | The query cannot be read. `field` names the first field at fault, or `unknown` for a field the read does not take. |
+| `400` | `trick.local_only` | The query names a host. The read is this machine's only. |
+| `404` | `trick.unavailable` | Tricks do not run here, or they run on its lead. |
+| `500` | `trick.read_failed` | The read failed on this machine. Try again later. |
 
 ## A program's message
 
