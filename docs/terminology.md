@@ -172,7 +172,7 @@ shells and agents. Other tools call it a multiplexer, or a mux. You choose it wi
 
 The Herdr TUI (`herdr`) and the Herdr core (`herdr-core`) are two products. `hc` is the core's
 command line, and herdr-app is the window that draws its terminals. One instance drives one of them
-([herdr-core notes](multiplexers.md#herdr-core-notes)).
+([herdr-core notes](herdr.md#herdr-core-notes)).
 
 ## Durable agent
 
@@ -523,7 +523,7 @@ what it shows, in Collie's own look. Tricks are an experiment: they run only whi
 as you ([Tricks](tricks.md)). There are two kinds, a [program trick](#program-trick) and an
 [agent view](#agent-view). The old word for a trick was "mod". The mods folder of herdr-app is a
 different thing, a panel of that app
-([The Collie panel for herdr-app](multiplexers.md#the-collie-panel-for-herdr-app)).
+([The Collie panel for herdr-app](herdr.md#the-collie-panel-for-herdr-app)).
 
 ## Tricks switch
 

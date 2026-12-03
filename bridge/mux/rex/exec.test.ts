@@ -73,7 +73,7 @@ describe("defaultRexSocket", () => {
 });
 
 /**
- * Rex has no Windows build (a Linux server, a macOS app: docs/multiplexers.md), and these two cases run a
+ * Rex has no Windows build (a Linux server, a macOS app: docs/rex.md), and these two cases run a
  * `sh` script and `/usr/bin/echo` as the rex binary, so they are left out on Windows. The kill past the
  * cap was checked there by hand on 2026-11-20: SpawnRexExec on a compiled endless printer answered
  * OUTPUT_CAPPED_CODE after 2.9 s, and no copy of the child was left running.

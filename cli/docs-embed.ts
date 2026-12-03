@@ -35,11 +35,14 @@ import fiveMinuteInstall from "../docs/five-minute-install.md" with { type: "tex
 import install from "../docs/install.md" with { type: "text" };
 import keyboardShortcuts from "../docs/keyboard-shortcuts.md" with { type: "text" };
 import localDoor from "../docs/local-door.md" with { type: "text" };
+import herdr from "../docs/herdr.md" with { type: "text" };
 import mcp from "../docs/mcp.md" with { type: "text" };
 import multiplexers from "../docs/multiplexers.md" with { type: "text" };
+import rex from "../docs/rex.md" with { type: "text" };
 import security from "../docs/security.md" with { type: "text" };
 import sessions from "../docs/sessions.md" with { type: "text" };
 import terminology from "../docs/terminology.md" with { type: "text" };
+import tmux from "../docs/tmux.md" with { type: "text" };
 import tokens from "../docs/tokens.md" with { type: "text" };
 import themes from "../docs/themes.md" with { type: "text" };
 import themesReference from "../docs/themes-reference.md" with { type: "text" };
@@ -51,6 +54,7 @@ import upgrading from "../docs/upgrading.md" with { type: "text" };
 import voiceAndPush from "../docs/voice-and-push.md" with { type: "text" };
 import walkyTalky from "../docs/walky-talky.md" with { type: "text" };
 import windows from "../docs/windows.md" with { type: "text" };
+import zellij from "../docs/zellij.md" with { type: "text" };
 
 // The agent-facing brief, which is not one of the pages: it is hand-written, it carries two
 // placeholder tokens `cli/docs.ts` fills at print time, and `collie skill` prints it alone.
@@ -196,6 +200,26 @@ export const DOC_PAGES: readonly DocPage[] = [
     name: "multiplexers",
     purpose: "Pointing Collie at Herdr, the Herdr core, tern, tmux, zellij, tuios or rex, and what each terminal can answer",
     text: multiplexers,
+  },
+  {
+    name: "herdr",
+    purpose: "Herdr and the Herdr core with herdr-app: setting it up, what works, what looks different, the Collie panel",
+    text: herdr,
+  },
+  {
+    name: "tmux",
+    purpose: "tmux with Collie: setting it up, the binary and socket notes, the window-size crash case, and getting your windows back after a reboot",
+    text: tmux,
+  },
+  {
+    name: "zellij",
+    purpose: "zellij with Collie: setting it up, sessions, XDG_RUNTIME_DIR, what it cannot do, and what to do after a reboot",
+    text: zellij,
+  },
+  {
+    name: "rex",
+    purpose: "Rex with Collie, an experiment: setting it up, which agents Rex names, what works, and what works differently",
+    text: rex,
   },
   {
     name: "walky-talky",

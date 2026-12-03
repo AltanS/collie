@@ -104,6 +104,10 @@ Run `collie docs durable-agents` for the full flow.
 | `upgrading` | Manage & update | Update from the phone or the terminal, roll back, update a crew, cross a major |
 | `sessions` | Sessions | What a session is, and where sessions come from: a terminal or a durable agent |
 | `multiplexers` | Terminals | Pointing Collie at Herdr, the Herdr core, tern, tmux, zellij, tuios or rex, and what each terminal can answer |
+| `herdr` | Herdr | Herdr and the Herdr core with herdr-app: setting it up, what works, what looks different, the Collie panel |
+| `tmux` | tmux | tmux with Collie: setting it up, the binary and socket notes, the window-size crash case, and getting your windows back after a reboot |
+| `zellij` | zellij | zellij with Collie: setting it up, sessions, XDG_RUNTIME_DIR, what it cannot do, and what to do after a reboot |
+| `rex` | Rex | Rex with Collie, an experiment: setting it up, which agents Rex names, what works, and what works differently |
 | `walky-talky` | WalkyTalky: messages between agent sessions | Messages between agent sessions: who, send, reply, inbox, receipts, the phone, the skill and limits |
 | `asks` | Asks | The open questions of all your sessions: collie walky ask, how you answer and send, the reminder, Clear, Here, Quiet and Away, proposals |
 | `tricks` | Tricks | How tricks work: where a trick can show, the two kinds, the parts, three examples, trust, adding one, and troubleshooting |

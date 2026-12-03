@@ -12,7 +12,7 @@
 //    missing server answers exit 4, `no Rex server is running at …, and autostart is disabled`.
 //    The flag cannot stop systemd: where `rex.socket` listens (what `rex server install` enables on
 //    Linux), the connection itself starts the server, and the 5 s census then keeps it from idling
-//    out (probed, API revision 19). docs/multiplexers.md says so to the operator.
+//    out (probed, API revision 19). docs/rex.md says so to the operator.
 //  • `--color=never`, so an error sentence is plain text for the classifiers in protocol.ts.
 //  • A hung child is killed on the target's budget: SIGTERM, then SIGKILL a moment later.
 //  • Typed text rides STDIN (`printf … | rex send`, probed), not argv, so it has no kernel argv cap
