@@ -6,6 +6,8 @@
 //
 // PURE. No React, no store, no word.
 
+import type { PaneRelationSource } from "./types";
+
 /** The four Move entries: one step back (up, or left in a strip), one step forward, to the start, to the end. */
 export type MoveStep = "back" | "forward" | "start" | "end";
 
@@ -148,7 +150,17 @@ export function snapSpaceGap(
   id: string,
   at: number,
 ): number {
-  const raw = gapAt(rects, at);
+  return snapToValidGap(rows, rects, id, gapAt(rects, at), at);
+}
+
+/** {@link snapSpaceGap} for a gap the caller already named (`raw`): the same gap when valid, else the nearest valid one. */
+export function snapToValidGap(
+  rows: readonly SpaceRow[],
+  rects: readonly { readonly start: number; readonly size: number }[],
+  id: string,
+  raw: number,
+  at: number,
+): number {
   if (isValidSpaceGap(rows, id, raw)) return raw;
   let lo = raw - 1;
   while (lo > 0 && !isValidSpaceGap(rows, id, lo)) lo -= 1;
@@ -241,4 +253,104 @@ export function spaceMoveEdges(rows: readonly SpaceRow[], id: string): MoveEdges
 /** Whether a row can be moved by hand: by a hold then a drag, and by its menu's Move entries. */
 export function canReorder(facts: ReorderFacts): boolean {
   return (facts.route ?? 0) >= 1 && facts.writable && facts.placeOrder !== false && facts.filtered !== true && facts.nested !== true;
+}
+
+/**
+ * What decides whether a session can be put under another one, or out of one, by hand (ADR 0205). The drag's order
+ * key of a row drawn under its parent and the row menu's two entries both read {@link canPlace}, so a child that
+ * drags has the entries and a row that has none does not drag. The multiplexer's own record stands: a `mux` child
+ * and an unpaned row can never be placed.
+ */
+export interface PlaceFacts {
+  /** `paneRelation` of `/api/config` for the row's own machine; below 2 or absent: no route (an older bridge or member). */
+  readonly route: number | undefined;
+  /** This device may write there: paired, not read only, not a saved copy, no write block for that machine. */
+  readonly writable: boolean;
+  /** The list draws in place order. Default true. */
+  readonly placeOrder?: boolean;
+  /** A search narrows the list: it draws no tree, so a drop onto a row would name a parent the person cannot see. */
+  readonly filtered?: boolean;
+  /** The `source` of the row's own relation, when it has one. */
+  readonly source?: PaneRelationSource | undefined;
+  /** The row is a child terminal with no pane of its own (`unpaned`): it lives in its parent's tab. */
+  readonly unpaned?: boolean | undefined;
+}
+
+/** Whether a row may be placed by hand: its machine takes the route, this device may write, and the multiplexer holds no parent for it. */
+export function canPlace(facts: PlaceFacts): boolean {
+  return (facts.route ?? 0) >= 2 && facts.writable && facts.placeOrder !== false && facts.filtered !== true && facts.source !== "mux" && facts.unpaned !== true;
+}
+
+/** One row of a space's list as drawn: its id, the id of the row it is drawn under (absent for a root) and its own box on the axis. */
+export interface DropRow {
+  readonly id: string;
+  readonly under: string | undefined;
+  readonly start: number;
+  readonly size: number;
+}
+
+/**
+ * What a drop means (ADR 0205): under a row, a gap between the roots, or nothing. A root gap names the root row
+ * whose block it stands in front of (`before`), or the end of the list (`null`).
+ */
+export type DropIntent =
+  | { readonly kind: "under"; readonly parent: string }
+  | { readonly kind: "gap"; readonly before: string | null }
+  | { readonly kind: "none" };
+
+const NO_INTENT: DropIntent = { kind: "none" };
+
+/** Whether `id` is `ancestor` or stands anywhere under it, by the rows' own `under` links. */
+function standsIn(byId: ReadonlyMap<string, DropRow>, id: string, ancestor: string): boolean {
+  let at: string | undefined = id;
+  for (let hops = 0; at !== undefined && hops <= byId.size; hops += 1) {
+    if (at === ancestor) return true;
+    at = byId.get(at)?.under;
+  }
+  return false;
+}
+
+/**
+ * WHAT A DROP DOES (ADR 0205), from the rows of the dragged row's space as they are drawn, in document order, and
+ * the centre of the dragged block on the axis. One rule for every list: the components call it and never repeat it.
+ * The rows of the dragged block itself (the row and everything drawn under it) are never a target. A row's own box
+ * is what counts, never its block, and the space between two rows belongs to the row above.
+ *
+ * - The middle half of a row: under that row.
+ * - The top quarter of a row drawn under Q: under Q. Of a root: the root gap in front of its block.
+ * - The bottom quarter of a row X: under X when X shows children; else under Q when X is drawn under Q and the next
+ *   row is still in Q's block; else the root gap after the block X belongs to.
+ *
+ * Under the row it already stands under, or over its own block, a drop means nothing here (`none`).
+ */
+export function dropIntent(rows: readonly DropRow[], draggedId: string, centre: number): DropIntent {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const dragged = byId.get(draggedId);
+  if (dragged === undefined || rows.length === 0) return NO_INTENT;
+
+  // The row the centre stands in. A point between two rows, or past the last, is in the row above; a point above the
+  // first is in the first, and counts as its top quarter.
+  let at = -1;
+  for (let i = 0; i < rows.length; i += 1) {
+    const r = rows[i]!;
+    if (centre >= r.start) at = i;
+    if (centre <= r.start + r.size) break;
+  }
+  const index = Math.max(at, 0);
+  const row = rows[index]!;
+  if (standsIn(byId, row.id, draggedId)) return NO_INTENT;
+  const quarter = row.size / 4;
+  const zone = at < 0 || centre < row.start + quarter ? "top" : centre > row.start + row.size - quarter ? "bottom" : "middle";
+
+  const under = (parent: string): DropIntent => (parent === dragged.under ? NO_INTENT : { kind: "under", parent });
+  const parentRow = row.under === undefined ? undefined : byId.get(row.under);
+  if (zone === "middle") return under(row.id);
+  if (zone === "top") return parentRow === undefined ? { kind: "gap", before: row.id } : under(parentRow.id);
+
+  const next = rows[index + 1];
+  if (next?.under === row.id) return under(row.id);
+  if (parentRow !== undefined && next !== undefined && standsIn(byId, next.id, parentRow.id)) return under(parentRow.id);
+  // The root gap after the block X belongs to: in front of the first root row after X.
+  const root = rows.slice(index + 1).find((r) => r.under === undefined || !byId.has(r.under));
+  return { kind: "gap", before: root?.id ?? null };
 }

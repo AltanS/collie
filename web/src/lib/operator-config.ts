@@ -94,6 +94,9 @@ let currentWhistle: WhistleStatus | null = null;
 let currentPaneSeen: number | undefined;
 // The order route's number (`order`, ADR 0202), on the same terms: no Move entry and no drag until a bridge says it.
 let currentOrder: number | undefined;
+// The relation contract's number (`paneRelation`, ADR 0204 and 0205): 2 or more means the machine takes a person's choice of
+// a pane's parent. The same terms again: no way to put a session under another one until a bridge says it can.
+let currentPaneRelation: number | undefined;
 let inflight: Promise<void> | null = null;
 // Bumped by the test reset. A read that started before a reset and answers after it must not write
 // into the fresh state: its answer is the previous case's `/api/config`, and it would land on top of
@@ -147,6 +150,7 @@ export function loadOperatorCommands(): Promise<void> {
       currentWhistle = cfg.whistle ?? null;
       currentPaneSeen = cfg.paneSeen;
       currentOrder = cfg.order;
+      currentPaneRelation = cfg.paneRelation;
       loaded = true;
       everLoaded = true;
       emit();
@@ -230,6 +234,8 @@ const hostMux = new Map<string, MuxConfig | null>();
 const hostPaneSeen = new Map<string, number | undefined>();
 // The same read's `order` (ADR 0202): a member's own number, the lower of the member's and the lead's.
 const hostOrder = new Map<string, number | undefined>();
+// The same read's `paneRelation` (ADR 0205): a member's own number, capped at the lead's.
+const hostPaneRelation = new Map<string, number | undefined>();
 const hostMuxInflight = new Map<string, Promise<void>>();
 
 /**
@@ -248,6 +254,7 @@ export function loadHostMuxConfig(host: string): Promise<void> {
       hostMux.set(host, cfg.mux ?? null);
       hostPaneSeen.set(host, cfg.paneSeen);
       hostOrder.set(host, cfg.order);
+      hostPaneRelation.set(host, cfg.paneRelation);
       emit();
     } catch {
       // Additive feature — see the header. Nothing is cached, so a later mount asks again.
@@ -283,6 +290,15 @@ export function getPaneSeen(host?: string): number | undefined {
  */
 export function getOrder(host?: string): number | undefined {
   return host === undefined ? currentOrder : hostOrder.get(host);
+}
+
+/**
+ * The version of the relation contract a machine reads (`paneRelation` of `/api/config`, ADR 0205), as {@link getOrder}
+ * reads `order`. 2 or more: the machine takes a person's choice of a pane's parent. Below 2, or `undefined`: no
+ * Move under entry and no drop onto a row for that machine's rows.
+ */
+export function getPaneRelation(host?: string): number | undefined {
+  return host === undefined ? currentPaneRelation : hostPaneRelation.get(host);
 }
 
 // ── ONE SESSION's OWN BLOCK (M55) ───────────────────────────────────────────────────────────────
@@ -452,6 +468,7 @@ export function __resetOperatorCommands(): void {
   hostMux.clear();
   hostPaneSeen.clear();
   hostOrder.clear();
+  hostPaneRelation.clear();
   hostMuxInflight.clear();
   sessionMux.clear();
   sessionMuxInflight.clear();
@@ -466,6 +483,7 @@ export function __resetOperatorCommands(): void {
   currentWhistle = null;
   currentPaneSeen = undefined;
   currentOrder = undefined;
+  currentPaneRelation = undefined;
   currentUpload = null;
   inflight = null;
   generation++;

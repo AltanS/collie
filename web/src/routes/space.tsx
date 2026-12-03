@@ -5,7 +5,7 @@ import { RouteHeader, SettingsGear } from "@/components/app-header";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
 import { canReorder } from "@/lib/order-move";
 import { tabNestKey, treeMoveIds, treeSpaceMoveRows } from "@/lib/pane-tree";
-import { sendMove } from "@/components/move-rows";
+import { sendMove, sendParent } from "@/components/move-rows";
 import { useOrder } from "@/hooks/use-order";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { SpaceStrip } from "@/components/space-strip";
@@ -217,6 +217,7 @@ export function SpaceRoute() {
                 onHold={holdRow}
               {...(!readOnly && data.stale !== true ? { onSeen: () => void revalidator.revalidate() } : {})}
                 {...(canMoveRows ? { onMove: (pane: AgentView, move) => sendMove(move, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
+                {...(!readOnly && data.stale !== true ? { onParent: (pane: AgentView, parent: AgentView | null) => sendParent(pane.paneId, parent?.paneId ?? null, paneScope(data.scope, pane, data.servers, data.sessions), () => revalidator.revalidate()) } : {})}
                 host={navHost}
                 scope={data.scope}
                 servers={data.servers}
@@ -251,6 +252,8 @@ export function SpaceRoute() {
         onClosed={() => revalidator.revalidate()}
         herd={herd}
         onSeenChange={() => revalidator.revalidate()}
+        // Put under another session, or out of its parent (ADR 0205): a space's list is always in place order.
+        parent={{ tabs: data.tabs }}
         // Move up and down (ADR 0202): across the whole space when showing all tabs, or within the selected tab.
         // A space's view nests by tab, so only roots take part, and a child drawn under its parent has none (ADR 0204).
         {...(held !== null && heldMovable

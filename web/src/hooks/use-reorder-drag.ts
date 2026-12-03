@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
-import { beforeForDrop, gapAt, moveForDrop, snapSpaceGap, type SpaceMove, type SpaceRow } from "@/lib/order-move";
+import { beforeForDrop, dropIntent, gapAt, moveForDrop, snapSpaceGap, snapToValidGap, type DropIntent, type DropRow, type SpaceMove, type SpaceRow } from "@/lib/order-move";
 import { useRowHold, type RowPress } from "@/hooks/use-row-hold";
 
 // MOVE A ROW TO ANOTHER PLACE IN ITS LIST (ADR 0202, pull request 708).
@@ -28,6 +28,16 @@ import { useRowHold, type RowPress } from "@/hooks/use-row-hold";
 //                                   a "Started by" line), in document order after the item.
 // The block id is unique to one drawn list, so one row shown in two lists never mixes them. The press, the hold and the
 // menu still read the keyed element. A block's box for all the maths is its item's top to its last part's bottom.
+//
+// A DROP ONTO A ROW (ADR 0205). On a machine that lets a person put a session under another one, every row of a list carries
+//   `data-order-row="<pane id>"`  the row, keyed or not, as a place a drop can mean (with `data-order-group`),
+//   `data-order-under="<pane id>"` the row it is drawn under; absent for a root.
+// Rows with `data-order-under` and `data-order-key` are children a person may move: they drag as their own block (their
+// wrapper is `data-order-item` and their descendants carry their id in `data-order-with`, which then lists every
+// keyed block a part belongs to, separated by spaces). The one rule that turns the dragged block's centre into a meaning
+// is `dropIntent` (lib/order-move.ts). `under` marks the target row with `data-order-drop` and opens no gap; a root gap
+// opens as before; the mark and the gap never show together. A drop under a row, or a child's drop at a root gap, sends
+// ONE write (`onParent`) and leaves the block where it was released until the snapshot draws it.
 //
 // A LIFTED ELEMENT IS SOLID. The dragged block, the companions of a tab move and everything that settles or slides
 // back carry `data-reordering-solid` and `--reorder-own`: index.css paints the raised surface (`--card`) under them
@@ -61,6 +71,11 @@ export interface ReorderDragOptions {
    * `SpaceMove` (`pane` or `tab`), and its `data-order-group`. Return `false` on refusal to slide back.
    */
   onSpaceMove?: (key: string, move: SpaceMove, group: string | undefined) => Promise<boolean | void> | void;
+  /**
+   * A drop that changes the tree (ADR 0205): `parent` is the pane id of the row the key goes under, or `null` for a
+   * child that goes out to the roots. Return `false` (or a Promise resolving to `false`) on refusal so the block slides back.
+   */
+  onParent?: (key: string, parent: string | null, group: string | undefined) => Promise<boolean | void> | boolean | void;
   /** The element that scrolls; absent: the host itself. */
   scroller?: () => HTMLElement | null;
   /**
@@ -90,6 +105,13 @@ interface Lifted {
   readonly own: string;
 }
 
+/** One part of a block with its box on the axis, read at drag start: what a child's drag shifts out of the way. */
+interface PartBox {
+  readonly el: HTMLElement;
+  readonly start: number;
+  readonly end: number;
+}
+
 interface Drag {
   readonly key: string;
   readonly row: HTMLElement;
@@ -97,11 +119,32 @@ interface Drag {
   readonly group: string | undefined;
   readonly axis: ReorderAxis;
   readonly spaceWide: boolean;
+  /** The dragged root's index in `rows`; -1 for a child, which is no row of the gaps. */
   readonly dragIdx: number;
+  /** The dragged row is a child drawn under its parent (`data-order-under`): it moves by the tree, never by a row gap. */
+  readonly child: boolean;
+  /** The rows the gaps count: the roots of the list, as before. A child drawn under its parent is none of them. */
   readonly rows: MeasuredRow[];
+  /** The dragged block: a root among `rows`, or a child with its own parts. */
+  readonly dragged: MeasuredRow;
+  /** Every element of every block that is measured, each once: what a drop clears. */
+  readonly parts: readonly HTMLElement[];
+  /** The rows a drop can mean (ADR 0205), in document order, with their elements; empty where no row says so. */
+  readonly drops: readonly DropRow[];
+  readonly dropEls: ReadonlyMap<string, HTMLElement>;
+  /** Each drop row's place in document order, by id. */
+  readonly dropAt: ReadonlyMap<string, number>;
+  /** The boxes of every part and the room the dragged child takes, for a child's gap; empty for a root. */
+  readonly boxes: readonly PartBox[];
+  readonly slot: number;
   readonly startPointer: number;
   readonly startScroll: number;
   gap: number | null;
+  intent: DropIntent;
+  /** What the last paint showed, so an unchanged frame writes nothing. */
+  shown: string;
+  /** The row carrying the drop mark. */
+  mark: HTMLElement | null;
   dropped: boolean;
 }
 
@@ -109,6 +152,8 @@ interface Held {
   readonly host: HTMLElement;
   readonly group: string | undefined;
   readonly beforeKeys: readonly string[];
+  /** A drop that changed the tree: the dragged row and what it was drawn under, which the snapshot changes. */
+  readonly watch?: { readonly el: HTMLElement; readonly under: string | undefined };
   /** Every part of every row: what holds a landed transform. */
   readonly rows: readonly HTMLElement[];
   /** The dragged block's parts, which settle on a slide back. */
@@ -121,6 +166,7 @@ interface Held {
 const KEY_SELECTOR = "[data-order-key]";
 const ITEM_SELECTOR = "[data-order-item]";
 const WITH_SELECTOR = "[data-order-with]";
+const DROP_SELECTOR = "[data-order-row]";
 const OWN = "--reorder-own";
 
 function keyOf(press: RowPress): string {
@@ -129,6 +175,13 @@ function keyOf(press: RowPress): string {
 
 function rowsIn(host: HTMLElement, group: string | undefined): HTMLElement[] {
   return Array.from(host.querySelectorAll<HTMLElement>(KEY_SELECTOR)).filter((el) => el.dataset.orderGroup === group);
+}
+
+/** The keys of the rows the gaps count: the roots of a list, in document order. */
+function rootKeysIn(host: HTMLElement, group: string | undefined): string[] {
+  return rowsIn(host, group)
+    .filter((el) => el.dataset.orderUnder === undefined)
+    .map((el) => el.dataset.orderKey ?? "");
 }
 
 /** The edges of a scroller's box, in client px. */
@@ -188,18 +241,13 @@ function itemOf(row: HTMLElement, host: HTMLElement): HTMLElement {
   return item !== null && host.contains(item) ? item : row;
 }
 
-/** Every attached element in the host by block id, each list in document order. */
+/** Every attached element in the host by block id, each list in document order. A part may belong to several blocks. */
 function attachedIn(host: HTMLElement): Map<string, HTMLElement[]> {
   const out = new Map<string, HTMLElement[]>();
   for (const el of host.querySelectorAll<HTMLElement>(WITH_SELECTOR)) {
-    const id = el.dataset.orderWith ?? "";
-    out.set(id, [...(out.get(id) ?? []), el]);
+    for (const id of (el.dataset.orderWith ?? "").split(" ")) out.set(id, [...(out.get(id) ?? []), el]);
   }
   return out;
-}
-
-function partsOf(rows: readonly MeasuredRow[]): HTMLElement[] {
-  return rows.flatMap((r) => r.parts);
 }
 
 /** Write one transform to every part of a block. */
@@ -315,6 +363,41 @@ function applyShifts(g: Drag, plan: ShiftPlan): void {
   }
 }
 
+/** Put the drop mark on one row of the list, and take it off the one that had it. Null: no mark. */
+function markDrop(g: Drag, id: string | null): void {
+  const next = id === null ? null : (g.dropEls.get(id) ?? null);
+  if (g.mark === next) return;
+  if (g.mark !== null) delete g.mark.dataset.orderDrop;
+  if (next !== null) next.dataset.orderDrop = "";
+  g.mark = next;
+}
+
+/**
+ * Where every part of the list goes while a dragged CHILD is over a root gap: the gap opens by the dragged block's size
+ * and the place the block left closes, as for a root, but by each part's own box, since the parts of one root's block
+ * are not one box. The parts between the block and the gap shift by one slot; the rest stay.
+ */
+function childShifts(g: Drag, before: string | null): ReadonlyMap<HTMLElement, number> {
+  const out = new Map<HTMLElement, number>();
+  const dragged = new Set(g.dragged.parts);
+  const from = g.dragged.start;
+  const to = from + g.dragged.size;
+  const rest = g.boxes.filter((b) => !dragged.has(b.el));
+  const at = before === null ? Math.max(to, ...rest.map((b) => b.end)) : (g.drops.find((r) => r.id === before)?.start ?? to);
+  for (const box of rest) {
+    if (at >= to - 0.5 && box.start >= to - 0.5 && box.start < at - 0.5) out.set(box.el, -g.slot);
+    else if (at <= from + 0.5 && box.start >= at - 0.5 && box.start < from - 0.5) out.set(box.el, g.slot);
+  }
+  return out;
+}
+
+function applyChildShifts(g: Drag, shifts: ReadonlyMap<HTMLElement, number>): void {
+  for (const box of g.boxes) {
+    if (g.dragged.parts.includes(box.el)) continue;
+    box.el.style.transform = translate(g.axis, shifts.get(box.el) ?? 0);
+  }
+}
+
 export function useReorderDrag(options: ReorderDragOptions) {
   const opts = useRef(options);
   opts.current = options;
@@ -399,9 +482,13 @@ export function useReorderDrag(options: ReorderDragOptions) {
   useLayoutEffect(() => {
     const h = held.current;
     if (h === null) return;
-    const keys = rowsIn(h.host, h.group).map((el) => el.dataset.orderKey ?? "");
+    const keys = rootKeysIn(h.host, h.group);
     const changed = keys.length !== h.beforeKeys.length || keys.some((k, i) => k !== h.beforeKeys[i]);
-    if (changed) clearHeld();
+    // A drop that changed the tree may move no row at all, only its indent: the snapshot that draws the row under its new
+    // parent (or out) is the one that ends the hold (ADR 0205).
+    const w = h.watch;
+    const retied = w !== undefined && (!w.el.isConnected || w.el.dataset.orderUnder !== w.under);
+    if (changed || retied) clearHeld();
   });
 
   const cleanup = useCallback(() => {
@@ -411,7 +498,9 @@ export function useReorderDrag(options: ReorderDragOptions) {
     clearHeld();
     const g = drag.current;
     drag.current = null;
-    if (g !== null) clearAll(partsOf(g.rows));
+    if (g === null) return;
+    markDrop(g, null);
+    clearAll(g.parts);
   }, [cancelRaf, stopEdge, clearSettle, clearHeld]);
 
   useEffect(() => cleanup, [cleanup]);
@@ -426,11 +515,31 @@ export function useReorderDrag(options: ReorderDragOptions) {
       const scroller = scrollerOf(g);
       const scrollDelta = scrollOffset(scroller, down) - g.startScroll;
       const offset = pointer - g.startPointer + scrollDelta;
-      const dragged = g.rows[g.dragIdx]!;
+      const dragged = g.dragged;
       moveBlock(dragged, translate(g.axis, offset));
       const center = dragged.start + dragged.size / 2 + offset;
-      const nextGap = g.spaceWide ? snapSpaceGap(spaceRowsOf(g.rows), g.rows, g.key, center) : gapAt(g.rows, center);
-      if (nextGap === g.gap) return;
+      // WHAT THE DROP MEANS (ADR 0205): the one rule, from the rows as drawn. Where no row says so (a machine below the
+      // route) it is `none`, and a root's drop is the gap of its block's middle, exactly as before.
+      const intent: DropIntent = g.drops.length === 0 ? { kind: "none" } : dropIntent(g.drops, g.key, center);
+      let nextGap: number | null = null;
+      if (!g.child && intent.kind === "gap") {
+        const at = intent.before === null ? Infinity : g.dropAt.get(intent.before);
+        const raw = at === undefined ? undefined : g.rows.filter((r) => (g.dropAt.get(r.key) ?? -1) < at).length;
+        if (raw === undefined) nextGap = g.spaceWide ? snapSpaceGap(spaceRowsOf(g.rows), g.rows, g.key, center) : gapAt(g.rows, center);
+        else nextGap = g.spaceWide ? snapToValidGap(spaceRowsOf(g.rows), g.rows, g.key, raw, center) : raw;
+      } else if (!g.child && intent.kind === "none") {
+        nextGap = g.spaceWide ? snapSpaceGap(spaceRowsOf(g.rows), g.rows, g.key, center) : gapAt(g.rows, center);
+      }
+      const shown = `${intent.kind}|${intent.kind === "under" ? intent.parent : intent.kind === "gap" ? String(intent.before) : ""}|${String(nextGap)}`;
+      g.intent = intent;
+      if (shown === g.shown) return;
+      g.shown = shown;
+      // The mark and the gap never show together: a drop under a row opens no gap, a drop at a gap marks no row.
+      markDrop(g, intent.kind === "under" ? intent.parent : null);
+      if (g.child) {
+        applyChildShifts(g, intent.kind === "gap" ? childShifts(g, intent.before) : new Map());
+        return;
+      }
       g.gap = nextGap;
       applyShifts(g, planShifts(g, nextGap));
     },
@@ -477,7 +586,10 @@ export function useReorderDrag(options: ReorderDragOptions) {
       clearSettle();
       clearHeld();
       const prev = drag.current;
-      if (prev !== null) clearAll(partsOf(prev.rows));
+      if (prev !== null) {
+        markDrop(prev, null);
+        clearAll(prev.parts);
+      }
       drag.current = null;
 
       const axis = opts.current.axis;
@@ -486,7 +598,7 @@ export function useReorderDrag(options: ReorderDragOptions) {
       const els = rowsIn(press.host, group);
       const attached = attachedIn(press.host);
       // Read all boxes and fills ONCE before writing any transform or attribute. A row's box is its whole block.
-      const rows: MeasuredRow[] = els.map((el) => {
+      const measure = (el: HTMLElement): MeasuredRow => {
         const item = itemOf(el, press.host);
         const parts = [item, ...(item === el ? [] : (attached.get(item.dataset.orderItem ?? "") ?? []))];
         let start = Infinity;
@@ -505,19 +617,42 @@ export function useReorderDrag(options: ReorderDragOptions) {
           start,
           size: end - start,
         };
-      });
+      };
+      // The rows the gaps count are the roots; a child drawn under its parent (ADR 0205) has a block of its own but is no gap.
+      const rows = els.filter((el) => el.dataset.orderUnder === undefined).map(measure);
       const dragIdx = rows.findIndex((r) => r.el === press.row);
-      if (dragIdx < 0) return;
+      const child = dragIdx < 0 && els.includes(press.row);
+      if (dragIdx < 0 && !child) return;
+      const dragged = dragIdx >= 0 ? rows[dragIdx]! : measure(press.row);
+      const parts = [...new Set([...rows.flatMap((r) => r.parts), ...dragged.parts])];
+      const boxes: PartBox[] = [];
+      let slot = dragged.size;
+      if (child) {
+        for (const el of parts) {
+          const rect = el.getBoundingClientRect();
+          boxes.push({ el, start: down ? rect.top : rect.left, end: down ? rect.bottom : rect.right });
+        }
+        const inDragged = new Set(dragged.parts);
+        const after = boxes.filter((b) => !inDragged.has(b.el) && b.start >= dragged.start + dragged.size - 0.5).map((b) => b.start);
+        const before = boxes.filter((b) => !inDragged.has(b.el) && b.end <= dragged.start + 0.5).map((b) => b.end);
+        if (after.length > 0) slot += Math.max(0, Math.min(...after) - (dragged.start + dragged.size));
+        else if (before.length > 0) slot += Math.max(0, dragged.start - Math.max(...before));
+      }
+      const dropNodes = Array.from(press.host.querySelectorAll<HTMLElement>(DROP_SELECTOR)).filter((el) => el.dataset.orderGroup === group);
+      const drops: DropRow[] = dropNodes.map((el) => {
+        const rect = el.getBoundingClientRect();
+        return { id: el.dataset.orderRow ?? "", under: el.dataset.orderUnder, start: down ? rect.top : rect.left, size: down ? rect.height : rect.width };
+      });
       const scroller = opts.current.scroller?.() ?? press.host;
       const startScroll = scrollOffset(scroller, down);
       const spaceWide = press.row.dataset.orderTab !== undefined;
       const origin = downPoint.current ?? { x, y };
 
       // The dragged block is lifted and solid: its item as the dragged row, the rest as parts that follow it.
-      rows[dragIdx]!.parts.forEach((el, p) => lift(el, p === 0 ? "" : "part", rows[dragIdx]!.own[p] ?? ""));
-      for (let i = 0; i < rows.length; i += 1) {
-        if (i === dragIdx) continue;
-        for (const el of rows[i]!.parts) el.dataset.reorderingShift = "";
+      dragged.parts.forEach((el, p) => lift(el, p === 0 ? "" : "part", dragged.own[p] ?? ""));
+      const lifted = new Set(dragged.parts);
+      for (const el of parts) {
+        if (!lifted.has(el)) el.dataset.reorderingShift = "";
       }
 
       drag.current = {
@@ -528,10 +663,21 @@ export function useReorderDrag(options: ReorderDragOptions) {
         axis,
         spaceWide,
         dragIdx,
+        child,
         rows,
+        dragged,
+        parts,
+        drops,
+        dropEls: new Map(dropNodes.map((el) => [el.dataset.orderRow ?? "", el])),
+        dropAt: new Map(drops.map((r, i) => [r.id, i])),
+        boxes,
+        slot,
         startPointer: down ? origin.y : origin.x,
         startScroll,
         gap: null,
+        intent: { kind: "none" },
+        shown: "",
+        mark: null,
         dropped: false,
       };
       lastPoint.current = { x, y };
@@ -551,13 +697,54 @@ export function useReorderDrag(options: ReorderDragOptions) {
       drag.current = null;
       lastPoint.current = { x, y };
       if (!g.row.isConnected) {
-        clearAll(partsOf(g.rows));
+        markDrop(g, null);
+        clearAll(g.parts);
         return;
       }
       // Flush the final pointer position before deciding the drop.
       paintNow(g);
-      const els = partsOf(g.rows);
-      const dragged = g.rows[g.dragIdx]!;
+      markDrop(g, null);
+      const els = [...g.parts];
+      const dragged = g.dragged;
+
+      // A DROP THAT CHANGES THE TREE (ADR 0205): under a row, or a child out to the roots. One write, and the block
+      // stays where it was released until the snapshot draws it under its new parent: it is not a move among the rows.
+      const parent = g.intent.kind === "under" ? g.intent.parent : g.child && g.intent.kind === "gap" ? null : undefined;
+      if (parent !== undefined) {
+        const lifted = els.filter((el) => el.dataset.reorderingSolid !== undefined).map((el) => ({ el, own: el.style.getPropertyValue(OWN) }));
+        for (const el of els) release(el, true);
+        const h: Held = {
+          host: g.host,
+          group: g.group,
+          beforeKeys: g.rows.map((r) => r.key),
+          watch: { el: g.row, under: g.row.dataset.orderUnder },
+          rows: els,
+          dragged: dragged.parts,
+          lifted,
+          timer: setTimeout(() => {
+            if (held.current === h) clearHeld();
+          }, HOLD_TIMEOUT_MS),
+        };
+        held.current = h;
+        const write = opts.current.onParent;
+        // Nobody to write it: the rows slide back. A write that answers at once (a void return) is taken, as a move is.
+        if (write === undefined) {
+          revertHeld();
+          return;
+        }
+        const result = write(g.key, parent, g.group);
+        if (result === undefined) return;
+        void Promise.resolve(result).then((ok) => {
+          if (ok === false && held.current === h) revertHeld();
+          return undefined;
+        });
+        return;
+      }
+      if (g.child) {
+        slideBack(els, dragged.parts, g.row);
+        return;
+      }
+
       const spaceMove = g.spaceWide && g.gap !== null ? moveForDrop(spaceRowsOf(g.rows), g.key, g.gap) : undefined;
       const singleBefore = !g.spaceWide && g.gap !== null ? beforeForDrop(g.rows.map((r) => r.key), g.key, g.gap) : undefined;
       if ((g.spaceWide && spaceMove === undefined) || (!g.spaceWide && singleBefore === undefined)) {
@@ -617,7 +804,8 @@ export function useReorderDrag(options: ReorderDragOptions) {
       const g = drag.current;
       if (g === null || g.dropped) return;
       drag.current = null;
-      slideBack(partsOf(g.rows), g.rows[g.dragIdx]!.parts, g.row);
+      markDrop(g, null);
+      slideBack(g.parts, g.dragged.parts, g.row);
     },
   });
 

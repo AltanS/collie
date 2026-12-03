@@ -158,6 +158,57 @@ export function treeSpaceMoveRows(
     .map((p) => ({ id: p.paneId, tabId: p.tabId }));
 }
 
+/** One row of the picker "Move under" (ADR 0205): a session of the pane's own space, as the tree draws it. */
+export interface PlaceTarget {
+  readonly pane: AgentView;
+  /** The guides of its depth, as the tree draws them (`TreeGuides`). */
+  readonly guides: readonly TreeGuide[];
+  /** The pane stands under this row now: shown, marked, and not a choice. */
+  readonly current: boolean;
+}
+
+/**
+ * THE ROWS A SESSION CAN BE PUT UNDER (ADR 0205): every session of its own space (same machine, session and space),
+ * in the place order, each child under its parent, with `pane` itself and everything under it left out. A pane is
+ * never put under itself or under what hangs from it. The row it stands under now stays, marked `current`.
+ * Folds are not applied: the picker shows the whole tree. `tabs` orders the space's tabs, as {@link treeSpaceMoveRows} does.
+ */
+export function placeTargets(panes: readonly AgentView[], pane: AgentView, tabs?: readonly TabView[]): PlaceTarget[] {
+  const space = panes.filter(
+    (p) => p.workspaceId === pane.workspaceId && (p.host ?? "") === (pane.host ?? "") && (p.session ?? "") === (pane.session ?? ""),
+  );
+  const own = new Set([paneRowKey(pane)]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of space) {
+      const parent = parentRowKey(p);
+      if (parent === null || !own.has(parent) || own.has(paneRowKey(p))) continue;
+      own.add(paneRowKey(p));
+      grew = true;
+    }
+  }
+  const tabRank = new Map<string, number>();
+  tabs?.forEach((t, i) => {
+    if (t.workspaceId === pane.workspaceId && (t.host ?? "") === (pane.host ?? "") && !tabRank.has(t.tabId)) tabRank.set(t.tabId, i);
+  });
+  const rankOf = (tabId: string) => tabRank.get(tabId) ?? Number.MAX_SAFE_INTEGER;
+  const firstSeen = new Map<string, number>();
+  space.forEach((p, i) => {
+    if (!firstSeen.has(p.tabId)) firstSeen.set(p.tabId, i);
+  });
+  const placed = space
+    .filter((p) => !own.has(paneRowKey(p)))
+    .toSorted(
+      (a, b) =>
+        rankOf(a.tabId) - rankOf(b.tabId) ||
+        (firstSeen.get(a.tabId) ?? 0) - (firstSeen.get(b.tabId) ?? 0) ||
+        (a.tabPosition ?? Number.MAX_SAFE_INTEGER) - (b.tabPosition ?? Number.MAX_SAFE_INTEGER) ||
+        a.paneId.localeCompare(b.paneId),
+    );
+  const now = parentRowKey(pane);
+  return nestInPlace(placed, new Set(), true).map((entry) => ({ pane: entry.pane, guides: entry.guides, current: now !== null && paneRowKey(entry.pane) === now }));
+}
+
 /** The nest group of a space's own view, which nests inside one tab: the tab, on its machine, in its session. */
 export function tabNestKey(pane: AgentView): string {
   return `${pane.host ?? ""}\u0000${pane.session ?? ""}\u0000${pane.tabId}`;

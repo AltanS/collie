@@ -12,6 +12,8 @@
 //
 // PURE. No React, no store, no word: the sheet turns an entry into its icon and its label.
 
+import type { PaneRelationSource } from "./types";
+
 /** The kinds of row that open a menu. */
 export type RowKind =
   /** A pane on the phone's list: a dashboard row, a row of a space. */
@@ -43,21 +45,27 @@ export type RowEntry =
   | "move_forward"
   | "move_start"
   | "move_end"
+  /** The two entries of ADR 0205: put the session under another one (a picker view in the sheet), and out of its parent. */
+  | "move_under"
+  | "move_out"
   | "close";
 
 /** The Move entries, in the order a menu draws them. They sit above Mark seen, which stands right above Close (ADR 0201). */
 export const MOVE_ENTRIES = ["move_back", "move_forward", "move_start", "move_end"] as const satisfies readonly RowEntry[];
+/** The parent entries (ADR 0205), drawn right after the four Move entries and above Mark seen. */
+export const PARENT_ENTRIES = ["move_under", "move_out"] as const satisfies readonly RowEntry[];
 const MOVE = MOVE_ENTRIES;
+const PARENT = PARENT_ENTRIES;
 
 /**
  * The entries each kind may have, in the order the menu draws them. Close is always last, the sheet's rule:
  * the destructive row stays at the foot. A fact below can take an entry away; none adds one.
  */
 export const ROW_ENTRIES = {
-  "list-pane": ["pin", "rename", "focus", "branch_off", ...MOVE, "mark_seen", "close"],
-  "sidebar-pane": ["open_here", "open_beside", "pin", "rename", "focus", "branch_off", ...MOVE, "mark_seen", "close"],
-  "pane-pill": ["pin", "rename", "focus", "branch_off", ...MOVE, "mark_seen", "close"],
-  "open-pane": ["pin", "rename", "focus", "branch_off", ...MOVE, "close"],
+  "list-pane": ["pin", "rename", "focus", "branch_off", ...MOVE, ...PARENT, "mark_seen", "close"],
+  "sidebar-pane": ["open_here", "open_beside", "pin", "rename", "focus", "branch_off", ...MOVE, ...PARENT, "mark_seen", "close"],
+  "pane-pill": ["pin", "rename", "focus", "branch_off", ...MOVE, ...PARENT, "mark_seen", "close"],
+  "open-pane": ["pin", "rename", "focus", "branch_off", ...MOVE, ...PARENT, "close"],
   tab: ["rename", ...MOVE, "close"],
   space: ["rename", ...MOVE],
   group: [...MOVE],
@@ -105,6 +113,18 @@ export interface RowFacts {
    * menu of the pane you have open (no list stands there; its pill in the pane row does pass it).
    */
   move?: { readonly atStart: boolean; readonly atEnd: boolean };
+  /**
+   * That the row may be placed under another session, or out of its parent (ADR 0205, `canPlace` in lib/order-move.ts):
+   * its machine says `paneRelation` 2 or more, this device may write, and the list is in place order. Absent: neither
+   * entry. `source` is the source of the row's own relation, when it has one: a row the multiplexer itself recorded under
+   * its parent (`mux`) and an `unpaned` row are never placed by hand, and only a row under a `person` or `tag` parent can move out.
+   */
+  parent?: {
+    readonly source?: PaneRelationSource | undefined;
+    readonly unpaned?: boolean | undefined;
+    /** How many sessions the picker would list. 0: nothing to move under, so no Move under. Absent reads as some. */
+    readonly targets?: number | undefined;
+  };
 }
 
 /** Whether a pane has a finished turn a person can mark: a settled agent session the bridge has seen move. */
@@ -141,6 +161,10 @@ function offered(entry: RowEntry, facts: RowFacts): boolean {
     case "move_forward":
     case "move_end":
       return facts.move !== undefined && !facts.move.atEnd;
+    case "move_under":
+      return facts.parent !== undefined && facts.parent.source !== "mux" && facts.parent.unpaned !== true && facts.parent.targets !== 0;
+    case "move_out":
+      return facts.parent !== undefined && facts.parent.unpaned !== true && (facts.parent.source === "person" || facts.parent.source === "tag");
     case "close":
       return facts.can?.close !== false;
   }

@@ -15,6 +15,8 @@ export interface TreeMarks {
   readonly hidden: number;
   readonly waiting: number;
   readonly nested: boolean;
+  /** The pane id of the row this one is drawn under, for a nested row (ADR 0205's drop onto a row); absent for a root. */
+  readonly under?: string | undefined;
 }
 
 const NO_FOLDS: ReadonlySet<string> = new Set();
@@ -34,12 +36,19 @@ export function PlaceTreeRows({
   render,
   onOpenParent,
   nest = true,
+  ownBlock,
 }: {
   rows: readonly AgentView[];
   all: readonly AgentView[];
   render: (pane: AgentView, marks: TreeMarks | undefined) => ReactNode;
   onOpenParent: (parent: AgentView) => void;
   nest?: boolean;
+  /**
+   * A child a person may move by hand (ADR 0205) drags as a block of its own: its wrapper moves for it, and the rows drawn
+   * under it travel with it. Asked for each nested row; true gives that row a block id. Absent: no nested row has one,
+   * and the markup is what it was.
+   */
+  ownBlock?: (pane: AgentView) => boolean;
 }) {
   const folds = useTreeFolds();
   const entries = nestInPlace(rows, nest ? folds : NO_FOLDS, nest);
@@ -49,6 +58,9 @@ export function PlaceTreeRows({
   // lists never mixes them. The entries run in the order they are drawn, so a nested entry belongs to the last root.
   const list = useId();
   let root = "";
+  // The block id of the row drawn at each depth, kept only where that row has a block of its own: a nested row is attached
+  // to the root's block and to every own block that encloses it, so whichever of them is dragged carries it.
+  const blocks: (string | undefined)[] = [];
   return (
     <>
       {entries.map((entry, index) => {
@@ -58,8 +70,13 @@ export function PlaceTreeRows({
         const nested = entry.guides.length > 0;
         const inTree = nested || entry.branch || outside !== undefined;
         if (!inTree) return <Fragment key={key}>{render(pane, undefined)}</Fragment>;
-        const marks: TreeMarks = { hidden: entry.hidden, waiting: entry.waiting, nested };
-        if (!nested) root = `${list}:${String(index)}`;
+        const marks: TreeMarks = { hidden: entry.hidden, waiting: entry.waiting, nested, under: nested ? pane.relation?.parent.paneId : undefined };
+        const block = `${list}:${String(index)}`;
+        if (!nested) root = block;
+        const own = nested ? (ownBlock?.(pane) === true ? block : undefined) : root;
+        const enclosing = blocks.slice(0, entry.guides.length).filter((id) => id !== undefined);
+        blocks.length = entry.guides.length;
+        blocks[entry.guides.length] = own;
         return (
           <Fragment key={key}>
             <TreeRow
@@ -67,8 +84,8 @@ export function PlaceTreeRows({
               branch={entry.branch}
               folded={entry.folded}
               name={paneName(pane)}
-              orderItem={nested ? undefined : root}
-              orderWith={nested ? root : undefined}
+              orderItem={own}
+              orderWith={nested ? enclosing.join(" ") : undefined}
               onToggle={() => (entry.folded ? unfoldBranches([key]) : foldBranch(key))}
             >
               {render(pane, marks)}

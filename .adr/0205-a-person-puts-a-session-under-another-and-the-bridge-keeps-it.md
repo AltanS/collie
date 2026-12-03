@@ -71,3 +71,29 @@ list and a parent are two facts, and a client that knows only the order must kee
   every app catalog. The app shows the bridge's English sentence until its side adds them.
 - A pane id that a multiplexer reuses after a close finds no stale entry: the entry went with the old pane.
 - A member on an older Collie keeps its rows as 0204 draws them, and the app offers no hand placing there.
+
+## The app
+
+The app side decides how the two gestures share a row. It shows nothing of this on a machine whose
+`paneRelation` is below 2.
+
+1. **Who may be dragged.** A root as before. A row drawn under its parent whose `relation.source` is `person` or
+   `tag` also gets an order key and moves as a block of its own, with everything drawn under it. A `mux` child and
+   an `unpaned` row never get a key.
+2. **One pure rule, `dropIntent` in `lib/order-move.ts`.** It reads the rows as drawn and the centre of the dragged
+   block and returns one intent. The middle half of a row's own box is `under` that row. The top quarter of a row
+   under Q is `under Q`, and of a root the root gap before its block. The bottom quarter of a row that shows children
+   is `under` it; of a child whose next row stays in the parent's block, `under` the parent; else the root gap after
+   its block. A root gap is today's `moveForDrop` for a dragged root and "make root" (`parent: null`) for a dragged
+   child. A drop that changes nothing writes nothing. The rows of the dragged block are never a target. A drop sends
+   at most one write.
+3. **What shows.** For `under`, no gap opens and the target row carries `data-order-drop`, a 2 px inset ring in
+   `--color-ring`. For a root gap the gap opens as it did. The mark and the gap never show together. After a drop
+   for `under` or make root, the block stays where it was released until the next snapshot, which ends the hold
+   also when only the indent changed. A refused write slides back and shows the bridge's own sentence.
+4. **The row menu**, two entries of the table after the four Move rows: `move_under` (a second view in the sheet,
+   "Move under", the rows of the space as the tree draws them, the current parent marked and not tappable) and
+   `move_out` (only for a row under a `person` or `tag` parent, sends `parent: null`).
+5. **Words.** The app shows the `relation.*` sentence of the bridge; one fallback string covers an answer with
+   none. The codes are not added to the catalogues in this change, as the Consequences say.
+6. **Not decided here.** A child's place among its siblings is the place order's, not chosen by hand.

@@ -138,6 +138,24 @@ A session you placed by hand always alerts on its own when it finishes. While it
 is a root, and it goes back under the parent when that session returns. Collie forgets the choice
 when the session itself closes.
 
+**With your finger or mouse.** Hold a session and drag it. While you drag over another session of the same
+space, a ring marks it, and letting go puts your session under it. The bottom edge of a session that has
+children, and the gaps between its children, also mean "under this session". A drag to the gap between the
+top sessions of a list takes a session you placed out of its parent, and it is a top session again. A
+drop that changes nothing, or a refusal, slides the session back and says why.
+
+**From the menu.** Open the session's menu. **Move under…** lists the sessions of the same space, with
+the session it stands under now marked **Current**; tap one to place it there. **Move out** takes the session
+out of its parent. Both come after the Move entries.
+
+The limits:
+
+- Both sessions must be in the same space, on the same machine.
+- A session the terminal program itself recorded under its parent has neither entry and cannot be dragged,
+  because that record wins.
+- A session's place among its siblings follows the normal order. You choose the parent, not the row.
+- A machine on an older Collie shows none of this.
+
 A program places a session with `POST /api/pane/<id>/parent`
 ([Put a session under another one](api.md#put-a-session-under-another-one)).
 

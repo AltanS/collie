@@ -58,6 +58,8 @@ import type {
   SeenResult,
   OrderLevel,
   OrderResult,
+  ParentResult,
+  RelationRefusalCode,
   AddedLauncherResponse,
   BridgeConfig,
   ChatAfter,
@@ -2241,6 +2243,46 @@ export function moveRow(
     withScope("/api/order", scope),
     { method: "POST", body: JSON.stringify({ requestId: mintRequestId(), ...move }) },
     recoverOrderRefusal,
+  );
+}
+
+// The parent route's refusals are real statuses with a coded body (ADR 0205): the `relation.*` family. The family is not in
+// the app's error catalogue yet, so the refusal is kept as a value and `describeApiError` shows the bridge's own sentence.
+const RELATION_REFUSALS: ReadonlySet<string> = new Set<RelationRefusalCode>([
+  "relation.bad_body",
+  "relation.unknown_row",
+  "relation.unknown_parent",
+  "relation.self",
+  "relation.cycle",
+  "relation.recorded",
+  "relation.other_space",
+  "relation.id_reused",
+  "relation.unavailable",
+  "relation.member_too_old",
+]);
+
+function isRelationRefusalCode(code: string): code is RelationRefusalCode {
+  return RELATION_REFUSALS.has(code);
+}
+
+const recoverParentRefusal: Recover<ParentResult> = (status, detail) => {
+  if (status !== 400 && status !== 404 && status !== 409) return null;
+  const fields = parseApiErrorFields(detail);
+  const code = fields?.code;
+  if (fields === undefined || code === undefined || !isRelationRefusalCode(code)) return null;
+  return { ok: false, code, error: fields.error ?? "" };
+};
+
+/**
+ * Put a pane under another one of the same space, or out of its parent (`parent: null`), with
+ * `POST /api/pane/:id/parent` (ADR 0205). One fresh request id per call: the bridge answers a retry of the same id with
+ * the first receipt and changes nothing again. The answer is the receipt; the next snapshot holds the tree.
+ */
+export function setPaneParent(paneId: string, parent: string | null, scope?: Scope): Promise<ParentResult> {
+  return req<ParentResult>(
+    withScope(`/api/pane/${encodeURIComponent(paneId)}/parent`, scope),
+    { method: "POST", body: JSON.stringify({ requestId: mintRequestId(), parent }) },
+    recoverParentRefusal,
   );
 }
 
