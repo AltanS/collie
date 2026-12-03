@@ -282,6 +282,13 @@ routes and is never published. The lead's silence arms it, and your own pairing 
 exists only when `COLLIE_STANDBY_PORT` is set on the lead and on the deputy
 ([The standby door](deployment.md#the-standby-door--a-crews-failover-path)).
 
+## Console
+
+The screen that `collie console` opens in a terminal, for a person: one instance's service, its
+doctor's findings with the command for each, and every verb with its usage. It is read only and
+experimental ([`collie console`](commands.md#collie-console-experimental)). It is not the app on your
+phone, and not `collie-tui`, the separate terminal client for agent sessions.
+
 ## Local door
 
 A Unix socket in the state folder through which a program of your own user account uses Collie as a
