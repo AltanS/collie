@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { httpRouteOf, type HttpRoute } from "../bridge/api/http-routes.ts";
 import { DECLARED, type ArgDecl } from "../bridge/api/operations.ts";
 import { resolveBridgeHost } from "../bridge/config.ts";
+import { TRICK_PARTS_SCHEMA } from "../bridge/tricks/read.ts";
 import { bindIsWildcard } from "../bridge/crew/config.ts";
 import type { JsonObject, JsonValue } from "../bridge/json.ts";
 import { asJsonNumber, asJsonObject, asJsonString, parseJsonObject } from "../web/src/lib/json.ts";
@@ -82,6 +83,20 @@ export const CLIENT_OPS: readonly ClientOp[] = [
   { name: "config", positional: null, sample: "/api/config", flags: [], url: () => "/api/config" },
   { name: "machines", positional: null, sample: "/api/crew", flags: [], url: () => "/api/crew" },
   { name: "events", positional: null, sample: "/api/events", flags: DECLARED.events.args, url: (_pane, flags) => `/api/events${queryOf(flags, ["after", "wait"])}` },
+  {
+    name: "tricks",
+    positional: null,
+    sample: "/api/tricks/parts",
+    flags: [
+      { name: "tier", type: "string", required: false, help: "What to get each part as: text, base or rich. Default: text, the lines this command prints." },
+      { name: "places", type: "string", required: false, help: "A comma list of places: belt, session, dashboard, status, tabbar, menu, float. Default: every place." },
+      { name: "since", type: "integer", required: false, help: "The rev of the last answer. With --hash, an answer with nothing new says unchanged." },
+      { name: "hash", type: "string", required: false, help: "The hash of the last answer, with --since." },
+      { name: "looks", type: "integer", required: false, help: "1 only while a person looks at what this prints: the tricks' timers run while someone looks. Default: 0." },
+    ],
+    // This command draws the text form, so it states the schema number of today's parts.
+    url: (_pane, flags) => `/api/tricks/parts?tier=${encodeURIComponent(flags.get("tier") ?? "text")}&schema=${String(TRICK_PARTS_SCHEMA)}${queryOf(flags, ["places", "since", "hash", "looks"]).replace(/^\?/u, "&")}`,
+  },
   {
     name: "message send",
     positional: "session",
@@ -442,6 +457,39 @@ function eventLines(body: JsonObject): string[] {
   return [...lines, `next: ${asJsonString(body.next) ?? ""}`];
 }
 
+/** Each trick in the answer's order with its state, then each of its parts: its place and id, then its text lines. */
+function trickLines(body: JsonObject): string[] {
+  if (body.unchanged === true) return [`unchanged at rev ${scalarOf(body.rev) ?? ""}`];
+  const tricks = Array.isArray(body.tricks) ? body.tricks : [];
+  const parts = Array.isArray(body.parts) ? body.parts : [];
+  const lines: string[] = [];
+  for (const entry of tricks) {
+    const trick = asJsonObject(entry);
+    if (trick === undefined) continue;
+    const id = asJsonString(trick.id) ?? "";
+    const error = asJsonString(trick.error);
+    lines.push(`${asJsonString(trick.name) ?? id}  ${asJsonString(trick.state) ?? "?"}${trick.on === true ? "" : " (off)"}`);
+    if (error !== undefined) lines.push(`  error: ${clip(error, 160)}`);
+    for (const raw of parts) {
+      const part = asJsonObject(raw);
+      if (part === undefined || asJsonString(part.trick) !== id) continue;
+      lines.push(`  ${asJsonString(part.place) ?? "?"} ${asJsonString(part.part) ?? "?"}${part.stale === true ? " (stale)" : ""}`);
+      const text = asJsonObject(part.text);
+      if (!Array.isArray(text?.lines)) {
+        lines.push("    [drawn: see --json]");
+        continue;
+      }
+      for (const line of text.lines) {
+        const said = asJsonString(line);
+        if (said !== undefined) lines.push(`    ${said}`);
+      }
+    }
+  }
+  if (lines.length === 0) lines.push("no tricks");
+  lines.push(`rev: ${scalarOf(body.rev) ?? ""}  hash: ${asJsonString(body.hash) ?? ""}`);
+  return lines;
+}
+
 /** The compact lines of one operation's answer. A body that is not a JSON object is printed as it came. */
 export function linesOf(op: string, text: string): string[] {
   const body = parseJsonObject(text);
@@ -455,6 +503,8 @@ export function linesOf(op: string, text: string): string[] {
       return chatLines(body);
     case "events":
       return eventLines(body);
+    case "tricks":
+      return trickLines(body);
     default:
       return genericLines(body);
   }

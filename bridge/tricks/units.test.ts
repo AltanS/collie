@@ -920,7 +920,7 @@ describe("the routes", () => {
     const src = readFileSync(join(import.meta.dir, "..", "server.ts"), "utf8");
     const list = src.slice(src.indexOf('if (pathname === "/api/tricks" && req.method === "GET")'));
     // The rights live in one table in routes.ts; server.ts reads each route's level from it.
-    expect(TRICKS_ROUTE_RIGHTS).toEqual({ reply: "read", tap: "write", switch: "write", media: "read", code: "read", auto: "write", undo: "write", official: "read", officialAdd: "write", repoList: "write", repoAdd: "write", feature: "write", value: "write", remove: "write" });
+    expect(TRICKS_ROUTE_RIGHTS).toEqual({ reply: "read", clientRead: "read", tap: "write", switch: "write", media: "read", code: "read", auto: "write", undo: "write", official: "read", officialAdd: "write", repoList: "write", repoAdd: "write", feature: "write", value: "write", remove: "write" });
     expect(list.slice(0, 400)).toContain("guard(req, cfg, TRICKS_ROUTE_RIGHTS.reply, pairingGate)");
     expect(list.slice(0, 600)).toContain("if (pairedLabel(req, pairingGate) !== null) tricks.noteWatched();");
     // The runner's PATH for the host's own CLI only is held by a real request in the crew harness
@@ -951,5 +951,11 @@ describe("the routes", () => {
     expect(officialAdd.slice(0, 300)).toContain("guard(req, cfg, TRICKS_ROUTE_RIGHTS.officialAdd, pairingGate)");
     expect(src).toContain("if (poller !== null) opts.tricks?.noteWatched();");
     expect(src).toContain("if (tricksRev !== undefined) body.tricksRev = tricksRev;");
+    // A client's read of the parts: read-gated, a GET only, and a look only when the client says one.
+    expect(src).toContain('const TRICKS_PARTS_ROUTE = "/api/tricks/parts";');
+    const parts = src.slice(src.indexOf("if (pathname === TRICKS_PARTS_ROUTE && req.method === \"GET\")"));
+    expect(parts.slice(0, 200)).toContain("guard(req, cfg, TRICKS_ROUTE_RIGHTS.clientRead, pairingGate)");
+    expect(parts.slice(0, 800)).toContain("if (parsed.query.looks) tricks.noteWatched();");
+    expect(parts.slice(0, 800)).not.toContain("pairedLabel");
   });
 });

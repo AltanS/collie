@@ -59,7 +59,7 @@ describe("generated from the client rows", () => {
       expect(text).toContain(`(${row?.level ?? ""}) ${row?.reason ?? ""}`);
       expect(httpRouteOf(op.sample, op.method ?? "GET")).toBe(row);
     }
-    expect(CLIENT_OPS.map((op) => op.name)).toEqual(["sessions", "read", "chat", "receipts", "config", "machines", "events", "message send", "message inbox", "ask post", "ask status", "ask withdraw"]);
+    expect(CLIENT_OPS.map((op) => op.name)).toEqual(["sessions", "read", "chat", "receipts", "config", "machines", "events", "tricks", "message send", "message inbox", "ask post", "ask status", "ask withdraw"]);
   });
 
   test("the flags of events are the operation table's own declaration", () => {
@@ -151,6 +151,9 @@ describe("the calls", () => {
       [["events"], "/api/events"],
       [["events", "--after", "boot.7", "--wait", "5"], "/api/events?after=boot.7&wait=5"],
       [["events", "--wait=25"], "/api/events?wait=25"],
+      [["tricks"], "/api/tricks/parts?tier=text&schema=1"],
+      [["tricks", "--tier", "base", "--places", "belt,session", "--looks", "1"], "/api/tricks/parts?tier=base&schema=1&places=belt%2Csession&looks=1"],
+      [["tricks", "--since", "1009", "--hash", "ab"], "/api/tricks/parts?tier=text&schema=1&since=1009&hash=ab"],
     ];
     for (const [argv, path] of cases) {
       const { calls, deps } = rig(() => json({}));
@@ -197,6 +200,17 @@ describe("the answer", () => {
     const entry = { role: "assistant", parts: [{ kind: "text", text: "done  with\nit" }, { kind: "tool", name: "x" }] };
     expect(linesOf("chat", JSON.stringify({ upserts: [entry] }))).toEqual(["assistant: done with it [tool]"]);
     expect(linesOf("read", JSON.stringify({ text: "line one\nline two\n" }))).toEqual(["line one", "line two"]);
+    const tricks = [
+      { id: "clock", name: "Clock", on: true, state: "ok" },
+      { id: "legs", name: "Browser leg", on: false, state: "failing", error: "exit 1" },
+    ];
+    const parts = [
+      { trick: "legs", part: "belt", place: "belt", rev: 3, stale: true, text: { lines: ["[1] Legs"] } },
+      { trick: "clock", part: "page", place: "session", rev: 2, value: { at: "session", id: "page" } },
+    ];
+    expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks, parts }))).toEqual(["Clock  ok", "  session page", "    [drawn: see --json]", "Browser leg  failing (off)", "  error: exit 1", "  belt belt (stale)", "    [1] Legs", "rev: 9  hash: h"]);
+    expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", unchanged: true }))).toEqual(["unchanged at rev 9"]);
+    expect(linesOf("tricks", JSON.stringify({ ok: true, rev: 9, hash: "h", tricks: [], parts: [] }))).toEqual(["no tricks", "rev: 9  hash: h"]);
     expect(linesOf("config", JSON.stringify({ readLines: 200, redact: true, rows: [{ id: "a", on: false }] }))).toEqual(["readLines: 200", "redact: true", "rows: 1", "  - id=a on=false"]);
     expect(linesOf("config", "not json")).toEqual(["not json"]);
   });

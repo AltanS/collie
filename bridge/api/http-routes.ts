@@ -7,9 +7,11 @@
 // own gates (`guard`, LOCAL_KEY_ROUTES). http-routes.test.ts reads every `/api/` path off server.ts and
 // fails when one has no row here, so a route added later is declared before it ships, and the client rows
 // are held to exactly the local key's routes and the local door's read rows (the spec's reach for a
-// client in this build: no new operation is exposed), plus two named additions: `GET /api/events` (spec 02),
-// whose events hold ids and states and no text (bridge/api/event-wire.ts), and `/api/mcp` (spec 03), the MCP
-// endpoint, whose tools read what these rows read and check the token's level again (bridge/api/mcp-tools.ts).
+// client in this build: no new operation is exposed), plus three named additions: `GET /api/events` (spec 02),
+// whose events hold ids and states and no text (bridge/api/event-wire.ts), `/api/mcp` (spec 03), the MCP
+// endpoint, whose tools read what these rows read and check the token's level again (bridge/api/mcp-tools.ts),
+// and `GET /api/tricks/parts`, the parts of tricks at `read`, an allow list of the phone's own read
+// (bridge/tricks/read.ts).
 //
 // `see` is lists and states, never the text of a screen or a message: where a route's body holds such
 // text, `view: "local"` makes a `see` client get the local key's view of it (bridge/local-key.ts), and a
@@ -89,6 +91,9 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/durable/conversations"), level: "read", op: "chat", reason: "a durable agent's conversations" },
   { methods: ["GET"], path: new RegExp(`^/api/durable/conversation/${ID}/items$`, "u"), level: "read", op: "chat", reason: "one durable conversation's items" },
   { methods: ["GET"], path: exact("/api/send/receipts"), level: "read", op: "send.receipts", reason: "the receipts of a pane's recent sends" },
+  // A trick's parts (bridge/tricks/read.ts): parts can hold session text, so `read`. A read only: every other trick
+  // route (a tap, the switch, a yes, an add, a picture, the code) stays on the `device` family row below.
+  { methods: ["GET"], path: exact("/api/tricks/parts"), level: "read", op: "tricks.parts", reason: "each trick's parts as whole documents, its row and the one order, in the form the client draws; `?host=` is refused, this machine only" },
 
   // ── What a `send` client reaches besides (spec 04) ──────────────────────────────────────────────────
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/message$`, "u"), level: "send", op: "message.send", reason: "a program's message to one agent session, named by its session id; the agent sees a program wrote it, never the operator; `?host=` names a crew member" },
