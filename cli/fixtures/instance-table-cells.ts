@@ -7,6 +7,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 
+import { HOST } from "../../bridge/host.ts";
 import type { Environment } from "../context.ts";
 
 export const INJECTED = ["none", "herdr.collie", "herdr.collie-x", "own"] as const;
@@ -87,7 +88,7 @@ export function inLayout<T>(c: Cell, trace: string, body: (layout: Layout) => T)
       const bin = join(home, ".local", "bin");
       mkdirSync(bin, { recursive: true });
       // Windows cannot start a `#!/bin/sh` file: there the stand-in is the `.cmd` shim `findTool` takes.
-      if (process.platform === "win32") {
+      if (HOST.platform === "win32") {
         writeFileSync(join(bin, "herdr.cmd"), `@echo off\r\necho ${dirOf(c.herdr)}\r\n`);
       } else {
         writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho '${dirOf(c.herdr)}'\n`);

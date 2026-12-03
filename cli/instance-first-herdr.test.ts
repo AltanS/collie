@@ -138,7 +138,8 @@ describe("the lane readers (doctor, door, api, mcp) take the same way", () => {
     });
   });
 
-  test("a host whose instance drives the core never asks Herdr: refused, Herdr named no folder", () => {
+  // Windows has no Herdr core (`drivesCore` answers false there), so Herdr is always asked: it skips there.
+  test.skipIf(process.platform === "win32")("a host whose instance drives the core never asks Herdr: refused, Herdr named no folder", () => {
     folder(named("collie-next"), "COLLIE_PORT=18972\nCOLLIE_INSTANCE=next\n");
     folder(herdrsOwn(), "COLLIE_PORT=18971\n");
     fakeHerdr(herdrsOwn());

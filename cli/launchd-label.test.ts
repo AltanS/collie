@@ -6,9 +6,9 @@
 // disabled. No real launchd answers here; ADR 0196 lists the checks that need a Mac.
 
 import { describe, expect, test } from "bun:test";
-import { basename, join, sep } from "node:path";
+import { basename, join } from "node:path";
 
-import { CONFIG, HOME, ROOT, STATE, type Scripted } from "./fakes.ts";
+import { CONFIG, HOME, posixKey, ROOT, STATE, type Scripted } from "./fakes.ts";
 import { hostFor } from "../bridge/host.ts";
 import { EXIT } from "./io.ts";
 import {
@@ -97,7 +97,8 @@ const atLogin = (h: Harness, launchd: Launchd): string[] =>
     .filter((label) => !launchd.disabled.has(label))
     .toSorted();
 
-const plists = (h: Harness): string[] => [...h.files.entries.keys()].filter((path) => path.startsWith(`${AGENTS}${sep}`)).toSorted();
+// The fake keeps its keys in the POSIX spelling (`posixKey`), also on Windows.
+const plists = (h: Harness): string[] => [...h.files.entries.keys()].filter((path) => path.startsWith(`${posixKey(AGENTS)}/`)).toSorted();
 
 /** The labels that serve the instance with this suffix: never more than one may run, now or after a login. */
 const agentsFor = (labels: Iterable<string>, suffix: string): string[] =>
@@ -156,7 +157,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     expect(h.exec.calls.filter((call) => call.includes(NEW))).toEqual([`launchctl print gui/501/${NEW}`]);
     // What a roll back to 1.31 finds on disk is what 1.31 wrote: one plist, its own label. Its start
     // boots out and bootstraps that label only, so it still runs one agent.
-    expect(plists(h)).toEqual([plistOf(OLD)]);
+    expect(plists(h)).toEqual([posixKey(plistOf(OLD))]);
     const rolledBack = replay([`launchctl bootout gui/501/${OLD}`, `launchctl enable gui/501/${OLD}`, `launchctl bootstrap gui/501 ${plistOf(OLD)}`], after);
     expect([...rolledBack.loaded]).toEqual([OLD]);
   });
@@ -174,7 +175,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     expect(agentsFor(after.loaded, "")).toEqual([OLD]);
     expect(after.doubled).toEqual([]);
     // The new label's plist is gone and its record is clear, so no login loads it again.
-    expect(plists(h)).toEqual([plistOf(OLD)]);
+    expect(plists(h)).toEqual([posixKey(plistOf(OLD))]);
     expect(atLogin(h, after)).toEqual([OLD]);
     expect(after.disabled.has(NEW)).toBe(false);
     expect(h.io.stdout).toContain(`retired the launchd agent ${NEW}; Collie now runs as ${OLD}`);
@@ -283,7 +284,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     // One line, and nothing to do: no launchctl call at all, no plist written, no front door.
     expect(h.io.stdout).toEqual([`this instance runs under the launchd agent ${NEW}, which Collie does not manage; nothing to do`]);
     expect(h.exec.calls.filter((call) => call.startsWith("launchctl "))).toEqual([]);
-    expect(plists(h)).toEqual([plistOf(NEW)]);
+    expect(plists(h)).toEqual([posixKey(plistOf(NEW))]);
     expect(h.files.exists(plistOf(OLD))).toBe(false);
     const after = replay(h.exec.calls, { loaded: new Set([NEW]), disabled: new Set() });
     expect(agentsFor(after.loaded, "")).toEqual([NEW]);
@@ -298,7 +299,7 @@ describe("the walk of ADR 0196 with a fake launchctl", () => {
     // Nothing is stopped either: no bootout, no disable, no kill of a pidfile bridge.
     expect(h.exec.calls.filter((call) => call.startsWith("launchctl "))).toEqual([]);
     expect(h.exec.killed).toEqual([]);
-    expect(plists(h)).toEqual([plistOf(NEW)]);
+    expect(plists(h)).toEqual([posixKey(plistOf(NEW))]);
   });
 
   test("a loaded agent under the other label whose plist is gone: start asks launchctl once and boots it out", async () => {

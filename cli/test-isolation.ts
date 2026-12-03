@@ -22,6 +22,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
+import { HOST } from "../bridge/host.ts";
+
 /** Variables a plain run reads beside `COLLIE_*` and `HERDR_*`; each points at the scratch HOME. */
 const HOME_KEYS = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR"] as const;
 
@@ -54,7 +56,7 @@ export function pathWithoutHerdr(path: string | undefined): string {
  */
 export function writeStandInHerdr(bin: string, answer: string, marker?: string): string {
   mkdirSync(bin, { recursive: true });
-  if (process.platform === "win32") {
+  if (HOST.platform === "win32") {
     const file = join(bin, "herdr.cmd");
     const touch = marker === undefined ? "" : `type nul > "${marker}"\r\n`;
     writeFileSync(file, `@echo off\r\n${touch}echo ${answer}\r\n`);
