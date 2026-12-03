@@ -29,9 +29,15 @@ export interface PaneRelationParent {
 /** A pane's resolved parent (ADR 0204). Mirrors `PaneRelation` in bridge/types.ts. */
 export interface PaneRelation {
   parent: PaneRelationParent;
-  source: "mux" | "tag";
+  source: PaneRelationSource;
   role?: string;
 }
+
+/**
+ * Who stated a relation (ADR 0204, ADR 0205): the multiplexer's own record, a person's choice, or a program's tag.
+ * Only `mux` makes a child quiet when done. Mirrors `PaneRelationSource` in bridge/types.ts.
+ */
+export type PaneRelationSource = "mux" | "person" | "tag";
 
 export interface AgentView {
   paneId: string;
@@ -2171,6 +2177,42 @@ export interface OrderAnswer {
 /** The order route's answer, or its coded refusal (`order.bad_body`, `order.unknown_row`, `order.mux_failed`, ...). */
 export type OrderResult = OrderAnswer | Extract<ActionResponse, { ok: false }>;
 
+/**
+ * What `POST /api/pane/:id/parent` answers (ADR 0205): `outcome` is `set`, `cleared` or `unchanged`; `stored` what
+ * the bridge keeps for the pane now (`under` a parent, `root`, or `none`: the claims decide); `relation` the row's
+ * resolved parent and source on its own machine right after the write (never the role), absent for a root. Mirrors bridge/pane-parent-route.ts.
+ */
+export interface ParentAnswer {
+  ok: true;
+  receipt: { requestId: string; outcome: "set" | "cleared" | "unchanged"; stored: "under" | "root" | "none"; relation?: Pick<PaneRelation, "parent" | "source"> };
+}
+
+/**
+ * The parent route's refusal: a `relation.*` code and the bridge's English sentence. The family is not in
+ * `ApiErrorCode` yet (bridge/error-codes.ts `RELATION_REFUSALS`), so `describeApiError` shows `error` as it is.
+ */
+export interface ParentRefusal {
+  ok: false;
+  code: RelationRefusalCode;
+  error: string;
+}
+
+/** The `relation.*` codes of the parent route (ADR 0205). Mirrors `RELATION_REFUSALS` in bridge/error-codes.ts. */
+export type RelationRefusalCode =
+  | "relation.bad_body"
+  | "relation.unknown_row"
+  | "relation.unknown_parent"
+  | "relation.self"
+  | "relation.cycle"
+  | "relation.recorded"
+  | "relation.other_space"
+  | "relation.id_reused"
+  | "relation.unavailable"
+  | "relation.member_too_old";
+
+/** The parent route's answer, or its refusal. */
+export type ParentResult = ParentAnswer | ParentRefusal;
+
 export type UploadResponse =
   | { ok: true; path: string }
   | { ok: false; error: string; code?: ApiErrorCode; detail?: ApiErrorDetail };
@@ -2684,6 +2726,12 @@ export interface BridgeConfig {
    * for that machine's rows.
    */
   order?: number;
+  /**
+   * The version of the relation contract (ADR 0204) this host serves: `1` its rows carry the resolved `relation`,
+   * `2` (ADR 0205) it also serves `POST /api/pane/:id/parent`, a person's choice of a pane's parent. Per host on a
+   * `?host=<member>` answer. **Below 2 or absent**: the app offers no way to put a session under another one there.
+   */
+  paneRelation?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**

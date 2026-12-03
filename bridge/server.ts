@@ -67,7 +67,9 @@ import {
 import { apiError, launchStatus, launchStatusOf, SEEN_STATUS, type ApiErrorBody, type ApiErrorDetail, type ErrorCode, type LaunchStatusCode, type SeenStatusCode } from "./error-codes.ts";
 import { memberPaneSeen, PANE_SEEN_VERSION } from "./pane-seen.ts";
 import { memberOrder, ORDER_VERSION, type OrderStore } from "./order-store.ts";
-import { memberPaneRelation, PANE_RELATION_VERSION, resolveRelations, withoutRelationClaims } from "./pane-relation.ts";
+import { memberPaneRelation, paneRelationServed, resolveRelations, withoutRelationClaims } from "./pane-relation.ts";
+import type { PaneParentStore } from "./pane-parent-store.ts";
+import { ParentLane, parentRefusal, parseParentBody, setParent, type ParentResult } from "./pane-parent-route.ts";
 import { OrderLane, orderedGroups, orderMove, orderRefusal, parseOrderBody, type OrderResult } from "./order-route.ts";
 import { keysDeliverable, MUX_CAPABILITIES, supportsCapability, type MuxCapability, type MuxCapabilityDeclaration } from "./mux/capabilities.ts";
 import { muxOk, muxUnsupported } from "./mux/types.ts";
@@ -617,7 +619,7 @@ export function isLoopbackPeer(address: string | null | undefined): boolean {
  * `pins` (M90) is the one segment with a read and writes: a GET lists the pins of the pane's session (a read), a
  * POST `{ itemId }` pins a block and a DELETE `?pin=<id>` drops one (writes). See `bridge/pins/routes.ts`.
  */
-const PANE_ROUTE = /^\/api\/pane\/([^/]+)(?:\/(reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|answer|send|abort|clear|dequeue|action|pins|held|arrived))?$/;
+const PANE_ROUTE = /^\/api\/pane\/([^/]+)(?:\/(reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|parent|answer|send|abort|clear|dequeue|action|pins|held|arrived))?$/;
 
 /**
  * A pairing claim's refusal, as an error code.
@@ -872,6 +874,8 @@ export function marksPaneSeen(req: Request, action: string | undefined): boolean
   // `seen` sets or clears the seen mark explicitly from its JSON body (`{ seen: boolean }`), so
   // the generic entry hook must not pre-stamp `noteSeen` before `{ seen: false }` runs.
   if (action === "seen") return false;
+  // A person putting a session under another one (ADR 0205) is no look at the pane, with or without the header.
+  if (action === "parent") return false;
   if (req.headers.get(SEEN_HEADER) !== null) return true;
   // Pins are the operator's notes on a session, not a look at the pane: only the header says "seen".
   if (action === "pins") return false;
@@ -921,7 +925,7 @@ export function isTopologyWrite(pathname: string, method: string): boolean {
   if (TAB_ACTION_ROUTE.test(pathname)) return true;
   if (SWEEP_WAITS.has(pathname)) return true;
   const action = pathname.match(PANE_ROUTE)?.[2];
-  return action === "close" || action === "rename" || action === "seen";
+  return action === "close" || action === "rename" || action === "seen" || action === "parent";
 }
 
 /**
@@ -1508,6 +1512,13 @@ export function startServer(opts: {
    * session's state engine the same store to apply.
    */
   order?: OrderStore;
+  /**
+   * A person's choice of a pane's parent (ADR 0205, `pane-parents.json`). Absent (a test harness): no
+   * `POST /api/pane/<id>/parent` (`relation.unavailable`), and `paneRelation` is `1` in `/api/config` and the
+   * crew hello, as on a 1.32 bridge before ADR 0205. index.ts always passes it, and gives each session's state
+   * engine the same store to read.
+   */
+  parents?: PaneParentStore;
   /** Resolved once at startup in index.ts, before anything is wired. Solo is `SOLO_RUNTIME`. */
   crew: CrewRuntime;
   /**
@@ -2591,6 +2602,44 @@ export function startServer(opts: {
     });
   };
 
+  /**
+   * A PERSON'S PARENT CHOICE (ADR 0205, bridge/pane-parent-route.ts), once per request id like a move: the first
+   * 2xx answer is kept for ten minutes per caller (the same caller key as a move, in its own list), and the same
+   * id with another request is `409 relation.id_reused`. One lane for every choice of this bridge.
+   */
+  // The one predicate: this machine announces `paneRelation: 2` exactly when the route can serve it.
+  const parentsServed = opts.parents !== undefined;
+  const parentAnswer = (result: ParentResult): Response => json(result.body, null, result.status);
+  const parentReceipts = new DoorKeyReceipts(Date.now, KEY_RECEIPT_MAX, () => parentAnswer(parentRefusal("relation.id_reused")));
+  const parentLane = new ParentLane();
+  const parentRoute = async (rt: SessionRuntime, paneId: string, req: Request, url: URL, auditLog: AuditLog, device: string | null): Promise<Response> => {
+    const store = opts.parents;
+    if (store === undefined) return parentAnswer(parentRefusal("relation.unavailable"));
+    const raw = await req.text();
+    const parsed = parseParentBody(parseJson(raw));
+    if ("status" in parsed) return parentAnswer(parsed);
+    // The caller's own list, as a move's, under its own name: a move and a parent choice never share an id space.
+    const uid = `parent:${orderCallerKey(req, device)}`;
+    return parentReceipts.once({ uid, paneId: `${rt.name}\u0000${paneId}`, id: parsed.requestId, body: `${url.pathname}${url.search}\n${raw}` }, async () => {
+      const result = await setParent(paneId, parsed, {
+        session: rt.name,
+        rows: () => rt.engine.current(),
+        elsewhere: (id) =>
+          registry.all().some((other) => {
+            if (other.name === rt.name) return false;
+            const now = other.engine.current();
+            return [...now.agents, ...now.shellPanes].some((p) => p.paneId === id);
+          }),
+        store,
+        lane: parentLane,
+        applyNow: () => rt.engine.applyRelationsNow(),
+        poke: () => rt.engine.pokeNow(),
+        audit: (detail) => auditLog.record({ action: "pane.parent", session: rt.name, device, paneId: detail.paneId, detail: { parent: detail.parent, outcome: detail.outcome, stored: detail.stored } }),
+      });
+      return parentAnswer(result);
+    });
+  };
+
   const localRuntime = (session: string | undefined, acceptEncoding: string | null): SessionRuntime | Response =>
     registry.get(session) ??
     jsonError(apiError("session.unknown", { session: session ?? "" }), 404, acceptEncoding);
@@ -3208,6 +3257,8 @@ export function startServer(opts: {
       if (action === "rename" && req.method === "POST") return renamePane(herdr, rt.engine, paneId, req, audit_, device, session);
       if (action === "focus" && req.method === "POST") return focusPane(herdr, rt.engine, paneId, req, audit_, device, session);
       if (action === "seen" && req.method === "POST") return seenPane(activity, rt.engine, paneId, req, audit_, device, session);
+      // A person puts this session under another one, or out again (ADR 0205): the gate of a move, ids only.
+      if (action === "parent" && req.method === "POST") return parentRoute(rt, paneId, req, url, audit_, device);
       // An answer to an ask, by id, from a person's tap (ADR 0100). The receipt is written before
       // the answer leaves; on a crew it lives on the member that owns the pane.
       if (action === "answer" && req.method === "POST") {
@@ -3341,6 +3392,8 @@ export function startServer(opts: {
     surfaceVersion: cfg.sendProtocol || cfg.surfaceShadow ? SURFACE_VERSION : undefined,
     // ADR 0202: the same predicate as `/api/config`'s `order`.
     orderServed,
+    // ADR 0205: the same predicate as `/api/config`'s `paneRelation: 2`.
+    parentsServed,
     dispatch: async (req, url, from, client) => {
       const session = url.searchParams.get("session") ?? undefined;
       const device = crewDeviceOf(req);
@@ -4705,7 +4758,7 @@ export function startServer(opts: {
             // ADR 0202: the order route's number of THIS host, per host the same way. None without a store.
             order: scoped?.kind === "peer" ? memberOrder(crewLead?.orderFor(scoped.link.memberId) ?? null) : orderServed ? ORDER_VERSION : undefined,
             // ADR 0204: the relation contract's number of THIS host, per host the same way.
-            paneRelation: scoped?.kind === "peer" ? memberPaneRelation(crewLead?.paneRelationFor(scoped.link.memberId) ?? null) : PANE_RELATION_VERSION,
+            paneRelation: scoped?.kind === "peer" ? memberPaneRelation(crewLead?.paneRelationFor(scoped.link.memberId) ?? null) : paneRelationServed(parentsServed),
           }),
           req.headers.get("accept-encoding"),
         );

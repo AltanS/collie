@@ -53,7 +53,7 @@ describe("the lead keeps each member's paneRelation", () => {
     const base = { push: true, vapidPublicKey: "BKey", build: "abc123", mode: "solo" } as const;
     expect("paneRelation" in bridgeConfigBody(base)).toBe(false);
     const body = bridgeConfigBody({ ...base, apiVersion: 3, launchPlace: 1, paneSeen: 1, paneRelation: PANE_RELATION_VERSION });
-    expect(body.paneRelation).toBe(1);
+    expect(body.paneRelation).toBe(PANE_RELATION_VERSION);
     expect(Object.keys(body).at(-1)).toBe("paneRelation");
   });
 });

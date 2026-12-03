@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **An owner token can put a session under another one, and take it out again.** `POST /api/pane/<id>/parent` with a parent session of the same space, or `null` for none, keeps that choice on the machine the session runs on, on every multiplexer, and the session then draws under its parent in every client. A session placed this way always alerts on its own, and a parent the terminal program recorded itself still wins. `paneRelation: 2` in `/api/config` says a machine takes it, and a refusal carries a `relation.*` code, such as `relation.cycle` for a parent that already sits under the session.
+
 ### Changed
 
 - **A session row moves across its whole space, and the dragged row follows your finger.** On the Dashboard, in a space and in the large-screen sidebar, dragging a session past another tab or choosing Move at the edge of its tab now moves the whole tab to that place, while dragging inside its own tab moves the session as before. While you drag any row or strip chip, it lifts and tracks your finger directly as neighbours slide aside to make room, then settles into the gap without jumping back.

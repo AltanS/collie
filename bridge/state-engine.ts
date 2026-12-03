@@ -9,6 +9,7 @@ import {
   type BridgeStatus,
   type MuxFault,
   muxFaultOf,
+  type PersonClaim,
   type RelationClaim,
   type TabView,
   type WorkspaceView,
@@ -20,6 +21,7 @@ import { findInputFrame, plainRows } from "../web/src/lib/surface/frame.ts";
 import { requireProfile } from "../web/src/lib/surface/profile.ts";
 import { applyOrder, type SessionOrder } from "./order-store.ts";
 import { resolveRelations } from "./pane-relation.ts";
+import { sameEntry, type SessionParents } from "./pane-parent-store.ts";
 
 // Polls the multiplexer on an interval, builds the snapshot (agents + shell panes + spaces/tabs),
 // and emits transition events. Polling (vs the per-pane event subscription) keeps this resync-free:
@@ -289,6 +291,48 @@ function positionsInTab(panes: readonly MuxPane[]): Map<string, number> {
  */
 type MutableClaim = { -readonly [K in keyof RelationClaim]: RelationClaim[K] };
 
+/** Whether two views of one pane carry the same claim, relation and quiet mark (the rest is the same row's). */
+function sameRelationFields(a: AgentView, b: AgentView): boolean {
+  return a.paneId === b.paneId && a.relationClaim === b.relationClaim && a.quietWhenDone === b.quietWhenDone && JSON.stringify(a.relation) === JSON.stringify(b.relation);
+}
+
+/** The new rows, each replaced by its old object where its relation fields did not change. */
+function keptRows(now: readonly AgentView[], old: readonly AgentView[]): AgentView[] {
+  return now.map((row, i) => {
+    const was = old[i];
+    return was !== undefined && sameRelationFields(row, was) ? was : row;
+  });
+}
+
+/** Whether any row is a new object. */
+function rowsChanged(now: readonly AgentView[], old: readonly AgentView[]): boolean {
+  return now.some((row, i) => row !== old[i]);
+}
+
+/** Where an engine reads its session's hand-placed parents (ADR 0205), and drops the entries of gone panes. */
+export interface PaneParentsSource {
+  /** This session's entries now, or undefined for none. */
+  entries(): SessionParents | undefined;
+  /** Drop every entry whose child is not in `live`: called after a poll the multiplexer answered. Never throws. */
+  sweep(live: ReadonlySet<string>): void;
+}
+
+/**
+ * A claim with a person's entry put on it, or taken off it (ADR 0205): the same object when nothing changes,
+ * a claim of its own when the entry is the only source, and undefined when nothing is left of it.
+ */
+export function withPerson(claim: RelationClaim | undefined, entry: PersonClaim | undefined): RelationClaim | undefined {
+  if (entry === undefined) {
+    if (claim?.person === undefined) return claim;
+    const { person: _person, ...rest } = claim;
+    return rest.tag === undefined && rest.muxParent === undefined ? undefined : rest;
+  }
+  if (claim?.person !== undefined && sameEntry(claim.person, entry)) return claim;
+  const next: MutableClaim = { ...(claim ?? { ageMs: 0 }) };
+  next.person = entry;
+  return next;
+}
+
 function toView(pane: MuxPane, kind: "agent" | "shell"): AgentView {
   const view: AgentView = {
     paneId: pane.paneId,
@@ -483,6 +527,10 @@ export class StateEngine {
   private screenGhost: ScreenGhost | undefined;
   // This session's lists of Collie's own order (ADR 0202), read on every poll. Absent: the mux's order.
   private readonly order: (() => SessionOrder | undefined) | undefined;
+  // This session's hand-placed parents (ADR 0205, bridge/pane-parent-store.ts), read on every poll and put on
+  // each pane's raw claim as `person`; `sweep` drops the entries of gone panes after a poll the multiplexer
+  // answered. Absent (every test that passes none): no pane carries `person`, exactly as before.
+  private readonly parents: PaneParentsSource | undefined;
   // When this engine first saw each pane (epoch ms), for the age a relation claim carries (ADR 0204): the
   // older of two panes that claim one tag id owns it, and a cycle is cut at its youngest pane. In memory
   // only: a restart makes every pane equally new, and the smaller pane id then decides.
@@ -494,13 +542,14 @@ export class StateEngine {
   constructor(
     private readonly mux: MuxAdapter,
     private readonly pollMs: number,
-    opts: { argvNames?: Readonly<Record<string, ArgvNameProbe>>; titles?: SessionTitleLookup; order?: () => SessionOrder | undefined } = {},
+    opts: { argvNames?: Readonly<Record<string, ArgvNameProbe>>; titles?: SessionTitleLookup; order?: () => SessionOrder | undefined; parents?: PaneParentsSource } = {},
   ) {
     this.cadenceMs = pollMs;
     this.baseCadenceMs = pollMs;
     this.argvNames = opts.argvNames ?? {};
     this.titles = opts.titles;
     this.order = opts.order;
+    this.parents = opts.parents;
   }
 
   /**
@@ -627,6 +676,36 @@ export class StateEngine {
   applyOrderNow(): void {
     if (this.lastMux === null || this.bridge !== "connected") return;
     if (!this.placeByOrder()) return;
+    const snap = this.current();
+    for (const fn of this.updateListeners) fn(snap);
+  }
+
+  /**
+   * Judge the relations again at once (ADR 0205), over the rows of the last poll: called right after a person
+   * set or dropped a pane's parent, before the receipt goes out, so the next answer already shows it. No
+   * multiplexer call: each row's claim takes this session's entries as they are now, and the one resolver runs
+   * over the rows again. Tells the update listeners when a row changed. A no-op before the first poll that
+   * reached the multiplexer.
+   */
+  applyRelationsNow(): void {
+    if (this.lastMux === null || this.bridge !== "connected") return;
+    const entries = this.parents?.entries();
+    const restamp = (v: AgentView): AgentView => {
+      const claim = withPerson(v.relationClaim, entries?.get(v.paneId));
+      if (claim === v.relationClaim) return v;
+      const next: AgentView = { ...v };
+      if (claim === undefined) delete next.relationClaim;
+      else next.relationClaim = claim;
+      return next;
+    };
+    const [agents, shellPanes] = resolveRelations([this.agents.map(restamp), this.shellPanes.map(restamp)]);
+    // A row whose claim, relation and quiet mark say what they said keeps its old object, so an answer that did
+    // not change keeps its bytes and nobody is told.
+    const nextAgents = keptRows(agents ?? this.agents, this.agents);
+    const nextShells = keptRows(shellPanes ?? this.shellPanes, this.shellPanes);
+    if (!rowsChanged(nextAgents, this.agents) && !rowsChanged(nextShells, this.shellPanes)) return;
+    this.agents = nextAgents;
+    this.shellPanes = nextShells;
     const snap = this.current();
     for (const fn of this.updateListeners) fn(snap);
   }
@@ -865,6 +944,18 @@ export class StateEngine {
       const present = new Set(panes.map((p) => p.paneId));
       for (const id of this.firstSeen.keys()) if (!present.has(id)) this.firstSeen.delete(id);
       for (const p of panes) if (!this.firstSeen.has(p.paneId)) this.firstSeen.set(p.paneId, seenAt);
+      // A person's choice (ADR 0205): its entry joins the claim, and an entry whose child is gone goes. The
+      // multiplexer answered this poll, so a gone pane is truly gone (never at a start before it answered).
+      if (this.parents !== undefined) {
+        this.parents.sweep(present);
+        const entries = this.parents.entries();
+        if (entries !== undefined) {
+          for (const v of [...agents, ...shellPanes]) {
+            const claim = withPerson(v.relationClaim, entries.get(v.paneId));
+            if (claim !== undefined) v.relationClaim = claim;
+          }
+        }
+      }
       for (const v of [...agents, ...shellPanes]) {
         if (v.relationClaim !== undefined) v.relationClaim = { ...v.relationClaim, ageMs: seenAt - (this.firstSeen.get(v.paneId) ?? seenAt) };
       }
