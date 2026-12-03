@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -64,8 +64,9 @@ import { cmdPushTest } from "./push.ts";
 // Every case runs in process, against fakes, with no terminal. The verbs that need a bridge talk to a
 // scripted one, or to a real `WalkyServer` on a socket in a scratch folder, as their own suites do. Nothing
 // here reaches a real state folder, a real config, a real Herdr or a service: `isolateTestProcess` gives the
-// run a scratch HOME and a PATH with no `herdr`, and `COLLIE_PLUGIN_ROOT` names a fixture checkout, so a
-// version string is the fixture's.
+// run a scratch HOME and a PATH with no `herdr`. The two verbs whose text names the install (`version`,
+// `skill`) run in a child process whose `COLLIE_PLUGIN_ROOT` names a fixture checkout, so a version string is
+// the fixture's, whatever other test file ran first.
 
 isolateTestProcess();
 
@@ -91,11 +92,6 @@ afterAll(() => {
 const FIXTURE_ROOT = scratchDir("root");
 writeFileSync(join(FIXTURE_ROOT, "herdr-plugin.toml"), 'id = "herdr.collie"\nversion = "9.9.9"\n');
 mkdirSync(join(FIXTURE_ROOT, "web", "dist"), { recursive: true });
-
-beforeEach(() => {
-  // After `isolateTestProcess`'s own hook, which clears every `COLLIE_` name.
-  process.env.COLLIE_PLUGIN_ROOT = FIXTURE_ROOT;
-});
 
 /** Where the fakes put a home. The golden says `/fake/home`: a fixed, plainly invented path. */
 const FAKE_HOME = "/fake/home";
@@ -137,6 +133,26 @@ async function viaRun(label: string, argv: readonly string[]): Promise<string> {
   return await observe(label, (io) => run(argv, io, COMMANDS));
 }
 
+/**
+ * The same call in a child process: `bun cli/main.ts <argv>` with a scratch home and the fixture checkout.
+ * For the verbs whose text names the install (`version`, `skill`): `pluginRoot()` is resolved once per
+ * process, so in one `bun test` run the first test file to ask decides it for every file after it. A
+ * child gets its own, and the golden does not depend on which files ran before.
+ */
+async function viaChild(label: string, argv: readonly string[]): Promise<string> {
+  const home = scratchDir("child-home");
+  const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "main.ts"), ...argv], {
+    cwd: home,
+    stdin: "ignore",
+    env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, "config"), COLLIE_PLUGIN_ROOT: FIXTURE_ROOT },
+  });
+  const lines = (bytes: Uint8Array): string[] => {
+    const text = new TextDecoder().decode(bytes);
+    return text === "" ? [] : text.replace(/\n$/u, "").split("\n");
+  };
+  return section(label, child.exitCode ?? -1, lines(child.stdout), lines(child.stderr), "");
+}
+
 // ── The cases ───────────────────────────────────────────────────────────────────────────────────────────
 
 interface Case {
@@ -152,8 +168,8 @@ function row(id: string, kind: FrozenKind, body: () => Promise<string>): void {
 }
 
 /** The help of a row: the table's own `--help` for its words. */
-function helpOf(id: string, words: readonly string[]): void {
-  row(id, "help", async () => await viaRun(`collie ${words.join(" ")} --help`, [...words, "--help"]));
+function helpOf(id: string, words: readonly string[], via: typeof viaRun = viaRun): void {
+  row(id, "help", async () => await via(`collie ${words.join(" ")} --help`, [...words, "--help"]));
 }
 
 // ── The hook verbs ──────────────────────────────────────────────────────────────────────────────────────
@@ -936,10 +952,10 @@ row("mcp", "success", async () => {
 
 // ── Briefs and checks an agent reads ────────────────────────────────────────────────────────────────────
 
-row("skill", "usage", async () => await viaRun("collie skill frobnicate", ["skill", "frobnicate"]));
-helpOf("skill", ["skill"]);
-row("skill", "success", async () => await viaRun("collie skill", ["skill"]));
-row("skill-flag", "success", async () => await viaRun("collie --skill", ["--skill"]));
+row("skill", "usage", async () => await viaChild("collie skill frobnicate", ["skill", "frobnicate"]));
+helpOf("skill", ["skill"], viaChild);
+row("skill", "success", async () => await viaChild("collie skill", ["skill"]));
+row("skill-flag", "success", async () => await viaChild("collie --skill", ["--skill"]));
 
 const THEME_OK = JSON.stringify({ id: "contract-demo", name: "Contract demo", scheme: "dark", colors: {} });
 
@@ -1019,8 +1035,8 @@ row("sessions", "usage", async () => (await observe("an unknown flag", async (io
 helpOf("sessions", ["sessions"]);
 row("sessions", "success", async () => (await observe("the table", async (io) => await cmdSessions(sessionsWorld(io), []))) + (await observe("--json", async (io) => await cmdSessions(sessionsWorld(io), ["--json"]))));
 
-row("version", "success", async () => await viaRun("collie version", ["version"]));
-row("version-flag", "success", async () => await viaRun("collie --version", ["--version"]));
+row("version", "success", async () => await viaChild("collie version", ["version"]));
+row("version-flag", "success", async () => await viaChild("collie --version", ["--version"]));
 
 const lifecycleHarness = (over: LifecycleOptions = {}): LifecycleHarness => {
   const h = lifecycleRig(over);
