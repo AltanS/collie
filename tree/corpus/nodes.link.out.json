@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 0,
+      "kind": "link",
+      "label": "the composer session",
+      "href": "lodge:w6X:3",
+      "rel": "pane"
+    },
+    {
+      "number": 2,
+      "line": 0,
+      "kind": "link",
+      "label": "the log",
+      "href": "http://lodge:8832/legs/24.log",
+      "rel": "url"
+    }
+  ],
+  "notes": []
+}

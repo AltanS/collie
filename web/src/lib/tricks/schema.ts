@@ -17,9 +17,10 @@
 // is `{ kind, text?, attrs?, kids? }` and every attribute value is text, as in the tree. So a trick
 // draws the same whether the shell is React (today) or the tree (later): a shell decision costs a
 // renderer, not a contract. A kind of the first schema is refused BY NAME, with the node or the
-// attribute that replaces it (`REMOVED_KINDS`). The kinds and their tiers come from the one table of
-// node kinds, `tree/vocabulary.ts`, which holds what a node means and nothing about how it looks; the
-// rules a trick adds (caps, kid counts, the lists it may name) stay here.
+// attribute that replaces it (`REMOVED_KINDS`). The kinds and their tiers come from the one list of
+// node kind names, `tree/kinds.ts` (names alone; the table of `tree/vocabulary.ts` holds what a node
+// means and nothing about how it looks, and the web bundle does not carry it); the rules a trick adds
+// (caps, kid counts, the lists it may name) stay here.
 //
 // WHY THE PARSER IS TOTAL AND REFUSES PER PART. The theme parser is the model: it never throws, walks
 // the whole document and returns every refusal with a path and a sentence a person can read. A trick
@@ -75,7 +76,7 @@ import {
 import { skeletonWords } from "../fold";
 import { codePointName, firstHiddenChar, hasHiddenChar } from "../hidden-chars";
 import { asJsonNumber, asJsonObject, asJsonString, asJsonBoolean, parseJson, type JsonObject, type JsonValue } from "../json";
-import { OPEN_KIND_NAMES, tierOf } from "../../../../tree/vocabulary.ts";
+import { OPEN_KIND_NAMES, RICH_KIND_NAMES } from "../../../../tree/kinds.ts";
 import { ACCESS_CONTRACT, AGENT_VIEW_CONTRACT, FIELDS_CONTRACT, INPUTS_CONTRACT, MENU_CONTRACT, TRICK_CONTRACT, TRICK_CONTRACT_DEFAULT } from "./contract";
 import { FIELD_HINT_MAX, FIELD_LABEL_MAX, FIELD_NUMBER_ABS_MAX, FIELD_OPTION_MAX, FIELD_OPTIONS_MAX, FIELD_OPTIONS_MIN, FIELD_TEXT_MAX, FIELDS_MAX } from "./limits";
 import { PERMISSION_LEADS, type PermissionLead, SHEET_LABEL_FOLDS } from "./sheet-labels";
@@ -721,18 +722,19 @@ export function menuWordsProblem(text: string): string | undefined {
 // ── Node kinds ───────────────────────────────────────────────────────────────────────────────
 
 /**
- * The kinds a trick's view may hold: the open kinds of the one table of node kinds (`tree/vocabulary.ts`),
- * in the order this schema has always listed them. Fifteen of them are kinds Collie's own screens share;
- * `number`, `compare`, `table` with its `col` and `cell` kids, `diff` and `spark` are for tricks. `col`
- * and `cell` live only inside a `table`. The table also holds the tier of each kind, base or rich
- * ({@link nodeTier}), and the kinds only Collie's own screens use, which a trick may not name.
+ * The kinds a trick's view may hold: the open kinds of the one list of node kinds (`tree/kinds.ts`, the
+ * names alone, so the web bundle does not carry the table of `tree/vocabulary.ts`), in the order this
+ * schema has always listed them. Fifteen of them are kinds Collie's own screens share; `number`,
+ * `compare`, `table` with its `col` and `cell` kids, `diff` and `spark` are for tricks. `col` and
+ * `cell` live only inside a `table`. The same file holds the rich kinds ({@link nodeTier}) and the
+ * kinds only Collie's own screens use, which a trick may not name.
  */
 export const NODE_KINDS = OPEN_KIND_NAMES;
 export type NodeKind = (typeof NODE_KINDS)[number];
 
 /** The tier of a kind a trick may use: `base`, which every client draws, or `rich`, which a client may show as its text form. */
 export function nodeTier(kind: NodeKind): "base" | "rich" {
-  return tierOf(kind) === "rich" ? "rich" : "base";
+  return isOneOf(RICH_KIND_NAMES, kind) ? "rich" : "base";
 }
 
 /** The keys a node object takes, as in the tree. The bridge gives each node its `id`. */

@@ -1,0 +1,46 @@
+[
+  {
+    "kind": "bar",
+    "kids": [
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Rerun",
+          "intent": "rerun",
+          "disabled": "no free runner"
+        }
+      },
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Stop",
+          "intent": "stop",
+          "disabled": ""
+        }
+      },
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Idle"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "row",
+    "text": "Report",
+    "attrs": {
+      "href": "https://example.org/r",
+      "disabled": "run still going"
+    }
+  },
+  {
+    "kind": "button",
+    "attrs": {
+      "label": "Wipe",
+      "does": "wipe",
+      "badge": "3",
+      "disabled": "needs a session"
+    }
+  }
+]

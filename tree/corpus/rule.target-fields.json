@@ -1,0 +1,38 @@
+[
+  {
+    "id": "everything",
+    "kind": "button",
+    "attrs": {
+      "label": "Everything",
+      "intent": "go",
+      "value": "1",
+      "does": "copy",
+      "confirm": "Sure?",
+      "pressed": "true",
+      "key": "g",
+      "opens": "sheet-1",
+      "pref": "theme",
+      "holds": "menu",
+      "repeat": "",
+      "tone": "danger",
+      "icon": "check"
+    }
+  },
+  {
+    "id": "to-img",
+    "kind": "image",
+    "attrs": {
+      "alt": "A chart",
+      "caption": "Q3",
+      "to": "https://example.org/chart"
+    }
+  },
+  {
+    "kind": "link",
+    "text": "Pane",
+    "attrs": {
+      "href": "lodge:w6X:3",
+      "rel": "pane"
+    }
+  }
+]

@@ -1,0 +1,120 @@
+[
+  {
+    "kind": "number",
+    "text": "23/34",
+    "attrs": {
+      "label": "cases green",
+      "tone": "accent"
+    }
+  },
+  {
+    "kind": "bar",
+    "attrs": {
+      "label": "Legs"
+    },
+    "kids": [
+      {
+        "kind": "chip",
+        "text": "Solo leg, herdr",
+        "attrs": {
+          "state": "working",
+          "current": ""
+        }
+      },
+      {
+        "kind": "chip",
+        "text": "Solo leg, core",
+        "attrs": {
+          "state": "idle"
+        }
+      },
+      {
+        "kind": "chip",
+        "text": "Crew leg",
+        "attrs": {
+          "state": "idle"
+        }
+      },
+      {
+        "kind": "chip",
+        "attrs": {
+          "icon": "clock",
+          "at": "1794130692000",
+          "clock": "elapsed"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "para",
+    "text": "First red case",
+    "attrs": {
+      "role": "heading"
+    }
+  },
+  {
+    "kind": "line",
+    "text": "case 24, send after restart: expected an empty reply box, found the draft",
+    "attrs": {
+      "style": "fg-red",
+      "role": "status"
+    }
+  },
+  {
+    "kind": "list",
+    "kids": [
+      {
+        "kind": "row",
+        "text": "case 24, send after restart",
+        "attrs": {
+          "tone": "danger",
+          "end": "red",
+          "icon": "flag"
+        },
+        "kids": [
+          {
+            "kind": "para",
+            "text": "solo leg, herdr"
+          },
+          {
+            "kind": "button",
+            "attrs": {
+              "label": "Open",
+              "intent": "open-case",
+              "value": "24"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "row",
+        "text": "Harness",
+        "attrs": {
+          "end": "claude 2.1.318"
+        }
+      },
+      {
+        "kind": "row",
+        "text": "Mode",
+        "attrs": {
+          "end": "replay, no live turns"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "bar",
+    "kids": [
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Rerun red",
+          "intent": "rerun",
+          "value": "red",
+          "tone": "accent",
+          "icon": "refresh"
+        }
+      }
+    ]
+  }
+]

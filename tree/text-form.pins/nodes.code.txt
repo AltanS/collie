@@ -1,4 +1,0 @@
-    case 22 green
-    case 23 green
-
-    case 24 red: draft left in the box

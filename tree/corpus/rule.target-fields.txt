@@ -1,0 +1,4 @@
+[1] Everything
+[2] A chart <https://example.org/chart>
+Q3
+[3] Pane <lodge:w6X:3>

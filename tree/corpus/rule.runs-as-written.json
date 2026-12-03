@@ -1,0 +1,54 @@
+[
+  {
+    "kind": "para",
+    "kids": [
+      {
+        "kind": "run",
+        "text": "case 24 red"
+      },
+      {
+        "kind": "run",
+        "text": ": draft"
+      }
+    ]
+  },
+  {
+    "kind": "para",
+    "kids": [
+      {
+        "kind": "run",
+        "text": "a "
+      },
+      {
+        "kind": "run",
+        "text": "b"
+      }
+    ]
+  },
+  {
+    "kind": "para",
+    "kids": [
+      {
+        "kind": "run",
+        "text": "a  "
+      },
+      {
+        "kind": "run",
+        "text": "  b"
+      }
+    ]
+  },
+  {
+    "kind": "line",
+    "kids": [
+      {
+        "kind": "run",
+        "text": "make   "
+      },
+      {
+        "kind": "run",
+        "text": "ok"
+      }
+    ]
+  }
+]

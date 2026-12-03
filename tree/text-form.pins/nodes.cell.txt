@@ -1,2 +1,0 @@
-Gate | Runs
-e2e | 18

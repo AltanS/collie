@@ -1,0 +1,46 @@
+[
+  {
+    "kind": "select",
+    "attrs": {
+      "label": "Language",
+      "value": "de"
+    },
+    "kids": [
+      {
+        "kind": "option",
+        "text": "English",
+        "attrs": {
+          "value": "en"
+        }
+      },
+      {
+        "kind": "option",
+        "text": "Deutsch",
+        "attrs": {
+          "value": "de"
+        }
+      },
+      {
+        "kind": "option",
+        "text": "plain"
+      }
+    ]
+  },
+  {
+    "kind": "select",
+    "attrs": {
+      "label": "By text",
+      "value": "two"
+    },
+    "kids": [
+      {
+        "kind": "option",
+        "text": "one"
+      },
+      {
+        "kind": "option",
+        "text": "two"
+      }
+    ]
+  }
+]

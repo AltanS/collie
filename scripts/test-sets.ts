@@ -140,7 +140,9 @@ export const GUARD_BUN: readonly (readonly [file: string, rule: string])[] = [
   ["scripts/check-quarantine.test.ts", "every quarantined test file says since when and why"],
   ["scripts/test-file-size.test.ts", "no test file is over 100 KB, and a listed one stays under its ceiling"],
   ["tree/neutral.guard.test.ts", "the shared table of node kinds names no element, no markup attribute and no terminal cell word"],
-  ["tree/tiers.test.ts", "the base and rich tiers and the trick schema's kinds are the table's"],
+  ["tree/tiers.test.ts", "the base and rich tiers and the trick schema's kinds are the table's, and the web bundle takes only the names"],
+  ["tree/differential.test.ts", "a node the trick schema accepts passes the shared check, and every place the table is wider is listed"],
+  ["scripts/tree-vocabulary.test.ts", "the generated node vocabulary file is the table's output"],
 ];
 
 /** One `bun test -t <name>` run over a file that is not a guard as a whole. */

@@ -41,7 +41,18 @@ const CELL_PREFIXES = ["fg", "bg", "syn"];
  */
 const KIND_NAME_ALLOW = ["button", "code", "col", "form", "link", "mark", "meter", "option", "select", "table"];
 
-/** `kind.attribute` pairs a trick's JSON writes today whose name is a markup attribute. */
+/**
+ * `kind.attribute` pairs a trick's JSON writes today whose name is a markup attribute. One line per
+ * word, for what it means here:
+ *   href   where a control goes: an address, or a session's key. It makes a control act.
+ *   src    which picture of the trick's own media folder an image shows.
+ *   alt    the words that stand in for a picture.
+ *   rel    what a link's address names: a web page, a file or a pane. It is no link relation.
+ *   role   a placement or a part, never an accessibility role: where a bar sits, what a screen line is
+ *          for, a meter or a progress (all hints), and a heading or a quote on a paragraph (meaning).
+ *   style  the look words of a line or a run. They belong to a client, and `style` is the one name to
+ *          rename if the trick format ever gets a version.
+ */
 const TRICK_MARKUP_ATTRS = ["bar.role", "image.alt", "image.src", "line.role", "line.style", "link.href", "link.rel", "meter.role", "para.role", "row.href", "run.href", "run.style"];
 
 function groupsOf(name: KindName) {
@@ -57,11 +68,11 @@ function attributeNames(): { where: string; name: string; spec: ValueSpec | unde
   const out: { where: string; name: string; spec: ValueSpec | undefined }[] = [];
   for (const kind of KIND_NAMES) {
     for (const [, table] of groupsOf(kind)) {
-      for (const [name, spec] of Object.entries(table)) out.push({ where: `${kind}.${name}`, name, spec });
+      for (const [name, attr] of Object.entries(table)) out.push({ where: `${kind}.${name}`, name, spec: attr.value });
     }
     for (const name of KINDS[kind].client) out.push({ where: `${kind}.${name} (client)`, name, spec: undefined });
   }
-  for (const [name, spec] of Object.entries(UNIVERSAL_OWN)) out.push({ where: `*.${name}`, name, spec });
+  for (const [name, attr] of Object.entries(UNIVERSAL_OWN)) out.push({ where: `*.${name}`, name, spec: attr.value });
   return out;
 }
 
@@ -142,8 +153,8 @@ describe("the shared table is neutral", () => {
       if (spec === undefined || isList(spec)) continue;
       expect(TAGS, where).toContain(spec);
     }
-    expect(KINDS.line.attrs.style).toBe("look");
-    expect(KINDS.run.attrs.style).toBe("look");
+    expect(KINDS.line.attrs.style?.value).toBe("look");
+    expect(KINDS.run.attrs.style?.value).toBe("look");
   });
 
   test("the closed kinds are the ones Collie's own screens use: chrome, the agent's content, the terminal slot, the input slot", () => {

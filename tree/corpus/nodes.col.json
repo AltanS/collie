@@ -1,0 +1,18 @@
+[
+  {
+    "kind": "table",
+    "kids": [
+      {
+        "kind": "col",
+        "text": "Gate",
+        "attrs": {
+          "align": "start"
+        }
+      },
+      {
+        "kind": "cell",
+        "text": "e2e"
+      }
+    ]
+  }
+]

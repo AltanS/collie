@@ -1,0 +1,10 @@
+[
+  {
+    "kind": "spark",
+    "attrs": {
+      "values": "612 580 540 455 380",
+      "tone": "ok",
+      "label": "pane glide, ms"
+    }
+  }
+]

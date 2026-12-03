@@ -1,0 +1,9 @@
+[
+  {
+    "kind": "diff",
+    "text": "@@ -12,3 +12,3 @@\n const budget = 400;\n-const wait = 612;\n+const wait = 380;",
+    "attrs": {
+      "file": "web/e2e/pane-glide.spec.ts"
+    }
+  }
+]

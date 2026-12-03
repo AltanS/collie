@@ -1,0 +1,75 @@
+[
+  {
+    "kind": "number",
+    "text": "68",
+    "attrs": {
+      "label": "Load",
+      "unit": "%"
+    }
+  },
+  {
+    "kind": "spark",
+    "attrs": {
+      "label": "T",
+      "values": "0 1 2 3 4 5 6 7 8 9 10 11 12 13 14"
+    }
+  },
+  {
+    "kind": "compare",
+    "kids": [
+      {
+        "kind": "image",
+        "attrs": {
+          "caption": "old"
+        }
+      },
+      {
+        "kind": "image",
+        "attrs": {
+          "caption": "new"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "image",
+    "attrs": {
+      "src": "media/a.png",
+      "alt": "",
+      "w": "1",
+      "h": "1"
+    }
+  },
+  {
+    "kind": "tool",
+    "attrs": {
+      "name": "Read",
+      "summary": "a.ts"
+    },
+    "kids": [
+      {
+        "kind": "para",
+        "text": "ok"
+      }
+    ]
+  },
+  {
+    "kind": "sheet",
+    "attrs": {
+      "title": "Move"
+    },
+    "kids": [
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Go",
+          "intent": "go"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "toast",
+    "text": "Saved"
+  }
+]

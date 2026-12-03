@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "table",
+    "kids": [
+      {
+        "kind": "col",
+        "text": "Gate"
+      },
+      {
+        "kind": "col",
+        "text": "Runs"
+      },
+      {
+        "kind": "cell",
+        "text": "e2e",
+        "attrs": {
+          "tone": "danger"
+        }
+      },
+      {
+        "kind": "cell",
+        "text": "18"
+      }
+    ]
+  }
+]

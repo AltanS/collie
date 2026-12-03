@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative } from "node:path";
 
 import { NODE_ATTRS, NODE_KIDS, NODE_KINDS, nodeTier, type NodeKind } from "../web/src/lib/tricks/schema.ts";
-import { KINDS, OPEN_KIND_NAMES, kindsOfTier, openChildren, tierOf, type KindName } from "./vocabulary.ts";
+import { KINDS, KIND_NAMES, OPEN_KIND_NAMES, kindsOfTier, openChildren, tierOf, type KindName } from "./vocabulary.ts";
 
 // The two tiers as the design lists them. A client draws every base kind itself on its first day; a rich
 // kind it may draw or show as its text form.
 const BASE = ["para", "line", "run", "spacer", "chip", "row", "list", "group", "card", "button", "bar", "link", "meter", "number"] as const satisfies readonly KindName[];
+/** The kinds a trick may use, in the order the trick schema listed them before the table existed: the oracle, written out. */
+const OPEN_KINDS_LISTED = ["card", "group", "list", "row", "bar", "chip", "button", "para", "line", "run", "code", "link", "image", "meter", "spacer", "number", "compare", "table", "col", "cell", "diff", "spark"];
 const RICH = ["table", "col", "cell", "diff", "code", "spark", "image", "compare"] as const satisfies readonly KindName[];
 
 describe("the tiers", () => {
@@ -24,9 +28,9 @@ describe("the tiers", () => {
     expect([...BASE, ...RICH].toSorted()).toEqual([...OPEN_KIND_NAMES].toSorted());
   });
 
-  test("a kind only Collie's own screens use has the tier own, and no kind of the two lists does", () => {
-    expect(kindsOfTier("own")).toHaveLength(15);
-    for (const name of [...BASE, ...RICH]) expect(tierOf(name)).not.toBe("own");
+  test("a kind only Collie's own screens use has the tier closed, and no kind of the two lists does", () => {
+    expect(kindsOfTier("closed")).toHaveLength(15);
+    for (const name of [...BASE, ...RICH]) expect(tierOf(name)).not.toBe("closed");
   });
 });
 
@@ -36,10 +40,15 @@ function trickKids(kind: NodeKind): readonly string[] {
 }
 
 describe("the trick schema takes its kinds and tiers from the table", () => {
-  test("its kinds are the open kinds of the table, in the order it has always listed them", () => {
-    expect([...NODE_KINDS]).toEqual(OPEN_KIND_NAMES.filter((name) => KINDS[name].open));
-    expect([...NODE_KINDS]).toEqual([...OPEN_KIND_NAMES]);
+  test("its kinds are the 22 listed, in the order it has always listed them, and the table's open kinds are the same", () => {
+    expect([...NODE_KINDS]).toEqual(OPEN_KINDS_LISTED);
+    expect([...OPEN_KIND_NAMES]).toEqual(OPEN_KINDS_LISTED);
+    expect(KIND_NAMES.filter((name) => KINDS[name].open)).toEqual(OPEN_KINDS_LISTED);
     expect(NODE_KINDS).toHaveLength(22);
+  });
+
+  test("its tier of a kind is base for the 14 and rich for the eight, as listed", () => {
+    for (const kind of NODE_KINDS) expect(nodeTier(kind), kind).toBe(RICH.some((name) => name === kind) ? "rich" : "base");
   });
 
   test("its tier of a kind is the table's", () => {
@@ -63,5 +72,29 @@ describe("the trick schema takes its kinds and tiers from the table", () => {
       if (extra.length > 0) wider[kind] = extra;
     }
     expect(wider).toEqual({ para: ["image"] });
+  });
+});
+
+describe("the web bundle carries the names and not the table", () => {
+  /** Every source file of the web app that is not a test, with the path from the repository root. */
+  function webSources(dir: string, out: string[] = []): string[] {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) webSources(path, out);
+      else if (/\.(?:ts|tsx)$/.test(entry.name) && !/\.(?:test|spec)\.tsx?$/.test(entry.name)) out.push(path);
+    }
+    return out;
+  }
+
+  test("the only file of `tree/` a web source imports is `tree/kinds.ts`, and only the trick schema does", () => {
+    const root = join(import.meta.dir, "..");
+    const importers: Record<string, string[]> = {};
+    for (const file of webSources(join(root, "web", "src"))) {
+      for (const [, target = ""] of readFileSync(file, "utf8").matchAll(/from "((?:\.\.\/)+tree\/[^"]+)"/g)) {
+        const name = target.slice(target.indexOf("tree/"));
+        (importers[name] ??= []).push(relative(root, file));
+      }
+    }
+    expect(importers).toEqual({ "tree/kinds.ts": ["web/src/lib/tricks/schema.ts"] });
   });
 });

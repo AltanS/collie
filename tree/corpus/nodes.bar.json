@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "bar",
+    "attrs": {
+      "role": "strip",
+      "scroll": "x",
+      "label": "Legs"
+    },
+    "kids": [
+      {
+        "kind": "chip",
+        "text": "core"
+      },
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Rerun",
+          "intent": "rerun"
+        }
+      },
+      {
+        "kind": "link",
+        "text": "Report",
+        "attrs": {
+          "href": "https://github.com/AltanS/collie/actions/runs/1234"
+        }
+      }
+    ]
+  }
+]

@@ -1,5 +1,0 @@
-web/e2e/pane-glide.spec.ts
-@@ -12,3 +12,3 @@
- const budget = 400;
--const wait = 612;
-+const wait = 380;

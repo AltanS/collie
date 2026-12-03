@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 7,
+      "kind": "button",
+      "label": "Open",
+      "context": "case 24, send after restart",
+      "intent": "open-case",
+      "value": "24"
+    },
+    {
+      "number": 2,
+      "line": 10,
+      "kind": "button",
+      "label": "Rerun red",
+      "intent": "rerun",
+      "value": "red"
+    }
+  ],
+  "notes": [
+    {
+      "line": 2,
+      "kind": "chip",
+      "attr": "state",
+      "value": "working"
+    },
+    {
+      "line": 2,
+      "kind": "chip",
+      "attr": "current",
+      "value": ""
+    },
+    {
+      "line": 2,
+      "kind": "chip",
+      "attr": "state",
+      "value": "idle"
+    },
+    {
+      "line": 2,
+      "kind": "chip",
+      "attr": "state",
+      "value": "idle"
+    },
+    {
+      "line": 5,
+      "kind": "row",
+      "attr": "tone",
+      "value": "danger"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+Actions
+  [1] Go
+  [2] Docs <https://example.org/docs>
+[3] Open row: now (2) <https://example.org/row>

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 1,
+      "kind": "button",
+      "label": "Go",
+      "context": "Actions",
+      "intent": "go"
+    },
+    {
+      "number": 2,
+      "line": 2,
+      "id": "docs",
+      "kind": "link",
+      "label": "Docs",
+      "context": "Actions",
+      "href": "https://example.org/docs"
+    },
+    {
+      "number": 3,
+      "line": 3,
+      "kind": "row",
+      "label": "Open row: now (2)",
+      "href": "https://example.org/row"
+    }
+  ],
+  "notes": []
+}

@@ -1,0 +1,10 @@
+an eighth: 13%
+a half: 50%
+round up: 1%
+round down: 14%
+sign: 25%
+too big: 100%
+below: 0%
+not a number
+with max: 3/7
+50%

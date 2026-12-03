@@ -1,0 +1,13 @@
+[
+  {
+    "kind": "diff",
+    "text": "@@ -1,2 +1,2 @@\n context  \n-old\n+new\n\tmoved",
+    "attrs": {
+      "file": "src/a.ts"
+    }
+  },
+  {
+    "kind": "diff",
+    "text": "-only"
+  }
+]

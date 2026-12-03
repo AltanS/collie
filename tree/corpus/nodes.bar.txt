@@ -1,0 +1,4 @@
+Legs
+  core
+  [1] Rerun
+  [2] Report <https://github.com/AltanS/collie/actions/runs/1234>

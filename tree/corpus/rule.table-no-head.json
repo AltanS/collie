@@ -1,0 +1,19 @@
+[
+  {
+    "kind": "table",
+    "kids": [
+      {
+        "kind": "cell",
+        "text": "one"
+      },
+      {
+        "kind": "cell",
+        "text": "two"
+      }
+    ]
+  },
+  {
+    "kind": "table",
+    "kids": []
+  }
+]

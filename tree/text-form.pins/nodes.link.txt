@@ -1,7 +1,0 @@
-Open
-[1] the composer session (lodge:w6X:3)
-or
-[2] the log (http://lodge:8832/legs/24.log)
-=== targets
-{"number":1,"kind":"link","label":"the composer session","href":"lodge:w6X:3","rel":"pane"}
-{"number":2,"kind":"link","label":"the log","href":"http://lodge:8832/legs/24.log","rel":"url"}

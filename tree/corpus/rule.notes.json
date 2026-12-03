@@ -1,0 +1,68 @@
+[
+  {
+    "kind": "group",
+    "attrs": {
+      "label": "Notes"
+    },
+    "kids": [
+      {
+        "kind": "row",
+        "text": "danger row",
+        "attrs": {
+          "tone": "danger",
+          "state": "working"
+        }
+      },
+      {
+        "kind": "row",
+        "text": "warn row",
+        "attrs": {
+          "tone": "warn",
+          "current": ""
+        }
+      },
+      {
+        "kind": "row",
+        "text": "plain row",
+        "attrs": {
+          "tone": "ok"
+        }
+      },
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Toggle",
+          "intent": "t",
+          "pressed": "mixed",
+          "confirm": "Sure?"
+        }
+      },
+      {
+        "kind": "chip",
+        "text": "a chip",
+        "attrs": {
+          "tone": "warn"
+        }
+      },
+      {
+        "kind": "turn",
+        "attrs": {
+          "who": "agent",
+          "state": "done"
+        },
+        "kids": [
+          {
+            "kind": "para",
+            "text": "said it"
+          }
+        ]
+      },
+      {
+        "kind": "mark",
+        "attrs": {
+          "state": "lost"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 0,
+      "kind": "run",
+      "label": "the log",
+      "href": "https://example.org/x"
+    },
+    {
+      "number": 2,
+      "line": 1,
+      "kind": "link",
+      "label": "the run",
+      "href": "https://example.org/run"
+    },
+    {
+      "number": 3,
+      "line": 1,
+      "kind": "link",
+      "label": "the pane",
+      "href": "lodge:w6X:3",
+      "rel": "pane"
+    },
+    {
+      "number": 4,
+      "line": 2,
+      "kind": "run",
+      "label": "a.ts:3",
+      "href": "https://example.org/a"
+    }
+  ],
+  "notes": []
+}

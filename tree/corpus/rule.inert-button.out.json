@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 1,
+      "kind": "button",
+      "label": "Copies",
+      "value": "text",
+      "does": "copy"
+    },
+    {
+      "number": 2,
+      "line": 2,
+      "kind": "button",
+      "label": "Icon only",
+      "intent": "x"
+    }
+  ],
+  "notes": []
+}

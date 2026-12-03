@@ -1,0 +1,46 @@
+[
+  {
+    "kind": "field",
+    "attrs": {
+      "label": "Name",
+      "value": "Rex",
+      "intent": "save"
+    }
+  },
+  {
+    "kind": "field",
+    "attrs": {
+      "label": "Token",
+      "value": "hunter2",
+      "kind": "secret",
+      "intent": "save"
+    }
+  },
+  {
+    "kind": "composer",
+    "attrs": {
+      "intent": "send"
+    }
+  },
+  {
+    "kind": "form",
+    "attrs": {
+      "intent": "save"
+    },
+    "kids": [
+      {
+        "kind": "field",
+        "attrs": {
+          "label": "Inside"
+        }
+      },
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Save",
+          "intent": "save"
+        }
+      }
+    ]
+  }
+]

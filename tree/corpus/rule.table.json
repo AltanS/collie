@@ -1,0 +1,40 @@
+[
+  {
+    "kind": "table",
+    "kids": [
+      {
+        "kind": "col",
+        "text": "Case"
+      },
+      {
+        "kind": "col",
+        "text": "a | b"
+      },
+      {
+        "kind": "cell",
+        "text": "x|y"
+      },
+      {
+        "kind": "cell",
+        "text": "1"
+      },
+      {
+        "kind": "cell",
+        "text": "z"
+      },
+      {
+        "kind": "cell"
+      },
+      {
+        "kind": "cell"
+      },
+      {
+        "kind": "cell"
+      },
+      {
+        "kind": "cell",
+        "text": "last"
+      }
+    ]
+  }
+]

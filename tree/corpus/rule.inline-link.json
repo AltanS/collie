@@ -1,0 +1,70 @@
+[
+  {
+    "kind": "para",
+    "kids": [
+      {
+        "kind": "run",
+        "text": "See "
+      },
+      {
+        "kind": "run",
+        "text": "the log",
+        "attrs": {
+          "href": "https://example.org/x"
+        }
+      },
+      {
+        "kind": "run",
+        "text": " for details."
+      }
+    ]
+  },
+  {
+    "kind": "para",
+    "kids": [
+      {
+        "kind": "run",
+        "text": "Open "
+      },
+      {
+        "kind": "link",
+        "text": "the run",
+        "attrs": {
+          "href": "https://example.org/run"
+        }
+      },
+      {
+        "kind": "run",
+        "text": " or"
+      },
+      {
+        "kind": "link",
+        "text": "the pane",
+        "attrs": {
+          "href": "lodge:w6X:3",
+          "rel": "pane"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "line",
+    "kids": [
+      {
+        "kind": "run",
+        "text": "  at "
+      },
+      {
+        "kind": "run",
+        "text": "a.ts:3",
+        "attrs": {
+          "href": "https://example.org/a"
+        }
+      },
+      {
+        "kind": "run",
+        "text": "  (here)"
+      }
+    ]
+  }
+]

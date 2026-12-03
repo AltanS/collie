@@ -1,0 +1,18 @@
+[
+  {
+    "kind": "card",
+    "kids": [
+      {
+        "kind": "para",
+        "text": "Deploy",
+        "attrs": {
+          "role": "heading"
+        }
+      },
+      {
+        "kind": "para",
+        "text": "green"
+      }
+    ]
+  }
+]

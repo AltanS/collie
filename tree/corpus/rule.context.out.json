@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 2,
+      "kind": "button",
+      "label": "Rerun",
+      "context": "case 24 red",
+      "intent": "rerun"
+    },
+    {
+      "number": 2,
+      "line": 4,
+      "kind": "button",
+      "label": "Copy",
+      "context": "Tools",
+      "does": "copy"
+    },
+    {
+      "number": 3,
+      "line": 6,
+      "kind": "button",
+      "label": "Redeploy",
+      "context": "Deploy",
+      "intent": "deploy"
+    },
+    {
+      "number": 4,
+      "line": 7,
+      "kind": "button",
+      "label": "Outside",
+      "intent": "x"
+    }
+  ],
+  "notes": []
+}

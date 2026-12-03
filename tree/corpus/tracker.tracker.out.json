@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "truncated": false,
+  "targets": [
+    {
+      "number": 1,
+      "line": 3,
+      "kind": "button",
+      "label": "Run",
+      "context": "Harness drift check",
+      "intent": "run-ritual",
+      "value": "harness-drift"
+    },
+    {
+      "number": 2,
+      "line": 6,
+      "kind": "button",
+      "label": "Run",
+      "context": "WebKit scheduled run",
+      "intent": "run-ritual",
+      "value": "webkit-run"
+    },
+    {
+      "number": 3,
+      "line": 9,
+      "kind": "button",
+      "label": "Run",
+      "context": "Release size recap",
+      "intent": "run-ritual",
+      "value": "release-size"
+    },
+    {
+      "number": 4,
+      "line": 14,
+      "kind": "button",
+      "label": "Copy the task",
+      "value": "Work on M93 spec 03: draw a formula with KaTeX when MathJax is not cached.",
+      "does": "copy"
+    }
+  ],
+  "notes": [
+    {
+      "line": 1,
+      "kind": "row",
+      "attr": "tone",
+      "value": "warn"
+    }
+  ]
+}

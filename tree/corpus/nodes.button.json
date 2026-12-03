@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "card",
+    "kids": [
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Rerun red",
+          "intent": "rerun",
+          "value": "red",
+          "tone": "accent",
+          "icon": "refresh",
+          "confirm": "Rerun now?",
+          "hint": "Runs the red cases again",
+          "badge": "1",
+          "pressed": "false"
+        }
+      },
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Copy the log path",
+          "does": "copy",
+          "value": "~/.cache/collie-lab/leg-logs/24.log",
+          "disabled": "No log yet"
+        }
+      }
+    ]
+  }
+]

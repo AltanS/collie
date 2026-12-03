@@ -1,0 +1,72 @@
+[
+  {
+    "kind": "meter",
+    "attrs": {
+      "label": "an eighth",
+      "value": "0.125"
+    }
+  },
+  {
+    "kind": "meter",
+    "attrs": {
+      "label": "a half",
+      "value": ".5"
+    }
+  },
+  {
+    "kind": "meter",
+    "attrs": {
+      "label": "round up",
+      "value": "0.005"
+    }
+  },
+  {
+    "kind": "meter",
+    "attrs": {
+      "label": "round down",
+      "value": "0.145"
+    }
+  },
+  {
+    "kind": "meter",
+    "attrs": {
+      "label": "sign",
+      "value": "+0.25"
+    }
+  },
+  {
+    "kind": "meter",
+    "attrs": {
+      "label": "too big",
+      "value": "1e3"
+    }
+  },
+  {
+    "kind": "meter",
+    "attrs": {
+      "label": "below",
+      "value": "-1"
+    }
+  },
+  {
+    "kind": "meter",
+    "attrs": {
+      "label": "not a number",
+      "value": "abc"
+    }
+  },
+  {
+    "kind": "meter",
+    "attrs": {
+      "label": "with max",
+      "value": "3",
+      "max": "7"
+    }
+  },
+  {
+    "kind": "meter",
+    "attrs": {
+      "value": "0.5"
+    }
+  }
+]

@@ -1,0 +1,27 @@
+[
+  {
+    "kind": "para",
+    "text": "Heading",
+    "attrs": {
+      "role": "heading"
+    }
+  },
+  {
+    "kind": "para",
+    "text": "Quoted line\n\nafter a blank",
+    "attrs": {
+      "role": "quote"
+    }
+  },
+  {
+    "kind": "para",
+    "text": "Plain"
+  },
+  {
+    "kind": "para",
+    "text": "Two\nlines",
+    "attrs": {
+      "role": "heading"
+    }
+  }
+]

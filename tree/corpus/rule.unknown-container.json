@@ -1,0 +1,34 @@
+[
+  {
+    "kind": "carousel",
+    "text": "Newer container",
+    "kids": [
+      {
+        "kind": "button",
+        "attrs": {
+          "label": "Inside",
+          "intent": "go"
+        }
+      },
+      {
+        "kind": "para",
+        "text": "also here"
+      },
+      {
+        "kind": "carousel",
+        "kids": [
+          {
+            "kind": "link",
+            "text": "Deep",
+            "attrs": {
+              "href": "https://example.org/d"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "carousel"
+  }
+]

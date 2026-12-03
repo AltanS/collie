@@ -1,0 +1,32 @@
+[
+  {
+    "kind": "card",
+    "kids": [
+      {
+        "kind": "meter",
+        "attrs": {
+          "value": "23",
+          "max": "34",
+          "label": "cases green",
+          "tone": "ok",
+          "role": "meter"
+        }
+      },
+      {
+        "kind": "meter",
+        "attrs": {
+          "value": "3.5",
+          "max": "7",
+          "role": "progress",
+          "label": "update"
+        }
+      },
+      {
+        "kind": "meter",
+        "attrs": {
+          "role": "progress"
+        }
+      }
+    ]
+  }
+]

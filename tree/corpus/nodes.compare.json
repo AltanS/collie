@@ -1,0 +1,27 @@
+[
+  {
+    "kind": "compare",
+    "kids": [
+      {
+        "kind": "image",
+        "attrs": {
+          "src": "media/before.png",
+          "alt": "The reply box before the fix",
+          "w": "390",
+          "h": "844",
+          "caption": "Before"
+        }
+      },
+      {
+        "kind": "image",
+        "attrs": {
+          "src": "media/after.png",
+          "alt": "The reply box after the fix",
+          "w": "390",
+          "h": "844",
+          "focus": "50 80 2"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,38 @@
+[
+  {
+    "kind": "code",
+    "attrs": {
+      "lang": "sh",
+      "max": "4"
+    },
+    "kids": [
+      {
+        "kind": "line",
+        "text": "case 22 green"
+      },
+      {
+        "kind": "line",
+        "text": "case 23 green"
+      },
+      {
+        "kind": "line"
+      },
+      {
+        "kind": "line",
+        "kids": [
+          {
+            "kind": "run",
+            "text": "case 24 red",
+            "attrs": {
+              "style": "fg-red"
+            }
+          },
+          {
+            "kind": "run",
+            "text": ": draft left in the box"
+          }
+        ]
+      }
+    ]
+  }
+]

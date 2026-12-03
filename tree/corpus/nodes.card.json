@@ -1,0 +1,31 @@
+[
+  {
+    "kind": "card",
+    "attrs": {
+      "tone": "ok"
+    },
+    "kids": [
+      {
+        "kind": "para",
+        "text": "Deploy",
+        "attrs": {
+          "role": "heading"
+        }
+      },
+      {
+        "kind": "para",
+        "text": "green at 72f69369"
+      },
+      {
+        "kind": "spacer"
+      },
+      {
+        "kind": "number",
+        "text": "3",
+        "attrs": {
+          "label": "containers"
+        }
+      }
+    ]
+  }
+]

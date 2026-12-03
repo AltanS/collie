@@ -1,0 +1,43 @@
+[
+  {
+    "kind": "group",
+    "attrs": {
+      "label": "Patch"
+    },
+    "kids": [
+      {
+        "kind": "diff",
+        "text": "-a\n+b",
+        "attrs": {
+          "file": "x.ts"
+        }
+      },
+      {
+        "kind": "para",
+        "text": "done"
+      }
+    ]
+  },
+  {
+    "kind": "list",
+    "kids": [
+      {
+        "kind": "group",
+        "kids": [
+          {
+            "kind": "code",
+            "attrs": {
+              "lang": "sh"
+            },
+            "kids": [
+              {
+                "kind": "line",
+                "text": "one"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

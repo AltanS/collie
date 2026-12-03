@@ -1,0 +1,38 @@
+[
+  {
+    "kind": "list",
+    "kids": [
+      {
+        "kind": "row",
+        "text": "case 24, send after restart",
+        "attrs": {
+          "href": "http://lodge:8832/legs/24",
+          "end": "red",
+          "badge": "2",
+          "tone": "danger",
+          "cut": "end",
+          "icon": "flag",
+          "disabled": ""
+        },
+        "kids": [
+          {
+            "kind": "para",
+            "text": "solo leg, herdr"
+          },
+          {
+            "kind": "chip",
+            "text": "core"
+          },
+          {
+            "kind": "button",
+            "attrs": {
+              "label": "Rerun",
+              "intent": "rerun",
+              "value": "24"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

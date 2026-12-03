@@ -1,0 +1,32 @@
+[
+  {
+    "kind": "bar",
+    "kids": [
+      {
+        "kind": "chip",
+        "text": "Solo leg, herdr",
+        "attrs": {
+          "state": "done",
+          "tone": "ok",
+          "icon": "check",
+          "short": "herdr"
+        }
+      },
+      {
+        "kind": "chip",
+        "text": "Crew leg",
+        "attrs": {
+          "state": "working",
+          "current": ""
+        }
+      },
+      {
+        "kind": "chip",
+        "attrs": {
+          "at": "1794130692000",
+          "clock": "ago"
+        }
+      }
+    ]
+  }
+]
