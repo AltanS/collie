@@ -49,7 +49,8 @@ export type ChatItem =
   // `partial`: the program is still writing this text and will write it again under the same id (a durable pane,
   // WIRE.md 7.15). The card draws a cursor at its end until the flag goes.
   | { id: string; ts?: string; kind: "reply"; text: string; partial?: true }
-  | { id: string; ts?: string; kind: "thinking"; text: string; partial?: true }
+  // `update`: the harness prints this to the person as a progress line, so it draws as speech, outside any fold.
+  | { id: string; ts?: string; kind: "thinking"; text: string; partial?: true; update?: true }
   | { id: string; ts?: string; kind: "notice"; text: string; note?: true; partial?: true }
   // A compaction. `text` is the agent's recap of its own history and is present only when the reader
   // asked for it (Settings → Look and feel → Compaction summaries); without it the item is a one-line
@@ -59,13 +60,22 @@ export type ChatItem =
   | { id: string; ts?: string; kind: "tool"; tool: ChatToolCall; status: ChatToolStatus; image?: string }
   | { id: string; ts?: string; kind: "image"; url: string };
 
+/** A progress line the harness printed to the person: thinking by kind, speech by look (`update`). */
+export function isProgressLine(item: ChatItem): boolean {
+  return item.kind === "thinking" && item.update === true;
+}
+
 /**
  * The item as a finished text: `partial` dropped. A text the program was writing when the pane stopped working will not
  * grow any more (WIRE.md 7.15 lets a reader draw it as final), so no cursor is left on it.
  */
 export function finished(item: ChatItem): ChatItem {
   if (item.kind === "reply") return { id: item.id, ts: item.ts, kind: "reply", text: item.text };
-  if (item.kind === "thinking") return { id: item.id, ts: item.ts, kind: "thinking", text: item.text };
+  if (item.kind === "thinking") {
+    const done: Extract<ChatItem, { kind: "thinking" }> = { id: item.id, ts: item.ts, kind: "thinking", text: item.text };
+    if (item.update === true) done.update = true;
+    return done;
+  }
   if (item.kind === "notice" && item.partial === true) return { id: item.id, ts: item.ts, kind: "notice", text: item.text, note: item.note };
   return item;
 }
@@ -179,9 +189,13 @@ export function itemsOf(entry: TranscriptEntry, showCompactions = false): ChatIt
         );
         return;
       }
-      case "thinking":
-        if (part.text.trim()) items.push({ id, ts, kind: "thinking", text: part.text, ...grows });
+      case "thinking": {
+        if (!part.text.trim()) return;
+        const item: Extract<ChatItem, { kind: "thinking" }> = { id, ts, kind: "thinking", text: part.text, ...grows };
+        if (part.update === true) item.update = true;
+        items.push(item);
         return;
+      }
       case "image":
         items.push({ id, ts, kind: "image", url: part.url });
         return;

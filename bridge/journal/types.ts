@@ -40,11 +40,15 @@ export type PaneScreen = () => Promise<string | null>;
 export type TranscriptPart =
   | { kind: "text"; text: string; truncated?: boolean }
   /**
-   * Extended-thinking text. Whether this ever carries anything is per-harness: Claude Code persists
-   * `thinking` blocks with the text stripped (empty every time), while Codex and pi both write real
-   * reasoning summaries. The branch is universal; only the harnesses that fill it differ.
+   * Extended-thinking text. Whether this ever carries anything is per-harness: Claude Code mostly
+   * persists `thinking` blocks with the text stripped, while Codex and pi both write real reasoning
+   * summaries. The branch is universal; only the harnesses that fill it differ.
+   *
+   * `update`: the harness shows this text to the person as a progress line of its own, not as
+   * reasoning. Claude Code writes such a line as a thinking block on a row with
+   * `thinkingDisplay: "updates"` and prints it as `● … · summary` (2.1.33x). Chat draws it as speech.
    */
-  | { kind: "thinking"; text: string; truncated?: boolean }
+  | { kind: "thinking"; text: string; truncated?: boolean; update?: true }
   /** An image attachment or tool output. */
   | { kind: "image"; url: string; mimeType?: string }
   /** A tool call. `result` is filled in from the result row that answers it, when one exists. */

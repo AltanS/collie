@@ -1701,7 +1701,8 @@ export type ToolCall =
  */
 export type TranscriptPart =
   | { kind: "text"; text: string; truncated?: boolean }
-  | { kind: "thinking"; text: string; truncated?: boolean }
+  // `update`: a progress line the harness prints to the person, not reasoning (bridge/journal/types.ts).
+  | { kind: "thinking"; text: string; truncated?: boolean; update?: true }
   | { kind: "image"; url: string; mimeType?: string }
   | {
       kind: "tool";

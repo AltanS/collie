@@ -4,6 +4,7 @@ import {
   forgetAllChatSilhouettes,
   gapBefore,
   isMixed,
+  kindOfBlock,
   loadingRows,
   measureBlocks,
   PANES_KEPT,
@@ -114,6 +115,13 @@ describe("the silhouette of a page", () => {
     expect(parseStored(JSON.stringify({ ...good, rows: [{ k: "agent", h: "44" }] }))).toBeNull();
     expect(parseStored(JSON.stringify({ ...good, rows: [{ k: "path", h: 44 }] }))).toBeNull();
     expect(parseStored("not json")).toBeNull();
+  });
+});
+
+describe("the kind of a block", () => {
+  it("draws a progress line the agent printed to the person as agent prose, and other thinking as the rest", () => {
+    expect(kindOfBlock([{ id: "k", kind: "thinking", text: "P2 is done", update: true }], true)).toBe("agent");
+    expect(kindOfBlock([{ id: "k", kind: "thinking", text: "hm" }], true)).toBe("other");
   });
 });
 
