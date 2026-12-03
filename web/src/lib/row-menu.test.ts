@@ -114,3 +114,51 @@ describe("rowMenu: the Move entries", () => {
     expect(rowMenu({ kind: "group", move: { atStart: true, atEnd: true } })).toEqual([]);
   });
 });
+
+// THE TWO ENTRIES OF ADR 0205: put a session under another one, and out of its parent. The table says who gets which; the
+// sheet adds the facts it alone knows (the machine's `paneRelation`, the device's right to write).
+describe("rowMenu: Move under and Move out", () => {
+  const place = (parent: RowFacts["parent"], kind: RowKind = "list-pane") => rowMenu(base(kind, { parent }));
+
+  it("a row that may be placed has Move under, and a child under a person's or a tag's parent also has Move out", () => {
+    expect(place({})).toContain("move_under");
+    expect(place({})).not.toContain("move_out");
+    expect(place({ source: "person" })).toEqual(expect.arrayContaining(["move_under", "move_out"]));
+    expect(place({ source: "tag" })).toEqual(expect.arrayContaining(["move_under", "move_out"]));
+  });
+
+  it("the multiplexer's record stands: a mux child and an unpaned row have neither", () => {
+    expect(place({ source: "mux" })).not.toContain("move_under");
+    expect(place({ source: "mux" })).not.toContain("move_out");
+    expect(place({ unpaned: true })).not.toContain("move_under");
+    expect(place({ source: "tag", unpaned: true })).not.toContain("move_out");
+  });
+
+  it("no session to go under means no Move under, and Move out stays", () => {
+    expect(place({ source: "person", targets: 0 })).not.toContain("move_under");
+    expect(place({ source: "person", targets: 0 })).toContain("move_out");
+  });
+
+  it("a door that gives no facts has neither, so the header menu and a list in another order are as they were", () => {
+    expect(rowMenu(base("list-pane"))).not.toContain("move_under");
+    expect(rowMenu(base("open-pane"))).not.toContain("move_out");
+  });
+
+  it("they follow the four Move entries and come before Mark seen and Close, on every pane kind", () => {
+    const moves = ["move_back", "move_forward", "move_start", "move_end"] as const;
+    for (const kind of ["list-pane", "sidebar-pane", "pane-pill", "open-pane"] as const) {
+      const entries = rowMenu(base(kind, { move: { atStart: false, atEnd: false }, parent: { source: "person" } }));
+      const at = (e: (typeof entries)[number]) => entries.indexOf(e);
+      expect(at("move_under")).toBe(at(moves[3]) + 1);
+      expect(at("move_out")).toBe(at("move_under") + 1);
+      expect(at("close")).toBeGreaterThan(at("move_out"));
+      if (entries.includes("mark_seen")) expect(at("mark_seen")).toBeGreaterThan(at("move_out"));
+    }
+  });
+
+  it("a tab, a space and a group have neither", () => {
+    for (const kind of ["tab", "space", "group"] as const) {
+      expect(rowMenu({ kind, parent: { source: "person" } })).not.toContain("move_under");
+    }
+  });
+});
