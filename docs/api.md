@@ -303,6 +303,7 @@ curl -X POST -H "Authorization: Bearer $COLLIE_API_TOKEN" -H 'content-type: appl
 | --- | --- | --- | --- |
 | `400` | `order.bad_body` | the body is not JSON, or a field is missing or of the wrong kind | fix the request |
 | `404` | `order.unknown_row` | the row, or the row named in `before`, is not in that list now | read the sessions again |
+| `404` | `order.unavailable` | this machine keeps no order of its rows, so it has no order route and announces no `order` | read `order` in `GET /api/config` first; do not send a move there |
 | `409` | `order.id_reused` | this request id came with another request in the last ten minutes | use a new id |
 | `409` | `order.member_too_old` | the crew member runs an older Collie with no order route | update Collie on that member |
 | `502` | `order.mux_failed` | the multiplexer refused the move; nothing moved | read the sessions again |

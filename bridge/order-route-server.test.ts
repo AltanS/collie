@@ -74,6 +74,7 @@ async function bridge(stateDir: string, order: OrderStore | undefined, lines: st
   const cfg = { ...loadConfig({ HOME: stateDir, COLLIE_STATE_DIR: stateDir }), host: "127.0.0.1", port: 0 };
   const pairing = new PairingStore(filePairingIo(stateDir));
   const phone = (await pairing.enrolApproved("phone")).token;
+  const tablet = (await pairing.enrolApproved("tablet")).token;
   const a = mint(EMPTY_CLIENT_TOKENS, "reader", "read");
   const b = mint(a.file, "build-bot", "send");
   const c = mint(b.file, "desk-tui", "read", true);
@@ -101,7 +102,7 @@ async function bridge(stateDir: string, order: OrderStore | undefined, lines: st
   return {
     base: `http://127.0.0.1:${String(server.port)}`,
     stop: () => void server.stop(true),
-    tokens: { phone, read: a.token, send: b.token, owner: c.token, control: d.token },
+    tokens: { phone, tablet, read: a.token, send: b.token, owner: c.token, control: d.token },
   };
 }
 
@@ -171,6 +172,24 @@ describe("POST /api/order on the real front door", () => {
     expect((await bodyOf(reused))?.code).toBe("owner.id_reused");
     expect(panes()).toEqual(["p1", "p3", "p2"]);
   });
+
+  test("two callers that count their request ids from 1 each get their own receipt; one caller that reuses its id with another move gets 409", async () => {
+    const shared = "count-0000001";
+    const one = await move(rig.base, rig.tokens.phone, { requestId: shared, level: "pane", id: "p1", before: null });
+    const two = await move(rig.base, rig.tokens.tablet, { requestId: shared, level: "pane", id: "p2", before: null });
+    expect(one.status).toBe(200);
+    expect(two.status).toBe(200);
+    expect((await bodyOf(one))?.receipt).toMatchObject({ requestId: shared, outcome: "moved" });
+    expect((await bodyOf(two))?.receipt).toMatchObject({ requestId: shared, outcome: "moved" });
+    expect(panes()?.at(-1)).toBe("p2");
+    const reused = await move(rig.base, rig.tokens.tablet, { requestId: shared, level: "pane", id: "p3", before: null });
+    expect(reused.status).toBe(409);
+    expect((await bodyOf(reused))?.code).toBe("order.id_reused");
+    // The first caller's own answer is still its own.
+    const again = await move(rig.base, rig.tokens.phone, { requestId: shared, level: "pane", id: "p1", before: null });
+    expect(again.status).toBe(200);
+    expect((await bodyOf(again))?.receipt).toMatchObject({ requestId: shared, outcome: "moved" });
+  });
 });
 
 describe("a bridge with no order store", () => {
@@ -186,8 +205,10 @@ describe("a bridge with no order store", () => {
     rmSync(stateDir, { recursive: true, force: true });
   });
 
-  test("has no route (404) and no order in /api/config, as a 1.31 bridge", async () => {
-    expect((await move(rig.base, rig.tokens.phone, { requestId: "move-00000001", level: "pane", id: "p3", before: "p1" })).status).toBe(404);
+  test("has no route (404 order.unavailable) and no order in /api/config, as a 1.31 bridge", async () => {
+    const res = await move(rig.base, rig.tokens.phone, { requestId: "move-00000001", level: "pane", id: "p3", before: "p1" });
+    expect(res.status).toBe(404);
+    expect((await bodyOf(res))?.code).toBe("order.unavailable");
     expect((await bodyOf(await fetch(`${rig.base}/api/config`, { headers: { authorization: `Bearer ${rig.tokens.phone}` } })))?.order).toBeUndefined();
   });
 });

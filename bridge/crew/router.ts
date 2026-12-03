@@ -609,6 +609,11 @@ export interface CrewSurface {
   readonly sessions?: SessionCardSource;
   /** This collie's Surface reader version, for `hello` (M56 spec 09). Absent on a build that computes no Surface. */
   readonly surfaceVersion?: number | undefined;
+  /**
+   * Whether `POST /api/order` can be served here, the one predicate bridge/server.ts also answers `/api/config`'s `order`
+   * with (ADR 0202). `false` ⇒ `hello` carries no `order`. Absent ⇒ served whenever `dispatch` is, as before.
+   */
+  readonly orderServed?: boolean | undefined;
   /** The agent panes this machine serves, for its `snapshot` answer (M76 spec 04). See {@link CrewRouterDeps.panes}. */
   readonly panes?: () => number | null;
   /** This machine's own host name, for its `snapshot` answer (M77 spec 01). See {@link CrewRouterDeps.host}. */
@@ -689,6 +694,8 @@ export interface CrewRouterDeps {
   readonly sessions?: SessionCardSource;
   /** Absent ⇒ `hello` carries no `surfaceVersion` (M56 spec 09). */
   readonly surfaceVersion?: number | undefined;
+  /** `false` ⇒ `hello` carries no `order`: the machine has no order store, so the route cannot serve it (ADR 0202). */
+  readonly orderServed?: boolean | undefined;
   /**
    * Whether the listener this handler is mounted on was built pin-enforcing
    * (`bridge/crew/transport.ts`). **Defaults to `false`, which admits nothing but a signed request.**
@@ -1469,8 +1476,9 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       if (deps.dispatch !== undefined) hello.mention = MENTION_VERSION;
       // ADR 0201: the seen route's number, on the same terms. One integer, no secret.
       if (deps.dispatch !== undefined) hello.paneSeen = PANE_SEEN_VERSION;
-      // ADR 0202: the order route's number, on the same terms. One integer, no secret.
-      if (deps.dispatch !== undefined) hello.order = ORDER_VERSION;
+      // ADR 0202: the order route's number, on the same terms, and only where the route can serve it (a machine with
+      // no order store answers `order.unavailable`, so it must not announce it). One integer, no secret.
+      if (deps.dispatch !== undefined && deps.orderServed !== false) hello.order = ORDER_VERSION;
       // ADR 0204: the relation contract's number, on the same terms. One integer, no secret.
       if (deps.dispatch !== undefined) hello.paneRelation = PANE_RELATION_VERSION;
       return new Response(JSON.stringify(hello), {

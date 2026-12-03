@@ -64,6 +64,7 @@ export const API_ERROR_CODES = [
   "order.id_reused",
   "order.mux_failed",
   "order.member_too_old",
+  "order.unavailable",
 
   // Tab & space structure — POST /api/tab[/:id/…], /api/workspace
   "tab.create_failed",

@@ -270,7 +270,7 @@ describe("DetailRoute — remembers the pane a tab was last open on", () => {
     const router = makeRouter(panePath("w1:p1"), () => connected([a, b]));
     render(<RouterProvider router={router} />);
     await screen.findByTestId("chat");
-    expect(rememberedPaneId({ tabId: "w1:t9" })).toBe("w1:p1");
+    await waitFor(() => expect(rememberedPaneId({ tabId: "w1:t9" })).toBe("w1:p1"));
 
     await act(async () => {
       await router.navigate(panePath("w1:p2"));
