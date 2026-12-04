@@ -94,7 +94,8 @@
 // multiplexer's LIVE foreground read (`SendDeps.foregroundLive`: Herdr; the Herdr core's snapshot may
 // trail) names the pane's shell (`paneForegroundOf`, the menu sign's own `shell`), the send goes on as a
 // shell send; its receipt says `foreground: "shell"`. No read, a failed, late or empty one, or any other
-// process: refused as before, and the override road stays. A pane that
+// process: refused as before. The person's override never reads the proof: it takes the override road
+// (the text, no key) in every case, as before, also on a dead agent's box with a shell in front. A pane that
 // has a profile but whose frame S0 cannot find reads unknown(no-match): every send on it is probed,
 // and the probe's own landing spot (the row and column where the probe character appeared) is what S1
 // and S2 compare against.
@@ -5884,7 +5885,9 @@ export class SendProtocol {
     // shell itself, the rows are a leftover and the pane is a shell: the send goes on as any shell send
     // (the text, the pause, Enter), for every caller alike. No read, a failed or late one, any other
     // process, a read that may trail (`foregroundLive`), a cue or a menu sign: the refusal below, as before.
-    const deadRows = road !== null && (await this.deadAgentRows(state, snap, road));
+    // The person's override never asks for the proof: Send anyway says the text goes in with no key, so it
+    // takes the override road below in every case, as before.
+    const deadRows = road !== null && !overrideAsked(state.request) && (await this.deadAgentRows(state, snap, road));
     if (deadRows) state.shellForeground = true;
     if (road !== null && !deadRows) {
       // The person's override: on the rows they saw, the text with no key.

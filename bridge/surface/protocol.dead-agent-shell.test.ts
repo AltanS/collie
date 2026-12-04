@@ -3,8 +3,8 @@
 // no prompt stands under the box and the blind road (no profile) reads it as a live agent's (`blindRoadSign`
 // frame or footer) and refused the shell line the person sent. Where the multiplexer's LIVE foreground read
 // names the pane's shell itself, the send goes on as any shell send: the text, the pause, Enter. Every other
-// foreground answer, a read that may trail, a cue or a menu sign on the rows: refused exactly as before, and
-// the person's override road is unchanged.
+// foreground answer, a read that may trail, a cue or a menu sign on the rows: refused exactly as before. The
+// person's override never reads the proof: it takes the override road (the text, no key) in every case.
 
 import { describe, expect, test } from "bun:test";
 import { parseAnsi } from "../../web/src/lib/ansi.ts";
@@ -109,10 +109,15 @@ describe("a live foreground read names the shell: the line runs on the first sen
     }
   }
 
-  test("the person's override on the same screen goes as the shell send too: the proof makes the pane a shell", async () => {
-    const { answer, screen } = await overrideOn(DEAD, { foregroundRead: processes([{ argv: ["zsh"] }]), foregroundLive: true });
-    expect(answer.receipt).toMatchObject({ outcome: "sent", keys: ["Enter"], foreground: "shell" });
-    expect(screen.writes.map((w) => w.text)).toEqual([LINE]);
+  test("the person's override on the same screen keeps the override road: the text, no Enter, no foreground field", async () => {
+    const options: RigOptions = { foregroundRead: processes([{ argv: ["zsh"] }]), foregroundLive: true };
+    const now = await overrideOn(DEAD, options);
+    const then = await overrideOn(DEAD, { ...options, foregroundLive: false });
+    expect(now.answer.receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "override", keys: [] });
+    expect(now.answer.receipt?.foreground).toBeUndefined();
+    expect(now.screen.writes.map((w) => w.text)).toEqual([LINE]);
+    expect(now.screen.keys).toEqual([]);
+    expect(seen(now.answer, now.screen)).toEqual(seen(then.answer, then.screen));
   });
 
   test("the receipt list keeps `foreground` when the record is read back from disk", async () => {
