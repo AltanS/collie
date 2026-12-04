@@ -132,6 +132,11 @@ describe("the text the phone gets", () => {
     expect(cleanCopy(raw, false)).toBe("abcdef\ng\thj");
   });
 
+  test("the 8-bit CSI takes its parameters with it; another lone C1 byte drops alone and keeps the text after it", () => {
+    expect(cleanCopy("a\u009b31mb\u009b0mc", false)).toBe("abc");
+    expect(cleanCopy("a\u009dtail", false)).toBe("atail");
+  });
+
   test("direction marks are left as the screen leaves them", () => {
     expect(cleanCopy("a‮b‏c", false)).toBe("a‮b‏c");
   });

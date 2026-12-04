@@ -39,6 +39,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Rex: one copy read per session.** Working bullet, folded before the end of the round.
 - **Rex: no copy mark through the door.** Working bullet, folded before the end of the round.
 - **Rex: no bell mark on a quiet child.** Working bullet, folded before the end of the round.
+- **Rex: 8-bit CSI in copies.** Working bullet, folded before the end of the round.
 
 ### Changed
 
