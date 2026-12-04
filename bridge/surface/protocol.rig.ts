@@ -429,6 +429,10 @@ export function rig(
     promptEdges?: boolean;
     /** The status the multiplexer reports for the pane's agent (ADR 0199). */
     muxStatus?: SendDeps["muxStatus"];
+    /** What stands in the pane's foreground (`SendDeps.paneForeground`); absent: no read. */
+    paneForeground?: SendDeps["paneForeground"];
+    /** The foreground read is live (`SendDeps.foregroundLive`); absent: not. */
+    foregroundLive?: boolean;
   } = {},
 ): Rig {
   const pane = options.pane ?? new FakePane(options.mode ?? "claude");
@@ -467,6 +471,8 @@ export function rig(
     ledger: options.ledger,
     silhouettes: options.silhouettes,
     muxStatus: options.muxStatus,
+    paneForeground: options.paneForeground,
+    foregroundLive: options.foregroundLive,
     holds: options.holds,
     imageFile: (path: string) => (options.imageFiles ?? []).includes(path),
     promptEdges: () => options.promptEdges ?? true,

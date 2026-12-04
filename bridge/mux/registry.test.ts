@@ -187,4 +187,12 @@ describe("readsForegroundLive", () => {
     expect(readsForegroundLive(registry, "no-such-mux")).toBe(false);
     expect(readsForegroundLive(registry, undefined)).toBe(false);
   });
+
+  test("opt in, not opt out: a factory whose adapter has a foreground read and names neither field is not live", () => {
+    const quiet: MuxAdapterFactory = { ...stubFactory("quiet"), create: (where) => ({ ...stubFactory("quiet").create(where), foregroundProcesses: () => Promise.resolve(muxOk([])) }) };
+    expect(quiet.foregroundLagMs).toBeUndefined();
+    expect(quiet.foregroundLive).toBeUndefined();
+    expect(readsForegroundLive(buildMuxRegistry([quiet]), "quiet")).toBe(false);
+    expect(readsForegroundLive(buildMuxRegistry([{ ...quiet, foregroundLive: true }]), "quiet")).toBe(true);
+  });
 });

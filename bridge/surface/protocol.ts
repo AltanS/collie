@@ -91,8 +91,8 @@
 // Rows that look like a live agent's (`blindRoadSign`) refuse it, with one exception (2026-12-04): an
 // agent that died hard leaves its box or footer on screen and the shell's prompt comes back on the box's
 // prompt row. Where the sign is a box or a footer, no cue and no anchored menu sign shows, and the
-// multiplexer's LIVE foreground read (`SendDeps.foregroundLive`: Herdr; the Herdr core's snapshot may
-// trail) names the pane's shell (`paneForegroundOf`, the menu sign's own `shell`), the send goes on as a
+// multiplexer's LIVE foreground read (`SendDeps.foregroundLive`, an opt-in: Herdr; the Herdr core's
+// snapshot may trail) names the pane's shell (`paneForegroundOf`, the menu sign's own `shell`), the send goes on as a
 // shell send; its receipt says `foreground: "shell"`. No read, a failed, late or empty one, or any other
 // process: refused as before. The person's override never reads the proof: it takes the override road
 // (the text, no key) in every case, as before, also on a dead agent's box with a shell in front. A pane that
@@ -762,7 +762,7 @@ export interface SendDeps {
   readonly paneForeground?: ((paneId: string) => Promise<PaneForeground> | PaneForeground) | undefined;
   /**
    * Whether {@link paneForeground} reads the pane live (Herdr's `pane.process_info`): true only for a
-   * multiplexer whose registry entry names no `foregroundLagMs`. A read that answers from a snapshot (the
+   * multiplexer whose registry entry opts in with `foregroundLive: true` (mux/registry.ts). A read that answers from a snapshot (the
    * Herdr core, up to 3 s behind a process that just took the pane, and only the group's leader) is no
    * proof for a blind Enter. Absent or false: a shell foreground never lifts the blind road's refusal.
    */

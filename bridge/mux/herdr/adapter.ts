@@ -905,6 +905,8 @@ function herdrForegroundPids(client: HerdrRpc): (paneId: string) => Promise<read
 
 export const herdrMuxFactory: MuxAdapterFactory = {
   mux: HERDR_MUX,
+  // `pane.process_info` reads the pane's whole foreground group at the call, not from a snapshot.
+  foregroundLive: true,
   create(target: MuxTarget) {
     const client = new HerdrClient(target.endpoint, target.timeoutMs || DEFAULT_TIMEOUT_MS, dialModeOf(target.options));
     return new HerdrMux(client, herdrSessionSource(target.endpoint), Date.now, claudePaneSessions(herdrForegroundPids(client)));
