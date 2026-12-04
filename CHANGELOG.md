@@ -34,6 +34,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Pane signals: the visible side (the lead folds this line).**
 - **Pane signals: port chips, the copied text chip and the strip (the lead folds this line).**
 - **Pane signals: the bar, the percent and the ports on a row and in the pane view (the lead folds this line).**
+- **Pane signals: the design reference entry (the lead folds this line).**
 
 ### Changed
 
