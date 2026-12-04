@@ -118,6 +118,8 @@ export interface PaneSignalDeps {
   readonly ownPid?: number;
   /** A bell that marks the pane (the activity ledger's `noteBell`). */
   readonly onBell?: (paneId: string) => void;
+  /** A program's notification, its raw text, to the push (bridge/pane-notify.ts). The store keeps none of it. */
+  readonly onNotification?: (paneId: string, title: string, body: string) => void;
 }
 
 /** What the store keeps per pane. */
@@ -140,6 +142,7 @@ export class PaneSignalStore {
   private readonly tailnet: Tailnet;
   private readonly ownPid: number;
   private readonly onBell: (paneId: string) => void;
+  private readonly onNotification: (paneId: string, title: string, body: string) => void;
   /** Panes whose port list the store has not read yet: new ones, and all of them after the watch went down. */
   private readonly portsUnknown = new Set<string>();
 
@@ -149,6 +152,7 @@ export class PaneSignalStore {
     this.tailnet = deps.tailnet ?? NO_TAILNET;
     this.ownPid = deps.ownPid ?? -1;
     this.onBell = deps.onBell ?? (() => undefined);
+    this.onNotification = deps.onNotification ?? (() => undefined);
   }
 
   /** Whether the adapter declares any signal: with none, the wrapper leaves the adapter as it is. */
@@ -169,6 +173,10 @@ export class PaneSignalStore {
         return this.takePorts(paneId, signal);
       case "bell":
         return this.takeBell(paneId);
+      case "notification":
+        // Handed on and forgotten: nothing on the pane's row changes.
+        this.onNotification(paneId, signal.title, signal.body);
+        return false;
       default:
         return false;
     }

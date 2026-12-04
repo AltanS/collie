@@ -35,6 +35,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Groundwork for pane signals: progress.** A program that reports its progress (OSC 9;4) puts a state and a percent on its session row. The bridge clears it when the program says so, when the session goes, and after 15 minutes with no new report. Nothing shows yet. (#897)
 - **Groundwork for pane signals: ports.** The ports a program in a session listens on ride on its session row for a client at `read`, each with a link when the tailnet reaches it. The address and the process never leave the bridge. (#898)
 - **Groundwork for pane signals: the bell.** A bell from a program in a session marks the session unseen until you open it, a shell too, unless an attached terminal had that session in front. A bell sends no push. (#897)
+- **Groundwork for pane signals: program notifications.** A program in a session can ask for a push (OSC 9 or OSC 777). The bridge sends it only when the new notification setting `program` is on; it is off by default. The push names the session, carries the masked words of the program, and is capped at three at once and then one a minute per session. (#899)
 
 ### Changed
 

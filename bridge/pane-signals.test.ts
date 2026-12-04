@@ -273,3 +273,15 @@ describe("the ledger's bell stamp", () => {
     });
   });
 });
+
+describe("a notification", () => {
+  test("is handed on with its raw text and changes nothing on the row", async () => {
+    const heard: string[][] = [];
+    const { send, inner, paneOf, changed } = rig(ALL, { onNotification: (id, title, body) => void heard.push([id, title, body]) });
+    inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
+    send("p", { kind: "notification", title: "T", body: "B" });
+    expect(heard).toEqual([["p", "T", "B"]]);
+    expect(changed).toEqual([]);
+    expect(await paneOf("p")).toEqual(pane("p"));
+  });
+});

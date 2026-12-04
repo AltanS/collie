@@ -42,6 +42,8 @@ import { withAgentHints } from "./beacon/hint.ts";
 import { repoFactsOf } from "./repo-facts.ts";
 import { withRepoFacts } from "./repo-facts-mux.ts";
 import { withPaneSignals } from "./pane-signals-mux.ts";
+import { ProgramNotifier } from "./pane-notify.ts";
+import { pushName } from "./push-name.ts";
 import { mintClipboardId, PaneSignalStore, tailnetOf } from "./pane-signals-store.ts";
 import { gitBinary } from "./changes.ts";
 import { withWorktreeCapability } from "./worktree-capability.ts";
@@ -2081,6 +2083,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
     ownPid: process.pid,
     // A bell marks the pane unseen in the ledger (ADR 0206); it never moves `activeAt`, so no push.
     onBell: (paneId) => activity.noteBell(name, paneId),
+    // A program's notification goes to its own push (bridge/pane-notify.ts), built below with the sink.
+    onNotification: (paneId, title, body) => void programPushes.notify(paneId, title, body),
   });
   const herdr = withPaneSignals(facted, signals);
   askForeground.setRead(name, herdr.foregroundProcesses?.bind(herdr));
@@ -2206,6 +2210,22 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const sink = makeNotifySink(push, herdPushGate(crew.mode, snooze), herdTagFor(isPrimary, name), {
     session: isPrimary ? undefined : name,
   });
+  // A program's own notification (ADR 0206): off until the person turns on "Program notifications", one
+  // slot per pane, three at once and then one a minute. The same mute gate, so peer mode pushes none.
+  const programPushes = new ProgramNotifier({
+    push,
+    mute: herdPushGate(crew.mode, snooze),
+    herdTag: herdTagFor(isPrimary, name),
+    session: isPrimary ? undefined : name,
+    enabled: () => notifyPrefs.current().program,
+    nameOf: (paneId) => {
+      const now = engine.current();
+      const view = now.agents.find((pane) => pane.paneId === paneId) ?? now.shellPanes.find((pane) => pane.paneId === paneId);
+      return view === undefined ? undefined : pushName(view);
+    },
+    now: Date.now,
+  });
+  engine.onRemove((paneId) => programPushes.forget(paneId));
   // What each blocked pane waits on, read from its journal on the poll, so its push can say it
   // (waiting-words.ts, ADR 0186). On by default; off when the config says `push_words = false`, when
   // transcripts are off, or in peer mode (the lead pushes for this machine, with no words). The Settings

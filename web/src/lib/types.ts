@@ -2988,6 +2988,9 @@ export interface NotifyPrefs {
   /** A needs-you push says what the agent waits on, in its own words, masked (ADR 0186). Default on. The
    *  bridge's `push_words = false` turns the words off whatever this says. Absent from an older bridge. */
   words?: boolean;
+  /** A push when a program in a pane asks for one (OSC 9 or OSC 777, ADR 0206). Default off. Offer the switch only
+   *  where a session's `MuxConfig.paneSignals` lists `notification`. Absent from an older bridge: read it as off. */
+  program?: boolean;
 }
 
 /**

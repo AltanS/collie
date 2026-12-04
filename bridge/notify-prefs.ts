@@ -42,6 +42,12 @@ export interface NotifyPrefs {
    *  the coordinator reads it live when an alert fires. `[bridge] push_words = false` in the config
    *  turns the words off for the whole bridge whatever this says: an off anywhere is off. */
   words: boolean;
+  /**
+   * A push when a program in a pane asks for one (OSC 9 or OSC 777, ADR 0206, bridge/pane-notify.ts). Default
+   * OFF, and a stored file without the key reads as off: a program chooses these words, so a person turns
+   * them on. Only a multiplexer that declares `notification` (`MuxConfig.paneSignals`) can send one.
+   */
+  program: boolean;
 }
 
 export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = {
@@ -53,6 +59,7 @@ export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = {
   machines: true,
   decisions: true,
   words: true,
+  program: false,
 };
 
 /**
@@ -71,6 +78,7 @@ export function coerceNotifyPrefs(raw: JsonValue | undefined): NotifyPrefs {
     machines: typeof o.machines === "boolean" ? o.machines : DEFAULT_NOTIFY_PREFS.machines,
     decisions: typeof o.decisions === "boolean" ? o.decisions : DEFAULT_NOTIFY_PREFS.decisions,
     words: typeof o.words === "boolean" ? o.words : DEFAULT_NOTIFY_PREFS.words,
+    program: typeof o.program === "boolean" ? o.program : DEFAULT_NOTIFY_PREFS.program,
   };
 }
 
@@ -116,6 +124,7 @@ export class NotifyPrefsStore {
     if (patch.machines !== undefined) this.prefs.machines = patch.machines;
     if (patch.decisions !== undefined) this.prefs.decisions = patch.decisions;
     if (patch.words !== undefined) this.prefs.words = patch.words;
+    if (patch.program !== undefined) this.prefs.program = patch.program;
     await this.save();
     return this.current();
   }
