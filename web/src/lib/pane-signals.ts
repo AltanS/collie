@@ -62,10 +62,14 @@ export function paneSignalPorts(pane: Pick<AgentView, "ports">): ShownPort[] {
   return [...shown.values()].toSorted((a, b) => a.port - b.port);
 }
 
-/** The copy a pane holds: the bridge's id for it, and whether it is over the cap (nothing to fetch). Null when none. */
+/**
+ * The copy a pane holds: the bridge's id for it, its size in bytes (absent when the mark has no usable number), and
+ * whether it is over the cap (nothing to fetch). Null when none.
+ */
 export interface ShownCopy {
   id: string;
   tooLarge: boolean;
+  bytes?: number;
 }
 
 export function paneSignalCopy(pane: Pick<AgentView, "clipboard">): ShownCopy | null {
@@ -73,5 +77,8 @@ export function paneSignalCopy(pane: Pick<AgentView, "clipboard">): ShownCopy | 
   if (mark === undefined || mark === null) return null;
   const id = asJsonString(mark.id);
   if (id === undefined || id === "") return null;
-  return { id, tooLarge: mark.tooLarge === true };
+  const bytes = asJsonNumber(mark.bytes);
+  const shown: ShownCopy = { id, tooLarge: mark.tooLarge === true };
+  if (bytes !== undefined && Number.isFinite(bytes) && bytes >= 0) shown.bytes = bytes;
+  return shown;
 }

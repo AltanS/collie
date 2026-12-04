@@ -14,9 +14,17 @@ describe("PortChip", () => {
     expect(link.className).toContain("font-mono");
   });
 
-  it("is a link for https too", () => {
-    render(<PortChip port={{ port: 443, url: "https://dev.example/" }} />);
-    expect(screen.getByRole("link", { name: ":443" })).toHaveAttribute("href", "https://dev.example/");
+  it.each([
+    ["https", "https://dev.example/"],
+    ["javascript", "javascript:alert(1)"],
+    ["data", "data:text/html,hi"],
+    ["a bare host", "dev.example:3000"],
+    ["not an address", "not a url"],
+    ["ftp", "ftp://dev.example/"],
+  ])("is drawn as a local port with no link when the url is %s", (_name, url) => {
+    render(<PortChip port={{ port: 443, url }} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByRole("button", { name: ":443" })).toHaveAttribute("data-local");
   });
 
   it("is no link when there is no url: a muted button", () => {
