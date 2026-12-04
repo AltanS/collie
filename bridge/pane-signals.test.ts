@@ -121,13 +121,13 @@ describe("progress", () => {
 });
 
 describe("ports", () => {
-  const TAILNET = tailnetOf(["machine.example.ts.net", "100.64.0.9", "[fd7a:115c::9]"]);
+  const TAILNET = tailnetOf(["machine.example.ts.net", "100.101.2.3", "[fd7a:115c::9]"]);
   const list = (ports: { port: number; address: string; pid?: number }[], status: "ok" | "partial" | "unsupported" = "ok") => ({ kind: "ports" as const, status, ports });
 
   test("the tailnet facts are read from the hosts list: the dotted name, and the IPs without brackets or ports", () => {
     expect(TAILNET.name).toBe("machine.example.ts.net");
-    expect([...TAILNET.addresses].toSorted()).toEqual(["100.64.0.9", "fd7a:115c::9"]);
-    expect(tailnetOf(["100.64.0.9:8787", "machine"]).name).toBeUndefined();
+    expect([...TAILNET.addresses].toSorted()).toEqual(["100.101.2.3", "fd7a:115c::9"]);
+    expect(tailnetOf(["100.101.2.3:8787", "machine"]).name).toBeUndefined();
     expect(tailnetOf([]).name).toBeUndefined();
   });
 
@@ -138,7 +138,7 @@ describe("ports", () => {
       { port: 8080, address: "127.0.0.1" },
       { port: 3000, address: "0.0.0.0" },
       { port: 5173, address: "::" },
-      { port: 9000, address: "100.64.0.9" },
+      { port: 9000, address: "100.101.2.3" },
       { port: 9001, address: "fd7a:115c::9" },
       { port: 9002, address: "192.168.1.4" },
     ]));
@@ -168,9 +168,9 @@ describe("ports", () => {
   test("no address, pid or process name reaches the pane", async () => {
     const { send, paneOf, inner } = rig(ALL, { tailnet: TAILNET });
     inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
-    send("p", list([{ port: 3000, address: "100.64.0.9", pid: 4242 }]));
+    send("p", list([{ port: 3000, address: "100.101.2.3", pid: 4242 }]));
     const text = JSON.stringify((await paneOf("p"))?.ports);
-    expect(text).not.toContain("100.64.0.9");
+    expect(text).not.toContain("100.101.2.3");
     expect(text).not.toContain("4242");
   });
 
