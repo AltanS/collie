@@ -83,9 +83,36 @@ export class PaneSignalStore {
    * One signal from the watch. Returns whether the pane's published facts may have changed, so the
    * caller knows whether a re-read is worth it. Never throws.
    */
-  take(_paneId: string, signal: PaneSignal): boolean {
+  take(paneId: string, signal: PaneSignal): boolean {
     if (!this.kinds.has(signal.kind)) return false;
-    return false;
+    switch (signal.kind) {
+      case "progress":
+        return this.takeProgress(paneId, signal);
+      default:
+        return false;
+    }
+  }
+
+  /** A progress report replaces the last; `remove` clears it. A repeat of the same report only renews its time. */
+  private takeProgress(paneId: string, signal: Extract<PaneSignal, { kind: "progress" }>): boolean {
+    const entry = this.entry(paneId);
+    const before = entry.progress?.report;
+    if (signal.state === "remove") {
+      delete entry.progress;
+      return before !== undefined;
+    }
+    const report: PaneProgressReport =
+      signal.value === undefined ? { state: signal.state } : { state: signal.state, value: Math.round(Math.min(100, Math.max(0, signal.value))) };
+    entry.progress = { report, at: this.now() };
+    return before?.state !== report.state || before.value !== report.value;
+  }
+
+  private entry(paneId: string): PaneEntry {
+    const found = this.panes.get(paneId);
+    if (found !== undefined) return found;
+    const made: PaneEntry = {};
+    this.panes.set(paneId, made);
+    return made;
   }
 
   /** The watch went down: anything a missed signal could have ended is dropped. */

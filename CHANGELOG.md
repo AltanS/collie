@@ -32,6 +32,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **`collie console` shows your service on one terminal screen (experimental).** Type `collie console` in a terminal to open it and `q` to leave. It has three views: the service of one instance with its addresses and the counts of sessions, devices and crew members; the doctor's findings, each with the command to type; and every verb with its usage. It is read only, so it runs no command and changes nothing, and it does not open in a pipe, in CI or in a pane where an agent works.
 - **Groundwork for pane signals: Rex passes on what a program in a pane tells its terminal.** A bell, a request for a notification, a progress report, the ports a program listens on and a copy to the clipboard now reach Collie from a Rex pane. Nothing shows yet, and there is nothing to turn on or off. (#897, #898, #899)
 - **Groundwork for pane signals: the bridge keeps them per pane, and decides who may read each field.** A table now names, for every field of a session row, the lowest client token level that reads it. The new fields: progress and the bell at `see`, ports at `read`, and the copy at no client level. Nothing changes for an existing field. (#897, #898, #899)
+- **Groundwork for pane signals: progress.** A program that reports its progress (OSC 9;4) puts a state and a percent on its session row. The bridge clears it when the program says so, when the session goes, and after 15 minutes with no new report. Nothing shows yet. (#897)
 
 ### Changed
 
