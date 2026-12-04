@@ -127,6 +127,8 @@ export interface PaneSignalDeps {
   readonly ownPid?: number;
   /** A bell that marks the pane (the activity ledger's `noteBell`). */
   readonly onBell?: (paneId: string) => void;
+  /** Whether the pane is quiet (`quietWhenDone`, ADR 0204: a child the multiplexer recorded): its bell marks nothing. */
+  readonly quiet?: (paneId: string) => boolean;
   /** A program's notification, its raw text, to the push (bridge/pane-notify.ts). The store keeps none of it. */
   readonly onNotification?: (paneId: string, title: string, body: string) => void;
 }
@@ -165,6 +167,7 @@ export class PaneSignalStore {
   private readonly tailnet: Tailnet;
   private readonly ownPid: number;
   private readonly onBell: (paneId: string) => void;
+  private readonly quiet: (paneId: string) => boolean;
   private readonly onNotification: (paneId: string, title: string, body: string) => void;
   private readonly mintId: () => string;
   /** Panes whose port list the store has not read yet: new ones, and all of them after the watch went down. */
@@ -176,6 +179,7 @@ export class PaneSignalStore {
     this.tailnet = deps.tailnet ?? NO_TAILNET;
     this.ownPid = deps.ownPid ?? -1;
     this.onBell = deps.onBell ?? (() => undefined);
+    this.quiet = deps.quiet ?? (() => false);
     this.onNotification = deps.onNotification ?? (() => undefined);
     this.mintId = deps.mintId ?? mintClipboardId;
   }
@@ -299,9 +303,11 @@ export class PaneSignalStore {
    * A bell, by a terminal's own rule: a bell from the pane an attached terminal has in front marks nothing,
    * because the person at that terminal heard it. Every other bell marks the pane. "In front" is the
    * newest snapshot's `focused` (on Rex: a client attached, the block shown, and the window's focused block).
+   * A quiet pane (`quietWhenDone`, a child the multiplexer recorded) gets no mark either: this is the one place a bell is stamped,
+   * for this machine's panes and, on a member, for the panes it sends its lead.
    */
   private takeBell(paneId: string): boolean {
-    if (this.focused.has(paneId)) return false;
+    if (this.focused.has(paneId) || this.quiet(paneId)) return false;
     this.onBell(paneId);
     return true;
   }

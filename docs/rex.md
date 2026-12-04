@@ -107,7 +107,8 @@ session's row. A program prints an escape code for each, so any program can send
 
 A bell marks the session unseen, a shell too, until you open it. A bell from the session that an
 attached Rex app shows marks nothing, because you heard it there. A Linux Rex server has no app,
-so there every bell marks. A bell sends no push.
+so there every bell marks. A bell sends no push. A child session that sends no push when it finishes
+(`quietWhenDone`, see [the API](api.md)) gets no bell mark either.
 
 ### Notifications
 

@@ -38,6 +38,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Rex: program push title mark.** Working bullet, folded before the end of the round.
 - **Rex: one copy read per session.** Working bullet, folded before the end of the round.
 - **Rex: no copy mark through the door.** Working bullet, folded before the end of the round.
+- **Rex: no bell mark on a quiet child.** Working bullet, folded before the end of the round.
 
 ### Changed
 

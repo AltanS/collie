@@ -2083,6 +2083,11 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
     ownPid: process.pid,
     // A bell marks the pane unseen in the ledger (ADR 0206); it never moves `activeAt`, so no push.
     onBell: (paneId) => activity.noteBell(name, paneId),
+    // A quiet pane (`quietWhenDone`, ADR 0204) gets no bell mark, read off the newest snapshot (ADR 0206).
+    quiet: (paneId) => {
+      const now = engine.current();
+      return (now.agents.find((a) => a.paneId === paneId) ?? now.shellPanes.find((a) => a.paneId === paneId))?.quietWhenDone === true;
+    },
     // A program's notification goes to its own push (bridge/pane-notify.ts), built below with the sink.
     onNotification: (paneId, title, body) => void programPushes.notify(paneId, title, body),
   });
