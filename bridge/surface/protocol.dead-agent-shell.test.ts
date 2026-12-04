@@ -15,6 +15,7 @@ import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
 import type { SendAnswer } from "../../web/src/lib/surface/send.ts";
 import type { ForegroundProcess } from "../journal/types.ts";
 import { createPaneForeground, sharedForegroundRead, type ForegroundOutcome, type PaneForeground } from "../pane-binary.ts";
+import { runAsDoor } from "../door/mark.ts";
 import { blindRoadSign, BLIND_SETTLE_MS, leftByDeadAgent } from "./protocol.ts";
 import { NO_PROFILE, pane, rig, ScreenPane, useScratchDir, type RigOptions } from "./protocol.override-reach.rig.ts";
 
@@ -192,5 +193,38 @@ describe("the gates before the blind road stay first", () => {
     const { answer, screen } = await sendOn(DEAD, shell, { fromPhone: true, secret: true });
     expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "no_secret_field", keys: [] });
     expect(screen.writes).toEqual([]);
+  });
+});
+
+// The local door's send and a client token's `POST /api/send` are the route's own request (`fromPhone`), so on a
+// dead agent's pane they reach the blind road. There they do exactly what a send does on a plain shell pane, which
+// presses Enter with no foreground read at all: the same writes, the same keys, the same outcome. Only the receipt's
+// `foreground` says which way it went. (A client token's `message.send` goes through WalkyTalky, which refuses a pane
+// with no agent first: bridge/walky/client-send.test.ts.)
+describe("the door's send on a dead agent's pane is a plain shell pane's send, no wider (2026-12-04 review)", () => {
+  const CALLER = { label: "lab-client", pid: 4242, uid: 1000, startTime: 7, exe: null, argv0: null };
+  const live: RigOptions = { foregroundRead: processes([{ argv: ["bash"] }]), foregroundLive: true };
+
+  test("the dead box with a live shell, and a plain shell screen: the same text, the same Enter, the same outcome", async () => {
+    const dead = new ScreenPane(DEAD);
+    const plain = new ScreenPane(PROMPT);
+    const onDead = await runAsDoor(CALLER, () => rig(dead, { harness: NO_PROFILE, ...live }).send(LINE, { fromPhone: true }));
+    const onPlain = await runAsDoor(CALLER, () => rig(plain, { harness: NO_PROFILE, ...live }).send(LINE, { fromPhone: true }));
+    expect(onDead.receipt).toMatchObject({ outcome: "sent", keys: ["Enter"], foreground: "shell" });
+    expect(onPlain.receipt?.foreground).toBeUndefined();
+    // Everything but the screen's own hash and `foreground`: the two screens differ, the sends do not.
+    const sameSend = (answer: SendAnswer, screen: ScreenPane) => {
+      const r = answer.receipt!;
+      return { outcome: r.outcome, reason: r.reason, keys: r.keys, gapsMs: r.gapsMs, saw: r.saw, detail: r.detail, offers: answer.offers, writes: screen.writes, typed: screen.keys };
+    };
+    expect(sameSend(onDead, dead)).toEqual(sameSend(onPlain, plain));
+    expect(dead.writes.map((w) => w.text)).toEqual([LINE]);
+  });
+
+  test("the dead box with no proof: the door's send is refused as the phone's is", async () => {
+    const dead = new ScreenPane(DEAD);
+    const answer = await runAsDoor(CALLER, () => rig(dead, { harness: NO_PROFILE, foreground: "unknown", foregroundLive: true }).send(LINE, { fromPhone: true }));
+    expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "not_free", keys: [] });
+    expect(dead.writes).toEqual([]);
   });
 });

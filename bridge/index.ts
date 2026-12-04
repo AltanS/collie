@@ -2337,8 +2337,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
           paneHarness: foregroundRead === undefined ? undefined : createPaneHarness({ read: foregroundRead, binaries: harnessBinaries, probe: paneProbe }),
           // The blind road's menu sign by what stands in the foreground (M102 spec 12); no read: unknown.
           paneForeground: foregroundRead === undefined ? undefined : createPaneForeground(foregroundRead),
-          // A shell there lifts the blind road's refusal of a dead agent's box only on a live read: a
-          // multiplexer that answers from a snapshot names `foregroundLagMs` (the Herdr core).
+          // A shell there lifts the blind road's refusal of a dead agent's box only on a live read: only a
+          // multiplexer whose registry entry opts in (`foregroundLive: true`, Herdr) reads live.
           foregroundLive: foregroundRead !== undefined && readsForegroundLive(muxRegistry, built.adapter.mux),
           starting: (paneId, named) => launchWindow.starting(name, paneId, named, foregroundHarness?.(paneId)),
           framed: (paneId, harness) => launchWindow.framed(name, paneId, harness),

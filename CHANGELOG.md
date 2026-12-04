@@ -53,6 +53,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **After an agent crashes, a line sent from the phone runs in the shell on the first tap.** An agent that ends hard can leave its input box and footer on the screen, with the shell prompt drawn inside the box. Collie took that for a live agent and refused the send, so starting the agent again took Send anyway, then Enter on the Keys pad. On Herdr, which tells Collie that the shell itself runs in the pane, the line now goes in with Enter as in any shell. On tmux, zellij and the other terminals nothing changes.
 - **The "Collie cannot read this screen" card closes when another program takes the pane.** After an agent started in the pane, the card and its Send anyway stayed over the agent's screen until the next send. It now goes as soon as the pane runs another program.
 - **Send anyway after a crashed agent still types with no key.** On a pane where an agent crashed, Send anyway types your text and leaves Enter to you on the Keys pad, as it says, also where Collie could send the line itself.
+- **The shell send after a crashed agent needs the shell itself in the pane.** Collie sends the line with Enter only where Herdr names the shell as the pane's program, not a program that a script interpreter runs under a shell's name; anything else is refused as before.
 
 ## [1.32.0] - 2026-12-03
 

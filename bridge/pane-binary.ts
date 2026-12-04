@@ -265,8 +265,12 @@ export function createPaneHarness(deps: { readonly read: ForegroundRead; readonl
 
 /**
  * WHAT STANDS IN A PANE'S FOREGROUND, for the blind road (M102 spec 12): a pane no profile reads.
- *  • `shell`: every foreground process is an interactive shell of {@link SHELL_NAMES}, with no script
- *    or command argument (flags only, a login shell's `-bash` included). The pane waits at a prompt.
+ *  • `shell`: every foreground process is an interactive shell of {@link SHELL_NAMES} by its first word,
+ *    with no script or command argument (flags only, a login shell's `-bash` included). The pane waits
+ *    at a prompt. An interpreter running a script is a program, whatever the script is named (so a shell
+ *    written as a script, xonsh under python3, reads as a program). A known limit: a program that sets
+ *    its own argv to a shell's name (`exec -a -bash prog`) reads as that shell, since argv is all the
+ *    multiplexer reports.
  *  • `program`: any other foreground process (a shell running a child shows the child; `bash x.sh`
  *    and `bash -c …` run a script). It may be asking something.
  *  • `unknown`: no read (tmux, zellij, tuios and tern have none here; a read that fails or is slow), an
@@ -288,9 +292,9 @@ export function paneForegroundOf(processes: readonly ForegroundProcess[]): PaneF
 function foregroundOfOne(process: ForegroundProcess): PaneForeground {
   const [first, ...rest] = process.argv;
   if (first === undefined || first.length === 0) return "unknown";
-  // An interpreter that runs a shell's script (`python3 /usr/bin/xonsh`) is that shell.
-  const [program, args] = isInterpreter(first) && rest[0] !== undefined ? [rest[0], rest.slice(1)] : [first, rest];
-  return SHELL_NAMES.has(programName(program)) && args.every((arg) => arg.startsWith("-")) ? "shell" : "program";
+  // The process's first word decides. An interpreter that runs a script is a program, also when the
+  // script is named like a shell (`node ./bash`, 2026-12-04 review): a file's name is anyone's to pick.
+  return SHELL_NAMES.has(programName(first)) && rest.every((arg) => arg.startsWith("-")) ? "shell" : "program";
 }
 
 /** A program's name: the last path part, a login shell's leading `-` and a `.exe` cut, lower case. */

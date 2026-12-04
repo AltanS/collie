@@ -537,7 +537,14 @@ describe("paneForegroundOf: what stands in the pane's foreground, for the blind 
       expect(paneForegroundOf([p(`-${name}`)])).toBe("shell");
     }
     expect(paneForegroundOf([p("C:\\Program Files\\PowerShell\\7\\pwsh.exe", "-NoLogo")])).toBe("shell");
-    expect(paneForegroundOf([p("python3", "/usr/bin/xonsh")])).toBe("shell");
+  });
+
+  test("the first word decides: an interpreter's script named like a shell is a program (2026-12-04 review)", () => {
+    expect(paneForegroundOf([p("node", "./bash")])).toBe("program");
+    expect(paneForegroundOf([p("python3", "/tmp/zsh")])).toBe("program");
+    expect(paneForegroundOf([p("bun", "x/fish", "-i")])).toBe("program");
+    // A shell written as a script is a program too: the stricter answer, its rows read the anchored menu sign.
+    expect(paneForegroundOf([p("python3", "/usr/bin/xonsh")])).toBe("program");
   });
 
   test("a child in the foreground, a shell running a script or a command, is a program", () => {

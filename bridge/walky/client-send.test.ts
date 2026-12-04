@@ -174,6 +174,14 @@ describe("message.send", () => {
     expect(typed.at(-1)).toBe(`[/walky-talky ${String(body.id)}]`);
   });
 
+  test("a session whose agent died (its pane a shell again, as the bridge lists it) is refused not_an_agent before the Send Protocol (2026-12-04)", async () => {
+    const r = rig({ panes: [pane("w1:p5", { instance: "eeee" })] });
+    // The bridge lists a pane whose agent died among its shell panes: no agent, no harness (bridge/index.ts walkyRawPanes).
+    r.host.list[0] = { ...r.host.list[0]!, agent: false, harness: null };
+    expect(await r.send.send(at("w1:p5", "eeee", "echo hi", "dead-req-01"))).toMatchObject({ ok: false, status: 409, code: "send.not_an_agent" });
+    expect(r.host.sends).toEqual([]);
+  });
+
   test("a session that is no agent, unknown, replaced, or a machine with WalkyTalky off is refused before anything is typed", async () => {
     const r = rig();
     expect(await r.send.send(at("w1:p9", "dddd", "hi", "shell-req-1"))).toMatchObject({ ok: false, status: 409, code: "send.not_an_agent" });

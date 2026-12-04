@@ -217,6 +217,15 @@ describe("refusals", () => {
     expect(r.host.sends).toEqual([]);
   });
 
+  test("a pane whose agent died is a shell pane now: a delivery to it is refused before the Send Protocol (2026-12-04)", async () => {
+    const r = rig([pane("w1:p4")]);
+    // The bridge lists a pane whose agent died among its shell panes: no agent, no harness (bridge/index.ts walkyRawPanes).
+    r.host.list[0] = { ...r.host.list[0]!, agent: false, harness: null };
+    expect(await r.service.send(send("wt_aaaaaaaaaaa4", "local/w1:p4"), operator)).toMatchObject({ receipts: [{ state: "refused", reason: "not an agent pane" }] });
+    await r.service.deliverer.settled();
+    expect(r.host.sends).toEqual([]);
+  });
+
   test("COLLIE_WALKY=off refuses `off` and logs nothing", async () => {
     const r = rig([pane("w1:p1")], { enabled: () => false });
     expect(await r.service.send(send("wt_aaaaaaaaaaa1", "local/w1:p1"), operator)).toMatchObject({ receipts: [{ state: "refused", reason: "off" }] });
