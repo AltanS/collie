@@ -155,9 +155,23 @@ function storedOf(entry: PersonClaim | undefined): ParentStored {
   return "root" in entry ? "root" : "under";
 }
 
-/** Set or clear one pane's parent, after every write before it. Never throws: every failure is a refusal. */
+/**
+ * Set or clear one pane's parent, after every write before it. Never throws: every failure is a refusal. A throw
+ * from the rows read, the store, the apply or the audit is `relation.unavailable` (the machine could not keep it,
+ * no fault of the caller's), never a rejection that leaves the request with no answer.
+ */
 export function setParent(paneId: string, request: ParentRequest, deps: ParentDeps): Promise<ParentResult> {
-  return deps.lane.run(() => setNow(paneId, request, deps));
+  return deps.lane.run(() => setOrUnavailable(paneId, request, deps));
+}
+
+/** {@link setNow}, with every throw turned into `relation.unavailable` and a log line. */
+async function setOrUnavailable(paneId: string, request: ParentRequest, deps: ParentDeps): Promise<ParentResult> {
+  try {
+    return await setNow(paneId, request, deps);
+  } catch (err) {
+    console.warn(`[pane-parents] a choice failed: ${err instanceof Error ? err.message : String(err)}`);
+    return parentRefusal("relation.unavailable");
+  }
 }
 
 /** The entry a request asks for, or the refusal that stops it. */
@@ -191,7 +205,9 @@ async function setNow(paneId: string, request: ParentRequest, deps: ParentDeps):
   const current = deps.store.get(deps.session, paneId);
   const next = entry ?? undefined;
   if (sameEntry(current, next)) return answer("unchanged", current);
-  if (!(await deps.store.set(deps.session, paneId, entry))) return parentRefusal("relation.bad_body");
+  // The store keeps no such key (a session name or pane id past its bound): the machine cannot keep it, and the
+  // body was right, so not `relation.bad_body` (counsel, 2026-12-04).
+  if (!(await deps.store.set(deps.session, paneId, entry))) return parentRefusal("relation.unavailable");
   const outcome = entry === null ? "cleared" : "set";
   deps.audit({ paneId, parent: request.parent, outcome, stored: storedOf(next) });
   deps.applyNow();

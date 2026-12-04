@@ -409,7 +409,7 @@ function parentSection(): string[] {
         ["`400`", "`relation.bad_body`", "the body is not JSON, or `requestId` or `parent` is missing or of the wrong kind", "fix the request"],
         ["`404`", "`relation.unknown_row`", "the session `<id>` is not in that session list now", "read the sessions again"],
         ["`404`", "`relation.unknown_parent`", "the parent is not in that session list now", "read the sessions again"],
-        ["`404`", "`relation.unavailable`", "this machine keeps no such choice, and says `paneRelation` below `2`", "read `paneRelation` in `GET /api/config` first"],
+        ["`404`", "`relation.unavailable`", "this machine keeps no such choice (it says `paneRelation` below `2`), or could not keep this one", "read `paneRelation` in `GET /api/config` first; at `2`, try again later"],
         ["`409`", "`relation.self`", "the parent is the session itself", "pick another parent"],
         ["`409`", "`relation.cycle`", "the parent already sits under the session", "move the parent out first"],
         ["`409`", "`relation.recorded`", "the multiplexer recorded the session's parent, or keeps it in its parent's tab", "do not offer the move on that row"],

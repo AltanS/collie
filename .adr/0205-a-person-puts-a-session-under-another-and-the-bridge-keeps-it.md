@@ -97,3 +97,18 @@ The app side decides how the two gestures share a row. It shows nothing of this 
 5. **Words.** The app shows the `relation.*` sentence of the bridge; one fallback string covers an answer with
    none. The codes are not added to the catalogues in this change, as the Consequences say.
 6. **Not decided here.** A child's place among its siblings is the place order's, not chosen by hand.
+
+## Addendum (2026-12-04): a reused pane id, and a store failure
+
+1. **A kept entry may land on a reused pane id. Not built yet.** A multiplexer server that restarts while the
+   bridge is down can hand the same small ids to new panes (identity rule 4 holds only for the bridge's life).
+   No adapter puts a pane-life identity on `MuxPane`: tmux (`%7`), zellij (`terminal_7`) and tern read none;
+   Herdr's `pane.list` carries `terminal_id` and the core's `terminal.list` a terminal `pid`, neither parsed, and
+   Herdr's not probed; tuios and rex ids are UUIDs, so no gap there. The design for a later change: an optional
+   `MuxPane.life` (tmux `#{pane_pid}` on its listing, the core's terminal `pid`, Herdr `terminal_id` once probed),
+   passed to `sweep`; an entry gains an optional `life`, a mismatch drops it, an entry with none is stamped, a
+   pane with none keeps today's rule. The file stays `v: 1`: `entryOf` ignores an unknown key, so a roll back
+   reads it. It needs three adapters, their fakes and the contract table, more than this fix was given.
+2. **A store failure is not a bad request. Built.** A `false` from the store, and a throw from the rows read,
+   the store or the engine's apply, answer `404 relation.unavailable`, where they answered `relation.bad_body`
+   or rejected; the lane takes the next write.

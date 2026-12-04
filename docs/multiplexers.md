@@ -840,7 +840,10 @@ profile names as the last row. Collie then cannot tell which agent runs there, s
 either. An agent that exited leaves its last screen behind with a shell prompt under it; that pane is
 a shell again, and the send goes through. An agent that crashed can leave its input box and footer on
 screen with the shell prompt inside the box. On Herdr, which tells Collie which program runs in the
-pane, a pane whose program is the shell itself takes the send too.
+pane, a pane whose program is the shell itself takes a send from your paired device too. A message
+from another agent, a hook or the command line is still refused there. Collie checks the program once
+more right before Enter, and if anything but the shell stands there now, it leaves the text typed and
+presses no Enter.
 
 | Agent | Enter during a turn | Send key | Probe | Checked against |
 | ----- | ------------------- | -------- | ----------------- | --------------- |
