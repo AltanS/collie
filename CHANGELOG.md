@@ -34,6 +34,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Groundwork for pane signals: the bridge keeps them per pane, and decides who may read each field.** A table now names, for every field of a session row, the lowest client token level that reads it. The new fields: progress and the bell at `see`, ports at `read`, and the copy at no client level. Nothing changes for an existing field. (#897, #898, #899)
 - **Groundwork for pane signals: progress.** A program that reports its progress (OSC 9;4) puts a state and a percent on its session row. The bridge clears it when the program says so, when the session goes, and after 15 minutes with no new report. Nothing shows yet. (#897)
 - **Groundwork for pane signals: ports.** The ports a program in a session listens on ride on its session row for a client at `read`, each with a link when the tailnet reaches it. The address and the process never leave the bridge. (#898)
+- **Groundwork for pane signals: the bell.** A bell from a program in a session marks the session unseen until you open it, a shell too, unless an attached terminal had that session in front. A bell sends no push. (#897)
 
 ### Changed
 

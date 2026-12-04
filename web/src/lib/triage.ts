@@ -44,9 +44,16 @@ export interface TriageSection {
  * Both timestamps absent (an older bridge) yields `false`, so the section is simply empty there.
  */
 export function isUnseen(a: AgentView): boolean {
+  // A bell no attached terminal had in front (ADR 0206) marks any pane, a shell too, until it is opened.
+  if (rangUnseen(a)) return true;
   // A child the multiplexer recorded reports its finish to its parent (`quietWhenDone`, set by the bridge,
   // ADR 0204): it is never unseen on its own. A blocked one still needs you; that is `bucketOf`'s first rule.
   return a.kind !== "shell" && a.quietWhenDone !== true && (a.status === "done" || a.status === "idle") && settledUnseen(a);
+}
+
+/** Whether a program in the pane rang the bell after the pane was last opened (`lastBellAt`, ADR 0206). */
+export function rangUnseen(a: Pick<AgentView, "lastBellAt" | "lastSeenAt">): boolean {
+  return a.lastBellAt !== undefined && a.lastSeenAt !== undefined && a.lastBellAt > a.lastSeenAt;
 }
 
 /**

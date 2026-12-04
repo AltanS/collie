@@ -2474,7 +2474,7 @@ export function startServer(opts: {
         withSessionLabels(
           registry.list((session, pane) => {
             const a = activity.get(session, pane.paneId);
-            return a !== undefined && a.activeAt > a.seenAt;
+            return a !== undefined && (a.activeAt > a.seenAt || (a.bellAt ?? 0) > a.seenAt);
           }),
           sessionLabels.labelOf,
         ),
@@ -8057,6 +8057,8 @@ async function focusPane(
 export function withPaneActivity(pane: AgentView, entry: PaneActivity | undefined): AgentView {
   if (!entry) return pane;
   const next: AgentView = { ...pane, lastActiveAt: entry.activeAt, lastSeenAt: entry.seenAt };
+  // The newest bell no attached terminal had in front (ADR 0206); newer than `lastSeenAt` reads unseen.
+  if (entry.bellAt !== undefined) next.lastBellAt = entry.bellAt;
   if (entry.unreadAt !== undefined && entry.activeAt > entry.seenAt) next.manualUnseen = true;
   return next;
 }

@@ -116,6 +116,8 @@ export interface PaneSignalDeps {
   readonly tailnet?: Tailnet;
   /** The bridge's own process id: its own sockets are never listed. */
   readonly ownPid?: number;
+  /** A bell that marks the pane (the activity ledger's `noteBell`). */
+  readonly onBell?: (paneId: string) => void;
 }
 
 /** What the store keeps per pane. */
@@ -137,6 +139,7 @@ export class PaneSignalStore {
   private readonly now: () => number;
   private readonly tailnet: Tailnet;
   private readonly ownPid: number;
+  private readonly onBell: (paneId: string) => void;
   /** Panes whose port list the store has not read yet: new ones, and all of them after the watch went down. */
   private readonly portsUnknown = new Set<string>();
 
@@ -145,6 +148,7 @@ export class PaneSignalStore {
     this.now = deps.now;
     this.tailnet = deps.tailnet ?? NO_TAILNET;
     this.ownPid = deps.ownPid ?? -1;
+    this.onBell = deps.onBell ?? (() => undefined);
   }
 
   /** Whether the adapter declares any signal: with none, the wrapper leaves the adapter as it is. */
@@ -163,6 +167,8 @@ export class PaneSignalStore {
         return this.takeProgress(paneId, signal);
       case "ports":
         return this.takePorts(paneId, signal);
+      case "bell":
+        return this.takeBell(paneId);
       default:
         return false;
     }
@@ -180,6 +186,17 @@ export class PaneSignalStore {
       signal.value === undefined ? { state: signal.state } : { state: signal.state, value: Math.round(Math.min(100, Math.max(0, signal.value))) };
     entry.progress = { report, at: this.now() };
     return before?.state !== report.state || before.value !== report.value;
+  }
+
+  /**
+   * A bell, by a terminal's own rule: a bell from the pane an attached terminal has in front marks nothing,
+   * because the person at that terminal heard it. Every other bell marks the pane. "In front" is the
+   * newest snapshot's `focused` (on Rex: a client attached, the block shown, and the window's focused block).
+   */
+  private takeBell(paneId: string): boolean {
+    if (this.focused.has(paneId)) return false;
+    this.onBell(paneId);
+    return true;
   }
 
   /**

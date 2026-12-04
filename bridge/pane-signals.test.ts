@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
+import { ActivityLedger, coerceActivityFile } from "./activity.ts";
 import { withPaneSignals } from "./pane-signals-mux.ts";
 import { ALL, pane, rig, SignalAdapter } from "./pane-signals.rig.ts";
 import { muxOk } from "./mux/types.ts";
 import { NO_TAILNET, PaneSignalStore, panePorts, tailnetOf } from "./pane-signals-store.ts";
+import { withPaneActivity } from "./server.ts";
 import { StateEngine } from "./state-engine.ts";
+import type { AgentView } from "./types.ts";
 
 // The pane signals' store and the wrapper that feeds it (ADR 0206). One fake adapter, one fake clock; each
 // rule is driven by signals handed to the watch the wrapper built.
@@ -204,5 +207,69 @@ describe("ports", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(asked).toEqual(["p", "q", "p", "q"]);
     expect((await adapter.snapshot()).panes[0]?.ports).toEqual([{ port: 3000 }]);
+  });
+});
+
+describe("the bell", () => {
+  test("a bell from a pane no attached terminal has in front marks it, and pokes it", async () => {
+    const rang: string[] = [];
+    const { send, inner, adapter, changed } = rig(ALL, { onBell: (id) => void rang.push(id) });
+    inner.snap = { panes: [pane("p"), pane("q", { focused: true })], spaces: [], tabs: [] };
+    await adapter.snapshot();
+    send("p", { kind: "bell" });
+    send("q", { kind: "bell" });
+    expect(rang).toEqual(["p"]);
+    expect(changed.filter((id) => id === "p" || id === "q")).toContain("p");
+    expect(changed).not.toContain("q");
+  });
+
+  test("focus is read from the newest snapshot: once the terminal moves away, the same pane's bell marks", async () => {
+    const rang: string[] = [];
+    const { send, inner, adapter } = rig(ALL, { onBell: (id) => void rang.push(id) });
+    inner.snap = { panes: [pane("q", { focused: true })], spaces: [], tabs: [] };
+    await adapter.snapshot();
+    send("q", { kind: "bell" });
+    inner.snap = { panes: [pane("q", { focused: false })], spaces: [], tabs: [] };
+    await adapter.snapshot();
+    send("q", { kind: "bell" });
+    expect(rang).toEqual(["q"]);
+  });
+});
+
+describe("the ledger's bell stamp", () => {
+  const ledger = (clock: { t: number }) => new ActivityLedger({ stateDir: "/nonexistent-collie-lab" }, () => clock.t, 1_000_000);
+
+  test("a bell stamps bellAt past seenAt and leaves activeAt; opening the pane answers it", () => {
+    const clock = { t: 1_000 };
+    const l = ledger(clock);
+    l.ensure("s", "p");
+    clock.t = 2_000;
+    l.noteBell("s", "p");
+    expect(l.get("s", "p")).toEqual({ activeAt: 1_000, seenAt: 1_000, bellAt: 2_000 });
+    clock.t = 3_000;
+    l.noteSeen("s", "p");
+    const after = l.get("s", "p")!;
+    expect(after.seenAt).toBeGreaterThanOrEqual(after.bellAt!);
+  });
+
+  test("a status change or a hand mark keeps the bell stamp", () => {
+    const clock = { t: 1_000 };
+    const l = ledger(clock);
+    l.ensure("s", "p");
+    clock.t = 2_000;
+    l.noteBell("s", "p");
+    clock.t = 3_000;
+    l.noteActive("s", "p");
+    expect(l.get("s", "p")?.bellAt).toBe(2_000);
+  });
+
+  test("the stamp rides as lastBellAt, and a file with it loads, a bad one is dropped", () => {
+    const view: AgentView = { paneId: "p", workspaceId: "s", workspaceLabel: "s", workspaceNumber: 1, tabId: "t", agent: "shell", status: "unknown", cwd: "/w", focused: false };
+    expect(withPaneActivity(view, { activeAt: 1, seenAt: 1, bellAt: 5 }).lastBellAt).toBe(5);
+    expect(withPaneActivity(view, { activeAt: 1, seenAt: 1 }).lastBellAt).toBeUndefined();
+    const now = 10_000;
+    expect(coerceActivityFile({ s: { p: { activeAt: 1, seenAt: 1, bellAt: 9_000 }, q: { activeAt: 1, seenAt: 1, bellAt: "x" } } }, now)).toEqual({
+      s: { p: { activeAt: 1, seenAt: 1, bellAt: 9_000 }, q: { activeAt: 1, seenAt: 1 } },
+    });
   });
 });

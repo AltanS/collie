@@ -2079,6 +2079,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
     mintId: mintClipboardId,
     tailnet: tailnetOf(cfg.tailscaleHosts),
     ownPid: process.pid,
+    // A bell marks the pane unseen in the ledger (ADR 0206); it never moves `activeAt`, so no push.
+    onBell: (paneId) => activity.noteBell(name, paneId),
   });
   const herdr = withPaneSignals(facted, signals);
   askForeground.setRead(name, herdr.foregroundProcesses?.bind(herdr));
