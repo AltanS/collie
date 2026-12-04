@@ -1157,16 +1157,21 @@ export function AgentChat({
   // do, and goes when a read LATER than the one it opened on is one Collie can read, or the pane changes (the M102
   // review 2, H). A later read only: the phone's own read may be a moment old when the refusal comes back.
   // `past`: whether the refusal that opened it is one an override can go past (overridePasses); false hides Send anyway.
-  const [unreadOpenedOn, setUnreadOpenedOn] = useState<{ readonly paneId: string; readonly revision: number; readonly past: boolean } | null>(null);
+  // `agent`: the program the pane ran then, the part of the pane's generation the phone sees. Another program in the
+  // pane (an agent started in a shell, or died back to it) is another screen, so the card goes (2026-12-04: it stayed
+  // over a live agent's rows, its new reads still unread, until the next send).
+  const [unreadOpenedOn, setUnreadOpenedOn] = useState<{ readonly paneId: string; readonly agent: string; readonly revision: number; readonly past: boolean } | null>(null);
   const composerRevisionRef = useRef(composerSurface.revision);
   composerRevisionRef.current = composerSurface.revision;
+  const paneProgram = agent?.agent ?? "";
+  const unreadHere = unreadOpenedOn !== null && unreadOpenedOn.paneId === paneId && unreadOpenedOn.agent === paneProgram;
   useEffect(() => {
     if (unreadOpenedOn === null) return;
-    const ended = unreadOpenedOn.paneId !== paneId || (composerSurface.revision > unreadOpenedOn.revision && !readsUnread(composerSurface));
+    const ended = !unreadHere || (composerSurface.revision > unreadOpenedOn.revision && !readsUnread(composerSurface));
     if (ended) setUnreadOpenedOn(null);
-  }, [unreadOpenedOn, paneId, composerSurface]);
-  const unreadFallback = unreadOpenedOn !== null && unreadOpenedOn.paneId === paneId && !hasDialogCard(blocks) ? screenLines : null;
-  const unreadPast = unreadOpenedOn === null || unreadOpenedOn.paneId !== paneId || unreadOpenedOn.past;
+  }, [unreadOpenedOn, unreadHere, composerSurface]);
+  const unreadFallback = unreadHere && !hasDialogCard(blocks) ? screenLines : null;
+  const unreadPast = !unreadHere || unreadOpenedOn.past;
   const unreadOnScreen = blocks.find((b) => b.kind === "unread-dialog");
   // The unread STATE the composer's Keys drawer follows: a word, never the rows (the M102 review 2, I).
   const unreadState = unreadOnScreen !== undefined || unreadFallback !== null ? "unread" : null;
@@ -4077,7 +4082,7 @@ export function AgentChat({
                   dialogCard={display ? hasDialogCard(blocks) || unreadFallback !== null || exitShown !== null : false}
                   // An exit's Keys drawer opens once per exit raised, as the unread card's does once per screen.
                   unreadState={display ? (exitShown !== null ? `exit:${exitShown.n}` : noEdgeKey !== null ? `no-edge:${noEdgeKey}` : unreadState) : null}
-                  onScreenUnread={(past) => setUnreadOpenedOn({ paneId, revision: composerRevisionRef.current, past })}
+                  onScreenUnread={(past) => setUnreadOpenedOn({ paneId, agent: paneProgram, revision: composerRevisionRef.current, past })}
                   // The `answer` slot with no card for its dialog (M102 spec 10, diagnosis B): the exit opens.
                   onAnswerUnseen={() => raiseExit(composerAsk === null ? null : askExitKey(composerAsk), "unseen")}
                   onCannotTell={setCannotTell}

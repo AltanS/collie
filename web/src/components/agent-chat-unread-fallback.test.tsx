@@ -18,7 +18,7 @@ import { forgetHostVersions } from "@/hooks/use-host-version";
 import { resetPinsForTests } from "@/lib/loaders";
 import type { Surface } from "@/lib/surface/surface";
 import type { AgentView } from "@/lib/types";
-import { fixtureAgents, recordedSends, sendAnswer, sendHandler } from "@/test/handlers";
+import { fixtureAgents, fixtureShellPanes, recordedSends, sendAnswer, sendHandler } from "@/test/handlers";
 import { withHeaderHost } from "@/test/header-host";
 import { server } from "@/test/msw";
 import { AgentChat } from "./agent-chat";
@@ -117,5 +117,64 @@ describe("AgentChat: the unread state, not the rows (the M102 review 2, H and I)
     await waitFor(() => expect(keys).toHaveAttribute("aria-expanded", "false"));
     for (let tick = 1; tick <= 6; tick++) m.show(movingScreen(tick), 7 + tick);
     expect(keys).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+// A shell pane whose dead agent's rows made the blind road refuse (2026-12-04): the card opened over them. Then
+// the person started the agent with the Keys pad, and its first reads are still unread (it is drawing). The pane's
+// program changed, so the card's screen is gone: the card goes with it, not at the next send.
+describe("AgentChat: the unread card goes when the pane's program changes (2026-12-04)", () => {
+  const shell: AgentView = { ...fixtureShellPanes[0]!, sendProtocol: true, surface: { ...UNREAD, revision: 7 } };
+  const deadRows = ["╭──────────────╮", "user@host:~/project$ ", "╰──────────────╯", "  ? for shortcuts"].join("\n");
+
+  function mountShell() {
+    let swap: (agent: AgentView, revision: number) => void = () => undefined;
+    server.use(
+      http.get(/\/api\/pane\/[^/]+$/, () => HttpResponse.json({ paneId: shell.paneId, text: deadRows, truncated: false, revision: 7 })),
+      ...sendHandler((request) => sendAnswer(request.id, "refused", "not_free", { offers: ["keys"], rowsHash: "ab12cd", surface: UNREAD })),
+    );
+    function Harness() {
+      const [state, set] = useState<{ agent: AgentView; revision: number }>({ agent: shell, revision: 7 });
+      swap = (agent, revision) => act(() => set({ agent, revision }));
+      const { agent, revision } = state;
+      return withHeaderHost(
+        <AgentChat
+          paneId={agent.paneId}
+          agent={agent}
+          agents={agent.kind === "shell" ? [] : [agent]}
+          shellPanes={agent.kind === "shell" ? [agent] : []}
+          tabs={[]}
+          text={deadRows}
+          revision={revision}
+          onBack={vi.fn()}
+          onSelect={vi.fn()}
+        />,
+      );
+    }
+    render(<RouterProvider router={createMemoryRouter([{ path: "/", element: <Harness /> }])} />);
+    return { swap: (agent: AgentView, revision: number) => swap(agent, revision) };
+  }
+
+  async function refusedOnShell() {
+    const user = userEvent.setup();
+    await user.type(await screen.findByPlaceholderText(/shell command/i), "claude");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(recordedSends()).toHaveLength(1));
+    await screen.findByText(CAPTION);
+  }
+
+  it("the agent starts in the pane, its reads still unread: the card and its Send anyway go", async () => {
+    const m = mountShell();
+    await refusedOnShell();
+    m.swap({ ...shell, agent: "claude", kind: "agent", status: "idle", hasSession: true, surface: { ...UNREAD, revision: 9 } }, 9);
+    await waitFor(() => expect(screen.queryByText(CAPTION)).toBeNull());
+    expect(document.querySelector('[data-slot="unread-dialog-type-anyway"]')).toBeNull();
+  });
+
+  it("the same shell, its reads still unread: the card stays", async () => {
+    const m = mountShell();
+    await refusedOnShell();
+    m.swap({ ...shell, surface: { ...UNREAD, revision: 9 } }, 9);
+    expect(screen.getByText(CAPTION)).toBeInTheDocument();
   });
 });
