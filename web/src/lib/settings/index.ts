@@ -53,6 +53,7 @@ export const CONDITION_LINE = {
   "math-ready": "settings.search.when.mathReady",
   "hands-free-offered": "settings.search.when.handsFreeOffered",
   "official-newer": "settings.search.when.updateWaiting",
+  "pane-notify": "settings.search.when.paneNotify",
 } as const satisfies Record<Condition, MessageKey>;
 
 /** Where a row opens: its page, or the page below it, with the row's id as the fragment. Null for a place. */

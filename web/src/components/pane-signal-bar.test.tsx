@@ -35,12 +35,12 @@ describe("PaneSignalBar", () => {
     expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
   });
 
-  it("is the destructive colour on an error, still, to its value or the whole bar", () => {
+  it("is the blocked status colour on an error, still, to its value or the whole bar", () => {
     const { rerender } = render(<PaneSignalBar progress={{ state: "error", value: 70 }} />);
-    expect(fill().className).toContain("bg-destructive");
+    expect(fill().className).toContain("bg-status-blocked");
     expect(fill()).toHaveStyle({ width: "70%" });
     rerender(<PaneSignalBar progress={{ state: "error", value: null }} />);
-    expect(fill().className).toContain("bg-destructive");
+    expect(fill().className).toContain("bg-status-blocked");
     expect(fill()).not.toHaveAttribute("data-moving");
     expect(fill()).toHaveStyle({ width: "100%" });
   });

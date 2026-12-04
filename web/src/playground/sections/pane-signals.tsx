@@ -4,6 +4,7 @@
 // FINAL STATES only (ADR 0206).
 
 import { AgentCard } from "@/components/agent-card";
+import { NotifyPrefsCard } from "@/components/notify-prefs-control";
 import { CopiedTextView } from "@/components/pane-copy-chip";
 import { ListGroup } from "@/components/ui/list-group";
 import { paneRowKey } from "@/lib/hosts";
@@ -12,6 +13,8 @@ import { herd, homeSolo, paneWorking, type PaneFixture } from "../fixtures";
 import { PackedRootRouter, PaneRouter } from "../harness";
 import { Card, Group, Section, Stage, type SectionDef } from "../layout";
 import { PhoneFrameCard } from "./shared";
+
+const SETTING_PREFS = { blocked: true, done: false, individual: true, updates: true, cache: false, machines: true, decisions: true, words: true, program: false };
 
 export const DEF: SectionDef = {
   id: "pane-signals",
@@ -114,6 +117,41 @@ export function PaneSignalsSection() {
           <Stage height={72}>
             <div className="flex h-full items-center p-4">
               <CopiedTextView state="too-large" onCopy={() => {}} />
+            </div>
+          </Stage>
+        </Card>
+      </Group>
+
+      <Group title="The setting">
+        <Card state="pane-signal-setting-off" label="11 program notifications, off">
+          <Stage height={150}>
+            <div className="p-4">
+              <NotifyPrefsCard
+                prefs={SETTING_PREFS}
+                programOffered
+                busy={false}
+                onToggle={() => {}}
+                entries={[]}
+                entriesBusy={false}
+                onForget={() => {}}
+                only={{ rows: ["updates", "program"], watched: false }}
+              />
+            </div>
+          </Stage>
+        </Card>
+        <Card state="pane-signal-setting-on" label="12 program notifications, on">
+          <Stage height={150}>
+            <div className="p-4">
+              <NotifyPrefsCard
+                prefs={{ ...SETTING_PREFS, program: true }}
+                programOffered
+                busy={false}
+                onToggle={() => {}}
+                entries={[]}
+                entriesBusy={false}
+                onForget={() => {}}
+                only={{ rows: ["updates", "program"], watched: false }}
+              />
             </div>
           </Stage>
         </Card>

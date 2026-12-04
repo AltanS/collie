@@ -41,12 +41,12 @@ describe("Progress", () => {
 
 describe("Progress, the pane signals' bar", () => {
   it("is 2px with no track in the edge size, and names its tone", () => {
-    render(<Progress value={30} label="Progress" size="edge" tone="destructive" />);
+    render(<Progress value={30} label="Progress" size="edge" tone="danger" />);
     const bar = screen.getByRole("progressbar");
     expect(bar.className).toContain("h-0.5");
     expect(bar.className).not.toContain("bg-muted");
-    expect(bar).toHaveAttribute("data-tone", "destructive");
-    expect(bar.querySelector('[data-slot="progress-fill"]')?.className).toContain("bg-destructive");
+    expect(bar).toHaveAttribute("data-tone", "danger");
+    expect(bar.querySelector('[data-slot="progress-fill"]')?.className).toContain("bg-status-blocked");
   });
 
   it("fills in the primary colour unless a tone says otherwise, and the muted tone is the muted ink", () => {

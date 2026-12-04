@@ -3172,7 +3172,7 @@ export function AgentChat({
           <Collapse open={!zen}>
             {/* THE SIGNALS STRIP, directly under the header: the ports the pane's programs listen on and a text one
                 copied. Nothing, and no room, while the pane has neither. In flow and not in a `Collapse`: it comes and
-                goes by its own 36px once, and nothing under it animates (ADR 0206). */}
+                goes by its own 44px once, and nothing under it animates (ADR 0206). */}
             {agent !== undefined && <PaneSignalsStrip pane={agent} scope={scope} canCopy={!readOnly && hostBlock === undefined} />}
 
             {/* Read-only notice when this device isn't allowlisted (the composer below is disabled too). */}

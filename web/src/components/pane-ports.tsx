@@ -17,11 +17,12 @@ import { cn } from "@/lib/utils";
 //    button and cannot hold a link, and a tap on the row opens the pane, where the chips are controls.
 
 /**
- * The chip's box in the strip: 28px drawn, in the strip's 35px of room (36 with its rule). Its hit box reaches to the
- * strip's edges, 4.5px past the padding box above and below, and no further: the strip scrolls sideways, so it clips
- * whatever lies past its own height. Re-measure with the strip (`pane-signals-strip.tsx`).
+ * The chip's box in the strip: 28px drawn, in the strip's 43px of room (44 with its rule). Its hit box reaches 7px
+ * past the chip's padding box above and below (28px drawn with its 1px border), so it is 40px high, and it is never narrower than the chip, which is wider than 40px.
+ * The strip scrolls sideways, so it clips whatever lies past its own height; 40 fits inside the 43. Re-measure with
+ * the strip (`pane-signals-strip.tsx`).
  */
-export const STRIP_CHIP_REACH = "relative before:absolute before:inset-x-0 before:-inset-y-[4.5px] before:content-['']";
+export const STRIP_CHIP_REACH = "relative before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-['']";
 
 const STRIP_CHIP =
   "inline-flex h-7 shrink-0 select-none items-center gap-1 whitespace-nowrap rounded-md border px-2.5 font-mono text-xs transition-colors active:scale-95";

@@ -7,7 +7,7 @@ import type { SignalProgress } from "@/lib/pane-signals";
 // the pane view's header; the caller places it (`absolute`, no height of its own) and this says how it looks:
 //  - `set` with a number: the primary fill, to the number. Without a number it says only that the program works,
 //    as `indeterminate` does: a segment that travels.
-//  - `pause`: the muted ink, no motion. `error`: the destructive colour. Each fills to its number, or the whole bar
+//  - `pause`: the muted ink, no motion. `error`: the blocked status colour (`--status-blocked`, DESIGN.md section 4). Each fills to its number, or the whole bar
 //    when the program gave none.
 // The words are the catalog's one "Progress" (`chat.progress.aria`); the bar is a `progressbar` with its values.
 
@@ -20,7 +20,7 @@ export function PaneSignalBar({ progress, className }: { progress: SignalProgres
       value={value}
       label={t("chat.progress.aria")}
       size="edge"
-      tone={state === "pause" ? "muted" : state === "error" ? "destructive" : "primary"}
+      tone={state === "pause" ? "muted" : state === "error" ? "danger" : "primary"}
       moving={!stated && value === null}
       full={stated && value === null}
       className={className}

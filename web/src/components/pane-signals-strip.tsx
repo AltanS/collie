@@ -9,7 +9,7 @@ import type { Scope } from "@/lib/scope";
 import type { AgentView } from "@/lib/types";
 
 // THE SIGNALS STRIP (ADR 0206): one line directly under the pane's header, there ONLY while the pane has a port or
-// a copy to take. 36px at most (35 and its rule), one row that scrolls sideways, the port chips first in port order,
+// a copy to take. 44px (43 and its rule), tall enough that every control keeps a 40px hit area, one row that scrolls sideways, the port chips first in port order,
 // then the copy chip. It is in flow, so when it comes or goes the view below it moves by its height once and
 // nothing animates; it covers no part of the pane and the composer's place is the view's own bottom, which it
 // does not touch. The progress is not here: that is the 2px bar on the header's lower edge.
@@ -35,7 +35,7 @@ export function PaneSignalsStrip({
   const copy = mark !== null && mark.id !== goneId ? mark : null;
   if (ports.length === 0 && copy === null) return null;
   return (
-    <div data-slot="pane-signals" role="group" aria-label={t("pane.signals.aria")} className="h-9 shrink-0 border-b border-rule">
+    <div data-slot="pane-signals" role="group" aria-label={t("pane.signals.aria")} className="h-11 shrink-0 border-b border-rule">
       <div className="flex h-full items-center gap-2 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {ports.map((port) => (
           <PortChip key={port.port} port={port} />

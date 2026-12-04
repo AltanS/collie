@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
  *    lower edge of a row and of the pane's header.
  *
  * `tone` is the fill's colour: `primary` (a bar that runs), `muted` (a bar that waits, in the muted ink) or
- * `destructive` (a bar that failed). `moving` is a bar that knows nothing of its total and says it is alive: a
+ * `danger` (a bar that failed, the `--status-blocked` token DESIGN.md names for something gone wrong). `moving` is a bar that knows nothing of its total and says it is alive: a
  * segment that travels along the bar, and under `prefers-reduced-motion` the same segment held still at half the
  * width. It carries no `aria-valuenow`, like `value: null`. `full` is a bar with no value that stands across the whole
  * track, a state with no number to show (a paused or a failed program that said no percent).
@@ -23,12 +23,12 @@ import { cn } from "@/lib/utils";
  * `value: null` is a bar that does not know its total yet: the track with no fill and NO
  * `aria-valuenow`, which is how ARIA says "indeterminate". Never a bar that claims 0%.
  */
-export type ProgressTone = "primary" | "muted" | "destructive";
+export type ProgressTone = "primary" | "muted" | "danger";
 
 const FILL = {
   primary: "bg-primary",
   muted: "bg-muted-foreground",
-  destructive: "bg-destructive",
+  danger: "bg-status-blocked",
 } as const satisfies Record<ProgressTone, string>;
 
 export function Progress({

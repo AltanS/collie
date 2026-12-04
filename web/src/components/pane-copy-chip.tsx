@@ -45,9 +45,9 @@ export function CopiedTextView({ state, onCopy }: { state: CopiedTextState; onCo
         data-slot="copy-chip-button"
         onClick={onCopy}
         className={cn(
-          // 24px drawn with the house's transparent border; the hit box reaches the strip's edges and 4px sideways.
+          // 24px drawn with the house's transparent border; the hit box is 40px high (9px past the button's padding box above and below) and 4px wider each side.
           "relative inline-flex h-6 min-w-11 items-center justify-center rounded-sm border border-transparent bg-muted px-2 font-medium transition-colors hover:bg-muted/70 active:scale-95",
-          "before:absolute before:-inset-x-1 before:-inset-y-[6.5px] before:content-['']",
+          "before:absolute before:-inset-x-1 before:-inset-y-[9px] before:content-['']",
           FOCUS_RING,
         )}
       >

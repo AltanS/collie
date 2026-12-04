@@ -20,11 +20,11 @@ describe("PaneSignalsStrip", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("is one line 36px at most that scrolls sideways, named for a screen reader", () => {
+  it("is one line 44px high that scrolls sideways, named for a screen reader", () => {
     render(<PaneSignalsStrip pane={pane({ ports: [{ port: 3000 }] })} scope={undefined} canCopy />);
     const line = strip()!;
     expect(screen.getByRole("group", { name: "Pane signals" })).toBe(line);
-    expect(line.className).toContain("h-9");
+    expect(line.className).toContain("h-11");
     expect(line.firstElementChild?.className).toContain("overflow-x-auto");
   });
 

@@ -22,7 +22,7 @@ describe("AgentCard, the pane signals", () => {
   it.each([
     ["set", { state: "set", value: 40 } as const, "bg-primary"],
     ["pause", { state: "pause", value: 40 } as const, "bg-muted-foreground"],
-    ["error", { state: "error", value: 40 } as const, "bg-destructive"],
+    ["error", { state: "error", value: 40 } as const, "bg-status-blocked"],
   ])("draws a %s report as a 2px bar on the lower edge of a flat row, the row's whole width", (_name, paneProgress, tone) => {
     const { container } = render(<AgentCard agent={agent({ paneProgress })} onClick={() => {}} density="row" />);
     const el = bar(container)!;

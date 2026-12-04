@@ -253,6 +253,8 @@ export const en = {
   "settings.notify.individual.hint": "Each agent that needs you gets its own notification. Off: one summary per machine.",
   "settings.notify.words.label": "Show what the agent needs",
   "settings.notify.words.hint": "A notification shows the agent's question or command. Off: they stay off your lock screen.",
+  "settings.notify.program.label": "Program notifications",
+  "settings.notify.program.hint": "A push when a program in a pane asks for one.",
   "settings.notify.updates.hint": "a new Collie version is available",
   "settings.notify.machines.label": "Machine load stays high",
   "settings.notify.machines.hint": "CPU or memory stays above a rule you set on a machine",
@@ -4557,6 +4559,7 @@ export const en = {
   "settings.search.when.hasProfile": "Shows for a pane that runs in a profile.",
   "settings.search.when.mathReady": "Shows once the math engines are on your host.",
   "settings.search.when.handsFreeOffered": "Shows once speech works on this phone.",
+  "settings.search.when.paneNotify": "Shows on a machine whose terminal passes program notifications on.",
   "settings.where.paneSettings": "In a pane: the ⋮ menu, then Pane settings",
   "settings.where.paneDisplay": "In a pane: the Display sheet on the Belt",
   "settings.where.paneMenu": "In a pane: the ⋮ menu",
@@ -4683,6 +4686,9 @@ export const PENDING_TRANSLATION = [
   "pane.signals.copy.done",
   "pane.signals.copy.tooLarge",
   "pane.signals.copy.gone",
+  "settings.notify.program.label",
+  "settings.notify.program.hint",
+  "settings.search.when.paneNotify",
 ] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */

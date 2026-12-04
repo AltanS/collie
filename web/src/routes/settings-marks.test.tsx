@@ -83,6 +83,7 @@ const CONDITIONS = {
   "math-ready": "slot drawn while off: look.math wraps MathControl, which draws Remove once the engine is in",
   "hands-free-offered": "slot drawn while off: voice.handsFree wraps SpeechControl's hands-free part (speech-control.test.tsx)",
   "official-newer": "slot drawn while off: tricks.official wraps the official list (tricks-settings-official.test.tsx)",
+  "pane-notify": "slot drawn while off: notifications.program wraps NotifyPrefsControl, which draws the row once a session declares notification (notify-prefs-control.test.tsx)",
 } satisfies Record<Condition, string>;
 
 /**
@@ -183,6 +184,6 @@ describe("the marks on the Settings pages", () => {
     const drawnTrue = new Set<Condition>(["accounts-offered", "has-profile"]);
     const hidden = SETTINGS.filter((s) => s.when !== undefined && isPageId(s.page) && !drawnTrue.has(s.when) && !marked.has(s.id)).map((s) => `${s.id} (${String(s.when)})`);
     expect(hidden.filter((line) => !/^tricks\.(list|addRepo|official\.)/.test(line))).toEqual([]);
-    expect(Object.keys(CONDITIONS).length).toBe(14);
+    expect(Object.keys(CONDITIONS).length).toBe(15);
   });
 });
