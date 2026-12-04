@@ -96,3 +96,52 @@ Some things work differently on Rex:
 - A read of a pane takes only the end of its output, in two short `rex` calls. Load older can need
   more rows than that tail holds, and then it reads the whole scrollback, so it is slower on a very
   long one. Rex keeps about 100,000 lines.
+
+## What a program tells its terminal
+
+A program in a Rex block can tell its terminal five things: ring the bell, ask for a notification,
+report progress, listen on a port, and copy text. Rex passes each one on, and Collie shows it on the
+session's row. A program prints an escape code for each, so any program can send one.
+
+### The bell
+
+A bell marks the session unseen, a shell too, until you open it. A bell from the session that an
+attached Rex app shows marks nothing, because you heard it there. A Linux Rex server has no app,
+so there every bell marks. A bell sends no push.
+
+### Notifications
+
+A program can ask for a notification (OSC 9 or OSC 777). Collie can send it to your phone as a push.
+This is off by default. Turn it on and off in Settings, Notifications, with **Program
+notifications**. The switch shows only on a terminal that passes notifications on.
+
+- The push names the session by the name you gave it, never by the title the program set.
+- Its text is the program's title and body on one line, with control codes out and every secret
+  shape masked.
+- Each session has its own notification, and a new one replaces the last.
+- A session sends at most three at once, and then one a minute.
+- Quiet hours mute it, as every push.
+- Only a session on the lead's own machine can send one. A crew member's sessions send none.
+
+### Progress
+
+A program can report its progress (OSC 9;4): a percent, a busy state with no percent, a pause or an
+error. The session row shows it. Collie clears it when the program says so, when the session goes,
+when Collie loses its link to Rex, and 15 minutes after the newest report, because a program that
+exits does not clear it.
+
+### Ports
+
+The session row lists the ports a program in the session listens on. A port gets a link when your
+tailnet reaches it: the program listens on every address, or on this machine's tailnet address. A
+port on `127.0.0.1` is listed with no link. A firewall on this machine can still block a port that
+has a link. The address and the process stay on this machine; only the port number and the link
+reach the phone.
+
+### Copies
+
+A program can copy text (OSC 52), for example with a copy key in an editor. Collie keeps the copy in
+memory for ten minutes, up to 256 KiB, and the session row says only that a copy exists and how large
+it is. A paired device that may write to the session fetches the text with one tap, and a newer copy
+replaces the older one. The text is cleaned as the screen is: control codes out, line breaks and tabs
+kept, and secrets masked when masking is on. No client token gets a copy, the owner's included.

@@ -709,6 +709,30 @@ in `cache-watch.json` in its state folder and shows it in the watch list. With `
 Collie masks the label before it stores it and again when it lists it, so a label stored with the mask
 off is masked in the list too.
 
+## What a program in a pane signals
+
+A program in a pane can ring the bell, ask for a notification, report progress, listen on a port and
+copy text, and on [Rex](rex.md#what-a-program-tells-its-terminal) Collie shows each one. Any program can
+send these, so Collie treats their text as program text:
+
+- **Notifications** are off until you turn on **Program notifications** in Settings, Notifications. A push
+  names the session by the name you gave it, never by the title the program set. Its words lose control
+  and direction codes and every secret shape before they are cut to one line, and the push is masked
+  again as every push is. A session sends at most three at once, and then one a minute. Only the lead's
+  own sessions can send one; a crew member's cannot.
+- **Ports** reach the phone as a port number and, when your tailnet reaches the port, a link that Collie
+  builds from this machine's tailnet name. The address, the process and its user stay on the machine. A
+  link does not open a firewall: a firewall on the machine can still block the port.
+- **Copies** stay in the bridge's memory for ten minutes, up to 256 KiB, and never reach a disk or a log.
+  The session row says only that a copy exists, with its size. Only a paired device that may write to
+  the session can fetch the text, and only by the copy's random id; a read-only device and every client
+  token are refused. The text is cleaned as the screen is, and masked when `COLLIE_REDACT` is on. The
+  audit line names the copy's id and size, never its text. In a crew the lead masks a member's copy
+  again.
+
+No program text of a notification or a copy goes to a console line, an event, a receipt, the audit trail,
+an install ping or a snapshot.
+
 ## Sent: the shell lines you sent
 
 Each machine keeps a record of the shell lines you send through Collie, so you can find and send one again.
