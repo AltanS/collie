@@ -144,6 +144,7 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: "*", path: /^\/api\/pair(?:\/.*)?$/u, level: "device", op: "pair", reason: "pairing: open routes for an unpaired phone, and the approve of a paired one; never a client" },
   { methods: "*", path: /^\/api\/devices(?:\/.*)?$/u, level: "device", op: "devices", reason: "the paired devices and their revoke" },
   { methods: "*", path: /^\/api\/(?:send|ask)(?:\/.*)?$/u, level: "device", op: "send", reason: "a send, its cancel, and an answer to a dialog (spec 04 and 06)" },
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/clipboard$`, "u"), level: "device", op: "device", reason: "the text of a program's copy (ADR 0206), by its id; a paired device that may write to the pane, never a client token, the owner's included" },
   { methods: "*", path: new RegExp(`^/api/pane/${ID}(?:/.*)?$`, "u"), level: "device", op: "send", reason: "every other pane route: input, upload, close, rename, focus, pins writes, Files, Changes, subagents, WalkyTalky" },
   { methods: "*", path: /^\/api\/(?:tab|space|workspace|launch|launchers|worktree)(?:\/.*)?$/u, level: "device", op: "control", reason: "structure and starts: tabs, spaces, launches, launchers, worktrees, the workspace Files and Changes views (spec 05)" },
   { methods: "*", path: /^\/api\/(?:sent|folders|accounts|machines|project-picture)(?:\/.*)?$/u, level: "device", op: "device", reason: "the sent lines, folder browsing, agent accounts, machine history and alerts, project pictures" },

@@ -26,6 +26,15 @@ import type { MuxListenPort, MuxPortList, PaneClipboardMark, PanePort, PaneProgr
 /** A progress report with no newer one is dropped after this long (the lead's rule, 2026-12-04). */
 export const PROGRESS_STALE_MS = 15 * 60 * 1000;
 
+/** The largest copy the bridge keeps the text of, in UTF-8 bytes. A larger one is marked `tooLarge`, with no text. */
+export const CLIPBOARD_MAX_BYTES = 256 * 1024;
+
+/** How long a copy's text is kept, in memory only. After this its id answers "gone". */
+export const CLIPBOARD_KEEP_MS = 10 * 60 * 1000;
+
+/** What the clipboard route gets for an id: the copy's raw text, or `gone` (another id, a newer copy, expired, too large). */
+export type ClipboardTake = { readonly kind: "text"; readonly text: string } | { readonly kind: "gone" };
+
 /** What a pane's facts look like on its snapshot row. Each absent when there is none. */
 export interface PaneSignalFacts {
   readonly paneProgress?: PaneProgressReport;
@@ -126,6 +135,20 @@ export interface PaneSignalDeps {
 interface PaneEntry {
   progress?: { readonly report: PaneProgressReport; readonly at: number };
   ports?: readonly PanePort[];
+  clipboard?: ClipEntry;
+}
+
+/** One pane's newest copy. `text` absent while it is read from the multiplexer, and for a copy too large. */
+interface ClipEntry {
+  readonly id: string;
+  bytes: number;
+  readonly at: number;
+  text?: string;
+  tooLarge?: true;
+}
+
+function utf8Bytes(text: string): number {
+  return Buffer.byteLength(text, "utf8");
 }
 
 /** 96 bits of a CSPRNG, as URL-safe text. */
@@ -143,6 +166,7 @@ export class PaneSignalStore {
   private readonly ownPid: number;
   private readonly onBell: (paneId: string) => void;
   private readonly onNotification: (paneId: string, title: string, body: string) => void;
+  private readonly mintId: () => string;
   /** Panes whose port list the store has not read yet: new ones, and all of them after the watch went down. */
   private readonly portsUnknown = new Set<string>();
 
@@ -153,6 +177,7 @@ export class PaneSignalStore {
     this.ownPid = deps.ownPid ?? -1;
     this.onBell = deps.onBell ?? (() => undefined);
     this.onNotification = deps.onNotification ?? (() => undefined);
+    this.mintId = deps.mintId ?? mintClipboardId;
   }
 
   /** Whether the adapter declares any signal: with none, the wrapper leaves the adapter as it is. */
@@ -173,6 +198,8 @@ export class PaneSignalStore {
         return this.takePorts(paneId, signal);
       case "bell":
         return this.takeBell(paneId);
+      case "clipboard":
+        return this.takeClipboard(paneId, signal);
       case "notification":
         // Handed on and forgotten: nothing on the pane's row changes.
         this.onNotification(paneId, signal.title, signal.body);
@@ -194,6 +221,78 @@ export class PaneSignalStore {
       signal.value === undefined ? { state: signal.state } : { state: signal.state, value: Math.round(Math.min(100, Math.max(0, signal.value))) };
     entry.progress = { report, at: this.now() };
     return before?.state !== report.state || before.value !== report.value;
+  }
+
+  /**
+   * A copy whose text came in the event: kept up to {@link CLIPBOARD_MAX_BYTES}, else marked too large. It
+   * replaces the pane's last copy, whose id then answers "gone". A copy with no text (too large for the event)
+   * goes through {@link beginClipboard} instead, because its text must be read from the multiplexer.
+   */
+  private takeClipboard(paneId: string, signal: Extract<PaneSignal, { kind: "clipboard" }>): boolean {
+    if (signal.text === undefined) {
+      if (signal.bytes === undefined || signal.bytes <= CLIPBOARD_MAX_BYTES) return false;
+      this.entry(paneId).clipboard = { id: this.mintId(), bytes: signal.bytes, at: this.now(), tooLarge: true };
+      return true;
+    }
+    const bytes = utf8Bytes(signal.text);
+    const clip: ClipEntry = { id: this.mintId(), bytes, at: this.now() };
+    if (bytes > CLIPBOARD_MAX_BYTES) clip.tooLarge = true;
+    else clip.text = signal.text;
+    this.entry(paneId).clipboard = clip;
+    return true;
+  }
+
+  /**
+   * A copy whose text the multiplexer holds (its `ref`) and the bridge must read now, because the multiplexer
+   * keeps it only a short while. The pane's last copy goes at once; the new one shows when {@link fillClipboard}
+   * lands. Returns the new copy's id, or undefined when copies are not declared.
+   */
+  beginClipboard(paneId: string, bytes: number | undefined): string | undefined {
+    if (!this.kinds.has("clipboard")) return undefined;
+    const id = this.mintId();
+    this.entry(paneId).clipboard = { id, bytes: bytes ?? 0, at: this.now() };
+    return id;
+  }
+
+  /**
+   * The text read for copy `id`. `total` is the copy's whole size: over the cap, the copy is marked too large and
+   * the text dropped. A newer copy in between wins: this one is dropped. Returns whether the row changed.
+   */
+  fillClipboard(paneId: string, id: string, text: string, total: number): boolean {
+    const clip = this.panes.get(paneId)?.clipboard;
+    if (clip === undefined || clip.id !== id) return false;
+    const bytes = Math.max(total, utf8Bytes(text));
+    clip.bytes = bytes;
+    if (bytes > CLIPBOARD_MAX_BYTES) clip.tooLarge = true;
+    else clip.text = text;
+    return true;
+  }
+
+  /** The read for copy `id` failed: the copy goes, as if there had been none. */
+  dropClipboard(paneId: string, id: string): void {
+    const entry = this.panes.get(paneId);
+    if (entry?.clipboard?.id === id) delete entry.clipboard;
+  }
+
+  /**
+   * The text of the pane's copy `id`, RAW: the caller cleans it (bridge/pane-clipboard.ts). `gone` for any id
+   * but the newest copy's, for an expired copy, and for one too large or still being read. The only method
+   * that returns a copy's text.
+   */
+  clipboardText(paneId: string, id: string): ClipboardTake {
+    const clip = this.livingClip(paneId);
+    if (clip === undefined || clip.id !== id || clip.text === undefined) return { kind: "gone" };
+    return { kind: "text", text: clip.text };
+  }
+
+  /** The pane's copy while it is younger than {@link CLIPBOARD_KEEP_MS}; an older one is dropped on the way. */
+  private livingClip(paneId: string): ClipEntry | undefined {
+    const entry = this.panes.get(paneId);
+    const clip = entry?.clipboard;
+    if (entry === undefined || clip === undefined) return undefined;
+    if (this.now() - clip.at <= CLIPBOARD_KEEP_MS) return clip;
+    delete entry.clipboard;
+    return undefined;
   }
 
   /**
@@ -270,6 +369,11 @@ export class PaneSignalStore {
       else out.paneProgress = entry.progress.report;
     }
     if (entry.ports !== undefined) out.ports = entry.ports;
+    const clip = this.livingClip(paneId);
+    // A copy shows once its text is held, or it is known too large; never while it is read.
+    if (clip !== undefined && (clip.text !== undefined || clip.tooLarge === true)) {
+      out.clipboard = clip.tooLarge === true ? { id: clip.id, bytes: clip.bytes, at: clip.at, tooLarge: true } : { id: clip.id, bytes: clip.bytes, at: clip.at };
+    }
     return out;
   }
 

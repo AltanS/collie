@@ -32,7 +32,7 @@ import {
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "./mux/types.ts";
-import type { PaneSignalStore } from "./pane-signals-store.ts";
+import { CLIPBOARD_MAX_BYTES, type PaneSignalStore } from "./pane-signals-store.ts";
 
 /** A pane while {@link withFacts} fills it. */
 type MutablePane = { -readonly [K in keyof MuxPane]: MuxPane[K] };
@@ -69,12 +69,30 @@ export function withPaneSignals(adapter: MuxAdapter, store: PaneSignalStore): Mu
     }
   }
 
+  /**
+   * A copy too large for the event, read from the multiplexer now (Rex keeps a copy about a minute). One read of
+   * at most the cap; a copy over it is marked too large without its text. A failed read drops the copy.
+   */
+  async function readCopy(paneId: string, ref: number, bytes: number | undefined): Promise<void> {
+    const read = adapter.readClipboard;
+    const id = read === undefined ? undefined : store.beginClipboard(paneId, bytes);
+    if (read === undefined || id === undefined) return;
+    const outcome = await read.call(adapter, paneId, ref, CLIPBOARD_MAX_BYTES).catch(() => null);
+    if (outcome?.ok !== true) {
+      store.dropClipboard(paneId, id);
+      return;
+    }
+    if (store.fillClipboard(paneId, id, outcome.value.text, outcome.value.total)) watching?.onPaneChange(paneId);
+  }
+
   function watchWith(options: MuxWatchOptions): MuxWatchOptions {
     watching = options;
     const signals: MuxWatchOptions = {
       ...options,
       onPaneSignal: (paneId: string, signal: PaneSignal): void => {
-        if (store.take(paneId, signal)) options.onPaneChange(paneId);
+        const toRead = signal.kind === "clipboard" && signal.text === undefined && signal.ref !== undefined && (signal.bytes ?? 0) <= CLIPBOARD_MAX_BYTES;
+        if (toRead) void readCopy(paneId, signal.ref, signal.bytes);
+        else if (store.take(paneId, signal)) options.onPaneChange(paneId);
         options.onPaneSignal?.(paneId, signal);
       },
       onDown: (reason: string): void => {

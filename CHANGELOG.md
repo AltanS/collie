@@ -36,6 +36,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Groundwork for pane signals: ports.** The ports a program in a session listens on ride on its session row for a client at `read`, each with a link when the tailnet reaches it. The address and the process never leave the bridge. (#898)
 - **Groundwork for pane signals: the bell.** A bell from a program in a session marks the session unseen until you open it, a shell too, unless an attached terminal had that session in front. A bell sends no push. (#897)
 - **Groundwork for pane signals: program notifications.** A program in a session can ask for a push (OSC 9 or OSC 777). The bridge sends it only when the new notification setting `program` is on; it is off by default. The push names the session, carries the masked words of the program, and is capped at three at once and then one a minute per session. (#899)
+- **Groundwork for pane signals: copies.** When a program in a session copies text (OSC 52), the bridge keeps the copy in memory for ten minutes, up to 256 KiB. The session row says only that a copy exists, with its size. A paired device that may write to the session fetches the text, cleaned like the screen and masked; no client token gets it. (#897)
 
 ### Changed
 

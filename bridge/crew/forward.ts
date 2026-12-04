@@ -127,7 +127,9 @@ const FORWARDABLE: readonly RegExp[] = [
   // `activity.json` owns the pane's shared seen mark (ADR 0003). Additive-optional (§7.1).
   // `parent` (ADR 0205): a person puts the pane under another one, a WRITE to the member whose `pane-parents.json`
   // keeps the choice. A member below `paneRelation: 2` is refused before any dial (`relation.member_too_old`).
-  /^pane\/[^/]+(?:\/(?:reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|parent|answer|send|abort|clear|dequeue|action|pins|held|arrived))?$/,
+  // `clipboard` (ADR 0206): the text of a program's copy, a WRITE-gated read to the member that holds the copy in
+  // memory. The lead masks the answer's `text` like a screen it forwards. Additive-optional: an older member answers 404.
+  /^pane\/[^/]+(?:\/(?:reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|parent|answer|send|abort|clear|dequeue|action|pins|held|arrived|clipboard))?$/,
   // One picture under the Files root, as bytes (ADR 0090): off the disk of the member that owns the
   // pane or the space, like the Files read it sits beside. Mirrors `PANE_FILES_IMAGE_ROUTE` and
   // `WORKSPACE_FILES_IMAGE_ROUTE` in bridge/server.ts one-for-one. Additive-optional (§7.1).
