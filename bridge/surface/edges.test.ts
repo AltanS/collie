@@ -16,8 +16,9 @@ import { muxOk, type MuxGrid, type MuxGridRequest, type MuxOutcome } from "../mu
 import type { JsonValue } from "../json.ts";
 import type { AgentView } from "../types.ts";
 import { isFree, modalWord } from "../../web/src/lib/surface/surface.ts";
-import { deliverEdge, EDGE_MAX_AGE_MS, EDGE_TAG, EdgeRouter, HOOK_LIVENESS_MS, kindOfEdge, modelAfter, placeEdge, promptsAfter, promptStateAfter, promptStateOf, type EdgeHoldInfo, type EdgeSinks, type EdgeTarget, type PlacedEdge, type SavedSource, type SourceStore } from "./edges.ts";
+import { deliverEdge, EDGE_MAX_AGE_MS, EDGE_TAG, EdgeRouter, HOOK_LIVENESS_MS, kindOfEdge, modelAfter, placeEdge, promptsAfter, promptStateAfter, promptStateOf, type EdgeHoldInfo, type EdgeRouterDeps, type EdgeSinks, type EdgeTarget, type PlacedEdge, type SavedSource, type SourceStore } from "./edges.ts";
 import { SurfaceShadow } from "./shadow.ts";
+import type { ProcessRow, ProcessTable } from "./relay.ts";
 
 const PANES = join(import.meta.dir, "..", "..", "web", "src", "fixtures", "panes");
 const screen = (name: string): string => readFileSync(join(PANES, name), "utf8");
@@ -68,6 +69,20 @@ function foreground(pids: (number | undefined)[]): (paneId: string) => Promise<M
   return () => Promise.resolve(muxOk(pids.map((pid) => (pid === undefined ? { argv: ["x"] } : { argv: ["x"], pid }))));
 }
 
+/** A process table's rows by pid, as a test writes them. */
+type ProcessRows = Record<number, ProcessRow>;
+
+function viaTable(rows: ProcessRows): ProcessTable & { reads: number[] } {
+  const reads: number[] = [];
+  return {
+    reads,
+    row: (pid) => {
+      reads.push(pid);
+      return Promise.resolve(rows[pid] ?? null);
+    },
+  };
+}
+
 describe("placing an edge", () => {
   test("keys an edge to its pid and places it on the one pane its marker names", async () => {
     const placed = await placeEdge(record(), [target()], alive);
@@ -110,6 +125,28 @@ describe("placing an edge", () => {
     expect((await placeEdge(record(), [target({ foreground: foreground([undefined]) })], alive)).kind).toBe("placed");
   });
 
+  test("places an edge whose agent runs under the foreground viewer through its own binary, and says which viewer", async () => {
+    // The field case (2026-12-02): viewer 5 in the pane's foreground, a session host and a pty host under it, the agent under those.
+    const rows = {
+      5: { ppid: 2, start: 100, argv0: "claude" },
+      6: { ppid: 5, start: 200, argv0: "/opt/claude/bin/claude" },
+      7: { ppid: 6, start: 300, argv0: "/opt/claude/host/claude" },
+      [PID]: { ppid: 7, start: START, argv0: "/opt/claude/versions/9.9.9" },
+    } satisfies ProcessRows;
+    const relayed = await placeEdge(record(), [target({ foreground: foreground([5]) })], alive, viaTable(rows));
+    expect(relayed.kind === "placed" && relayed.relayedBy).toBe(5);
+    // A shell between the viewer and the agent: a nested run, still dropped.
+    const nested = await placeEdge(record(), [target({ foreground: foreground([5]) })], alive, viaTable({ ...rows, 6: { ppid: 5, start: 200, argv0: "/bin/bash" } }));
+    expect(nested).toEqual({ kind: "dropped", reason: "not-foreground", pane: { session: "main", paneId: "w1:p1" } });
+    // No table: dropped as before.
+    expect((await placeEdge(record(), [target({ foreground: foreground([5]) })], alive)).kind).toBe("dropped");
+    // The agent in the foreground itself needs no walk.
+    const direct = viaTable(rows);
+    const placed = await placeEdge(record(), [target({ foreground: foreground([PID]) })], alive, direct);
+    expect(placed.kind === "placed" && placed.relayedBy).toBeUndefined();
+    expect(direct.reads).toEqual([]);
+  });
+
   test("maps the event to a kind through the edge's own harness profile", () => {
     expect(kindOfEdge(record({ event: "UserPromptSubmit" }))).toBe("prompt");
     expect(kindOfEdge(record({ event: "Notification", detail: "permission_prompt" }))).toBe("dialog");
@@ -126,13 +163,13 @@ class FakeSpool implements EdgeSpool {
   }
 }
 
-function router(targets: EdgeTarget[], liveness: BeaconLiveness = alive) {
+function router(targets: EdgeTarget[], liveness: BeaconLiveness = alive, table?: ProcessTable) {
   const spool = new FakeSpool();
   const lines: string[] = [];
   const drops: string[] = [];
   const foreign: string[] = [];
   let clock = 1_000_000;
-  const r = new EdgeRouter({
+  const deps: EdgeRouterDeps = {
     spool,
     liveness,
     targets: () => targets,
@@ -140,7 +177,8 @@ function router(targets: EdgeTarget[], liveness: BeaconLiveness = alive) {
     onForeign: (pane, pid, ended) => foreign.push(`${pane.session}/${pane.paneId} ${String(pid)}${ended ? " end" : ""}`),
     log: (line) => lines.push(line),
     now: () => clock,
-  });
+  };
+  const r = new EdgeRouter(table === undefined ? deps : { ...deps, table });
   return { r, spool, lines, drops, foreign, advance: (ms: number) => (clock += ms) };
 }
 
@@ -180,6 +218,30 @@ describe("the edge router", () => {
     expect(got).toEqual([]);
     expect(drops).toEqual(["not-foreground", "not-foreground", "not-foreground", "dead-pid"]);
     expect(foreign).toEqual([`main/w1:p1 ${String(PID)}`, `main/w1:p1 ${String(PID)} end`]);
+  });
+
+  test("an edge of an agent the foreground viewer hosts is placed, the pane's hooks read live, and it is still told as another process", async () => {
+    const rows = {
+      5: { ppid: 2, start: 100, argv0: "claude" },
+      6: { ppid: 5, start: 200, argv0: "claude" },
+      [PID]: { ppid: 6, start: START, argv0: "/opt/claude/versions/9.9.9" },
+    } satisfies ProcessRows;
+    const got: { paneId: string; edge: PlacedEdge }[] = [];
+    const { r, spool, lines, drops, foreign } = router([target({ got, foreground: foreground([5]) })], alive, viaTable(rows));
+    spool.files.push(JSON.stringify(record({ event: "UserPromptSubmit" })), JSON.stringify(record({ event: "Stop" })));
+    await r.tick();
+    expect(got.map((g) => [g.paneId, g.edge.kind])).toEqual([
+      ["w1:p1", "prompt"],
+      ["w1:p1", "stop"],
+    ]);
+    expect(drops).toEqual([]);
+    expect(r.hooksOf("main", "w1:p1")).toBe("live");
+    expect(lines.filter((line) => line.includes(EDGE_TAG)).every((line) => line.includes("via=5"))).toBe(true);
+    expect(foreign).toEqual([`main/w1:p1 ${String(PID)}`, `main/w1:p1 ${String(PID)}`]);
+    spool.files.push(JSON.stringify(record({ event: "SessionEnd" })));
+    await r.tick();
+    expect(foreign.at(-1)).toBe(`main/w1:p1 ${String(PID)} end`);
+    expect(r.hooksOf("main", "w1:p1")).toBe("none");
   });
 
   test("counts a foreign-mux edge and never logs it, while a no-pane edge of the same namespace is logged", async () => {

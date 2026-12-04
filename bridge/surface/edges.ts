@@ -32,6 +32,14 @@
 // dropped. Held edges are capped ({@link HELD_EDGES_MAX}) and live in memory only: a restart forgets them.
 // A target that says nothing drops at once, as it always did.
 //
+// A VIEWER IN FRONT (2026-12-02). A harness that moved its session into a host process of its own leaves a
+// viewer as the pane's foreground, and the agent that writes the hooks runs under it, never in the
+// foreground. Such an edge is placed when its parent chain reaches a foreground pid through the edge's own
+// harness binary alone, with no shell or other program in between (surface/relay.ts has the rule and why it
+// keeps a nested run dropped). It needs the router's process table ({@link EdgeRouterDeps.table}); without
+// one, or on a host with no reading, the edge is dropped as before. A placed relayed edge is still told as
+// another process of the pane ({@link EdgeRouterDeps.onForeign}).
+//
 // THE START'S MODEL. A start edge may name the model the session starts on (`EdgeRecord.model`). The
 // router keeps it on the pane's hook source, carries it over the later edges of the same pid, and drops
 // it with the source, so a pane whose agent left names no model from a hook. It is saved with the
@@ -70,6 +78,7 @@ import type { JsonValue } from "../json.ts";
 import type { MuxOutcome } from "../mux/types.ts";
 import type { ModelReading } from "../pane-model.ts";
 import { edgeKindOf, type EdgeKind } from "../../web/src/lib/surface/edges.ts";
+import { harnessBinaryOf, relayedBy, type ProcessTable } from "./relay.ts";
 import { findProfile, loadProfiles } from "../../web/src/lib/surface/profile.ts";
 
 /** How often the router takes the spool. */
@@ -154,9 +163,11 @@ export function deliverEdge(sinks: EdgeSinks, paneId: string, edge: PlacedEdge):
 /**
  * Where an edge lands. A `not-foreground` drop also names the pane its markers matched: another process
  * of that pane wrote it (a background agent whose viewer holds the pane, a child run of the agent).
+ * `relayedBy` on a placed edge: its pid is not in the foreground, and this foreground pid is the viewer it
+ * runs under (surface/relay.ts).
  */
 export type Placement =
-  | { readonly kind: "placed"; readonly target: EdgeTarget; readonly paneId: string }
+  | { readonly kind: "placed"; readonly target: EdgeTarget; readonly paneId: string; readonly relayedBy?: number }
   | { readonly kind: "dropped"; readonly reason: DropReason; readonly pane?: { readonly session: string; readonly paneId: string } };
 
 /** The edge's kind under its harness's profile. No profile, or no row: a `reread`. */
@@ -167,11 +178,12 @@ export function kindOfEdge(record: EdgeRecord): EdgeKind {
 
 /**
  * Place one edge on one pane, or say why not. Exactly one pane across every target must match one of
- * the edge's markers; the pid must still be the writer; a reported foreground must hold the pid.
+ * the edge's markers; the pid must still be the writer; a reported foreground must hold the pid, or, with
+ * a process `table`, be a viewer the pid runs under through its own harness binary alone (surface/relay.ts).
  * An edge whose markers all name other multiplexers than every target's is `foreign-mux`: its pane
  * lives under another bridge on this machine.
  */
-export async function placeEdge(record: EdgeRecord, targets: readonly EdgeTarget[], liveness: BeaconLiveness): Promise<Placement> {
+export async function placeEdge(record: EdgeRecord, targets: readonly EdgeTarget[], liveness: BeaconLiveness, table?: ProcessTable): Promise<Placement> {
   const hits: { target: EdgeTarget; paneId: string }[] = [];
   let sharesNamespace = false;
   for (const target of targets) {
@@ -193,7 +205,11 @@ export async function placeEdge(record: EdgeRecord, targets: readonly EdgeTarget
   if (hit.target.foreground !== undefined) {
     const outcome = await hit.target.foreground(hit.paneId).catch(() => null);
     const pids = outcome?.ok === true ? outcome.value.flatMap((process) => (process.pid === undefined ? [] : [process.pid])) : [];
-    if (pids.length > 0 && !pids.includes(record.pid)) return { kind: "dropped", reason: "not-foreground", pane: { session: hit.target.session, paneId: hit.paneId } };
+    if (pids.length > 0 && !pids.includes(record.pid)) {
+      const viewer = table === undefined ? null : await relayedBy(record, pids, table, harnessBinaryOf(record)).catch(() => null);
+      if (viewer === null) return { kind: "dropped", reason: "not-foreground", pane: { session: hit.target.session, paneId: hit.paneId } };
+      return { kind: "placed", target: hit.target, paneId: hit.paneId, relayedBy: viewer };
+    }
   }
   return { kind: "placed", target: hit.target, paneId: hit.paneId };
 }
@@ -343,14 +359,20 @@ export interface EdgeRouterDeps {
   /** Called once per {@link HOOK_LIVENESS_MS} on a take: the bridge keeps its hook target file there. */
   readonly keep?: () => void;
   readonly liveness: BeaconLiveness;
+  /**
+   * The host's process table, for an edge whose agent runs under a viewer in the pane's foreground
+   * (surface/relay.ts). Absent: such an edge is dropped `not-foreground`, as before.
+   */
+  readonly table?: ProcessTable;
   /** Every terminal session that can take edges, read on each take. */
   targets(): readonly EdgeTarget[];
   /** Where a dropped edge is counted, by its harness. Never throws to the router. */
   readonly onDrop?: (record: EdgeRecord | null, reason: DropReason) => void;
   /**
-   * A live agent process that is not the pane's foreground wrote an edge for this pane (`not-foreground`):
-   * its pid, and whether the edge was its end. The inside hub reads it as "the pane's part may not be
-   * the process that runs the agent" (`InsideHub.noteForeignEdge`). Never throws to the router.
+   * A live agent process that is not the pane's foreground wrote an edge for this pane: dropped
+   * `not-foreground`, or placed through the viewer in front (`Placement.relayedBy`). Its pid, and whether
+   * the edge was its end. The inside hub reads it as "the pane's part may not be the process that runs the
+   * agent" (`InsideHub.noteForeignEdge`). Never throws to the router.
    */
   readonly onForeign?: (pane: { readonly session: string; readonly paneId: string }, pid: number, ended: boolean) => void;
   readonly log?: (line: string) => void;
@@ -466,7 +488,7 @@ export class EdgeRouter {
     if (now - record.at > EDGE_MAX_AGE_MS) return this.drop(record, "old");
     const queue = this.held.get(processKeyOf(record));
     if (queue !== undefined) return this.holdBehind(queue, record, now);
-    const placement = await placeEdge(record, targets, this.deps.liveness);
+    const placement = await placeEdge(record, targets, this.deps.liveness, this.deps.table);
     if (placement.kind === "dropped") {
       if (this.hold(record, placement, targets, now)) return;
       return this.refuse(record, placement);
@@ -519,7 +541,7 @@ export class EdgeRouter {
       const now = this.now();
       while (queue.edges.length > 0) {
         const head = queue.edges[0]!;
-        const placement = await placeEdge(head.record, targets, this.deps.liveness);
+        const placement = await placeEdge(head.record, targets, this.deps.liveness, this.deps.table);
         if (placement.kind === "dropped" && placement.reason === "not-foreground" && now < queue.until) break;
         queue.edges.shift();
         if (placement.kind === "placed") {
@@ -542,6 +564,8 @@ export class EdgeRouter {
   private apply(record: EdgeRecord, placement: Extract<Placement, { kind: "placed" }>, at: number, heldMs: number | null): void {
     const kind = kindOfEdge(record);
     const key = keyOf(placement.target.session, placement.paneId);
+    // The agent runs under the viewer in front: the pane's part may still be the viewer's, not the agent's.
+    if (placement.relayedBy !== undefined) this.foreign({ session: placement.target.session, paneId: placement.paneId }, record);
     if (kind === "end") {
       this.noteEnded(key);
       this.forget(key);
@@ -567,6 +591,7 @@ export class EdgeRouter {
         `prompt=${record.promptHash === null ? "-" : "hashed"}`,
         ...(record.model === undefined ? [] : [`model=${record.model}`]),
         ...(heldMs === null ? [] : [`held=${String(heldMs)}ms`]),
+        ...(placement.relayedBy === undefined ? [] : [`via=${String(placement.relayedBy)}`]),
       ].join(" "),
     );
     this.deliver(placement.target, placement.paneId, { kind, record, at });
@@ -581,7 +606,7 @@ export class EdgeRouter {
     const targets = this.deps.targets();
     const waiting: SavedSource[] = [];
     for (const saved of this.seeds) {
-      const placement = await placeEdge(saved.record, targets.filter((target) => target.session === saved.session), this.deps.liveness);
+      const placement = await placeEdge(saved.record, targets.filter((target) => target.session === saved.session), this.deps.liveness, this.deps.table);
       if (placement.kind === "placed") {
         const key = keyOf(placement.target.session, placement.paneId);
         // The saved model keeps the time its hook ran, so a log that named a model after it still wins.
@@ -710,7 +735,7 @@ export class EdgeRouter {
     this.log(`[surface] ${EDGE_TAG}.dropped reason=${reason} event=${record?.event ?? "-"} pid=${String(record?.pid ?? "-")}`);
   }
 
-  /** Tell {@link EdgeRouterDeps.onForeign} of a `not-foreground` edge. A subagent's edge is the same process: never. */
+  /** Tell {@link EdgeRouterDeps.onForeign} of a `not-foreground` or relayed edge. A subagent's edge is the same process: never. */
   private foreign(pane: { readonly session: string; readonly paneId: string }, record: EdgeRecord): void {
     if (record.agent !== undefined) return;
     try {
