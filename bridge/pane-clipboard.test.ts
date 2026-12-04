@@ -78,6 +78,37 @@ describe("the store", () => {
     expect(store.clipboardText("p", "id-2")).toEqual({ kind: "gone" });
   });
 
+  test("one read per pane at a time: refs that arrive meanwhile wait, only the newest is read next", async () => {
+    const { inner, store } = rig();
+    const asks: number[] = [];
+    const held: (() => void)[] = [];
+    inner.readClipboard = (_paneId, ref) => {
+      asks.push(ref);
+      return new Promise((resolve) => held.push(() => resolve(muxOk({ text: `copy ${String(ref)}`, total: 6 }))));
+    };
+    for (const ref of [1, 2, 3, 4]) inner.options!.onPaneSignal!("p", { kind: "clipboard", bytes: 60_000, ref });
+    inner.options!.onPaneSignal!("q", { kind: "clipboard", bytes: 60_000, ref: 9 });
+    expect(asks).toEqual([1, 9]);
+    held.shift()!();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(asks).toEqual([1, 9, 4]);
+    held.shift()!();
+    held.shift()!();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(asks).toEqual([1, 9, 4]);
+    const read4 = store.facts("p").clipboard!;
+    expect(store.clipboardText("p", read4.id)).toEqual({ kind: "text", text: "copy 4" });
+    // A whole copy that arrives during a read is newer than any waiting ref: that ref is not read.
+    inner.options!.onPaneSignal!("p", { kind: "clipboard", bytes: 60_000, ref: 5 });
+    inner.options!.onPaneSignal!("p", { kind: "clipboard", bytes: 60_000, ref: 6 });
+    inner.options!.onPaneSignal!("p", { kind: "clipboard", text: "inline" });
+    held.shift()!();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(asks).toEqual([1, 9, 4, 5]);
+    const last = store.facts("p").clipboard!;
+    expect(store.clipboardText("p", last.id)).toEqual({ kind: "text", text: "inline" });
+  });
+
   test("a pane that goes takes its copy with it", async () => {
     const { send, store, inner, adapter } = rig();
     inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };

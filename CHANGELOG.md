@@ -36,6 +36,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Rex: copies reach your phone.** When a program in a Rex session copies text (OSC 52), Collie keeps the copy in memory for ten minutes, up to 256 KiB, and a paired device that may write to the session fetches it with one tap, cleaned like the screen and masked. No client token gets it. It is on with Rex, and there is nothing to turn on. (#897)
 - **Rex: crew copy marks.** A crew member sends a copy mark and a port link only to a lead that reads them, and the lead builds each link from its own record of the member.
 - **Rex: program push title mark.** Working bullet, folded before the end of the round.
+- **Rex: one copy read per session.** Working bullet, folded before the end of the round.
 
 ### Changed
 
