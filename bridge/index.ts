@@ -42,7 +42,7 @@ import { withAgentHints } from "./beacon/hint.ts";
 import { repoFactsOf } from "./repo-facts.ts";
 import { withRepoFacts } from "./repo-facts-mux.ts";
 import { withPaneSignals } from "./pane-signals-mux.ts";
-import { mintClipboardId, PaneSignalStore } from "./pane-signals-store.ts";
+import { mintClipboardId, PaneSignalStore, tailnetOf } from "./pane-signals-store.ts";
 import { gitBinary } from "./changes.ts";
 import { withWorktreeCapability } from "./worktree-capability.ts";
 import { holdPrivateFile, interfaceAddresses, listenFailureLine, loadConfig, loadConfigLayer, nonLoopbackBindRefusal, resolveConfigDir, type Config } from "./config.ts";
@@ -2073,7 +2073,13 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const facted = withRepoFacts(withWorktreeCapability(withBeaconsIfBlind(built.adapter, target), { git: worktreeGit }), { facts: (folder) => repoFactsOf(folder, nodeGitHeadDisk, homedir()) });
   // The pane signals (ADR 0206) sit OUTSIDE every other wrapper: they feed on the watch and decorate the
   // finished panes. One store per session, in memory only; an adapter that declares no signal is not wrapped.
-  const signals = new PaneSignalStore({ now: Date.now, kinds: facted.capabilities.paneSignals, mintId: mintClipboardId });
+  const signals = new PaneSignalStore({
+    now: Date.now,
+    kinds: facted.capabilities.paneSignals,
+    mintId: mintClipboardId,
+    tailnet: tailnetOf(cfg.tailscaleHosts),
+    ownPid: process.pid,
+  });
   const herdr = withPaneSignals(facted, signals);
   askForeground.setRead(name, herdr.foregroundProcesses?.bind(herdr));
   const engine = new StateEngine(herdr, cfg.pollMs, {

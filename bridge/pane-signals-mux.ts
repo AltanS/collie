@@ -52,7 +52,25 @@ function withFacts(pane: MuxPane, store: PaneSignalStore): MuxPane {
 export function withPaneSignals(adapter: MuxAdapter, store: PaneSignalStore): MuxAdapter {
   if (!store.active) return adapter;
 
+  /** The newest watch's options: a port list read after a snapshot pokes its pane through them. */
+  let watching: MuxWatchOptions | null = null;
+
+  /**
+   * One read of the port list of each pane the store has none for (a new pane, or every pane after the watch
+   * went down), in the background and one at a time. A pane whose list changed is poked. A read that fails
+   * leaves the pane until the next event; it is not retried.
+   */
+  async function seedPorts(paneIds: readonly string[]): Promise<void> {
+    const read = adapter.readPorts;
+    if (read === undefined) return;
+    for (const paneId of paneIds) {
+      const outcome = await read.call(adapter, paneId).catch(() => null);
+      if (outcome?.ok === true && store.takePorts(paneId, outcome.value)) watching?.onPaneChange(paneId);
+    }
+  }
+
   function watchWith(options: MuxWatchOptions): MuxWatchOptions {
+    watching = options;
     const signals: MuxWatchOptions = {
       ...options,
       onPaneSignal: (paneId: string, signal: PaneSignal): void => {
@@ -80,6 +98,8 @@ export function withPaneSignals(adapter: MuxAdapter, store: PaneSignalStore): Mu
     async snapshot(): Promise<MuxSnapshot> {
       const snapshot = await adapter.snapshot();
       store.reconcile(snapshot.panes);
+      const unknown = store.takePortsUnknown();
+      if (unknown.length > 0) void seedPorts(unknown);
       return { ...snapshot, panes: snapshot.panes.map((pane) => withFacts(pane, store)) };
     },
 

@@ -17,6 +17,8 @@ export class SignalAdapter implements MuxAdapter {
   readonly capabilities;
   snap: MuxSnapshot = { panes: [], spaces: [], tabs: [] };
   options: MuxWatchOptions | null = null;
+  readPorts?: MuxAdapter["readPorts"];
+  readClipboard?: MuxAdapter["readClipboard"];
   constructor(kinds: readonly PaneSignalKind[]) {
     this.capabilities = declareCapabilities({ supports: [], topologyLatency: { kind: "push" }, paneSignals: kinds });
   }

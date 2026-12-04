@@ -21,7 +21,7 @@
 
 import { randomBytes } from "node:crypto";
 
-import type { PaneClipboardMark, PanePort, PaneProgressReport, PaneSignal, PaneSignalKind } from "./mux/pane-signals.ts";
+import type { MuxListenPort, MuxPortList, PaneClipboardMark, PanePort, PaneProgressReport, PaneSignal, PaneSignalKind } from "./mux/pane-signals.ts";
 
 /** A progress report with no newer one is dropped after this long (the lead's rule, 2026-12-04). */
 export const PROGRESS_STALE_MS = 15 * 60 * 1000;
@@ -43,6 +43,68 @@ export interface SignalPane {
   readonly focused: boolean;
 }
 
+/**
+ * Where this machine is reachable on the tailnet, from `cfg.tailscaleHosts` ({@link tailnetOf}): the one name
+ * a link is built from, and the addresses a bind may name to count as reachable.
+ */
+export interface Tailnet {
+  /** The machine's tailnet DNS name, or undefined: then no port gets a link. */
+  readonly name?: string;
+  /** The machine's tailnet IP addresses, with no brackets. */
+  readonly addresses: ReadonlySet<string>;
+}
+
+/** No tailnet: every port is listed, none gets a link. */
+export const NO_TAILNET: Tailnet = { addresses: new Set() };
+
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const HOST_NAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+
+/**
+ * The tailnet facts from `cfg.tailscaleHosts` (`host.tailnet.ts.net,100.64.0.1,[fd7a::1]`, each perhaps with a
+ * `:port`). The first entry that is a dotted DNS name is the name; IP literals are the addresses.
+ */
+export function tailnetOf(hosts: readonly string[]): Tailnet {
+  let name: string | undefined;
+  const addresses = new Set<string>();
+  for (const raw of hosts) {
+    const host = raw.trim();
+    const bracketed = /^\[([0-9a-f:.]+)\](?::\d+)?$/i.exec(host);
+    if (bracketed !== null) {
+      addresses.add(bracketed[1]!.toLowerCase());
+      continue;
+    }
+    const bare = host.replace(/:\d+$/, "");
+    if (IPV4.test(bare)) addresses.add(bare);
+    else if (bare.includes(":")) addresses.add(host.toLowerCase());
+    else if (name === undefined && HOST_NAME.test(bare)) name = bare.toLowerCase();
+  }
+  return name === undefined ? { addresses } : { name, addresses };
+}
+
+/** Whether a bind on `address` answers on the tailnet: every interface, or one of this machine's tailnet addresses. */
+function reachable(address: string, tailnet: Tailnet): boolean {
+  const plain = address.toLowerCase();
+  return plain === "0.0.0.0" || plain === "::" || tailnet.addresses.has(plain);
+}
+
+/**
+ * The ports the phone sees of one list: one row per port number (an IPv4 and an IPv6 bind of the same port are
+ * one), a link only for a bind the tailnet reaches, sorted. A socket the bridge's own process holds is left out.
+ * The address and the pid end here.
+ */
+export function panePorts(list: readonly MuxListenPort[], tailnet: Tailnet, ownPid: number): PanePort[] {
+  const linked = new Map<number, boolean>();
+  for (const entry of list) {
+    if (entry.pid === ownPid) continue;
+    const open = tailnet.name !== undefined && reachable(entry.address, tailnet);
+    linked.set(entry.port, (linked.get(entry.port) ?? false) || open);
+  }
+  return [...linked.entries()]
+    .toSorted(([a], [b]) => a - b)
+    .map(([port, open]) => (open ? { port, url: `http://${tailnet.name ?? ""}:${String(port)}` } : { port }));
+}
+
 export interface PaneSignalDeps {
   /** The clock. A test passes its own, so no rule waits on a real one. */
   readonly now: () => number;
@@ -50,11 +112,16 @@ export interface PaneSignalDeps {
   readonly kinds: readonly PaneSignalKind[];
   /** An opaque id for a copy. A CSPRNG in the bridge; a counter in a test. */
   readonly mintId?: () => string;
+  /** This machine on the tailnet, for the links of ports. None: no port gets a link. */
+  readonly tailnet?: Tailnet;
+  /** The bridge's own process id: its own sockets are never listed. */
+  readonly ownPid?: number;
 }
 
 /** What the store keeps per pane. */
 interface PaneEntry {
   progress?: { readonly report: PaneProgressReport; readonly at: number };
+  ports?: readonly PanePort[];
 }
 
 /** 96 bits of a CSPRNG, as URL-safe text. */
@@ -68,10 +135,16 @@ export class PaneSignalStore {
   private focused = new Set<string>();
   private readonly kinds: ReadonlySet<PaneSignalKind>;
   private readonly now: () => number;
+  private readonly tailnet: Tailnet;
+  private readonly ownPid: number;
+  /** Panes whose port list the store has not read yet: new ones, and all of them after the watch went down. */
+  private readonly portsUnknown = new Set<string>();
 
   constructor(deps: PaneSignalDeps) {
     this.kinds = new Set(deps.kinds);
     this.now = deps.now;
+    this.tailnet = deps.tailnet ?? NO_TAILNET;
+    this.ownPid = deps.ownPid ?? -1;
   }
 
   /** Whether the adapter declares any signal: with none, the wrapper leaves the adapter as it is. */
@@ -88,6 +161,8 @@ export class PaneSignalStore {
     switch (signal.kind) {
       case "progress":
         return this.takeProgress(paneId, signal);
+      case "ports":
+        return this.takePorts(paneId, signal);
       default:
         return false;
     }
@@ -107,6 +182,29 @@ export class PaneSignalStore {
     return before?.state !== report.state || before.value !== report.value;
   }
 
+  /**
+   * A pane's whole port list (an event, or a read the wrapper made for a pane it had no list of). It replaces
+   * the last; `unsupported` (the program ended) and an empty list clear it.
+   */
+  takePorts(paneId: string, list: MuxPortList): boolean {
+    if (!this.kinds.has("ports")) return false;
+    this.portsUnknown.delete(paneId);
+    const entry = this.entry(paneId);
+    const before = JSON.stringify(entry.ports ?? []);
+    const ports = list.status === "unsupported" ? [] : panePorts(list.ports, this.tailnet, this.ownPid);
+    if (ports.length === 0) delete entry.ports;
+    else entry.ports = ports;
+    return JSON.stringify(ports) !== before;
+  }
+
+  /** The panes whose port list is worth one read now; each is named once until the watch goes down again. */
+  takePortsUnknown(): string[] {
+    if (!this.kinds.has("ports")) return [];
+    const ids = [...this.portsUnknown];
+    this.portsUnknown.clear();
+    return ids;
+  }
+
   private entry(paneId: string): PaneEntry {
     const found = this.panes.get(paneId);
     if (found !== undefined) return found;
@@ -118,12 +216,21 @@ export class PaneSignalStore {
   /** The watch went down: anything a missed signal could have ended is dropped. */
   streamDown(): void {
     for (const entry of this.panes.values()) delete entry.progress;
+    // A port list missed while the watch was down is read again once the panes are seen.
+    this.lastLive.forEach((paneId) => this.portsUnknown.add(paneId));
   }
+
+  /** The pane ids of the newest snapshot. */
+  private lastLive = new Set<string>();
 
   /** The newest snapshot's panes: a pane that went takes all it had with it. */
   reconcile(live: readonly SignalPane[]): void {
     const ids = new Set(live.map((pane) => pane.paneId));
     for (const paneId of this.panes.keys()) if (!ids.has(paneId)) this.panes.delete(paneId);
+    for (const paneId of this.portsUnknown) if (!ids.has(paneId)) this.portsUnknown.delete(paneId);
+    // A pane seen for the first time may already hold a port: an event comes only on a change.
+    for (const paneId of ids) if (!this.lastLive.has(paneId)) this.portsUnknown.add(paneId);
+    this.lastLive = ids;
     this.focused = new Set(live.filter((pane) => pane.focused).map((pane) => pane.paneId));
   }
 
@@ -137,6 +244,7 @@ export class PaneSignalStore {
       if (at - entry.progress.at > PROGRESS_STALE_MS) delete entry.progress;
       else out.paneProgress = entry.progress.report;
     }
+    if (entry.ports !== undefined) out.ports = entry.ports;
     return out;
   }
 

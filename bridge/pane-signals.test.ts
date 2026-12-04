@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { withPaneSignals } from "./pane-signals-mux.ts";
 import { ALL, pane, rig, SignalAdapter } from "./pane-signals.rig.ts";
-import { PaneSignalStore } from "./pane-signals-store.ts";
+import { muxOk } from "./mux/types.ts";
+import { NO_TAILNET, PaneSignalStore, panePorts, tailnetOf } from "./pane-signals-store.ts";
 import { StateEngine } from "./state-engine.ts";
 
 // The pane signals' store and the wrapper that feeds it (ADR 0206). One fake adapter, one fake clock; each
@@ -113,5 +114,95 @@ describe("progress", () => {
     const engine = new StateEngine(adapter, 1500);
     await engine["poll"]();
     expect(engine.current().shellPanes[0]?.paneProgress).toEqual({ state: "pause", value: 55 });
+  });
+});
+
+describe("ports", () => {
+  const TAILNET = tailnetOf(["machine.example.ts.net", "100.64.0.9", "[fd7a:115c::9]"]);
+  const list = (ports: { port: number; address: string; pid?: number }[], status: "ok" | "partial" | "unsupported" = "ok") => ({ kind: "ports" as const, status, ports });
+
+  test("the tailnet facts are read from the hosts list: the dotted name, and the IPs without brackets or ports", () => {
+    expect(TAILNET.name).toBe("machine.example.ts.net");
+    expect([...TAILNET.addresses].toSorted()).toEqual(["100.64.0.9", "fd7a:115c::9"]);
+    expect(tailnetOf(["100.64.0.9:8787", "machine"]).name).toBeUndefined();
+    expect(tailnetOf([]).name).toBeUndefined();
+  });
+
+  test("a bind on every interface or on a tailnet address gets a link; loopback and a LAN address get none", async () => {
+    const { send, paneOf, inner } = rig(ALL, { tailnet: TAILNET });
+    inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
+    send("p", list([
+      { port: 8080, address: "127.0.0.1" },
+      { port: 3000, address: "0.0.0.0" },
+      { port: 5173, address: "::" },
+      { port: 9000, address: "100.64.0.9" },
+      { port: 9001, address: "fd7a:115c::9" },
+      { port: 9002, address: "192.168.1.4" },
+    ]));
+    expect((await paneOf("p"))?.ports).toEqual([
+      { port: 3000, url: "http://machine.example.ts.net:3000" },
+      { port: 5173, url: "http://machine.example.ts.net:5173" },
+      { port: 8080 },
+      { port: 9000, url: "http://machine.example.ts.net:9000" },
+      { port: 9001, url: "http://machine.example.ts.net:9001" },
+      { port: 9002 },
+    ]);
+  });
+
+  test("an IPv4 and an IPv6 bind of one port are one row, linked when either is reachable", () => {
+    expect(panePorts([{ port: 3000, address: "127.0.0.1" }, { port: 3000, address: "::" }], TAILNET, 1)).toEqual([{ port: 3000, url: "http://machine.example.ts.net:3000" }]);
+    expect(panePorts([{ port: 3000, address: "127.0.0.1" }, { port: 3000, address: "::1" }], TAILNET, 1)).toEqual([{ port: 3000 }]);
+  });
+
+  test("with no tailnet name, no port gets a link", () => {
+    expect(panePorts([{ port: 3000, address: "0.0.0.0" }], NO_TAILNET, 1)).toEqual([{ port: 3000 }]);
+  });
+
+  test("a socket of the bridge's own process is never listed", () => {
+    expect(panePorts([{ port: 8797, address: "127.0.0.1", pid: 42 }, { port: 3000, address: "127.0.0.1", pid: 7 }], TAILNET, 42)).toEqual([{ port: 3000 }]);
+  });
+
+  test("no address, pid or process name reaches the pane", async () => {
+    const { send, paneOf, inner } = rig(ALL, { tailnet: TAILNET });
+    inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
+    send("p", list([{ port: 3000, address: "100.64.0.9", pid: 4242 }]));
+    const text = JSON.stringify((await paneOf("p"))?.ports);
+    expect(text).not.toContain("100.64.0.9");
+    expect(text).not.toContain("4242");
+  });
+
+  test("a new list replaces the old; an empty list and `unsupported` clear it", async () => {
+    const { send, paneOf, inner } = rig();
+    inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
+    send("p", list([{ port: 3000, address: "127.0.0.1" }]));
+    send("p", list([{ port: 4000, address: "127.0.0.1" }], "partial"));
+    expect((await paneOf("p"))?.ports).toEqual([{ port: 4000 }]);
+    send("p", list([]));
+    expect((await paneOf("p"))?.ports).toBeUndefined();
+    send("p", list([{ port: 4000, address: "127.0.0.1" }]));
+    send("p", list([{ port: 4000, address: "127.0.0.1" }], "unsupported"));
+    expect((await paneOf("p"))?.ports).toBeUndefined();
+  });
+
+  test("a pane seen for the first time has its list read once; after the watch goes down, every pane is read again", async () => {
+    const { inner, adapter, changed } = rig();
+    const asked: string[] = [];
+    inner.readPorts = (paneId: string) => {
+      asked.push(paneId);
+      return Promise.resolve(muxOk({ status: "ok" as const, ports: [{ port: 3000, address: "127.0.0.1" }] }));
+    };
+    inner.snap = { panes: [pane("p"), pane("q")], spaces: [], tabs: [] };
+    await adapter.snapshot();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(asked).toEqual(["p", "q"]);
+    expect(changed).toEqual(["p", "q"]);
+    await adapter.snapshot();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(asked).toEqual(["p", "q"]);
+    inner.options!.onDown("ended");
+    await adapter.snapshot();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(asked).toEqual(["p", "q", "p", "q"]);
+    expect((await adapter.snapshot()).panes[0]?.ports).toEqual([{ port: 3000 }]);
   });
 });
