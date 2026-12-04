@@ -75,6 +75,17 @@ describe("askStanding", () => {
     expect(askStanding(facts({ pane: null, foreground: pids(77) }))).toBe("ended");
   });
 
+  test("a hosted session (its edges placed through the viewer in front, surface/relay.ts) is never answerable: its process is not the foreground", () => {
+    // The viewer V is the pane's foreground; the hosted writer P stamped the ask and holds the pane's hook source.
+    const V = 30;
+    const hosted = { current: "x", process: P, startSource: "startup" };
+    expect(askStanding(facts({ pane: hosted, foreground: pids(V) }))).toBe("ended");
+    // A second hosted session of the same viewer holds the source now: still not live, and never closed.
+    expect(askStanding(facts({ pane: { current: "y", process: Q, startSource: "startup" }, foreground: pids(V) }))).toBe("ended");
+    // A contested pane has no source: the stamped process alone decides, and it is not in front either.
+    expect(askStanding(facts({ pane: null, foreground: pids(V) }))).toBe("ended");
+  });
+
   test("the stamped process is dead: a new conversation closes, anything else is ended", () => {
     expect(askStanding(facts({ stampedAlive: false, pane: { current: "y", process: Q, startSource: "startup" } }))).toBe("close");
     expect(askStanding(facts({ stampedAlive: false, pane: { current: "y", process: Q, startSource: "fork" } }))).toBe("ended");

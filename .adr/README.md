@@ -223,7 +223,7 @@ The rule today: [0151](./0151-a-dialog-becomes-a-card-by-its-own-words-and-a-tap
 
 ### Harness specifics and WalkyTalky
 
-The rule today: A beacon, the hint an agent's own hook writes, sets what Collie shows and looks up, never an action (0024). [0151](./0151-a-dialog-becomes-a-card-by-its-own-words-and-a-tap-sends-what-the-screen-printed.md) states the dialogs of omp and pi: an omp modal gets a card only when omp's own footer way out is on screen, otherwise an Escape card, the omp Ask, tool approval, model picker and plan review are each lifted as a card, and pi questions are read by shape and footer (0076 to 0079, 0098 and 0133 are stubs for it). After every update the new binary runs `collie skill sync` so the WalkyTalky skill follows the build (0111). Codex's own hooks name a Codex pane's session only after `collie hooks install codex --native`, the one command that writes `hooks.json` (0197).
+The rule today: A beacon, the hint an agent's own hook writes, sets what Collie shows and looks up, never an action (0024). [0151](./0151-a-dialog-becomes-a-card-by-its-own-words-and-a-tap-sends-what-the-screen-printed.md) states the dialogs of omp and pi: an omp modal gets a card only when omp's own footer way out is on screen, otherwise an Escape card, the omp Ask, tool approval, model picker and plan review are each lifted as a card, and pi questions are read by shape and footer (0076 to 0079, 0098 and 0133 are stubs for it). After every update the new binary runs `collie skill sync` so the WalkyTalky skill follows the build (0111). Codex's own hooks name a Codex pane's session only after `collie hooks install codex --native`, the one command that writes `hooks.json` (0197). A hook edge from outside the pane's foreground is placed only through a session host that names the viewer in front, as the profile declares it (0207).
 
 | # | Decision | Status |
 | --- | --- | --- |
@@ -236,6 +236,7 @@ The rule today: A beacon, the hint an agent's own hook writes, sets what Collie 
 | [0111](./0111-the-skill-follows-the-update.md) | After every update the new binary runs `collie skill sync`; an uninstall is respected. | Accepted |
 | [0133](./0133-the-omp-plan-review-is-lifted-and-its-tier-is-named-not-moved.md) | The omp plan review is lifted as five option buttons; its tier is named, not moved. | Superseded by 0151 |
 | [0197](./0197-codex-names-its-session-through-its-own-hooks-on-a-persons-word.md) | Codex names its pane's session through its own `hooks.json`, written only by `collie hooks install codex --native`; the events are profile data, and a hook from the shared daemon names a pane only on Linux, by the one window in its folder. | Accepted |
+| [0207](./0207-a-hook-edge-from-outside-the-foreground-needs-a-host-that-names-the-viewer.md) | A hook edge from outside the pane's foreground is placed only through a session host that names the foreground viewer by the profile's `identity.viewerInFront.hostFlag`; a name chain alone never places; such an edge only informs, and two live ones on one pane hold no source. | Accepted |
 
 ### Chat and journal
 

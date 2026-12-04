@@ -614,6 +614,11 @@ export interface InlineHint {
 /** How the frame module walks to a box. `edges` is the walk up from a bottom edge to a prompt row and a top edge. */
 export type FrameWalk = "edges" | "interior";
 
+/** `identity.viewerInFront`: the flag a harness's session host names its viewer's pid after (bridge/surface/relay.ts). */
+export interface ViewerInFront {
+  readonly hostFlag: string;
+}
+
 export interface Profile {
   readonly id: string;
   readonly identity: {
@@ -621,6 +626,14 @@ export interface Profile {
     readonly versionCommand: readonly string[];
     /** A regular expression source. The first match in the command output is the version. */
     readonly versionRegex: string;
+    /**
+     * The harness can move a session into a host process of its own and leave a viewer in the pane
+     * (bridge/surface/relay.ts): the session host runs `binary` and names the viewer's pid as the argument
+     * after `hostFlag` (a long flag, `--` and lower-case letters, digits and dashes). Only a profile that
+     * declares it gets the parent walk, and only a host that names a viewer in the pane's foreground places
+     * an edge. Absent: an edge from outside the foreground is dropped, as for every other harness.
+     */
+    readonly viewerInFront?: ViewerInFront;
     /**
      * Other names a multiplexer reports for this harness (Herdr reports Antigravity as `agy` and as
      * `antigravity`). The bridge files each of them under this profile. Optional; never the id of a profile.
@@ -1792,17 +1805,29 @@ function parseFrame(frameNode: JsonObject): FrameLayout {
   return { ...withOwnPrompt, continuation: continuation.source };
 }
 
+/** `identity.viewerInFront`: exactly `{ "hostFlag": "--<name>" }`. Any other key, or a boolean, is refused. */
+function parseViewerInFront(value: JsonValue): ViewerInFront {
+  const node = object(value, "identity.viewerInFront");
+  for (const key of Object.keys(node)) {
+    if (key !== "hostFlag") fail(`identity.viewerInFront.${key}`, "is not a field of viewerInFront");
+  }
+  const hostFlag = text(field(node, "hostFlag", "identity.viewerInFront"), "identity.viewerInFront.hostFlag");
+  if (!/^--[a-z0-9][a-z0-9-]*$/u.test(hostFlag)) fail("identity.viewerInFront.hostFlag", "must be a long flag: two dashes, then lower-case letters, digits and dashes");
+  return { hostFlag };
+}
+
 export function parseProfile(raw: JsonValue): Profile {
   const root = object(raw, "profile");
   const id = text(field(root, "id", ""), "id");
   if (!/^[a-z][a-z0-9-]*$/.test(id)) fail("id", "must be lower-case letters, digits and dashes");
 
   const identityNode = object(field(root, "identity", ""), "identity");
-  const identity = {
+  const bare: Profile["identity"] = {
     binary: text(field(identityNode, "binary", "identity"), "identity.binary"),
     versionCommand: textList(field(identityNode, "versionCommand", "identity"), "identity.versionCommand", 1),
     versionRegex: pattern(field(identityNode, "versionRegex", "identity"), "identity.versionRegex").source,
   };
+  const identity = identityNode.viewerInFront === undefined ? bare : { ...bare, viewerInFront: parseViewerInFront(identityNode.viewerInFront) };
   let agentNames: readonly string[] | undefined;
   if (identityNode.agentNames !== undefined) {
     agentNames = textList(identityNode.agentNames, "identity.agentNames", 1);

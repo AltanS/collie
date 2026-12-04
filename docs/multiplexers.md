@@ -573,6 +573,13 @@ not an edge, is counted but never logged. An edge from a pane of another multipl
 machine, for example a Herdr TUI pane seen by a bridge that drives the Herdr core, is counted as
 `foreign-mux` and not logged.
 
+On Herdr and the Herdr core, Collie also drops an edge whose process is not in the pane's foreground,
+such as a nested run from the agent's own shell. One case is taken: Claude Code can run a session in a
+host process of its own and leave a viewer in the pane. Collie takes that session's edges only when the
+host names that pane's viewer on its command line, reading the process table on Linux and macOS (not on
+Windows). When one viewer runs two such sessions at once, their edges only make Collie read the screen
+again.
+
 #### Send anyway
 
 When Collie cannot send your message as it stands, the card and the notice under the box both offer
