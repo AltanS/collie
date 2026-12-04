@@ -60,6 +60,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Send anyway after a crashed agent still types with no key.** On a pane where an agent crashed, Send anyway types your text and leaves Enter to you on the Keys pad, as it says, also where Collie could send the line itself.
 - **The shell send after a crashed agent needs the shell itself in the pane.** Collie sends the line with Enter only where Herdr names the shell as the pane's program, not a program that a script interpreter runs under a shell's name; anything else is refused as before.
 - **The shell send after a crashed agent is only for your own send from the phone.** A message from another agent, a hook or the command line is written for an agent, so on such a pane it is refused as before and never runs as a shell line. Collie also checks the pane's program once more right before it presses Enter: if anything but the shell stands there now, the text stays typed and Enter is left to you on the Keys pad. Windows shells (PowerShell, `pwsh`, `cmd`) and the `csh` and `ash` shells now count as a shell there too.
+- **A choice to put a session under another one that the machine cannot keep now says so.** Where Collie could not keep the choice, the app was told the request was wrong (`relation.bad_body`), and a failure inside the write left the request with no answer at all. Both now answer `relation.unavailable`, and the next move works as before.
 
 ## [1.32.0] - 2026-12-03
 

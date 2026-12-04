@@ -97,3 +97,39 @@ The app side decides how the two gestures share a row. It shows nothing of this 
 5. **Words.** The app shows the `relation.*` sentence of the bridge; one fallback string covers an answer with
    none. The codes are not added to the catalogues in this change, as the Consequences say.
 6. **Not decided here.** A child's place among its siblings is the place order's, not chosen by hand.
+
+## Addendum (2026-12-04): a reused pane id, and a store failure
+
+A review (counsel, 2026-12-04) named two gaps.
+
+1. **A kept entry may land on a reused pane id. Not built yet.** The key is the session and the pane id. A
+   multiplexer server that restarts while the bridge is down (a reboot) can give the same small ids to new,
+   unrelated panes, and the entry then nests a pane the person never moved. Identity rule 4 (`bridge/mux/identity.ts`)
+   holds only for the life of the bridge process. What each adapter reads today that names one life of a pane or of
+   its server:
+   - **tmux** (`%7`, restarts at `%0` on a new server): nothing. One cheap field on the listing it already makes
+     would do: `#{pane_pid}` (the pane's own process) on `list-panes`, or `#{pid}` (the server's) on `list-sessions`.
+   - **zellij** (`terminal_7`, per session): nothing. Its session list says only `Created … ago`, too coarse.
+   - **Herdr** (`w6:p3`): `pane.list` carries `terminal_id` (`term_…`), which no adapter reads. Whether it changes
+     with every new terminal and across a Herdr restart is not probed.
+   - **herdr-core** (`t7`, restarts at `t1` with each core, HC_API.md): `terminal.list` carries the terminal's own
+     `pid`, which the client does not parse. The core's `HC_SCOPE` changes with each core, but only a process in a
+     terminal sees it.
+   - **tern** (a numeric block id): nothing.
+   - **tuios** (a window UUID, kept across a daemon restart) and **rex** (`block:<uuid>`): the id is already one
+     life; no gap.
+   - **durable**: the program's own ids; `hello.epoch` names one start of the program, not of a pane.
+
+   No adapter puts any of these on `MuxPane`, so the store has nothing to compare. The design, for a later change:
+   an optional `MuxPane.life` (an opaque string an adapter MAY fill: tmux `#{pane_pid}`, herdr-core the terminal
+   `pid`, Herdr `terminal_id` once probed); the engine passes `paneId → life` to `sweep`; an entry gains an optional
+   `life`. At the sweep, an entry whose life differs from the live one is dropped and never drawn; an entry with
+   none, on a pane that has one, is stamped (an update never drops a person's choice); a pane with none keeps
+   today's rule. The file stays `v: 1`: the parser of this build ignores an unknown key in an entry (`entryOf` reads
+   only `parent` and `root`), so a roll back still reads it. A pid alone can repeat after a reboot; a pane id and a
+   pid that both repeat is rare, not impossible. It was not built here because it needs three adapters, their
+   fakes and the contract table, well past the size this fix was given, and Herdr's field is not probed.
+2. **A store failure is not a bad request. Built.** `setParent` answered `relation.bad_body` (400) when the store
+   kept no such key, and a throw in the write (the rows read, the store, the engine's apply) rejected the route's
+   promise. Both now answer `404 relation.unavailable`, the machine's own failure, and the lane takes the next
+   write. A write whose apply threw is kept in the store, so the same request again answers `unchanged`.

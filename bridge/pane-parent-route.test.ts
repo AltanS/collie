@@ -188,3 +188,31 @@ describe("one at a time", () => {
     expect(codeOf(second)).toBe("409 relation.cycle");
   });
 });
+
+// A store failure is not a bad request (counsel, 2026-12-04): the body was right, so the answer is
+// `relation.unavailable`, and a throw anywhere in the write ends as that refusal, never as a rejection.
+describe("a failure on this machine is relation.unavailable", () => {
+  test("a store that keeps no such key (set answers false): 404 unavailable, no audit line, nobody told", async () => {
+    const r = rig([view("p1"), view("p2")]);
+    const store: ParentDeps["store"] = { get: (session, paneId) => r.store.get(session, paneId), set: () => Promise.resolve(false) };
+    const result = await setParent("p2", request("p1"), { ...r.deps, store });
+    expect(result).toEqual({ status: 404, body: { ok: false, code: "relation.unavailable", error: "this machine cannot keep a session under another one" } });
+    expect(r.calls).toEqual([]);
+    expect(r.audits).toEqual([]);
+  });
+
+  for (const [what, broken] of [
+    ["the rows read throws", (deps: ParentDeps): ParentDeps => ({ ...deps, rows: () => { throw new Error("rows gone"); } })],
+    ["the store's set throws", (deps: ParentDeps): ParentDeps => ({ ...deps, store: { get: deps.store.get.bind(deps.store), set: () => Promise.reject(new Error("disk")) } })],
+    ["the store's get throws", (deps: ParentDeps): ParentDeps => ({ ...deps, store: { get: () => { throw new Error("memory"); }, set: deps.store.set.bind(deps.store) } })],
+    ["the apply throws", (deps: ParentDeps): ParentDeps => ({ ...deps, applyNow: () => { throw new Error("engine"); } })],
+  ] as const) {
+    test(`${what}: 404 unavailable, and the lane takes the next write`, async () => {
+      const r = rig([view("p1"), view("p2"), view("p3")]);
+      const result = await setParent("p2", request("p1"), broken(r.deps));
+      expect(codeOf(result)).toBe("404 relation.unavailable");
+      // The lane is not wedged: the next write, with the deps whole, goes through.
+      expect(codeOf(await setParent("p3", request("p1", "req-000002"), r.deps))).toBe("set/under");
+    });
+  }
+});

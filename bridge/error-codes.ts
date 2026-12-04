@@ -576,7 +576,7 @@ export const RELATION_REFUSALS = {
   "relation.other_space": { status: 409, error: "a session goes only under a session of the same space" },
   /** The same request id came with another request in the last ten minutes (409). */
   "relation.id_reused": { status: 409, error: "this request id was used with another request in the last ten minutes; a new request takes a new id" },
-  /** This machine keeps no parents, so it has no route (404). It announces `paneRelation` below 2. */
+  /** This machine keeps no parents, so it has no route (404); it announces `paneRelation` below 2. Also a choice this machine could not keep (a store failure, a throw in the write). */
   "relation.unavailable": { status: 404, error: "this machine cannot keep a session under another one" },
   /** A crew member runs an older Collie that has no route (409). */
   "relation.member_too_old": { status: 409, error: "this crew member runs an older Collie that cannot put a session under another one; update Collie on it" },
