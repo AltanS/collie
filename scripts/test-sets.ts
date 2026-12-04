@@ -143,6 +143,7 @@ export const GUARD_BUN: readonly (readonly [file: string, rule: string])[] = [
   ["tree/tiers.test.ts", "the base and rich tiers and the trick schema's kinds are the table's, and the web bundle takes only the names"],
   ["tree/differential.test.ts", "a node the trick schema accepts passes the shared check, and every place the table is wider is listed"],
   ["scripts/tree-vocabulary.test.ts", "the generated node vocabulary file is the table's output"],
+  ["scripts/check-size-budget.test.ts", "the CLI bundle stays within the size budget of scripts/size-budget.ts"],
 ];
 
 /** One `bun test -t <name>` run over a file that is not a guard as a whole. */
