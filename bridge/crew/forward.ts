@@ -247,7 +247,7 @@ const FORWARDABLE: readonly RegExp[] = [
  * by pane or by space. A picture (`files/image`) and a blob are bytes, never text, and stay byte for
  * byte, and so does every write's answer.
  */
-export type TextAnswer = "pane" | "history" | "chat" | "changes" | "files" | "sent" | "pins";
+export type TextAnswer = "pane" | "history" | "chat" | "changes" | "files" | "sent" | "pins" | "clipboard";
 
 /** Which {@link TextAnswer} a crew route answers with, or `null` for a route whose answer is not text. */
 export function textAnswerOf(route: string): TextAnswer | null {
@@ -262,6 +262,8 @@ export function textAnswerOf(route: string): TextAnswer | null {
   if (route === "sent") return "sent";
   // A pin is a copy of what a session said (M90): its list and its one pin are masked again on the lead.
   if (/^pane\/[^/]+\/pins$/.test(route)) return "pins";
+  // The text of a member's copy (ADR 0206): cleaned and masked again on the lead, as the member's screen is.
+  if (/^pane\/[^/]+\/clipboard$/.test(route)) return "clipboard";
   return null;
 }
 

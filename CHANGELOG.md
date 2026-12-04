@@ -37,6 +37,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Groundwork for pane signals: the bell.** A bell from a program in a session marks the session unseen until you open it, a shell too, unless an attached terminal had that session in front. A bell sends no push. (#897)
 - **Groundwork for pane signals: program notifications.** A program in a session can ask for a push (OSC 9 or OSC 777). The bridge sends it only when the new notification setting `program` is on; it is off by default. The push names the session, carries the masked words of the program, and is capped at three at once and then one a minute per session. (#899)
 - **Groundwork for pane signals: copies.** When a program in a session copies text (OSC 52), the bridge keeps the copy in memory for ten minutes, up to 256 KiB. The session row says only that a copy exists, with its size. A paired device that may write to the session fetches the text, cleaned like the screen and masked; no client token gets it. (#897)
+- **Groundwork for pane signals: crews.** A crew member sends its sessions' progress, ports, bell and copy marks, and the lead reads each again before it reaches the phone; the text of a member's copy is masked again on the lead. Program notifications work only for sessions on the lead's own machine. (#897)
 
 ### Changed
 

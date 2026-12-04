@@ -934,6 +934,22 @@ updated machines, so build skew is the steady state (§7), and this section is t
   verb and no new header. A lead's `/api/config?host=<member>` publishes the member's `mention` number (the
   `hello` field above), capped at the lead's own.
 
+- **A pane gained four optional pane-signal fields** (added 2026-12-04, ADR 0206). What a program in the pane told its
+  terminal, as the member's own store made it (`bridge/pane-signals-store.ts`): `paneProgress` (`{ state, value? }`,
+  a state word of `set`, `indeterminate`, `pause` or `error` and a whole percent), `ports` (`[{ port, url? }]`, a
+  link only for a bind the member's tailnet reaches, built from the member's own tailnet name and the integer),
+  `lastBellAt` (epoch ms of the newest bell no attached terminal had in front, from the member's own activity
+  ledger, so the bell's unseen mark is one shared fact like `lastSeenAt`), and `clipboard` (`{ id, bytes, at,
+  tooLarge? }`, that the member holds a copy, never its text). The lead reads each again in its own store's shape
+  (`bridge/pane-signals-wire.ts`, called by `untagPane`): a known state word and a whole percent, at most 64 whole
+  port numbers each with a link kept only as `http://<dns name>:<the same port>`, a finite positive time, and a
+  copy id of at most 64 URL-safe characters with a whole size; anything else drops the field. The text of a copy
+  crosses only through `POST /crew/v1/pane/:id/clipboard` (the table above), masked again by the lead. A
+  member's program **notification** is not carried in this version: the member's sink is muted in peer mode
+  (`herdPushGate`), so only a program on the lead's own machine can ask for a push. Additive-optional with the
+  closed reading this section requires: **absent means none**, exactly as before the fields. An older member sends
+  none. `CREW_PROTOCOL_VERSION` stays `2`, no new verb and no new header.
+
 - **A pane gained an optional `relationClaim`, and the lead resolves it** (added 2026-12-02, ADR 0204,
   from pull requests 860 and 781). It is what the member's sources say about the pane's parent, BEFORE
   anybody judged it: `{ tag?, muxParent?, ageMs }`. `tag` is a program's claim on its pane,

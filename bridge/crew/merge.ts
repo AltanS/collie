@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from "../json.ts";
+import { memberBellAt, memberClipboard, memberPaneProgress, memberPorts } from "../pane-signals-wire.ts";
 import { cleanProgramStatus, type ProgramStatus, type RawProgramStatus } from "../mux/program-status.ts";
 import { cleanSessionLabel } from "../operator-space-labels.ts";
 import { memberMention } from "../mention.ts";
@@ -484,7 +485,10 @@ function untagSession(s: SessionSummary): SessionSummary {
 function untagPane(p: PaneWire): PaneWire {
   // `relation` and `quietWhenDone` are the member's own verdict and are dropped: the lead resolves again from
   // the raw `relationClaim`, read again by the lead's own rule (ADR 0204). `unpaned` is kept only as `true`.
-  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, suggestions, mention, manualUnseen, relationClaim, relation: _relation, quietWhenDone: _quiet, unpaned, ...base } = p;
+  const { host: _ignored, instance, pins, workspaceNamed, blockedBy, programStatus, suggestions, mention, manualUnseen, relationClaim, relation: _relation, quietWhenDone: _quiet, unpaned, paneProgress, ports, lastBellAt, clipboard, ...unsignalled } = p;
+  // The pane signals (ADR 0206) are the member's store's output: read again in the shape the lead's own store
+  // makes, and dropped otherwise (bridge/pane-signals-wire.ts). An older member sends none of them.
+  const base = withMemberSignals(unsignalled, { paneProgress, ports, lastBellAt, clipboard });
   // SAFETY: the claim arrived as JSON off the member's body (`parsePeerSnapshot`) and is read again field by
   // field, by kind, before any of it is kept.
   const claim = memberRelationClaim(relationClaim as JsonValue | undefined);
@@ -507,6 +511,32 @@ function untagPane(p: PaneWire): PaneWire {
   const named = typeof workspaceNamed === "boolean" ? { ...tokened, workspaceNamed } : tokened;
   const manual = manualUnseen === true ? { ...named, manualUnseen: true as const } : named;
   return Number.isSafeInteger(pins) && pins !== undefined && pins > 0 ? { ...manual, pins } : manual;
+}
+
+/** The four pane-signal fields as a member sent them, before the lead reads them again. */
+interface MemberSignalFields {
+  readonly paneProgress: PaneWire["paneProgress"];
+  readonly ports: PaneWire["ports"];
+  readonly lastBellAt: PaneWire["lastBellAt"];
+  readonly clipboard: PaneWire["clipboard"];
+}
+
+/** `pane` with each member signal field the lead's reading keeps. */
+function withMemberSignals<T extends Omit<PaneWire, keyof MemberSignalFields>>(pane: T, fields: MemberSignalFields): T & Partial<MemberSignalFields> {
+  const out: T & { -readonly [K in keyof MemberSignalFields]?: MemberSignalFields[K] } = { ...pane };
+  // SAFETY: each value arrived as JSON off the member's body (`parsePeerSnapshot`); the readers check its kind.
+  const progress = memberPaneProgress(fields.paneProgress as JsonValue | undefined);
+  if (progress !== undefined) out.paneProgress = progress;
+  // SAFETY: as above.
+  const listed = memberPorts(fields.ports as JsonValue | undefined);
+  if (listed !== undefined) out.ports = listed;
+  // SAFETY: as above.
+  const bell = memberBellAt(fields.lastBellAt as JsonValue | undefined);
+  if (bell !== undefined) out.lastBellAt = bell;
+  // SAFETY: as above.
+  const copy = memberClipboard(fields.clipboard as JsonValue | undefined);
+  if (copy !== undefined) out.clipboard = copy;
+  return out;
 }
 
 /**
