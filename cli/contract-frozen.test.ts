@@ -97,9 +97,36 @@ mkdirSync(join(FIXTURE_ROOT, "web", "dist"), { recursive: true });
 /** Where the fakes put a home. The golden says `/fake/home`: a fixed, plainly invented path. */
 const FAKE_HOME = "/fake/home";
 
+const WINDOWS = process.platform === "win32";
+
+// WINDOWS SPELLS A PATH ITS OWN WAY, AND THE GOLDEN IS POSIX. The verbs print a path as the host builds it, so on
+// Windows `<scratch>/config/.env` reads `<scratch>\config\.env`, a fake `/cfg` reads `\cfg`, `/opt/collie` reads
+// `D:\opt\collie`, and a path inside a JSON string doubles its backslashes. None of that is a promise of the verb,
+// so the text is folded to the golden's spelling before it is compared: the drive goes and every separator of a
+// path becomes `/`. Only a run that starts at a known path root is folded (`<scratch>`, a drive, a fake root, `./`),
+// so a backslash in prose or in a JSON escape stays as it is. The golden is never touched.
+const SEP_RUN = String.raw`(?:\\{1,2}[\w.@~+-]+)+`;
+const FAKE_ROOTS = ["cfg", "state", "opt", "fake"].join("|");
+const PATH_RUNS = [
+  new RegExp(String.raw`<scratch>${SEP_RUN}`, "gu"),
+  new RegExp(String.raw`(?<!\w)[A-Za-z]:${SEP_RUN}`, "gu"),
+  new RegExp(String.raw`(?<![\w>])\\{1,2}(?:${FAKE_ROOTS})(?:\\{1,2}[\w.@~+-]+)*`, "gu"),
+  new RegExp(String.raw`(?<=\./[\w.@~+-]+)${SEP_RUN}`, "gu"),
+];
+
+/** The text with every Windows path spelled as the golden spells it. Only on Windows; elsewhere it is the text. */
+function posixPaths(text: string): string {
+  if (!WINDOWS) return text;
+  let out = text;
+  for (const dir of scratches) out = out.replaceAll(dir.replaceAll("\\", "\\\\"), "<scratch>");
+  for (const spelling of PATH_RUNS) out = out.replace(spelling, (found) => found.replace(/^[A-Za-z]:/u, "").replace(/\\{1,2}/gu, "/"));
+  return out;
+}
+
 function normal(text: string): string {
   let out = text.replaceAll(HOME, FAKE_HOME);
   for (const dir of scratches) out = out.replaceAll(dir, "<scratch>");
+  out = posixPaths(out);
   // An edge file's name ends in a random word, and a child's run time is a clock reading: neither is a promise.
   return out.replace(/(\/edges\/\d+-\d+-)[0-9a-f]{8}(\.json)/gu, "$1<random>$2").replace(/ran in \d+ ms/gu, "ran in <n> ms");
 }
@@ -1176,9 +1203,27 @@ function goldenPath(id: string, kind: FrozenKind): string {
   return join(GOLDEN, `${id}.${kind}.txt`);
 }
 
+// WHAT A WINDOWS HOST CANNOT SHOW. These cases are held on Linux and macOS, where their golden was recorded, and are
+// skipped on Windows for one reason each. A skip here is not a change of the promise: the verb is not run on Windows
+// the way the case runs it.
+const NO_UNIX_SOCKET = ["who", "send", "send-plain-before", "send-plain-among", "send-plain-last", "reply", "inbox", "status", "cancel", "off", "on"].map((word) => `walky-${word}.success`);
+const WINDOWS_SKIPS: ReadonlyMap<string, string> = new Map([
+  // Walky talky needs a Unix socket and the bridge answers "no socket" on Windows (bridge/walky/socket.ts start).
+  ...NO_UNIX_SOCKET.map((key): [string, string] => [key, "walky talky has no socket on Windows"]),
+  // The case runs a `program.sh` and a Windows trick runs only a script (`spawn-failed`, the golden says exit 0).
+  ["trick-dev.success", "a shell trick does not run on Windows"],
+  // The proposal hash binds each file's executable mark, and NTFS has none, so `program.sh` hashes as `-`, not `x`.
+  ["trick-propose.success", "NTFS has no executable bit, and the proposal hash binds it"],
+]);
+
+/** The `.env mode:` line is the test's own read of a POSIX mode; NTFS says 666, so on Windows neither side holds it. */
+const MODE_LINE = /^\.env mode: \d+\n/mu;
+const withoutMode = (text: string): string => (WINDOWS ? text.replace(MODE_LINE, "") : text);
+
 describe("the frozen verbs, byte for byte", () => {
   for (const one of CASES) {
-    test(`${one.id} ${one.kind}`, async () => {
+    const skipped = WINDOWS && WINDOWS_SKIPS.has(`${one.id}.${one.kind}`);
+    test.skipIf(skipped)(`${one.id} ${one.kind}`, async () => {
       const text = normal(await one.run());
       const path = goldenPath(one.id, one.kind);
       if (RECORD) {
@@ -1187,7 +1232,7 @@ describe("the frozen verbs, byte for byte", () => {
         return;
       }
       expect(existsSync(path)).toBe(true);
-      expect(text).toBe(readFileSync(path, "utf8"));
+      expect(withoutMode(text)).toBe(withoutMode(readFileSync(path, "utf8")));
     });
   }
 });
