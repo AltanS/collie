@@ -366,6 +366,9 @@ page to be skimmed.
   check green while `bun run build` — and therefore `make deploy` — fails on stale test fixtures.
   Run **both**, every time: `bun run typecheck` at the root *and* `cd web && bun run typecheck`.
   This has shipped a broken tip to `origin/v1` once; it is not theoretical.
+- **Size budget:** `scripts/check-size-budget.ts` fails when our own weight passes `scripts/size-budget.ts` (the CLI bundle,
+  the terminal screens, the packages; with `--web web/dist` also the web first load and the service worker cache).
+  Its own-bundle part runs in `bun test ./scripts`. To raise a budget, change `budget`, `measured` and `measuredOn` in that file, with the measured reason in the same commit.
 - **Tests:** frontend `cd web && bun run test` (Vitest + jsdom + Testing Library + MSW); backend
   `bun run test` at the root, Bun's own runner over every pure-logic module in
   `bridge/` (access checks, state engine, config, journal adapters, notifications, uploads, …) plus
