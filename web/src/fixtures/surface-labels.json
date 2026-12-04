@@ -7469,6 +7469,161 @@
    "harness": "claude",
    "version": "2.1.325",
    "state": "dialog"
+  },
+  "claude--v2-1-336-at-popup--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-popup--w60.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-picked--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-picked-spaced--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "draft"
+  },
+  "claude--v2-1-336-at-ends-on-form--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-ends-on-form-space--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "draft"
+  },
+  "claude--v2-1-336-at-ends-on-form-spaced--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-ends-on-form-spaced-space--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "draft"
+  },
+  "claude--v2-1-336-at-start--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-start-space--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-popup--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-popup--w60.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-picked--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-picked-spaced--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-ends-on-form--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-paste-file--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-paste-file-space--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-paste-partial--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-paste-partial-space--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-paste-folder--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-paste-folder-space--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-start--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-start-space--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "agy--v1-5-24-at-popup--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "popup"
+  },
+  "agy--v1-5-24-at-popup--w60.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "popup"
+  },
+  "agy--v1-5-24-at-picked--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "draft"
+  },
+  "agy--v1-5-24-at-picked-spaced--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "draft"
+  },
+  "agy--v1-5-24-at-ends-on-form--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "popup"
+  },
+  "agy--v1-5-24-at-ends-on-form-space--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "draft"
+  },
+  "agy--v1-5-24-at-start--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "popup"
+  },
+  "agy--v1-5-24-at-start-space--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "draft"
   }
  },
  "knownMismatches": {

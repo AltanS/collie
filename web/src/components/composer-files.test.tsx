@@ -839,6 +839,37 @@ describe("Composer @ file suggestions (#757)", () => {
     expect(recordedSends()).toEqual([]);
   });
 
+  it("on a plain-path pane (Codex, `lead: \"\"`) a pick replaces `@` and the partial name with the path, quoted where it has a space (ADR 0208)", async () => {
+    server.use(
+      http.get(/\/api\/pane\/[^/]+\/files$/, () =>
+        HttpResponse.json({
+          paneId: "w1:p1",
+          available: true,
+          root: ROOT,
+          dir: "",
+          entries: [
+            { name: "src", kind: "dir" },
+            { name: "my notes.md", kind: "file" },
+            { name: "plain.ts", kind: "file" },
+          ],
+          truncated: false,
+          cwdDir: "",
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderComposer({ mention: { lead: "", quote: "double" } });
+    await user.type(box(), "please read @pla");
+    const list = await screen.findByRole("group", FILE_STRIP);
+    await user.click(within(list).getByRole("button", { name: "plain.ts" }));
+    expect(box()).toHaveValue("please read plain.ts ");
+    await user.type(box(), "and @my");
+    const again = await screen.findByRole("group", FILE_STRIP);
+    await user.click(within(again).getByRole("button", { name: '"my notes.md"' }));
+    expect(box()).toHaveValue('please read plain.ts and "my notes.md" ');
+    expect(recordedSends()).toEqual([]);
+  });
+
   it("says when the strip over the box shows a token's chips, so the suggested-prompt row can stand down (ADR 0203)", async () => {
     const onTokenStrip = vi.fn();
     const user = userEvent.setup();

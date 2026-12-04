@@ -244,6 +244,17 @@ const NEUTRAL = new Set([
   "claude--v2-1-333-agents-panel-statusline-gap-focused--w120.txt",
   "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt",
   "claude--v2-1-325-agents-panel-statusline-gap--w165.txt",
+  // The file mention proofs on 2.1.336 (ADR 0208): the @ list under a live box, or the box after the list closed.
+  "claude--v2-1-336-at-popup--w120.txt",
+  "claude--v2-1-336-at-popup--w60.txt",
+  "claude--v2-1-336-at-picked--w120.txt",
+  "claude--v2-1-336-at-picked-spaced--w120.txt",
+  "claude--v2-1-336-at-ends-on-form--w120.txt",
+  "claude--v2-1-336-at-ends-on-form-space--w120.txt",
+  "claude--v2-1-336-at-ends-on-form-spaced--w120.txt",
+  "claude--v2-1-336-at-ends-on-form-spaced-space--w120.txt",
+  "claude--v2-1-336-at-start--w120.txt",
+  "claude--v2-1-336-at-start-space--w120.txt",
 ]);
 
 const allClaudeFixtures = readdirSync(PANES_DIR)

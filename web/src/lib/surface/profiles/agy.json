@@ -147,5 +147,12 @@
   "paste": {
     "bracketed": true
   },
-  "hooks": {}
+  "hooks": {},
+  "mention": {
+    "lead": "@",
+    "opens": "@",
+    "quote": null,
+    "end": "space",
+    "note": "Recorded on agy 1.5.24 with scripts/mention-proof.ts (ADR 0208), no model turn. Form: Tab (`tab Complete`) on agy's own @ list writes @path relative to the project folder (agy--v1-5-24-at-picked--w120.txt); a name with white space comes out bare, `@my notes.md` (agy--v1-5-24-at-picked-spaced--w120.txt), so such a name is not offered. Enter (`enter Select`) was not pressed. End: a text that ends on the form, written as one bracketed paste, leaves the list open (agy--v1-5-24-at-ends-on-form--w120.txt), and one space closes it and leaves the text as it was (agy--v1-5-24-at-ends-on-form-space--w120.txt). Start: @ at the start opens the same list (agy--v1-5-24-at-start--w120.txt, agy--v1-5-24-at-start-space--w120.txt); reservedLeads keeps @, so such a text goes as a command, and the space goes in for a command too. The list: agy--v1-5-24-at-popup--w120.txt and agy--v1-5-24-at-popup--w60.txt. 1.5.24 is above the profile's range."
+  }
 }

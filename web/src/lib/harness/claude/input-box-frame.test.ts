@@ -87,6 +87,17 @@ describe("parity with the old walk on the real corpus", () => {
   // Measured against the walk this replaced, on every Claude capture: the same 17 screens have a box,
   // the rest are refused. The one addition is the hand-built clipped-popup screen, the bug itself.
   const BOXES = new Set([
+    // 2.1.336, the file mention proofs (ADR 0208): a live box with text, the @ list under it or gone.
+    "claude--v2-1-336-at-ends-on-form--w120.txt",
+    "claude--v2-1-336-at-ends-on-form-spaced--w120.txt",
+    "claude--v2-1-336-at-ends-on-form-spaced-space--w120.txt",
+    "claude--v2-1-336-at-ends-on-form-space--w120.txt",
+    "claude--v2-1-336-at-picked--w120.txt",
+    "claude--v2-1-336-at-picked-spaced--w120.txt",
+    "claude--v2-1-336-at-popup--w120.txt",
+    "claude--v2-1-336-at-popup--w60.txt",
+    "claude--v2-1-336-at-start--w120.txt",
+    "claude--v2-1-336-at-start-space--w120.txt",
     // herdr-core captures (M78 spec 04), plain text: the box is found by its rules alone.
     "claude--v21314-core-draft--w120.txt",
     "claude--v21314-core-draft--w60.txt",

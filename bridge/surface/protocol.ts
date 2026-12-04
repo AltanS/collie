@@ -2626,24 +2626,26 @@ export function retryCommandId(recordId: string, now: number, serial: number): s
 /** The modes that type the request's text and then press a submit key: the ones the end of a mention matters to. */
 const MENTION_TYPED: ReadonlySet<SendMode> = new Set<SendMode>(["send", "command", "append", "replace"]);
 
-/** The regular expression source of a lead, every character taken literally. */
-function literal(lead: string): string {
-  return lead.replace(/[\\^$.*+?()[\]{}|/-]/gu, "\\$&");
+/** The regular expression source of a sign, every character taken literally. */
+function literal(sign: string): string {
+  return sign.replace(/[\\^$.*+?()[\]{}|/-]/gu, "\\$&");
 }
 
 /**
- * Whether a text ENDS on a file mention in the harness's form (ADR 0203): its last word is the lead and a
- * path, or the lead and a path in double quotes. A text that ends on white space does not: the harness's own
- * file list follows only the word at the cursor, and a space closed it.
+ * Whether a text ENDS on a word that keeps the harness's own file list open (ADR 0203, ADR 0208): its last word
+ * starts with `opens`, the sign that opens that list, alone, with a path or a partial name, or with a path in
+ * double quotes. A text that ends on white space does not: the list follows only the word at the cursor, and a
+ * space closed it. The test reads `opens`, never `lead`: Codex's pick writes a plain path (`lead: ""`), and its
+ * list still opens on `@`.
  */
-export function endsOnMention(text: string, lead: string): boolean {
-  return new RegExp(`(?:^|\\s)${literal(lead)}(?:"[^"\\r\\n]+"|[^\\s"]\\S*)$`, "u").test(text);
+export function endsOnMention(text: string, opens: string): boolean {
+  return new RegExp(`(?:^|\\s)${literal(opens)}(?:"[^"\\r\\n]+"|[^\\s"]\\S*)?$`, "u").test(text);
 }
 
 /**
- * A send whose text ends on a file mention, on a harness whose profile names `mention.end: "space"` (ADR 0203):
- * the same request with one space after its text, so the harness's own file list for the last word closes before
- * the submit key, which would otherwise take that list's highlight and send nothing. Every step after this one
+ * A send whose text ends on a word that keeps the harness's own file list open, on a harness whose profile names
+ * `mention.end: "space"` (ADR 0203, ADR 0208): the same request with one space after its text, so that list closes
+ * before the submit key, which would otherwise take the list's highlight and send nothing. Every step after this one
  * (the typing, the box compare, the receipt) reads the request with the space. Only a mode that types the text and
  * then submits, and never a sign-in code; any other request, profile or text comes back as it was. The stored
  * record keeps the text the client sent, so a retry of the id still matches it. A harness whose `end` is `submit`
@@ -2652,22 +2654,22 @@ export function endsOnMention(text: string, lead: string): boolean {
 export function withMentionEnd(request: SendRequest, match: PaneProfileMatch | null): SendRequest {
   const mention = match?.profile.mention;
   if (mention?.end !== "space" || !MENTION_TYPED.has(request.mode) || request.secret === true) return request;
-  return endsOnMention(request.text, mention.lead) ? { ...request, text: `${request.text} ` } : request;
+  return endsOnMention(request.text, mention.opens) ? { ...request, text: `${request.text} ` } : request;
 }
 
 /**
- * A `command` whose text starts with the harness's mention lead, on a harness whose profile does not reserve
- * that lead (ADR 0203): the same request as a plain `send`. A client that cannot see the profile (the web's
- * `COMMAND_LEADS` holds `@` for every harness) marks `@README.md` a command; on such a harness the lead only
- * opens the harness's file list and the text is a message, so it commits with the submit key, which ignores
- * that list where `mention.end` is `submit`. The bridge decides it from profile data, so every client gets
- * one answer. The stored record keeps the mode the client sent.
+ * A `command` whose text starts with the sign that opens the harness's file list, on a harness whose profile does
+ * not reserve that sign (ADR 0203, ADR 0208): the same request as a plain `send`. A client that cannot see the
+ * profile (the web's `COMMAND_LEADS` holds `@` for every harness) marks `@README.md` a command; on such a harness
+ * the sign only opens the harness's file list and the text is a message, so it commits as one. The test reads
+ * `opens`, so Codex (a plain-path `lead`, a list on `@`) gets the same answer as the others. The bridge decides it
+ * from profile data, so every client gets one answer. The stored record keeps the mode the client sent.
  */
 export function mentionAsMessage(request: SendRequest, match: PaneProfileMatch | null): SendRequest {
   const profile = match?.profile;
-  const lead = profile?.mention?.lead;
-  if (request.mode !== "command" || profile === undefined || lead === undefined) return request;
-  if (reservedLead(request.text, profile.reservedLeads) !== null || !request.text.trimStart().startsWith(lead)) return request;
+  const opens = profile?.mention?.opens;
+  if (request.mode !== "command" || profile === undefined || opens === undefined) return request;
+  if (reservedLead(request.text, profile.reservedLeads) !== null || !request.text.trimStart().startsWith(opens)) return request;
   return { ...request, mode: "send" };
 }
 

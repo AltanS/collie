@@ -1916,7 +1916,7 @@ export type FilesListResponse = ChangesWorkspace & FilesListing & { cwdDir?: str
 
 /** A pane's `mention` (ADR 0203): the harness's own form of a file reference. Mirrors bridge/types.ts. */
 export interface PaneMention {
-  /** The sign before the path, such as `@`. */
+  /** The sign before the path, such as `@`, or `""` where the harness reads a plain path (ADR 0208). */
   lead: string;
   /** `double`: a path with white space is written `lead"path"`. `null`: such a name is not offered. */
   quote: "double" | null;
