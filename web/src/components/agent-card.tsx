@@ -19,6 +19,9 @@ import { viaLabelKey, type PaneMatch } from "@/lib/pane-filter";
 import { paneGitHead } from "@/lib/git-head";
 import { paneProgress, paneSubtitle } from "@/lib/pane-marks";
 import { Progress } from "@/components/ui/progress";
+import { PaneSignalBar } from "@/components/pane-signal-bar";
+import { PortMarks } from "@/components/pane-ports";
+import { paneSignalPorts, paneSignalProgress, signalPercent } from "@/lib/pane-signals";
 import { t } from "@/lib/i18n";
 import { paneRowKey, paneSpaceKey, tabKey } from "@/lib/hosts";
 import { paneCwdLine, paneName, panePlaceParts, soleTabName } from "@/lib/pane-name";
@@ -292,6 +295,25 @@ export function AgentCard({
   // How far a working durable conversation is (WIRE.md 7.12): a 1px line along the bottom edge, inside the
   // straight run between the corners. It adds no height, so a row with one is the height of a row without.
   const progress = paneProgress(agent);
+  // WHAT THE PROGRAM IN THE PANE TELLS (ADR 0206): a 2px bar on the row's lower edge (full width of a flat row, inside
+  // the straight run of a card), the percent as small text, and the ports it listens on, at most two. They sit at the
+  // END of line 2, in its own 16px box, so a row with them is the height of a row without; where line 2 is not drawn the
+  // slot is drawn for them, so a pane with none of these keeps exactly the row it had. A durable conversation's own
+  // hairline above wins the edge: one bar per row.
+  const signalProgress = progress === null ? paneSignalProgress(agent) : null;
+  const signalPorts = paneSignalPorts(agent);
+  const percent = signalPercent(signalProgress);
+  const rowSignals =
+    signalPorts.length === 0 && percent === null ? null : (
+      <span data-slot="row-signals" className="ml-auto flex shrink-0 items-center gap-2">
+        <PortMarks ports={signalPorts} />
+        {percent !== null && (
+          <span data-slot="row-percent" className="w-[4ch] text-right text-xs leading-4 tabular-nums">
+            {t("chat.progress.percent", { value: percent })}
+          </span>
+        )}
+      </span>
+    );
   const hasRest = detailLead !== null || detailTail !== null;
   // A workspace-grouped row whose tab has no name of its own reads its position instead — `tab 2` —
   // via `tabTitle` (`lib/pane-name.ts`) — or, when the raw label carries no digit at all, nothing:
@@ -467,8 +489,9 @@ export function AgentCard({
               always there, holding the tab's name or its position — UNLESS neither is available,
               which skips the slot outright and centres the name in the 44px row instead. */}
           {subtitleInSlot && via === null && (
-            <div data-slot="agent-row-detail" className="h-4 min-w-0 truncate text-xs leading-4 text-muted-foreground">
-              {subtitle}
+            <div data-slot="agent-row-detail" className="flex h-4 min-w-0 items-center gap-2 text-xs leading-4 text-muted-foreground">
+              <span className="min-w-0 flex-1 truncate">{subtitle}</span>
+              {rowSignals}
             </div>
           )}
           {via !== null && match !== undefined && (
@@ -477,9 +500,10 @@ export function AgentCard({
               <span data-slot="agent-row-via" className="min-w-0 flex-1 truncate">
                 <MatchText text={match.fields[via]} ranges={marks?.[via]} />
               </span>
+              {rowSignals}
             </div>
           )}
-          {via === null && !subtitleInSlot && !skipBlankSlot && (inPlace || hasRest || head !== null) && (
+          {via === null && !subtitleInSlot && (rowSignals !== null || (!skipBlankSlot && (inPlace || hasRest || head !== null))) && (
             <div
               data-slot="agent-row-detail"
               className={cn(
@@ -538,6 +562,7 @@ export function AgentCard({
                   )}
                 </>
               )}
+              {rowSignals}
             </div>
           )}
 
@@ -567,6 +592,14 @@ export function AgentCard({
             label={t("chat.progress.aria")}
             size="hairline"
             className="pointer-events-none absolute inset-x-3.5 bottom-0 w-auto"
+          />
+        )}
+        {signalProgress !== null && (
+          // The program's own progress, 2px (ADR 0206). A card keeps to the straight run between its corners, as the
+          // durable hairline does; a flat row is the whole width and follows its group's corner at the bottom.
+          <PaneSignalBar
+            progress={signalProgress}
+            className={cn("pointer-events-none absolute bottom-0 w-auto", flat ? cn("inset-x-0", LIST_ROW_CORNERS) : "inset-x-3.5")}
           />
         )}
         {/* THE ROW IS OPENING: a 2px bar along its top, drawn over the row's own box (no size, no

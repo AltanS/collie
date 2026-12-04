@@ -148,6 +148,9 @@ import { locateReply } from "@/lib/latest-reply";
 import { askOlderRows, canGrowRequestedLines, getRequestedLines, growRequestedLines } from "@/lib/loaders";
 import { paneName, panePlaceParts } from "@/lib/pane-name";
 import { paneHeaderLine, paneProgress, paneSubtitle } from "@/lib/pane-marks";
+import { PaneSignalBar } from "@/components/pane-signal-bar";
+import { PaneSignalsStrip } from "@/components/pane-signals-strip";
+import { paneSignalProgress } from "@/lib/pane-signals";
 import { landingAfterPaneClose, landingAfterTabClose, useCloseOrder } from "@/lib/close-neighbour";
 import { panesOfTab } from "@/lib/pane-ordinal";
 import { ExperimentalBadge } from "@/components/experimental-badge";
@@ -459,6 +462,9 @@ export function AgentChat({
   // The progress row with its bar that sat under the header is gone: the step is said here, in the line the
   // header already holds, and the dashboard row keeps the hairline bar.
   const headerLine = paneHeaderLine(progress, subtitle);
+  // What the program in the pane reports (ADR 0206): its progress is a 2px bar on the header's lower edge, which adds
+  // no height; its ports and a text it copied are the signals strip under the header.
+  const signalProgress = agent === undefined ? null : paneSignalProgress(agent);
   // The branch the pane's folder is on, beside the workspace on line 2 (lib/git-head.ts).
   const gitHead = agent === undefined ? null : paneGitHead(agent);
   // The panes that share this tab (agents + shells), in the strip's stable order (lib/pane-ordinal.ts
@@ -2697,6 +2703,7 @@ export function AgentChat({
           // only the shell can stop drawing it, and this is how a route asks. See HeaderClaim.hidden
           // for what survives (the element, its safe-area inset, its reserved rule) and why.
           hidden={zen}
+          edge={zen || signalProgress === null ? undefined : <PaneSignalBar progress={signalProgress} />}
           override={
             findOpen ? (
               <FindBar
@@ -3163,6 +3170,11 @@ export function AgentChat({
               `Collapse` unmounts at the end of the exit, so every pill in both strips leaves the tab
               order with the pixels. */}
           <Collapse open={!zen}>
+            {/* THE SIGNALS STRIP, directly under the header: the ports the pane's programs listen on and a text one
+                copied. Nothing, and no room, while the pane has neither. In flow and not in a `Collapse`: it comes and
+                goes by its own 36px once, and nothing under it animates (ADR 0206). */}
+            {agent !== undefined && <PaneSignalsStrip pane={agent} scope={scope} canCopy={!readOnly && hostBlock === undefined} />}
+
             {/* Read-only notice when this device isn't allowlisted (the composer below is disabled too). */}
             <ReadOnlyBanner device={device} />
 

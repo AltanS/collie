@@ -33,6 +33,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Groundwork for pane signals: Rex passes on what a program in a pane tells its terminal.** A bell, a request for a notification, a progress report, the ports a program listens on and a copy to the clipboard now reach Collie from a Rex pane. Nothing shows yet, and there is nothing to turn on or off. (#897, #898, #899)
 - **Pane signals: the visible side (the lead folds this line).**
 - **Pane signals: port chips, the copied text chip and the strip (the lead folds this line).**
+- **Pane signals: the bar, the percent and the ports on a row and in the pane view (the lead folds this line).**
 
 ### Changed
 
