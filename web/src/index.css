@@ -1712,6 +1712,29 @@ svg[data-mark].mark-steps .ct-tw {
   }
 }
 
+/* A PROGRESS BAR THAT KNOWS NO TOTAL (components/ui/progress.tsx, `moving`): a segment, 40% of the bar, that travels
+   along it. IN STEPS, NOT SMOOTH, for the reason the status mark's turn gives below (issue 748): a smooth
+   slide asks for a frame 60 times a second for as long as a program reports, on every row that carries one.
+   Reduced motion: no travel, the same segment held still at half the bar. */
+.progress-moving {
+  width: 40%;
+  animation: progress-travel 1.4s steps(28) infinite;
+}
+@keyframes progress-travel {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-moving {
+    width: 50%;
+    animation: none;
+  }
+}
+
 /* The working status mark's "live" turn (components/status-badge.tsx StatusDot, `live` prop): the
    half-filled circle rotates, nothing else. ROTATE ONLY, linear, one full turn in 1.8s: no scale and
    no opacity on top, so a handful of un-phased marks on one phone screen read as "alive" and never
