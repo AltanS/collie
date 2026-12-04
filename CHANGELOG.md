@@ -32,6 +32,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **`collie console` shows your service on one terminal screen (experimental).** Type `collie console` in a terminal to open it and `q` to leave. It has three views: the service of one instance with its addresses and the counts of sessions, devices and crew members; the doctor's findings, each with the command to type; and every verb with its usage. It is read only, so it runs no command and changes nothing, and it does not open in a pipe, in CI or in a pane where an agent works.
 - **Groundwork for pane signals: Rex passes on what a program in a pane tells its terminal.** A bell, a request for a notification, a progress report, the ports a program listens on and a copy to the clipboard now reach Collie from a Rex pane. Nothing shows yet, and there is nothing to turn on or off. (#897, #898, #899)
 - **Pane signals: the visible side (the lead folds this line).**
+- **Pane signals: port chips, the copied text chip and the strip (the lead folds this line).**
 
 ### Changed
 

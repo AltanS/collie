@@ -36,3 +36,21 @@ export async function copyText(text: string): Promise<void> {
     active?.focus({ preventScroll: true });
   }
 }
+
+/**
+ * Copy text that is not in hand yet: `source` fetches it. Call it straight from the tap handler, with no `await`
+ * before it. WebKit takes the tap's permission away across an `await`, so where `ClipboardItem` exists the write
+ * starts at once and is handed the PROMISE of the text (`ClipboardItem` accepts one), which the browser waits on
+ * inside the gesture. Elsewhere the text is fetched first and written with {@link copyText}.
+ *
+ * Rejects with whatever `source` rejected with, or with the browser's refusal. The text is held in this call
+ * only: nothing keeps it, and nothing here puts it in an error.
+ */
+export async function copyTextLater(source: () => Promise<string>): Promise<void> {
+  if (navigator.clipboard && "ClipboardItem" in globalThis) {
+    const blob = source().then((text) => new Blob([text], { type: "text/plain" }));
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+    return;
+  }
+  await copyText(await source());
+}
