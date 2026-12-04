@@ -103,6 +103,10 @@ export interface RigOptions {
   readonly foreground?: PaneForeground;
   /** The foreground read throws. */
   readonly foregroundThrows?: true;
+  /** The foreground read itself (`SendDeps.paneForeground`), in place of {@link foreground}. */
+  readonly foregroundRead?: (paneId: string) => Promise<PaneForeground>;
+  /** The foreground read is live (`SendDeps.foregroundLive`); absent: not, as a multiplexer with a snapshot. */
+  readonly foregroundLive?: boolean;
 }
 
 export function rig(screen: ScreenPane, options: RigOptions = {}) {
@@ -124,7 +128,9 @@ export function rig(screen: ScreenPane, options: RigOptions = {}) {
     locks: new SessionLocks(),
     ring: new RowRing(),
     holds: options.holds,
-    paneForeground: options.foregroundThrows === true ? () => Promise.reject(new Error("gone")) : options.foreground === undefined ? undefined : () => options.foreground!,
+    paneForeground:
+      options.foregroundRead ?? (options.foregroundThrows === true ? () => Promise.reject(new Error("gone")) : options.foreground === undefined ? undefined : () => options.foreground!),
+    foregroundLive: options.foregroundLive,
     profile: (name: string) => {
       if (name === NO_PROFILE) return Promise.resolve(null);
       const base = name === FRAMELESS ? framelessProfile() : loadProfiles().get(name);

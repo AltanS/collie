@@ -185,6 +185,17 @@ export function buildMuxRegistry(
 }
 
 /**
+ * Whether the multiplexer `mux` reads a pane's foreground live: its entry names no `foregroundLagMs` (Herdr's
+ * `pane.process_info`). The Herdr core answers from a snapshot that may trail a process that just took the
+ * pane. Only a live read may prove a shell for the blind road's Enter (bridge/surface/protocol.ts). A name
+ * nothing is registered under reads as not live. Whether the multiplexer has a read at all is the adapter's.
+ */
+export function readsForegroundLive(registry: Record<string, MuxAdapterFactory>, mux: string | undefined): boolean {
+  const factory = factoryFor(registry, mux);
+  return factory !== undefined && (factory.foregroundLagMs ?? 0) === 0;
+}
+
+/**
  * The factory for `mux`, or undefined when nothing is registered under that name.
  *
  * `Object.hasOwn` rather than a truthy lookup, for the reason the journal registry gives: the name

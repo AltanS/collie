@@ -7,6 +7,7 @@ import {
   describeMux,
   factoryFor,
   muxNames,
+  readsForegroundLive,
   type MuxAdapterFactory,
   type MuxTarget,
 } from "./registry.ts";
@@ -173,5 +174,17 @@ describe("describeMux", () => {
     expect(describeMux(stubs, "plain", "/tmp/probe.sock")).toBe("plain · /tmp/probe.sock");
     expect(describeMux(stubs, "plain", "")).toBe("plain · its default");
     expect(describeMux(stubs, "tmix", "somewhere")).toBe("tmix · somewhere");
+  });
+});
+
+// The blind road's Enter on a dead agent's box takes a shell foreground as proof only from a live read
+// (bridge/surface/protocol.ts, 2026-12-04): Herdr reads live, the Herdr core answers from a snapshot.
+describe("readsForegroundLive", () => {
+  const registry = buildMuxRegistry();
+  test("Herdr reads live; the Herdr core's snapshot may trail; an unknown name is not live", () => {
+    expect(readsForegroundLive(registry, "herdr")).toBe(true);
+    expect(readsForegroundLive(registry, "herdr-core")).toBe(false);
+    expect(readsForegroundLive(registry, "no-such-mux")).toBe(false);
+    expect(readsForegroundLive(registry, undefined)).toBe(false);
   });
 });

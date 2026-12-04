@@ -838,7 +838,9 @@ on the last rows stops it: Collie types nothing there, and the phone offers Type
 that look like a live agent's: an input box, a dialog's choices, or a footer row that an agent's
 profile names as the last row. Collie then cannot tell which agent runs there, so it types nothing
 either. An agent that exited leaves its last screen behind with a shell prompt under it; that pane is
-a shell again, and the send goes through.
+a shell again, and the send goes through. An agent that crashed can leave its input box and footer on
+screen with the shell prompt inside the box. On Herdr, which tells Collie which program runs in the
+pane, a pane whose program is the shell itself takes the send too.
 
 | Agent | Enter during a turn | Send key | Probe | Checked against |
 | ----- | ------------------- | -------- | ----------------- | --------------- |
