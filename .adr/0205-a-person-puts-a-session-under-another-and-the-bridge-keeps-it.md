@@ -100,36 +100,15 @@ The app side decides how the two gestures share a row. It shows nothing of this 
 
 ## Addendum (2026-12-04): a reused pane id, and a store failure
 
-A review (counsel, 2026-12-04) named two gaps.
-
-1. **A kept entry may land on a reused pane id. Not built yet.** The key is the session and the pane id. A
-   multiplexer server that restarts while the bridge is down (a reboot) can give the same small ids to new,
-   unrelated panes, and the entry then nests a pane the person never moved. Identity rule 4 (`bridge/mux/identity.ts`)
-   holds only for the life of the bridge process. What each adapter reads today that names one life of a pane or of
-   its server:
-   - **tmux** (`%7`, restarts at `%0` on a new server): nothing. One cheap field on the listing it already makes
-     would do: `#{pane_pid}` (the pane's own process) on `list-panes`, or `#{pid}` (the server's) on `list-sessions`.
-   - **zellij** (`terminal_7`, per session): nothing. Its session list says only `Created … ago`, too coarse.
-   - **Herdr** (`w6:p3`): `pane.list` carries `terminal_id` (`term_…`), which no adapter reads. Whether it changes
-     with every new terminal and across a Herdr restart is not probed.
-   - **herdr-core** (`t7`, restarts at `t1` with each core, HC_API.md): `terminal.list` carries the terminal's own
-     `pid`, which the client does not parse. The core's `HC_SCOPE` changes with each core, but only a process in a
-     terminal sees it.
-   - **tern** (a numeric block id): nothing.
-   - **tuios** (a window UUID, kept across a daemon restart) and **rex** (`block:<uuid>`): the id is already one
-     life; no gap.
-   - **durable**: the program's own ids; `hello.epoch` names one start of the program, not of a pane.
-
-   No adapter puts any of these on `MuxPane`, so the store has nothing to compare. The design, for a later change:
-   an optional `MuxPane.life` (an opaque string an adapter MAY fill: tmux `#{pane_pid}`, herdr-core the terminal
-   `pid`, Herdr `terminal_id` once probed); the engine passes `paneId → life` to `sweep`; an entry gains an optional
-   `life`. At the sweep, an entry whose life differs from the live one is dropped and never drawn; an entry with
-   none, on a pane that has one, is stamped (an update never drops a person's choice); a pane with none keeps
-   today's rule. The file stays `v: 1`: the parser of this build ignores an unknown key in an entry (`entryOf` reads
-   only `parent` and `root`), so a roll back still reads it. A pid alone can repeat after a reboot; a pane id and a
-   pid that both repeat is rare, not impossible. It was not built here because it needs three adapters, their
-   fakes and the contract table, well past the size this fix was given, and Herdr's field is not probed.
-2. **A store failure is not a bad request. Built.** `setParent` answered `relation.bad_body` (400) when the store
-   kept no such key, and a throw in the write (the rows read, the store, the engine's apply) rejected the route's
-   promise. Both now answer `404 relation.unavailable`, the machine's own failure, and the lane takes the next
-   write. A write whose apply threw is kept in the store, so the same request again answers `unchanged`.
+1. **A kept entry may land on a reused pane id. Not built yet.** A multiplexer server that restarts while the
+   bridge is down can hand the same small ids to new panes (identity rule 4 holds only for the bridge's life).
+   No adapter puts a pane-life identity on `MuxPane`: tmux (`%7`), zellij (`terminal_7`) and tern read none;
+   Herdr's `pane.list` carries `terminal_id` and the core's `terminal.list` a terminal `pid`, neither parsed, and
+   Herdr's not probed; tuios and rex ids are UUIDs, so no gap there. The design for a later change: an optional
+   `MuxPane.life` (tmux `#{pane_pid}` on its listing, the core's terminal `pid`, Herdr `terminal_id` once probed),
+   passed to `sweep`; an entry gains an optional `life`, a mismatch drops it, an entry with none is stamped, a
+   pane with none keeps today's rule. The file stays `v: 1`: `entryOf` ignores an unknown key, so a roll back
+   reads it. It needs three adapters, their fakes and the contract table, more than this fix was given.
+2. **A store failure is not a bad request. Built.** A `false` from the store, and a throw from the rows read,
+   the store or the engine's apply, answer `404 relation.unavailable`, where they answered `relation.bad_body`
+   or rejected; the lane takes the next write.
