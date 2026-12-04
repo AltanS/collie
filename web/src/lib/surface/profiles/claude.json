@@ -221,5 +221,12 @@
     "decidedLine": "Allowed by PermissionRequest hook",
     "deniedLine": "(?:Denied by PermissionRequest hook|Interrupted · What should Claude do instead\\?)",
     "denyMessage": "The person denied this from Collie."
+  },
+  "mention": {
+    "lead": "@",
+    "opens": "@",
+    "quote": "double",
+    "end": "space",
+    "note": "Recorded on Claude Code 2.1.336 with scripts/mention-proof.ts (ADR 0208), no model turn. Form: Tab on Claude's own @ list writes @path relative to the project folder (claude--v2-1-336-at-picked--w120.txt) and @\"path\" for a name with white space (claude--v2-1-336-at-picked-spaced--w120.txt). End: a text that ends on the form, written as one bracketed paste, leaves the list open (claude--v2-1-336-at-ends-on-form--w120.txt, claude--v2-1-336-at-ends-on-form-spaced--w120.txt), and one space closes it and leaves the text as it was (claude--v2-1-336-at-ends-on-form-space--w120.txt, claude--v2-1-336-at-ends-on-form-spaced-space--w120.txt). Start: @ at the start opens the same list (claude--v2-1-336-at-start--w120.txt, claude--v2-1-336-at-start-space--w120.txt); reservedLeads keeps @, so such a text goes as a command, and the space goes in for a command too. The list: claude--v2-1-336-at-popup--w120.txt and claude--v2-1-336-at-popup--w60.txt. 2.1.336 is above the verified range."
   }
 }

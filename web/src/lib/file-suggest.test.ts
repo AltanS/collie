@@ -285,6 +285,13 @@ describe("suggestFiles: the harness form and the names it never offers", () => {
     expect(labels({ lead: "@file:", quote: null }, "src/")).toEqual(["@src/src/", "@file:src/plain.ts"]);
   });
 
+  it("a plain path (ADR 0208, Codex): no sign at all, a name with white space in double quotes; folders stay Collie's own token", () => {
+    expect(labels({ lead: "", quote: "double" })).toEqual(["@src/", '"my notes.md"', "plain.ts"]);
+    expect(labels({ lead: "", quote: "double" }, "src/")).toEqual(["@src/src/", '"src/my notes.md"', "src/plain.ts"]);
+    const [chip] = suggestFiles([{ name: "plain.ts", kind: "file" }], "", "pla", { lead: "", quote: "double" });
+    expect(segmentsOf(chip!.display).filter((s) => s.matched).map((s) => s.text)).toEqual(["pla"]);
+  });
+
   it("the chip shows the harness's sign and still marks the match", () => {
     const [chip] = suggestFiles([{ name: "my notes.md", kind: "file" }], "", "notes", { lead: "@", quote: "double" });
     expect(chip?.display.line).toBe('@"my notes.md"');

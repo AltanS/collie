@@ -1,7 +1,9 @@
 // A FILE MENTION ON THE PANE ROW (ADR 0203).
 //
-// A harness reads a reference to a file in its folder in its own form: omp and Claude Code take
-// `@path`, Codex a plain path, hermes `@file:path`. That form is profile data
+// A harness reads a reference to a file in its folder in its own form: omp, Claude Code and agy take
+// `@path`, Codex a plain path (an empty lead, ADR 0208), hermes `@file:path`. The wire carries only that
+// form (`lead`, `quote`); the sign that opens the harness's own list (`opens`) and the end rule stay in the
+// bridge, where the Send Protocol reads them. That form is profile data
 // (web/src/lib/surface/profile.ts `mention`), and this module is the one place it becomes the pane's
 // `mention` field: on this bridge's own panes from the matched profile, and on a crew member's panes
 // read again by the lead, because those bytes came from another machine and land in a person's draft.
@@ -16,12 +18,17 @@ import type { PaneMention } from "./types.ts";
 /**
  * The contract number of the file mention, published as `mention` in `/api/config` with the per-host rule of
  * `launchPlace`. `1`: a pane may carry `mention`, and the pane Files listing carries `cwdDir`. Raise it when
- * either shape changes in a way an older client would misread.
+ * either shape changes in a way an older client would misread. The empty lead of ADR 0208 did not raise it: an
+ * older web app writes the lead and the path as before, which for `""` is the plain path, and an older lead
+ * drops a member's empty lead (its lead shape took 1 to 8 characters), so that pane offers no files.
  */
 export const MENTION_VERSION = 1;
 
-/** The shape a lead accepts from a member: one short sign, the same rule the profile parser holds. */
-const LEAD = /^[^\s\p{Cc}"]{1,8}$/u;
+/**
+ * The shape a lead accepts from a member: one short sign or none (a plain path), the same rule the profile
+ * parser holds. The `u` flag makes the count one of code points, not UTF-16 units.
+ */
+const LEAD = /^[^\s\p{Cc}"\u2028\u2029]{0,8}$/u;
 
 /** A profile's block as the pane row carries it: the form only, never the proof note or the end rule. */
 export function mentionWire(block: MentionProfile): PaneMention {

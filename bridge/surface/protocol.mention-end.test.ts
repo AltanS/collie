@@ -1,8 +1,10 @@
-// The Send Protocol and a text that ENDS on a file mention (ADR 0203). The harness opens its own file list for
-// the word at the cursor, and on Claude Code and Codex Enter then takes that list's highlight instead of sending.
+// The Send Protocol and a text that ENDS on a word that opens the harness's file list (ADR 0203, ADR 0208). The
+// harness opens its own list for the word at the cursor when it starts with the profile's `opens`, and on Claude
+// Code Enter then takes that list's highlight instead of sending.
 // A profile whose `mention.end` is `space` gets one space typed after such a text, which closes the list; a
 // profile whose end is `submit` (omp) needs nothing, because its submit key ignores the list. The rig is
-// `protocol.rig.ts`. No harness ships the `space` end yet, so these tests give the Claude profile the block.
+// `protocol.rig.ts`. Claude Code ships the `space` end since ADR 0208, so these tests use its own block, and take it
+// away where a case needs a profile without one.
 
 import { describe, expect, test } from "bun:test";
 import type { Profile } from "../../web/src/lib/surface/profile.ts";
@@ -11,7 +13,8 @@ import { FakePane, neverEscape, omp, rig, useScratchDir } from "./protocol.rig.t
 
 useScratchDir();
 
-const spaceEnd = (profile: Profile): Profile => ({ ...profile, mention: { lead: "@", quote: "double", end: "space", note: "test" } });
+/** The same profile with no `mention` block: a harness that offers no files. */
+const noMention = ({ mention: _mention, ...profile }: Profile): Profile => profile;
 
 /**
  * A Claude box whose own file list is open while the last word is an `@` mention: Enter then takes the
@@ -30,22 +33,25 @@ function pickerPane(): FakePane {
 }
 
 describe("endsOnMention", () => {
-  test("a last word of the lead and a path, bare or in double quotes", () => {
+  test("a last word of the list sign alone, with a path or a partial name, bare or in double quotes", () => {
     expect(endsOnMention("look at @src/a.ts", "@")).toBe(true);
+    expect(endsOnMention("look at @READ", "@")).toBe(true);
+    expect(endsOnMention("look at @src/", "@")).toBe(true);
+    expect(endsOnMention("look at @", "@")).toBe(true);
     expect(endsOnMention("@a.ts", "@")).toBe(true);
     expect(endsOnMention('look at @"my notes.md"', "@")).toBe(true);
     expect(endsOnMention("look at @file:src/a.ts", "@file:")).toBe(true);
   });
 
-  test("a mention in the middle, an address, a bare lead and a trailing space do not end on one", () => {
+  test("a mention in the middle, an address, a plain path and a trailing space do not end on one", () => {
     expect(endsOnMention("look at @src/a.ts please", "@")).toBe(false);
     expect(endsOnMention("mail me@example.com", "@")).toBe(false);
-    expect(endsOnMention("look at @", "@")).toBe(false);
+    expect(endsOnMention("look at src/a.ts", "@")).toBe(false);
     expect(endsOnMention("look at @src/a.ts ", "@")).toBe(false);
     expect(endsOnMention('look at @"unclosed', "@")).toBe(false);
   });
 
-  test("the lead is taken literally", () => {
+  test("the sign is taken literally", () => {
     expect(endsOnMention("see x.ts", ".")).toBe(false);
     expect(endsOnMention("see .x.ts", ".")).toBe(true);
   });
@@ -55,14 +61,18 @@ describe("withMentionEnd", () => {
   const request = (over: Partial<SendRequest> = {}): SendRequest => ({ id: "req-mention-0001", text: "look at @src/a.ts", mode: "send", ...over });
 
   test("adds one space for a typing mode on a space-end profile, and nothing anywhere else", async () => {
-    const made = rig({ edit: spaceEnd });
-    const match = await made.deps.profile("claude");
+    const match = await rig().deps.profile("claude");
     for (const mode of ["send", "command", "append", "replace"] as const) expect(withMentionEnd(request({ mode }), match).text).toBe("look at @src/a.ts ");
     for (const mode of ["submit", "discard"] as const) expect(withMentionEnd(request({ mode }), match).text).toBe("look at @src/a.ts");
     expect(withMentionEnd(request({ secret: true }), match).text).toBe("look at @src/a.ts");
     expect(withMentionEnd(request({ text: "look at @src/a.ts now" }), match).text).toBe("look at @src/a.ts now");
-    const plain = await rig().deps.profile("claude");
+    const plain = await rig({ edit: noMention }).deps.profile("claude");
     expect(withMentionEnd(request(), plain).text).toBe("look at @src/a.ts");
+    // A plain-path pick (ADR 0208, Codex): the end reads `opens`, not `lead`. A text that ends on `@word` gets the
+    // space; one that ends on the plain path the pick wrote does not, because nothing opened a list.
+    const plainPick = await rig({ edit: (profile) => ({ ...profile, mention: { lead: "", opens: "@", quote: "double", end: "space", note: "test" } }) }).deps.profile("claude");
+    expect(withMentionEnd(request(), plainPick).text).toBe("look at @src/a.ts ");
+    expect(withMentionEnd(request({ text: "look at src/a.ts" }), plainPick).text).toBe("look at src/a.ts");
     expect(withMentionEnd(request(), null).text).toBe("look at @src/a.ts");
   });
 });
@@ -83,14 +93,26 @@ describe("mentionAsMessage", () => {
   test("a profile that reserves the lead, or names no mention, keeps the command", async () => {
     const reserved = await omp({ edit: (profile) => ({ ...profile, reservedLeads: [...profile.reservedLeads, "@"] }) }).deps.profile("omp");
     expect(mentionAsMessage(request(), reserved).mode).toBe("command");
+    // Claude Code's own profile reserves `@` (ADR 0208, the start question): a text that starts with it stays a command.
     const claude = await rig().deps.profile("claude");
     expect(mentionAsMessage(request(), claude).mode).toBe("command");
+    const unnamed = await omp({ edit: noMention }).deps.profile("omp");
+    expect(mentionAsMessage(request(), unnamed).mode).toBe("command");
+  });
+
+  test("the start test reads the list sign, not the lead: a plain-path pick still opens its list on @ (ADR 0208)", async () => {
+    const plain = await omp({ edit: (profile) => ({ ...profile, mention: { lead: "", opens: "@", quote: "double", end: "submit", note: "test" } }) }).deps.profile("omp");
+    expect(mentionAsMessage(request(), plain).mode).toBe("send");
+    expect(mentionAsMessage(request({ text: "README.md" }), plain).mode).toBe("command");
+    // Codex's own block: `@` is not in its reservedLeads, so `@README.md` is a message.
+    const codex = await rig().deps.profile("codex");
+    expect(mentionAsMessage(request(), codex).mode).toBe("send");
   });
 });
 
 describe("a send that ends on a mention", () => {
   test("space end: one space goes in after the text, the list closes, Enter sends; the record keeps the text sent", async () => {
-    const { send, pane, deps } = rig({ pane: pickerPane(), edit: spaceEnd });
+    const { send, pane, deps } = rig({ pane: pickerPane() });
     const answer = await send("look at @src/a.ts", { id: "mention-space-01" });
     expect(answer.receipt).toMatchObject({ outcome: "sent", keys: ["Enter"] });
     expect(pane.calls.join("")).toContain("look at @src/a.ts ");
@@ -101,7 +123,7 @@ describe("a send that ends on a mention", () => {
   });
 
   test("a retry of the same id answers the stored receipt: the text the client sent still matches", async () => {
-    const { send, pane } = rig({ pane: pickerPane(), edit: spaceEnd });
+    const { send, pane } = rig({ pane: pickerPane() });
     await send("look at @src/a.ts", { id: "mention-space-02" });
     const calls = pane.calls.length;
     const again = await send("look at @src/a.ts", { id: "mention-space-02" });
@@ -110,14 +132,14 @@ describe("a send that ends on a mention", () => {
   });
 
   test("without the block the same text is not sent: Enter took the list's highlight (the case the space prevents)", async () => {
-    const { send, pane } = rig({ pane: pickerPane() });
+    const { send, pane } = rig({ pane: pickerPane(), edit: noMention });
     const answer = await send("look at @src/a.ts", { id: "mention-none-001" });
     expect(answer.receipt?.outcome).not.toBe("sent");
     expect(pane.transcript.at(-1)).not.toContain("@src/a.ts");
   });
 
   test("a mention in the middle gets no space", async () => {
-    const { send, pane } = rig({ pane: pickerPane(), edit: spaceEnd });
+    const { send, pane } = rig({ pane: pickerPane() });
     const answer = await send("look at @src/a.ts please", { id: "mention-mid-0001" });
     expect(answer.receipt).toMatchObject({ outcome: "sent" });
     expect(pane.transcript.at(-1)).toBe("> look at @src/a.ts please");

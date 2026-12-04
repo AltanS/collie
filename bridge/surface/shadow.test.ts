@@ -105,7 +105,7 @@ describe("surface shadow", () => {
     expect(r.shadow.canStopOf("w1:p9")).toBe(false); // unknown pane
   });
 
-  test("names a file mention only for a pane read under a profile with a mention block (ADR 0203)", async () => {
+  test("names a file mention only for a pane read under a profile with a mention block (ADR 0203, 0208)", async () => {
     const r = rig("18.6.1");
     r.mux.set("w1:p1", "omp--v18-6-1-stop-returned--w119.txt", 3);
     r.mux.set("w1:p2", IDLE, 7);
@@ -113,7 +113,7 @@ describe("surface shadow", () => {
     expect(r.shadow.mentionOf("w1:p1")).toBeNull(); // not read yet
     await r.shadow.observe([agent("w1:p1", "omp"), agent("w1:p2"), agent("w1:p3", "no-such-harness")]);
     expect(r.shadow.mentionOf("w1:p1")).toMatchObject({ lead: "@", quote: null, end: "submit" });
-    expect(r.shadow.mentionOf("w1:p2")).toBeNull(); // Claude Code: no proven end, so no block
+    expect(r.shadow.mentionOf("w1:p2")).toMatchObject({ lead: "@", quote: "double", end: "space" }); // Claude Code (ADR 0208)
     expect(r.shadow.mentionOf("w1:p3")).toBeNull(); // no profile
     expect(r.shadow.mentionOf("w1:p9")).toBeNull(); // unknown pane
   });

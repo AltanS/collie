@@ -1131,26 +1131,37 @@ export function nativeHookEvents(profile: Profile): readonly NativeHookEvent[] {
 }
 
 /**
- * The `mention` block (ADR 0203): the text a harness reads as a reference to a file in its folder, and
- * what Collie does when a send ENDS on one. The harness opens its own file list for the last word of the
- * box, and on most harnesses Enter then takes that list's highlight instead of sending. A profile names the
- * block only where both the form and the end are proven, each in `note`.
+ * The `mention` block (ADR 0203, ADR 0208): the text a harness's own file list writes into its box when a
+ * person picks a file, and what Collie does when a send ENDS on one. On most harnesses the list stays open
+ * for the last word of the box, and Enter then takes that list's highlight instead of sending. A profile
+ * names the block only where the form, the end and the start are proven by recordings, named in `note`
+ * (web/src/lib/surface/profiles/README.md, "File mentions", has the contract).
  */
 export interface MentionProfile {
-  /** The sign before the path (`@`). Never empty, never white space or a control character. */
+  /**
+   * What the harness's own pick writes before the path (`@`), or `""` where it writes a plain path. 0 to 8
+   * code points, never white space, a quote, a control character or a line or paragraph separator.
+   */
   readonly lead: string;
+  /**
+   * The sign that opens the harness's own file list for the word at the cursor (`@`). 1 to 8 code points, the
+   * same characters as `lead`. It equals `lead` where the pick writes the sign; Codex writes a plain path
+   * (`lead: ""`) and still opens its list on `@`.
+   */
+  readonly opens: string;
   /**
    * How a path with white space is written: `double` wraps it as `lead"path"`; null means such a name
    * is not offered. A name with a `"` is never offered where quoting is on.
    */
   readonly quote: "double" | null;
   /**
-   * What makes a send that ends on a mention safe. `submit`: the submit key ignores the harness's list
-   * (it needs `idle.volatile.below.popups`, whose `submitIgnores` says so), so nothing changes. `space`:
-   * the Send Protocol types one space after the text before the submit key, which closes the list.
+   * What makes a send whose last word starts with `opens` safe. `submit`: the submit key ignores the
+   * harness's list (it needs `idle.volatile.below.popups`, whose `submitIgnores` says so), so nothing
+   * changes. `space`: the Send Protocol types one space after the text before the submit key, which closes
+   * the list.
    */
   readonly end: "submit" | "space";
-  /** Where the form and the end are proven: a document, a recording, a test. */
+  /** Where the form and the end are proven: the recordings, a document, a test. */
   readonly note: string;
 }
 
@@ -2149,20 +2160,33 @@ function parseNativeHooks(value: JsonValue, hooks: Readonly<Record<string, HookK
 }
 
 /**
- * The `mention` block (ADR 0203). The lead is a short sign with no white space and no control character;
- * `end: "submit"` needs the popups block that says the submit key ignores the harness's list.
+ * The `mention` block (ADR 0203, ADR 0208). `lead` is what the harness's pick writes before the path, a short
+ * sign or empty for a plain path; `opens` is the sign that opens its list, never empty. `end: "submit"` needs
+ * the popups block that says the submit key ignores the harness's list.
  */
 function parseMention(value: JsonValue, idle: Profile["idle"]): MentionProfile {
   const node = object(value, "mention");
-  const lead = text(field(node, "lead", "mention"), "mention.lead");
-  if (lead.length === 0 || lead.length > 8 || /[\s\p{Cc}"]/u.test(lead)) fail("mention.lead", "must be 1 to 8 characters with no white space, quote or control character");
+  const lead = asJsonString(field(node, "lead", "mention")) ?? fail("mention.lead", "must be a string");
+  if (!mentionSign(lead, 0)) fail("mention.lead", "must be 0 to 8 code points with no white space, quote or control character");
+  const opens = asJsonString(field(node, "opens", "mention")) ?? fail("mention.opens", "must be a string");
+  if (!mentionSign(opens, 1)) fail("mention.opens", "must be 1 to 8 code points with no white space, quote or control character");
   const quoteNode = field(node, "quote", "mention");
   if (quoteNode !== null && quoteNode !== "double") fail("mention.quote", 'must be "double" or null');
   const end = oneOf(field(node, "end", "mention"), "mention.end", MENTION_ENDS);
   if (end === "submit" && idle.volatile.below.popups?.submitIgnores !== true) fail("mention.end", "submit needs idle.volatile.below.popups");
   const proof = text(field(node, "note", "mention"), "mention.note");
   if (proof.trim().length === 0) fail("mention.note", "must not be empty");
-  return { lead, quote: quoteNode === "double" ? "double" : null, end, note: proof };
+  return { lead, opens, quote: quoteNode === "double" ? "double" : null, end, note: proof };
+}
+
+/**
+ * A sign of the mention block (`lead`, `opens`): `min` to 8 code points, counted as code points and not
+ * UTF-16 units, with no white space, quote, control character or line or paragraph separator. The bridge's
+ * wire check (bridge/mention.ts) holds the same rule for `lead`.
+ */
+function mentionSign(sign: string, min: number): boolean {
+  const points = [...sign].length;
+  return points >= min && points <= 8 && !/[\s\p{Cc}"\u2028\u2029]/u.test(sign);
 }
 
 /**

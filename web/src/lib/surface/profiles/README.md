@@ -66,13 +66,106 @@ need a rule to be read right.
 
 ## File mentions
 
-- `mention` says how the harness reads a reference to a file in its folder (ADR 0203). Without it, no client offers files for the harness's panes.
-- `mention.lead` is the sign before the path, such as `@`. `mention.quote` is `double` where the harness reads `@"a b.ts"`, or null; with null a name with white space is not offered.
-- `mention.end` says why a send that ends on a mention is safe. The harness opens its own file list for the last word, and Enter can take that list's highlight instead of sending.
+A person types `@` in Collie's message box and picks a file from the pane's folder. The strip then writes the file in
+the harness's own form. `mention` holds that form, and a harness gets the strip only with this block (ADR 0203). The
+block is a contract: a harness joins with the block, its recordings and one row in
+`bridge/surface/mention-contract.test.ts` (ADR 0208). Without the block, no client offers files for the harness's panes.
+
+### The block
+
+- `lead` is what the harness's own pick writes before the path, such as `@`. It is `""` where the pick writes a plain
+  path (Codex). 0 to 8 code points, with no white space, quote or control character.
+- `opens` is the sign that opens the harness's own file list for the word at the cursor, such as `@`. 1 to 8 code
+  points, the same characters. It equals `lead` where the pick writes the sign. Codex writes a plain path and still
+  opens its list on `@`, so there `lead` is `""` and `opens` is `@`.
+- `quote` is `double` where the harness writes `@"a b.ts"` for a name with white space. With null, such a name is not offered.
+- `end` says why a send whose last word starts with `opens` is safe. The submit key can take the open list's
+  highlight instead of sending.
   - `submit`: the submit key ignores the list. It needs `idle.volatile.below.popups`.
-  - `space`: the Send Protocol types one space after the text before the submit key.
-- `mention.note` names the proof of both parts. A profile names the block only where a document or a recording proves the form, and a recording or a protocol test proves the end.
-- Only omp has the block today. The documented forms of the others wait for a recording of the end: Claude Code `@path` (Enter takes the list's highlight), Codex a plain path (quoted with white space), pi `@path` or `@"path"`, kiro `@path` or `@"path"`, hermes `@file:path`.
+  - `space`: the Send Protocol types one space after the text, before the submit key. The space closes the list.
+- `note` names the recordings, by file name. The conformance test checks that each one exists.
+
+Only `lead` and `quote` reach a client (`mention` on the pane row). `opens` and `end` stay in the bridge.
+
+Two limits hold for every block. The path is relative to the pane's own folder, and no field says otherwise yet: a
+harness that reads paths from another folder cannot join. The block applies to every version the profile matches,
+versions outside the range included; this contract moves no range.
+
+### The three questions
+
+Each answer is a recording of the real program, never a guess from its docs.
+
+1. **Form.** Pick a file in the harness's own list. What does it write into the box? Read the sign (`lead`, maybe
+   none), the quoting of a name with a space (`quote`), and the folder the path is relative to.
+2. **End.** Write a text that ends on `opens` and a file name, as one paste, the way the Send Protocol writes it. Is
+   the list open? Does one space close it and leave the text unchanged? If yes, `end` is `space`. `submit` needs the
+   `popups.submitIgnores` proof. A list that does not close on a space means no block. If no list opens at all,
+   `end` is still `space`: a space that is not needed costs nothing, and a missing one is a send that silently fails.
+3. **Start.** A text that starts with `opens`. Does the list open, or does the harness use the sign for something
+   else? If it opens the list, the text is a message: leave the sign out of `reservedLeads`, and a command that
+   starts with it goes as a send (`mentionAsMessage`). If the harness uses the sign for something else, either keep it
+   in `reservedLeads`, and such a text then goes as a command, with the end space too; or leave the block out.
+
+A missing block is a correct result. A harness whose list does not close on a space gets none. So does one whose
+form plain typing cannot make, for example a file chip.
+
+### Run the proof
+
+Start the harness in a scratch tmux server, never your own, with an idle box and no turn running. Use `env -i`, so
+the server takes no markers from your pane. The socket name must start with `mention-lab-`:
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" TERM=xterm-256color tmux -L mention-lab-x -f /dev/null new-session -d -s lab -x 120 -y 40 -c <project> '<harness>'
+```
+
+Use a scratch git repo with `README.md`, a file in a sub folder and a file named `my notes.md`. Then:
+
+```sh
+# 1. The list on a partial name and the pick: read the form off <folder>/file/picked.txt.
+bun scripts/mention-proof.ts --socket mention-lab-x --pane lab --trigger @ --partial READ --out <folder>/file
+# 2. The end: the text on the form, as one paste, then with one space.
+bun scripts/mention-proof.ts --socket mention-lab-x --pane lab --trigger @ --partial READ --form @README.md --out <folder>/file
+# 3. The name with a space: <folder>/spaced/picked.txt is the spaced pick, the -spaced recording.
+bun scripts/mention-proof.ts --socket mention-lab-x --pane lab --trigger @ --partial my --form '@"my notes.md"' --out <folder>/spaced
+# 4. The start: the text that is the mention alone.
+bun scripts/mention-proof.ts --socket mention-lab-x --pane lab --trigger @ --partial READ --sentence "" --form @README.md --out <folder>/start
+```
+
+- Each run saves `list-open`, `picked`, `ends-on-form`, `after-space` and `one-paste-with-space`.
+- Each run also writes `cursors.json`: the cursor column and row after each step. It shows whether the pick wrote a
+  space after the path, without counting cells. It is a reading aid; do not commit it.
+- `--never <key>` names the harness's own submit key. Every Enter is refused anyway.
+- The helper never presses a submit key and never attaches a client. It talks only to a `mention-lab-` socket.
+- Pass `--form` as the harness writes it: bare where `quote` is null.
+- For the list at 60 columns: `tmux -L mention-lab-x resize-window -t lab -x 60`, then `--until list-open`.
+- Stop the server with `tmux -L mention-lab-x kill-server`.
+
+### What to commit
+
+- The screens, named `<harness>--v<version>-at-<state>--w<columns>.txt` in `web/src/fixtures/panes/`. The spaced
+  pick is `-at-picked-spaced-`, on every harness.
+- Scrub them first (that folder's README): no account, no user name, no host name. A recording holds account details
+  even with no model turn: a banner can show the account's address and plan, and every path shows the home folder.
+  Start the harness with a scratch HOME where it can run with one (Codex through the harness lab's `prepareRun`,
+  Claude Code through the browser leg's start script). A harness that needs your own login folder (agy) shows your
+  account; scrub that line, keeping its length.
+- A row per screen in `web/src/fixtures/surface-labels.json` and in the fixtures README.
+- The block, with the screens named in `note`.
+- The row in `bridge/surface/mention-contract.test.ts`. It checks the pick against `lead` and `quote`, each pair of
+  screens (the list open, then gone with the text kept), the start screens, and beside every "no list" a positive
+  control: the same check finds the list on the row's typed list screen.
+
+### Who has it
+
+| Harness | Form (`lead`, `quote`) | `opens` | End | Proof |
+| --- | --- | --- | --- | --- |
+| omp | `@path`, no quoting | `@` | `submit` | omp 18.6.1 and 18.12.6, ADR 0203 |
+| Claude Code | `@path`, `@"a b.md"` | `@` | `space` | 2.1.336, ADR 0208 |
+| agy | `@path`; a name with a space comes out bare, so it is not offered | `@` | `space` | 1.5.24, ADR 0208 |
+| Codex | a plain path, `"a b.md"` | `@` | `space` | 0.174.0, ADR 0208 |
+
+pi, kiro and hermes have no block yet: no recording. Their documented forms are pi `@path` or `@"path"`, kiro `@path`
+or `@"path"`, and hermes `@file:path`.
 
 ## Identity
 
