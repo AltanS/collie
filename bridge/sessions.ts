@@ -2,6 +2,7 @@ import { basename, dirname } from "node:path";
 
 import type { SendProtocol } from "./surface/protocol.ts";
 import type { SurfaceShadow } from "./surface/shadow.ts";
+import type { PaneSignalStore } from "./pane-signals-store.ts";
 import type { ClearService } from "./surface/clear.ts";
 import type { StopService } from "./surface/stop.ts";
 import type { DequeueService } from "./surface/dequeue.ts";
@@ -98,6 +99,11 @@ export interface SessionParts {
    *  had; which multiplexer it is comes from the registry (bridge/mux/registry.ts). */
   herdr: MuxAdapter;
   engine: StateEngine;
+  /**
+   * The session's pane signals (ADR 0206, bridge/pane-signals-store.ts): progress, ports and copies kept
+   * in memory, fed by the watch. Absent on a runtime a test built by hand; the routes then find no copy.
+   */
+  signals?: PaneSignalStore;
   poker: EventPoker;
   notifications: NotificationCoordinator;
   /** Set for a program session only: what its card reads. Absent on every terminal session. */

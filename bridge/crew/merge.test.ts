@@ -681,6 +681,33 @@ describe("parsePeerSnapshot — a peer contributes rows, never claims", () => {
     expect("manualUnseen" in parsed.agents[2]!).toBe(false);
   });
 
+  test("a pane's signals (ADR 0206) are kept only in the shape the lead's own store makes", () => {
+    const parsed = parsePeerSnapshot({
+      sessions: [],
+      agents: [],
+      shellPanes: [
+        {
+          ...pane({ paneId: "w1:p1" }),
+          paneProgress: { state: "pause", value: 55 },
+          ports: [{ port: 3000, url: "http://member.example.ts.net:3000" }, { port: 4000, url: "javascript:alert(1)" }, { port: 5000, url: "http://member.example.ts.net:6000" }, { port: 0 }],
+          lastBellAt: 1_000,
+          clipboard: { id: "abc_DEF-1", bytes: 12, at: 2_000 },
+        },
+        { ...pane({ paneId: "w1:p2" }), paneProgress: { state: "boom" }, ports: "3000", lastBellAt: -1, clipboard: { id: "has space", bytes: 1, at: 1 } },
+        { ...pane({ paneId: "w1:p3" }), paneProgress: { state: "indeterminate", value: 40 }, clipboard: { id: "x", bytes: 1, at: 1, tooLarge: "yes", text: "LEAK" } },
+      ],
+    })!;
+    const [kept, dropped, odd] = parsed.shellPanes;
+    expect(kept!.paneProgress).toEqual({ state: "pause", value: 55 });
+    expect(kept!.ports).toEqual([{ port: 3000, url: "http://member.example.ts.net:3000" }, { port: 4000 }, { port: 5000 }]);
+    expect(kept!.lastBellAt).toBe(1_000);
+    expect(kept!.clipboard).toEqual({ id: "abc_DEF-1", bytes: 12, at: 2_000 });
+    for (const field of ["paneProgress", "ports", "lastBellAt", "clipboard"]) expect(field in dropped!).toBe(false);
+    expect(odd!.paneProgress).toEqual({ state: "indeterminate" });
+    expect(odd!.clipboard).toEqual({ id: "x", bytes: 1, at: 1 });
+    expect(JSON.stringify(parsed)).not.toContain("LEAK");
+  });
+
   test("a session's display label is kept only as a string, cleaned and capped by the lead's rule", () => {
     const parsed = parsePeerSnapshot({
       sessions: [

@@ -368,6 +368,10 @@ function toView(pane: MuxPane, kind: "agent" | "shell"): AgentView {
   if (pane.subtitle) view.subtitle = pane.subtitle;
   if (pane.badge) view.badge = pane.badge;
   if (pane.progress) view.progress = pane.progress;
+  // The pane signals' facts (ADR 0206), put on the pane by the bridge's own wrapper, never by an adapter.
+  if (pane.paneProgress !== undefined) view.paneProgress = pane.paneProgress;
+  if (pane.ports !== undefined && pane.ports.length > 0) view.ports = [...pane.ports];
+  if (pane.clipboard !== undefined) view.clipboard = pane.clipboard;
   // What the sources say about the pane's parent (ADR 0204): a program's tag and the multiplexer's own
   // record, kept apart. The age is stamped by the poll (it is this engine's own sighting), and the
   // resolver there turns the claim into `relation`. Absent stays absent.

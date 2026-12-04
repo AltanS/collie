@@ -199,6 +199,8 @@ describe("the key gate is the only key sender", () => {
     expect([...new Set(callers)].toSorted()).toEqual([
       "bridge/beacon/decorate.ts",
       "bridge/beacon/hint.ts",
+      // The pane signals wrapper (ADR 0206) feeds its store from the watch and passes every method through.
+      "bridge/pane-signals-mux.ts",
       // The repo facts wrapper (M81/03) adds folder facts to the snapshot and passes every method through.
       "bridge/repo-facts-mux.ts",
       "bridge/surface/key-gate.ts",

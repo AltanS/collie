@@ -8,6 +8,7 @@ import {
   maskSentAnswer,
 } from "../answer-mask.ts";
 import type { JsonObject, JsonValue } from "../json.ts";
+import { cleanCopy } from "../pane-clipboard.ts";
 import type { TranscriptEntry } from "../journal/types.ts";
 import type { ChatBody } from "../journal/live.ts";
 import type { ChangeDiff, FileReadAnswer, PaneReadResponse } from "../types.ts";
@@ -76,6 +77,11 @@ function maskBody(answer: TextAnswer, body: JsonObject, raw: string): string | n
       return isSentAnswer(body) ? JSON.stringify(maskSentAnswer(body)) : null;
     case "pins":
       return isPinsAnswer(body) ? JSON.stringify(maskPinsAnswer(body)) : null;
+    case "clipboard": {
+      // A copy's text (ADR 0206): the lead's own pipeline again, escapes and control bytes out and the mask on.
+      const text = body.text;
+      return typeof text === "string" && Object.keys(body).length === 1 ? JSON.stringify({ text: cleanCopy(text, true) }) : null;
+    }
   }
 }
 

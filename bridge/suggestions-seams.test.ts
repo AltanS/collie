@@ -175,6 +175,7 @@ describe("who names the field", () => {
   const ALLOWED = new Set([
     "answer-mask.ts",
     "agent-skills.ts", // the word, in an unrelated sentence about search suggestions
+    "api/pane-reach.ts", // the field's row in the reach table (ADR 0206): `read`, as every client had it
     "crew/lead.ts",
     "crew/merge.ts",
     "crew/peer-client.ts",

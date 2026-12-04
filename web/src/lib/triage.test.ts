@@ -101,6 +101,15 @@ describe("a pane that stopped on an error (blockedBy, PR 787)", () => {
 });
 
 describe("isUnseen", () => {
+  it("is true for any pane, a shell too, whose program rang the bell after it was last opened (ADR 0206)", () => {
+    const shell: AgentView = { ...agent("s", "unknown", { active: 100, seen: 100 }), agent: "shell", kind: "shell", lastBellAt: 150 };
+    expect(isUnseen(shell)).toBe(true);
+    expect(isUnseen({ ...agent("w", "working", { active: 100, seen: 100 }), lastBellAt: 150 })).toBe(true);
+    expect(isUnseen({ ...shell, lastSeenAt: 200 })).toBe(false);
+    // An older bridge sends no seen time: the bell alone never marks.
+    expect(isUnseen({ ...shell, lastSeenAt: undefined })).toBe(false);
+  });
+
   it("is true for a done agent that finished after you last looked", () => {
     expect(isUnseen(agent("p", "done", { active: 200, seen: 100 }))).toBe(true);
   });
