@@ -88,6 +88,26 @@ export interface AgentView {
     app?: string;
     title?: string;
   };
+  /**
+   * PANE SIGNALS (bridge `AgentView`, bridge/mux/pane-signals.ts), each only where the session's
+   * multiplexer lists the kind in `MuxConfig.paneSignals`, and absent from an older bridge or machine.
+   *
+   * The program's OSC 9;4 progress: a state and a whole percent when it gave one. Numbers only. The bridge
+   * clears it on `remove`, when the pane goes, and after 15 minutes with no new report.
+   */
+  paneProgress?: PaneProgressReport;
+  /** The TCP ports programs in the pane listen on, sorted. `url` only for a bind the phone can reach. */
+  ports?: PanePort[];
+  /**
+   * Epoch ms of the newest bell this pane rang while no attached terminal had it in focus. A bell newer
+   * than `lastSeenAt` makes the pane unseen, whatever its kind and status.
+   */
+  lastBellAt?: number;
+  /**
+   * THAT the pane holds a copy, never its text: fetch the text with `readPaneClipboard(paneId, id)` on
+   * the person's tap. `tooLarge`: over the bridge's cap, nothing to fetch.
+   */
+  clipboard?: PaneClipboardMark;
   cwd: string;
   focused: boolean;
   /**
@@ -2372,6 +2392,11 @@ export interface MuxConfig {
    * rather than here, so that rule lives in exactly one place.
    */
   topologyLatency?: MuxTopologyLatency;
+  /**
+   * Which pane signals this multiplexer reports. Mirrors `MuxConfig.paneSignals` in bridge/types.ts.
+   * ABSENT (an older bridge) reads as none: a signal's setting shows only where its kind is listed.
+   */
+  paneSignals?: PaneSignalKind[];
 }
 
 /**
@@ -3093,6 +3118,34 @@ export type WorktreeCreateResponse =
   | { ok: false; error: string; code?: ApiErrorCode; detail?: ApiErrorDetail };
 /** A small mark next to a pane's title: a count, or a short word. Mirrors `PaneBadge` in bridge/types.ts. */
 export type PaneBadge = { count: number } | { text: string };
+
+/** The pane signal kinds a multiplexer may declare. Mirrors `PANE_SIGNAL_KINDS` in bridge/mux/pane-signals.ts. */
+export type PaneSignalKind = "bell" | "notification" | "progress" | "ports" | "clipboard";
+
+/** A program's progress report. Mirrors `PaneProgressReport` in bridge/mux/pane-signals.ts. */
+export interface PaneProgressReport {
+  state: "set" | "indeterminate" | "pause" | "error";
+  /** 0 to 100, whole. Absent for `indeterminate`, and when the program gave no number. */
+  value?: number;
+}
+
+/** One listening port. Mirrors `PanePort` in bridge/mux/pane-signals.ts. No `url`: show it with no link. */
+export interface PanePort {
+  port: number;
+  url?: string;
+}
+
+/** That a pane holds a copy. Mirrors `PaneClipboardMark` in bridge/mux/pane-signals.ts. */
+export interface PaneClipboardMark {
+  /** The bridge's own opaque id; pass it to `readPaneClipboard`. */
+  id: string;
+  /** The copy's size in bytes. */
+  bytes: number;
+  /** When the bridge took it, epoch ms. It keeps a copy 10 minutes. */
+  at: number;
+  /** Over the bridge's cap: there is no text to fetch. */
+  tooLarge?: true;
+}
 
 /** How far a working pane is: up to 12 steps, or a percent. Mirrors `PaneProgress` in bridge/types.ts. */
 export type PaneProgress =

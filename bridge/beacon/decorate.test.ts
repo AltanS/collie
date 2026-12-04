@@ -86,6 +86,8 @@ class StubAdapter implements MuxAdapter {
   /** The foreground argv, when a case gives it one. Absent by default, like a multiplexer
    *  without the call — the decorators must carry it without inventing it. */
   foregroundProcesses?: (paneId: string) => Promise<MuxOutcome<readonly ForegroundProcess[]>>;
+  readPorts?: MuxAdapter["readPorts"];
+  readClipboard?: MuxAdapter["readClipboard"];
   paneLabels?: (paneId: string) => Record<string, string> | undefined;
   pasteText?: (paneId: string, text: string) => Promise<MuxAck>;
   pasteBlock?: (paneId: string, text: string) => Promise<MuxAck>;
@@ -369,6 +371,8 @@ describe("a decorator preserves the adapter's whole surface", () => {
     listConversations: true,
     conversationItems: true,
     reopenConversation: true,
+    readPorts: true,
+    readClipboard: true,
     typeText: true,
     writeKeys: true,
     renamePane: true,
@@ -410,6 +414,8 @@ describe("a decorator preserves the adapter's whole surface", () => {
     stub.paneActions = () => undefined;
     stub.controlTurn = () => Promise.resolve({ kind: "ok", replayed: false });
     stub.foregroundProcesses = () => Promise.resolve(muxOk([]));
+    stub.readPorts = () => Promise.resolve(muxOk({ status: "ok" as const, ports: [] }));
+    stub.readClipboard = () => Promise.resolve(muxOk({ text: "", total: 0 }));
     stub.paneLabels = () => undefined;
     stub.pasteText = () => Promise.resolve(muxAck());
     stub.pasteBlock = () => Promise.resolve(muxAck());

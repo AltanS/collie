@@ -29,6 +29,7 @@ import type { AgentSessionRef, ForegroundProcess } from "../journal/types.ts";
 import type { AgentStatus, AnswerRequest, BlockedBy, Ask, AskDecided, ControlRequest, PaneAction, PaneTree } from "../types.ts";
 import type { MuxCapability, MuxCapabilityDeclaration } from "./capabilities.ts";
 import type { MuxIdentity } from "./identity.ts";
+import type { MuxClipboardRead, MuxPortList, PaneClipboardMark, PanePort, PaneProgressReport, PaneSignal } from "./pane-signals.ts";
 import type { ProgramStatus } from "./program-status.ts";
 
 export type {
@@ -261,6 +262,17 @@ export interface MuxPane extends MuxIdentity {
    * says `done` and `error` stay, and the adapter passes that on as it is (MUX_CONTRACT.md).
    */
   readonly programStatus?: ProgramStatus;
+  /**
+   * THE PANE SIGNALS' FACTS (bridge/mux/pane-signals.ts). NEVER SET BY AN ADAPTER: an adapter reports
+   * signals through {@link MuxWatchOptions.onPaneSignal}, and the bridge's wrapper
+   * (bridge/pane-signals-mux.ts) keeps them and puts these on the pane of the next snapshot. Numbers, a
+   * state word, a link the bridge built and an opaque id; no program text, address or pid.
+   */
+  readonly paneProgress?: PaneProgressReport;
+  /** See {@link paneProgress}. Sorted by port, one entry per port. */
+  readonly ports?: readonly PanePort[];
+  /** See {@link paneProgress}. That a copy is held, never its text. */
+  readonly clipboard?: PaneClipboardMark;
   /**
    * The operator's own label for this pane — ONLY a name given through Collie's {@link
    * MuxAdapter.renamePane}, and never a title the pane's program printed.
@@ -665,6 +677,15 @@ export interface MuxWatchOptions {
   onUp(): void;
   /** The watch ended, for any reason, exactly once. Reconnect/backoff belong to the caller. */
   onDown(reason: string): void;
+  /**
+   * A program in this pane sent a PANE SIGNAL (bridge/mux/pane-signals.ts): a bell, a notification, a
+   * progress report, its port list, a copy. Called only by an adapter that declares the kind
+   * (`paneSignals`), in the order the multiplexer sent them, and never instead of {@link onPaneChange}:
+   * the caller decides whether a signal is worth a re-read. Optional: a caller that does not keep
+   * signals leaves it out, and an adapter then drops them. The signal is RAW program output; whoever
+   * receives it cleans it before anything leaves the bridge.
+   */
+  onPaneSignal?(paneId: string, signal: PaneSignal): void;
 }
 
 /**
@@ -898,6 +919,21 @@ export interface MuxAdapter {
   foregroundProcesses?(paneId: string): Promise<MuxOutcome<readonly ForegroundProcess[]>>;
 
   /**
+   * The ports programs in the pane listen on, read now (bridge/mux/pane-signals.ts). OPTIONAL: only an
+   * adapter that declares the `ports` signal has it. The bridge asks once per pane, when it holds no
+   * list for it (a new pane, or after the watch was down); from then on the `ports` signal replaces the list.
+   */
+  readPorts?(paneId: string): Promise<MuxOutcome<MuxPortList>>;
+
+  /**
+   * The text of a copy too large for its `clipboard` signal, by the signal's `ref`, up to `maxBytes`
+   * bytes of UTF-8. OPTIONAL: only an adapter whose `clipboard` signal can leave the text out has it.
+   * The bridge reads at once, because a multiplexer keeps a copy briefly (Rex: about a minute). `gone`
+   * when the multiplexer no longer has it.
+   */
+  readClipboard?(paneId: string, ref: number, maxBytes: number): Promise<MuxOutcome<MuxClipboardRead>>;
+
+  /**
    * The pane's terminal labels from the multiplexer's latest snapshot, for journal discovery
    * (`DiscoverHints.labels`). OPTIONAL: only herdr-core keeps labels the program can set from inside
    * the terminal (`hc label`). Answers from the last snapshot with no call of its own, and
@@ -1071,6 +1107,8 @@ export type MuxOptionalMethod =
   | "paneActions"
   | "controlTurn"
   | "foregroundProcesses"
+  | "readPorts"
+  | "readClipboard"
   | "paneLabels"
   | "pasteText"
   | "pasteBlock"
@@ -1111,6 +1149,11 @@ export function muxOptionalMethods(
   if (controlTurn !== undefined) methods.controlTurn = controlTurn;
   const foregroundProcesses = adapter.foregroundProcesses?.bind(adapter);
   if (foregroundProcesses !== undefined) methods.foregroundProcesses = foregroundProcesses;
+  // The two pane signal reads (ADR 0206): an adapter that sends `ports` or `clipboard` signals has them.
+  const readPorts = adapter.readPorts?.bind(adapter);
+  if (readPorts !== undefined) methods.readPorts = readPorts;
+  const readClipboard = adapter.readClipboard?.bind(adapter);
+  if (readClipboard !== undefined) methods.readClipboard = readClipboard;
   const paneLabels = adapter.paneLabels?.bind(adapter);
   if (paneLabels !== undefined) methods.paneLabels = paneLabels;
   const pasteText = adapter.pasteText?.bind(adapter);

@@ -9,7 +9,8 @@
 // The stream is the push: probed, `--all` carries `session_created` / `session_destroyed`, every
 // session's window and block lifecycle and label changes, and every block's custom events, among
 // them `program_status_changed`. The census is the backstop and the liveness proof — the watch says
-// it is up only after a census succeeds.
+// it is up only after a census succeeds. The same stream carries the pane signals (a bell, a notification,
+// progress, ports, a copy; bridge/mux/pane-signals.ts), handed on through `onPaneSignal`.
 
 import type { MuxSubscription, MuxWatchOptions } from "../types.ts";
 import type { RexExec, RexStreamClient } from "./exec.ts";
@@ -97,6 +98,8 @@ export class RexWatch implements MuxSubscription {
     if (event === null) return;
     if (event.kind === "topology") this.options.onTopologyChange();
     if (event.kind === "pane") this.options.onPaneChange(event.blockId);
+    // A pane signal goes to the caller as it came; the caller decides whether it is worth a re-read.
+    if (event.kind === "signal") this.options.onPaneSignal?.(event.blockId, event.signal);
   }
 
   /**

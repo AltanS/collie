@@ -1057,6 +1057,9 @@ export function muxConfigBody(mux: MuxPublication): MuxConfig {
   // Unconditional, unlike the mark: every adapter answers this, and it is the whole point of the
   // field that the phone can tell "this bridge says push" from "this bridge is too old to say".
   wire.topologyLatency = decl.topologyLatency;
+  // Unconditional too: an empty list is the answer "this multiplexer reports no pane signal", and an
+  // absent key means a bridge too old to say, which the phone reads the same way (bridge/mux/pane-signals.ts).
+  wire.paneSignals = [...decl.paneSignals];
   return wire;
 }
 

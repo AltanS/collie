@@ -1374,6 +1374,27 @@ export function sendKeys(
   );
 }
 
+// ── A pane's copy (pane signals, ADR 0206) ───────────────────────────────────────────────────────
+
+/** What a tap on Copy came to: the text, or `gone` (the copy expired, was replaced, or the route is missing). */
+export type PaneClipboardText = { readonly kind: "text"; readonly text: string } | { readonly kind: "gone" };
+
+/**
+ * The text of the copy a pane's `clipboard` mark names, fetched on the person's tap and never before
+ * (`POST /api/pane/:id/clipboard`, a paired device that may write to the pane). The bridge masks it as it
+ * masks the pane's screen. A 404 is `gone`: an old id, a copy past its 10 minutes, a pane that went, or an
+ * older bridge without the route. Put the text on the clipboard and keep no copy of it.
+ */
+export async function readPaneClipboard(paneId: string, id: string, scope?: Scope): Promise<PaneClipboardText> {
+  const body = await req<JsonObject>(
+    withScope(`/api/pane/${encodeURIComponent(paneId)}/clipboard`, scope),
+    { method: "POST", body: JSON.stringify({ id }) },
+    (status) => (status === 404 ? { gone: true } : null),
+  );
+  const text = asJsonString(body.text);
+  return text === undefined ? { kind: "gone" } : { kind: "text", text };
+}
+
 // ── A pane with no screen: answer an ask, send, stop (ADR 0100, ADR 0101) ─────────────────────────
 //
 // Three writes that name WHAT THE PHONE SAW and carry a request id minted for the tap. None of them
