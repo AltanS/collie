@@ -99,5 +99,6 @@ describe("the web bundle carries the names and not the table", () => {
       }
     }
     expect(importers).toEqual({ "tree/kinds.ts": ["web/src/lib/tricks/schema.ts"] });
-  });
+    // The walk reads every source file of the web app: 80 ms on a warm Linux disk, 7 s on the cold Windows guest, so the limit is the file's own.
+  }, 60_000);
 });
