@@ -82,8 +82,13 @@ describe("paneSignalPorts", () => {
 
 describe("paneSignalCopy", () => {
   it("reads the id and whether it is too large", () => {
-    expect(paneSignalCopy({ clipboard: { id: "c1", bytes: 10, at: 1 } })).toEqual({ id: "c1", tooLarge: false });
-    expect(paneSignalCopy({ clipboard: { id: "c2", bytes: 9_000_000, at: 1, tooLarge: true } })).toEqual({ id: "c2", tooLarge: true });
+    expect(paneSignalCopy({ clipboard: { id: "c1", bytes: 10, at: 1 } })).toEqual({ id: "c1", tooLarge: false, bytes: 10 });
+    expect(paneSignalCopy({ clipboard: { id: "c2", bytes: 9_000_000, at: 1, tooLarge: true } })).toEqual({ id: "c2", tooLarge: true, bytes: 9_000_000 });
+  });
+
+  it("leaves the size out when the mark's bytes are not a usable number", () => {
+    expect(paneSignalCopy({ clipboard: bad<AgentView["clipboard"]>({ id: "c3", bytes: "9", at: 1 }) })).toEqual({ id: "c3", tooLarge: false });
+    expect(paneSignalCopy({ clipboard: { id: "c4", bytes: -1, at: 1 } })).toEqual({ id: "c4", tooLarge: false });
   });
 
   it("is null for none or a mark with no id", () => {

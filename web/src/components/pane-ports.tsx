@@ -27,12 +27,27 @@ export const STRIP_CHIP_REACH = "relative before:absolute before:inset-x-0 befor
 const STRIP_CHIP =
   "inline-flex h-7 shrink-0 select-none items-center gap-1 whitespace-nowrap rounded-md border px-2.5 font-mono text-xs transition-colors active:scale-95";
 
+/**
+ * The address a port chip may open: the bridge's `url` character for character when it parses and its protocol is
+ * `http:`, else undefined (the chip is drawn as a local port). The phone opens a link in a new tab, so nothing but a
+ * plain web address may be one.
+ */
+export function linkOfPort(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  try {
+    return new URL(url).protocol === "http:" ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function PortChip({ port }: { port: ShownPort }) {
   useLocale();
-  if (port.url !== undefined) {
+  const href = linkOfPort(port.url);
+  if (href !== undefined) {
     return (
       <a
-        href={port.url}
+        href={href}
         target="_blank"
         rel="noopener noreferrer"
         data-slot="port-chip"
