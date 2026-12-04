@@ -41,6 +41,8 @@ import { withAgentBeacons } from "./beacon/decorate.ts";
 import { withAgentHints } from "./beacon/hint.ts";
 import { repoFactsOf } from "./repo-facts.ts";
 import { withRepoFacts } from "./repo-facts-mux.ts";
+import { withPaneSignals } from "./pane-signals-mux.ts";
+import { mintClipboardId, PaneSignalStore } from "./pane-signals-store.ts";
 import { gitBinary } from "./changes.ts";
 import { withWorktreeCapability } from "./worktree-capability.ts";
 import { holdPrivateFile, interfaceAddresses, listenFailureLine, loadConfig, loadConfigLayer, nonLoopbackBindRefusal, resolveConfigDir, type Config } from "./config.ts";
@@ -2068,7 +2070,11 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // `repoRoot`, `isWorktree` and `folder` come from the space's folder on disk (M81/03), never a spawn.
   // The worktree capability sits just inside it, outside the beacon and hint wrappers: it reads their
   // declaration and lifts `createWorktree` from `createSpace` plus git (bridge/worktree-capability.ts).
-  const herdr = withRepoFacts(withWorktreeCapability(withBeaconsIfBlind(built.adapter, target), { git: worktreeGit }), { facts: (folder) => repoFactsOf(folder, nodeGitHeadDisk, homedir()) });
+  const facted = withRepoFacts(withWorktreeCapability(withBeaconsIfBlind(built.adapter, target), { git: worktreeGit }), { facts: (folder) => repoFactsOf(folder, nodeGitHeadDisk, homedir()) });
+  // The pane signals (ADR 0206) sit OUTSIDE every other wrapper: they feed on the watch and decorate the
+  // finished panes. One store per session, in memory only; an adapter that declares no signal is not wrapped.
+  const signals = new PaneSignalStore({ now: Date.now, kinds: facted.capabilities.paneSignals, mintId: mintClipboardId });
+  const herdr = withPaneSignals(facted, signals);
   askForeground.setRead(name, herdr.foregroundProcesses?.bind(herdr));
   const engine = new StateEngine(herdr, cfg.pollMs, {
     argvNames: museNames === undefined ? {} : { [ARGV_NAMED_AGENT]: museNames },
@@ -2515,7 +2521,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
 
   engine.start();
   poker.start();
-  const parts = built.probe === undefined ? { herdr, engine, poker, notifications } : { herdr, engine, poker, notifications, program: built.probe };
+  const parts = built.probe === undefined ? { herdr, engine, poker, notifications, signals } : { herdr, engine, poker, notifications, signals, program: built.probe };
   // The start edge's model rides with the hook source that carried it (bridge/pane-model.ts).
   const hookModel = hooks === undefined || edgeRouter === null ? undefined : (paneId: string) => edgeRouter.modelOf(name, paneId);
   const noPromptYet = hooks === undefined || edgeRouter === null ? undefined : (paneId: string) => edgeRouter.noPromptYet(name, paneId);

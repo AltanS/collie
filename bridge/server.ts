@@ -296,6 +296,7 @@ import {
   type PairRequestDeps,
 } from "./pair-request.ts";
 import { LOCAL_LABEL, type LocalCredential } from "./local-secret.ts";
+import { clientSnapshotBody } from "./api/pane-reach.ts";
 import { clientTricksView, isLocalKeyRoute, localConfigView, localSnapshotView, localTricksView, localUpdateCheckView } from "./local-key.ts";
 import { modeForWire } from "./crew/mode.ts";
 import type { CrewRuntime } from "./crew/config.ts";
@@ -4036,8 +4037,12 @@ export function startServer(opts: {
         if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {
           return withBuildHeader(json(localSnapshotView(parseJsonObject(JSON.stringify(out)) ?? {}), req.headers.get("accept-encoding")), await buildId());
         }
+        // A client token at `read` or above gets the full body, less the pane fields no client reads at any
+        // level (bridge/api/pane-reach.ts, ADR 0206). A paired device gets them all.
         // The agent views' revision rides beside the hill's (or its off switch), this bridge's own, lead-local as the hill.
-        return withBuildHeader(json(withTrickViewsRev(withHill(out, hill), views?.rev()), req.headers.get("accept-encoding")), await buildId());
+        const full = withTrickViewsRev(withHill(out, hill), views?.rev());
+        const shown = clientOf(req, pairingGate) === null ? full : clientSnapshotBody(parseJsonObject(JSON.stringify(full)) ?? {});
+        return withBuildHeader(json(shown, req.headers.get("accept-encoding")), await buildId());
       }
 
       // ── Surface shadow mode's debug route (M56 spec 04) ──────────────────
