@@ -1,10 +1,12 @@
 // A pane whose agent died is a shell again (2026-12-04). An agent that died hard leaves its input box, the
 // box's lower rule and its footer on screen, and the shell's prompt comes back ON the box's prompt row, so
 // no prompt stands under the box and the blind road (no profile) reads it as a live agent's (`blindRoadSign`
-// frame or footer) and refused the shell line the person sent. Where the multiplexer's LIVE foreground read
-// names the pane's shell itself, the send goes on as any shell send: the text, the pause, Enter. Every other
-// foreground answer, a read that may trail, a cue or a menu sign on the rows: refused exactly as before. The
-// person's override never reads the proof: it takes the override road (the text, no key) in every case.
+// frame or footer) and refused the shell line the person sent. Where the send is the person's own from the
+// paired device (`fromPhone`) and the multiplexer's LIVE foreground read names the pane's shell itself, the
+// send goes on as a shell send: the text, the pause, a second fresh read, Enter. Every other caller, every
+// other foreground answer, a read that may trail, a cue or a menu sign on the rows: refused exactly as
+// before. A second read that is no shell presses no Enter. The person's override never reads the proof: it
+// takes the override road (the text, no key) in every case.
 
 import { describe, expect, test } from "bun:test";
 import { parseAnsi } from "../../web/src/lib/ansi.ts";
@@ -86,15 +88,14 @@ describe("the dead frame: the shapes the blind road reads", () => {
   });
 });
 
-describe("a live foreground read names the shell: the line runs on the first send", () => {
+describe("a live foreground read names the shell: the person's line runs on the first send", () => {
   for (const [what, screenText] of [
     ["a dead box", DEAD],
     ["a dead footer", DEAD_FOOTER],
   ] as const) {
-    for (const [who, over] of [
-      ["the person's send (a paired device or a client token: the route marks both fromPhone)", { fromPhone: true }],
-      ["Collie's own send", {}],
-    ] as const) {
+    // `POST /api/send` is the one route that marks a send `fromPhone`: a paired device, or the owner's own
+    // client (the local door, an owner token). A client token below the owner never reaches that route.
+    for (const [who, over] of [["the person's send from the paired device", { fromPhone: true }]] as const) {
       test(`${what}, ${who}: the text, the pause, Enter; the receipt says sent and foreground shell`, async () => {
         const { answer, screen } = await sendOn(screenText, { foregroundRead: processes([{ argv: ["-bash"], pid: 4242 }]), foregroundLive: true }, over);
         expect(answer.receipt).toMatchObject({ outcome: "sent", keys: ["Enter"], foreground: "shell", saw: { reason: "no-profile" } });
@@ -127,6 +128,106 @@ describe("a live foreground read names the shell: the line runs on the first sen
     const answer = await r.send(LINE, { fromPhone: true });
     const stored = r.store.list().find((record) => record.id === answer.receipt?.requestId);
     expect(stored?.receipt?.foreground).toBe("shell");
+  });
+});
+
+// The shell proof is the person's only (counsel, 2026-12-04): a message written as prose for an agent must
+// not run as a shell line in the pane of an agent that crashed. Every send with no `fromPhone` gets the
+// refusal it got before the proof existed. "Before" is the same send with the read not live, the code
+// path that never asked for the proof; the answer, the writes and the keys must be the same, byte for byte.
+describe("every caller but the person's send from the paired device: refused exactly as before the proof", () => {
+  const shell: RigOptions = { foregroundRead: processes([{ argv: ["bash"] }]), foregroundLive: true };
+  const callers: ReadonlyArray<readonly [string, Parameters<ReturnType<typeof rig>["send"]>[1]]> = [
+    // bridge/index.ts walkyHost.send: a marked send, held over a draft, no `fromPhone`.
+    ["a WalkyTalky message", { draftHolds: true, holdUntil: 1_000_000 + 600_000, walky: "wt_lab" }],
+    // A client token's `message.send` goes through WalkyTalky (bridge/walky/client-send.ts): the same request.
+    ["a client token's send (message.send, through WalkyTalky)", { draftHolds: true, holdUntil: 1_000_000 + 600_000, walky: "wt_token" }],
+    // A hook's reply and the CLI's send: a plain request, no `fromPhone`.
+    ["a hook's send", {}],
+    ["the CLI's send", { fromPhone: false }],
+  ];
+  for (const [what, screenText] of [
+    ["a dead box", DEAD],
+    ["a dead footer", DEAD_FOOTER],
+  ] as const) {
+    for (const [who, over] of callers) {
+      test(`${what}, ${who}: refused not_free, nothing typed, no foreground field, the same answer as before`, async () => {
+        const now = await sendOn(screenText, shell, over);
+        const then = await sendOn(screenText, { ...shell, foregroundLive: false }, over);
+        expect(now.answer.receipt).toMatchObject({ outcome: "refused", reason: "not_free", keys: [] });
+        expect(now.answer.receipt?.detail).toMatch(/^Collie cannot tell which agent runs in this pane/u);
+        expect(now.answer.receipt?.foreground).toBeUndefined();
+        expect(now.screen.writes).toEqual([]);
+        expect(now.screen.keys).toEqual([]);
+        expect(seen(now.answer, now.screen)).toEqual(seen(then.answer, then.screen));
+      });
+    }
+  }
+});
+
+describe("the second read, fresh, right before Enter", () => {
+  /** A foreground read that names the shell on every plain read, and `fresh` on the read that asks to be fresh. */
+  function scripted(fresh: () => Promise<PaneForeground>) {
+    const asks: boolean[] = [];
+    const foregroundRead = (_pane: string, ask?: { readonly fresh?: boolean }): Promise<PaneForeground> => {
+      asks.push(ask?.fresh === true);
+      return ask?.fresh === true ? fresh() : Promise.resolve("shell");
+    };
+    const options: RigOptions = { foregroundRead, foregroundLive: true };
+    return { options, asks };
+  }
+
+  for (const [what, fresh] of [
+    ["a program took the pane", () => Promise.resolve<PaneForeground>("program")],
+    ["the read is unknown", () => Promise.resolve<PaneForeground>("unknown")],
+    ["the read throws", () => Promise.reject(new Error("gone"))],
+  ] as const) {
+    test(`shell, then ${what}: the text is typed, no Enter, typed_not_submitted(changed)`, async () => {
+      const { options, asks } = scripted(fresh);
+      const { answer, screen } = await sendOn(DEAD, options, { fromPhone: true });
+      expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "changed", keys: [], foreground: "shell", saw: { reason: "no-profile" } });
+      expect(answer.receipt?.detail).toBe("The pane changed while Collie typed: its shell no longer shows in front, so Enter was not pressed. The text is in the pane.");
+      expect(answer.offers).toEqual(["keys"]);
+      expect(screen.writes.map((w) => w.text)).toEqual([LINE]);
+      expect(screen.keys).toEqual([]);
+      // Exactly one fresh read, and it is the last one: after the text, before any key.
+      expect(asks.filter(Boolean)).toHaveLength(1);
+      expect(asks.at(-1)).toBe(true);
+    });
+  }
+
+  test("shell, then shell: Enter, sent", async () => {
+    const { options, asks } = scripted(() => Promise.resolve("shell"));
+    const { answer, screen } = await sendOn(DEAD, options, { fromPhone: true });
+    expect(answer.receipt).toMatchObject({ outcome: "sent", keys: ["Enter"], foreground: "shell" });
+    expect(screen.writes.map((w) => w.text)).toEqual([LINE]);
+    expect(screen.keys).toEqual(["Enter"]);
+    expect(asks.at(-1)).toBe(true);
+  });
+
+  test("through the bridge's shared read: the second read is the multiplexer's, not the first read's kept answer", async () => {
+    // The shared read keeps an answer for FOREGROUND_REUSE_MS on the wall clock; the rig's pause moves only its own clock.
+    let calls = 0;
+    const shared = createPaneForeground(
+      sharedForegroundRead(() => {
+        calls++;
+        return Promise.resolve<ForegroundOutcome>({ ok: true, value: calls === 1 ? [{ argv: ["bash"] }] : [{ argv: ["claude"] }] });
+      })!,
+    );
+    const { answer, screen } = await sendOn(DEAD, { foregroundRead: shared, foregroundLive: true }, { fromPhone: true });
+    expect(calls).toBe(2);
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "changed", keys: [] });
+    expect(screen.writes.map((w) => w.text)).toEqual([LINE]);
+    expect(screen.keys).toEqual([]);
+  });
+
+  test("a plain shell screen (no dead rows) takes no second read: as before", async () => {
+    const { options, asks } = scripted(() => Promise.resolve("program"));
+    const { answer, screen } = await sendOn(PROMPT, options, { fromPhone: true });
+    expect(answer.receipt).toMatchObject({ outcome: "sent", keys: ["Enter"] });
+    expect(answer.receipt?.foreground).toBeUndefined();
+    expect(screen.keys).toEqual(["Enter"]);
+    expect(asks.filter(Boolean)).toEqual([]);
   });
 });
 

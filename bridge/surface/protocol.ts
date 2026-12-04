@@ -90,11 +90,16 @@
 // before any key (#103). Its receipt says `sent` once Enter went out, and its `saw` says `no-profile`.
 // Rows that look like a live agent's (`blindRoadSign`) refuse it, with one exception (2026-12-04): an
 // agent that died hard leaves its box or footer on screen and the shell's prompt comes back on the box's
-// prompt row. Where the sign is a box or a footer, no cue and no anchored menu sign shows, and the
-// multiplexer's LIVE foreground read (`SendDeps.foregroundLive`, an opt-in: Herdr; the Herdr core's
-// snapshot may trail) names the pane's shell (`paneForegroundOf`, the menu sign's own `shell`), the send goes on as a
-// shell send; its receipt says `foreground: "shell"`. No read, a failed, late or empty one, or any other
-// process: refused as before. The person's override never reads the proof: it takes the override road
+// prompt row. Where the sign is a box or a footer, no cue and no anchored menu sign shows, the send is
+// the person's own from the paired device (`fromPhone`, the route's word), and the multiplexer's LIVE
+// foreground read (`SendDeps.foregroundLive`, an opt-in: Herdr; the Herdr core's snapshot may trail) names
+// the pane's shell (`paneForegroundOf`, the menu sign's own `shell`), the send goes on as a shell send;
+// its receipt says `foreground: "shell"`. Every other caller (WalkyTalky, a hook, the CLI, a held
+// release) never reads the proof and is refused as before: its text is prose for an agent, not a shell
+// line (counsel, 2026-12-04). After the text is typed the foreground is read once more, fresh, right
+// before Enter: anything but the shell there (a program, unknown, a throw) presses no Enter and ends
+// `typed_not_submitted(changed)`, the text left in the pane. No read, a failed, late or empty one, or any
+// other process: refused as before. The person's override never reads the proof: it takes the override road
 // (the text, no key) in every case, as before, also on a dead agent's box with a shell in front. A pane that
 // has a profile but whose frame S0 cannot find reads unknown(no-match): every send on it is probed,
 // and the probe's own landing spot (the row and column where the probe character appeared) is what S1
@@ -308,7 +313,7 @@ import { readRows } from "../../web/src/lib/surface/split.ts";
 import { pointsAt, staleListUnder } from "../../web/src/lib/surface/command-list.ts";
 import type { PopupRead } from "../../web/src/lib/surface/popup.ts";
 import { ANCHOR_ROWS, menuSign, type MenuBox, type MenuSign } from "../../web/src/lib/surface/menu-sign.ts";
-import type { PaneForeground } from "../pane-binary.ts";
+import type { ForegroundAsk, PaneForeground } from "../pane-binary.ts";
 import type { PaneLockFiles } from "./pane-lock.ts";
 import { commandListAnyText, commandListAt, isRunningRow, noticeOver, ownCommandList, popupAt, readCues, readCuesFor, runningSign, withoutCommandList, withoutPopup, withoutPromptEchoes, type CommandListRead, type Cue } from "../../web/src/lib/surface/cues.ts";
 import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
@@ -399,6 +404,8 @@ const NO_ECHO_REFUSAL = "A password prompt is waiting on the last row. Collie do
 
 /** The blind road refuses (M100 spec 06, item 1): the pane's last rows look like an agent's, not a shell's. */
 const BLIND_ROAD_REFUSAL = "Collie cannot tell which agent runs in this pane, and its last rows show an input box, a dialog or an agent's footer, so nothing was typed. Use Type to answer it.";
+/** The dead agent's shell send: the second foreground read, right before Enter, no longer names the shell. */
+const PANE_CHANGED = "The pane changed while Collie typed: its shell no longer shows in front, so Enter was not pressed. The text is in the pane.";
 
 
 /** The rows a profile names under its box: its footer rows (chrome rows included) and its hint rows. */
@@ -757,9 +764,10 @@ export interface SendDeps {
   /**
    * What stands in the pane's foreground, for the blind road's menu sign (M102 spec 12, pane-binary.ts
    * `paneForegroundOf`): `shell` reads no sign, `program` and `unknown` the anchored one. A throw, or
-   * absent (a multiplexer with no foreground read), reads as `unknown`.
+   * absent (a multiplexer with no foreground read), reads as `unknown`. `fresh` asks for a read of the pane
+   * now, never a kept or shared answer: the dead agent's shell send reads once more right before Enter.
    */
-  readonly paneForeground?: ((paneId: string) => Promise<PaneForeground> | PaneForeground) | undefined;
+  readonly paneForeground?: ((paneId: string, ask?: ForegroundAsk) => Promise<PaneForeground> | PaneForeground) | undefined;
   /**
    * Whether {@link paneForeground} reads the pane live (Herdr's `pane.process_info`): true only for a
    * multiplexer whose registry entry opts in with `foregroundLive: true` (mux/registry.ts). A read that answers from a snapshot (the
@@ -5881,10 +5889,11 @@ export class SendProtocol {
       await this.typeOverride(state, snap, lines);
     }
     // An agent that died hard leaves its box or footer on screen, and its shell's prompt comes back on the
-    // box's prompt row, not under it (2026-12-04). Where the multiplexer's live foreground read names the
-    // shell itself, the rows are a leftover and the pane is a shell: the send goes on as any shell send
-    // (the text, the pause, Enter), for every caller alike. No read, a failed or late one, any other
-    // process, a read that may trail (`foregroundLive`), a cue or a menu sign: the refusal below, as before.
+    // box's prompt row, not under it (2026-12-04). Where the send is the person's own from the paired device
+    // and the multiplexer's live foreground read names the shell itself, the rows are a leftover and the
+    // pane is a shell: the send goes on as a shell send (the text, the pause, a second fresh read, Enter).
+    // Any other caller, no read, a failed or late one, any other process, a read that may trail
+    // (`foregroundLive`), a cue or a menu sign: the refusal below, as before.
     // The person's override never asks for the proof: Send anyway says the text goes in with no key, so it
     // takes the override road below in every case, as before.
     const deadRows = road !== null && !overrideAsked(state.request) && (await this.deadAgentRows(state, snap, road));
@@ -5906,6 +5915,12 @@ export class SendProtocol {
     if (wrote !== "written") throw new Ended("typed_not_submitted", "changed", { framed: false, offers: ["keys"], detail: wrote.detail });
     this.lap(state, "write");
     await this.sleep(BLIND_SETTLE_MS);
+    // The dead agent's shell send reads the foreground once more, fresh, right before Enter: a program
+    // that took the pane while Collie typed (an agent started at the desk) would take Enter as its first
+    // prompt. Anything but the shell: no Enter, the text stays typed.
+    if (state.shellForeground === true && (await this.foregroundOf(state.target.paneId, { fresh: true })) !== "shell") {
+      throw new Ended("typed_not_submitted", "changed", { framed: false, offers: ["keys"], detail: PANE_CHANGED });
+    }
     state.phase = "commit";
     this.guard(state);
     const { gate, store } = this.deps;
@@ -6273,26 +6288,29 @@ export class SendProtocol {
   /**
    * Whether the blind road's `road` sign on `snap` is what a dead agent left ({@link leftByDeadAgent}) on a
    * pane whose shell stands in the foreground: the same `shell` the menu sign reads ({@link foregroundOf},
-   * `paneForegroundOf`), and only from a live read ({@link SendDeps.foregroundLive}).
+   * `paneForegroundOf`), and only from a live read ({@link SendDeps.foregroundLive}). Only the person's own
+   * send from the paired device (`fromPhone`, set by the route alone) reads it; for every other caller
+   * (WalkyTalky, a hook, the CLI, a held release) it is false before any read, so that caller is refused
+   * exactly as before the proof existed (counsel, 2026-12-04).
    *
    * The race: an agent started at the desk between that read and Enter takes the text and Enter as its
-   * first prompt. The window is the read's age (the shared read answers for FOREGROUND_REUSE_MS, 1 s, and
-   * the send's own reads come first: the program read and the launch window's), the write and
-   * BLIND_SETTLE_MS: about 0.5 s, at most about 2 s. It is the window of every blind send on a plain shell
-   * screen, which presses Enter with no foreground read at all. An agent the bridge started (the launch,
-   * a `launch` window) or whose process a read saw (a `process` window) keeps the pane in the launch
-   * window, and a send there never reaches this road.
+   * first prompt. The send reads the foreground a second time, fresh (no kept answer), after the text and
+   * BLIND_SETTLE_MS and right before Enter ({@link blindSend}): what stays is the time of that one read and
+   * the key press, not the 0.5 to 2 s from the first read. An agent the bridge started (the launch, a
+   * `launch` window) or whose process a read saw (a `process` window) keeps the pane in the launch window,
+   * and a send there never reaches this road.
    */
   private async deadAgentRows(state: RunState, snap: Snap, road: "frame" | "cue" | "footer"): Promise<boolean> {
+    if (state.request.fromPhone !== true) return false;
     if (this.deps.foregroundLive !== true || !leftByDeadAgent(road, snap.rows, snap.surface)) return false;
     return (await this.foregroundOf(state.target.paneId)) === "shell";
   }
 
   /** What stands in the pane's foreground ({@link SendDeps.paneForeground}); absent or a throw: `unknown`. */
-  private async foregroundOf(paneId: string): Promise<PaneForeground> {
+  private async foregroundOf(paneId: string, ask?: ForegroundAsk): Promise<PaneForeground> {
     if (this.deps.paneForeground === undefined) return "unknown";
     try {
-      return await this.deps.paneForeground(paneId);
+      return await (ask === undefined ? this.deps.paneForeground(paneId) : this.deps.paneForeground(paneId, ask));
     } catch (err) {
       console.warn(`[send] the pane's foreground read failed: ${err instanceof Error ? err.message : String(err)}`);
       return "unknown";

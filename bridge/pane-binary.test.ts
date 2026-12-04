@@ -214,6 +214,42 @@ describe("sharedForegroundRead — one read per send", () => {
     expect(reads).toBe(3);
   });
 
+  test("a fresh read skips the kept answer and the read in flight, and its answer is the one kept after", async () => {
+    let now = 1_000;
+    let reads = 0;
+    const read = sharedForegroundRead(
+      () => {
+        reads++;
+        return Promise.resolve({ ok: true, value: [ps([`r${String(reads)}`], reads)] });
+      },
+      { now: () => now, reuseMs: 1_000 },
+    )!;
+    const first = await read("p1");
+    now += 10;
+    expect(await read("p1")).toEqual(first);
+    expect(reads).toBe(1);
+    const fresh = await read("p1", { fresh: true });
+    expect(reads).toBe(2);
+    expect(fresh).not.toEqual(first);
+    // An in-flight read is not shared with a fresh asker either.
+    const [shared, own] = await Promise.all([read("p2"), read("p2", { fresh: true })]);
+    expect(reads).toBe(4);
+    expect(own).not.toEqual(shared);
+    // The fresh answer is what the next plain asker gets inside the window.
+    expect(await read("p1")).toEqual(fresh);
+    expect(reads).toBe(4);
+  });
+
+  test("a fresh read passes through the foreground's class", async () => {
+    const asks: unknown[] = [];
+    const foreground = createPaneForeground((_pane, ask) => {
+      asks.push(ask);
+      return Promise.resolve({ ok: true, value: [ps(["bash"], 1)] });
+    });
+    expect(await foreground("%1", { fresh: true })).toBe("shell");
+    expect(asks).toEqual([{ fresh: true }]);
+  });
+
   test("a refusal, a throw and a read past the bound answer no read", async () => {
     expect(await sharedForegroundRead(() => Promise.resolve({ ok: false }))!("p")).toEqual({ ok: false });
     expect(await sharedForegroundRead(() => Promise.reject(new Error("socket gone")))!("p")).toEqual({ ok: false });
@@ -537,6 +573,28 @@ describe("paneForegroundOf: what stands in the pane's foreground, for the blind 
       expect(paneForegroundOf([p(`-${name}`)])).toBe("shell");
     }
     expect(paneForegroundOf([p("C:\\Program Files\\PowerShell\\7\\pwsh.exe", "-NoLogo")])).toBe("shell");
+  });
+
+  // The shells of every supported host (2026-12-04 review): Windows 11 with Herdr, BusyBox, the C shells.
+  for (const [name, argv] of [
+    ["powershell", ["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "-NoLogo"]],
+    ["pwsh", ["pwsh.exe"]],
+    ["cmd", ["C:\\Windows\\System32\\cmd.exe"]],
+    ["csh", ["/bin/csh"]],
+    ["tcsh", ["-tcsh"]],
+    ["ash", ["/bin/ash"]],
+  ] as const) {
+    test(`${name} is a shell of the table, and reads as a shell`, () => {
+      expect(SHELL_NAMES.has(name)).toBe(true);
+      expect(paneForegroundOf([p(...argv)])).toBe("shell");
+    });
+  }
+
+  test("a Windows shell running a command is a program; no interpreter that runs scripts is in the table", () => {
+    expect(paneForegroundOf([p("C:\\Windows\\System32\\cmd.exe", "/c", "dir")])).toBe("program");
+    expect(paneForegroundOf([p("pwsh", "-c", "Get-Item .")])).toBe("program");
+    expect(paneForegroundOf([p("powershell.exe", "-File", "deploy.ps1")])).toBe("program");
+    for (const name of ["python", "python3", "node", "bun", "deno", "perl", "ruby"]) expect(SHELL_NAMES.has(name)).toBe(false);
   });
 
   test("the first word decides: an interpreter's script named like a shell is a program (2026-12-04 review)", () => {
