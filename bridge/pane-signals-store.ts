@@ -32,6 +32,15 @@ export const CLIPBOARD_MAX_BYTES = 256 * 1024;
 /** How long a copy's text is kept, in memory only. After this its id answers "gone". */
 export const CLIPBOARD_KEEP_MS = 10 * 60 * 1000;
 
+/** The most text all kept copies together may hold, in UTF-8 bytes: past it the oldest copies go first. */
+export const CLIPBOARD_TOTAL_MAX_BYTES = 8 * 1024 * 1024;
+
+/** At most this many ports per pane, the lowest numbers first (the crew reader keeps the same number). */
+export const PANE_PORTS_MAX = 64;
+
+/** A pane's bell stamps the activity ledger at most once in this long. */
+export const BELL_STAMP_MS = 1000;
+
 /** What the clipboard route gets for an id: the copy's raw text, or `gone` (another id, a newer copy, expired, too large). */
 export type ClipboardTake = { readonly kind: "text"; readonly text: string } | { readonly kind: "gone" };
 
@@ -97,21 +106,46 @@ function reachable(address: string, tailnet: Tailnet): boolean {
   return plain === "0.0.0.0" || plain === "::" || tailnet.addresses.has(plain);
 }
 
+/** One port the store keeps: the number, and whether its bind answers on the tailnet. The address ends here. */
+interface PortRow {
+  readonly port: number;
+  readonly open: boolean;
+}
+
 /**
- * The ports the phone sees of one list: one row per port number (an IPv4 and an IPv6 bind of the same port are
- * one), a link only for a bind the tailnet reaches, sorted. A socket the bridge's own process holds is left out.
- * The address and the pid end here.
+ * One list as the store keeps it: one row per port number (an IPv4 and an IPv6 bind of the same port are one),
+ * marked open when any bind of it answers on the tailnet, sorted, and at most {@link PANE_PORTS_MAX} rows, the
+ * lowest numbers. A socket the bridge's own process holds is left out. The address and the pid end here.
  */
-export function panePorts(list: readonly MuxListenPort[], tailnet: Tailnet, ownPid: number): PanePort[] {
-  const linked = new Map<number, boolean>();
+function portRows(list: readonly MuxListenPort[], tailnet: Tailnet, ownPid: number): PortRow[] {
+  const open = new Map<number, boolean>();
   for (const entry of list) {
     if (entry.pid === ownPid) continue;
-    const open = tailnet.name !== undefined && reachable(entry.address, tailnet);
-    linked.set(entry.port, (linked.get(entry.port) ?? false) || open);
+    open.set(entry.port, (open.get(entry.port) ?? false) || reachable(entry.address, tailnet));
   }
-  return [...linked.entries()]
+  return [...open.entries()]
     .toSorted(([a], [b]) => a - b)
-    .map(([port, open]) => (open ? { port, url: `http://${tailnet.name ?? ""}:${String(port)}` } : { port }));
+    .slice(0, PANE_PORTS_MAX)
+    .map(([port, reach]) => ({ port, open: reach }));
+}
+
+/** The rows as the phone sees them: a link `http://<name>:<port>` on an open row, and only with a proven name. */
+function shownPorts(rows: readonly PortRow[], name: string | undefined): PanePort[] {
+  return rows.map((row) => (row.open && name !== undefined ? { port: row.port, url: `http://${name}:${String(row.port)}` } : { port: row.port }));
+}
+
+/** The ports the phone sees of one list, with `tailnet.name` as the link's host ({@link portRows}). */
+export function panePorts(list: readonly MuxListenPort[], tailnet: Tailnet, ownPid: number): PanePort[] {
+  return shownPorts(portRows(list, tailnet, ownPid), tailnet.name);
+}
+
+/** Calls `fn`, and swallows what it throws: a listener's fault never leaves the store's event path. */
+function quietly(fn: () => void): void {
+  try {
+    fn();
+  } catch {
+    // Nothing is logged: the listener's arguments can be program text.
+  }
 }
 
 export interface PaneSignalDeps {
@@ -121,8 +155,13 @@ export interface PaneSignalDeps {
   readonly kinds: readonly PaneSignalKind[];
   /** An opaque id for a copy. A CSPRNG in the bridge; a counter in a test. */
   readonly mintId?: () => string;
-  /** This machine on the tailnet, for the links of ports. None: no port gets a link. */
+  /** This machine on the tailnet: its addresses decide whether a bind is reachable. None: no port gets a link. */
   readonly tailnet?: Tailnet;
+  /**
+   * The host name a port's link is built from, read at each snapshot: the name the bridge PROVED to be this
+   * machine (bridge/link-host.ts), or undefined, and then no port gets a link. Absent: `tailnet.name` (tests).
+   */
+  readonly linkName?: () => string | undefined;
   /** The bridge's own process id: its own sockets are never listed. */
   readonly ownPid?: number;
   /** A bell that marks the pane (the activity ledger's `noteBell`). */
@@ -136,7 +175,7 @@ export interface PaneSignalDeps {
 /** What the store keeps per pane. */
 interface PaneEntry {
   progress?: { readonly report: PaneProgressReport; readonly at: number };
-  ports?: readonly PanePort[];
+  ports?: readonly PortRow[];
   clipboard?: ClipEntry;
 }
 
@@ -170,8 +209,15 @@ export class PaneSignalStore {
   private readonly quiet: (paneId: string) => boolean;
   private readonly onNotification: (paneId: string, title: string, body: string) => void;
   private readonly mintId: () => string;
+  private readonly linkName: () => string | undefined;
   /** Panes whose port list the store has not read yet: new ones, and all of them after the watch went down. */
   private readonly portsUnknown = new Set<string>();
+  /** Per pane, a count of the port lists taken: a seed read that started before a newer list is not taken. */
+  private readonly portsStamps = new Map<string, number>();
+  /** Per pane, when its bell last stamped the ledger. */
+  private readonly bellStamps = new Map<string, number>();
+  /** Who hears of a pane whose row changed off the event path (an evicted copy, a new link name). */
+  private changed: (paneId: string) => void = () => undefined;
 
   constructor(deps: PaneSignalDeps) {
     this.kinds = new Set(deps.kinds);
@@ -182,6 +228,16 @@ export class PaneSignalStore {
     this.quiet = deps.quiet ?? (() => false);
     this.onNotification = deps.onNotification ?? (() => undefined);
     this.mintId = deps.mintId ?? mintClipboardId;
+    this.linkName = deps.linkName ?? (() => this.tailnet.name);
+  }
+
+  /** The wrapper's poke for a pane whose row changed off the event path. One listener; a later one replaces it. */
+  listen(changed: (paneId: string) => void): void {
+    this.changed = changed;
+  }
+
+  private tell(paneId: string): void {
+    quietly(() => this.changed(paneId));
   }
 
   /** Whether the adapter declares any signal: with none, the wrapper leaves the adapter as it is. */
@@ -205,8 +261,8 @@ export class PaneSignalStore {
       case "clipboard":
         return this.takeClipboard(paneId, signal);
       case "notification":
-        // Handed on and forgotten: nothing on the pane's row changes.
-        this.onNotification(paneId, signal.title, signal.body);
+        // Handed on and forgotten: nothing on the pane's row changes. A throw in the push stays here.
+        quietly(() => this.onNotification(paneId, signal.title, signal.body));
         return false;
       default:
         return false;
@@ -221,8 +277,9 @@ export class PaneSignalStore {
       delete entry.progress;
       return before !== undefined;
     }
+    // A value that is no finite number is dropped here too, not only at the parser: the state stays.
     const report: PaneProgressReport =
-      signal.value === undefined ? { state: signal.state } : { state: signal.state, value: Math.round(Math.min(100, Math.max(0, signal.value))) };
+      signal.value === undefined || !Number.isFinite(signal.value) ? { state: signal.state } : { state: signal.state, value: Math.round(Math.min(100, Math.max(0, signal.value))) };
     entry.progress = { report, at: this.now() };
     return before?.state !== report.state || before.value !== report.value;
   }
@@ -243,7 +300,32 @@ export class PaneSignalStore {
     if (bytes > CLIPBOARD_MAX_BYTES) clip.tooLarge = true;
     else clip.text = signal.text;
     this.entry(paneId).clipboard = clip;
+    this.fitCopies(paneId);
     return true;
+  }
+
+  /**
+   * All kept copies together hold at most {@link CLIPBOARD_TOTAL_MAX_BYTES} of text: past it, the oldest copies
+   * of OTHER panes go first, each pane told. `paneId`'s own copy is the newest, and one copy is at most
+   * {@link CLIPBOARD_MAX_BYTES}, so it always fits.
+   */
+  private fitCopies(paneId: string): void {
+    const held: { readonly paneId: string; readonly at: number; readonly bytes: number }[] = [];
+    let total = 0;
+    for (const [id, entry] of this.panes) {
+      const clip = entry.clipboard;
+      if (clip?.text === undefined) continue;
+      total += clip.bytes;
+      if (id !== paneId) held.push({ paneId: id, at: clip.at, bytes: clip.bytes });
+    }
+    for (const oldest of held.toSorted((a, b) => a.at - b.at)) {
+      if (total <= CLIPBOARD_TOTAL_MAX_BYTES) return;
+      const entry = this.panes.get(oldest.paneId);
+      if (entry === undefined) continue;
+      delete entry.clipboard;
+      total -= oldest.bytes;
+      this.tell(oldest.paneId);
+    }
   }
 
   /**
@@ -269,13 +351,16 @@ export class PaneSignalStore {
     clip.bytes = bytes;
     if (bytes > CLIPBOARD_MAX_BYTES) clip.tooLarge = true;
     else clip.text = text;
+    if (clip.text !== undefined) this.fitCopies(paneId);
     return true;
   }
 
-  /** The read for copy `id` failed: the copy goes, as if there had been none. */
-  dropClipboard(paneId: string, id: string): void {
+  /** The read for copy `id` failed: the copy goes, as if there had been none. Returns whether it went. */
+  dropClipboard(paneId: string, id: string): boolean {
     const entry = this.panes.get(paneId);
-    if (entry?.clipboard?.id === id) delete entry.clipboard;
+    if (entry?.clipboard?.id !== id) return false;
+    delete entry.clipboard;
+    return true;
   }
 
   /**
@@ -308,23 +393,37 @@ export class PaneSignalStore {
    */
   private takeBell(paneId: string): boolean {
     if (this.focused.has(paneId) || this.quiet(paneId)) return false;
-    this.onBell(paneId);
+    // At most one stamp per pane in {@link BELL_STAMP_MS}: a program that rings in a loop costs one write a second.
+    const at = this.now();
+    const last = this.bellStamps.get(paneId);
+    if (last !== undefined && at - last < BELL_STAMP_MS) return false;
+    this.bellStamps.set(paneId, at);
+    quietly(() => this.onBell(paneId));
     return true;
   }
 
   /**
    * A pane's whole port list (an event, or a read the wrapper made for a pane it had no list of). It replaces
-   * the last; `unsupported` (the program ended) and an empty list clear it.
+   * the last; `unsupported` (the program ended) and an empty list clear it. `seededAt` is the
+   * {@link portsStamp} a seed read started at: a list taken since then is newer, and the seed's is dropped.
    */
-  takePorts(paneId: string, list: MuxPortList): boolean {
+  takePorts(paneId: string, list: MuxPortList, seededAt?: number): boolean {
     if (!this.kinds.has("ports")) return false;
+    const stamp = this.portsStamp(paneId);
+    if (seededAt !== undefined && seededAt !== stamp) return false;
+    this.portsStamps.set(paneId, stamp + 1);
     this.portsUnknown.delete(paneId);
     const entry = this.entry(paneId);
     const before = JSON.stringify(entry.ports ?? []);
-    const ports = list.status === "unsupported" ? [] : panePorts(list.ports, this.tailnet, this.ownPid);
-    if (ports.length === 0) delete entry.ports;
-    else entry.ports = ports;
-    return JSON.stringify(ports) !== before;
+    const rows = list.status === "unsupported" ? [] : portRows(list.ports, this.tailnet, this.ownPid);
+    if (rows.length === 0) delete entry.ports;
+    else entry.ports = rows;
+    return JSON.stringify(rows) !== before;
+  }
+
+  /** How many port lists the pane has taken: a seed read passes it back to {@link takePorts}. */
+  portsStamp(paneId: string): number {
+    return this.portsStamps.get(paneId) ?? 0;
   }
 
   /** The panes whose port list is worth one read now; each is named once until the watch goes down again. */
@@ -335,6 +434,16 @@ export class PaneSignalStore {
     return ids;
   }
 
+  /** A seed read of the pane's list failed or timed out: the pane is named again at the next snapshot. */
+  portsStillUnknown(paneId: string): void {
+    if (this.kinds.has("ports") && this.lastLive.has(paneId)) this.portsUnknown.add(paneId);
+  }
+
+  /** The link name may have changed (bridge/link-host.ts): every pane with an open port is told. */
+  relink(): void {
+    for (const [paneId, entry] of this.panes) if (entry.ports?.some((row) => row.open) === true) this.tell(paneId);
+  }
+
   private entry(paneId: string): PaneEntry {
     const found = this.panes.get(paneId);
     if (found !== undefined) return found;
@@ -343,11 +452,47 @@ export class PaneSignalStore {
     return made;
   }
 
-  /** The watch went down: anything a missed signal could have ended is dropped. */
-  streamDown(): void {
-    for (const entry of this.panes.values()) delete entry.progress;
+  /** The watch went down: anything a missed signal could have ended is dropped. Returns the panes whose row changed. */
+  streamDown(): string[] {
+    const dropped: string[] = [];
+    for (const [paneId, entry] of this.panes) {
+      if (entry.progress === undefined) continue;
+      delete entry.progress;
+      dropped.push(paneId);
+    }
     // A port list missed while the watch was down is read again once the panes are seen.
     this.lastLive.forEach((paneId) => this.portsUnknown.add(paneId));
+    return dropped;
+  }
+
+  /** When the next fact expires (epoch ms, the first moment it is past its time), or undefined when none will. */
+  nextExpiry(): number | undefined {
+    let next: number | undefined;
+    for (const entry of this.panes.values()) {
+      const progress = entry.progress === undefined ? undefined : entry.progress.at + PROGRESS_STALE_MS + 1;
+      const copy = entry.clipboard === undefined ? undefined : entry.clipboard.at + CLIPBOARD_KEEP_MS + 1;
+      for (const at of [progress, copy]) if (at !== undefined && (next === undefined || at < next)) next = at;
+    }
+    return next;
+  }
+
+  /** Drops every fact past its time now. Returns the panes whose row changed. */
+  expire(): string[] {
+    const at = this.now();
+    const changed: string[] = [];
+    for (const [paneId, entry] of this.panes) {
+      let dropped = false;
+      if (entry.progress !== undefined && at - entry.progress.at > PROGRESS_STALE_MS) {
+        delete entry.progress;
+        dropped = true;
+      }
+      if (entry.clipboard !== undefined && at - entry.clipboard.at > CLIPBOARD_KEEP_MS) {
+        delete entry.clipboard;
+        dropped = true;
+      }
+      if (dropped) changed.push(paneId);
+    }
+    return changed;
   }
 
   /** The pane ids of the newest snapshot. */
@@ -358,6 +503,7 @@ export class PaneSignalStore {
     const ids = new Set(live.map((pane) => pane.paneId));
     for (const paneId of this.panes.keys()) if (!ids.has(paneId)) this.panes.delete(paneId);
     for (const paneId of this.portsUnknown) if (!ids.has(paneId)) this.portsUnknown.delete(paneId);
+    for (const paneId of this.bellStamps.keys()) if (!ids.has(paneId)) this.bellStamps.delete(paneId);
     // A pane seen for the first time may already hold a port: an event comes only on a change.
     for (const paneId of ids) if (!this.lastLive.has(paneId)) this.portsUnknown.add(paneId);
     this.lastLive = ids;
@@ -374,7 +520,7 @@ export class PaneSignalStore {
       if (at - entry.progress.at > PROGRESS_STALE_MS) delete entry.progress;
       else out.paneProgress = entry.progress.report;
     }
-    if (entry.ports !== undefined) out.ports = entry.ports;
+    if (entry.ports !== undefined) out.ports = shownPorts(entry.ports, this.linkName());
     const clip = this.livingClip(paneId);
     // A copy shows once its text is held, or it is known too large; never while it is read.
     if (clip !== undefined && (clip.text !== undefined || clip.tooLarge === true)) {

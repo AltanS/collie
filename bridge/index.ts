@@ -41,7 +41,8 @@ import { withAgentBeacons } from "./beacon/decorate.ts";
 import { withAgentHints } from "./beacon/hint.ts";
 import { repoFactsOf } from "./repo-facts.ts";
 import { withRepoFacts } from "./repo-facts-mux.ts";
-import { withPaneSignals } from "./pane-signals-mux.ts";
+import { REAL_SIGNAL_TIMERS, withPaneSignals } from "./pane-signals-mux.ts";
+import { LinkHostProof, linkHostCandidates, resolveAll } from "./link-host.ts";
 import { ProgramNotifier } from "./pane-notify.ts";
 import { pushName } from "./push-name.ts";
 import { mintClipboardId, PaneSignalStore, tailnetOf } from "./pane-signals-store.ts";
@@ -250,7 +251,7 @@ import { currentWarrant, discardForeignWarrant, refreshWarrant, type WarrantPush
 import { CLEAR_BURST_MS, Push } from "./push.ts";
 import { currentNotesReader } from "./release-notes.ts";
 import { pluginRoot } from "./root.ts";
-import { agentPaneFilesRoot, buildId, filesPrivateFolders, paneReadHint, recentRead, startServer } from "./server.ts";
+import { agentPaneFilesRoot, buildId, filesPrivateFolders, hostInterfaceAddresses, paneReadHint, recentRead, startServer } from "./server.ts";
 import { askFilesResolver } from "./hill/ask-files.ts";
 import {
   DEFAULT_SESSION_NAME,
@@ -2066,6 +2067,25 @@ const askProcesses = new AskProcessLiveness(procBeaconLiveness());
 const askForeground = new AskForegroundBook();
 const askAncestry = procAskAncestry();
 
+// The host name a port's link may carry (ADR 0206, addendum "Counsel round"): a name of COLLIE_TAILSCALE_HOSTS only
+// once it resolves to addresses this machine holds, checked off the event path. Until then ports show with no link.
+// One proof for the bridge, started by the first session whose multiplexer reports signals (no other install looks
+// a name up); each session's store reads it at its snapshot and hears when it changes.
+const linkStores = new Set<WeakRef<PaneSignalStore>>();
+const linkHost = new LinkHostProof({
+  names: linkHostCandidates(cfg.tailscaleHosts),
+  resolve: resolveAll,
+  ownAddresses: hostInterfaceAddresses,
+  setTimer: REAL_SIGNAL_TIMERS.setTimer,
+  onChange: () => {
+    for (const ref of linkStores) {
+      const store = ref.deref();
+      if (store === undefined) linkStores.delete(ref);
+      else store.relink();
+    }
+  },
+});
+
 const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const built = endpoint.kind === "program" ? programAdapter(endpoint.source) : terminalAdapter(endpoint.socketPath);
   const target = built.target;
@@ -2080,7 +2100,9 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
     now: Date.now,
     kinds: facted.capabilities.paneSignals,
     mintId: mintClipboardId,
-    tailnet: tailnetOf(cfg.tailscaleHosts),
+    // The tailnet addresses decide whether a bind is reachable; the link's name is only the PROVEN one.
+    tailnet: { addresses: tailnetOf(cfg.tailscaleHosts).addresses },
+    linkName: () => linkHost.current(),
     ownPid: process.pid,
     // A bell marks the pane unseen in the ledger (ADR 0206); it never moves `activeAt`, so no push.
     onBell: (paneId) => activity.noteBell(name, paneId),
@@ -2092,6 +2114,10 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
     // A program's notification goes to its own push (bridge/pane-notify.ts), built below with the sink.
     onNotification: (paneId, title, body) => void programPushes.notify(paneId, title, body),
   });
+  if (signals.active) {
+    linkStores.add(new WeakRef(signals));
+    linkHost.start();
+  }
   const herdr = withPaneSignals(facted, signals);
   askForeground.setRead(name, herdr.foregroundProcesses?.bind(herdr));
   const engine = new StateEngine(herdr, cfg.pollMs, {
@@ -2229,6 +2255,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
       const view = now.agents.find((pane) => pane.paneId === paneId) ?? now.shellPanes.find((pane) => pane.paneId === paneId);
       return view === undefined ? undefined : pushName(view);
     },
+    // A pane with an agent Collie tracks gets Collie's own push when it waits or finishes: no program push too.
+    isAgentPane: (paneId) => engine.current().agents.some((pane) => pane.paneId === paneId),
     now: Date.now,
   });
   engine.onRemove((paneId) => programPushes.forget(paneId));

@@ -4,8 +4,38 @@
 import { declareCapabilities } from "./mux/capabilities.ts";
 import type { PaneSignal, PaneSignalKind } from "./mux/pane-signals.ts";
 import { muxAck, muxOk, type MuxAdapter, type MuxPane, type MuxSnapshot, type MuxWatchOptions } from "./mux/types.ts";
-import { withPaneSignals } from "./pane-signals-mux.ts";
+import { withPaneSignals, type SignalTimers } from "./pane-signals-mux.ts";
 import { PaneSignalStore, type PaneSignalDeps } from "./pane-signals-store.ts";
+
+/** A clock and timers a test moves by hand: `advance` runs every timer that came due, in order. */
+export function fakeTimers(start = 1_000_000) {
+  let clock = start;
+  let seq = 0;
+  const due: { at: number; seq: number; fn: () => void; live: boolean }[] = [];
+  const timers: SignalTimers = {
+    now: () => clock,
+    setTimer: (fn, ms) => {
+      const timer = { at: clock + Math.max(0, ms), seq: (seq += 1), fn, live: true };
+      due.push(timer);
+      return () => void (timer.live = false);
+    },
+  };
+  /** Move the clock by `ms`, firing each timer at its own moment. */
+  const advance = (ms: number): void => {
+    const end = clock + ms;
+    for (let guard = 0; guard < 100_000; guard += 1) {
+      const next = due.filter((t) => t.live && t.at <= end).toSorted((a, b) => a.at - b.at || a.seq - b.seq)[0];
+      if (next === undefined) break;
+      next.live = false;
+      clock = Math.max(clock, next.at);
+      next.fn();
+    }
+    clock = end;
+  };
+  /** How many timers wait now. */
+  const pending = (): number => due.filter((t) => t.live).length;
+  return { timers, advance, pending, now: () => clock };
+}
 
 export function pane(paneId: string, over: Partial<MuxPane> = {}): MuxPane {
   return { paneId, spaceId: "s", spaceLabel: "s", spaceNumber: 1, tabId: "t", cwd: "/w", focused: false, alive: true, agent: "shell", status: "unknown", ...over };
@@ -45,13 +75,13 @@ export class SignalAdapter implements MuxAdapter {
 
 export const ALL: readonly PaneSignalKind[] = ["bell", "notification", "progress", "ports", "clipboard"];
 
-/** A wrapped adapter with a store on a clock the test moves, and a watch already open. */
+/** A wrapped adapter with a store and its timers on a clock the test moves, and a watch already open. */
 export function rig(kinds: readonly PaneSignalKind[] = ALL, extra: Partial<PaneSignalDeps> = {}) {
   const inner = new SignalAdapter(kinds);
-  let clock = 1_000_000;
+  const clock = fakeTimers();
   let next = 0;
-  const store = new PaneSignalStore({ now: () => clock, kinds, mintId: () => `id-${String((next += 1))}`, ...extra });
-  const adapter = withPaneSignals(inner, store);
+  const store = new PaneSignalStore({ now: clock.now, kinds, mintId: () => `id-${String((next += 1))}`, ...extra });
+  const adapter = withPaneSignals(inner, store, clock.timers);
   const changed: string[] = [];
   const downs: string[] = [];
   adapter.watch({ panes: [], onUp: () => undefined, onDown: (r) => void downs.push(r), onTopologyChange: () => undefined, onPaneChange: (id) => void changed.push(id) });
@@ -63,7 +93,8 @@ export function rig(kinds: readonly PaneSignalKind[] = ALL, extra: Partial<PaneS
     changed,
     downs,
     send,
-    advance: (ms: number) => void (clock += ms),
+    advance: clock.advance,
+    pending: clock.pending,
     paneOf: async (paneId: string) => (await adapter.snapshot()).panes.find((p) => p.paneId === paneId),
   };
 }

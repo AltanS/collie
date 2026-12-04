@@ -53,6 +53,8 @@ async function flow() {
     herdTag: "collie:herd",
     enabled: () => true,
     nameOf: () => "build",
+    // `p` holds an agent Collie tracks: its own push covers it, so a program push from it is dropped.
+    isAgentPane: (paneId) => paneId === "p",
     now: () => 0,
   });
   const r = rig(ALL, { onNotification: (paneId, title, body) => void notifier.notify(paneId, title, body), onBell: () => undefined });
@@ -88,8 +90,8 @@ async function flow() {
 describe("the marker reaches only the push and the copy route", () => {
   test("the push carries the notification's words, once each; the copy route carries the copy", async () => {
     const { pushes, route } = await flow();
-    expect(pushes.map((m) => m.body)).toEqual([`Title ${NOTE_MARKER}: body ${NOTE_MARKER}`, `only ${NOTE_MARKER}`]);
-    expect(route).toEqual({ status: 200, body: { text: `copied ${COPY_MARKER}` } });
+    expect(pushes.map((m) => m.body)).toEqual([`Title ${NOTE_MARKER}: body ${NOTE_MARKER}`]);
+    expect(route).toEqual({ status: 200, body: { text: `copied ${COPY_MARKER}`, lines: 1 } });
   });
 
   test("no console line holds either marker", async () => {
@@ -160,7 +162,7 @@ describe("the marker reaches only the push and the copy route", () => {
 });
 
 describe("receipts, trouble rows and logs are out of reach by source", () => {
-  const files = ["pane-signals-store.ts", "pane-signals-mux.ts", "pane-notify.ts", "pane-clipboard.ts", "pane-signals-wire.ts"];
+  const files = ["pane-signals-store.ts", "pane-signals-mux.ts", "pane-notify.ts", "pane-clipboard.ts", "pane-signals-wire.ts", "link-host.ts"];
 
   test("no pane-signal file logs, writes a receipt or a trouble row", () => {
     for (const file of files) {

@@ -3284,6 +3284,7 @@ export function startServer(opts: {
           body = undefined;
         }
         const answer = clipboardAnswer({ signals: rt.signals, audit: audit_, redact: cfg.redact }, { paneId, session, device, body });
+        if (answer.status === 403) return text(answer.refusal, answer.status);
         return json(answer.body, req.headers.get("accept-encoding"), answer.status);
       }
       // A person puts this session under another one, or out again (ADR 0205): the gate of a move, ids only.
@@ -4052,12 +4053,13 @@ export function startServer(opts: {
         if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {
           return withBuildHeader(json(localSnapshotView(parseJsonObject(JSON.stringify(out)) ?? {}), req.headers.get("accept-encoding")), await buildId());
         }
-        // A client token at `read` or above gets the full body, less the pane fields no client reads at any
-        // level (bridge/api/pane-reach.ts, ADR 0206). So does a request through the local door: it carries no
-        // client token, but the door serves programs, not a person's device. A paired device gets them all.
+        // The pane fields no client reads at any level (bridge/api/pane-reach.ts, ADR 0206) go out only to a request
+        // that is POSITIVELY a paired device: the label the pairing gate names for its token (`pairedLabel`, the
+        // same function the device-level routes credit by). Every other caller, a client token at `read` or above,
+        // the local door, a caller nobody can name, gets the body less those fields.
         // The agent views' revision rides beside the hill's (or its off switch), this bridge's own, lead-local as the hill.
         const full = withTrickViewsRev(withHill(out, hill), views?.rev());
-        const deviceOnly = clientOf(req, pairingGate) === null && doorCallerOf(req) === null;
+        const deviceOnly = pairedLabel(req, pairingGate) !== null;
         const shown = deviceOnly ? full : clientSnapshotBody(parseJsonObject(JSON.stringify(full)) ?? {});
         return withBuildHeader(json(shown, req.headers.get("accept-encoding")), await buildId());
       }
