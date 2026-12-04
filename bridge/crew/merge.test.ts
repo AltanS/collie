@@ -699,7 +699,8 @@ describe("parsePeerSnapshot — a peer contributes rows, never claims", () => {
     })!;
     const [kept, dropped, odd] = parsed.shellPanes;
     expect(kept!.paneProgress).toEqual({ state: "pause", value: 55 });
-    expect(kept!.ports).toEqual([{ port: 3000, url: "http://member.example.ts.net:3000" }, { port: 4000 }, { port: 5000 }]);
+    // No dialled host in this call: a port the member marked reachable keeps its number and gets no link.
+    expect(kept!.ports).toEqual([{ port: 3000 }, { port: 4000 }, { port: 5000 }]);
     expect(kept!.lastBellAt).toBe(1_000);
     expect(kept!.clipboard).toEqual({ id: "abc_DEF-1", bytes: 12, at: 2_000 });
     for (const field of ["paneProgress", "ports", "lastBellAt", "clipboard"]) expect(field in dropped!).toBe(false);

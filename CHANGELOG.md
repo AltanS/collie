@@ -34,6 +34,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Rex: program notifications.** A program in a Rex session can ask for a notification (OSC 9 or OSC 777), and Collie sends it to your phone as a push with the session's name and the program's masked words, at most three at once and then one a minute per session. It is off by default: turn it on and off in Settings, Notifications, with **Program notifications**. Only sessions on the lead's own machine send one. (#899)
 - **Rex: progress and ports on the session row.** A program's progress report (OSC 9;4) and the ports it listens on show on its session, a port with a link when your tailnet reaches it. Progress clears itself 15 minutes after the newest report. Both are on with Rex, and there is nothing to turn on. (#897, #898)
 - **Rex: copies reach your phone.** When a program in a Rex session copies text (OSC 52), Collie keeps the copy in memory for ten minutes, up to 256 KiB, and a paired device that may write to the session fetches it with one tap, cleaned like the screen and masked. No client token gets it. It is on with Rex, and there is nothing to turn on. (#897)
+- **Rex: crew copy marks.** A crew member sends a copy mark and a port link only to a lead that reads them, and the lead builds each link from its own record of the member.
 
 ### Changed
 
