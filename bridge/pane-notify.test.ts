@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { PROGRAM_PUSH_REFILL_MS, ProgramNotifier, programBody, programTag } from "./pane-notify.ts";
+import { BRIDGE_PUSH_BURST, PROGRAM_PUSH_REFILL_MS, PROGRAM_TITLE_MARK, ProgramNotifier, programBody, programTag, programTitle } from "./pane-notify.ts";
 import type { PushMessage } from "./push.ts";
 
 // A program's notification as a push (ADR 0206): the switch, the words, the slot, the rate cap and the mute.
@@ -46,7 +46,7 @@ describe("the words and the slot", () => {
     const { notifier, sent } = rig();
     notifier.notify("p", "Build", "finished in 3 s");
     expect(sent).toEqual([
-      { title: "build", body: "Build: finished in 3 s", tag: "collie:herd:p:program", topic: expect.any(String), paneId: "p", renotify: true, badge: 0 },
+      { title: "build · program", body: "Build: finished in 3 s", tag: "collie:herd:p:program", topic: expect.any(String), paneId: "p", renotify: true, badge: 0 },
     ]);
     expect(programTag("collie:herd", "p")).not.toBe("collie:herd:p");
   });
@@ -84,11 +84,40 @@ describe("the rate cap", () => {
     expect(sent).toHaveLength(8);
   });
 
-  test("a pane that goes takes its bucket with it", () => {
-    const { notifier, sent } = rig();
+  test("a pane that goes and comes back under the same id within the window gets no fresh burst", () => {
+    const { notifier, sent, clock } = rig();
     for (let i = 0; i < 3; i += 1) notifier.notify("p", "", "x");
     notifier.forget("p");
     notifier.notify("p", "", "fresh");
+    expect(sent).toHaveLength(3);
+    clock.t += PROGRAM_PUSH_REFILL_MS;
+    notifier.notify("p", "", "refilled");
     expect(sent).toHaveLength(4);
+  });
+
+  test("the whole bridge: five at once over every pane, then one a minute, however many new panes come", () => {
+    const names = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`p${String(i)}`, `pane ${String(i)}`]));
+    const { notifier, sent, clock } = rig({ names });
+    for (let i = 0; i < 20; i += 1) notifier.notify(`p${String(i)}`, "", "x");
+    expect(sent).toHaveLength(BRIDGE_PUSH_BURST);
+    clock.t += PROGRAM_PUSH_REFILL_MS;
+    for (let i = 0; i < 20; i += 1) notifier.notify(`p${String(i)}`, "", "y");
+    expect(sent).toHaveLength(BRIDGE_PUSH_BURST + 1);
+  });
+});
+
+describe("the title mark", () => {
+  test("a body dressed as a permission request still carries the program mark in the title, and its words stay in the body", () => {
+    const { notifier, sent } = rig();
+    notifier.notify("p", "Permission needed in build", "Claude needs you to approve: rm -rf ~");
+    expect(sent[0]!.title).toBe("build · program");
+    expect(sent[0]!.title).not.toContain("Permission");
+    expect(sent[0]!.body).toContain("Permission needed in build");
+  });
+
+  test("a long name is cut before the mark, so the mark always shows", () => {
+    const title = programTitle("n".repeat(500));
+    expect(title.endsWith(PROGRAM_TITLE_MARK)).toBe(true);
+    expect(programTitle("")).toBe(`shell${PROGRAM_TITLE_MARK}`);
   });
 });
