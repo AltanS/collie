@@ -49,6 +49,12 @@ function withFacts(pane: MuxPane, store: PaneSignalStore): MuxPane {
 }
 
 /** `adapter`, with its pane signals kept in `store`. The adapter itself when it declares none. */
+/** A copy the multiplexer holds for a pane: its ref and, when the event said, its size. */
+interface CopyRef {
+  readonly ref: number;
+  readonly bytes: number | undefined;
+}
+
 export function withPaneSignals(adapter: MuxAdapter, store: PaneSignalStore): MuxAdapter {
   if (!store.active) return adapter;
 
@@ -67,6 +73,29 @@ export function withPaneSignals(adapter: MuxAdapter, store: PaneSignalStore): Mu
       const outcome = await read.call(adapter, paneId).catch(() => null);
       if (outcome?.ok === true && store.takePorts(paneId, outcome.value)) watching?.onPaneChange(paneId);
     }
+  }
+
+  /**
+   * The copy reads in flight, one chain per pane: a pane is a key while its chain runs, and its value is the
+   * newest ref that arrived meanwhile, read next. Older waiting refs are dropped, so a program that copies in a
+   * loop costs one read at a time per pane, never a pile of them.
+   */
+  const copyReads = new Map<string, CopyRef | null>();
+
+  /** Read `first`, then whatever newest ref arrived during each read, until none waits. */
+  async function copyChain(paneId: string, first: CopyRef): Promise<void> {
+    copyReads.set(paneId, null);
+    for (let next: CopyRef | null = first; next !== null; next = copyReads.get(paneId) ?? null) {
+      copyReads.set(paneId, null);
+      await readCopy(paneId, next.ref, next.bytes);
+    }
+    copyReads.delete(paneId);
+  }
+
+  /** A copy to read: start the pane's chain, or leave it as the newest waiting one. */
+  function queueCopy(paneId: string, copy: CopyRef): void {
+    if (copyReads.has(paneId)) copyReads.set(paneId, copy);
+    else void copyChain(paneId, copy);
   }
 
   /**
@@ -91,8 +120,10 @@ export function withPaneSignals(adapter: MuxAdapter, store: PaneSignalStore): Mu
       ...options,
       onPaneSignal: (paneId: string, signal: PaneSignal): void => {
         const toRead = signal.kind === "clipboard" && signal.text === undefined && signal.ref !== undefined && (signal.bytes ?? 0) <= CLIPBOARD_MAX_BYTES;
-        if (toRead) void readCopy(paneId, signal.ref, signal.bytes);
-        else if (store.take(paneId, signal)) options.onPaneChange(paneId);
+        if (toRead) queueCopy(paneId, { ref: signal.ref, bytes: signal.bytes });
+        // A copy that came whole is newer than any ref still waiting for this pane: that one is not read.
+        else if (signal.kind === "clipboard" && copyReads.has(paneId)) copyReads.set(paneId, null);
+        if (!toRead && store.take(paneId, signal)) options.onPaneChange(paneId);
         options.onPaneSignal?.(paneId, signal);
       },
       onDown: (reason: string): void => {

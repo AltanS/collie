@@ -234,6 +234,22 @@ describe("the bell", () => {
     send("q", { kind: "bell" });
     expect(rang).toEqual(["q"]);
   });
+
+  test("a quiet pane (quietWhenDone) gets no bell mark and no poke; another pane still does", async () => {
+    const rang: string[] = [];
+    const quiet = new Set(["p"]);
+    const { send, inner, adapter, changed } = rig(ALL, { onBell: (id) => void rang.push(id), quiet: (id) => quiet.has(id) });
+    inner.snap = { panes: [pane("p"), pane("q")], spaces: [], tabs: [] };
+    await adapter.snapshot();
+    changed.length = 0;
+    send("p", { kind: "bell" });
+    send("q", { kind: "bell" });
+    expect(rang).toEqual(["q"]);
+    expect(changed).toEqual(["q"]);
+    quiet.clear();
+    send("p", { kind: "bell" });
+    expect(rang).toEqual(["q", "p"]);
+  });
 });
 
 describe("the ledger's bell stamp", () => {

@@ -35,17 +35,25 @@ chooses it on purpose.
    A pane that goes takes all it had with it.
 3. **The fields and who reads them.** `paneProgress` (`{ state, value? }`) and `lastBellAt` (epoch ms) at `see`;
    `ports` (`[{ port, url? }]`) at `read`; `clipboard` (`{ id, bytes, at, tooLarge? }`) at no client token level,
-   the owner's included, so a client cannot learn when a person copies something. `bridge/api/pane-reach.ts` is
+   the owner's included, so a client cannot learn when a person copies something. A request through the local
+   door (ADR 0181) carries no client token, but the door serves programs, so `/api/snapshot` strips the same
+   device-only fields for it. `bridge/api/pane-reach.ts` is
    the reach of every pane field, total over `PaneWire` by its type and held to the local view by a test.
 4. **Progress goes stale.** Cleared on `remove`, when the pane goes, when the watch goes down, and 15 minutes
    after the newest report, on a clock passed in, because Rex sends no `remove` when the program exits.
 5. **The bell takes a terminal's rule.** A bell from the pane an attached terminal shows (the newest snapshot's
    `focused`) marks nothing; every other bell stamps `bellAt` in the activity ledger, and the pane reads unseen,
-   a shell too, until it is opened. It never moves `activeAt`, so a bell sends no push.
+   a shell too, until it is opened. It never moves `activeAt`, so a bell sends no push. A quiet pane
+   (`quietWhenDone`, ADR 0204) gets no mark either; the store's stamp is the one place this is decided.
 6. **A notification is a push only on the person's word.** `NotifyPrefs.program`, default off, and a stored file
-   without the key reads as off. Title: the pane's given name (`pushName`, never the terminal title). Body: the
+   without the key reads as off. Title: the pane's given name (`pushName`, never the terminal title), cut so that
+   the fixed mark ` · program` always follows it; the program cannot remove the mark or write the title, so its
+   push never reads as Collie's own (a permission request, a status alert). The title carries no catalogue code,
+   because a code needs its key in the app's message catalogue, so every device shows the English. Body: the
    program's title and body through `wordsPart()`. Its own slot per pane, a bucket of 3 refilled one a minute per
-   pane, and the session's mute gate. An empty title with a body `4;…` (an unknown progress state) and an empty
+   pane, a second bucket for the whole bridge (5 at once, then one a minute) that new panes cannot widen, and
+   the session's mute gate. A pane that goes keeps its bucket until it is full again, so a pane that comes back
+   under the same id gets no fresh burst. An empty title with a body `4;…` (an unknown progress state) and an empty
    notification are dropped at the parser.
 7. **Ports are numbers and a link the bridge builds.** Read at the event (and once for a pane first seen, and
    after the watch went down). A row gets `url` only when the bind is reachable on the tailnet (every interface, or
@@ -53,7 +61,10 @@ chooses it on purpose.
    the integer. No address, pid, process name, path or user name reaches a client or a log; a socket of the bridge's
    own process is never listed.
 8. **A copy is taken at the event and handed out by id.** At most 256 KiB (else `tooLarge`, no text), ten minutes,
-   memory only, under a 96-bit CSPRNG id; a second copy replaces the first, and an old id answers `404
+   memory only, under a 96-bit CSPRNG id; a second copy replaces the first. A copy too large for the event is
+   read from the multiplexer, one read per pane at a time: a ref that arrives during a read waits (only the
+   newest), and a whole copy cancels a waiting one. One Rex server is one runtime with one `events --all`
+   stream, because the Rex adapter answers `listSessions` as unsupported, so an event gives one signal; and an old id answers `404
    clipboard.gone`. `POST /api/pane/:id/clipboard` with `{ id }` answers `{ text }` to a paired device that may write
    to the pane. Audit: the id and the size.
 9. **The text rules.** A copy's text goes through exactly the pipeline of the pane's screen: escapes and control
@@ -61,7 +72,11 @@ chooses it on purpose.
    direction marks. A notification's text goes through the push's own `wordsPart()`. Neither text reaches a console
    line, an event, a receipt, an audit line, a trouble row or a snapshot body; a canary test holds it.
 10. **Crews.** A member's four fields are read again by the lead in its own store's shape; a member's copy text
-   crosses only through the forwarded route and is masked again on the lead. Additive-optional, protocol version
+   crosses only through the forwarded route and is masked again on the lead. The lead keeps no text a member
+   wrote: a port's `url` is only the member's mark that the port is reachable, and the lead builds the link
+   from the DNS name in its trust store's address for that member (no DNS name, no link). A member sends
+   `clipboard` and a port `url` only to a lead whose `X-Crew-Lead-Reads` says `paneSignals=1`: a lead from
+   before the fields would copy them through to its phone and its client tokens unchecked. Additive-optional, protocol version
    stays 2 (CREW_PROTOCOL.md).
 11. **Rex revisions.** The parser accepts a copy with no `id` and no `bytes`, ignores unknown fields, and
    `REX_TESTED_API_REVISIONS` stays as it was.

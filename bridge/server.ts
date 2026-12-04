@@ -4053,10 +4053,12 @@ export function startServer(opts: {
           return withBuildHeader(json(localSnapshotView(parseJsonObject(JSON.stringify(out)) ?? {}), req.headers.get("accept-encoding")), await buildId());
         }
         // A client token at `read` or above gets the full body, less the pane fields no client reads at any
-        // level (bridge/api/pane-reach.ts, ADR 0206). A paired device gets them all.
+        // level (bridge/api/pane-reach.ts, ADR 0206). So does a request through the local door: it carries no
+        // client token, but the door serves programs, not a person's device. A paired device gets them all.
         // The agent views' revision rides beside the hill's (or its off switch), this bridge's own, lead-local as the hill.
         const full = withTrickViewsRev(withHill(out, hill), views?.rev());
-        const shown = clientOf(req, pairingGate) === null ? full : clientSnapshotBody(parseJsonObject(JSON.stringify(full)) ?? {});
+        const deviceOnly = clientOf(req, pairingGate) === null && doorCallerOf(req) === null;
+        const shown = deviceOnly ? full : clientSnapshotBody(parseJsonObject(JSON.stringify(full)) ?? {});
         return withBuildHeader(json(shown, req.headers.get("accept-encoding")), await buildId());
       }
 

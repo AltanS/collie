@@ -937,13 +937,20 @@ updated machines, so build skew is the steady state (§7), and this section is t
 - **A pane gained four optional pane-signal fields** (added 2026-12-04, ADR 0206). What a program in the pane told its
   terminal, as the member's own store made it (`bridge/pane-signals-store.ts`): `paneProgress` (`{ state, value? }`,
   a state word of `set`, `indeterminate`, `pause` or `error` and a whole percent), `ports` (`[{ port, url? }]`, a
-  link only for a bind the member's tailnet reaches, built from the member's own tailnet name and the integer),
+  `url` only for a bind the member's tailnet reaches, which the lead reads as a mark and nothing more),
   `lastBellAt` (epoch ms of the newest bell no attached terminal had in front, from the member's own activity
   ledger, so the bell's unseen mark is one shared fact like `lastSeenAt`), and `clipboard` (`{ id, bytes, at,
   tooLarge? }`, that the member holds a copy, never its text). The lead reads each again in its own store's shape
   (`bridge/pane-signals-wire.ts`, called by `untagPane`): a known state word and a whole percent, at most 64 whole
-  port numbers each with a link kept only as `http://<dns name>:<the same port>`, a finite positive time, and a
-  copy id of at most 64 URL-safe characters with a whole size; anything else drops the field. The text of a copy
+  port numbers, a finite positive time, and a
+  copy id of at most 64 URL-safe characters with a whole size; anything else drops the field. **The lead keeps
+  no link text a member wrote**: a port that carries a `url` gets a link the lead builds itself,
+  `http://<host>:<port>`, where `<host>` is the DNS name in the trust store's address for that member, the host
+  the lead dials; an address that is an IP literal or `localhost` gives no link. **An older lead gets neither
+  `clipboard` nor a port `url`**: a lead from before the fields copies a member's unknown pane fields through to
+  its phone and its client tokens, so the member sends the two only when the sweep's `X-Crew-Lead-Reads` header
+  says `paneSignals=1` or more (the header is described below), and otherwise strips `clipboard` and each port's
+  `url`, keeping progress, the bell time and the port numbers. The text of a copy
   crosses only through `POST /crew/v1/pane/:id/clipboard` (the table above), masked again by the lead. A
   member's program **notification** is not carried in this version: the member's sink is muted in peer mode
   (`herdPushGate`), so only a program on the lead's own machine can ask for a push. Additive-optional with the

@@ -716,19 +716,27 @@ copy text, and on [Rex](rex.md#what-a-program-tells-its-terminal) Collie shows e
 send these, so Collie treats their text as program text:
 
 - **Notifications** are off until you turn on **Program notifications** in Settings, Notifications. A push
-  names the session by the name you gave it, never by the title the program set. Its words lose control
-  and direction codes and every secret shape before they are cut to one line, and the push is masked
-  again as every push is. A session sends at most three at once, and then one a minute. Only the lead's
+  names the session by the name you gave it, never by the title the program set, followed by `· program`.
+  The program cannot remove that mark, so its push never looks like one of Collie's own, for example a
+  permission request. Its words go only in the text below the title. They lose control and direction codes
+  and every secret shape before they are cut to one line, and the push is masked again as every push is. A
+  session sends at most three at once, and then one a minute. All sessions together send at most five at
+  once, and then one a minute. Only the lead's
   own sessions can send one; a crew member's cannot.
 - **Ports** reach the phone as a port number and, when your tailnet reaches the port, a link that Collie
-  builds from this machine's tailnet name. The address, the process and its user stay on the machine. A
+  builds from this machine's tailnet name. The address, the process and its user stay on the machine. In a
+  crew the lead keeps only a member's port number and whether the member marked it reachable. The lead
+  builds the link itself from the host name it dials for that member, and gives no link when it dials an
+  IP address. A
   link does not open a firewall: a firewall on the machine can still block the port.
 - **Copies** stay in the bridge's memory for ten minutes, up to 256 KiB, and never reach a disk or a log.
   The session row says only that a copy exists, with its size. Only a paired device that may write to
   the session can fetch the text, and only by the copy's random id; a read-only device and every client
-  token are refused. The text is cleaned as the screen is, and masked when `COLLIE_REDACT` is on. The
+  token are refused. A program that reads the session list through the [local door](#the-local-door) gets
+  no copy mark either. The text is cleaned as the screen is, and masked when `COLLIE_REDACT` is on. The
   audit line names the copy's id and size, never its text. In a crew the lead masks a member's copy
-  again.
+  again. A member sends the copy mark and its port links only to a lead that says it reads them, so a lead
+  of an older version cannot pass them on to its devices.
 
 No program text of a notification or a copy goes to a console line, an event, a receipt, the audit trail,
 an install ping or a snapshot.

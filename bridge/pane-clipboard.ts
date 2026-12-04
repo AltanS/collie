@@ -25,8 +25,8 @@ const ESC = String.fromCodePoint(0x1b);
 const BEL = String.fromCodePoint(0x07);
 // A string escape (OSC, DCS, SOS, PM, APC) up to its end (BEL or ST), or to the end of the text when it never ends.
 const STRING_ESCAPE = new RegExp(`${ESC}[\\]PX^_][\\s\\S]*?(?:${BEL}|${ESC}\\\\|$)`, "g");
-// A control sequence, and every other two-character escape.
-const CONTROL_ESCAPE = new RegExp(`${ESC}\\[[0-?]*[ -/]*[@-~]|${ESC}[ -~]?`, "g");
+// A control sequence (ESC [ or the 8-bit CSI) with its parameters, and every other two-character escape.
+const CONTROL_ESCAPE = new RegExp(`(?:${ESC}\\[|${String.fromCodePoint(0x9b)})[0-?]*[ -/]*[@-~]|${ESC}[ -~]?`, "g");
 /** C0 but tab and line feed, DEL, and C1: out. A carriage return before a line feed is folded into it first. */
 function isDroppedControl(codePoint: number): boolean {
   if (codePoint === 0x09 || codePoint === 0x0a) return false;
