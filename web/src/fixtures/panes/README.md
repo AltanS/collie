@@ -4431,3 +4431,20 @@ panel the mode row reads `enter to view · x to stop · ctrl+x ctrl+k to stop al
 it. The profile names both rows in `otherScreens` (`agent view`, `agents panel`). The Surface reads a box with such a row under it as
 `unreadable`, never free, and a send or a command from the phone is refused before a key: `not_free`, "The input box is not free."
 Nothing is typed into the agent's box or the panel.
+
+## The review step with no ready prompt (captured 2026-12-04, Claude Code 2.1.336, Herdr, 139 columns)
+
+Claude Code 2.1.336 no longer prints `Ready to submit your answers?` above `❯ 1. Submit answers` /
+`2. Cancel` on the AskUserQuestion review step, in the multi-question wizard and in the
+single-question multiSelect dialog alike (2.1.326 still printed it). Both review grammars
+(`wizard.ts`, `multi-select.ts`) required that line, so the phone showed the unread-dialog card
+instead of the review. Captured from one throwaway Herdr session running `claude` with
+`--setting-sources project` and no plugins, read with `herdr pane read --source recent --lines 300
+--format ansi`. One length-preserving edit: the lab folder in the banner became
+`/tmp/claude-lab/ask-review-v2336-----------------/project`. Nothing else was changed.
+
+| Fixture | State / what's in it |
+|---|---|
+| `claude--v2336-wizard-review--w139.txt` | A two-question wizard's review, both answered: `● Which fruit?` / `→ Apple`, `● Which drink?` / `→ Coffee`, then the Submit pair with no prompt above it |
+| `claude--v2336-wizard-review-unanswered--w139.txt` | The same wizard reached via `Right`, `Right`: `⚠ Some questions are unanswered` and the Submit pair, no prompt |
+| `claude--v2336-multiselect-review--w139.txt` | A single-question multiSelect review (`←  ☒ Toppings  ✔ Submit  →`): `● Which toppings?` / `→ Cheese`, then the Submit pair with no prompt |

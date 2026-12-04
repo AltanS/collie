@@ -90,6 +90,21 @@ describe("detectMultiSelect — review phase", () => {
     if (model!.phase !== "review") throw new Error("expected review phase");
     expect(model!.incomplete).toBe(false);
   });
+
+  it("a Submit / Cancel tail with no stepper above it is not a review", () => {
+    const buf = ["Review your answers", "", " ● Which toppings?", "   → Cheese", "", "❯ 1. Submit answers", "  2. Cancel"];
+    expect(detectMultiSelect(splitLines(parseAnsi(buf.join("\n"))))).toBeNull();
+  });
+
+  // Claude Code 2.1.336 prints no "Ready to submit your answers?" line above the Submit row.
+  it("detects a review with no ready prompt (2.1.336)", () => {
+    const lines = fixtureLines("claude--v2336-multiselect-review--w139.txt");
+    const region = detectMultiSelectRegion(lines);
+    expect(region).not.toBeNull();
+    if (region!.model.phase !== "review") throw new Error("expected review phase");
+    expect(region!.model.incomplete).toBe(false);
+    expect(lineText(lines[region!.startLine]!)).toContain("Toppings");
+  });
 });
 
 describe("detectMultiSelect region signature", () => {
@@ -133,6 +148,7 @@ describe("detectMultiSelect — false-positive gate", () => {
     "claude--select-multiselect-single.txt",
     "claude--select-multiselect-checked.txt",
     "claude--select-multiselect-review.txt",
+    "claude--v2336-multiselect-review--w139.txt",
   ]) {
     it(`${name} is not a prompt-select / wizard / preview dialog`, () => {
       const lines = fixtureLines(name);
@@ -149,6 +165,8 @@ describe("detectMultiSelect — false-positive gate", () => {
     "claude--wizard-submit.txt",
     "claude--v2302-wizard-review-long-q--w140.txt",
     "claude--v2302-wizard-review-barred--w140.txt",
+    "claude--v2336-wizard-review--w139.txt",
+    "claude--v2336-wizard-review-unanswered--w139.txt",
     "claude--permission-edit.txt",
     "claude--trust-prompt.txt",
     "claude--working.txt",

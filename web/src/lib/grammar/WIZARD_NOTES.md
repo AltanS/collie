@@ -91,6 +91,13 @@ Ready to submit your answers?
 - Reaching Submit with unanswered questions is allowed: the review shows
   `⚠ You have not answered all questions` (and lists only the answered pairs) but still offers
   `1. Submit answers`.
+- **Claude Code 2.1.336 prints no `Ready to submit your answers?`**: the echoed answers run
+  straight into `❯ 1. Submit answers`, and the warning reads `⚠ Some questions are unanswered`
+  (2.1.326 still printed the prompt; the string is gone from the 2.1.330 binary on). The grammar
+  reads the prompt when it is there and never requires it; the tail pair and the stepper above it
+  are the anchors. Digit `1` still submits and `2` still cancels (verified on 2.1.336). The
+  single-question multiSelect review (`multi-select.ts`) dropped the same line and is read the
+  same way; its `1` also still submits (verified on 2.1.336).
 
 ## Round-trip model: INCREMENTAL (decided)
 
@@ -130,6 +137,8 @@ Why incremental wins here:
 | `claude--v2302-wizard-long-question--w54.txt` | Claude Code 2.1.302 at 54 columns: a nine-row question puts the stepper eleven rows above the first option, so the stepper scan is bounded by the dialog's rule, not a row count (vanilla behaviour). The capture also runs a theme plugin whose two-column gutter beside the dialog makes each full-width rule wrap into a `──` stub row, read as part of the rule above it (`isRuleRow`; theme hardening) |
 | `claude--v2302-wizard-review-long-q--w140.txt` | Claude Code 2.1.302 review step under a theme plugin at 140 columns: the long first question wraps and is barred (`│ ●`), the other two are bare. All three must be listed |
 | `claude--v2302-wizard-review-barred--w140.txt` | Review step with every echoed question barred, one-row questions included. **Derived**: see its row in `fixtures/panes/README.md` |
+| `claude--v2336-wizard-review--w139.txt` | Claude Code 2.1.336 review step, both answered: no `Ready to submit your answers?` line above the Submit pair |
+| `claude--v2336-wizard-review-unanswered--w139.txt` | Claude Code 2.1.336 review step reached via Right-skips: `⚠ Some questions are unanswered`, no ready prompt |
 
 Plus T2's `claude--select-multi.txt` (a mid-flight question phase) and `claude--select-menu.txt`
 (single-question — must keep detecting as prompt-select, never as wizard).
