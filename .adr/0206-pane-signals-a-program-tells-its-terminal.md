@@ -98,3 +98,23 @@ chooses it on purpose.
   that only the lead's own sessions push.
 - A new multiplexer that reports signals declares them and feeds `onPaneSignal`; the store, the rights and the
   text rules need no change.
+
+## Addendum, 2026-12-04: Counsel round
+
+Four readers read the built code; the lead's seven decisions add these rules (tests: `*-hardening`, `link-host`, `*-egress`).
+1. **Flood control.** A pane is poked at most once per 250 ms (first at once, the rest folded into one), a bell stamps
+   the ledger at most once a second, a port list keeps the 64 lowest ports, all copies hold at most 8 MiB together
+   (oldest first out), and a progress value that is no finite number is dropped at the store.
+2. **No hang, no throw.** Every multiplexer read has 5 s on an injected timer; the copy chain ends in `finally`; port
+   seeds run per pane, a failed one is tried at the next snapshot, and a seed never overwrites a list an event set
+   after it started. Listener and push failures are swallowed with no log of the words.
+3. **Expiry on time.** One timer for the next expiry; every drop (expiry, the watch going down, a failed read) pokes.
+4. **Push.** A token taken from a full bucket starts its minute then. The title is `Program in <pane name>`, the
+   mark first because a phone cuts a title's end. No program push from a pane in `agents`: Collie's own covers it.
+5. **Links.** A name of `cfg.tailscaleHosts` links only once all its addresses are non-loopback ones of this machine
+   (`bridge/link-host.ts`: at start, every 10 minutes until proven, hourly after; the bridge does not learn its
+   name from Tailscale). A lead links a member's port only when the member's `url` is `http://<name>:<port>` and
+   `<name>` is the dial host or the dial host is its first label.
+6. **A paired device is proven.** The snapshot's device-only fields need `pairedLabel`; `clipboardAnswer` refuses
+   a call with no device (403, the rights table's text). The snapshot has no ETag or revision over its rows.
+7. **The copy answer** is `{ text, lines, masked? }`, final line breaks dropped; the crew forward answers the same.

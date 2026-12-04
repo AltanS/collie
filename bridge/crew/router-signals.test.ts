@@ -110,22 +110,52 @@ describe("the lead keeps no link text a member wrote", () => {
     expect(linkHostOf("evil host:1")).toBeNull();
   });
 
-  test("a reachable port gets the lead's own link, whatever the member's url said; no host, no link", () => {
-    const rows = [{ port: 3000, url: "http://attacker.example:3000" }, { port: 4000, url: "javascript:alert(1)" }, { port: 5000 }];
-    expect(memberPorts(rows, "laptop.example")).toEqual([
-      { port: 3000, url: "http://laptop.example:3000" },
-      { port: 4000, url: "http://laptop.example:4000" },
-      { port: 5000 },
+  test("a port gets the lead's own link only when the member's link names the host the lead dials", () => {
+    const rows = [
+      // The same name the lead dials.
+      { port: 3000, url: "http://box.example-tailnet.test:3000" },
+      // A proxy name on another machine: no link.
+      { port: 3001, url: "http://proxy.example-tailnet.test:3001" },
+      // An IP literal: no link.
+      { port: 3002, url: "http://100.101.2.3:3002" },
+      // Garbage, another scheme, another port, a path: no link.
+      { port: 3003, url: "javascript:alert(1)" },
+      { port: 3004, url: "http://box.example-tailnet.test:9999" },
+      { port: 3005, url: "http://box.example-tailnet.test:3005/x" },
+      { port: 3006, url: "http://localhost:3006" },
+      { port: 3007 },
+    ];
+    expect(memberPorts(rows, "box.example-tailnet.test")).toEqual([
+      { port: 3000, url: "http://box.example-tailnet.test:3000" },
+      { port: 3001 },
+      { port: 3002 },
+      { port: 3003 },
+      { port: 3004 },
+      { port: 3005 },
+      { port: 3006 },
+      { port: 3007 },
     ]);
-    expect(memberPorts(rows, null)).toEqual([{ port: 3000 }, { port: 4000 }, { port: 5000 }]);
+    expect(memberPorts(rows, null)?.every((row) => row.url === undefined)).toBe(true);
   });
 
-  test("the merge builds the link from the dialled host and never keeps the member's", () => {
+  test("a short dial name links to the member's full name whose first label it is, and to nothing else", () => {
+    expect(memberPorts([{ port: 3000, url: "http://box.example-tailnet.test:3000" }], "box")).toEqual([{ port: 3000, url: "http://box:3000" }]);
+    expect(memberPorts([{ port: 3000, url: "http://boxer.example-tailnet.test:3000" }], "box")).toEqual([{ port: 3000 }]);
+    // A dial name with a dot is no short name: the member's name must equal it.
+    expect(memberPorts([{ port: 3000, url: "http://box.example-tailnet.test:3000" }], "box.example")).toEqual([{ port: 3000 }]);
+  });
+
+  test("the merge builds the link from the dialled host, refuses a proxy's, and never keeps the member's text", () => {
     const parsed = parsePeerSnapshot(
-      { sessions: [], agents: [], shellPanes: [pane("w1:p1", { ports: [{ port: 3000, url: "http://attacker.example:3000" }] })] },
-      "laptop.example",
+      {
+        sessions: [],
+        agents: [],
+        shellPanes: [pane("w1:p1", { ports: [{ port: 3000, url: "http://BOX.example-tailnet.test:3000/" }, { port: 4000, url: "http://attacker.example:4000" }] })],
+      },
+      "box.example-tailnet.test",
     )!;
-    expect(parsed.shellPanes[0]!.ports).toEqual([{ port: 3000, url: "http://laptop.example:3000" }]);
+    expect(parsed.shellPanes[0]!.ports).toEqual([{ port: 3000, url: "http://box.example-tailnet.test:3000" }, { port: 4000 }]);
     expect(JSON.stringify(parsed)).not.toContain("attacker");
+    expect(JSON.stringify(parsed)).not.toContain("BOX");
   });
 });

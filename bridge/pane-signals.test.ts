@@ -58,7 +58,7 @@ describe("the wrapper", () => {
 
 describe("progress", () => {
   test("a report rides on the pane with its state and a whole percent, and a new one replaces it", async () => {
-    const { send, paneOf, inner, changed } = rig();
+    const { send, paneOf, inner, changed, advance } = rig();
     inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
     send("p", { kind: "progress", state: "set", value: 40 });
     expect((await paneOf("p"))?.paneProgress).toEqual({ state: "set", value: 40 });
@@ -67,9 +67,22 @@ describe("progress", () => {
     send("p", { kind: "progress", state: "pause", value: 55 });
     send("p", { kind: "progress", state: "error" });
     expect((await paneOf("p"))?.paneProgress).toEqual({ state: "error" });
-    // Each change poked the pane; a repeat of the same report does not.
+    // The first change poked the pane at once; the three after it in the same window fold into one poke at its end.
+    expect(changed).toEqual(["p"]);
+    advance(250);
+    expect(changed).toEqual(["p", "p"]);
+    // A repeat of the same report changes nothing and pokes nothing.
+    advance(1000);
     send("p", { kind: "progress", state: "error" });
-    expect(changed).toEqual(["p", "p", "p", "p"]);
+    expect(changed).toEqual(["p", "p"]);
+  });
+
+  test("a value that is no finite number is dropped at the store too; the state stays", () => {
+    const { send, store } = rig();
+    send("p", { kind: "progress", state: "set", value: Number.NaN });
+    expect(store.facts("p").paneProgress).toEqual({ state: "set" });
+    send("p", { kind: "progress", state: "pause", value: Number.POSITIVE_INFINITY });
+    expect(store.facts("p").paneProgress).toEqual({ state: "pause" });
   });
 
   test("remove clears it", async () => {

@@ -444,6 +444,21 @@ describe("a member's copy (ADR 0206)", () => {
   test("any other shape is refused", () => {
     expect(maskForwardedAnswer("clipboard", JSON.stringify({ text: 1 }))).toBeNull();
     expect(maskForwardedAnswer("clipboard", JSON.stringify({ text: "x", extra: "y" }))).toBeNull();
+    expect(maskForwardedAnswer("clipboard", JSON.stringify({ text: "x", lines: "2" }))).toBeNull();
+    expect(maskForwardedAnswer("clipboard", JSON.stringify({ text: "x", lines: 1, masked: false }))).toBeNull();
     expect(maskForwardedAnswer("clipboard", "not json")).toBeNull();
+  });
+
+  test("the lead passes the same { text, lines, masked? } its own route answers, and reads an older member's { text } the same way", () => {
+    // This member's answer: the lead counts the lines again over the text it sends.
+    expect(JSON.parse(maskForwardedAnswer("clipboard", JSON.stringify({ text: "a\nb", lines: 99 }))!)).toEqual({ text: "a\nb", lines: 2 });
+    // The member masked: the mark stays, even when the lead's mask finds nothing more.
+    expect(JSON.parse(maskForwardedAnswer("clipboard", JSON.stringify({ text: "key [redacted]", lines: 1, masked: true }))!)).toEqual({ text: "key [redacted]", lines: 1, masked: true });
+    // An older member's answer: the lead's own mask marks it, and its final line break goes.
+    const older = JSON.parse(maskForwardedAnswer("clipboard", JSON.stringify({ text: `one\nkey ${secret}\n` }))!);
+    expect(older.lines).toBe(2);
+    expect(older.masked).toBe(true);
+    expect(older.text).not.toContain(secret);
+    expect(JSON.parse(maskForwardedAnswer("clipboard", JSON.stringify({ text: "plain" }))!)).toEqual({ text: "plain", lines: 1 });
   });
 });

@@ -6,7 +6,10 @@
 // THE LEAD KEEPS NO TEXT A MEMBER WROTE. A port's link is the member's claim that the port is reachable on its
 // tailnet, and nothing more: the lead keeps that one bit and builds the link itself from the member host it dials
 // (the trust store's address for the member, {@link linkHostOf}). A member whose address names no DNS host (an IP
-// literal, loopback) gets no link at all.
+// literal, loopback) gets no link at all. And the dial host can be a proxy on another machine too, so the lead
+// reads the HOST of the member's own `url` only to compare: the member links only with a name it proved to be
+// itself (bridge/link-host.ts), and the lead builds a link only when that name is the dial host, or the dial host
+// is its first label (a short name). Otherwise the port has no link.
 //
 // AND A MEMBER SENDS THE TWO FIELDS AN OLDER LEAD WOULD LEAK ONLY TO A LEAD THAT READS THEM. A lead from before
 // this feature copies a member's unknown pane fields through and has no client strip, so its phone would get the
@@ -17,9 +20,12 @@
 import { asJsonNumber, asJsonObject, asJsonString } from "../web/src/lib/json.ts";
 import type { JsonValue } from "./json.ts";
 import { isProgressReportState, type PaneClipboardMark, type PanePort, type PaneProgressReport } from "./mux/pane-signals.ts";
+import { PANE_PORTS_MAX } from "./pane-signals-store.ts";
 
-/** At most this many ports per pane, as the Rex reader caps them. */
-const MEMBER_PORTS_MAX = 64;
+/** At most this many ports per pane, as this machine's own store keeps them. */
+const MEMBER_PORTS_MAX = PANE_PORTS_MAX;
+/** A member's port link as its store builds it: `http://<host>:<port>`, nothing else. */
+const MEMBER_URL = /^http:\/\/([a-z0-9.-]{1,253}):(\d{1,5})\/?$/;
 /** A copy's id as the store mints it: URL-safe base64, at most 64 characters. */
 const COPY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** A DNS host name: labels of letters, digits and inner hyphens, at least one letter somewhere. */
@@ -56,8 +62,22 @@ export function memberPaneProgress(value: JsonValue | undefined): PaneProgressRe
 }
 
 /**
- * A member's ports: whole port numbers. A row the member marked reachable (it carries a `url`, whatever its text)
- * gets a link the lead builds from `linkHost`, the member host the lead dials; with no such host, no row gets one.
+ * Whether the member's own link for `port` names the host the lead dials: the same DNS name, or a name whose first
+ * label is the dial host (the lead dials a short name). The member's text is only compared, never kept. A `url` of
+ * any other shape, for another port, or naming an IP literal or `localhost`, names nothing.
+ */
+export function memberUrlNamesDialHost(url: string | undefined, port: number, dialHost: string): boolean {
+  const parts = url === undefined ? null : MEMBER_URL.exec(url.toLowerCase());
+  if (parts === null || Number(parts[2]) !== port) return false;
+  const host = linkHostOf(parts[1]!);
+  if (host === null) return false;
+  return host === dialHost || (!dialHost.includes(".") && host.split(".")[0] === dialHost);
+}
+
+/**
+ * A member's ports: whole port numbers. A row the member linked gets a link the lead builds from `linkHost`, the
+ * member host the lead dials, and only when the member's own link names that host ({@link memberUrlNamesDialHost});
+ * with no such host, or another name, the row gets none.
  */
 export function memberPorts(value: JsonValue | undefined, linkHost: string | null): PanePort[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -67,8 +87,8 @@ export function memberPorts(value: JsonValue | undefined, linkHost: string | nul
     const record = asJsonObject(row);
     const port = wholeIn(asJsonNumber(record?.port), 1, 65_535);
     if (port === undefined) continue;
-    const reachable = asJsonString(record?.url) !== undefined;
-    out.push(reachable && linkHost !== null ? { port, url: `http://${linkHost}:${String(port)}` } : { port });
+    const linked = linkHost !== null && memberUrlNamesDialHost(asJsonString(record?.url), port, linkHost);
+    out.push(linked ? { port, url: `http://${linkHost}:${String(port)}` } : { port });
   }
   return out.length === 0 ? undefined : out;
 }

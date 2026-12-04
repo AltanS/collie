@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { muxOk, muxUnreachable } from "./mux/types.ts";
 import { HTTP_ROUTES } from "./api/http-routes.ts";
 import type { AuditEntry } from "./audit.ts";
-import { clipboardAnswer, cleanCopy, copyIdOf } from "./pane-clipboard.ts";
+import { CLIPBOARD_REFUSAL, clipboardAnswer, cleanCopy, copyBody, copyIdOf } from "./pane-clipboard.ts";
 import { ALL, pane, rig } from "./pane-signals.rig.ts";
 import { CLIPBOARD_KEEP_MS, CLIPBOARD_MAX_BYTES } from "./pane-signals-store.ts";
 import { marksPaneSeen, paneGateLevel } from "./server.ts";
@@ -163,7 +163,7 @@ describe("the route", () => {
     send("p", { kind: "clipboard", text: "MARKER-COPY-7Q\u001b[31m!" });
     const { lines, audit: log } = audit();
     const answer = clipboardAnswer({ signals: store, audit: log, redact: true }, { paneId: "p", session: "s", device: "phone", body: { id: "id-1" } });
-    expect(answer).toEqual({ status: 200, body: { text: "MARKER-COPY-7Q!" } });
+    expect(answer).toEqual({ status: 200, body: { text: "MARKER-COPY-7Q!", lines: 1 } });
     expect(lines).toEqual([{ action: "pane.clipboard", paneId: "p", session: "s", device: "phone", detail: { copyId: "id-1", bytes: 20 } }]);
     expect(JSON.stringify(lines)).not.toContain("MARKER");
   });
@@ -172,10 +172,10 @@ describe("the route", () => {
     const { send, store } = rig();
     send("p", { kind: "clipboard", text: "x" });
     const { lines, audit: log } = audit();
-    expect(clipboardAnswer({ signals: store, audit: log, redact: false }, { paneId: "p", session: "s", device: null, body: { id: "nope" } }).status).toBe(404);
-    expect(clipboardAnswer({ signals: store, audit: log, redact: false }, { paneId: "q", session: "s", device: null, body: { id: "id-1" } }).status).toBe(404);
-    expect(clipboardAnswer({ signals: undefined, audit: log, redact: false }, { paneId: "p", session: "s", device: null, body: { id: "id-1" } }).status).toBe(404);
-    expect(clipboardAnswer({ signals: store, audit: log, redact: false }, { paneId: "p", session: "s", device: null, body: {} }).status).toBe(400);
+    expect(clipboardAnswer({ signals: store, audit: log, redact: false }, { paneId: "p", session: "s", device: "phone", body: { id: "nope" } }).status).toBe(404);
+    expect(clipboardAnswer({ signals: store, audit: log, redact: false }, { paneId: "q", session: "s", device: "phone", body: { id: "id-1" } }).status).toBe(404);
+    expect(clipboardAnswer({ signals: undefined, audit: log, redact: false }, { paneId: "p", session: "s", device: "phone", body: { id: "id-1" } }).status).toBe(404);
+    expect(clipboardAnswer({ signals: store, audit: log, redact: false }, { paneId: "p", session: "s", device: "phone", body: {} }).status).toBe(400);
     expect(lines).toEqual([]);
     expect(copyIdOf("id-1")).toBeUndefined();
     expect(copyIdOf({ id: "x".repeat(65) })).toBeUndefined();
@@ -190,5 +190,48 @@ describe("the route", () => {
     const row = HTTP_ROUTES.find((r) => r.path.test("/api/pane/p1/clipboard"));
     expect(row?.level).toBe("device");
     expect(row?.owner).toBeUndefined();
+  });
+});
+
+describe("after the counsel round", () => {
+  const log = { record: () => undefined };
+
+  test("a call that names no device is refused by the answer itself, with the rights table's refusal, and reads nothing", () => {
+    const { send, store } = rig();
+    send("p", { kind: "clipboard", text: "MARKER-NODEVICE" });
+    const lines: AuditEntry[] = [];
+    const answer = clipboardAnswer({ signals: store, audit: { record: (entry) => void lines.push(entry) }, redact: false }, { paneId: "p", session: "s", device: null, body: { id: "id-1" } });
+    expect(answer).toEqual({ status: 403, refusal: CLIPBOARD_REFUSAL });
+    expect(JSON.stringify(answer)).not.toContain("MARKER");
+    expect(lines).toEqual([]);
+    expect(CLIPBOARD_REFUSAL).toBe("this token's level does not reach this route");
+  });
+
+  test("line breaks at the end go, line breaks inside stay", () => {
+    expect(cleanCopy("one\ntwo\n", false)).toBe("one\ntwo");
+    expect(cleanCopy("one\r\n\r\n\n", false)).toBe("one");
+    expect(cleanCopy("a\n\nb", false)).toBe("a\n\nb");
+    expect(cleanCopy("\n", false)).toBe("");
+  });
+
+  test("the answer is { text, lines, masked? }: lines counts the text's lines, masked only when the mask changed it", () => {
+    const key = `sk-or-v1-${"0123456789abcdef".repeat(4)}`;
+    expect(copyBody("plain", true)).toEqual({ text: "plain", lines: 1 });
+    expect(copyBody("a\nb\nc\n", true)).toEqual({ text: "a\nb\nc", lines: 3 });
+    expect(copyBody("", true)).toEqual({ text: "", lines: 1 });
+    const masked = copyBody(`line one\nkey ${key}\n`, true);
+    expect(masked.masked).toBe(true);
+    expect(masked.lines).toBe(2);
+    expect(masked.text).not.toContain(key);
+    expect(copyBody(`key ${key}`, false)).toEqual({ text: `key ${key}`, lines: 1 });
+    expect(Object.keys(copyBody("x", true)).toSorted()).toEqual(["lines", "text"]);
+  });
+
+  test("the route answers that shape, and the pane's mark is unchanged", async () => {
+    const { send, store, paneOf, inner } = rig();
+    inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
+    send("p", { kind: "clipboard", text: "x\ny\n" });
+    expect(clipboardAnswer({ signals: store, audit: log, redact: true }, { paneId: "p", session: "s", device: "phone", body: { id: "id-1" } })).toEqual({ status: 200, body: { text: "x\ny", lines: 2 } });
+    expect((await paneOf("p"))?.clipboard).toEqual({ id: "id-1", bytes: 4, at: 1_000_000 });
   });
 });
