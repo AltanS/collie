@@ -37,6 +37,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Rex: crew copy marks.** A crew member sends a copy mark and a port link only to a lead that reads them, and the lead builds each link from its own record of the member.
 - **Rex: program push title mark.** Working bullet, folded before the end of the round.
 - **Rex: one copy read per session.** Working bullet, folded before the end of the round.
+- **Rex: no copy mark through the door.** Working bullet, folded before the end of the round.
 
 ### Changed
 
