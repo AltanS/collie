@@ -36,7 +36,7 @@ const PAD_HALF = PAD_REACH + 26;
 const STICK_PAD_LIFT = 112;
 
 /** One pane's status mark in a 12px box: the unseen square for an unopened reply, else its shape. */
-function PaneMark({ pane, surface = "bg-card", big = false }: { pane: AgentView | undefined; surface?: string; big?: boolean }) {
+export function PaneMark({ pane, surface = "bg-card", big = false }: { pane: AgentView | undefined; surface?: string; big?: boolean }) {
   const box = big ? "size-4" : "size-3";
   if (pane === undefined) return <span aria-hidden className={cn(box, "shrink-0")} />;
   const unseen = isUnseen(pane);

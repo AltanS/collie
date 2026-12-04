@@ -11,6 +11,7 @@ import { hapticsSupported } from "@/lib/haptics";
 import { useHardwareKeyboardSeen } from "@/lib/hardware-keyboard";
 import { t } from "@/lib/i18n";
 import { useInstallOffer } from "@/lib/install";
+import { usePaneNotificationsOffered } from "@/lib/mux-capability";
 import { useOptionalRootData } from "@/lib/route-data";
 import { CONDITION_LINE, searchSettings, settingPath, type Condition, type SettingHit } from "@/lib/settings";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,7 @@ function useConditions(): ConditionsHere {
   const accounts = useAccounts();
   const zen = useZenEnabled();
   const updates = useUpdatesStatus();
+  const paneNotify = usePaneNotificationsOffered();
   const known = new Map<Condition, boolean | undefined>([
     ["can-vibrate", hapticsSupported()],
     ["keyboard-seen", keyboard],
@@ -44,6 +46,7 @@ function useConditions(): ConditionsHere {
     ["tricks-on", root === undefined ? undefined : root.tricksOff !== true],
     ["zen-on", zen],
     ["update-waiting", updates.available],
+    ["pane-notify", paneNotify],
   ]);
   return { get: (condition) => known.get(condition) };
 }

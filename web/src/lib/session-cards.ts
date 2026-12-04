@@ -84,6 +84,19 @@ export function getSessionCard(scope?: Scope): SessionSummary | null {
   return cards.get(scopeKey({ host: fileHost(scope?.host), session: normalizeSession(scope?.session) })) ?? null;
 }
 
+/**
+ * The names of the lead's own sessions that are not the primary, one string so a store read stays stable between
+ * polls. Newline between names; empty when there is none. A session on a crew member is left out.
+ */
+export function otherLocalSessionNames(): string {
+  const names: string[] = [];
+  for (const card of cards.values()) {
+    if (card.isPrimary || fileHost(card.host) !== undefined) continue;
+    if (!names.includes(card.name)) names.push(card.name);
+  }
+  return names.toSorted().join("\n");
+}
+
 export function subscribeSessionCards(fn: () => void): () => void {
   listeners.add(fn);
   return () => {

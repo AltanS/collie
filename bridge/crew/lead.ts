@@ -1,4 +1,5 @@
 import type { JsonValue } from "../json.ts";
+import { linkHostOf } from "../pane-signals-wire.ts";
 import type { SnapshotView } from "../sessions.ts";
 import { parsePeerMachineStats } from "../machine-parse.ts";
 import { WALKY_REPORT_FIELD } from "../walky/crew.ts";
@@ -179,13 +180,14 @@ export function foldPeerMemory(
   prev: PeerMemory | undefined,
   outcome: PeerOutcome<unknown>,
   now: number,
+  linkHost: string | null = null,
 ): PeerMemory {
   const base = prev ?? FRESH;
   if (outcome.ok) {
     // SAFETY: `value` is a peer's HTTP body after `res.json()` — a JsonValue by construction. The
     // type argument stays `unknown` because a caller may script any outcome; `parsePeerSnapshot`
     // re-checks every field of it before a byte is used, so nothing downstream trusts this cast.
-    const parsed = parsePeerSnapshot(outcome.value as JsonValue);
+    const parsed = parsePeerSnapshot(outcome.value as JsonValue, linkHost);
     return { body: parsed ?? base.body, incompatibleRuns: 0, probeAfter: 0 };
   }
   if (outcome.state === "incompatible") {
@@ -834,7 +836,8 @@ export class CrewLead {
           if (walky !== null && walky.receipts.length > 0) this.deps.onWalkyReceipts?.(memberId, walky.receipts, walky.cursor);
         }
         const previous = this.memory.get(memberId);
-        const next = foldPeerMemory(previous, outcome, this.now());
+        // ADR 0206: a member's port links are built from the host this lead dials for it, never from the member's text.
+        const next = foldPeerMemory(previous, outcome, this.now(), linkHostOf(link.address));
         this.memory.set(memberId, next);
         // The question the reset counter exists to ask is now settled for this member: it answered a
         // real dial. Whatever it took to get here, the ladder starts from zero again (M20/02).

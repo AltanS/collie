@@ -63,6 +63,12 @@ The short form of `GET /api/tricks` is the same for every level: each trick's `i
 trick program's output. A `read` token reads the error line, with secrets masked, as `error` in
 `GET /api/tricks/parts`.
 
+A session row can carry what a program in it told its terminal ([Rex](rex.md#what-a-program-tells-its-terminal)).
+A `see` token gets the progress (`paneProgress`) and the time of the newest bell (`lastBellAt`). A `read`
+token also gets the listening ports (`ports`, each a port number and perhaps a link). No token gets the
+copy mark (`clipboard`) or the copy's text (`POST /api/pane/<id>/clipboard`), at any level, the owner's
+included: a copy can hold anything a person selected.
+
 The pane's command list for the composer (`…/claude-commands`) reads this machine's disk, so it stays with a paired device: a token gets `403` there.
 
 An unknown, revoked, switched-off or expired token answers `403` over HTTP and `401` on the MCP server.

@@ -41,6 +41,7 @@ export function worktreeDeclaration(inner: MuxCapabilityDeclaration, git: string
     notes,
     spaces: inner.spaces,
     topologyLatency: inner.topologyLatency,
+    paneSignals: inner.paneSignals,
   });
 }
 

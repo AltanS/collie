@@ -296,6 +296,8 @@ import {
   type PairRequestDeps,
 } from "./pair-request.ts";
 import { LOCAL_LABEL, type LocalCredential } from "./local-secret.ts";
+import { clientSnapshotBody } from "./api/pane-reach.ts";
+import { clipboardAnswer } from "./pane-clipboard.ts";
 import { clientTricksView, isLocalKeyRoute, localConfigView, localSnapshotView, localTricksView, localUpdateCheckView } from "./local-key.ts";
 import { modeForWire } from "./crew/mode.ts";
 import type { CrewRuntime } from "./crew/config.ts";
@@ -620,7 +622,7 @@ export function isLoopbackPeer(address: string | null | undefined): boolean {
  * `pins` (M90) is the one segment with a read and writes: a GET lists the pins of the pane's session (a read), a
  * POST `{ itemId }` pins a block and a DELETE `?pin=<id>` drops one (writes). See `bridge/pins/routes.ts`.
  */
-const PANE_ROUTE = /^\/api\/pane\/([^/]+)(?:\/(reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|parent|answer|send|abort|clear|dequeue|action|pins|held|arrived))?$/;
+const PANE_ROUTE = /^\/api\/pane\/([^/]+)(?:\/(reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|parent|answer|send|abort|clear|dequeue|action|pins|held|arrived|clipboard))?$/;
 
 /**
  * A pairing claim's refusal, as an error code.
@@ -879,6 +881,8 @@ export function marksPaneSeen(req: Request, action: string | undefined): boolean
   if (action === "seen") return false;
   // A person putting a session under another one (ADR 0205) is no look at the pane, with or without the header.
   if (action === "parent") return false;
+  // Taking a program's copy (ADR 0206) is no look at the pane either.
+  if (action === "clipboard") return false;
   if (req.headers.get(SEEN_HEADER) !== null) return true;
   // Pins are the operator's notes on a session, not a look at the pane: only the header says "seen".
   if (action === "pins") return false;
@@ -1057,6 +1061,9 @@ export function muxConfigBody(mux: MuxPublication): MuxConfig {
   // Unconditional, unlike the mark: every adapter answers this, and it is the whole point of the
   // field that the phone can tell "this bridge says push" from "this bridge is too old to say".
   wire.topologyLatency = decl.topologyLatency;
+  // Unconditional too: an empty list is the answer "this multiplexer reports no pane signal", and an
+  // absent key means a bridge too old to say, which the phone reads the same way (bridge/mux/pane-signals.ts).
+  wire.paneSignals = [...decl.paneSignals];
   return wire;
 }
 
@@ -2470,7 +2477,7 @@ export function startServer(opts: {
         withSessionLabels(
           registry.list((session, pane) => {
             const a = activity.get(session, pane.paneId);
-            return a !== undefined && a.activeAt > a.seenAt;
+            return a !== undefined && (a.activeAt > a.seenAt || (a.bellAt ?? 0) > a.seenAt);
           }),
           sessionLabels.labelOf,
         ),
@@ -3267,6 +3274,18 @@ export function startServer(opts: {
       if (action === "rename" && req.method === "POST") return renamePane(herdr, rt.engine, paneId, req, audit_, device, session);
       if (action === "focus" && req.method === "POST") return focusPane(herdr, rt.engine, paneId, req, audit_, device, session);
       if (action === "seen" && req.method === "POST") return seenPane(activity, rt.engine, paneId, req, audit_, device, session);
+      // The text of a program's copy (ADR 0206): a write-gated device only, cleaned and masked as the screen is.
+      if (action === "clipboard" && req.method === "POST") {
+        let body: JsonValue | undefined;
+        try {
+          // SAFETY: `Request.json()` output IS a JsonValue by construction; `clipboardAnswer` checks the one field.
+          body = (await req.json()) as JsonValue;
+        } catch {
+          body = undefined;
+        }
+        const answer = clipboardAnswer({ signals: rt.signals, audit: audit_, redact: cfg.redact }, { paneId, session, device, body });
+        return json(answer.body, req.headers.get("accept-encoding"), answer.status);
+      }
       // A person puts this session under another one, or out again (ADR 0205): the gate of a move, ids only.
       if (action === "parent" && req.method === "POST") return parentRoute(rt, paneId, req, url, audit_, device);
       // An answer to an ask, by id, from a person's tap (ADR 0100). The receipt is written before
@@ -4033,8 +4052,14 @@ export function startServer(opts: {
         if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {
           return withBuildHeader(json(localSnapshotView(parseJsonObject(JSON.stringify(out)) ?? {}), req.headers.get("accept-encoding")), await buildId());
         }
+        // A client token at `read` or above gets the full body, less the pane fields no client reads at any
+        // level (bridge/api/pane-reach.ts, ADR 0206). So does a request through the local door: it carries no
+        // client token, but the door serves programs, not a person's device. A paired device gets them all.
         // The agent views' revision rides beside the hill's (or its off switch), this bridge's own, lead-local as the hill.
-        return withBuildHeader(json(withTrickViewsRev(withHill(out, hill), views?.rev()), req.headers.get("accept-encoding")), await buildId());
+        const full = withTrickViewsRev(withHill(out, hill), views?.rev());
+        const deviceOnly = clientOf(req, pairingGate) === null && doorCallerOf(req) === null;
+        const shown = deviceOnly ? full : clientSnapshotBody(parseJsonObject(JSON.stringify(full)) ?? {});
+        return withBuildHeader(json(shown, req.headers.get("accept-encoding")), await buildId());
       }
 
       // ── Surface shadow mode's debug route (M56 spec 04) ──────────────────
@@ -8049,6 +8074,8 @@ async function focusPane(
 export function withPaneActivity(pane: AgentView, entry: PaneActivity | undefined): AgentView {
   if (!entry) return pane;
   const next: AgentView = { ...pane, lastActiveAt: entry.activeAt, lastSeenAt: entry.seenAt };
+  // The newest bell no attached terminal had in front (ADR 0206); newer than `lastSeenAt` reads unseen.
+  if (entry.bellAt !== undefined) next.lastBellAt = entry.bellAt;
   if (entry.unreadAt !== undefined && entry.activeAt > entry.seenAt) next.manualUnseen = true;
   return next;
 }

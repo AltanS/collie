@@ -410,6 +410,17 @@ describe("AgentList — shells sit with their tab", () => {
     ]);
   });
 
+  // ADR 0206: a bell no attached terminal had in front marks any pane unseen, a shell too, until it is opened.
+  it("draws the unseen square on a shell row whose program rang the bell after the pane was last opened", () => {
+    const rang = shell("bell", { ...UI_WORK, paneLabel: "bell", lastSeenAt: 100, lastBellAt: 150 });
+    const quiet = shell("quiet", { ...UI_WORK, paneLabel: "quiet", lastSeenAt: 200, lastBellAt: 150 });
+    render(<AgentList agents={[]} shellPanes={[rang, quiet]} onOpen={vi.fn()} />);
+    const section = groupSection("collie-workspace");
+    const rowOf = (name: string) => within(section).getByRole("button", { name: new RegExp(name) });
+    expect(within(rowOf("bell")).getByRole("img", { name: "unseen" })).toBeInTheDocument();
+    expect(within(rowOf("quiet")).queryByRole("img", { name: "unseen" })).toBeNull();
+  });
+
   it("opens a group for a workspace that holds nothing but shells", () => {
     render(
       <AgentList

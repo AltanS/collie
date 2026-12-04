@@ -110,6 +110,8 @@ interface HeaderSlots {
   center: HTMLElement | null;
   right: HTMLElement | null;
   override: HTMLElement | null;
+  /** The header's lower edge: a box over its last 2px, for a route's bar that adds no height (`RouteHeader`'s `edge`). */
+  edge: HTMLElement | null;
   /** Set by the route that currently owns the row; read (never subscribed to) by the shell's mark.
    *  A ref and not state because `onHome` is a fresh closure on every route render and nothing about
    *  the header RENDERS differently for it — putting it in the claim would churn the shell once per
@@ -257,6 +259,7 @@ export function AppHeaderHost({ bridge, error, lastSeenAt, children }: AppHeader
   const [center, setCenter] = useState<HTMLElement | null>(null);
   const [right, setRight] = useState<HTMLElement | null>(null);
   const [overrideHost, setOverrideHost] = useState<HTMLElement | null>(null);
+  const [edgeHost, setEdgeHost] = useState<HTMLElement | null>(null);
   const [claim, setClaim] = useState<HeaderClaim>(UNCLAIMED);
   const home = useRef<{ owner: string; fn?: () => void } | null>(null);
   // Who owns the row right now. THE TRANSITION FRAME: React tears the leaving route's fibers down
@@ -277,8 +280,8 @@ export function AppHeaderHost({ bridge, error, lastSeenAt, children }: AppHeader
   }, []);
 
   const slots = useMemo<HeaderSlots>(
-    () => ({ center, right, override: overrideHost, home, claim: claimRow, release: releaseRow }),
-    [center, right, overrideHost, claimRow, releaseRow],
+    () => ({ center, right, override: overrideHost, edge: edgeHost, home, claim: claimRow, release: releaseRow }),
+    [center, right, overrideHost, edgeHost, claimRow, releaseRow],
   );
 
   // The large screen's dock (see HeaderDock). One owner at a time, by the claim's own token rule.
@@ -608,6 +611,15 @@ export function AppHeaderHost({ bridge, error, lastSeenAt, children }: AppHeader
             )}
           </div>
         </Collapse>
+        {/* THE LOWER EDGE (ADR 0206): the last 2px of the header, over its own box and above its rule. A route's bar
+            portals in here (`RouteHeader`'s `edge`). It has no size and no pointer events, so nothing moves and
+            nothing under it loses a tap. Always mounted, as the other hosts are, and `empty:hidden`: with no bar in it
+            the host draws no box at all, so a screen whose pane reports no progress is the screen it was. */}
+        <div
+          data-slot="header-edge"
+          ref={setEdgeHost}
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 empty:hidden"
+        />
       </header>
     </>
   );
@@ -661,6 +673,9 @@ interface RouteHeaderProps {
   /** An agent is starting on this screen (the bridge has not read its first screen yet). The mark
    *  turns at the loading pace with three beads in four in the info colour. See `HeaderClaim.starting`. */
   starting?: boolean;
+  /** A bar on the header's lower edge, 2px high and the header's whole width, adding no height: the pane's own
+   *  progress report (ADR 0206). Drawn in a find bar's takeover too. Fill the box (`h-full w-full`). */
+  edge?: ReactNode;
   /** Span the window on the recess, 48px tall, the row at `width` (the large-screen dashboard). See `HeaderClaim.span`. */
   span?: boolean;
 }
@@ -700,6 +715,7 @@ export function RouteHeader({
   override,
   hidden = false,
   starting = false,
+  edge,
   span = false,
 }: RouteHeaderProps) {
   const slots = useContext(HeaderSlotContext);
@@ -736,11 +752,18 @@ export function RouteHeader({
   // `override ?? (…)`, moved a level out: while a route owns the row, its center and right items are
   // not rendered at all rather than rendered and hidden — same as when this was one component, and
   // the reason `queryByText` for a yielded breadcrumb still finds nothing.
+  const edgeBar = edge === undefined || !slots.edge ? null : createPortal(edge, slots.edge);
   if (overridden) {
-    return slots.override ? createPortal(override, slots.override) : null;
+    return (
+      <>
+        {slots.override ? createPortal(override, slots.override) : null}
+        {edgeBar}
+      </>
+    );
   }
   return (
     <>
+      {edgeBar}
       {slots.center ? createPortal(children, slots.center) : null}
       {slots.right ? createPortal(<>{rightLead}{rightTrail}</>, slots.right) : null}
     </>

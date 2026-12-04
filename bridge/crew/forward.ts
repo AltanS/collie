@@ -127,7 +127,9 @@ const FORWARDABLE: readonly RegExp[] = [
   // `activity.json` owns the pane's shared seen mark (ADR 0003). Additive-optional (§7.1).
   // `parent` (ADR 0205): a person puts the pane under another one, a WRITE to the member whose `pane-parents.json`
   // keeps the choice. A member below `paneRelation: 2` is refused before any dial (`relation.member_too_old`).
-  /^pane\/[^/]+(?:\/(?:reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|parent|answer|send|abort|clear|dequeue|action|pins|held|arrived))?$/,
+  // `clipboard` (ADR 0206): the text of a program's copy, a WRITE-gated read to the member that holds the copy in
+  // memory. The lead masks the answer's `text` like a screen it forwards. Additive-optional: an older member answers 404.
+  /^pane\/[^/]+(?:\/(?:reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|parent|answer|send|abort|clear|dequeue|action|pins|held|arrived|clipboard))?$/,
   // One picture under the Files root, as bytes (ADR 0090): off the disk of the member that owns the
   // pane or the space, like the Files read it sits beside. Mirrors `PANE_FILES_IMAGE_ROUTE` and
   // `WORKSPACE_FILES_IMAGE_ROUTE` in bridge/server.ts one-for-one. Additive-optional (§7.1).
@@ -245,7 +247,7 @@ const FORWARDABLE: readonly RegExp[] = [
  * by pane or by space. A picture (`files/image`) and a blob are bytes, never text, and stay byte for
  * byte, and so does every write's answer.
  */
-export type TextAnswer = "pane" | "history" | "chat" | "changes" | "files" | "sent" | "pins";
+export type TextAnswer = "pane" | "history" | "chat" | "changes" | "files" | "sent" | "pins" | "clipboard";
 
 /** Which {@link TextAnswer} a crew route answers with, or `null` for a route whose answer is not text. */
 export function textAnswerOf(route: string): TextAnswer | null {
@@ -260,6 +262,8 @@ export function textAnswerOf(route: string): TextAnswer | null {
   if (route === "sent") return "sent";
   // A pin is a copy of what a session said (M90): its list and its one pin are masked again on the lead.
   if (/^pane\/[^/]+\/pins$/.test(route)) return "pins";
+  // The text of a member's copy (ADR 0206): cleaned and masked again on the lead, as the member's screen is.
+  if (/^pane\/[^/]+\/clipboard$/.test(route)) return "clipboard";
   return null;
 }
 

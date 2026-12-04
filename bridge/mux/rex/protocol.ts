@@ -6,6 +6,7 @@
 // takes only what it needs, checks it, and drops anything it does not recognise instead of throwing.
 
 import type { JsonObject, JsonValue } from "../../json.ts";
+import { isProgressReportState, type MuxListenPort, type MuxPortList, type MuxPortStatus, type PaneSignal } from "../pane-signals.ts";
 import { NO_BINARY_CODE, TIMED_OUT_CODE } from "./exec.ts";
 
 /** One session from `rex ls --json --short=false`. */
@@ -373,6 +374,7 @@ export function parseCreated(stdout: string): RexCreated {
 export type RexEvent =
   | { readonly kind: "topology" }
   | { readonly kind: "pane"; readonly blockId: string }
+  | { readonly kind: "signal"; readonly blockId: string; readonly signal: PaneSignal }
   | { readonly kind: "ignored" };
 
 /** Session-scoped event types that change the herd's shape or names. */
@@ -421,9 +423,138 @@ export function parseEvent(line: string): RexEvent | null {
   const block = innerType === "block_event" ? asObject(inner.payload) : null;
   if (block !== null) {
     const blockId = str(block.block_id);
-    if (blockId !== "" && PANE_BLOCK_EVENTS.has(str(block.name))) return { kind: "pane", blockId };
+    const name = str(block.name);
+    if (blockId !== "" && PANE_BLOCK_EVENTS.has(name)) return { kind: "pane", blockId };
+    if (blockId !== "" && str(block.creator_name) === REX_TERMINAL_CREATOR) {
+      const signal = parseSignal(name, asObject(block.payload));
+      if (signal !== null) return { kind: "signal", blockId, signal };
+    }
   }
   return { kind: "ignored" };
+}
+
+// ── pane signals (bridge/mux/pane-signals.ts) ─────────────────────────────────────────────────────
+//
+// Probed on API revision 19, 2026-12-04, in a lab session (the captures are bridge/mux/rex/captures/
+// pane-signals.jsonl). Each payload is the program's output as rex decoded it, so every reader below takes
+// only the fields it needs, checks each, ignores any field it does not know (a later revision may add
+// some; the reporter's server was on revision 31), and drops a payload it cannot read rather than guess.
+
+/** The longest notification text read at all, in UTF-16 units. Rex itself drops an OSC 9 past about 2 KiB. */
+export const SIGNAL_TEXT_MAX = 8192;
+/** The most ports one list may hold; a longer list is cut. A real terminal holds a handful. */
+export const PORT_LIST_MAX = 64;
+
+/**
+ * Probed: `9;4;7;5`, an OSC 9;4 with a state rex does not know, arrives as a NOTIFICATION with an empty
+ * title and the body `4;7;5`. That is a progress report gone wrong, not words for a person: dropped.
+ */
+const STRAY_PROGRESS_BODY = /^4;/u;
+
+/** A whole number in a range, or null. */
+function wholeIn(value: JsonValue | undefined, min: number, max: number): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null;
+}
+
+/** One block event's payload as a pane signal, or null when it is none or cannot be read. */
+export function parseSignal(name: string, payload: JsonObject | null): PaneSignal | null {
+  if (payload === null) return null;
+  switch (name) {
+    case "bell":
+      return { kind: "bell" };
+    case "desktop_notification":
+      return notificationSignal(payload);
+    case "progress_report":
+      return progressSignal(payload);
+    case "ports_changed":
+      return { kind: "ports", ...portList(payload) };
+    case "clipboard_written":
+      return clipboardSignal(payload);
+    default:
+      return null;
+  }
+}
+
+function notificationSignal(payload: JsonObject): PaneSignal | null {
+  const title = str(payload.title);
+  const body = str(payload.body);
+  if (title.length > SIGNAL_TEXT_MAX || body.length > SIGNAL_TEXT_MAX) return null;
+  // Probed: an empty OSC 9 arrives with both empty. Nothing to say is no notification.
+  if (title.trim() === "" && body.trim() === "") return null;
+  if (title === "" && STRAY_PROGRESS_BODY.test(body)) return null;
+  return { kind: "notification", title, body };
+}
+
+function progressSignal(payload: JsonObject): PaneSignal | null {
+  const state = str(payload.state);
+  if (state === "remove") return { kind: "progress", state };
+  if (!isProgressReportState(state)) return null;
+  // Probed: rex clamps `1;300` to 100 itself; the schema still allows up to 255, so clamp again.
+  const raw = wholeIn(payload.progress, 0, 255);
+  if (state === "indeterminate" || raw === null) return { kind: "progress", state };
+  return { kind: "progress", state, value: Math.min(100, raw) };
+}
+
+/** A port list, from the `ports_changed` payload or the `ports` method's answer: the same shape. */
+function portList(payload: JsonObject): MuxPortList {
+  const word = str(payload.status);
+  // Rex: "Treat any other value as 'partial'."
+  const status: MuxPortStatus = word === "ok" || word === "unsupported" ? word : "partial";
+  const ports: MuxListenPort[] = [];
+  for (const entry of list(payload.ports)) {
+    if (ports.length >= PORT_LIST_MAX) break;
+    const raw = asObject(entry);
+    if (raw === null) continue;
+    // Rex: "Skip an entry whose protocol you don't know."
+    if (str(raw.protocol) !== "tcp") continue;
+    const port = wholeIn(raw.port, 1, 65_535);
+    const address = str(raw.address).trim();
+    if (port === null || address === "" || address.length > 64) continue;
+    const owner = pid(raw.pid);
+    ports.push(owner === null ? { port, address } : { port, address, pid: owner });
+  }
+  // `processes` is never read: it names users, paths and folders, and the bridge needs none of them.
+  return { status, ports };
+}
+
+/** A copy's signal while {@link clipboardSignal} fills it. */
+type ClipboardSignal = Extract<PaneSignal, { kind: "clipboard" }>;
+type MutableClipboardSignal = { -readonly [K in keyof ClipboardSignal]: ClipboardSignal[K] };
+
+function clipboardSignal(payload: JsonObject): PaneSignal | null {
+  const text = typeof payload.text === "string" ? payload.text : undefined;
+  const bytes = wholeIn(payload.bytes, 0, Number.MAX_SAFE_INTEGER);
+  const ref = wholeIn(payload.id, 1, Number.MAX_SAFE_INTEGER);
+  // An empty copy has nothing to offer; neither has a copy with no text and nothing to read it by.
+  if (text === "") return null;
+  if (text === undefined && (ref === null || bytes === 0)) return null;
+  const signal: MutableClipboardSignal = { kind: "clipboard" };
+  if (text !== undefined) signal.text = text;
+  if (bytes !== null) signal.bytes = bytes;
+  if (ref !== null) signal.ref = ref;
+  return signal;
+}
+
+/** `rex block call -b <id> ports`: the same list a `ports_changed` event carries. */
+export function parsePorts(stdout: string): MuxPortList {
+  return portList(parseObject(stdout, "rex block call ports"));
+}
+
+/** One part of `rex block call -b <id> clipboard_read`. */
+export interface RexClipboardPart {
+  readonly data: string;
+  /** The whole copy, in bytes. */
+  readonly total: number;
+  readonly eof: boolean;
+}
+
+/** `rex block call -b <id> clipboard_read '{"id":n,"offset":o}'`: `{ id, data, total, eof }`. Probed. */
+export function parseClipboardPart(stdout: string): RexClipboardPart {
+  const parsed = parseObject(stdout, "rex block call clipboard_read");
+  if (typeof parsed.data !== "string") throw new Error("unexpected response from rex block call clipboard_read: missing data");
+  const total = wholeIn(parsed.total, 0, Number.MAX_SAFE_INTEGER);
+  if (total === null) throw new Error("unexpected response from rex block call clipboard_read: missing total");
+  return { data: parsed.data, total, eof: parsed.eof === true };
 }
 
 // ── what a window's label means ─────────────────────────────────────────────────────────────────

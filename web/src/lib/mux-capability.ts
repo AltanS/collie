@@ -11,8 +11,8 @@ import {
 } from "@/lib/operator-config";
 import { useAuthedUrl } from "@/lib/authed-url";
 import { normalizeHost, normalizeSession, type Scope } from "@/lib/scope";
-import { getSessionCard, useSessionCard } from "@/lib/session-cards";
-import type { MuxCapability, MuxConfig, MuxTopologyLatency, SessionSummary } from "@/lib/types";
+import { getSessionCard, otherLocalSessionNames, subscribeSessionCards, useSessionCard } from "@/lib/session-cards";
+import type { MuxCapability, MuxConfig, MuxTopologyLatency, PaneSignalKind, SessionSummary } from "@/lib/types";
 
 // THE ONE QUESTION THE UI MAY ASK ABOUT THE MULTIPLEXER: "can you do this?" — never "which one are
 // you?" (M10/06). Every control whose backing verb an adapter may lack comes through here, and the
@@ -313,6 +313,29 @@ export function useMuxCapability(capability: MuxCapability, scope?: Scope): MuxC
 /** {@link muxDeclared}, asked of the machine the scope names. A program's controls come through here. */
 export function useMuxDeclared(capability: MuxCapability, scope?: Scope): boolean {
   return muxDeclared(useScopedMuxConfig(scope), capability);
+}
+
+/** Whether a declaration lists a pane signal kind. An absent list (an older bridge) is none. */
+export function muxReportsSignal(cfg: MuxConfig | null, kind: PaneSignalKind): boolean {
+  return cfg?.paneSignals?.includes(kind) === true;
+}
+
+/**
+ * Whether the setting for program notifications is offered: at least one of the lead's own sessions
+ * lists `notification` in its `MuxConfig.paneSignals`. The primary answers off the machine's block; each other
+ * local session answers off its own block (read once per page load). A crew member's sessions send no
+ * program notification, so they are not asked. Absent or unread reads as no, so the switch never shows for a
+ * program nobody said can send one.
+ */
+export function usePaneNotificationsOffered(): boolean {
+  const lead = useMuxConfig();
+  const others = useSyncExternalStore(subscribeSessionCards, otherLocalSessionNames, otherLocalSessionNames);
+  useEffect(() => {
+    for (const session of others === "" ? [] : others.split("\n")) void loadSessionMuxConfig({ session });
+  }, [others]);
+  const fromOthers = () => others !== "" && others.split("\n").some((session) => muxReportsSignal(getSessionMuxConfig({ session }), "notification"));
+  const sessions = useSyncExternalStore(subscribeOperatorConfig, fromOthers, fromOthers);
+  return muxReportsSignal(lead, "notification") || sessions;
 }
 
 /**

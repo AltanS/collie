@@ -293,6 +293,7 @@ the same handlers. There is no second handler set, no second semantic, and no He
 | `DELETE` | `/crew/v1/pane/:id/pins?pin=<id>` | `DELETE …/pins?pin=<id>` | forwarded, additive-optional (§7.1), added 2026-11-06 (M90). Drops one pin from that member's file and answers `204`, also when the pin was already gone. A WRITE, gated and refused as the POST is; the member records `pin.remove`, the lead `pins`. A peer that predates it answers 404 |
 | `DELETE` | `/crew/v1/pane/:id/held?request=<id>` | `DELETE …/held?request=<id>` | forwarded, additive-optional (§7.1), added 2026-11-07 (issue 740). The Cancel or Dismiss on a queued row of a pane on that member, whose hold queue keeps the row: the same answer as the member's own `DELETE /api/send/<id>?pane=<id>`. A held request ends `cancelled` and an ended row is dismissed, both `200` `{ result }`; a request going out now is `409` `{ result: "refused", reason, receipt? }`; a row the pane does not hold is `404`. A WRITE, gated and refused as the pins `DELETE` is; the member records `send-cancel` and the lead records `send-cancel` for the forward, neither with text. Only a `DELETE` ends a row: any other method at `…/held` is answered `405` and audited on neither side. A peer that predates it answers 404, which the phone reads as a row already gone |
 | `POST` | `/crew/v1/pane/:id/arrived` | `POST …/arrived` | forwarded, additive-optional (§7.1), added 2026-11-16 (M102 spec 01). The person's "It arrived" on a send of a pane on that member whose receipt ended `unknown`, with the body `{ requestId }`: the member's store keeps the receipt and writes `word: "arrived"` beside its outcome, which stays `unknown`. `200` `{ word: "arrived" }`; an id the pane does not hold, or one of another pane, is `404`; a receipt that did not end `unknown`, or is already marked, is `409`. A WRITE, gated and refused as the pins `POST` is; the member records `send-arrived` and the lead records `send-arrived` for the forward, neither with text. A peer that predates it answers 404. The commit's `override: true` rides the `…/reply` body beside `rowsHash` (additive-optional): the member keeps it only on a request that names the phone's own request id, and a member that predates it ignores it |
+| `POST` | `/crew/v1/pane/:id/clipboard` | `POST …/clipboard` | forwarded, additive-optional (§7.1), added 2026-12-04 (ADR 0206). The text of a copy a program in a pane of **the peer machine** made (OSC 52), by the copy's id from the pane's `clipboard` mark: `{ id }` answers `200 { text }`, an id that is not the pane's newest live copy `404 { error: "clipboard.gone" }`, a body with no id `400`. The member holds the copy in memory for ten minutes and cleans it as its screen text. A WRITE-gated read: refused by the member's own device gate like every pane write (§12), and the lead masks the `text` again as it masks a forwarded screen (§9.1). The member audits `pane.clipboard` with the copy's id and size, never its text. A peer that predates it answers 404, which the phone reads as "gone" |
 | `POST` | `/crew/v1/pane/:id/walky` | none: the lead's own call, beside `GET /api/pane/:id/walky` (`WALKY_PANE_ROUTE`) | forwarded, additive-optional (§7.1), added 2026-10-17 (M62). A walky talky message the LEAD routes to the member that owns the pane, `:id` the pane id or `all` for every agent pane there, with the lead's attestation in the body (§21). A WRITE on the write budget, refused before it is attempted when the member is not taking writes (§10.3). Never a phone's: the browser path answers only the GET on this path, and the member answers the POST only from its lead, through walky's own handler and never through the reply handler. It is not behind the member's device gate, because no phone stands behind it and the attestation is what admits it. Audited `walky.deliver` on both sides (§12). A peer that predates it answers 404, which the lead writes as `refused: older member` in the receipt |
 | `POST` | `/crew/v1/tab` | `POST /api/tab` (`:218`) | forwarded |
 | `POST` | `/crew/v1/tab/:id/rename\|close` | `TAB_ACTION_ROUTE` (`:102`, matched `:234`) | forwarded |
@@ -932,6 +933,29 @@ updated machines, so build skew is the steady state (§7), and this section is t
   under the listing's root; an older member sends none. `CREW_PROTOCOL_VERSION` stays `2`, no new route, no new
   verb and no new header. A lead's `/api/config?host=<member>` publishes the member's `mention` number (the
   `hello` field above), capped at the lead's own.
+
+- **A pane gained four optional pane-signal fields** (added 2026-12-04, ADR 0206). What a program in the pane told its
+  terminal, as the member's own store made it (`bridge/pane-signals-store.ts`): `paneProgress` (`{ state, value? }`,
+  a state word of `set`, `indeterminate`, `pause` or `error` and a whole percent), `ports` (`[{ port, url? }]`, a
+  `url` only for a bind the member's tailnet reaches, which the lead reads as a mark and nothing more),
+  `lastBellAt` (epoch ms of the newest bell no attached terminal had in front, from the member's own activity
+  ledger, so the bell's unseen mark is one shared fact like `lastSeenAt`), and `clipboard` (`{ id, bytes, at,
+  tooLarge? }`, that the member holds a copy, never its text). The lead reads each again in its own store's shape
+  (`bridge/pane-signals-wire.ts`, called by `untagPane`): a known state word and a whole percent, at most 64 whole
+  port numbers, a finite positive time, and a
+  copy id of at most 64 URL-safe characters with a whole size; anything else drops the field. **The lead keeps
+  no link text a member wrote**: a port that carries a `url` gets a link the lead builds itself,
+  `http://<host>:<port>`, where `<host>` is the DNS name in the trust store's address for that member, the host
+  the lead dials; an address that is an IP literal or `localhost` gives no link. **An older lead gets neither
+  `clipboard` nor a port `url`**: a lead from before the fields copies a member's unknown pane fields through to
+  its phone and its client tokens, so the member sends the two only when the sweep's `X-Crew-Lead-Reads` header
+  says `paneSignals=1` or more (the header is described below), and otherwise strips `clipboard` and each port's
+  `url`, keeping progress, the bell time and the port numbers. The text of a copy
+  crosses only through `POST /crew/v1/pane/:id/clipboard` (the table above), masked again by the lead. A
+  member's program **notification** is not carried in this version: the member's sink is muted in peer mode
+  (`herdPushGate`), so only a program on the lead's own machine can ask for a push. Additive-optional with the
+  closed reading this section requires: **absent means none**, exactly as before the fields. An older member sends
+  none. `CREW_PROTOCOL_VERSION` stays `2`, no new verb and no new header.
 
 - **A pane gained an optional `relationClaim`, and the lead resolves it** (added 2026-12-02, ADR 0204,
   from pull requests 860 and 781). It is what the member's sources say about the pane's parent, BEFORE

@@ -17,6 +17,7 @@
 //    It is host-local for every adapter because a mux adapter is host-local by rule (ADR 0011).
 
 import { formatMuxKey, parseMuxKey } from "./keys.ts";
+import { PANE_SIGNAL_KINDS, type PaneSignalKind } from "./pane-signals.ts";
 
 /**
  * Every capability an adapter may declare, in Collie's words.
@@ -177,6 +178,14 @@ export interface MuxCapabilityDeclaration {
    * adapter never said.
    */
   readonly topologyLatency: MuxTopologyLatency;
+  /**
+   * Which pane signals this multiplexer's watch reports (bridge/mux/pane-signals.ts): a bell, a request
+   * for a notification, progress, listening ports, a copy to the clipboard. A FACT, declared like
+   * {@link spaces}: it answers "which of these can arrive", never "may the bridge do something", so it is
+   * no capability. Published per session under `mux` in `/api/config`; the phone draws a signal's setting
+   * only where it is declared. Empty by default, the harmless direction: a setting nobody can use stays hidden.
+   */
+  readonly paneSignals: readonly PaneSignalKind[];
 }
 
 /**
@@ -202,6 +211,8 @@ export interface MuxCapabilityInput {
   readonly spaces?: MuxSpaceCapacity;
   /** Required — see {@link MuxCapabilityDeclaration.topologyLatency} for why there is no default. */
   readonly topologyLatency: MuxTopologyLatency;
+  /** The pane signals the watch reports. Omitted reads as none. */
+  readonly paneSignals?: readonly PaneSignalKind[];
 }
 
 /**
@@ -250,6 +261,8 @@ export function declareCapabilities(input: MuxCapabilityInput): MuxCapabilityDec
     notes: input.notes ?? {},
     spaces: input.spaces ?? "many",
     topologyLatency: input.topologyLatency,
+    // In the list's own order, each kind once, so two declarations of the same set compare equal.
+    paneSignals: PANE_SIGNAL_KINDS.filter((kind) => input.paneSignals?.includes(kind) === true),
   };
 }
 

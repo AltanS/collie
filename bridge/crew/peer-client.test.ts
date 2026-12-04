@@ -302,7 +302,7 @@ describe("PeerClient — the request the lead sends (§6)", () => {
     await c.snapshot(laptop);
     await c.snapshot(laptop, NARROW_VIEW, false, { leadRelease: null });
     await c.snapshot(laptop, NARROW_VIEW, true, { leadRelease: "1.5.0" });
-    expect(calls.map((call) => new Headers(call.init.headers).get("X-Crew-Lead-Reads"))).toEqual(["paneRelation=2", "paneRelation=2", "paneRelation=2"]);
+    expect(calls.map((call) => new Headers(call.init.headers).get("X-Crew-Lead-Reads"))).toEqual(Array.from({ length: 3 }, () => "paneRelation=2, paneSignals=1"));
   });
 
   test("X-Crew-Lead-Line rides beside the release, and never without it (M60 spec 01)", async () => {

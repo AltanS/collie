@@ -114,6 +114,7 @@
   "notifications.needsYou",
   "notifications.newVersion",
   "notifications.perAgent",
+  "notifications.program",
   "notifications.push",
   "notifications.pushWords",
   "pane.hooks",

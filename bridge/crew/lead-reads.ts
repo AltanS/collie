@@ -10,12 +10,17 @@
 // read is a feature not sent. A header with no readable pair is absent, and absent means the lead reads none of
 // it, the closed reading of §7.1. An older member ignores the header; an older lead sends none.
 import { CREW_PANE_RELATION_FIELD, PANE_RELATION_VERSION } from "../pane-relation.ts";
+import { CREW_PANE_SIGNALS_FIELD, PANE_SIGNALS_READ_VERSION } from "../pane-signals-wire.ts";
 
 /** The request header the lead's sweep carries. */
 export const LEAD_READS_HEADER = "X-Crew-Lead-Reads";
 
 /** The numbers this build's lead states. */
-const OWN_READS: readonly (readonly [string, number])[] = [[CREW_PANE_RELATION_FIELD, PANE_RELATION_VERSION]];
+const OWN_READS: readonly (readonly [string, number])[] = [
+  [CREW_PANE_RELATION_FIELD, PANE_RELATION_VERSION],
+  // ADR 0206: this lead reads a member's pane signals again, so the member may send its copy marks and port links.
+  [CREW_PANE_SIGNALS_FIELD, PANE_SIGNALS_READ_VERSION],
+];
 
 /** The most pairs a member reads; the pairs beyond it are ignored. */
 const MAX_PAIRS = 64;

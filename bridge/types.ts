@@ -13,6 +13,7 @@ import type { PaneUsage } from "./usage.ts";
 import type { ChatBody } from "./journal/live.ts";
 import type { AgentSessionRef, TranscriptEntry } from "./journal/types.ts";
 import type { MuxCapability, MuxSpaceCapacity, MuxTopologyLatency } from "./mux/capabilities.ts";
+import type { PaneClipboardMark, PanePort, PaneProgressReport, PaneSignalKind } from "./mux/pane-signals.ts";
 import type { ProgramStatus } from "./mux/program-status.ts";
 import type { PaneJob } from "./jobs-journal.ts";
 import type { PaneSubagent } from "./subagents.ts";
@@ -179,6 +180,32 @@ export interface AgentView {
    * (CREW_PROTOCOL.md §5, "A pane may carry `programStatus`"). Nothing in the app reads it yet.
    */
   programStatus?: ProgramStatus;
+  /**
+   * PANE SIGNALS (bridge/mux/pane-signals.ts, ADR 0206), each only where the pane's multiplexer declares
+   * the kind (`MuxConfig.paneSignals`) and absent otherwise, from an older bridge, and from an older member.
+   *
+   * `paneProgress`: the program's OSC 9;4 report, a state word and a whole percent. Numbers only. Cleared
+   * on `remove`, when the pane goes, when the watch goes down, and after 15 minutes with no new report.
+   * Clients from `see`.
+   */
+  paneProgress?: PaneProgressReport;
+  /**
+   * The TCP ports programs in the pane listen on, sorted, one entry per port. `url` only for a bind the
+   * phone can reach over the tailnet (all interfaces, or this machine's tailnet address), built by the
+   * bridge from its own tailnet name. No address, pid or process ever rides here. Clients from `read`.
+   */
+  ports?: PanePort[];
+  /**
+   * Epoch ms of the newest bell this pane rang while no attached terminal had it in focus (the activity
+   * ledger, bridge/activity.ts). `lastBellAt > lastSeenAt` makes any pane read as unseen. Clients from `see`.
+   */
+  lastBellAt?: number;
+  /**
+   * THAT the pane holds a copy (OSC 52), never its text: the bridge's own opaque id, the size, the time.
+   * The text is fetched by a paired device that may write to the pane (`POST /api/pane/:id/clipboard`).
+   * Never in any client token's view, at any level.
+   */
+  clipboard?: PaneClipboardMark;
   cwd: string;
   focused: boolean;
   /**
@@ -2204,6 +2231,12 @@ export interface MuxConfig {
    * put "synced 4s ago" under a multiplexer that is never stale, which is noise that means nothing.
    */
   topologyLatency?: MuxTopologyLatency;
+  /**
+   * Which pane signals this multiplexer reports (bridge/mux/pane-signals.ts): `bell`, `notification`,
+   * `progress`, `ports`, `clipboard`. Mirrors the adapter's declaration. Absent on an older bridge, which
+   * the phone reads as none: a signal's setting shows only where its kind is listed.
+   */
+  paneSignals?: PaneSignalKind[];
 }
 
 /**

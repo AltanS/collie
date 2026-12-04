@@ -113,6 +113,10 @@ export const ENTRIES: readonly SectionEntry[] = [
     load: () => import("./sections/cache").then((m) => ({ default: m.CacheSection })),
   },
   {
+    def: { id: "pane-signals", group: "Pane", title: "Pane signals", keywords: ["progress", "OSC", "ports", "port", "clipboard", "copy", "copied", "PaneSignalBar", "PaneSignalsStrip", "PortChip", "CopiedTextChip", "bell", "notification", "strip", "header", "Progress"] },
+    load: () => import("./sections/pane-signals").then((m) => ({ default: m.PaneSignalsSection })),
+  },
+  {
     def: { id: "pane-settings", group: "Pane", title: "Pane settings", keywords: ["PaneSettingsView", "sheet", "switch", "disabled"] },
     load: () => import("./sections/pane-settings").then((m) => ({ default: m.PaneSettingsSection })),
   },

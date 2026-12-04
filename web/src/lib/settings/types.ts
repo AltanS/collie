@@ -72,7 +72,8 @@ export type Condition =
   | "has-profile"
   | "math-ready"
   | "hands-free-offered"
-  | "official-newer";
+  | "official-newer"
+  | "pane-notify";
 
 /** Rows drawn once per item of a list that comes from data. No closed list of names lives in the registry. */
 export type PerItem = "harness" | "trick" | "machine" | "profile" | "pane" | "device" | "theme";

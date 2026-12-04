@@ -107,6 +107,12 @@ const PROGRAM_STATUS_FIELDS = {
   title: str,
 } as const satisfies FieldTable;
 
+/** The fields of a pane's progress report (mux/pane-signals.ts `PaneProgressReport`). */
+const PANE_PROGRESS_FIELDS = {
+  state: str,
+  value: num,
+} as const satisfies FieldTable;
+
 /** The parent address of a relation (ADR 0204): the parent row's own address fields. */
 const RELATION_PARENT_FIELDS = {
   paneId: str,
@@ -160,6 +166,16 @@ const PANE_FIELDS = {
     return { parent: picked, source };
   },
   quietWhenDone: bool,
+  // The pane signals at `see` (ADR 0206, bridge/api/pane-reach.ts): a progress state with a percent, and
+  // the time of the newest bell. Numbers and a state word; `ports` is a `read` field and `clipboard` no
+  // client's, so neither is here.
+  paneProgress: (v) => {
+    const record = asJsonObject(v);
+    if (record === undefined) return undefined;
+    const picked = pickFields(record, PANE_PROGRESS_FIELDS);
+    return picked.state === undefined ? undefined : picked;
+  },
+  lastBellAt: num,
 } as const satisfies FieldTable;
 
 /** The session entry fields: cli/sessions.ts matches a pane to its entry and prints its mux. */

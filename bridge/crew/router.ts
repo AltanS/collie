@@ -30,6 +30,7 @@ import { MENTION_VERSION } from "../mention.ts";
 import { PANE_SEEN_VERSION } from "../pane-seen.ts";
 import { ORDER_VERSION } from "../order-store.ts";
 import { leadReadsRelations, paneRelationServed, withoutRelationFields } from "../pane-relation.ts";
+import { leadReadsPaneSignals, withoutLeadUnsafeSignals } from "../pane-signals-wire.ts";
 import { apiPathFor, CLIENT_FORWARD_VERSION, CLIENT_ROUTE_PREFIX, LEAD_CLIENT_HEADER, parseLeadClient } from "./forward.ts";
 import { leadLabel } from "./merge.ts";
 import { HOST_PARAM } from "./registry.ts";
@@ -1634,7 +1635,11 @@ export function createCrewRouter(deps: CrewRouterDeps): CrewHandler {
       // them, known by the numbers its sweep states (`X-Crew-Lead-Reads`). An older lead would pass them
       // through to its phone and a read token unmasked; it sends no such header and gets rows with no
       // trace of the feature.
-      const body = leadReadsRelations(parseLeadReads(headerValue(req, LEAD_READS_HEADER))) ? answer : withoutRelationFields(answer);
+      const leadReads = parseLeadReads(headerValue(req, LEAD_READS_HEADER));
+      const related = leadReadsRelations(leadReads) ? answer : withoutRelationFields(answer);
+      // ADR 0206: a copy mark and a port link go only to a lead that reads the pane signals again; an older lead
+      // would pass them to its phone and its client tokens as the member wrote them.
+      const body = leadReadsPaneSignals(leadReads) ? related : withoutLeadUnsafeSignals(related);
       // No `etag` and no conditional handling: the lead re-serialises this body into its merged
       // snapshot, so a 304 here would save a transfer the lead cannot pass on and would leave it
       // with nothing to merge. Proxied reads (§9.1, M4/05) are the opposite case and keep theirs.
