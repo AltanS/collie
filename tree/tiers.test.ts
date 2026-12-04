@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 
 import { NODE_ATTRS, NODE_KIDS, NODE_KINDS, nodeTier, type NodeKind } from "../web/src/lib/tricks/schema.ts";
 import { KINDS, KIND_NAMES, OPEN_KIND_NAMES, kindsOfTier, openChildren, tierOf, type KindName } from "./vocabulary.ts";
@@ -94,9 +94,11 @@ describe("the web bundle carries the names and not the table", () => {
     for (const file of webSources(join(root, "web", "src"))) {
       for (const [, target = ""] of readFileSync(file, "utf8").matchAll(/from "((?:\.\.\/)+tree\/[^"]+)"/g)) {
         const name = target.slice(target.indexOf("tree/"));
-        (importers[name] ??= []).push(relative(root, file));
+        // One spelling on every platform: Windows joins a path with a backslash, and the list below is written with a slash.
+        (importers[name] ??= []).push(relative(root, file).split(sep).join("/"));
       }
     }
     expect(importers).toEqual({ "tree/kinds.ts": ["web/src/lib/tricks/schema.ts"] });
-  });
+    // The walk reads every source file of the web app: 80 ms on a warm Linux disk, 7 s on the cold Windows guest, so the limit is the file's own.
+  }, 60_000);
 });

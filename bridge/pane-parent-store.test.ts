@@ -156,7 +156,8 @@ describe("the parent store's file on disk", () => {
     await store.load();
     await store.set("default", "p2", { parent: "p1" });
     const file = join(dir, "pane-parents.json");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    // NTFS has no POSIX mode bits (stat() says 0o666), so the mode is read only where there are some.
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ v: 1, sessions: { default: { p2: { parent: "p1" } } } });
     const again = new PaneParentStore(parentFileIo(dir));
     await again.load();

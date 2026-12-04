@@ -456,6 +456,14 @@ export const ACK_MANIFEST = {
     channel: "echo",
     why: "A trick's control swaps its glyph for Collie's spinner on the spot it was tapped until the receipt lands, and the trick's new parts redraw in place; a failed or unknown receipt is written in that part's own frame line, under the control, because it is about that one part (lib/tricks/part-frame.tsx).",
   },
+  readPaneClipboard: {
+    channel: "echo",
+    why: "The copied-text chip on a pane's signals strip (components/pane-copy-chip.tsx): the tap puts the text on the clipboard and the chip itself turns to its copied state, which is the receipt where the person tapped; a text of several lines or a masked one opens the one sheet that asks first, which is its own answer; a read that fails lands in the status line (`Couldn't copy to clipboard`), and a copy the bridge no longer keeps says so there and the chip leaves, because the text did not come and the person must know why.",
+  },
+  setPaneParent: {
+    channel: "silent",
+    why: "The row menu's Move under… and Move out, and the drag (components/move-rows.tsx, sendParent): the sheet closes first and the row standing in its new place on the next read is the answer (stampTopology brings it at once), and a request the bridge already holds changes nothing; a refusal is a status toast in the bridge's own words.",
+  },
 // `satisfies`, not an annotation: the KEYS stay known to the compiler (so a typo'd name is a type
 // error at any reader, rather than a silent `undefined`), while every entry is still checked against
 // the contract above. An open `Record<string, AckEntry>` annotation would throw that evidence away.
