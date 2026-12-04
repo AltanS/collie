@@ -1342,6 +1342,27 @@ describe("other names of a harness (M56 spec 14 review)", () => {
   });
 });
 
+describe("a viewer in front (identity.viewerInFront, bridge/surface/relay.ts)", () => {
+  const path = ["identity", "viewerInFront"] as const;
+
+  it("claude declares the flag its session host names the viewer by; a profile that declares nothing has none", () => {
+    expect(parseProfile(rawClaude()).identity.viewerInFront).toEqual({ hostFlag: "--spawned-by" });
+    expect(parseProfile(rawCodex()).identity.viewerInFront).toBeUndefined();
+    expect(parseProfile(change(rawClaude(), path, undefined)).identity.viewerInFront).toBeUndefined();
+  });
+
+  it("only an object with exactly one long flag is a shape: a boolean, another key, or a flag that is not a long one is named", () => {
+    expect(failure(change(rawClaude(), path, true)).path).toBe("identity.viewerInFront");
+    expect(failure(change(rawClaude(), path, false)).path).toBe("identity.viewerInFront");
+    expect(failure(change(rawClaude(), path, "--spawned-by")).path).toBe("identity.viewerInFront");
+    expect(failure(change(rawClaude(), path, {})).path).toBe("identity.viewerInFront.hostFlag");
+    expect(failure(change(rawClaude(), path, { hostFlag: "--spawned-by", binary: "x" })).path).toBe("identity.viewerInFront.binary");
+    for (const flag of ["", "spawned-by", "-s", "--", "--Spawned", "--spawned by", "--spawned=1", 7]) {
+      expect(failure(change(rawClaude(), path, { hostFlag: flag })).path).toBe("identity.viewerInFront.hostFlag");
+    }
+  });
+});
+
 // M69 spec 02: the steer keys. The witness patterns are pinned on the lab's captures of pi 1.3.0, Codex
 // 0.164.0 and OMP 18.6.1 (web/src/fixtures/panes/*-{steer,queue}-*--w120.txt, 2026-10-23).
 describe("the steer keys (M69)", () => {

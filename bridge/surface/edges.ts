@@ -32,13 +32,18 @@
 // dropped. Held edges are capped ({@link HELD_EDGES_MAX}) and live in memory only: a restart forgets them.
 // A target that says nothing drops at once, as it always did.
 //
-// A VIEWER IN FRONT (2026-12-02). A harness that moved its session into a host process of its own leaves a
-// viewer as the pane's foreground, and the agent that writes the hooks runs under it, never in the
-// foreground. Such an edge is placed when its parent chain reaches a foreground pid through the edge's own
-// harness binary alone, with no shell or other program in between (surface/relay.ts has the rule and why it
-// keeps a nested run dropped). It needs the router's process table ({@link EdgeRouterDeps.table}); without
-// one, or on a host with no reading, the edge is dropped as before. A placed relayed edge is still told as
-// another process of the pane ({@link EdgeRouterDeps.onForeign}).
+// A VIEWER IN FRONT (2026-12-02, PR 891; .adr/0206). A harness that moved its session into a host process of
+// its own leaves a viewer as the pane's foreground, and the agent that writes the hooks runs under a session
+// host, never in the foreground. Such an edge is placed only when its profile declares that shape
+// (`identity.viewerInFront`), the router has a process table ({@link EdgeRouterDeps.table}), and the walk of
+// surface/relay.ts proves it: a chain of the profile's binary alone up to a session host that names, through
+// the profile's flag, a viewer in the pane's foreground. A name chain with no such host, a shell or any other
+// program in between, and every read that fails, keep the edge dropped `not-foreground`. Without a table, on
+// a host with no reading, or for a profile that declares no shape, every edge is handled as before. A placed
+// relayed edge is still told as another process of the pane ({@link EdgeRouterDeps.onForeign}). Its end edge
+// ends only its own source. While two live relayed writers claim one pane (one viewer whose host runs two
+// sessions), the router cannot know which one the viewer shows: the pane's source is dropped, and their edges
+// only ask for a fresh read until one of them is gone ({@link EdgeRouter.mayHold}).
 //
 // THE START'S MODEL. A start edge may name the model the session starts on (`EdgeRecord.model`). The
 // router keeps it on the pane's hook source, carries it over the later edges of the same pid, and drops
@@ -78,7 +83,7 @@ import type { JsonValue } from "../json.ts";
 import type { MuxOutcome } from "../mux/types.ts";
 import type { ModelReading } from "../pane-model.ts";
 import { edgeKindOf, type EdgeKind } from "../../web/src/lib/surface/edges.ts";
-import { harnessBinaryOf, relayedBy, type ProcessTable } from "./relay.ts";
+import { relayedBy, viewerHostingOf, type ProcessTable } from "./relay.ts";
 import { findProfile, loadProfiles } from "../../web/src/lib/surface/profile.ts";
 
 /** How often the router takes the spool. */
@@ -96,6 +101,8 @@ export const EDGE_TAG = "surface.edge";
 export const HELD_EDGES_MAX = 64;
 /** At most this many processes are remembered as "held once, never the foreground"; then the list starts over. */
 const GAVE_UP_MAX = 256;
+/** At most this many panes keep their relayed writers ({@link EdgeRouter.mayHold}); the oldest pane goes first. */
+const RELAYED_PANES_MAX = 256;
 
 export type DropReason = "unparsed" | "old" | "foreign-mux" | "no-pane" | "ambiguous" | "dead-pid" | "not-foreground";
 
@@ -179,7 +186,8 @@ export function kindOfEdge(record: EdgeRecord): EdgeKind {
 /**
  * Place one edge on one pane, or say why not. Exactly one pane across every target must match one of
  * the edge's markers; the pid must still be the writer; a reported foreground must hold the pid, or, with
- * a process `table`, be a viewer the pid runs under through its own harness binary alone (surface/relay.ts).
+ * a process `table` and a profile that declares the viewer shape, hold the viewer the pid's session host
+ * names (surface/relay.ts).
  * An edge whose markers all name other multiplexers than every target's is `foreign-mux`: its pane
  * lives under another bridge on this machine.
  */
@@ -206,12 +214,22 @@ export async function placeEdge(record: EdgeRecord, targets: readonly EdgeTarget
     const outcome = await hit.target.foreground(hit.paneId).catch(() => null);
     const pids = outcome?.ok === true ? outcome.value.flatMap((process) => (process.pid === undefined ? [] : [process.pid])) : [];
     if (pids.length > 0 && !pids.includes(record.pid)) {
-      const viewer = table === undefined ? null : await relayedBy(record, pids, table, harnessBinaryOf(record)).catch(() => null);
+      const viewer = table === undefined ? null : await relayedViewer(record, pids, table);
       if (viewer === null) return { kind: "dropped", reason: "not-foreground", pane: { session: hit.target.session, paneId: hit.paneId } };
       return { kind: "placed", target: hit.target, paneId: hit.paneId, relayedBy: viewer };
     }
   }
   return { kind: "placed", target: hit.target, paneId: hit.paneId };
+}
+
+/** The viewer an edge from outside the foreground is hosted for (surface/relay.ts), or null. Reads nothing for a profile with no viewer shape; never throws. */
+async function relayedViewer(record: EdgeRecord, foreground: readonly number[], table: ProcessTable): Promise<number | null> {
+  try {
+    const hosting = viewerHostingOf(record);
+    return hosting === null ? null : await relayedBy(record, foreground, table, hosting);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -416,6 +434,8 @@ export class EdgeRouter {
   private readonly held = new Map<string, HeldQueue>();
   /** Processes held once that never became the foreground in time: never held again. */
   private readonly gaveUp = new Set<string>();
+  /** The live relayed writers of each pane (surface/relay.ts), by pane key, then process key ({@link mayHold}). */
+  private readonly relayed = new Map<string, Map<string, { readonly pid: number; readonly pidStartTime: number }>>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private taking = false;
   private lastLiveness = Number.NEGATIVE_INFINITY;
@@ -562,14 +582,17 @@ export class EdgeRouter {
 
   /** Apply one placed edge: the pane's hook source, the journal line, the delivery. `heldMs`: how long it waited. */
   private apply(record: EdgeRecord, placement: Extract<Placement, { kind: "placed" }>, at: number, heldMs: number | null): void {
-    const kind = kindOfEdge(record);
     const key = keyOf(placement.target.session, placement.paneId);
+    const relayed = placement.relayedBy !== undefined;
     // The agent runs under the viewer in front: the pane's part may still be the viewer's, not the agent's.
-    if (placement.relayedBy !== undefined) this.foreign({ session: placement.target.session, paneId: placement.paneId }, record);
+    if (relayed) this.foreign({ session: placement.target.session, paneId: placement.paneId }, record);
+    const rereadOnly = relayed && !this.mayHold(key, record, kindOfEdge(record));
+    const kind = rereadOnly ? "reread" : kindOfEdge(record);
+    // A reread-only edge leaves the pane's source as mayHold left it: its kind is never `end`, and it remembers nothing.
     if (kind === "end") {
       this.noteEnded(key);
       this.forget(key);
-    } else {
+    } else if (!rereadOnly) {
       const model = modelAfter(this.sources.get(key), record);
       const prompt = promptStateAfter(this.sources.get(key), record, kind);
       const prompts = promptsAfter(this.sources.get(key), record, kind);
@@ -592,9 +615,36 @@ export class EdgeRouter {
         ...(record.model === undefined ? [] : [`model=${record.model}`]),
         ...(heldMs === null ? [] : [`held=${String(heldMs)}ms`]),
         ...(placement.relayedBy === undefined ? [] : [`via=${String(placement.relayedBy)}`]),
+        ...(rereadOnly ? ["as=reread"] : []),
       ].join(" "),
     );
     this.deliver(placement.target, placement.paneId, { kind, record, at });
+  }
+
+  /**
+   * Note a relayed writer on its pane; true when its edge may act as the pane's source. False, and the edge
+   * only asks for a fresh read, while ANOTHER live relayed writer claims the pane too (contested: the router
+   * cannot know which hosted session the viewer shows, so the source of either is dropped and neither takes
+   * it), and for an end edge while the pane's source is another process's (it ends only its own). An end
+   * edge takes its writer off the pane; a gone writer leaves at the next liveness check.
+   */
+  private mayHold(key: string, record: EdgeRecord, kind: EdgeKind): boolean {
+    const own = processKeyOf(record);
+    let claims = this.relayed.get(key);
+    if (claims === undefined) {
+      const oldest = this.relayed.size >= RELAYED_PANES_MAX ? this.relayed.keys().next() : null;
+      if (oldest !== null && oldest.done !== true) this.relayed.delete(oldest.value);
+      claims = new Map();
+      this.relayed.set(key, claims);
+    }
+    const contested = [...claims.keys()].some((other) => other !== own);
+    const source = this.sources.get(key);
+    const sourceKey = source === undefined ? null : `${String(source.pid)}:${String(source.pidStartTime)}`;
+    if (contested && sourceKey !== null && (sourceKey === own || claims.has(sourceKey))) this.forget(key);
+    if (kind === "end") claims.delete(own);
+    else claims.set(own, { pid: record.pid, pidStartTime: record.pidStartTime });
+    if (claims.size === 0) this.relayed.delete(key);
+    return !contested && (kind !== "end" || sourceKey === null || sourceKey === own);
   }
 
   /**
@@ -609,6 +659,8 @@ export class EdgeRouter {
       const placement = await placeEdge(saved.record, targets.filter((target) => target.session === saved.session), this.deps.liveness, this.deps.table);
       if (placement.kind === "placed") {
         const key = keyOf(placement.target.session, placement.paneId);
+        // A saved relayed source claims its pane again, so a second hosted writer finds it contested.
+        if (placement.relayedBy !== undefined && !this.mayHold(key, saved.record, "reread")) continue;
         // The saved model keeps the time its hook ran, so a log that named a model after it still wins.
         const model = saved.record.model === undefined ? undefined : { model: saved.record.model, at: saved.modelAt ?? saved.record.at };
         const agentSession = saved.record.session === undefined ? undefined : { current: saved.record.session, previous: null };
@@ -759,16 +811,27 @@ export class EdgeRouter {
         console.warn(`[surface] could not keep the hook target: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    if (now - this.lastLiveness < HOOK_LIVENESS_MS || this.sources.size === 0) return;
+    if (now - this.lastLiveness < HOOK_LIVENESS_MS || (this.sources.size === 0 && this.relayed.size === 0)) return;
     this.lastLiveness = now;
+    const alive = new Set<string>();
     // Deleting the entry being visited is safe in a Map's own iteration.
     for (const [key, source] of this.sources) {
       const start = await this.deps.liveness.startTimeOf(source.pid).catch(() => null);
       const paneThere = source.target.paneIds().includes(source.paneId);
+      if (start === source.pidStartTime) alive.add(`${String(source.pid)}:${String(start)}`);
       if (start === source.pidStartTime && paneThere) continue;
       this.forget(key);
       this.log(`[surface] ${EDGE_TAG} event=closed kind=end pid=${String(source.pid)} session=${source.target.session} pane=${source.paneId}`);
       if (paneThere) this.deliver(source.target, source.paneId, { kind: "end", record: source.record, at: now });
+    }
+    // A relayed writer that is gone stops claiming its pane ({@link mayHold}); one a live source holds needs no second read.
+    for (const [key, claims] of this.relayed) {
+      for (const [process, claim] of claims) {
+        if (alive.has(process)) continue;
+        const start = await this.deps.liveness.startTimeOf(claim.pid).catch(() => null);
+        if (start !== claim.pidStartTime) claims.delete(process);
+      }
+      if (claims.size === 0) this.relayed.delete(key);
     }
   }
 }

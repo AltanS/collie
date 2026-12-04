@@ -125,11 +125,11 @@ describe("placing an edge", () => {
     expect((await placeEdge(record(), [target({ foreground: foreground([undefined]) })], alive)).kind).toBe("placed");
   });
 
-  test("places an edge whose agent runs under the foreground viewer through its own binary, and says which viewer", async () => {
-    // The field case (2026-12-02): viewer 5 in the pane's foreground, a session host and a pty host under it, the agent under those.
+  test("places an edge whose agent runs under a session host that names the foreground viewer, and says which viewer", async () => {
+    // The field shape (2026-12-02): viewer 5 in the pane's foreground, a session host that names it and a pty host under it, the agent under those.
     const rows = {
       5: { ppid: 2, start: 100, argv0: "claude" },
-      6: { ppid: 5, start: 200, argv0: "/opt/claude/bin/claude" },
+      6: { ppid: 5, start: 200, argv0: "/opt/claude/bin/claude", argv: ["/opt/claude/bin/claude", "daemon", "run", "--spawned-by", "5"] },
       7: { ppid: 6, start: 300, argv0: "/opt/claude/host/claude" },
       [PID]: { ppid: 7, start: START, argv0: "/opt/claude/versions/9.9.9" },
     } satisfies ProcessRows;
@@ -138,6 +138,9 @@ describe("placing an edge", () => {
     // A shell between the viewer and the agent: a nested run, still dropped.
     const nested = await placeEdge(record(), [target({ foreground: foreground([5]) })], alive, viaTable({ ...rows, 6: { ppid: 5, start: 200, argv0: "/bin/bash" } }));
     expect(nested).toEqual({ kind: "dropped", reason: "not-foreground", pane: { session: "main", paneId: "w1:p1" } });
+    // A name chain with no session host: dropped.
+    const named = await placeEdge(record(), [target({ foreground: foreground([5]) })], alive, viaTable({ ...rows, 6: { ppid: 5, start: 200, argv0: "claude" } }));
+    expect(named.kind).toBe("dropped");
     // No table: dropped as before.
     expect((await placeEdge(record(), [target({ foreground: foreground([5]) })], alive)).kind).toBe("dropped");
     // The agent in the foreground itself needs no walk.
@@ -223,7 +226,7 @@ describe("the edge router", () => {
   test("an edge of an agent the foreground viewer hosts is placed, the pane's hooks read live, and it is still told as another process", async () => {
     const rows = {
       5: { ppid: 2, start: 100, argv0: "claude" },
-      6: { ppid: 5, start: 200, argv0: "claude" },
+      6: { ppid: 5, start: 200, argv0: "claude", argv: ["claude", "--spawned-by", "5"] },
       [PID]: { ppid: 6, start: START, argv0: "/opt/claude/versions/9.9.9" },
     } satisfies ProcessRows;
     const got: { paneId: string; edge: PlacedEdge }[] = [];

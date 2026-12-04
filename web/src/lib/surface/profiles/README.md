@@ -79,6 +79,7 @@ need a rule to be read right.
 - `identity.agentNames` lists other names a multiplexer reports for the harness.
 - The bridge files a pane under the profile id, whichever name the multiplexer used.
 - A name may not be the id of a profile or the name of another profile.
+- `identity.viewerInFront` says the harness can run a session in a host process of its own and leave a viewer in the pane. It is `{ "hostFlag": "--<name>" }`: the session host runs `identity.binary` and names the viewer's pid as the argument after that flag. The bridge then places a hook edge from outside the pane's foreground only through such a host (`bridge/surface/relay.ts`, ADR 0206). Only claude declares it.
 
 ## Probe
 

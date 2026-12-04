@@ -54,6 +54,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **The "Collie cannot read this screen" card closes when another program takes the pane.** After an agent started in the pane, the card and its Send anyway stayed over the agent's screen until the next send. It now goes as soon as the pane runs another program.
 - **Send anyway after a crashed agent still types with no key.** On a pane where an agent crashed, Send anyway types your text and leaves Enter to you on the Keys pad, as it says, also where Collie could send the line itself.
 - **The shell send after a crashed agent needs the shell itself in the pane.** Collie sends the line with Enter only where Herdr names the shell as the pane's program, not a program that a script interpreter runs under a shell's name; anything else is refused as before.
+- **A Claude Code session that runs in the background behind a viewer shows its states again.** Claude Code can run a session in a host process of its own and leave a viewer in the pane, which draws that session's screen. On Herdr and the Herdr core, Collie took the session's hook events for another program's and dropped them all, so the pane showed no working, asking or done state while the agent on its screen worked. Collie now takes them when the host names that pane's viewer, and only then; a nested run of the agent from its own shell still counts for nothing. Nothing to turn on or off. Thanks @migueltorrezd (#891, #890).
 
 ## [1.32.0] - 2026-12-03
 
