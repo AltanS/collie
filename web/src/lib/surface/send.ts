@@ -307,6 +307,12 @@ export interface SendReceipt {
    */
   readonly textAlreadyTyped?: true;
   /**
+   * Set on a blind send (no profile) whose screen showed an agent's input box or footer that a dead agent
+   * left, and that went in as a shell send because the multiplexer's live foreground read named the pane's
+   * shell (2026-12-04). The class of the process only, never its name, argv or path. Absent otherwise.
+   */
+  readonly foreground?: "shell";
+  /**
    * Set on a send a program session took (M56 spec 14): the request id the program acknowledged.
    * The driver passes the request id to the program unchanged, so it equals `requestId`. Absent on
    * every send into a screen.

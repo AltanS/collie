@@ -311,6 +311,8 @@ function parseReceipt(value: JsonValue | undefined): SendReceipt | undefined {
   const menu = menuSignOf(node.menuSign);
   if (menu !== undefined) whole.menuSign = menu;
   if (node.textAlreadyTyped === true) whole.textAlreadyTyped = true;
+  // `foreground` is lenient like `late`: any other value is dropped, and the receipt stays.
+  if (node.foreground === "shell") whole.foreground = "shell";
   if (acknowledged !== undefined) whole.acknowledged = acknowledged;
   if (detail !== undefined) whole.detail = detail;
   if (saw !== undefined) whole.saw = saw;
