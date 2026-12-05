@@ -148,6 +148,33 @@ describe("detectWizard — review (Submit) phase", () => {
     if (model!.phase !== "review") throw new Error("expected review phase");
     expect(model!.answers).toEqual(BARRED_ANSWERS);
   });
+
+  // Claude Code 2.1.336 no longer prints "Ready to submit your answers?" above the Submit row, and
+  // its ⚠ line reads "Some questions are unanswered".
+  it("a review with no ready prompt (2.1.336) still lists the answers", () => {
+    const model = detectWizard(fixtureLines("claude--v2336-wizard-review--w139.txt"));
+    expect(model).not.toBeNull();
+    if (model!.phase !== "review") throw new Error("expected review phase");
+    expect(model!.incomplete).toBe(false);
+    expect(model!.steps.map((s) => s.label)).toEqual(["Fruit", "Drink"]);
+    expect(model!.answers).toEqual([
+      { question: "Which fruit?", answer: "Apple" },
+      { question: "Which drink?", answer: "Coffee" },
+    ]);
+  });
+
+  it("a Submit / Cancel tail with no stepper above it is not a review", () => {
+    const buf = ["Review your answers", "", " ● Which fruit?", "   → Apple", "", "❯ 1. Submit answers", "  2. Cancel"];
+    expect(detectWizard(splitLines(parseAnsi(buf.join("\n"))))).toBeNull();
+  });
+
+  it("an unanswered review with no ready prompt (2.1.336) is incomplete", () => {
+    const model = detectWizard(fixtureLines("claude--v2336-wizard-review-unanswered--w139.txt"));
+    expect(model).not.toBeNull();
+    if (model!.phase !== "review") throw new Error("expected review phase");
+    expect(model!.incomplete).toBe(true);
+    expect(model!.answers).toEqual([]);
+  });
 });
 
 describe("detectWizard — ≥10 options bail (L4)", () => {

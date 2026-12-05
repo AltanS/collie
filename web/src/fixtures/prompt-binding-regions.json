@@ -855,6 +855,21 @@
     "region": "←  ☒ Draft edits  ☒ Save mode  ☒ Reset  ✔ Submit  →\n\nReview your answers\n\n │ ● When a user opens the settings page with unsaved changes still pending from an earlier visit, perhaps because they closed the tab\n │   mid-edit, lost their network connection, or the session expired while a form was half-filled, how should the page treat those\n │   leftover edits so that nothing is silently lost and the user is never surprised by values they did not knowingly choose?\n   → Restore with banner\n │ ● How should changes be saved?\n   → Save button\n │ ● Where should the reset-to-defaults control live?\n   → Page footer\n\nReady to submit your answers?\n\n❯ 1. Submit answers\n  2. Cancel"
   },
   {
+    "fixture": "claude--v2336-wizard-review--w139.txt",
+    "detector": "wizard",
+    "region": "←  ☒ Fruit  ☒ Drink  ✔ Submit  →\n\nReview your answers\n\n ● Which fruit?\n   → Apple\n ● Which drink?\n   → Coffee\n\n❯ 1. Submit answers\n  2. Cancel"
+  },
+  {
+    "fixture": "claude--v2336-wizard-review-unanswered--w139.txt",
+    "detector": "wizard",
+    "region": "←  ☐ Fruit  ☐ Drink  ✔ Submit  →\n\nReview your answers\n\n⚠ Some questions are unanswered\n \n❯ 1. Submit answers\n  2. Cancel"
+  },
+  {
+    "fixture": "claude--v2336-multiselect-review--w139.txt",
+    "detector": "multi-select",
+    "region": "←  ☒ Toppings  ✔ Submit  →\n\nReview your answers\n\n ● Which toppings?\n   → Cheese\n\n❯ 1. Submit answers\n  2. Cancel"
+  },
+  {
     "fixture": "claude--v2302-preview-wrapped-rule--w141.txt",
     "detector": "preview-select",
     "region": "  ──\n   ☐ Description \n     \n  │ How should a running call show the description the agent gave it? Mock, section 5: \n  │ D:\\work\\projects\\docs\\plans\\canvases\\sample-page-demo\\sample-page-demo.html\n \n  ❯ 1. B: description, call         ┌─────────────────────────────────────────────────────────┐\n      beneath                       │ [$ 3 ran] [◧ 1 read]                                    │\n    2. A: description, call dim     │ $ … Show working tree status                            │\n      after                         │     Bash(git status --short && git diff --stat)         │\n    3. C: call, description dim     │ • … Agent(Review the test suite diff)                   │\n      after                         │ ◧ … Read(tests/test-suite.tsx)                          │\n    4. D: description replaces      └─────────────────────────────────────────────────────────┘\n      argument\n                                    Notes: press n to add notes\n \n  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ──\n    Chat about this\n \n  Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel"

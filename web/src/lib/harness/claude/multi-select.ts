@@ -8,9 +8,10 @@
 //     A digit N TOGGLES option N on/off (pointer-independent); Enter activates the POINTED row. The
 //     one exception is the `Type something` field: with the pointer on it a digit is typed into the
 //     field, which the model says as `pointer: "field"`.
-//   - `review`: activating Submit advances here — `Ready to submit your answers?` over
-//     `❯ 1. Submit answers` / `2. Cancel`, with the same single-question stepper. Digit 1 submits,
-//     2 cancels; a `⚠ …not answered all questions` line means `incomplete`.
+//   - `review`: activating Submit advances here — `❯ 1. Submit answers` / `2. Cancel` (under
+//     `Ready to submit your answers?` up to Claude Code 2.1.326, with no such line from 2.1.330),
+//     with the same single-question stepper. Digit 1 submits, 2 cancels; a `⚠` line means
+//     `incomplete`.
 //
 // The last checkbox row above the advance row is the question's answer field (`Type something`, ADR
 // 0113), modelled as `field` and never an option: its digit toggles its tick, and while `❯` is on it
@@ -54,8 +55,8 @@ export interface MultiSelectRegion {
 }
 
 const MAX_FOOTER_GAP = 3;
-// How far above its anchor the stepper is looked for: above the "Ready…" prompt on the review screen
-// (its prompt + warning sit between), and above the first option on the checkbox screen, whose
+// How far above its anchor the stepper is looked for: above the "Ready…" prompt on the review screen,
+// or above the Submit row where Claude Code prints no prompt (the answers and warning sit between), and above the first option on the checkbox screen, whose
 // question wraps to as many rows as it needs at a narrow width. The dialog's top rule, not this
 // count, is what stops either walk.
 const REVIEW_SCAN_WINDOW = 48;
@@ -399,8 +400,9 @@ function detectCheckboxPhase(
 }
 
 /** The review screen. NO footer exists here (like the wizard's Submit step): the buffer tail is the
- *  "❯ 1. Submit answers / 2. Cancel" pair, with "Ready to submit your answers?" just above and the
- *  single-question stepper at the top of the region. */
+ *  "❯ 1. Submit answers / 2. Cancel" pair and the single-question stepper sits at the top of the
+ *  region. Up to 2.1.326 "Ready to submit your answers?" stood just above the Submit row; 2.1.330
+ *  and later print no such line, so the prompt is read when present and never required. */
 function detectReviewPhase(
   lines: StyledLine[],
   texts: string[],
@@ -416,23 +418,23 @@ function detectReviewPhase(
   const submit = parseOptionRow(texts[si]!);
   if (!submit || submit.n !== 1 || submit.label !== "Submit answers") return null;
 
-  // "Ready to submit your answers?" — the nearest non-blank line above the Submit row.
-  let ri = -1;
+  // "Ready to submit your answers?" — the nearest non-blank line above the Submit row, when this
+  // Claude Code prints it; without it the region's body runs up to the Submit row itself.
+  let bodyEnd = si;
   for (let i = si - 1, seen = 0; i >= 0 && seen < 4; i--, seen++) {
     if (isBlank(texts[i]!)) continue;
-    if (READY_PROMPT.test(texts[i]!.trim())) ri = i;
+    if (READY_PROMPT.test(texts[i]!.trim())) bodyEnd = i;
     break; // only the nearest non-blank line may be the prompt
   }
-  if (ri < 0) return null;
-
-  // The single-question stepper above the prompt — mutually exclusive with the wizard review (whose
+  // The single-question stepper above the prompt (or the Submit row) — mutually exclusive with the wizard review (whose
   // ≥3-chip stepper never matches isSingleQuestionStepper).
-  const stepperIdx = findSingleStepper(lines, texts, ri - 1, ri - REVIEW_SCAN_WINDOW);
+  const stepperIdx = findSingleStepper(lines, texts, bodyEnd - 1, bodyEnd - REVIEW_SCAN_WINDOW);
   if (stepperIdx < 0) return null;
 
-  // `incomplete` = a ⚠ "not answered all questions" line sits between the stepper and the prompt.
+  // `incomplete` = a ⚠ line ("You have not answered all questions", 2.1.336 "Some questions are
+  // unanswered") sits between the stepper and the prompt or the Submit row.
   let incomplete = false;
-  for (let i = stepperIdx + 1; i < ri; i++) {
+  for (let i = stepperIdx + 1; i < bodyEnd; i++) {
     if (texts[i]!.trim().startsWith("⚠")) {
       incomplete = true;
       break;
