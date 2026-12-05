@@ -24,9 +24,11 @@
 // service, so the bridge is refused (EACCES). /proc/locks is readable by everyone and names the pid,
 // the device and the inode of every lock, which is enough once the lock files are known.
 //
-// THE LOCK TABLE, PER PLATFORM: Linux reads /proc/locks; macOS asks lsof for the pid's open files,
-// where only the session writer ever opens `session.lock`. Elsewhere the reader answers null and
-// discovery finds nothing, which is the safe answer: the pane keeps its terminal view.
+// THE LOCK TABLE, PER PLATFORM: Linux reads /proc/locks (and /proc/<pid>/stat so a lock held by a
+// child worker in the foreground process group is matched, mirroring macOS); macOS asks lsof for
+// the pid's open files and its group's, where only the session writer ever opens `session.lock`.
+// Elsewhere the reader answers null and discovery finds nothing, which is the safe answer: the
+// pane keeps its terminal view.
 
 import { readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -46,8 +48,8 @@ const MAX_SCAN_ENTRIES = 8192;
 /** The most of a log's head read to find its header row. The header is the first, small frame. */
 const HEADER_BYTES = 64 * 1024;
 
-import { fileKey, heldCandidates, LINUX_PROC, type LockCandidate, type ProcReader } from "./proc-locks.ts";
-export { fileKey, flocksOf, LINUX_PROC, type ProcReader } from "./proc-locks.ts";
+import { fileKey, heldCandidates, LINUX_GROUP_PROC, type LockCandidate, type ProcReader } from "./proc-locks.ts";
+export { fileKey, flocksOf, LINUX_GROUP_PROC, LINUX_PROC, type ProcReader } from "./proc-locks.ts";
 
 /**
  * The macOS lock table, over `openFiles` (bridge/journal/open-files.ts): the pid's open files, and a
@@ -79,13 +81,13 @@ export const DARWIN_PROC: ProcReader = createDarwinProc(defaultOpenFiles);
 /** The real lock table, per platform. Elsewhere every answer is null. */
 export const DEFAULT_PROC: ProcReader = {
   async flocks(pid) {
-    if (HOST.platform === "linux") return LINUX_PROC.flocks(pid);
+    if (HOST.platform === "linux") return LINUX_GROUP_PROC.flocks(pid);
     if (HOST.platform === "darwin") return DARWIN_PROC.flocks(pid);
     return null;
   },
   // The mount table is Linux's; darwin's keys come from stat and always match exactly.
   async mounts() {
-    return HOST.platform === "linux" ? (LINUX_PROC.mounts?.() ?? null) : null;
+    return HOST.platform === "linux" ? (LINUX_GROUP_PROC.mounts?.() ?? null) : null;
   },
 };
 
