@@ -1662,6 +1662,9 @@ menu and tap **Terminal view**. The choice is one setting for the whole device, 
 browser, and a device that already chose the terminal keeps it. **Chat view** in the same menu
 switches back.
 
+A progress line Claude Code prints to you in the middle of a turn, `● … · summary` in the
+terminal, is stored in its log as thinking. Chat draws it as a reply, outside the fold.
+
 When you queue a message while Claude Code works, Chat shows it on a **Waiting to send** card, and
 the card's **Send now** button sends the whole queue to the running turn at once. Only Claude Code
 offers it, because the button presses Ctrl+Enter, the key that agent defines for this. The button is

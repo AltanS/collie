@@ -1128,8 +1128,12 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
             if (text.trim() !== "") parts.push({ kind: "text", ...clamp(text, MAX_TEXT_CHARS) });
           }
         } else if (b.type === "thinking" && typeof b.thinking === "string") {
-          if (b.thinking.trim() !== "")
-            parts.push({ kind: "thinking", ...clamp(stripAnsi(b.thinking), MAX_TEXT_CHARS) });
+          if (b.thinking.trim() !== "") {
+            const thinking = clamp(stripAnsi(b.thinking), MAX_TEXT_CHARS);
+            // A row with `thinkingDisplay: "updates"` holds a progress line Claude Code prints to the person
+            // as its own row (`● … · summary`), not reasoning (TranscriptPart § thinking).
+            parts.push(row.thinkingDisplay === "updates" ? { kind: "thinking", ...thinking, update: true } : { kind: "thinking", ...thinking });
+          }
         } else if (b.type === "image") {
           const image = imageBlock(b);
           if (image === null) continue;

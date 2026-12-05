@@ -196,6 +196,13 @@ describe("a durable turn that is still being written, and a line with a request 
     expect(itemsOf(entry({ role: "user", parts: text }))[0]).not.toHaveProperty("requestId");
   });
 
+  it("carries a progress line's update flag onto its thinking item, and finished keeps it", () => {
+    const [line] = itemsOf(entry({ partial: true, parts: [{ kind: "thinking", text: "P2 is done", update: true }] }));
+    expect(line).toMatchObject({ kind: "thinking", text: "P2 is done", update: true, partial: true });
+    expect(finished(line!)).toEqual({ id: line!.id, ts: line!.ts, kind: "thinking", text: "P2 is done", update: true });
+    expect(itemsOf(entry({ parts: [{ kind: "thinking", text: "hm" }] }))[0]).not.toHaveProperty("update");
+  });
+
   it("finished drops partial and nothing else", () => {
     const [grown] = itemsOf(entry({ partial: true, parts: [{ kind: "text", text: "Half" }] }));
     expect(grown).toMatchObject({ partial: true });
