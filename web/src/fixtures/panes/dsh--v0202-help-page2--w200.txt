@@ -1,0 +1,118 @@
+
+
+                                            ✦ dsh-TUI  v0.20.2
+                                            ██████ ██████ ██████ ██████ ██████ ██████ ██████ ██  ██
+                                            █▓  █▓ █▓     █▓     █▓  █▓ ▓▓     █▓     █▓     █▓ █▓
+                                            █▓  █▓ █████  █████  ████▓▓  ▓████ █████  █████  ███
+                        ▄▀▄       ▄         █▓  █▓ █▓     █▓     █▓         █▓ █▓     █▓     █▓ ██
+                        ▀▀▀▀▄  ▄▄▀▀▀        ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓     ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓  ▓▓
+        ▄▄▄▄▄▄▄▄▄       ▀▀▀▀▀▀▀▀▀▀▀▀
+      ▄▀▀▀▀▀▀▀▀▀▀▀▀▄▄     ▀▀▀▀▀▀▀▀▀         ██  ██   ████   ██████  ██  ██  ██████  ██████  ██████
+    ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄  ▄▀▀▀▀▀            █▓  █▓  █▓  ██  █▓  █▓  ███ █▓  █▓      ▓▓      ▓▓
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀            █████▓  █████▓  █████▓  █▓ ██▓  █████    ▓████   ▓████
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             █▓  █▓  █▓  █▓  █▓ ▓▓   █▓  █▓  █▓          █▓      █▓
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀              ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓▓▓▓▓  ▓▓▓▓▓▓  ▓▓▓▓▓▓
+     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀               DeepSeek-V4.1-Flash-1017 · Max effort
+       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄              /tmp/dsh-collie-sandbox/project
+          ▀▀▀▀▀▀▀▀▀▀▀  ▀▀▀▀▀▀▀              Tip: TPS gauge: ≥50 green / ≥20 yellow / <20 red · /tips more tips
+
+          Explore the uncharted!
+
+
+
+  ● …
+
+
+
+
+
+  ● …
+
+
+
+
+
+
+
+  ● …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ● …
+
+
+
+
+
+
+
+  ● …
+
+
+
+
+
+
+
+
+  ● …
+
+
+
+
+
+  ● …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    / for commands                esc to clear input          /agentview — Open the agent view (all sessions)
+    ? for this help               ↑/↓ for history             /bg — Open the session manager (DSH backgrounds this session first)
+    ctrl+o for verbose output     ←/→ to move cursor          /background — Open the session manager (DSH backgrounds this session first)
+    ctrl+t to open trajectory     ctrl+←/→ or                 /context — Show loaded context details
+    ctrl+r to search history      Alt/Option+←/→ for word     /status — Show session status
+    ctrl+c to interrupt           jumps                       /cost — Show session token usage
+    ctrl+d to exit                tab to complete command     /config — Show the dsh-tui configuration source
+    ctrl+l to redraw              shift+tab to cycle mode     /reload — Reload preference files from disk and apply live
+                                  ctrl+g to open editor       /settings — View and edit plugin settings
+                                  ctrl+q to fold running /    /setup — Re-run the first-run guide (accounts + models / language + theme / model + workspace / shortcuts)
+                                  hide idle todos             /star — Star this project on GitHub (one-key via the gh CLI)
+                                                              /doctor — Run environment checks
+                                                              /migrate — Import conversations from other coding agents (claude-code / codex / omp / zcode / grok-build)
+                                                              /init — Create AGENTS.md in the working directory
+    ↑/↓ scroll · PgUp/PgDn page · Home/End jump · Esc close
+
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  ⌸ ❯                                                                                                                                                                                                ⛶
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                                                                                                                        13k/1.0M 1.3%
+   DeepSeek-V4.1-Flash-1017 · max · cache 95.3% · project                                                                                                                         ctx 1.3% (13k/1.0m)

@@ -42,6 +42,7 @@ describe("the shipped bar", () => {
       "antigravity",
       "claude",
       "codex",
+      "dsh-tui",
       "grok",
       "mcode",
       "muse",
@@ -93,6 +94,11 @@ describe("the shipped bar", () => {
   it("gives agy one bar under both of its names, with Effort inside its /model picker", () => {
     expect(barFor("agy").map((i) => i.id)).toEqual(["model", "compact", "resume"]);
     expect(barFor("antigravity")).toEqual(barFor("agy"));
+  });
+
+  it("gives dsh-tui Model, Effort, Plan, Compact and Resume, each backed by a capture", () => {
+    expect(barFor("dsh-tui").map((i) => i.id)).toEqual(["model", "effort", "plan", "compact", "resume"]);
+    expect(barFor("dsh-tui").map((i) => i.command)).toEqual(["/model", "/effort", "/plan", "/compact", "/resume"]);
   });
 
   it("renders nothing for an agent with no bar, and for no agent at all", () => {

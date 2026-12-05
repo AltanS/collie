@@ -1,9 +1,17 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 
 import { AgentIcon } from "./agent-icon";
 
 describe("AgentIcon", () => {
-  it.each(["claude", "codex", "pi", "opencode", "agy", "antigravity", "omp", "grok", "muse"])(
+  it("distributes the dsh-tui pixel mark with its upstream MIT notice", () => {
+    const license = readFileSync(resolve(import.meta.dirname, "../../public/glyphs/LICENSE-dsh-tui.txt"), "utf8");
+    expect(license).toContain("Copyright (c) 2026, chimney (ccch1mneyyy)");
+    expect(license).toContain("The above copyright notice and this permission notice shall be included");
+  });
+
+  it.each(["claude", "codex", "dsh-tui", "pi", "opencode", "agy", "antigravity", "omp", "grok", "muse"])(
     "renders the %s brand logo as an inline-SVG app-icon tile",
     (agent) => {
       const { container } = render(<AgentIcon agent={agent} />);
@@ -33,6 +41,8 @@ describe("AgentIcon", () => {
     ["antigravity-dev"],
     ["omp-dev"],
     ["OMP"],
+    ["DSH-TUI"],
+    ["dsh-tui-dev"],
   ])("resolves label variant '%s' to a brand logo", (variant) => {
     const { container } = render(<AgentIcon agent={variant} />);
     expect(container.querySelector("svg path")).not.toBeNull();

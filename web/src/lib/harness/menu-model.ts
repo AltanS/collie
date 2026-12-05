@@ -77,6 +77,12 @@ export interface MenuModel {
    * the card's own `lines` that holds it, counted from the notice's head row.
    */
   liveBox?: { draft: boolean; body?: { start: number; end: number } };
+  /**
+   * Tail window (`expected_tail_lines`, lib/tail-lines.ts) when the harness paints live chrome
+   * beneath this menu overlay (more than the bridge's default 6 non-blank rows below the menu
+   * footer). Absent: the bridge's default window.
+   */
+  bindTail?: number;
 }
 
 /** Whether two derivations are the SAME on-screen menu — the decisive check for a COMMITTING key.

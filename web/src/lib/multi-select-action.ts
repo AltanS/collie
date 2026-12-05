@@ -148,6 +148,7 @@ async function dispatchIntent(
     if (!aimed.ok) return aimed.result;
     // The recipe of the tapped model: identity compares `toggle`, so the aimed one has the same.
     if (args.multi.toggle === "pointer") return runToggleMacro(aimed.args, intent.n);
+    if (args.multi.toggle === "arrow-space") return runArrowSpaceToggleMacro(aimed.args, intent.n);
     return guardedKey(aimed.args, [String(intent.n)]);
   }
   if (intent.kind === "nav") {
@@ -161,7 +162,7 @@ async function dispatchIntent(
     if (args.multi.phase !== "checkbox" || !args.multi.escape) return { status: "changed" };
     const aimed = await offField(args);
     if (!aimed.ok) return aimed.result;
-    return guardedKey(aimed.args, [String(args.multi.escape.n)]);
+    return guardedKey(aimed.args, args.multi.escape.keys ?? [String(args.multi.escape.n)]);
   }
   if (intent.kind === "back") {
     if (args.multi.phase !== "review" || !args.multi.backKeys) return { status: "changed" };
@@ -459,6 +460,38 @@ async function runToggleMacro(args: GuardArgs, n: number): Promise<ActionResult>
     await sleep(NAV_SETTLE_MS);
   }
   // Never observed the pointer on row n within the bounded macro — refresh, don't blind-send.
+  return { status: "changed" };
+}
+
+/**
+ * The arrow-space toggle (checkbox): entry guard -> walk the pointer with Up/Down onto option `n`
+ * -> VERIFY `pointerRow === n` on a fresh read -> send Space bound to that fresh region. Space is
+ * never sent without a fresh read confirming the pointer sits on row `n`, and every read re-checks
+ * dialog identity so drift aborts before any Space.
+ */
+async function runArrowSpaceToggleMacro(args: GuardArgs, n: number): Promise<ActionResult> {
+  if (args.multi.phase !== "checkbox") return { status: "changed" };
+  const guarded = await guardDialog(target(args));
+  if (!guarded.ok) return guarded.result;
+
+  const sleep = args.sleep ?? defaultSleep;
+  const maxSteps = args.multi.options.length + 6;
+
+  for (let step = 0; step < maxSteps; step++) {
+    const m = await readMacroDialog(args, sleep);
+    if (!m) continue;
+    if (!multiSelectIdentity(m, args.multi) || m.phase !== "checkbox") return { status: "changed" };
+    if (m.pointer !== "option" || m.pointerRow === null) return { status: "changed" };
+    if (m.pointerRow === n) {
+      // Verified on the target row: toggle with Space bound to this exact read so a pointer move
+      // in the gap 409s instead of toggling a neighbour.
+      return sendBoundKeys(args, ["Space"], m.regionSignature);
+    }
+    const key = m.pointerRow > n ? "Up" : "Down";
+    const sent = await sendBoundKeys(args, [key], m.regionSignature);
+    if (sent.status !== "sent") return sent;
+    await sleep(NAV_SETTLE_MS);
+  }
   return { status: "changed" };
 }
 

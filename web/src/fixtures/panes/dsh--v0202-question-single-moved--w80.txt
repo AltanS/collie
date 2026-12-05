@@ -1,0 +1,29 @@
+
+
+
+
+
+
+
+
+
+
+  ● …
+
+  🌒 ⏵ Asking the mode question · done mulling, starting · Asking you · 127ms…
+
+    ─────────────────────────▾  📋 Question 1/1   ──────────────────────────
+
+    ◈ Mode
+    Pick a narrow option
+
+     ○ Fast
+
+    ❯● Safe
+     ✎ Custom answer： Type directly…
+
+    ↑/↓ select · Ctrl+V paste · Type text to attach an answer · Enter submit
+    · Esc cancel · Ctrl+K to fold / click the header
+                                                                11k/1.0M 1.1%
+   DeepSeek-V4.1-Flash-1017 … m… …  cache 92.… … proje…   ctx 1.1% (11k/1.0m)
+   esc to interrupt

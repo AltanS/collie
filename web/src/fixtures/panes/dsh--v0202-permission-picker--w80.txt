@@ -1,0 +1,28 @@
+
+  █▓  █▓ █▓     █▓     █▓  █▓ ▓▓     █▓     █▓     █▓ █▓
+  █▓  █▓ █████  █████  ████▓▓  ▓████ █████  █████  ███
+  █▓  █▓ █▓     █▓     █▓         █▓ █▓     █▓     █▓ ██
+  ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓     ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓  ▓▓
+
+  ██  ██   ████   ██████  ██  ██  ██████  ██████  ██████
+  █▓  █▓  █▓  ██  █▓  █▓  ███ █▓  █▓      ▓▓      ▓▓
+
+
+  ────────────────────────────────────────────────────────────────────────────
+    Permission preset
+
+      Read-only
+      Read-only session: no file writes, no commands
+    ❯ Workspace read/write ✓
+      Read/write inside the workspace; writes need a prior read
+      Full access
+      Unrestricted access, no approvals
+    Enter to confirm · Esc to exit
+    Current filesystem policy is rooted at the working directory:
+    /tmp/dsh-collie-sandbox/project
+                                                    Press Esc again to rewind
+  ╭──────────────────────────────────────────────────────────────────────────╮
+  ⌸ ❯                                                                        ⛶
+  ╰──────────────────────────────────────────────────────────────────────────╯
+                                                                10k/1.0M 1.0%
+   DeepSeek-V4.1-Flash-1017 … m… …  cache 60.… … proje…   ctx 1.0% (10k/1.0m)

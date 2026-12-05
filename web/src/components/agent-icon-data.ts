@@ -83,6 +83,19 @@ export const AGENT_BRANDS = new Map<string, AgentBrand>([
     },
   ],
   ["mcode", { bg: "#5B50E6", fg: "#FFFFFF", accent: "#5B50E6", mode: "fill", d: "M3 4h4.5l4.5 7 4.5-7H21v16h-4V9.5l-5 7.5h-1l-5-7.5V20H3V4z" }],
+  // dsh-tui (DeepSeek Harness TUI): pixel whale mark from `@deepseek-harness-tui/dsh-tui` 0.20.2
+  // `assets/plugin-icon.svg` (see public/glyphs/LICENSE-dsh-tui.txt), rescaled to 24x24, paired with DeepSeek brand blue
+  // (`#4D6BFE` from `theme.js`).
+  [
+    "dsh-tui",
+    {
+      bg: "#4D6BFE",
+      fg: "#FFFFFF",
+      accent: "#4D6BFE",
+      mode: "fill",
+      d: "M1.04 9.91L2.09 9.91L2.09 7.83L4.17 7.83L4.17 6.78L12.52 6.78L12.52 7.83L15.65 7.83L15.65 8.87L17.74 8.87L17.74 6.78L18.78 6.78L18.78 4.7L20.87 4.7L20.87 6.78L21.91 6.78L21.91 4.7L24 4.7L24 10.96L22.96 10.96L22.96 13.04L20.87 13.04L20.87 16.17L18.78 16.17L18.78 18.26L14.61 18.26L14.61 17.22L12.52 17.22L12.52 19.3L6.26 19.3L6.26 18.26L4.17 18.26L4.17 17.22L2.09 17.22L2.09 15.13L1.04 15.13ZM0 5.74H1.04V6.78H0ZM1.04 3.65H2.09V4.7H1.04ZM3.13 4.7H4.17V5.74H3.13Z",
+    },
+  ],
   // program: the speech bubble of a durable program's own mark (bridge/mux/durable/logo.ts), as one
   // 24×24 silhouette, for the belt section that holds its Steer and Stop. Keyed by what the mark IS,
   // not by the multiplexer's name, which the frontend never spells (scripts/check-mux-names.sh). It is

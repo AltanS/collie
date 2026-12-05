@@ -4431,3 +4431,51 @@ panel the mode row reads `enter to view · x to stop · ctrl+x ctrl+k to stop al
 it. The profile names both rows in `otherScreens` (`agent view`, `agents panel`). The Surface reads a box with such a row under it as
 `unreadable`, never free, and a send or a command from the phone is refused before a key: `not_free`, "The input box is not free."
 Nothing is typed into the agent's box or the panel.
+
+## dsh-tui 0.20.2 corpus (captured 2026-12-05, herdr-core 0.1.22, plain text)
+
+`dsh--v0202-*.txt` was captured from DeepSeek Harness TUI (`@deepseek-harness-tui/dsh-tui` 0.20.2,
+`dsh-core` 0.2.2-rc.5) running in two throwaway herdr-core 0.1.22 terminals (`hc run --bg` at 200x120
+and 80x30) pointed at a fresh scratch directory (`/tmp/dsh-collie-sandbox/project` containing only
+`README.md`). Each screen was read with `hc read <name> --json` and written from the `text` field.
+
+These captures are **plain text** (no SGR escape bytes), matching what herdr-core's `terminal.read`
+delivers to Collie (`bridge/mux/herdr-core/client.ts`). The interactive examples use a sandbox project. Earlier conversation rows are
+redacted in place and usage totals are omitted. The owner, provider and rewind preview use neutral values.
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `dsh--v0202-launchpad--w200.txt` | `idle` | Centered 72-column launchpad box (`│ ❯ Say something, or type / for commands… │`), parameter chip row, links, tips, and bottom version/kernel rows |
+| `dsh--v0202-launchpad--w80.txt` | `idle` | Launchpad at 80 columns |
+| `dsh--v0202-launchpad-draft--w200.txt` | `draft` | Launchpad with `hello collie` typed in the box |
+| `dsh--v0202-idle--w200.txt` | `idle` | Chat screen after one turn: rounded box (`╭─ / ⌸ ❯ … ⛶ / ╰─`) and two status rows (`10k/1.0M 1.0%`, model/effort/cache/ctx) |
+| `dsh--v0202-idle--w80.txt` | `idle` | Chat screen at 80 columns, truncated status line |
+| `dsh--v0202-working--w200.txt` | `running` | Running turn: moon spinner row (`🌓 ... · total 0s · ↓ 0 tokens`) above the box and `esc to interrupt` below |
+| `dsh--v0202-draft--w200.txt` | `draft` | Single-line draft in the chat composer |
+| `dsh--v0202-draft--w80.txt` | `draft` | Single-line draft at 80 columns |
+| `dsh--v0202-draft-multiline--w200.txt` | `draft` | Two-line draft (`ctrl+j` newline) showing 6-column continuation indent |
+| `dsh--v0202-draft-wrapped--w200.txt` | `draft` | Long single line soft-wrapped onto a 6-column continuation row at 200 columns |
+| `dsh--v0202-draft-wrapped--w80.txt` | `draft` | Soft-wrapped draft at 80 columns |
+| `dsh--v0202-draft-pasted--w200.txt` | `draft` | 7-line paste scrolled inside the 5-row composer viewport (rows `line 3` through `line 7` visible) |
+| `dsh--v0202-interrupted--w200.txt` | `idle` | Interrupted turn (`Interrupted · What should DeepSeek do instead?`) above an empty chat composer |
+| `dsh--v0202-rewind-hint--w200.txt` | `idle` | Single-Esc `Press Esc again to rewind` hint right-aligned above an empty chat composer |
+| `dsh--v0202-slash-palette--w200.txt` | `popup` | Bare `/` in the composer with the `commands · 99 items` popup box painted above it |
+| `dsh--v0202-slash-model--w200.txt` | `popup` | `/model` typed with matching 1-item popup above the composer |
+| `dsh--v0202-slash-effort--w80.txt` | `popup` | `/effort` typed at 80 columns with matching 1-item popup (and `Press Esc again to rewind` embedded in popup bottom edge) |
+| `dsh--v0202-slash-plan--w80.txt` | `popup` | `/plan` typed at 80 columns with matching 1-item popup |
+| `dsh--v0202-model-picker--w200.txt` | `dialog` | `/model` overlay above the chat composer (`Tab / Shift+Tab providers · ↑/↓ model · Enter select · Esc cancel`); provider tabs and effort tier are colour-only, so it stays raw mirror with Escape card |
+| `dsh--v0202-help--w200.txt` | `dialog` | `/help` overlay page 1 (`↑/↓ scroll · PgUp/PgDn page · Home/End jump · Esc close`) above the chat composer |
+| `dsh--v0202-help-page2--w200.txt` | `dialog` | `/help` overlay scrolled to page 2 showing the remaining built-in commands |
+| `dsh--v0202-rewind-confirm--w80.txt` | `dialog` | Rewind overlay (`Enter to select · Esc to exit`) above the chat composer at 80 columns |
+| `dsh--v0202-approval--w200.txt`, `dsh--v0202-approval-moved--w200.txt` | `dialog` | `ApprovalPanel` (`Awaiting approval · bash`), option 1 pointed and after `Down` (option 2 pointed), lifted as walked `prompt-select` (`APPROVAL_NOTES.md`) |
+| `dsh--v0202-approval--w80.txt`, `dsh--v0202-approval-moved--w80.txt` | `dialog` | `ApprovalPanel` wrapped at 80 columns, option 1 pointed and after `Down` |
+| `dsh--v0202-question-single--w200.txt`, `dsh--v0202-question-single-moved--w200.txt` | `dialog` | `AskUserQuestionPanel` single-select (`Color`), `Red` pointed and after `Down` (`Green` pointed), lifted as walked `prompt-select` (`QUESTION_NOTES.md`) |
+| `dsh--v0202-question-single--w80.txt`, `dsh--v0202-question-single-moved--w80.txt` | `dialog` | `AskUserQuestionPanel` single-select at 80 columns with wrapped 2-line footer, before and after `Down` |
+| `dsh--v0202-question-single-custom--w200.txt` | `dialog` | `AskUserQuestionPanel` with inline `❯✎ Custom answer：` input focused (`Type answer · ...`); declined so it stays raw mirror with Escape card |
+| `dsh--v0202-question-multi--w200.txt`, `dsh--v0202-question-multi-checked--w200.txt`, `dsh--v0202-question-multi-moved--w200.txt` | `dialog` | `AskUserQuestionPanel` multi-select (`Tools`): empty, after `Space` (`Lint` checked `◉` with `✓ Submit selection (Enter)` and `Selected 1`), and after `Down` (`Tests` pointed), lifted as `multi-select` (`arrow-space` toggle) |
+| `dsh--v0202-question-batch-1--w200.txt`, `dsh--v0202-question-batch-1-moved--w200.txt`, `dsh--v0202-question-batch-2--w200.txt` | `dialog` | `AskUserQuestionPanel` 2-question batch: Question 1/2 before and after `Down`, and Question 2/2 after `Right` (`Esc previous question`, `Ctrl+C cancel batch`) |
+| `dsh--v0202-plan-review--w200.txt`, `dsh--v0202-plan-review-moved--w200.txt` | `dialog` | `PlanReviewPanel` (`exit_plan_mode`) with numbered plan steps in markdown body, `1. Approve` pointed and after `Down` (`2. Keep planning` pointed), lifted as walked `prompt-select` (`PLAN_NOTES.md`) |
+| `dsh--v0202-plan-review-feedback--w200.txt` | `dialog` | `PlanReviewPanel` with inline `❯✎` feedback row focused; declined so it stays raw mirror with Escape card |
+| `dsh--v0202-permission-picker--w200.txt`, `-moved--w200.txt`, `--w80.txt`, `-moved--w80.txt` | `dialog` | `/permission` (`PermissionsPicker`) overlay above the chat composer at 200 and 80 cols, before and after arrow move, lifted as walked `prompt-select` with `bindTail` (`PICKER_NOTES.md`) |
+| `dsh--v0202-plan-picker--w200.txt`, `-moved--w200.txt`, `--w80.txt`, `-moved--w80.txt` | `dialog` | `/plan` (`PlanPicker`) overlay above the chat composer at 200 and 80 cols, before and after `Up`, lifted as walked `prompt-select` with `bindTail` |
+| `dsh--v0202-effort-slider--w200.txt`, `-moved--w200.txt`, `--w80.txt`, `-moved--w80.txt` | `dialog` | `/effort` (`EffortSlider`) overlay above the chat composer at 200 and 80 cols, `Max✓` and after `Left` (`Xhigh✓`), lifted as `menu` slider with `bindTail` |

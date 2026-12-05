@@ -18,6 +18,7 @@ export const AGENT_FAMILIES = [
   "muse",
   "agy",
   "antigravity",
+  "dsh-tui",
 ] as const;
 
 const FAMILIES: ReadonlySet<string> = new Set<string>(AGENT_FAMILIES);
@@ -55,6 +56,7 @@ export function canonicalAgent(key: string): string {
   if (key.startsWith("grok")) return "grok";
   if (key.startsWith("agy")) return "agy";
   if (key.startsWith("antigravity")) return "antigravity";
+  if (key.startsWith("dsh-tui")) return "dsh-tui";
   return key;
 }
 

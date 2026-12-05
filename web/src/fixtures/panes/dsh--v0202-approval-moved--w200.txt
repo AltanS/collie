@@ -1,0 +1,119 @@
+
+
+                                            ✦ dsh-TUI  v0.20.2
+                                            ██████ ██████ ██████ ██████ ██████ ██████ ██████ ██  ██
+                                            █▓  █▓ █▓     █▓     █▓  █▓ ▓▓     █▓     █▓     █▓ █▓
+                                            █▓  █▓ █████  █████  ████▓▓  ▓████ █████  █████  ███
+                        ▄▀▄       ▄         █▓  █▓ █▓     █▓     █▓         █▓ █▓     █▓     █▓ ██
+                        ▀▀▀▀▄  ▄▄▀▀▀        ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓     ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓  ▓▓
+        ▄▄▄▄▄▄▄▄▄       ▀▀▀▀▀▀▀▀▀▀▀▀
+      ▄▀▀▀▀▀▀▀▀▀▀▀▀▄▄     ▀▀▀▀▀▀▀▀▀         ██  ██   ████   ██████  ██  ██  ██████  ██████  ██████
+    ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄  ▄▀▀▀▀▀            █▓  █▓  █▓  ██  █▓  █▓  ███ █▓  █▓      ▓▓      ▓▓
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀            █████▓  █████▓  █████▓  █▓ ██▓  █████    ▓████   ▓████
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             █▓  █▓  █▓  █▓  █▓ ▓▓   █▓  █▓  █▓          █▓      █▓
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀              ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓▓▓▓▓  ▓▓▓▓▓▓  ▓▓▓▓▓▓
+     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀               DeepSeek-V4.1-Flash-1017 · Max effort
+       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄              /tmp/dsh-collie-sandbox/project
+          ▀▀▀▀▀▀▀▀▀▀▀  ▀▀▀▀▀▀▀              Tip: TPS gauge: ≥50 green / ≥20 yellow / <20 red · /tips more tips
+
+          Explore the uncharted!
+
+
+
+  ● …
+
+
+
+
+
+  ● …
+
+  ● …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  🌒 Firing a command printf probe > /tmp/dsh-collie-outside.… · 16s · awaiting your approval · ↑ 10.4k · ↓ 15 tokens
+
+    ─────────────────────────────────────────────────────────────────────────────────── Awaiting approval · bash ───────────────────────────────────────────────────────────────────────────────────
+
+      printf probe > /tmp/dsh-collie-outside.txt
+    Allow this operation with danger-full-access permissions: Writing to /tmp falls outside the session workspace, so this one command needs full file access.
+    Allow this operation?
+
+     1. Yes, allow once
+
+    ❯2. No
+
+    ↑/↓ select · Enter confirm · Esc reject
+                                                                                                                                                                                        11k/1.0M 1.0%
+   DeepSeek-V4.1-Flash-1017 · max · cache 79.1% · project                                                                                                                         ctx 1.0% (11k/1.0m)
+   esc to interrupt

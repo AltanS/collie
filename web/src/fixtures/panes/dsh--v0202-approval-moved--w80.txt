@@ -1,0 +1,29 @@
+
+
+
+
+  ● …
+
+
+
+
+
+  🌒 ⏵ Writing probe outside the workspace to trigger approval · plan set, go…
+
+    ─────────────────────── Awaiting approval · bash ───────────────────────
+
+      printf 'probe\n' > /tmp/dsh-collie-outside.txt && cat
+      /tmp/dsh-collie-outside.txt
+    Allow this operation with danger-full-access permissions: The probe file
+     /tmp/dsh-collie-outside.txt lives outside the session workspace, so
+    writing it needs full-disk access.
+    Allow this operation?
+
+     1. Yes, allow once
+
+    ❯2. No
+
+    ↑/↓ select · Enter confirm · Esc reject
+                                                                11k/1.0M 1.0%
+   DeepSeek-V4.1-Flash-1017 … m… …  cache 78.… … proje…   ctx 1.0% (11k/1.0m)
+   esc to interrupt

@@ -90,6 +90,11 @@ What works:
 - History and Chat for a pi or Oh My Pi pane, with no hook. Collie finds the pane's session log from
   the pane's folder: pi keeps one log folder per working directory, and the newest log whose header
   names that folder is the pane's.
+- History and Chat for a dsh-tui pane on Linux and macOS, with no hook. Collie matches the
+  `session.lock` held by the pane's foreground process or a worker in its process group, strips the
+  composer chrome, surfaces the status strip and drafts, reads the input box through the `dsh-tui`
+  profile, and lifts approvals, single/multi-select questions, plan review, `/permission`, `/plan`,
+  and `/effort` to phone controls (`/model` stays raw with an Escape card).
 - Two Oh My Pi or pi panes in one folder, each with its own Chat. Without help, Collie cannot tell
   their logs apart, so both show the empty card. The extension labels its terminal with the path of
   its session file (`omp.session_file` or `pi.session_file`), and Collie opens that file for that
@@ -136,7 +141,7 @@ What the core cannot do:
 - Focus a terminal, so "Show in terminal" is missing. herdr-app keeps focus on its own screen.
 - Show colour. The core hands out the screen as text only.
 - Show History for a Claude or Codex pane before its hook is installed, or for an agent other than
-  Claude, Codex, pi and Oh My Pi.
+  Claude, Codex, pi, Oh My Pi and dsh-tui.
 - Show a terminal on another machine. Terminals of machines added to the core (`box/t7`) are not
   shown. Add that machine to your [crew](crew.md) and its own Collie shows them.
 - List sessions.

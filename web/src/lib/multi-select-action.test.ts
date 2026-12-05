@@ -53,6 +53,7 @@ import { fetchPane, sendKeys, sendReply } from "./api";
 import { parseAnsi } from "./ansi";
 import { splitLines, type MultiSelectModel } from "./blocks";
 import { detectMultiSelect } from "./harness/claude/multi-select";
+import { dshTuiAdapter } from "./harness/dsh-tui";
 import { detectCheckbox } from "./harness/muse/checkbox";
 import {
   multiSelectEquals,
@@ -1140,5 +1141,109 @@ describe("comparators — declared plans and answers", () => {
     expect(multiSelectEquals(checkbox, keysHarness.declare(model(checkboxBuffer({}))))).toBe(true);
     expect(multiSelectIdentity(review, keysHarness.declare(model(reviewBuffer())))).toBe(true);
     expect(multiSelectEquals(review, keysHarness.declare(model(reviewBuffer())))).toBe(true);
+  });
+});
+
+// Arrow-space choreography (dsh-tui AskUserQuestion multi-select): digits are not bound; toggle
+// walks the pointer with Up/Down onto target option n, verifies pointerRow === n on a fresh read,
+// then sends Space bound to that fresh region. Escape sends its declared keys (Escape / ctrl+c).
+describe("arrow-space choreography (dsh-tui multi-select)", () => {
+  const dshBase = { ...base, agent: "dsh-tui" };
+
+  function dshMultiBuffer(opts: { pointer?: 1 | 2 | 3; checked?: number[]; question?: string } = {}): string {
+    const pointer = opts.pointer ?? 1;
+    const checked = new Set(opts.checked ?? []);
+    const items: [number, string, string][] = [
+      [1, "Lint", "Static rules"],
+      [2, "Tests", "Unit suite"],
+      [3, "Types", "Type check"],
+    ];
+    const rows: string[] = [];
+    for (const [n, label, desc] of items) {
+      const ptr = pointer === n ? "❯" : " ";
+      const glyph = checked.has(n) ? "◉" : "○";
+      if (pointer === n) rows.push("");
+      rows.push(`    ${ptr}${glyph} ${label}`, `       ${desc}`);
+    }
+    const selectedSuffix = checked.size > 0 ? ` · Selected ${checked.size}` : "";
+    return [
+      "    ────────────────▾  📋 Question 1/1   ────────────────",
+      "",
+      "    ◈ Tools",
+      `    ${opts.question ?? "Pick probe checks"}`,
+      ...rows,
+      "     ✎ Custom answer： Type directly…",
+      ...(checked.size > 0 ? ["", "    ✓ Submit selection (Enter)"] : []),
+      "",
+      `    ↑/↓ select · Space multi-select · Ctrl+V paste · Type text to attach an answer · Enter submit · Esc cancel${selectedSuffix} · Ctrl+K to fold / click the header`,
+      "                                                    11k/1.0M 1.1%",
+      "   DeepSeek-V4.1-Flash-1017 · max · cache 89.7% · project   ctx 1.1% (11k/1.0m)",
+      "   esc to interrupt",
+    ].join("\n");
+  }
+
+  function dshModel(text: string): MultiSelectModel {
+    const block = dshTuiAdapter.buildBlocks(splitLines(parseAnsi(text))).find((b) => b.kind === "multi-select");
+    if (block?.kind !== "multi-select") throw new Error("buffer did not detect dsh-tui multi-select");
+    return block.multi;
+  }
+
+  it("walks Down onto row 2, verifies pointerRow === 2, then sends Space bound to the fresh region (no digits)", async () => {
+    const at1 = dshMultiBuffer({ pointer: 1 });
+    const at2 = dshMultiBuffer({ pointer: 2 });
+    const m1 = dshModel(at1);
+    const m2 = dshModel(at2);
+    script(
+      at1, // entry guard
+      at1, // read: pointer on 1 -> Down
+      at2, // read: pointer on 2 -> Space bound to m2.regionSignature
+    );
+    const res = await submitMultiSelectIntent({ ...dshBase, multi: m1, intent: { kind: "toggle", n: 2 } });
+    expect(res).toEqual({ status: "sent" });
+    expect(mockSendKeys.mock.calls).toEqual([
+      ["w1:p1", ["Down"], undefined, m1.regionSignature],
+      ["w1:p1", ["Space"], undefined, m2.regionSignature],
+    ]);
+  });
+
+  it("walks Up onto row 1 from row 3, then sends Space", async () => {
+    const at3 = dshMultiBuffer({ pointer: 3, checked: [1] });
+    const at2 = dshMultiBuffer({ pointer: 2, checked: [1] });
+    const at1 = dshMultiBuffer({ pointer: 1, checked: [1] });
+    script(at3, at3, at2, at1);
+    const res = await submitMultiSelectIntent({ ...dshBase, multi: dshModel(at3), intent: { kind: "toggle", n: 1 } });
+    expect(res).toEqual({ status: "sent" });
+    expect(keysSent()).toEqual([["Up"], ["Up"], ["Space"]]);
+  });
+
+  it("binds the second arrow to its own read and stops if the pane changed", async () => {
+    const at1 = dshMultiBuffer({ pointer: 1 });
+    const at2 = dshMultiBuffer({ pointer: 2 });
+    script(at1, at1, at2);
+    mockSendKeys.mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false, error: "changed", code: "prompt_changed" });
+    const res = await submitMultiSelectIntent({ ...dshBase, multi: dshModel(at1), intent: { kind: "toggle", n: 3 } });
+    expect(res.status).toBe("changed");
+    expect(mockSendKeys.mock.calls).toEqual([
+      ["w1:p1", ["Down"], undefined, dshModel(at1).regionSignature],
+      ["w1:p1", ["Down"], undefined, dshModel(at2).regionSignature],
+    ]);
+  });
+
+  it("aborts without Space if a checkbox flips or question changes mid-walk", async () => {
+    const at1 = dshMultiBuffer({ pointer: 1, checked: [] });
+    const drifted = dshMultiBuffer({ pointer: 2, checked: [3] });
+    script(at1, at1, drifted);
+    const res = await submitMultiSelectIntent({ ...dshBase, multi: dshModel(at1), intent: { kind: "toggle", n: 2 } });
+    expect(res).toEqual({ status: "changed" });
+    expect(keysSent()).toEqual([["Down"]]);
+  });
+
+  it("escape sends the declared Escape key instead of a digit", async () => {
+    const at1 = dshMultiBuffer({ pointer: 1 });
+    const m = dshModel(at1);
+    script(at1);
+    const res = await submitMultiSelectIntent({ ...dshBase, multi: m, intent: { kind: "escape" } });
+    expect(res).toEqual({ status: "sent" });
+    expect(mockSendKeys.mock.calls).toEqual([["w1:p1", ["Escape"], undefined, m.regionSignature]]);
   });
 });

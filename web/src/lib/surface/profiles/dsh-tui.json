@@ -1,0 +1,176 @@
+{
+  "id": "dsh-tui",
+  "identity": {
+    "binary": "dsh-tui",
+    "versionCommand": [
+      "dsh-tui",
+      "version"
+    ],
+    "versionRegex": "\\d+\\.\\d+\\.\\d+"
+  },
+  "versions": [
+    {
+      "range": "0.20.2 - 0.20.2",
+      "status": "provisional",
+      "verifiedThrough": null,
+      "verifiedOn": null
+    }
+  ],
+  "idle": {
+    "frame": {
+      "top": {
+        "pattern": "^  ╭─+╮$",
+        "minCells": 12,
+        "column": 2
+      },
+      "prompt": {
+        "pattern": "^  [⌸⌘] ❯(?: (?<draft>[^⛶]*?[^\\s⛶]))?(?: *⛶)?$",
+        "column": 2
+      },
+      "bottom": {
+        "pattern": "^  ╰─+╯$",
+        "minCells": 12,
+        "column": 2
+      },
+      "continuationIndent": 6,
+      "maxDraftRows": 20,
+      "maxTailRows": 6,
+      "scroll": {
+        "keeps": "tail",
+        "countBlankRows": true,
+        "rows": 5
+      },
+      "tailRows": [
+        "^ +\\d+(?:\\.\\d+)?[kKmMgG]?/\\d+(?:\\.\\d+)?[kKmMgG]? +\\d+(?:\\.\\d+)?%$",
+        "^ {2,4}\\S.* +ctx \\d+(?:\\.\\d+)?% \\(\\S+\\)$",
+        "^ {2,4}\\S+ · [^·]+ · [^·]+$",
+        "^ +esc to interrupt$"
+      ]
+    },
+    "frameAlternates": [
+      {
+        "walk": "interior",
+        "top": {
+          "pattern": "^ +╭─+╮$",
+          "minCells": 20,
+          "column": 1,
+          "maxColumn": 120
+        },
+        "prompt": {
+          "pattern": "^ +│ [❯⌘](?: (?<draft>.*?))? *│$",
+          "column": 1,
+          "maxColumn": 120
+        },
+        "bottom": {
+          "pattern": "^ +╰─+╯$",
+          "minCells": 20,
+          "column": 1,
+          "maxColumn": 120
+        },
+        "rows": "^ +(?:╭─+╮|│.*│|╰─+╯)$",
+        "continuation": "^ +│ {2}(?<text>.*?) *│$",
+        "under": "^ +\\S.*  ·  \\S.*  ·  \\S",
+        "continuationIndent": 0,
+        "maxDraftRows": 10,
+        "maxTailRows": 60,
+        "tailRows": [
+          "^ +\\S.*  ·  \\S.*  ·  \\S.*  ·  \\S.*$",
+          "^ +Sessions & workspaces +Settings +Kernel · \\S.*$",
+          "^ +● Tips: \\S.*$",
+          "^ +\\S.* +dsh-tui v\\d+\\.\\d+\\.\\S+$",
+          "^ +(?:▸ )?\\S+ · \\S+ v\\d+\\.\\d+\\.\\S+$"
+        ]
+      }
+    ],
+    "placeholders": {
+      "texts": [
+        "Say something, or type / for commands…"
+      ],
+      "sgr": 2
+    },
+    "volatile": {
+      "above": {
+        "maxRows": 10
+      },
+      "below": {
+        "maxRows": 4,
+        "footerMaxRows": 4,
+        "commandList": {
+          "lead": "/",
+          "sides": [
+            "above"
+          ],
+          "pointer": "^  │ ❯ (?<command>[^\\s│]+)(?: {2,}\\S.*)? *│$",
+          "entry": "^  │   (?<command>[^\\s│❯]+)(?: {2,}\\S.*)? *│$",
+          "wrapped": "^  (?:╭─ commands · \\d+ items ─+╮|╰─+(?:Press Esc again to rewind)?╯|│ ↓\\d+ *│|│ {6,}\\S.*│)$"
+        }
+      }
+    },
+    "runningRows": [
+      "^\\s*esc to interrupt\\s*$",
+      "^ {2}[🌑🌒🌓🌔🌕🌖🌗🌘] \\S.*· (?:total )?\\d+(?:\\.\\d+)?(?:ms|[hms])"
+    ],
+    "stoppedRows": [
+      "^\\s*Interrupted · What should DeepSeek do instead\\?\\s*$"
+    ],
+    "overlayRows": [
+      "^ +Tab / Shift\\+Tab providers · ↑/↓ model · Enter select · Esc cancel$",
+      "^ +Enter to (?:confirm|select) · Esc to exit$",
+      "^ +↑/↓ (?:to navigate · Enter to select · Esc to cancel|选择 · Enter 确认 · Esc 取消)$",
+      "^ +↑↓ (?:move · Enter switch/run · Esc close|移动 · Enter 切换/执行 · Esc 关闭)$",
+      "^ +Space toggle · a all/none · Enter confirm · Esc close$",
+      "^ +Enter import · d dry-run · Esc back$",
+      "^ +Enter to enable · Esc to go back$",
+      "^ +←/→ to adjust · Enter/Esc to done$",
+      "^ +↑/↓ scroll · PgUp/PgDn page · Home/End jump · Esc close$"
+    ]
+  },
+  "keys": {
+    "submit": [
+      "Enter"
+    ],
+    "newline": [
+      "ctrl+j"
+    ],
+    "interrupt": [
+      "Escape"
+    ],
+    "clear": {
+      "key": "Backspace",
+      "slack": 16
+    },
+    "navigation": {
+      "up": "Up",
+      "down": "Down",
+      "confirm": "Enter",
+      "cancel": "Escape"
+    },
+    "neverHeld": [
+      "/new",
+      "/clear",
+      "/resume",
+      "/rewind",
+      "/fork",
+      "/tree",
+      "/exit",
+      "!"
+    ]
+  },
+  "collapse": {
+    "pattern": "\\[Pasted [^\\]]*\\]"
+  },
+  "reservedLeads": [
+    "/",
+    "!",
+    "@"
+  ],
+  "probe": {
+    "char": "⌁",
+    "status": "provisional",
+    "note": "Box layout and keys come from dsh-tui 0.20.2 captures on herdr-core 0.1.22 (2026-12-05, web/src/fixtures/panes/dsh--v0202-*.txt). The M56 spec 01 live send probe has not run across multiplexers yet, so every send stays probed; fallback ¤"
+  },
+  "paste": {
+    "bracketed": true
+  },
+  "hooks": {}
+}
