@@ -30,7 +30,7 @@
 
 import type { StyledLine } from "../../blocks";
 import { hasInputBox } from "./chrome";
-import { classifyFooter, isBlank, lineText } from "./markers";
+import { classifyFooter, isBlank, isForeignHarnessBuffer, lineText } from "./markers";
 import { regionSignature } from "./prompt-select";
 import { findRegionTop } from "./region-top";
 import type { MenuAction, MenuModel, MenuNav } from "../menu-model";
@@ -91,6 +91,8 @@ function escOnlyFooter(footer: string): MenuAction | null {
  */
 export function detectMenuRegion(lines: StyledLine[]): MenuRegion | null {
   const texts = lines.map(lineText);
+  // Decline another harness's screen (Ante's approval footer parses as a one-hint menu).
+  if (isForeignHarnessBuffer(texts)) return null;
 
   let fi = texts.length - 1;
   while (fi >= 0 && isBlank(texts[fi]!)) fi--;

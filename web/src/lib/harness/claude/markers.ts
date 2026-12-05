@@ -21,6 +21,26 @@ export const CLAUDE_IDLE: IdleProfile = requireProfile("claude").idle;
 // are re-exported here so the Claude grammars keep their single import site.
 export { hasQuestionMark, isBlank, lineText };
 
+/**
+ * Whether the buffer is unmistakably ANOTHER harness's screen, which the Claude grammars must decline.
+ *
+ * The one case this exists for is Ante: its AskUser card prints the very `Enter to select · ↑/↓ to
+ * navigate · Esc to skip` footer Claude's `classifyFooter` reads as family `select`, and its approval
+ * prompt's `Esc to cancel · Tab to view command` parses as a one-hint menu. Claude would lift both and
+ * type a digit into a foreign agent's dialog — the mis-file `describeAdapterConformance` forbids.
+ *
+ * Ante's OWN marks separate them: its banner (`Ante v0.4.2`), its `⏵⏵ <mode> mode on` composer status,
+ * or its `▎ ❯` submitted-prompt echo row. Any one is enough; a screen with none is left to the Claude
+ * grammars exactly as before. Kept narrow on purpose: these strings are Ante-specific and appear on no
+ * Claude screen (every `claude--*` fixture passes this unchanged).
+ */
+export function isForeignHarnessBuffer(texts: string[]): boolean {
+  for (const text of texts) {
+    if (/\bAnte v\d/.test(text) || /⏵⏵/.test(text) || /▎ ❯/.test(text)) return true;
+  }
+  return false;
+}
+
 // A whole line that is nothing but horizontal-rule glyphs: Unicode box-drawing (U+2500–U+257F, which
 // includes the dashed forms ╌ ╍ ┄ ┅ …), the block eighths used as rules (U+2581–U+2594, e.g. ▁ ▔),
 // and the figure/en/em/horizontal-bar dashes (U+2012–U+2015). ASCII `-`/`=` are deliberately
