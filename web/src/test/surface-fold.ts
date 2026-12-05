@@ -151,6 +151,11 @@ const SPEC14: readonly ProfileCase[] = [
     idleMin: 2,
     quote: ["Here is the dialog you asked about:", "  Run this command?", "  → Run (once) (y)", "    Skip & tell the agent what to do instead (esc or n)", "", "That is all it shows."],
   },
+  {
+    id: "dsh-tui",
+    idleMin: 4,
+    quote: ["Here is the dialog you asked about:", "  Allow this operation?", "  ❯1. Yes, allow once", "   2. No", "  ↑/↓ select · Enter confirm · Esc reject", "", "That is all it shows."],
+  },
 ];
 
 /** The spec 14 cases with these ids, in the order given. An id that has no case throws, so a part file cannot silently drop a profile. */

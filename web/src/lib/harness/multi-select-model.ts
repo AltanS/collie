@@ -48,10 +48,13 @@ export interface MultiSelectOption {
   checked: boolean;
 }
 
-/** The unnumbered-in-spirit "Chat about this" escape (it carries a digit, but ABORTS the tool). */
+/** The escape / cancel control on a checkbox screen (either a numbered row or explicit keys). */
 export interface MultiSelectEscape {
   n: number;
   label: string;
+  /** Fixed key plan when the escape is bound to a named key (e.g. `["Escape"]` or `["ctrl+c"]`)
+   *  instead of a numbered row. Absent: sends `[String(n)]`. */
+  keys?: string[];
 }
 
 /** Which KIND of row the `❯` pointer sits on — the advance macro drives it to `advance` before Enter.
@@ -83,6 +86,13 @@ export type MultiPointer = "advance" | "chat" | "field" | "option" | "other" | n
  * (opencode's `Confirm` tab: `Enter` submits, `Escape` dismisses).
  */
 export type MultiSelectChoreography = "digit" | "pointer";
+
+/**
+ * How a checkbox toggle turns into keystrokes: `"digit"` (digit N toggles), `"pointer"` (digit N
+ * moves the pointer, Enter toggles), or `"arrow-space"` (Up/Down walks the pointer onto option N
+ * with each step verified on a fresh read, then Space toggles it; digits are not bound).
+ */
+export type MultiSelectToggle = MultiSelectChoreography | "arrow-space";
 
 /**
  * How the review screen submits and cancels, a union on `submit`. The two row-driven recipes of
@@ -151,9 +161,9 @@ export type MultiSelectModel =
        */
       advanceKeys?: string[];
       /**
-       * The toggle recipe (see {@link MultiSelectChoreography}). Compared by both comparators.
+       * The toggle recipe (see {@link MultiSelectToggle}). Compared by both comparators.
        */
-      toggle: MultiSelectChoreography;
+      toggle: MultiSelectToggle;
       /**
        * The question's answer field, when the harness models one (Claude). Absent ⇒ the question has
        * none, and both comparators compare the model exactly as they would without this member.
@@ -254,6 +264,7 @@ function sameCheckboxCore(a: MultiSelectCheckbox, b: MultiSelectCheckbox): boole
   return (
     a.advanceLabel === b.advanceLabel &&
     sameOptionalKeys(a.advanceKeys, b.advanceKeys) &&
+    sameOptionalKeys(a.escape?.keys, b.escape?.keys) &&
     a.question === b.question &&
     a.toggle === b.toggle &&
     a.options.length === b.options.length &&

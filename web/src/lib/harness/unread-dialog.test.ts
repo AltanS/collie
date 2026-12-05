@@ -22,7 +22,7 @@ const fixtureLines = (name: string): StyledLine[] =>
   linesOf(readFileSync(join(PANES_DIR, name), "utf8"));
 
 /** Every registered agent string. agy and antigravity are two registrations of one adapter. */
-const AGENTS = ["claude", "codex", "grok", "omp", "agy", "antigravity", "muse", "opencode", "hermes", "kiro"] as const;
+const AGENTS = ["claude", "codex", "dsh-tui", "grok", "omp", "agy", "antigravity", "muse", "opencode", "hermes", "kiro"] as const;
 
 /** What the post-pass answers for `agent` on `lines` — the exact composition the three call sites
  *  use (harness/index.ts buildBlocks, agent-chat's dialogPresent, dialog-guard's dialogDetector). */
@@ -49,6 +49,7 @@ describe("the cancel key each adapter declares", () => {
     // (hermes/CLARIFY_NOTES.md, hermes/APPROVAL_NOTES.md).
     ["hermes", "ctrl+c"],
     ["kiro", "Escape"],
+    ["dsh-tui", "Escape"],
   ])("%s declares %s", (agent, key) => {
     expect(adapterFor(agent)!.cancelKey).toBe(key);
   });
@@ -85,6 +86,7 @@ describe("a real unread modal gets the card", () => {
     // Hermes claims no modal there (hermes/index.ts `hermesModalOnScreen`).
     ["hermes", "hermes--model-picker.txt", "ctrl+c"],
     ["hermes", "hermes--palette.txt", "ctrl+c"],
+    ["dsh-tui", "dsh--v0202-model-picker--w200.txt", "Escape"],
   ])("%s gets the card on %s", (agent, fixture, key) => {
     const lines = fixtureLines(fixture);
     const blocks = pass(agent, lines);
@@ -406,12 +408,25 @@ const CARD_FIXTURES = {
     modals: ["hermes--model-picker.txt", "hermes--palette.txt"],
     notModals: [],
   },
+  // dsh-tui modals declined by Tier-2 detectors: /model (colour-only provider tabs and effort row),
+  // /help, /rewind, and custom-answer / plan-feedback text input focused states. Escape closes all.
+  "dsh-tui": {
+    modals: [
+      "dsh--v0202-help--w200.txt",
+      "dsh--v0202-help-page2--w200.txt",
+      "dsh--v0202-model-picker--w200.txt",
+      "dsh--v0202-plan-review-feedback--w200.txt",
+      "dsh--v0202-question-single-custom--w200.txt",
+      "dsh--v0202-rewind-confirm--w80.txt",
+    ],
+    notModals: [],
+  },
 } satisfies Record<string, { modals: string[]; notModals: string[] }>;
 
 /** This adapter's own captures, by file prefix. `claude-lab--` is Claude's capture lab, and
  *  opencode's corpus is filed as `oc--`. */
 function ownFixtures(agent: string): string[] {
-  const prefix = agent === "antigravity" ? "agy" : agent === "opencode" ? "oc" : agent;
+  const prefix = agent === "antigravity" ? "agy" : agent === "opencode" ? "oc" : agent === "dsh-tui" ? "dsh" : agent;
   return FIXTURES.filter(
     (f) => f.split("--")[0] === prefix || (prefix === "claude" && f.startsWith("claude-lab--")),
   );
@@ -459,6 +474,8 @@ describe("the declaration tracks the harness", () => {
     ["opencode", "oc--agents-picker.txt", "Select agent                                     esc"],
     // ...and its question dialog prints it as `esc dismiss` at the end of the footer.
     ["opencode", "oc--question--tall14.txt", "esc dismiss"],
+    ["dsh-tui", "dsh--v0202-model-picker--w200.txt", "Esc cancel"],
+    ["dsh-tui", "dsh--v0202-rewind-confirm--w80.txt", "Esc to exit"],
   ])("%s: a real dialog's footer names the declared key", (agent, fixture, spelling) => {
     const screen = fixtureLines(fixture).map(lineText).join("\n");
     expect(screen).toContain(spelling);
@@ -572,6 +589,7 @@ describe("unread card: where it never shows (M102 spec 03, hard stops 6a and 6b)
   // A capture's file name starts with its agent; two lab prefixes name a registered agent another way.
   const PREFIX = new Map([
     ["claude-lab", "claude"],
+    ["dsh", "dsh-tui"],
     ["oc", "opencode"],
   ]);
   const agentOf = (name: string): string | undefined => {

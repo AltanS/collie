@@ -420,6 +420,42 @@ const MCODE: readonly AgentCommand[] = [
   { command: "/help", description: "Show available commands and usage guide", takesArg: false, argHint: "", common: false, dangerous: false },
 ];
 
+// ── dsh-tui (DeepSeek Harness TUI) ───────────────────────────────────────────
+// Capture-sourced from dsh-tui 0.20.2 (2026-12-05): slash-palette--w200, slash-model--w200,
+// slash-effort--w80, slash-plan--w80, model-picker--w200, permission-picker--w200, plan-picker--w200,
+// effort-slider--w200, help--w200, help-page2--w200.
+const DSH_TUI: readonly AgentCommand[] = [
+  { command: "/model", description: "Show or switch the active model", takesArg: false, argHint: "", common: true, dangerous: false }, // harness-bar (dsh--v0202-model-picker--w200.txt)
+  { command: "/effort", description: "Adjust the reasoning effort (slider)", takesArg: false, argHint: "", common: true, dangerous: false }, // harness-bar (dsh--v0202-effort-slider--w200.txt)
+  { command: "/plan", description: "Enter or leave plan mode", takesArg: true, argHint: "[off|message]", common: true, dangerous: false }, // harness-bar (dsh--v0202-plan-picker--w200.txt)
+  { command: "/permission", description: "Choose the sandbox permission preset", takesArg: true, argHint: "[preset]", common: true, dangerous: false }, // dsh--v0202-permission-picker--w200.txt
+  { command: "/compact", description: "Summarize earlier turns to free context space", takesArg: false, argHint: "", common: true, dangerous: false }, // harness-bar (dsh--v0202-slash-palette--w200.txt)
+  { command: "/resume", description: "Continue a saved session", takesArg: false, argHint: "", common: true, dangerous: false }, // harness-bar (dsh--v0202-slash-palette--w200.txt)
+  { command: "/new", description: "Start a new conversation", takesArg: false, argHint: "", common: true, dangerous: true }, // dsh--v0202-slash-palette--w200.txt
+  { command: "/clear", description: "Clear the conversation", takesArg: false, argHint: "", common: true, dangerous: true }, // dsh--v0202-slash-palette--w200.txt
+  { command: "/status", description: "Show session status", takesArg: false, argHint: "", common: true, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/context", description: "Show loaded context details", takesArg: false, argHint: "", common: true, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/cost", description: "Show session token usage", takesArg: false, argHint: "", common: true, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/tree", description: "Browse the session family tree (rewind / fork / adopt)", takesArg: false, argHint: "", common: true, dangerous: false }, // dsh--v0202-help--w200.txt
+  { command: "/rename", description: "Rename the current session", takesArg: true, argHint: "<name>", common: false, dangerous: false }, // dsh--v0202-slash-palette--w200.txt
+  { command: "/recap", description: "Generate a recap of recent session activity", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help--w200.txt
+  { command: "/rewind", description: "Return the session to an earlier message", takesArg: false, argHint: "", common: false, dangerous: true }, // dsh--v0202-help--w200.txt
+  { command: "/fork", description: "Fork the current session into a resumable copy", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help--w200.txt
+  { command: "/export", description: "Save the session as a Markdown file", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help--w200.txt
+  { command: "/btw", description: "Ask a quick side question without interrupting the conversation", takesArg: true, argHint: "<question>", common: false, dangerous: false }, // dsh--v0202-help--w200.txt
+  { command: "/trace", description: "Show the session event trace timeline", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help--w200.txt
+  { command: "/agentview", description: "Open the agent view (all sessions)", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help--w200.txt
+  { command: "/bg", description: "Open the session manager (DSH backgrounds this session first)", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/background", description: "Open the session manager (DSH backgrounds this session first)", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/config", description: "Show the dsh-tui configuration source", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/reload", description: "Reload preference files from disk and apply live", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/settings", description: "View and edit plugin settings", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/setup", description: "Re-run the first-run guide", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/doctor", description: "Run environment checks", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/migrate", description: "Import conversations from other coding agents", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+  { command: "/init", description: "Create AGENTS.md in the working directory", takesArg: false, argHint: "", common: false, dangerous: false }, // dsh--v0202-help-page2--w200.txt
+];
+
 const CATALOG = new Map<string, readonly AgentCommand[]>([
   ["claude", CLAUDE],
   ["codex", CODEX],
@@ -434,6 +470,7 @@ const CATALOG = new Map<string, readonly AgentCommand[]>([
   ["agy", AGY],
   ["antigravity", AGY],
   ["mcode", MCODE],
+  ["dsh-tui", DSH_TUI],
 ]);
 
 /**

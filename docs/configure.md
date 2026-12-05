@@ -1739,10 +1739,15 @@ dsh-tui needs no Herdr integration for Chat. It reports its state to Herdr itsel
 not pass its session on, so Collie asks the kernel which session lock (`session.lock`, held with
 `flock`) the pane's foreground dsh process holds, and reads that session's log under
 `$DSH_HOME/sessions`, or `~/.dsh/sessions`, compressed or plain. This works on Linux, where
-`/proc/locks` lists every lock and who holds it, and on macOS, where Collie asks `lsof` which files
-the process holds open, and those of the processes in its group. On Windows, or on a Mac without
-`lsof`, a dsh-tui pane keeps its terminal view. Set `dsh_root` when dsh keeps its sessions somewhere
-else.
+`/proc/locks` and `/proc/<pid>/stat` match the process and the processes in its group, and on macOS,
+where Collie asks `lsof` which files the process holds open, and those of the processes in its
+group. On Windows, or on a Mac without `lsof`, a dsh-tui pane keeps its terminal view. Set `dsh_root`
+when dsh keeps its sessions somewhere else. Collie strips the dsh-tui composer chrome, surfaces its
+status strip, and offers Take over for a single visible draft line. Longer drafts stay in the mirror.
+Collie ships the slash command catalog and harness bar, reads the input
+box through `dsh-tui.json`, and lifts tool approvals, single-select and multi-select questions,
+plan review, and the `/permission`, `/plan`, and `/effort` overlays to phone controls (`/model`
+stays in the raw mirror with an Escape card because its active provider tab is colour-only).
 
 Grok needs no Herdr integration for Chat either. Collie reads the list of live sessions Grok keeps
 (`active_sessions.json`, in `$GROK_HOME` or `~/.grok`) and takes the one its process holds. When the

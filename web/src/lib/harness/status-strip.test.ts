@@ -14,6 +14,7 @@ const PANES = join(import.meta.dirname, "../../fixtures/panes");
 // Fixture prefixes that are not the adapter's agent string.
 const PREFIX_AGENT = new Map([
   ["claude-lab", "claude"],
+  ["dsh", "dsh-tui"],
   ["oc", "opencode"],
 ]);
 // Hermes classic CLI draws its clarify and approval panels above the status bar and input row, so its
@@ -33,7 +34,7 @@ const fixtures = readdirSync(PANES)
 describe("the status strip never doubles a row the blocks still show", () => {
   it("covers every adapter that has captures", () => {
     const covered = new Set(fixtures.map(agentOf));
-    for (const agent of ["agy", "claude", "codex", "grok", "muse", "omp", "opencode", "pi"]) expect(covered.has(agent), agent).toBe(true);
+    for (const agent of ["agy", "claude", "codex", "dsh-tui", "grok", "muse", "omp", "opencode", "pi"]) expect(covered.has(agent), agent).toBe(true);
   });
 
   // The check below passes trivially for a strip that is always empty, so each adapter must still

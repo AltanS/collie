@@ -158,11 +158,11 @@
       }
     },
     "dsh-tui": {
-      "version": "0.0.0",
-      "verified": "2026-10-27",
-      "how": "unverified",
-      "adapter": false,
-      "evidence": "No block grammar: a dsh-tui pane keeps the raw mirror. The entry exists for the journal reader beside it, and 0.0.0 is the floor, so the first install reads as NEWER.",
+      "version": "0.20.2",
+      "verified": "2026-12-05",
+      "how": "capture",
+      "adapter": true,
+      "evidence": "web/src/fixtures/panes/README.md (dsh-tui 0.20.2 corpus, 52 captures on herdr-core 0.1.22, plain text, 200 and 80 columns): Tier-1 launchpad, idle, working, drafts, interrupted, rewind hint, slash palette, /model, /help and /rewind overlays, plus Tier-2 lifts for ApprovalPanel (APPROVAL_NOTES.md), AskUserQuestionPanel single/multi-select and batch (QUESTION_NOTES.md), PlanReviewPanel (PLAN_NOTES.md), and /permission, /plan, /effort overlays (PICKER_NOTES.md). Colour-only /model stays raw with the unread-dialog Escape card.",
       "journal": {
         "version": "0.17.0",
         "verified": "2026-10-27",

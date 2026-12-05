@@ -19,7 +19,7 @@ const linesOf = (text: string): StyledLine[] => splitLines(parseAnsi(text));
 const fixtureLines = (name: string): StyledLine[] => linesOf(readFileSync(join(PANES_DIR, name), "utf8"));
 
 /** Every registered agent string. agy and antigravity are two registrations of one adapter. */
-const AGENTS = ["claude", "codex", "grok", "omp", "agy", "antigravity", "muse", "opencode", "hermes", "kiro", "pi"] as const;
+const AGENTS = ["claude", "codex", "grok", "omp", "agy", "antigravity", "muse", "opencode", "hermes", "kiro", "pi", "dsh-tui"] as const;
 
 function card(agent: string, lines: StyledLine[]): Extract<Block, { kind: "unread-dialog" }> {
   const adapter = adapterFor(agent)!;
@@ -60,6 +60,7 @@ describe("the post-pass records the verdicts on the card", () => {
     ["hermes", "hermes--palette.txt"],
     ["muse", "muse--ask-color-notes-open.txt"],
     ["kiro", "kiro--v3-approval-edit-w120.txt"],
+    ["dsh-tui", "dsh--v0202-model-picker--w200.txt"],
   ])("%s on %s: one verdict per listed detector, in order, none found", (agent, fixture) => {
     const { cancel } = card(agent, fixtureLines(fixture));
     const names = adapterFor(agent)!.dialogDetectors!.map((d) => d.name);

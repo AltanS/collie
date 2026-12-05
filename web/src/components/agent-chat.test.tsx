@@ -4521,7 +4521,7 @@ describe("AgentChat: a new agent pane draws Chat from the first frame", () => {
   });
 
   it("(f) a question no screen reader lifts takes a readable session to the terminal while it asks", async () => {
-    // OpenClaw has a journal reader and no block grammar, as dsh-tui does: its dialogs are never cards.
+    // OpenClaw has a journal reader and no block grammar: its dialogs are never cards.
     const view = renderShell();
     await handOver(view, agentOf("openclaw", "working", true));
     await advance(view, 500);

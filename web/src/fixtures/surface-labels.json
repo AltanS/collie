@@ -2820,6 +2820,266 @@
    "version": "2026.10.16",
    "state": "idle"
   },
+    "dsh--v0202-approval--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-approval--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-approval-moved--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-approval-moved--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-draft--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "draft"
+    },
+    "dsh--v0202-draft--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "draft"
+    },
+    "dsh--v0202-draft-multiline--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "draft"
+    },
+    "dsh--v0202-draft-pasted--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "draft"
+    },
+    "dsh--v0202-draft-wrapped--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "draft"
+    },
+    "dsh--v0202-draft-wrapped--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "draft"
+    },
+    "dsh--v0202-effort-slider--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-effort-slider--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-effort-slider-moved--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-effort-slider-moved--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-help--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-help-page2--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-idle--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "idle"
+    },
+    "dsh--v0202-idle--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "idle"
+    },
+    "dsh--v0202-interrupted--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "idle"
+    },
+    "dsh--v0202-launchpad--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "idle"
+    },
+    "dsh--v0202-launchpad--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "idle"
+    },
+    "dsh--v0202-launchpad-draft--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "draft"
+    },
+    "dsh--v0202-model-picker--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-permission-picker--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-permission-picker--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-permission-picker-moved--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-permission-picker-moved--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-plan-picker--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-plan-picker--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-plan-picker-moved--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-plan-picker-moved--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-plan-review--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-plan-review-feedback--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-plan-review-moved--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-batch-1--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-batch-1-moved--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-batch-2--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-multi--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-multi-checked--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-multi-moved--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-single--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-single--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-single-custom--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-single-moved--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-question-single-moved--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-rewind-confirm--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "dialog"
+    },
+    "dsh--v0202-rewind-hint--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "idle"
+    },
+    "dsh--v0202-slash-effort--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "popup"
+    },
+    "dsh--v0202-slash-model--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "popup"
+    },
+    "dsh--v0202-slash-palette--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "popup"
+    },
+    "dsh--v0202-slash-plan--w80.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "popup"
+    },
+    "dsh--v0202-working--w200.txt": {
+      "harness": "dsh-tui",
+      "version": "0.20.2",
+      "state": "running"
+    },
   "grok--ask-color-moved.txt": {
    "harness": "grok",
    "version": "unversioned",

@@ -57,7 +57,7 @@ export interface HarnessBarItem {
  * section states the rule). Every bar row for one of these must name a capture, because there is no
  * published page to check it against.
  */
-export const CAPTURE_SOURCED: readonly string[] = ["omp", "muse"];
+export const CAPTURE_SOURCED: readonly string[] = ["omp", "muse", "dsh-tui"];
 
 // ── Claude Code ──────────────────────────────────────────────────────────────
 // Model, Effort, Compact, Resume — the four Altan drives Claude Code with from the phone. Each one
@@ -257,6 +257,41 @@ const MCODE: readonly HarnessBarItem[] = [
   { id: "resume", label: "harnessBar.resume", command: "/sessions" },
 ];
 
+// ── dsh-tui (DeepSeek Harness TUI) ───────────────────────────────────────────
+// Capture-sourced on dsh-tui 0.20.2 (2026-12-05), so every row cites its pane capture.
+const DSH_TUI: readonly HarnessBarItem[] = [
+  {
+    id: "model",
+    label: "harnessBar.model",
+    command: "/model",
+    evidence: `${PANES}/dsh--v0202-model-picker--w200.txt`,
+  },
+  {
+    id: "effort",
+    label: "harnessBar.effort",
+    command: "/effort",
+    evidence: `${PANES}/dsh--v0202-slash-effort--w80.txt`,
+  },
+  {
+    id: "plan",
+    label: "harnessBar.plan",
+    command: "/plan",
+    evidence: `${PANES}/dsh--v0202-slash-plan--w80.txt`,
+  },
+  {
+    id: "compact",
+    label: "harnessBar.compact",
+    command: "/compact",
+    evidence: `${PANES}/dsh--v0202-slash-palette--w200.txt`,
+  },
+  {
+    id: "resume",
+    label: "harnessBar.resume",
+    command: "/resume",
+    evidence: `${PANES}/dsh--v0202-slash-palette--w200.txt`,
+  },
+];
+
 const BARS = new Map<string, readonly HarnessBarItem[]>([
   ["claude", CLAUDE],
   ["codex", CODEX],
@@ -269,6 +304,7 @@ const BARS = new Map<string, readonly HarnessBarItem[]>([
   ["agy", AGY],
   ["antigravity", AGY],
   ["mcode", MCODE],
+  ["dsh-tui", DSH_TUI],
 ]);
 
 /** The agent names a shipped bar is filed under — pinned in the tests. */

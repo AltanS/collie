@@ -388,3 +388,42 @@ describe("MultiSelectBlock — the answer field", () => {
     });
   });
 });
+
+describe("MultiSelectBlock: arrow-space toggle hides digit badges", () => {
+  it("omits digit KeyBadges when toggle is arrow-space while routing toggle, Submit, and Cancel", async () => {
+    const onAction = vi.fn();
+    const user = userEvent.setup();
+    const model: MultiSelectModel = {
+      phase: "checkbox",
+      question: "Pick probe checks",
+      options: [
+        { n: 1, label: "Lint", description: "Static rules", checked: true },
+        { n: 2, label: "Tests", description: "Unit suite", checked: false },
+      ],
+      escape: { n: 0, label: "Cancel", keys: ["Escape"] },
+      pointer: "option",
+      pointerRow: 1,
+      steps: null,
+      advanceLabel: "Submit",
+      advanceKeys: ["Enter"],
+      toggle: "arrow-space",
+      signature: "sig",
+      regionSignature: "reg",
+    };
+    render(<MultiSelectBlock multi={model} onAction={onAction} />);
+
+    const lint = screen.getByRole("checkbox", { name: /Lint/ });
+    const tests = screen.getByRole("checkbox", { name: /Tests/ });
+    expect(lint).toHaveAttribute("aria-checked", "true");
+    expect(tests).toHaveAttribute("aria-checked", "false");
+    expect(within(lint).queryByText("1")).not.toBeInTheDocument();
+    expect(within(tests).queryByText("2")).not.toBeInTheDocument();
+
+    await user.click(tests);
+    expect(onAction).toHaveBeenLastCalledWith({ kind: "toggle", n: 2 });
+    await user.click(screen.getByRole("button", { name: /^Submit$/ }));
+    expect(onAction).toHaveBeenLastCalledWith({ kind: "advance" });
+    await user.click(screen.getByRole("button", { name: /Cancel/ }));
+    expect(onAction).toHaveBeenLastCalledWith({ kind: "escape" });
+  });
+});
