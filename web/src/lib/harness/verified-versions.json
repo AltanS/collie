@@ -79,6 +79,13 @@
         "evidence": "Same binary and session store as agy, routed through agyJournal via AGENT_ALIASES; the PR 619 sweep read ~/.gemini/antigravity-cli/conversations/*.db on Antigravity CLI 1.4.8 (SQLite trajectory databases, 0 unknown rows)."
       }
     },
+    "ante": {
+      "version": "0.4.2",
+      "verified": "2026-12-05",
+      "how": "capture",
+      "adapter": true,
+      "evidence": "Live captures on Ante 0.4.2 (2026-12-05), herdr 0.9.5, in a throwaway /tmp sandbox: web/src/fixtures/panes/ante--fresh-idle, ante--draft, ante--draft-wrapped, ante--working, ante--done, ante--approval-bash, ante--askuser-single and ante--askuser-multi-q1. Keystroke recipes live-probed: a digit alone answers an approval (1 ran, 4 denied), a digit alone selects AND submits a single-question AskUser, and a digit alone answers+advances a multi-question card whose last digit submits. Tier-2 dialog lifts are paused on the companion change that makes Ante report `agent: ante` to Herdr — until then no pane reads as Ante, so the grammar is inert."
+    },
     "muse": {
       "version": "1.4.7",
       "verified": "2026-10-12",

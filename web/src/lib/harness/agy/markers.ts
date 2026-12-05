@@ -80,6 +80,10 @@ export function isAlienBuffer(texts: string[]): boolean {
     }
     // Agent names in prose or a command are not terminal ownership markers.
     if (/╭─ Ask ─╮|oh-my-pi|OpenAI Codex|tell Codex what to do differently|Grok (?:Build|CLI)/i.test(text)) return true;
+    // Ante paints the SAME `Enter to select · ↑/↓ to navigate · Esc to skip` card agy's numbered
+    // select grammar claims. Its own marks — the banner, the `⏵⏵` composer status, or the `▎ ❯`
+    // prompt echo — keep agy off an Ante screen.
+    if (/\bAnte v\d/.test(text) || /⏵⏵/.test(text) || /▎ ❯/.test(text)) return true;
   }
   return false;
 }

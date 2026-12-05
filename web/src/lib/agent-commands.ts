@@ -420,6 +420,35 @@ const MCODE: readonly AgentCommand[] = [
   { command: "/help", description: "Show available commands and usage guide", takesArg: false, argHint: "", common: false, dangerous: false },
 ];
 
+// ── Ante ─────────────────────────────────────────────────────────────────────
+// Sourced from Ante's published slash-command list (docs.antigma.ai/usage/slash-commands, read
+// 2026-12-05 against Ante 0.4.2). The ones a phone operator reaches for most are `common`; the
+// rest are reachable through search. `/clear` and `/exit` are `dangerous` (they drop the session).
+const ANTE: readonly AgentCommand[] = [
+  { command: "/compact", description: "Free context by compacting older history; optional steering", takesArg: true, argHint: "[instructions]", common: true, dangerous: false }, // harness-bar
+  { command: "/model", description: "Open the model/effort picker, or switch directly to a name or id", takesArg: true, argHint: "[name | model_id]", common: true, dangerous: false }, // harness-bar
+  { command: "/resume", description: "Resume a previous session in this directory", takesArg: false, argHint: "", common: true, dangerous: false }, // harness-bar
+  { command: "/clear", description: "Start an empty session, keeping the current one if setup fails", takesArg: false, argHint: "", common: true, dangerous: true },
+  { command: "/context", description: "Visualize current context usage, broken down by category", takesArg: false, argHint: "", common: true, dangerous: false },
+  { command: "/usage", description: "Show session spend: tokens per model, cache hit rate, quotas", takesArg: false, argHint: "", common: true, dangerous: false },
+  { command: "/config", description: "Open the settings dialog (theme, model, provider, MCP, offline)", takesArg: false, argHint: "", common: true, dangerous: false },
+  { command: "/goal", description: "Keep working until a condition is met; /goal clear stops the loop", takesArg: true, argHint: "[condition | clear]", common: false, dangerous: false },
+  { command: "/rollover", description: "Write a handoff and continue in a new session; keep the original", takesArg: true, argHint: "[instructions]", common: false, dangerous: false },
+  { command: "/rewind", description: "Restore the conversation to just before an earlier input and edit it", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/fork", description: "Save a new session from a chosen input or the whole conversation", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/rename", description: "Give the session a title (shown in /resume); no argument clears it", takesArg: true, argHint: "[title]", common: false, dangerous: false },
+  { command: "/init", description: "Analyze the project and create an AGENTS.md file", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/diff", description: "Show git diff, including untracked files", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/providers", description: "Choose a provider, or manage its accounts and API keys", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/add-provider", description: "Set up a custom provider in catalog.json and discover its models", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/offline-mode", description: "Run a local model with the built-in inference engine", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/mcp", description: "Inspect and manage configured MCP servers", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/statusline", description: "Configure the status line", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/theme", description: "Open the theme selection dialog", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/term", description: "Attach or detach a tmux terminal session, or open the picker", takesArg: true, argHint: "[name [args...]]", common: false, dangerous: false },
+  { command: "/exit", description: "Exit Ante", takesArg: false, argHint: "", common: false, dangerous: true },
+];
+
 const CATALOG = new Map<string, readonly AgentCommand[]>([
   ["claude", CLAUDE],
   ["codex", CODEX],
@@ -434,6 +463,7 @@ const CATALOG = new Map<string, readonly AgentCommand[]>([
   ["agy", AGY],
   ["antigravity", AGY],
   ["mcode", MCODE],
+  ["ante", ANTE],
 ]);
 
 /**

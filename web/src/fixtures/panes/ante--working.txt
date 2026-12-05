@@ -1,0 +1,44 @@
+
+[0m[1m[38;5;6mante-sandbox[0m on [0m[1m[38;5;5m master[0m on [0m[1m[38;5;4m☁️  collie-@example.site[0m 
+[0m[1m[38;5;2m❯[0m [0m[38;5;2mante[0m --permission-mode auto
+                                                                                                                                                                   
+[0m[38;2;138;90;40m[48;2;42;27;13m▎[0m[48;2;42;27;13m [0m[1m[38;2;250;146;59m[48;2;42;27;13m❯ [0m[38;2;232;232;232m[48;2;42;27;13mrun: rm -rf /tmp/ante-sandbox/z[0m[48;2;42;27;13m                                                                                                                              [0m  
+                                                                                                                                                                   
+  [0m[38;2;132;139;150m✻ Thought for 1.8s (ctrl+o expand)[0m          
+                                              
+  [0m[38;2;232;232;232m● Deleting [0m[38;2;125;155;200m/tmp/ante-sandbox/z[0m[38;2;232;232;232m as requested.[0m                                                                                                                   
+                                                                                                                                                                 
+  [0m[38;2;168;174;181m* Tool approval decision: Deny[0m                                                                                                                                 
+                                                                                                                                                                   
+    [0m[38;2;226;91;91mBash Failed[0m                                                                                                                                                    
+  [0m[2m  └─ Tool call denied by user and was not executed.[0m                                                                                                              
+                                                                                                                                                                   
+  [0m[38;2;132;139;150m✻ Thought for 2.3s (ctrl+o expand)[0m                                                                                                                               
+                                                                                                                                                                   
+  [0m[38;2;232;232;232m● The deletion was denied, so [0m[38;2;125;155;200m/tmp/ante-sandbox/z[0m[38;2;232;232;232m is unchanged. Let me know if you'd like a different action or to proceed anyway.[0m                               
+                                                                                                                                                                   
+[0m[38;2;138;90;40m[48;2;42;27;13m▎[0m[48;2;42;27;13m [0m[1m[38;2;250;146;59m[48;2;42;27;13m❯ [0m[38;2;232;232;232m[48;2;42;27;13mUse the AskUser tool to ask which of red or blue I prefer.[0m[48;2;42;27;13m                                                                                                   [0m  
+                                                                                                                                                                   
+  [0m[38;2;132;139;150m✻ Thought for 2.5s (ctrl+o expand)[0m                                                                                                                               
+                                                                                                                                                                   
+  [0m[38;2;168;174;181m* User skipped the agent's questions:[0m                                                                                                                            
+  [0m[2m  └─ · Which do you prefer: red or blue?[0m                                                                                                                         
+                                                                                                                                                                   
+  [0m[38;2;232;232;232m● You skipped the prompt, so there's no stated preference to record. Let me know if you'd like to answer later or move on.[0m                                       
+                                                                                                                                                                   
+[0m[38;2;138;90;40m[48;2;42;27;13m▎[0m[48;2;42;27;13m [0m[1m[38;2;250;146;59m[48;2;42;27;13m❯ [0m[38;2;232;232;232m[48;2;42;27;13mrun a bash command that sleeps for 20 seconds, then tell me it finished[0m[48;2;42;27;13m                                                                                      [0m  
+                                                                                                                                                                   
+  [0m[38;2;132;139;150m✻ Thought for 1.8s (ctrl+o expand)[0m                                                                                                                               
+                                                                                                                                                                   
+  [0m[38;2;168;174;181m● Running a 20-second sleep, blocking until it finishes.[0m                                                                                                         
+                                                                                                                                                                   
+  [0m[1m[38;2;223;200;157m● [0m[38;2;168;174;181mSleeps for 20 seconds[0m[2m[38;2;132;139;150m · 7.6s[0m                                                                                                                                   
+  [0m[2m[38;2;132;139;150m  └─ $ sleep 20 && echo done[0m                                                                                                                                     
+                                                                                                                                                                   
+  [0m[1m[38;2;201;162;91m◈[0m[1m[38;2;201;162;90m Listening to your thoug[0m[1m[38;2;202;163;95mh[0m[1m[38;2;208;166;109mt[0m[1m[38;2;214;171;127ms[0m[38;2;132;139;150m ([0m[1m[38;2;168;174;181mesc / ctrl-c[0m[38;2;132;139;150m to interrupt · ↓ 106 tokens)[0m                                                                                          
+  [0m[2m  └─ Tip: Work in a terminal together: /term <name> opens a split the agent can drive too, and bare /term manages them all — attach, kill, or create.[0m            
+[0m[38;2;46;46;46m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[0m[38;2;168;174;181m  [0m[38;2;250;146;59m[48;2;42;27;13m❯ [0m[38;2;250;146;59m▎[0m[38;2;168;174;181m                                                                                                                                                              [0m
+[0m[38;2;46;46;46m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [0m[38;2;132;139;150mdeepseek-flash(low) · antix · ante-sandbox(⑂ master) · 99% ctx[0m
+  [0m[38;2;201;162;90m⏵⏵ auto mode on[0m[38;2;132;139;150m (shift+tab to cycle)[0m           

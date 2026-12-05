@@ -2303,6 +2303,36 @@ two-question call carried the plan's `ctrl+r Review` footer, so every family lif
   text rather than answering ([`PLAN_FEEDBACK_NOTES.md`](../../lib/grammar/PLAN_FEEDBACK_NOTES.md)).
   The row's DIGIT is install-dependent too (3 or 4), so it is read off the screen, never assumed.
 
+## Ante corpus (captured 2026-12-05, Ante 0.4.2, herdr 0.9.5, throwaway sandbox panes)
+
+Byte-faithful `format:ansi` captures from Ante 0.4.2 run in a throwaway `/tmp/ante-sandbox` git repo.
+Ante paints its chat inline (no alternate screen on this host) with a composer framed by two
+full-width grey rules, a prompt row (`❯ <suggestion | draft>▎` — the `▎` caret leads the rotating
+suggestion while the box is empty and trails the operator's own draft), and two status rows
+(`<model>(<effort>) · <provider> · <cwd>(⑂ branch)`, then `⏵⏵ <mode> mode on (shift+tab to cycle)`).
+Every capture was checked for private content; the only substitution was the shell-prompt host
+(`alisson@riseworks.io` → `collie-@example.site`, length-preserving).
+
+**Keystroke recipes, live-probed (a digit answers; no Enter is ever sent).** The approval prompt:
+`1` ran the command, `4` denied it. The single-question AskUser: `1` selected "Red" and the tool call
+resolved. The multi-question AskUser: `1` answered "Color" and advanced to "Size", then `1` submitted
+both. So every option is the digit ALONE, family `permission`.
+
+The `▎ ❯` submitted-prompt echo, the `Ante v0.4.2` banner and the `⏵⏵` composer status are Ante's
+OWN marks; they are what Claude's and agy's grammars key off to decline an Ante buffer (both share a
+`Enter to select · ↑/↓ to navigate · Esc to skip` footer with Ante's AskUser card).
+
+| Fixture | State / what's in it | Herdr status |
+|---|---|---|
+| `ante--fresh-idle.txt` | Fresh session: ASCII logo, empty composer with a rotating suggestion after the caret, both status rows | `idle` |
+| `ante--draft.txt` | One-line draft typed into the composer (caret after the text) | `idle` |
+| `ante--draft-wrapped.txt` | A long draft word-wrapped onto a continuation row between the prompt row and the bottom rule | `idle` |
+| `ante--working.txt` | Mid-turn: tool row with a live `(Ns)` timer, `◇ Listening to your thoughts (esc / ctrl-c to interrupt · ↓ N tokens)`, empty composer | `working` |
+| `ante--done.txt` | Completed turn: `● Finished …`, assistant summary, empty composer | `idle` |
+| `ante--approval-bash.txt` | Bash approval: `Bash command` header, command + description, `Do you want to proceed?`, options 1–4 plus the free-text `5. No, and tell Ante what to do differently`, footer `Esc to cancel · Tab to view command` | `blocked` |
+| `ante--askuser-single.txt` | Single-question AskUser: `□ Color` chip, the question, options `1. Red` / `2. Blue` with descriptions, `3. Type something.`, `4. Chat about this`, footer `Enter to select · ↑/↓ to navigate · Esc to skip` | `blocked` |
+| `ante--askuser-multi-q1.txt` | Multi-question AskUser (first question): chips `□ Color    □ Size`, the question, the same options, footer adds `←/→ to switch questions` | `blocked` |
+
 ## Muse corpus (captured 2026-09-18, Muse Code 1.3.0, sandbox pane)
 
 Byte-faithful `format:ansi` captures from a throwaway Herdr pane in
