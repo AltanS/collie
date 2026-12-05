@@ -111,6 +111,7 @@ local:
   ✓        sends-claude             no sends in the last 7 days
   ✓        sends-codex              no sends in the last 7 days
   ✓        sends-cursor             no sends in the last 7 days
+  ✓        sends-dsh-tui            no sends in the last 7 days
   ✓        sends-grok               no sends in the last 7 days
   ✓        sends-hermes             no sends in the last 7 days
   ✓        sends-kiro               no sends in the last 7 days
@@ -248,6 +249,7 @@ local:
   ✓        sends-claude             no sends in the last 7 days
   ✓        sends-codex              no sends in the last 7 days
   ✓        sends-cursor             no sends in the last 7 days
+  ✓        sends-dsh-tui            no sends in the last 7 days
   ✓        sends-grok               no sends in the last 7 days
   ✓        sends-hermes             no sends in the last 7 days
   ✓        sends-kiro               no sends in the last 7 days
