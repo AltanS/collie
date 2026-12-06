@@ -16,10 +16,20 @@
 //   - The data lives on the factory, so a test that re-imports every module (a fresh page, through
 //     `vi.resetModules()`) finds what the previous "page" wrote.
 //
+//   - Its timers die with it. `uninstallFakeIndexedDB` clears every pending timer and makes the objects
+//     of the removed factories schedule no more. A timer that outlived the test would fire after the
+//     environment is torn down, where jsdom's EventTarget no longer accepts the global `Event` and
+//     vitest fails the whole job with every test green.
+//
 // What it leaves out: indexes, cursors, key ranges, out-of-line keys, parallel read transactions.
 
 type Rows = Map<string, unknown>;
 type Stores = Map<string, Rows>;
+
+/** The timers that are pending now, so that `uninstallFakeIndexedDB` can clear them. */
+const pendingTimers = new Set<ReturnType<typeof setTimeout>>();
+/** Bumped by every uninstall; a factory made before it schedules nothing any more. */
+let generation = 0;
 
 class FakeRequest<T = unknown> extends EventTarget {
   result: T | undefined = undefined;
@@ -63,14 +73,25 @@ export class FakeIDBFactory {
   /** How many `put` requests every transaction together made, committed or not. */
   puts = 0;
   options: FakeIndexedDBOptions;
+  private readonly generation = generation;
 
   constructor(options: FakeIndexedDBOptions = {}) {
     this.options = options;
   }
 
+  /** `setTimeout(work, 0)` that an uninstall cancels; a no-op once this factory has been uninstalled. */
+  later(work: () => void): void {
+    if (this.generation !== generation) return;
+    const timer = setTimeout(() => {
+      pendingTimers.delete(timer);
+      work();
+    }, 0);
+    pendingTimers.add(timer);
+  }
+
   open(name: string, version: number): FakeRequest<FakeDatabase> {
     const request = new FakeRequest<FakeDatabase>();
-    setTimeout(() => {
+    this.later(() => {
       if (this.options.hangOpen === true) return;
       if (this.options.failOpen === true) {
         request.fail(new DOMException("blocked", "InvalidStateError"));
@@ -94,13 +115,13 @@ export class FakeIDBFactory {
         state.version = version;
       }
       request.succeed(db);
-    }, 0);
+    });
     return request;
   }
 
   deleteDatabase(name: string): FakeRequest<undefined> {
     const request = new FakeRequest<undefined>();
-    setTimeout(() => {
+    this.later(() => {
       const blocked = this.options.blockDeletes ?? 0;
       if (blocked > 0) {
         this.options.blockDeletes = blocked - 1;
@@ -113,7 +134,7 @@ export class FakeIDBFactory {
       this.databases.delete(name);
       this.deleted.push(name);
       request.succeed(undefined);
-    }, 0);
+    });
     return request;
   }
 
@@ -131,6 +152,9 @@ export class FakeIDBFactory {
 
 /** Remove the global `indexedDB` a fake installed. */
 export function uninstallFakeIndexedDB(): void {
+  generation += 1;
+  for (const timer of pendingTimers) clearTimeout(timer);
+  pendingTimers.clear();
   Reflect.deleteProperty(globalThis, "indexedDB");
 }
 
@@ -241,7 +265,7 @@ class FakeTransaction extends EventTarget {
     const request = new FakeRequest<T>();
     this.inFlight += 1;
     const run = () => {
-      setTimeout(() => {
+      this.db.factory.later(() => {
         if (this.done || this.working === null) return;
         try {
           const value = work(this.working);
@@ -257,7 +281,7 @@ class FakeTransaction extends EventTarget {
           return;
         }
         this.maybeCommit();
-      }, 0);
+      });
     };
     if (this.started) run();
     else this.pending.push(run);
@@ -274,7 +298,7 @@ class FakeTransaction extends EventTarget {
 
   private maybeCommit(): void {
     // Wait a macrotask: the promise continuations of the last success may queue another request.
-    setTimeout(() => {
+    this.db.factory.later(() => {
       if (this.done || this.inFlight > 0 || this.working === null) return;
       const quota = this.db.factory.options.quotaChars;
       if (quota !== undefined && this.mode === "readwrite") {
@@ -294,7 +318,7 @@ class FakeTransaction extends EventTarget {
       this.done = true;
       this.dispatchEvent(new Event("complete"));
       this.finish?.();
-    }, 0);
+    });
   }
 }
 

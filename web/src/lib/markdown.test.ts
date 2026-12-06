@@ -833,10 +833,22 @@ describe("an HTML comment (`hideComments`, a file's preview)", () => {
     expect(parseMarkdown("<!-- a note -->")).toEqual([{ kind: "paragraph", spans: [{ kind: "text", text: "<!-- a note -->" }] }]);
   });
 
-  it("ten thousand unclosed openers parse in under 200 ms", () => {
-    const source = "<!-- open\n".repeat(10_000);
-    const start = performance.now();
-    parseMarkdown(source, { hideComments: true });
-    expect(performance.now() - start).toBeLessThan(200);
+  it("unclosed openers cost linear time: four times the openers take far less than sixteen times as long", () => {
+    // No wall-clock limit: a loaded runner is slower by a constant factor, which cancels in a ratio. A quadratic scan
+    // would take about 16 times as long for 4 times the input; a linear one takes about 4 times. The bound sits at 10.
+    const best = (openers: number): number => {
+      const source = "<!-- open\n".repeat(openers);
+      let fastest = Infinity;
+      for (let run = 0; run < 5; run++) {
+        const start = performance.now();
+        parseMarkdown(source, { hideComments: true });
+        fastest = Math.min(fastest, performance.now() - start);
+      }
+      return fastest;
+    };
+    best(2_500); // warm the code up
+    const small = best(5_000);
+    const large = best(20_000);
+    expect(large / Math.max(small, 0.05)).toBeLessThan(10);
   });
 });

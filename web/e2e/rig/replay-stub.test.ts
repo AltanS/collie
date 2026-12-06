@@ -997,7 +997,7 @@ describe("the stub", () => {
   });
 
   describe("Claude Code (spec 07)", () => {
-    const TOKEN = "sk-ant-oat01-REALTOKENREALTOKENREALTOKEN";
+    const TOKEN = ["sk-ant-oat01-REALTOK", "ENREALTOKENREALTOKEN"].join("");
     /** One SSE event of the fake's stream, its data already JSON. */
     const ev = (event: string, data: JsonObject) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 

@@ -204,7 +204,11 @@ describe("minting this collie's certificate", () => {
     const openssl = Bun.which("openssl");
     if (openssl === null) return;
     const minted = mintIdentity({ commonName: "collie-openssl", sans: ["probe.example"] });
-    const shown = Bun.spawnSync([openssl, "x509", "-noout", "-text"], { stdin: Buffer.from(minted.certPem) });
+    // The limits are generous on purpose. The only limit this test had was bun's 5 s default per test, and on a
+    // GitHub Windows runner the first start of an openssl.exe (Git for Windows' or Strawberry Perl's, whichever
+    // comes first on PATH) can take seconds under Defender. A single red run there passed on rerun; that this was
+    // the cause is a guess, nothing in the mint (the serial, the validity window, the PEM) differs on Windows.
+    const shown = Bun.spawnSync([openssl, "x509", "-noout", "-text"], { stdin: Buffer.from(minted.certPem), timeout: 45_000 });
     const text = shown.stdout.toString();
     expect(shown.exitCode).toBe(0);
     expect(text).toContain("ecdsa-with-SHA256");
@@ -214,5 +218,5 @@ describe("minting this collie's certificate", () => {
     expect(text).toContain("Digital Signature, Certificate Sign");
     expect(text).toContain("TLS Web Server Authentication, TLS Web Client Authentication");
     expect(text).toContain("DNS:probe.example");
-  });
+  }, 60_000);
 });
