@@ -27,6 +27,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 - **Pick a file with `@` on Claude Code, Codex and Antigravity too.** Type `@` in the message box on a Claude Code, Codex or Antigravity CLI (agy) pane and pick a file from the strip over the box, as on omp. On Codex the box then holds the plain path with no `@`, the way Codex's own list writes it. On Antigravity a file name with a space is not offered. When a message ends on a file name, Collie adds one space after it, so the agent sends the message and does not pick from its own file list. There is no setting: the strip shows on its own. A crew lead on an older Collie offers no files for a Codex pane on a member.
 
+### Fixed
+
+- **The last step of a Claude Code question with several parts shows its buttons again.** Claude Code 2.1.330 and later no longer print "Ready to submit your answers?" on the review step of a question dialog, and Collie's reader needed that line. On the phone the review showed the "cannot read this dialog" card in place of **Submit answers** and **Cancel**, for a dialog with several questions and for one question with several choices. Collie now reads the review with and without that line. Nothing to turn on. Thanks @OowhitecatoO (#902).
+
 ## [1.32.0] - 2026-12-04
 
 ### Added

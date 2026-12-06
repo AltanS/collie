@@ -3311,6 +3311,18 @@
   }
  },
  {
+  "fixture": "claude--v2336-multiselect-review--w139.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2336-wizard-review--w139.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2336-wizard-review-unanswered--w139.txt",
+  "frame": null
+ },
+ {
   "fixture": "claude--wizard-multiselect-checked.txt",
   "frame": null
  },

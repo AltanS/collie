@@ -148,6 +148,188 @@ describe("detectWizard — review (Submit) phase", () => {
     if (model!.phase !== "review") throw new Error("expected review phase");
     expect(model!.answers).toEqual(BARRED_ANSWERS);
   });
+
+  // Claude Code 2.1.336 no longer prints "Ready to submit your answers?" above the Submit row, and
+  // its ⚠ line reads "Some questions are unanswered".
+  it("a review with no ready prompt (2.1.336) still lists the answers", () => {
+    const model = detectWizard(fixtureLines("claude--v2336-wizard-review--w139.txt"));
+    expect(model).not.toBeNull();
+    if (model!.phase !== "review") throw new Error("expected review phase");
+    expect(model!.incomplete).toBe(false);
+    expect(model!.steps.map((s) => s.label)).toEqual(["Fruit", "Drink"]);
+    expect(model!.answers).toEqual([
+      { question: "Which fruit?", answer: "Apple" },
+      { question: "Which drink?", answer: "Coffee" },
+    ]);
+  });
+
+  it("a Submit / Cancel tail with no stepper above it is not a review", () => {
+    const buf = ["Review your answers", "", " ● Which fruit?", "   → Apple", "", "❯ 1. Submit answers", "  2. Cancel"];
+    expect(detectWizard(splitLines(parseAnsi(buf.join("\n"))))).toBeNull();
+  });
+
+  it("an unanswered review with no ready prompt (2.1.336) is incomplete", () => {
+    const model = detectWizard(fixtureLines("claude--v2336-wizard-review-unanswered--w139.txt"));
+    expect(model).not.toBeNull();
+    if (model!.phase !== "review") throw new Error("expected review phase");
+    expect(model!.incomplete).toBe(true);
+    expect(model!.answers).toEqual([]);
+  });
+});
+
+describe("detectWizard — the review without its ready prompt (2.1.330 and later)", () => {
+  // The edits below run on rows in memory; a fixture file is never rewritten. A row is parsed through
+  // the production pipeline, so an inserted row is one the reader sees like any other.
+  const rowOf = (text: string): StyledLine => splitLines(parseAnsi(text))[0]!;
+  const edit = (lines: StyledLine[], at: number, remove: number, ...insert: string[]): StyledLine[] => [
+    ...lines.slice(0, at),
+    ...insert.map(rowOf),
+    ...lines.slice(at + remove),
+  ];
+  const READY_ROW = /^ready to submit your answers\?/i;
+  const STEPPER_ROW = /✔\s*Submit/;
+  const SUBMIT_ROW = /^\s*❯?\s*1\.\s+Submit answers/;
+  const WARNING_ROW = /^\s*⚠/;
+  const RULE = "─".repeat(40);
+  // The stepper a model could print as prose: two question chips and the Submit chip.
+  const PROSE_STEPPER = "←  ☒ Fruit  ☒ Drink  ✔ Submit  →";
+  const PAIR = ["❯ 1. Submit answers", "  2. Cancel"];
+
+  /** The last row whose text matches; a fixture that lacks it is a broken test, so it throws. */
+  function rowIndex(lines: StyledLine[], test: RegExp): number {
+    for (let i = lines.length - 1; i >= 0; i--) if (test.test(lineText(lines[i]!))) return i;
+    throw new Error(`no row matches ${test}`);
+  }
+
+  function review(lines: StyledLine[]) {
+    const region = detectWizardRegion(lines);
+    expect(region).not.toBeNull();
+    if (region!.model.phase !== "review") throw new Error("expected review phase");
+    return { model: region!.model, startLine: region!.startLine };
+  }
+
+  // Case 1. The ready prompt row is the only difference between the two screens.
+  for (const name of ["claude--wizard-submit.txt", "claude--wizard-submit-unanswered.txt"]) {
+    it(`${name}: deleting only the ready prompt row leaves the read review unchanged`, () => {
+      const lines = fixtureLines(name);
+      const promptAt = rowIndex(lines, READY_ROW);
+      const before = review(lines);
+      const after = review(edit(lines, promptAt, 1));
+      // Compared field by field: the phase, the stepper chips, the answers, the incomplete flag, the
+      // submit and cancel keys (absent on both, so the default plan applies) and the start line.
+      expect(after.model.steps).toEqual(before.model.steps);
+      expect(after.model.answers).toEqual(before.model.answers);
+      expect(after.model.incomplete).toBe(before.model.incomplete);
+      expect(after.model.submitKeys).toBeUndefined();
+      expect(before.model.submitKeys).toBeUndefined();
+      expect(after.model.cancelKeys).toBeUndefined();
+      expect(before.model.cancelKeys).toBeUndefined();
+      expect(after.startLine).toBe(before.startLine);
+      // The one field that must differ: the signature spans the rows from the stepper to Cancel, so it
+      // loses exactly the prompt row.
+      const sigRows = before.model.signature.split("\n");
+      sigRows.splice(sigRows.findIndex((t) => READY_ROW.test(t.trim())), 1);
+      expect(after.model.signature.split("\n")).toEqual(sigRows);
+      // The model as a whole equals the old one once the signature is set aside.
+      expect(after.model).toEqual({ ...before.model, signature: after.model.signature });
+    });
+  }
+
+  it("a rule row directly under the stepper makes the Submit / Cancel tail no review", () => {
+    const lines = fixtureLines("claude--v2336-wizard-review--w139.txt");
+    expect(detectWizard(edit(lines, rowIndex(lines, STEPPER_ROW) + 1, 0, RULE))).toBeNull();
+  });
+
+  it("a rule row just above the Submit row makes the Submit / Cancel tail no review", () => {
+    const lines = fixtureLines("claude--v2336-wizard-review--w139.txt");
+    expect(detectWizard(edit(lines, rowIndex(lines, SUBMIT_ROW), 0, RULE))).toBeNull();
+  });
+
+  // The stepper walk starts on the row above its anchor (the ready prompt when there is one, the
+  // Submit row when there is none) and reaches 48 rows up (`REVIEW_SCAN_WINDOW`). So a stepper 48
+  // rows above the anchor is read and one at 49 rows is not.
+  for (const { name, anchor, label } of [
+    { name: "claude--v2336-wizard-review--w139.txt", anchor: SUBMIT_ROW, label: "the Submit row" },
+    { name: "claude--wizard-submit.txt", anchor: READY_ROW, label: "the ready prompt row" },
+  ]) {
+    const stretched = (distance: number) => {
+      const lines = fixtureLines(name);
+      const stepperAt = rowIndex(lines, STEPPER_ROW);
+      const gap = distance - (rowIndex(lines, anchor) - stepperAt);
+      return { lines: edit(lines, stepperAt + 1, 0, ...Array<string>(gap).fill("")), stepperAt };
+    };
+
+    it(`${name}: a stepper 48 rows above ${label} is still a review`, () => {
+      const { lines, stepperAt } = stretched(48);
+      expect(review(lines).startLine).toBe(stepperAt);
+      expect(review(lines).model.steps).toEqual(review(fixtureLines(name)).model.steps);
+    });
+
+    it(`${name}: a stepper 49 rows above ${label} is not a review`, () => {
+      expect(detectWizard(stretched(49).lines)).toBeNull();
+    });
+  }
+
+  // Case 4. A model that prints the three rows in its reply does not make a review, because the
+  // composer sits below them and the Submit / Cancel pair is not the tail.
+  for (const name of ["claude--working.txt", "claude--idle-background-shell.txt"]) {
+    // The composer's top rule sits right above its `❯` row (that rule may carry a label, so it is found
+    // through the `❯` row and not by its look).
+    const composerTopOf = (lines: StyledLine[]) => rowIndex(lines, /^❯\s*$/) - 1;
+
+    it(`${name}: a stepper line and a Submit / Cancel pair printed in chat are not a review`, () => {
+      const lines = fixtureLines(name);
+      expect(detectWizard(lines)).toBeNull();
+      const composerTop = composerTopOf(lines);
+      const printed = edit(lines, composerTop - 1, 0, PROSE_STEPPER, ...PAIR);
+      expect(lineText(printed[composerTop - 1]!)).toBe(PROSE_STEPPER);
+      expect(detectWizard(printed)).toBeNull();
+    });
+
+    // KNOWN LIMIT, pinned as it stands today (not a wanted behaviour): with no rule row between them,
+    // a stepper-like prose line and a pair that ends the buffer read as a review. A real screen always
+    // has the composer below the chat, which is why this does not show on a live pane.
+    it(`${name}: known limit, a prose stepper above a pair that ends the buffer is read as a review`, () => {
+      const lines = fixtureLines(name);
+      const composerTop = composerTopOf(lines);
+      const tail = [...lines.slice(0, composerTop), ...[PROSE_STEPPER, "some prose", ...PAIR].map(rowOf)];
+      const { model, startLine } = review(tail);
+      expect(model.steps.map((s) => s.label)).toEqual(["Fruit", "Drink"]);
+      expect(model.answers).toEqual([]);
+      expect(model.incomplete).toBe(false);
+      expect(startLine).toBe(composerTop);
+    });
+  }
+
+  // Case 5. Current behaviour, not a promise: a hint row between the last answer and Submit does not
+  // stop the review, and its text is read as the wrapped end of the answer above it.
+  it("current behaviour: a stray row after the last answer still reads as a review and joins that answer", () => {
+    const lines = fixtureLines("claude--v2336-wizard-review--w139.txt");
+    const before = review(lines);
+    const lastAnswerAt = rowIndex(lines, /^\s*→/);
+    const { model, startLine } = review(edit(lines, lastAnswerAt + 1, 0, "  hint row"));
+    expect(startLine).toBe(before.startLine);
+    expect(model.incomplete).toBe(false);
+    const [first, last] = before.model.answers;
+    expect(model.answers).toEqual([first, { question: last!.question, answer: `${last!.answer} hint row` }]);
+  });
+
+  // Case 6. The warning row, not the missing prompt, sets the flag.
+  it("the incomplete flag follows the warning row", () => {
+    const lines = fixtureLines("claude--v2336-wizard-review-unanswered--w139.txt");
+    const warningAt = rowIndex(lines, WARNING_ROW);
+    expect(review(lines).model.incomplete).toBe(true);
+    const cleared = review(edit(lines, warningAt, 1));
+    expect(cleared.model.incomplete).toBe(false);
+    expect(cleared.model.answers).toEqual([]);
+  });
+
+  it("a warning row inserted into a complete review sets the flag and leaves the answers", () => {
+    const lines = fixtureLines("claude--v2336-wizard-review--w139.txt");
+    const warned = review(edit(lines, rowIndex(lines, SUBMIT_ROW) - 1, 0, "⚠ warning"));
+    expect(warned.model.incomplete).toBe(true);
+    expect(warned.model.answers).toEqual(review(lines).model.answers);
+  });
 });
 
 describe("detectWizard — ≥10 options bail (L4)", () => {
