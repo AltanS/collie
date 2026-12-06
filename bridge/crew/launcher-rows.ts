@@ -324,9 +324,9 @@ export interface LeadWrite {
 
 /**
  * The lead's {@link LeadWrite} for a launch: the body with {@link withLeadRow} applied, and `leadRow`
- * set when that put a row on it. `rows` is read once per forward, the list a launch on the lead itself
- * would match. A body that is not a JSON object, or one with no `row` that names no lead row, goes on
- * untouched and unmarked.
+ * set when that put a row on it. `rows` is read at most once per forward when a command is named, the
+ * list a launch on the lead itself would match. A body that is not a JSON object, or one with no `row`
+ * that names no lead row, goes on untouched and unmarked.
  */
 export function leadRowCarry(rows: () => Promise<Launcher[]>, leadHome: string): LeadWrite {
   return {
@@ -340,7 +340,9 @@ export function leadRowCarry(rows: () => Promise<Launcher[]>, leadHome: string):
         return untouched;
       }
       if (!isObject(body)) return untouched;
-      const out = withLeadRow(body, await rows(), leadHome);
+      const command = typeof body.command === "string" ? body.command.trim() : "";
+      const leadRows = command === "" ? [] : await rows().catch(() => []);
+      const out = withLeadRow(body, leadRows, leadHome);
       if (body[ROW_FIELD] === undefined && out[ROW_FIELD] === undefined) return untouched;
       const headers = new Headers(req.headers);
       headers.delete("content-length");
