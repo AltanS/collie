@@ -24,6 +24,8 @@ import {
   type WirePaneInputs,
 } from "./inputs.ts";
 
+const AWS_KEY_ID = ["AKIAABCDEF", "GHIJKLMNOP"].join("");
+
 // A TRICK READS FILES FROM ITS SESSIONS' FOLDERS (M99 slice 6): the member's read through the Files view,
 // the request a member takes, and the lead's fetch and delivery into the approved copy, each against a
 // hostile counterpart.
@@ -178,10 +180,10 @@ describe("the member's read, through the Files view", () => {
 
   test("with COLLIE_REDACT on, a text file leaves masked, and its hash is the masked bytes'", async () => {
     const m = machine();
-    m.put("env.md", "key AKIAABCDEFGHIJKLMNOP here");
+    m.put("env.md", `key ${AWS_KEY_ID} here`);
     const read = await readPaneInputs(m.ctx, ["env.md"], new Map(), budget(), true);
     const text = Buffer.from(read.files[0]?.b64 ?? "", "base64").toString();
-    expect(text).not.toContain("AKIAABCDEFGHIJKLMNOP");
+    expect(text).not.toContain(AWS_KEY_ID);
     expect(read.files[0]?.sha256).toBe(sha(text));
   });
 

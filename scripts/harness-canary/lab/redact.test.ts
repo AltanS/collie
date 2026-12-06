@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { redact, redactRows, stripAnsi, type RedactContext } from "./redact";
 
+const AWS_KEY_ID = ["AKIAABCDEF", "GHIJKLMNOP"].join("");
+
 const ctx: RedactContext = { home: "/home/alice", user: "alice", host: "bluefin", labDirs: ["/home/alice/.cache/collie-lab/harness-lab/claude-2.1.301"] };
 
 describe("redact", () => {
@@ -36,7 +38,7 @@ describe("redact", () => {
 
   test("a word that only starts like a key is not a key, and a real key shape is", () => {
     expect(redact("skill skills skilled-worker-with-a-long-hyphenated-name task-manager-with-a-long-name", ctx)).toBe("skill skills skilled-worker-with-a-long-hyphenated-name task-manager-with-a-long-name");
-    expect(redact("sk-abcdefghijklmnopqrstuv ghp_abcdefghijklmnopqrstuvwx AKIAABCDEFGHIJKLMNOP", ctx)).toBe("<key> <key> <key>");
+    expect(redact(`sk-abcdefghijklmnopqrstuv ghp_abcdefghijklmnopqrstuvwx ${AWS_KEY_ID}`, ctx)).toBe("<key> <key> <key>");
   });
 
   test("the user name and the host match in any case", () => {

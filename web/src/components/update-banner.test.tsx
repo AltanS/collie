@@ -428,7 +428,8 @@ describe("UpdateBanner — the app bundle, from the real self-updater", () => {
     renderBanner(someUpdate({ releaseAvailable: true }));
     expect(await screen.findByRole("button", { name: "Update now" })).toBeInTheDocument();
     act(() => observeServerBuild("test"));
-    expect(screen.getByRole("link", { name: "Collie 0.10.3 available" })).toBeInTheDocument();
+    // The redraw can land after the `act` scope ends on a slow runner: wait for the link.
+    expect(await screen.findByRole("link", { name: "Collie 0.10.3 available" })).toBeInTheDocument();
   });
 });
 
