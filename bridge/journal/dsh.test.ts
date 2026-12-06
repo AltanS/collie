@@ -4,8 +4,10 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zstdCompressSync } from "node:zlib";
+import { hostFor } from "../host.ts";
 import { NO_CURSOR } from "./cursor.ts";
-import { createDarwinProc, createDshDiscovery, fileKey, flocksOf, LINUX_PROC, type ProcReader } from "./dsh-discovery.ts";
+import { createDarwinProc, createDshDiscovery, DEFAULT_PROC, fileKey, flocksOf, LINUX_GROUP_PROC, LINUX_PROC, type ProcReader } from "./dsh-discovery.ts";
+import { createLinuxProc } from "./proc-locks.ts";
 import { createOpenFiles, type LsofRunner } from "./open-files.ts";
 import { DshTranscriptSource, frameRows, scanFrames } from "./dsh-sessions.ts";
 import { MAX_FRAME_OUTPUT_BYTES } from "./files.ts";
@@ -341,7 +343,8 @@ describe("dsh discovery", () => {
       const read = spyOn(fsPromises, "readFile").mockRejectedValue(Object.assign(new Error(`${code}: /proc/locks`), { code }));
       try {
         expect(await LINUX_PROC.flocks(10)).toBeNull();
-        expect(await createDshDiscovery([root], source, LINUX_PROC)("/", { processes: [{ argv: ["dsh"], pid: 10 }] })).toBeNull();
+        expect(await LINUX_GROUP_PROC.flocks(10)).toBeNull();
+        expect(await createDshDiscovery([root], source, LINUX_GROUP_PROC)("/", { processes: [{ argv: ["dsh"], pid: 10 }] })).toBeNull();
         expect(read).toHaveBeenCalledWith("/proc/locks", "utf8");
       } finally {
         read.mockRestore();
@@ -350,6 +353,142 @@ describe("dsh discovery", () => {
     // Control: the same session is found when the table is readable and names its lock.
     const ok = createDshDiscovery([root], source, { flocks: async () => new Set([fileKey(statSync(lock(ID), { bigint: true }).dev, statSync(lock(ID), { bigint: true }).ino)]) });
     expect(await ok("/", { processes: [{ argv: ["dsh"], pid: 10 }] })).toEqual({ kind: "id", value: ID });
+  });
+
+  /** Format a real file's stat identity as a `/proc/locks` `<hexMaj>:<hexMin>:<ino>` column. */
+  function procLockKey(path: string): string {
+    const st = statSync(path, { bigint: true });
+    const [major, minor, ino] = fileKey(st.dev, st.ino).split(":");
+    return `${Number(major).toString(16).padStart(2, "0")}:${Number(minor).toString(16).padStart(2, "0")}:${ino}`;
+  }
+
+  test("the Linux group lock reader finds a child worker's lock, skips sub-agents, ignores unrelated unreadable holders, and refuses another group or two sessions", async () => {
+    const { root, source, lock } = setup();
+    writeSession(root, ID, batches());
+    writeSession(root, "child-session", [[header(1)]]);
+    writeSession(root, "other-session", [[header(0)]]);
+
+    const linuxGroup = (
+      locks: string,
+      stats: Record<number, string | null>,
+      children: Record<number, readonly number[] | null> = {},
+    ): ProcReader =>
+      createLinuxProc({
+        scope: "group",
+        host: hostFor("linux"),
+        fs: {
+          readLocks: async () => locks,
+          readStat: async (pid) => stats[pid] ?? null,
+          readChildren: async (pid) => (pid in children ? children[pid]! : []),
+          readMounts: async () => null,
+        },
+      });
+
+    // Leader 10 holds nothing; grandchild worker 12 in group 10 holds top-level ID, worker 13 holds a sub-agent,
+    // unrelated worker 22 in group 20 holds other-session, and unrelated root daemon 99 has an unreadable stat.
+    const single = linuxGroup(
+      [
+        `1: FLOCK  ADVISORY  WRITE 12 ${procLockKey(lock(ID))} 0 EOF`,
+        `2: FLOCK  ADVISORY  WRITE 13 ${procLockKey(lock("child-session"))} 0 EOF`,
+        `3: FLOCK  ADVISORY  WRITE 22 ${procLockKey(lock("other-session"))} 0 EOF`,
+        "4: FLOCK  ADVISORY  WRITE 99 103:03:999999 0 EOF",
+      ].join("\n"),
+      {
+        10: "10 (dsh-tui) S 1 10 1 0 10 4194304",
+        11: "11 (dsh-tui.js) S 10 10 1 0 10 4194304",
+        12: "12 (dsh-tui) S 11 10 1 0 10 4194304",
+        13: "13 (dsh-tui) S 12 10 1 0 10 4194304",
+        22: "22 (dsh-tui) S 21 20 1 0 20 4194304",
+        30: "30 (dsh-tui) S 1 30 1 0 30 4194304",
+        99: null,
+      },
+      { 10: [11], 11: [12], 12: [13] },
+    );
+    const discover = createDshDiscovery([root], source, single);
+    expect(await discover("/home/operator/project", { processes: [{ argv: ["node", "dsh-tui"], pid: 10 }] })).toEqual({ kind: "id", value: ID });
+    expect(await discover("/home/operator/project", { processes: [{ argv: ["node", "dsh-tui"], pid: 30 }] })).toBeNull();
+
+    // Two top-level sessions held by workers in group 10: fail closed.
+    const twoTop = linuxGroup(
+      [
+        `1: FLOCK  ADVISORY  WRITE 12 ${procLockKey(lock(ID))} 0 EOF`,
+        `2: FLOCK  ADVISORY  WRITE 14 ${procLockKey(lock("other-session"))} 0 EOF`,
+      ].join("\n"),
+      {
+        10: "10 (dsh-tui) S 1 10 1 0 10 4194304",
+        11: "11 (dsh-tui.js) S 10 10 1 0 10 4194304",
+        12: "12 (dsh-tui) S 11 10 1 0 10 4194304",
+        14: "14 (dsh-tui) S 11 10 1 0 10 4194304",
+      },
+      { 10: [11], 11: [12, 14] },
+    );
+    expect(await createDshDiscovery([root], source, twoTop)("/", { processes: [{ argv: ["node", "dsh-tui"], pid: 10 }] })).toBeNull();
+  });
+
+  test("a /bg session that shares the process group fails closed", async () => {
+    const { root, source, lock } = setup();
+    writeSession(root, ID, batches());
+    writeSession(root, "bg-session", [[header(0)]]);
+
+    const linuxGroup = (
+      locks: string,
+      stats: Record<number, string | null>,
+      children: Record<number, readonly number[] | null> = {},
+    ): ProcReader =>
+      createLinuxProc({
+        scope: "group",
+        host: hostFor("linux"),
+        fs: {
+          readLocks: async () => locks,
+          readStat: async (pid) => stats[pid] ?? null,
+          readChildren: async (pid) => (pid in children ? children[pid]! : []),
+          readMounts: async () => null,
+        },
+      });
+
+    // When `/bg` backgrounds a top-level session inside the same host-entry worker (or in a sibling
+    // worker that stays in group 10), both sessions hold a lock with delegationDepth 0, so discovery
+    // cannot tell which one is shown and fails closed.
+    const bgSameWorker = linuxGroup(
+      [
+        `1: FLOCK  ADVISORY  WRITE 12 ${procLockKey(lock(ID))} 0 EOF`,
+        `2: FLOCK  ADVISORY  WRITE 12 ${procLockKey(lock("bg-session"))} 0 EOF`,
+      ].join("\n"),
+      {
+        10: "10 (dsh-tui) S 1 10 1 0 10 4194304",
+        11: "11 (dsh-tui.js) S 10 10 1 0 10 4194304",
+        12: "12 (host-entry) S 11 10 1 0 10 4194304",
+      },
+      { 10: [11], 11: [12] },
+    );
+    expect(await createDshDiscovery([root], source, bgSameWorker)("/home/operator/project", { processes: [{ argv: ["node", "dsh-tui"], pid: 10 }] })).toBeNull();
+
+    const bgSiblingWorker = linuxGroup(
+      [
+        `1: FLOCK  ADVISORY  WRITE 12 ${procLockKey(lock(ID))} 0 EOF`,
+        `2: FLOCK  ADVISORY  WRITE 15 ${procLockKey(lock("bg-session"))} 0 EOF`,
+      ].join("\n"),
+      {
+        10: "10 (dsh-tui) S 1 10 1 0 10 4194304",
+        11: "11 (dsh-tui.js) S 10 10 1 0 10 4194304",
+        12: "12 (host-entry) S 11 10 1 0 10 4194304",
+        15: "15 (host-entry-bg) S 10 10 1 0 10 4194304",
+      },
+      { 10: [11, 15], 11: [12] },
+    );
+    expect(await createDshDiscovery([root], source, bgSiblingWorker)("/home/operator/project", { processes: [{ argv: ["node", "dsh-tui"], pid: 10 }] })).toBeNull();
+  });
+
+  test("DEFAULT_PROC delegates to the group lock reader on Linux", async () => {
+    if (process.platform !== "linux") return;
+    const expected = new Set(["259:3:1"]);
+    const spy = spyOn(LINUX_GROUP_PROC, "flocks").mockResolvedValue(expected);
+    try {
+      expect(await DEFAULT_PROC.flocks(10)).toBe(expected);
+      expect(spy).toHaveBeenCalledWith(10);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   // What `lsof -Fn` prints on macOS: a `/` path. The lock file is a real file the product stats, so on
