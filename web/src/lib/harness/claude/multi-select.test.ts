@@ -107,6 +107,183 @@ describe("detectMultiSelect — review phase", () => {
   });
 });
 
+describe("detectMultiSelect — the review without its ready prompt (2.1.330 and later)", () => {
+  // The edits below run on rows in memory; a fixture file is never rewritten. A row is parsed through
+  // the production pipeline, so an inserted row is one the reader sees like any other.
+  const rowOf = (text: string): StyledLine => splitLines(parseAnsi(text))[0]!;
+  const edit = (lines: StyledLine[], at: number, remove: number, ...insert: string[]): StyledLine[] => [
+    ...lines.slice(0, at),
+    ...insert.map(rowOf),
+    ...lines.slice(at + remove),
+  ];
+  const READY_ROW = /^ready to submit your answers\?/i;
+  const STEPPER_ROW = /✔\s*Submit/;
+  const SUBMIT_ROW = /^\s*❯?\s*1\.\s+Submit answers/;
+  const WARNING_ROW = /^\s*⚠/;
+  const RULE = "─".repeat(40);
+  // The stepper a model could print as prose: one question chip and the Submit chip.
+  const PROSE_STEPPER = "←  ☒ Fruit  ✔ Submit  →";
+  const PAIR = ["❯ 1. Submit answers", "  2. Cancel"];
+
+  /** The last row whose text matches; a fixture that lacks it is a broken test, so it throws. */
+  function rowIndex(lines: StyledLine[], test: RegExp): number {
+    for (let i = lines.length - 1; i >= 0; i--) if (test.test(lineText(lines[i]!))) return i;
+    throw new Error(`no row matches ${test}`);
+  }
+
+  function review(lines: StyledLine[]) {
+    const region = detectMultiSelectRegion(lines);
+    expect(region).not.toBeNull();
+    if (region!.model.phase !== "review") throw new Error("expected review phase");
+    return { model: region!.model, startLine: region!.startLine };
+  }
+
+  // Case 1. The only old multiSelect review fixture holds the ⚠ warning; the second base drops that
+  // row first, so both values of the incomplete flag run through the prompt-less path.
+  const OLD = "claude--select-multiselect-review.txt";
+  const bases = [
+    { label: "with its warning row", lines: () => fixtureLines(OLD), incomplete: true },
+    {
+      label: "without its warning row",
+      lines: () => {
+        const lines = fixtureLines(OLD);
+        return edit(lines, rowIndex(lines, WARNING_ROW), 1);
+      },
+      incomplete: false,
+    },
+  ];
+  for (const base of bases) {
+    it(`${OLD} ${base.label}: deleting only the ready prompt row leaves the read review unchanged`, () => {
+      const lines = base.lines();
+      const before = review(lines);
+      const after = review(edit(lines, rowIndex(lines, READY_ROW), 1));
+      // Compared field by field: the phase, the incomplete flag, the pointer (null, digit mode), the
+      // submit mode (digit keys 1 and 2 for Submit and Cancel) and the start line.
+      expect(before.model.incomplete).toBe(base.incomplete);
+      expect(after.model.incomplete).toBe(before.model.incomplete);
+      expect(after.model.pointer).toBeNull();
+      expect(after.model.submit).toBe("digit");
+      expect(after.model.submit).toBe(before.model.submit);
+      expect(after.startLine).toBe(before.startLine);
+      // The two signatures must differ by exactly the prompt row: each spans the rows from the stepper
+      // to Cancel.
+      for (const key of ["signature", "regionSignature"] as const) {
+        const rows = before.model[key].split("\n");
+        rows.splice(rows.findIndex((t) => READY_ROW.test(t.trim())), 1);
+        expect(after.model[key].split("\n"), key).toEqual(rows);
+      }
+      expect(after.model).toEqual({
+        ...before.model,
+        signature: after.model.signature,
+        regionSignature: after.model.regionSignature,
+      });
+    });
+  }
+
+  it("a rule row directly under the stepper makes the Submit / Cancel tail no review", () => {
+    const lines = fixtureLines("claude--v2336-multiselect-review--w139.txt");
+    expect(detectMultiSelect(edit(lines, rowIndex(lines, STEPPER_ROW) + 1, 0, RULE))).toBeNull();
+  });
+
+  it("a rule row just above the Submit row makes the Submit / Cancel tail no review", () => {
+    const lines = fixtureLines("claude--v2336-multiselect-review--w139.txt");
+    expect(detectMultiSelect(edit(lines, rowIndex(lines, SUBMIT_ROW), 0, RULE))).toBeNull();
+  });
+
+  // The stepper walk starts on the row above its anchor (the ready prompt when there is one, the
+  // Submit row when there is none) and reaches 48 rows up (`REVIEW_SCAN_WINDOW`). So a stepper 48
+  // rows above the anchor is read and one at 49 rows is not.
+  for (const { name, anchor, label } of [
+    { name: "claude--v2336-multiselect-review--w139.txt", anchor: SUBMIT_ROW, label: "the Submit row" },
+    { name: OLD, anchor: READY_ROW, label: "the ready prompt row" },
+  ]) {
+    const stretched = (distance: number) => {
+      const lines = fixtureLines(name);
+      const stepperAt = rowIndex(lines, STEPPER_ROW);
+      const gap = distance - (rowIndex(lines, anchor) - stepperAt);
+      return { lines: edit(lines, stepperAt + 1, 0, ...Array<string>(gap).fill("")), stepperAt };
+    };
+
+    it(`${name}: a stepper 48 rows above ${label} is still a review`, () => {
+      const { lines, stepperAt } = stretched(48);
+      expect(review(lines).startLine).toBe(stepperAt);
+    });
+
+    it(`${name}: a stepper 49 rows above ${label} is not a review`, () => {
+      expect(detectMultiSelect(stretched(49).lines)).toBeNull();
+    });
+  }
+
+  // Case 4. A model that prints the three rows in its reply does not make a review, because the
+  // composer sits below them and the Submit / Cancel pair is not the tail.
+  for (const name of ["claude--working.txt", "claude--idle-background-shell.txt"]) {
+    // The composer's top rule sits right above its `❯` row (that rule may carry a label, so it is found
+    // through the `❯` row and not by its look).
+    const composerTopOf = (lines: StyledLine[]) => rowIndex(lines, /^❯\s*$/) - 1;
+
+    it(`${name}: a stepper line and a Submit / Cancel pair printed in chat are not a review`, () => {
+      const lines = fixtureLines(name);
+      expect(detectMultiSelect(lines)).toBeNull();
+      const composerTop = composerTopOf(lines);
+      const printed = edit(lines, composerTop - 1, 0, PROSE_STEPPER, ...PAIR);
+      expect(lineText(printed[composerTop - 1]!)).toBe(PROSE_STEPPER);
+      expect(detectMultiSelect(printed)).toBeNull();
+    });
+
+    // KNOWN LIMIT, pinned as it stands today (not a wanted behaviour): with no rule row between them,
+    // a stepper-like prose line and a pair that ends the buffer read as a review. A real screen always
+    // has the composer below the chat, which is why this does not show on a live pane.
+    it(`${name}: known limit, a prose stepper above a pair that ends the buffer is read as a review`, () => {
+      const lines = fixtureLines(name);
+      const composerTop = composerTopOf(lines);
+      const tail = [...lines.slice(0, composerTop), ...[PROSE_STEPPER, "some prose", ...PAIR].map(rowOf)];
+      const { model, startLine } = review(tail);
+      expect(model.incomplete).toBe(false);
+      expect(startLine).toBe(composerTop);
+    });
+  }
+
+  // Case 5. Current behaviour, not a promise: a hint row between the last answer and Submit does not
+  // stop the review. The reader keeps no answers, so the row only widens the region signature.
+  it("current behaviour: a stray row after the last answer still reads as a review and joins the region signature", () => {
+    const lines = fixtureLines("claude--v2336-multiselect-review--w139.txt");
+    const before = review(lines);
+    const lastAnswerAt = rowIndex(lines, /^\s*→/);
+    const { model, startLine } = review(edit(lines, lastAnswerAt + 1, 0, "  hint row"));
+    expect(startLine).toBe(before.startLine);
+    expect(model.incomplete).toBe(false);
+    expect(model.regionSignature.split("\n")).toContain("  hint row");
+    expect(before.model.regionSignature.split("\n")).not.toContain("  hint row");
+  });
+
+  // Case 6. The warning row, not the missing prompt, sets the flag.
+  it("the incomplete flag follows the warning row once the ready prompt is gone", () => {
+    const old = fixtureLines(OLD);
+    const noPrompt = edit(old, rowIndex(old, READY_ROW), 1);
+    expect(review(noPrompt).model.incomplete).toBe(true);
+    expect(review(edit(noPrompt, rowIndex(noPrompt, WARNING_ROW), 1)).model.incomplete).toBe(false);
+  });
+
+  it("a warning row inserted into a complete review sets the flag", () => {
+    const lines = fixtureLines("claude--v2336-multiselect-review--w139.txt");
+    expect(review(lines).model.incomplete).toBe(false);
+    expect(review(edit(lines, rowIndex(lines, SUBMIT_ROW) - 1, 0, "⚠ warning")).model.incomplete).toBe(true);
+  });
+
+  // Case 7. Each of the three prompt-less reviews belongs to exactly one of the two readers.
+  for (const { name, reader } of [
+    { name: "claude--v2336-wizard-review--w139.txt", reader: "wizard" },
+    { name: "claude--v2336-wizard-review-unanswered--w139.txt", reader: "wizard" },
+    { name: "claude--v2336-multiselect-review--w139.txt", reader: "multi-select" },
+  ]) {
+    it(`${name} is read by the ${reader} reader and by no other`, () => {
+      const lines = fixtureLines(name);
+      expect(detectWizard(lines) !== null, "wizard").toBe(reader === "wizard");
+      expect(detectMultiSelect(lines) !== null, "multi-select").toBe(reader === "multi-select");
+    });
+  }
+});
+
 describe("detectMultiSelect region signature", () => {
   it("is literal contiguous fixture text in both phases", () => {
     for (const name of [
