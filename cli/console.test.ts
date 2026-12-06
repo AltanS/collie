@@ -1,8 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 
-import type { Census } from "./census.ts";
+import { type Census, gatherCensus } from "./census.ts";
 import { CONSOLE_REFUSAL } from "./console-gate.ts";
-import { type ConsoleApp, type ConsoleDeps, cmdConsole, CONSOLE_USAGE } from "./console.ts";
+import { CENSUS_REQUEST_MS, type ConsoleApp, type ConsoleDeps, cmdConsole, CONSOLE_USAGE, limitedFetch } from "./console.ts";
 import {
   commandEntries,
   commandsLines,
@@ -24,7 +24,7 @@ import {
   usageLines,
   wrap,
 } from "./console-model.ts";
-import { capture } from "./fakes.ts";
+import { capture, context, fakeFiles } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import { harness } from "./lifecycle.rig.ts";
 import { statusFacts, statusView } from "./lifecycle.ts";
@@ -191,6 +191,29 @@ describe("the overview, from the models `collie status` builds", () => {
     // Counts only: no device label and no member name.
     for (const name of ["Pixel", "iPad", "workshop", "nas"]) expect(out).not.toContain(name);
     expect(out).not.toContain("collie start");
+  });
+
+  test("a census request that never answers ends within the limit, and the sessions row says the service gave no readable answer", async () => {
+    // The fetch behind it never settles and ignores the abort: the limit alone has to end the wait.
+    const never = () => new Promise<Response>(() => {});
+    const deps = { ctx: context({}, { stateDir: STATE, port: 8788 }), files: fakeFiles({}), fetch: limitedFetch(never), now: () => NOW };
+    jest.useFakeTimers();
+    let census: Census;
+    try {
+      const pending = gatherCensus(deps, { running: true, crew: "solo" });
+      let settled = false;
+      void pending.then(() => (settled = true));
+      jest.advanceTimersByTime(CENSUS_REQUEST_MS - 1);
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      jest.advanceTimersByTime(1);
+      census = await pending;
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(census.sessions.read).toBe("unreadable");
+    const out = text(overviewLines(overviewModel(await overviewOf(true, census)), 100, false));
+    expect(out).toContain("sessions  the service gave no readable answer");
   });
 
   test("service down: STOPPED, what the disk says, and `collie start` named, not run", async () => {
