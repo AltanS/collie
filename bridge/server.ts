@@ -4683,10 +4683,10 @@ export function startServer(opts: {
         // The phone's added rows are the crew's (ADR 0127 point 4): the lead's own store answers them
         // whichever machine `?host=` names, so they never forward. A member's `?session=` is no name
         // this registry knows, so it is dropped with the host.
-        resolve: async (merge) =>
+        resolve: async (merge, write) =>
           ADDED_LAUNCHER_PATHS.has(pathname)
             ? localRuntime(host.kind === "local" ? sessionName : undefined, req.headers.get("accept-encoding"))
-            : target(merge),
+            : target(merge, write),
         gate: browserGate,
         device: () => whois(req).device,
         audit,
@@ -9900,9 +9900,11 @@ export async function launch(
   const asked = askedFolder(fields.cwd, deps.home ?? homedir());
   if (asked === false) return json({ ok: false, ...apiError("launch.bad_folder") } satisfies CreateResponse, ae, 400);
   // A folder the person named must be a directory on THIS machine's disk (on a crew the member runs
-  // this, so it checks its own), before anything runs. A row's pinned folder wins over it and is the
-  // operator's own; a pane's folder and home are where the multiplexer already is: none is checked.
-  const named = picked.row?.cwd === undefined ? asked : undefined;
+  // this, so it checks its own), before anything runs. An own row's pinned folder wins over it and is
+  // this machine's operator's; a carried lead row's pinned folder was written on the lead and is
+  // judged where it runs (ADR 0145 point 11). A pane's folder and home are where the multiplexer
+  // already is: none is checked.
+  const named = picked.source === "lead" ? (picked.row?.cwd ?? asked) : picked.row?.cwd === undefined ? asked : undefined;
   if (named !== undefined && !(await (deps.fs ?? diskFolderFs).isDirectory(named).catch(() => false))) {
     return json({ ok: false, ...apiError("launch.folder_missing", { folder: named }) } satisfies CreateResponse, ae, 400);
   }
