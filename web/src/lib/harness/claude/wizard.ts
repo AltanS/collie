@@ -326,8 +326,9 @@ function fieldPointer(texts: string[], menu: readonly OptionRow[], fieldAt: numb
 }
 
 /** The Submit review step. NO footer exists here (verified): the buffer tail is the
- *  "❯ 1. Submit answers / 2. Cancel" pair, with "Ready to submit your answers?" just above and
- *  the stepper (Submit chip highlighted) at the top of the region. */
+ *  "❯ 1. Submit answers / 2. Cancel" pair and the stepper (Submit chip highlighted) sits at the top
+ *  of the region. Up to 2.1.326 "Ready to submit your answers?" stood just above the Submit row;
+ *  2.1.330 and later print no such line, so the prompt is read when present and never required. */
 function detectReviewPhase(lines: StyledLine[], texts: string[], fi: number): WizardRegion | null {
   // Tail anchor: the last non-blank line is exactly the Cancel row, the row above it the Submit
   // row. Literal labels — Claude Code generates them (not user content).
@@ -339,20 +340,19 @@ function detectReviewPhase(lines: StyledLine[], texts: string[], fi: number): Wi
   const submit = parseOptionRow(texts[si]!);
   if (!submit || submit.n !== 1 || submit.label !== "Submit answers") return null;
 
-  // "Ready to submit your answers?" within a couple of lines above the Submit row.
-  let ri = -1;
+  // "Ready to submit your answers?" within a couple of lines above the Submit row, when this
+  // Claude Code prints it; without it the answers run up to the Submit row itself.
+  let bodyEnd = si;
   for (let i = si - 1, seen = 0; i >= 0 && seen < 4; i--, seen++) {
     if (isBlank(texts[i]!)) continue;
-    if (/^ready to submit your answers\?/i.test(texts[i]!.trim())) ri = i;
+    if (/^ready to submit your answers\?/i.test(texts[i]!.trim())) bodyEnd = i;
     break; // only the nearest non-blank line may be the prompt
   }
-  if (ri < 0) return null;
-
-  const found = findStepper(lines, texts, ri - 1, ri - REVIEW_SCAN_WINDOW);
+  const found = findStepper(lines, texts, bodyEnd - 1, bodyEnd - REVIEW_SCAN_WINDOW);
   if (!found) return null;
   const { stepper, index: stepperIdx } = found;
 
-  // The echoed answers between the stepper and the prompt: "● <question>" rows each followed by a
+  // The echoed answers between the stepper and the prompt (or the Submit row, when there is none): "● <question>" rows each followed by a
   // "→ <answer>" row; other non-blank lines continue whichever field is open (wrapped text). Each row
   // is read without the `│` bar Claude Code 2.1.302 can draw down an echoed question ("│ ● …",
   // "│   …"), as on the question step. The "Review your answers" heading and the ⚠ warning are
@@ -364,7 +364,7 @@ function detectReviewPhase(lines: StyledLine[], texts: string[], fi: number): Wi
     if (open && open.answer !== null) answers.push({ question: open.question, answer: open.answer });
     open = null;
   };
-  for (let i = stepperIdx + 1; i < ri; i++) {
+  for (let i = stepperIdx + 1; i < bodyEnd; i++) {
     const t = questionRowText(texts[i]!);
     if (t.length === 0 || /^review your answers$/i.test(t)) continue;
     if (t.startsWith("⚠")) {

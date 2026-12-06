@@ -167,8 +167,22 @@ describe("the codex profile over the Codex fixtures (M56 spec 13)", () => {
     });
   });
 
+  // Codex 0.174.0 (ADR 0208, the file mention proofs) is above the profile's range, and its frame does not read
+  // that box: the drafts read unknown, never free. Widening the range is its own job; this test fails once the
+  // frame reads them, and then the version leaves this set.
+  const UNREAD_VERSIONS = new Set(["0.174.0"]);
+
+  it("codex 0.174.0: a draft the profile cannot read yet reads unknown, never free", () => {
+    const unread = codexFixtures.filter((n) => labelOf(n).state === "draft" && UNREAD_VERSIONS.has(labelOf(n).version));
+    expect(unread.length).toBeGreaterThan(0);
+    for (const name of unread) {
+      expect(read(name).surface.composer, name).toBe("unknown");
+      expect(isFree(read(name).surface), name).toBe(false);
+    }
+  });
+
   it("codex: a draft reads as a draft, never free, and a running turn never reads idle", () => {
-    for (const name of codexFixtures.filter((n) => labelOf(n).state === "draft")) {
+    for (const name of codexFixtures.filter((n) => labelOf(n).state === "draft" && !UNREAD_VERSIONS.has(labelOf(n).version))) {
       expect(read(name).surface.composer, name).toBe("draft");
       expect(isFree(read(name).surface), name).toBe(false);
     }

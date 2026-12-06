@@ -48,6 +48,15 @@ const NEUTRAL = new Set([
   // Derived from agy--permission-bash.txt (not captured): the same rail under a permission dialog. The
   // option reader does not lift it through the rail, so it stays raw and the card offers Escape.
   "agy--v1412-subagent-band-permission.txt",
+  // 1.5.24, the file mention proofs (ADR 0208): the @ list under a live box, or the box after it closed. Not a dialog.
+  "agy--v1-5-24-at-popup--w120.txt",
+  "agy--v1-5-24-at-popup--w60.txt",
+  "agy--v1-5-24-at-picked--w120.txt",
+  "agy--v1-5-24-at-picked-spaced--w120.txt",
+  "agy--v1-5-24-at-ends-on-form--w120.txt",
+  "agy--v1-5-24-at-ends-on-form-space--w120.txt",
+  "agy--v1-5-24-at-start--w120.txt",
+  "agy--v1-5-24-at-start-space--w120.txt",
 ]);
 
 // Claude captures agy's grammar still claims, by name. `isAlienBuffer` (markers.ts) keeps agy off a

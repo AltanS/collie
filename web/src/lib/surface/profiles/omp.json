@@ -416,6 +416,7 @@
   "hooks": {},
   "mention": {
     "lead": "@",
+    "opens": "@",
     "quote": null,
     "end": "submit",
     "note": "Form: omp follows pi, whose usage docs name @path relative to the working folder for a file reference; the recordings omp--v18-6-1-at-popup--w120.txt and omp--v18-12-6-at-popup-two-files--w120.txt show omp's own @ list completing file names of the project folder for `please read @READ`, and reservedLeadsNote says @ only opens that list and never rewrites the text. A quoted path is not proven for omp, so a name with white space is not offered. End: the submit key Ctrl+Q ignores the open @ list (idle.volatile.below.popups.submitIgnores), and bridge/surface/protocol.queued.test.ts sends `please read @READ` with the list open and reads `sent`."

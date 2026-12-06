@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
+- **Amended in scope by:** [ADR 0208](./0208-the-file-mention-is-a-contract-a-harness-joins-with-a-block-and-a-recorded-proof.md): the block is a contract a harness joins with recordings and a conformance row; Claude Code, Codex (a plain path: `lead: ""`, its list opened by `opens: "@"`) and agy have it.
 - **Trail:** pull request 813 (@GGGODLIN, `@` file suggestions in the composer, issue 757), taken over for
   1.32 with the owner's decisions of the 1.32 set. Files: `web/src/lib/surface/profile.ts` (`mention`),
   `web/src/lib/surface/profiles/omp.json`, `bridge/mention.ts` (the pane field, the member read, the

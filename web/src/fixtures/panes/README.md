@@ -4431,3 +4431,73 @@ panel the mode row reads `enter to view · x to stop · ctrl+x ctrl+k to stop al
 it. The profile names both rows in `otherScreens` (`agent view`, `agents panel`). The Surface reads a box with such a row under it as
 `unreadable`, never free, and a send or a command from the phone is refused before a key: `not_free`, "The input box is not free."
 Nothing is typed into the agent's box or the panel.
+
+## File mention proofs: Claude Code 2.1.336, Codex 0.174.0, agy 1.5.24 (captured 2026-12-04, ADR 0208)
+
+Recorded with `scripts/mention-proof.ts` in a scratch tmux server per harness (`tmux -L <name> -f /dev/null`,
+120 by 40, and 60 columns for the list), in a scratch git repo that holds `README.md`, `main.ts`,
+`docs/guide.md` and `my notes.md`. Each screen is `capture-pane -p -e`, the bridge's own tmux read. No model turn:
+the text was typed or pasted and read, never submitted, and the box was cleared with Backspace. The pick key was Tab
+on all three; Enter, which agy's and Codex's lists also take, was never pressed. The partial name was typed (a
+plain paste, which reaches the program as typed bytes), and a text that ends on the form was written as one
+bracketed paste, the way the Send Protocol writes a send on these profiles. A screen of one space typed after it and a screen of the text and the space in one
+paste were the same on every harness; the typed one is kept, except for Codex's `-paste-` and `-start` screens (a
+second round the same day), which keep the one paste with the space, the Send Protocol's own write. On Codex 0.174.0
+a pasted `@word` opens the list above the box, as a typed one does, and one space closes it. The one suffix `-spaced` marks the recordings of
+the name with a space (`my notes.md`), quoted or bare as the harness writes it. Claude Code ran from the browser leg's start script
+(`web/e2e/rig/harnesses.ts`), Codex from the harness lab's (`scripts/harness-canary/lab/harnesses.ts`), agy from
+the canary's (`scripts/harness-canary/agents/agy.ts`).
+
+Privacy, length-preserving: the home folder in Codex's and agy's paths became `/var/home/alice`, and agy's account
+address in its banner became one at `example.org`. All three versions are above their profile's range.
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `claude--v2-1-336-at-popup--w120.txt` | `popup` | `please read @READ`, the list `+ README.md` under the box |
+| `claude--v2-1-336-at-popup--w60.txt` | `popup` | The same at 60 columns |
+| `claude--v2-1-336-at-picked--w120.txt` | `popup` | After Tab: `please read @README.md`, no space after it, the list still under the box |
+| `claude--v2-1-336-at-picked-spaced--w120.txt` | `draft` | After Tab on `@notes`: `please read @"my notes.md"`, quoted, the list gone |
+| `claude--v2-1-336-at-ends-on-form--w120.txt` | `popup` | `please read @README.md` pasted: the list is open |
+| `claude--v2-1-336-at-ends-on-form-space--w120.txt` | `draft` | The same after one space: the list is gone, the text unchanged |
+| `claude--v2-1-336-at-ends-on-form-spaced--w120.txt` | `popup` | `please read @"my notes.md"` pasted: the list `+ my notes.md` is open |
+| `claude--v2-1-336-at-ends-on-form-spaced-space--w120.txt` | `draft` | The same after one space: the list is gone |
+| `claude--v2-1-336-at-start--w120.txt` | `popup` | `@README.md` alone, pasted: the same list opens at the start of the box |
+| `claude--v2-1-336-at-start-space--w120.txt` | `draft` | The same after one space: the list is gone |
+| `codex--v0-174-0-at-popup--w120.txt` | `popup` | `please read @READ`: Codex 0.174.0's list over the box, footer `enter/tab insert · esc close · ↑/↓ select · ←/→ filter` |
+| `codex--v0-174-0-at-popup--w60.txt` | `popup` | The same at 60 columns |
+| `codex--v0-174-0-at-picked--w120.txt` | `draft` | After Tab: `please read README.md`, the `@` gone, a plain path and one space |
+| `codex--v0-174-0-at-picked-spaced--w120.txt` | `draft` | After Tab on `@notes`: `please read "my notes.md"`, in double quotes, and one space |
+| `codex--v0-174-0-at-ends-on-form--w120.txt` | `draft` | `please read README.md` pasted: no list opens |
+| `codex--v0-174-0-at-paste-file--w120.txt` | `popup` | `please read @README.md` as one bracketed paste: the list `› README.md  ./` opens above the box |
+| `codex--v0-174-0-at-paste-file-space--w120.txt` | `draft` | The same text and one space in one paste: the list is gone, the text kept |
+| `codex--v0-174-0-at-paste-partial--w120.txt` | `popup` | `please read @READ` pasted: the same list opens, as it does typed (`codex--v0-174-0-at-popup--w120.txt`) |
+| `codex--v0-174-0-at-paste-partial-space--w120.txt` | `draft` | The same with one space: the list is gone |
+| `codex--v0-174-0-at-paste-folder--w120.txt` | `popup` | `please read @src/` pasted, the form of Collie's own folder chip: the list `› app.ts  src/` opens |
+| `codex--v0-174-0-at-paste-folder-space--w120.txt` | `draft` | The same with one space: the list is gone |
+| `codex--v0-174-0-at-start--w120.txt` | `popup` | `@README.md` alone, pasted: the same list opens |
+| `codex--v0-174-0-at-start-space--w120.txt` | `draft` | The same with one space: the list is gone |
+| `agy--v1-5-24-at-popup--w120.txt` | `popup` | `please read @READ`, the list row `> README.md  File  <path>` and `↑/↓ Navigate · enter Select · tab Complete` under the box |
+| `agy--v1-5-24-at-popup--w60.txt` | `popup` | The same at 60 columns |
+| `agy--v1-5-24-at-picked--w120.txt` | `draft` | After Tab: `please read @README.md`, no space, the list gone |
+| `agy--v1-5-24-at-picked-spaced--w120.txt` | `draft` | After Tab on `@notes`: `please read @my notes.md`, NOT quoted |
+| `agy--v1-5-24-at-ends-on-form--w120.txt` | `popup` | `please read @README.md` pasted: the list is open; the Surface reads it unreadable |
+| `agy--v1-5-24-at-ends-on-form-space--w120.txt` | `draft` | The same after one space: the list is gone, the text unchanged |
+| `agy--v1-5-24-at-start--w120.txt` | `popup` | `@README.md` alone, pasted: the same list opens at the start of the box |
+| `agy--v1-5-24-at-start-space--w120.txt` | `draft` | The same after one space: the list is gone |
+
+## The review step with no ready prompt (captured 2026-12-04, Claude Code 2.1.336, Herdr, 139 columns)
+
+Claude Code 2.1.336 no longer prints `Ready to submit your answers?` above `❯ 1. Submit answers` /
+`2. Cancel` on the AskUserQuestion review step, in the multi-question wizard and in the
+single-question multiSelect dialog alike (2.1.326 still printed it). Both review grammars
+(`wizard.ts`, `multi-select.ts`) required that line, so the phone showed the unread-dialog card
+instead of the review. Captured from one throwaway Herdr session running `claude` with
+`--setting-sources project` and no plugins, read with `herdr pane read --source recent --lines 300
+--format ansi`. One length-preserving edit: the lab folder in the banner became
+`/tmp/claude-lab/ask-review-v2336-----------------/project`. Nothing else was changed.
+
+| Fixture | State / what's in it |
+|---|---|
+| `claude--v2336-wizard-review--w139.txt` | A two-question wizard's review, both answered: `● Which fruit?` / `→ Apple`, `● Which drink?` / `→ Coffee`, then the Submit pair with no prompt above it |
+| `claude--v2336-wizard-review-unanswered--w139.txt` | The same wizard reached via `Right`, `Right`: `⚠ Some questions are unanswered` and the Submit pair, no prompt |
+| `claude--v2336-multiselect-review--w139.txt` | A single-question multiSelect review (`←  ☒ Toppings  ✔ Submit  →`): `● Which toppings?` / `→ Cheese`, then the Submit pair with no prompt |

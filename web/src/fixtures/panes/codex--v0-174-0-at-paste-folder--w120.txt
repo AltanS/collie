@@ -1,0 +1,39 @@
+
+  [38;2;99;168;248m>_ [1m[39mOpenAI Codex[0;2m (v0.174.0)[0m
+     [2m/var/home/alice/.cache/collie-lab/mention-contract-scratch/codex-b/project[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  [1mMentions[0m
+  [2mFiles, directories, plugins, skills and tasks[0m
+
+  [1;4m All Results [0m [2m Filesystem Only [0m [2m Plugins [0m
+
+  [2msrc/[0m
+
+[1;7m› app.ts  src/                                                                                                    File
+[0m
+
+
+
+
+
+
+
+  [1menter/tab[0;2m insert · [0;1mesc[0;2m close · [0;1m↑/↓[0;2m select · [0;1m←/→[0;2m filter[0m
+[38;2;128;128;128m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[1m[39m›[0m please read @src/
+[38;2;128;128;128m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;2;246;226;183mGPT-6.2-Sol low[39m · [38;2;171;223;167m/var/home/alice/.cache/collie-lab/mention-contract-scratch/codex-b/project[39m

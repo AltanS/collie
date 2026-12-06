@@ -27,9 +27,11 @@ function memberPane(extra: JsonObject): JsonObject {
 }
 
 describe("the pane field", () => {
-  test("carries the form of omp's block and never its proof or end rule", () => {
+  test("carries the form of omp's block and never its proof, its list sign or its end rule", () => {
     const block = loadProfiles().get("omp")!.mention!;
     expect(mentionWire(block)).toEqual({ lead: "@", quote: null });
+    // ADR 0208: Codex writes a plain path; `opens` (its list sign) stays in the bridge.
+    expect(mentionWire(loadProfiles().get("codex")!.mention!)).toEqual({ lead: "", quote: "double" });
   });
 });
 
@@ -37,10 +39,15 @@ describe("the lead reads a member's mention again", () => {
   test("a lead of the profile's shape and a known quote are kept", () => {
     expect(parsePeerSnapshot(body([memberPane({ mention: { lead: "@", quote: null } })]))?.agents[0]?.mention).toEqual({ lead: "@", quote: null });
     expect(parsePeerSnapshot(body([memberPane({ mention: { lead: "@file:", quote: "double", extra: 1 } })]))?.agents[0]?.mention).toEqual({ lead: "@file:", quote: "double" });
+    // ADR 0208: a plain path (Codex) has no lead at all.
+    expect(parsePeerSnapshot(body([memberPane({ mention: { lead: "", quote: "double" } })]))?.agents[0]?.mention).toEqual({ lead: "", quote: "double" });
+    // Eight code points outside the basic plane are sixteen UTF-16 units, and still one short sign.
+    const eight = "\u{1F4CE}".repeat(8);
+    expect(memberMention({ lead: eight, quote: null })).toEqual({ lead: eight, quote: null });
   });
 
   test("any other shape is dropped, as an older member sends none", () => {
-    for (const mention of ["@", null, [], { lead: "" }, { lead: "@ x", quote: null }, { lead: "@\u001b", quote: null }, { lead: '@"', quote: null }, { lead: "@abcdefghi", quote: null }, { lead: "@", quote: "single" }, { lead: "@" }, { lead: 1, quote: null }]) {
+    for (const mention of ["@", null, [], { lead: "" }, { lead: "@ x", quote: null }, { lead: "@\u001b", quote: null }, { lead: '@"', quote: null }, { lead: "@abcdefghi", quote: null }, { lead: "\u{1F4CE}".repeat(9), quote: null }, { lead: "@\u2028", quote: null }, { lead: "@\u2029", quote: null }, { lead: "@", quote: "single" }, { lead: "@" }, { lead: 1, quote: null }]) {
       const pane = parsePeerSnapshot(body([memberPane({ mention })]))?.agents[0];
       expect(pane, JSON.stringify(mention)).toBeDefined();
       expect(pane && "mention" in pane, JSON.stringify(mention)).toBe(false);

@@ -792,6 +792,9 @@ describe("dialogs are refused by the border and blank checks — not by the row 
     "claude--wizard-submit.txt",
     "claude--v2302-wizard-review-long-q--w140.txt",
     "claude--v2302-wizard-review-barred--w140.txt",
+    "claude--v2336-wizard-review--w139.txt",
+    "claude--v2336-wizard-review-unanswered--w139.txt",
+    "claude--v2336-multiselect-review--w139.txt",
   ];
 
   it.each(DIALOG_FIXTURES)("%s surfaces no box, so no chrome is stripped from it", (name) => {
@@ -1137,6 +1140,9 @@ describe("real corpus — pinned so any change to the walk shows up as a diff", 
     { fixture: "v2302-wizard-long-question--w54", statusRows: 0, draft: null, stripped: 0 },
     { fixture: "v2302-wizard-review-barred--w140", statusRows: 0, draft: null, stripped: 0 },
     { fixture: "v2302-wizard-review-long-q--w140", statusRows: 0, draft: null, stripped: 0 },
+    { fixture: "v2336-multiselect-review--w139", statusRows: 0, draft: null, stripped: 0 },
+    { fixture: "v2336-wizard-review--w139", statusRows: 0, draft: null, stripped: 0 },
+    { fixture: "v2336-wizard-review-unanswered--w139", statusRows: 0, draft: null, stripped: 0 },
     { fixture: "v2302-working-agents-panel--w119", statusRows: 3, draft: null, stripped: 11 },
     { fixture: "v2302-working-list-echo--w119", statusRows: 3, draft: null, stripped: 7 },
     { fixture: "v2303-menu-resume-picker--w119-first", statusRows: 0, draft: null, stripped: 0 },
@@ -1281,6 +1287,17 @@ describe("real corpus — pinned so any change to the walk shows up as a diff", 
     { fixture: "v21314-core-permission--w60", statusRows: 0, draft: null, stripped: 0 },
     { fixture: "v21314-core-slash-list--w120", statusRows: 0, draft: "/", stripped: 24 },
     { fixture: "v21314-core-working--w120", statusRows: 1, draft: null, stripped: 5 },
+    // Claude Code 2.1.336, the file mention proofs (ADR 0208): one row under the box, the @ list or the mode row.
+    { fixture: "v2-1-336-at-ends-on-form--w120", statusRows: 1, draft: "please read @README.md", stripped: 37 },
+    { fixture: "v2-1-336-at-ends-on-form-spaced--w120", statusRows: 1, draft: 'please read @"my notes.md"', stripped: 37 },
+    { fixture: "v2-1-336-at-ends-on-form-spaced-space--w120", statusRows: 1, draft: 'please read @"my notes.md"', stripped: 37 },
+    { fixture: "v2-1-336-at-ends-on-form-space--w120", statusRows: 1, draft: "please read @README.md", stripped: 37 },
+    { fixture: "v2-1-336-at-picked--w120", statusRows: 1, draft: "please read @README.md", stripped: 37 },
+    { fixture: "v2-1-336-at-picked-spaced--w120", statusRows: 1, draft: 'please read @"my notes.md"', stripped: 37 },
+    { fixture: "v2-1-336-at-popup--w120", statusRows: 1, draft: "please read @READ", stripped: 37 },
+    { fixture: "v2-1-336-at-popup--w60", statusRows: 1, draft: "please read @READ", stripped: 34 },
+    { fixture: "v2-1-336-at-start--w120", statusRows: 1, draft: "@README.md", stripped: 37 },
+    { fixture: "v2-1-336-at-start-space--w120", statusRows: 1, draft: "@README.md", stripped: 37 },
   ];
 
   it("pins every claude fixture on disk, so a new capture can't slip past this table", () => {

@@ -217,6 +217,16 @@ describe("the card never coexists with a live composer", () => {
 //                 inherits those gaps exactly; it does not create them, and the deliberate
 //                 second-tap override (.adr/0053) is what keeps each one costing a tap rather than a
 //                 locked composer. Shrink this list by fixing the probe, never by loosening the test.
+// agy 1.5.24's own @ list under a live box (ADR 0208). 1.5.24 is above the profile's range, and the reader takes the
+// list as unreadable. The Send Protocol's end space closes the list before the pane is read again (the
+// `-space` recordings read as a free box), so this screen stays only while a person types @ in the terminal.
+const AGY_AT_LIST = [
+  "agy--v1-5-24-at-ends-on-form--w120.txt",
+  "agy--v1-5-24-at-popup--w120.txt",
+  "agy--v1-5-24-at-popup--w60.txt",
+  "agy--v1-5-24-at-start--w120.txt",
+];
+
 const CARD_FIXTURES = {
   kiro: {
     // Captured edit fields and MCP approvals remain raw; the 40-column footer wraps by column.
@@ -295,7 +305,18 @@ const CARD_FIXTURES = {
       // trust prompt's `esc back`): a full-screen task list nothing lifts, `esc back` its way out.
       "codex--v0167-command-center--w120.txt",
     ],
-    notModals: [],
+    notModals: [
+      // Codex 0.174.0's own @ list over a live box (ADR 0208), typed or pasted. 0.174.0 is above the profile's range
+      // and its frame does not read this box, so the screen reads unreadable. The Send Protocol's end space closes
+      // the list before the submit key (the `-space` recordings show no list); this screen stays only while a
+      // person types or pastes an @word in the terminal.
+      "codex--v0-174-0-at-paste-file--w120.txt",
+      "codex--v0-174-0-at-paste-folder--w120.txt",
+      "codex--v0-174-0-at-paste-partial--w120.txt",
+      "codex--v0-174-0-at-popup--w120.txt",
+      "codex--v0-174-0-at-popup--w60.txt",
+      "codex--v0-174-0-at-start--w120.txt",
+    ],
   },
   grok: {
     // README: checkbox ask (`[ ]`), digit submits — a real dialog, and `blocked` on the reply path
@@ -326,8 +347,8 @@ const CARD_FIXTURES = {
   // question, which no recipe here ticks. Every other AGY dialog fixture is one its grammars read.
   // `agy--working.txt` keeps its composer live (`OWN_ESC_STATUS` in `agy/chrome.ts`), so no card shows
   // on a busy pane.
-  agy: { modals: ["agy--ask-multi.txt", "agy--resume-picker-nomatch.txt", "agy--v1412-subagent-band-permission.txt"], notModals: [] },
-  antigravity: { modals: ["agy--ask-multi.txt", "agy--resume-picker-nomatch.txt", "agy--v1412-subagent-band-permission.txt"], notModals: [] },
+  agy: { modals: ["agy--ask-multi.txt", "agy--resume-picker-nomatch.txt", "agy--v1412-subagent-band-permission.txt"], notModals: AGY_AT_LIST },
+  antigravity: { modals: ["agy--ask-multi.txt", "agy--resume-picker-nomatch.txt", "agy--v1412-subagent-band-permission.txt"], notModals: AGY_AT_LIST },
   // Every opencode picker: composerReady refuses it (the picker shape) and no grammar reads it, so
   // Escape, which closes a picker (probed on 1.18.32), is its way out. The permission steps and every
   // question dialog the grammars lift (single select, multi select, a many-question call, the Confirm

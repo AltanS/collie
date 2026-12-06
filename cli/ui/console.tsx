@@ -258,50 +258,88 @@ function silenceConsole(): () => void {
   };
 }
 
-/** Raw mode off and the cursor shown. Safe to call more than once, and after ink did the same. */
-function restoreTerminal(): void {
-  try {
-    if (process.stdin.isTTY === true) process.stdin.setRawMode(false);
-  } catch {
-    /* a closed terminal has no mode left to restore */
-  }
-  try {
-    if (process.stdout.writable) process.stdout.write("\u001B[?25h");
-  } catch {
-    /* the same */
-  }
+/** The two things the run uses of an ink instance. */
+export type DrawnScreen = Pick<Instance, "unmount" | "waitUntilExit">;
+
+/**
+ * What the run needs from the terminal, behind a seam so a test can fake it: the input stream's end, the
+ * drawing on the alternate screen, and the two pieces of state a crash would leave behind.
+ */
+export interface ConsoleTerminal {
+  readonly stdin: Pick<NodeJS.ReadStream, "once" | "off" | "pause">;
+  readonly draw: (node: React.ReactElement) => DrawnScreen;
+  /** Raw mode off. */
+  readonly rawOff: () => void;
+  /** The cursor shown. */
+  readonly showCursor: () => void;
 }
+
+const REAL_TERMINAL: ConsoleTerminal = {
+  get stdin() {
+    return process.stdin;
+  },
+  draw: (node) => render(node, { alternateScreen: true, exitOnCtrlC: false, patchConsole: false }),
+  rawOff() {
+    try {
+      if (process.stdin.isTTY === true) process.stdin.setRawMode(false);
+    } catch {
+      /* a closed terminal has no mode left to restore */
+    }
+  },
+  showCursor() {
+    try {
+      if (process.stdout.writable) process.stdout.write("\u001B[?25h");
+    } catch {
+      /* the same */
+    }
+  },
+};
 
 /**
  * Draw the console until the person leaves. Resolves on `q`, Ctrl-C or a closed input; a signal exits the
  * process with 128 and its number after the restore; a thrown error restores and is thrown on to the
  * table, which prints it as one `error:` line on the shell's own screen.
+ *
+ * ONE restore ({@link restore} below) serves every way out: the `finally` and the signal handlers. It
+ * unmounts ink (which leaves the alternate screen; a second unmount does nothing), turns raw mode off and
+ * shows the cursor, and each step may run twice without harm.
  */
-export async function runConsole(app: ConsoleApp): Promise<void> {
+export async function runConsole(app: ConsoleApp, terminal: ConsoleTerminal = REAL_TERMINAL): Promise<void> {
   const unsilence = silenceConsole();
-  let instance: Instance | null = null;
+  let instance: DrawnScreen | null = null;
   const leave = (): void => instance?.unmount();
   const onEnd = (): void => leave();
+  const restore = (): void => {
+    try {
+      leave();
+    } catch {
+      /* ink gone already: the two steps below still run */
+    }
+    terminal.rawOff();
+    terminal.showCursor();
+  };
   const handlers = SIGNALS.map(({ name, code }) => {
     const handler = (): void => {
-      leave();
-      restoreTerminal();
+      restore();
       unsilence();
       process.exit(128 + code);
     };
     return { name, handler };
   });
   try {
-    instance = render(<Console app={app} onLeave={leave} />, { alternateScreen: true, exitOnCtrlC: false, patchConsole: false });
+    instance = terminal.draw(<Console app={app} onLeave={leave} />);
     // After ink's own `signal-exit` hook, so ink has left the screen when these run.
     for (const { name, handler } of handlers) process.on(name, handler);
-    process.stdin.once("end", onEnd);
+    terminal.stdin.once("end", onEnd);
     await instance.waitUntilExit();
   } finally {
     for (const { name, handler } of handlers) process.off(name, handler);
-    process.stdin.off("end", onEnd);
-    restoreTerminal();
-    process.stdin.pause();
-    unsilence();
+    terminal.stdin.off("end", onEnd);
+    try {
+      restore();
+      terminal.stdin.pause();
+    } finally {
+      unsilence();
+    }
   }
 }

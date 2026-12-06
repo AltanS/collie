@@ -1968,7 +1968,7 @@ export interface PaneCwdDir {
 
 /** A pane's {@link PaneWire.mention}: the harness's own form of a file reference. */
 export interface PaneMention {
-  /** The sign before the path, such as `@`. Never empty, no white space, no quote, no control character. */
+  /** The sign before the path, such as `@`, or `""` where the harness reads a plain path (ADR 0208). No white space, no quote, no control character. */
   lead: string;
   /** `double`: a path with white space is written `lead"path"`. `null`: such a name is not offered. */
   quote: "double" | null;

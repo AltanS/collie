@@ -9,6 +9,8 @@ import { isOwnerOnly } from "../owner-only.ts";
 import { SendProtocol } from "./protocol.ts";
 import { parseSendRecord, RequestStore, type AcceptInput, type SendRecord } from "./requests.ts";
 
+const GITHUB_TOKEN = ["ghp_abcdefghijklmnop", "qrstuvwxyz0123456789"].join("");
+
 let dir: string;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "collie-sends-"));
@@ -61,7 +63,7 @@ describe("accept", () => {
     expect(kept.record.line).toBe("ok check please it's past 2pm");
     expect(JSON.parse(readFileSync(join(dir, "sends", `${ID}.json`), "utf8")).line).toBe("ok check please it's past 2pm");
     // The same four refusals Sent makes: a leading space, several lines, a vendor key, a line too long.
-    const refused = [" quiet one", "first line\nsecond line", "use ghp_abcdefghijklmnopqrstuvwxyz0123456789", `x${"y".repeat(5000)}`];
+    const refused = [" quiet one", "first line\nsecond line", `use ${GITHUB_TOKEN}`, `x${"y".repeat(5000)}`];
     refused.forEach((text, n) => {
       const id = `req-000${String(n + 2)}-abcdef`;
       const result = store.accept(input({ id, text }));
