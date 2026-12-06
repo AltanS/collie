@@ -236,6 +236,22 @@ describe("POST api/update — the update write gate's verdict", () => {
     expect(parseUpdateStartRequest([])).toBeNull();
   });
 
+  test("a retry naming a staged checkout's folder (`v1.4.0`) is accepted by the verdict as the bare version", () => {
+    const startVerdict = updateStartVerdict(
+      ask({ target: "v1.4.0" }),
+      state({ run: { ...runAt("rolled-back"), from: "v1.3.0", to: "v1.4.0" } }),
+    );
+    expect(startVerdict).toEqual({ kind: "start", to: "1.4.0", major: false });
+
+    // Non-tag strings starting with `v` keep their exact spelling in the mismatch detail.
+    const mismatch = updateStartVerdict(ask({ target: "v1preview" }), state());
+    expect(mismatch).toMatchObject({
+      kind: "refuse",
+      status: 409,
+      body: { code: "update.target_mismatch", detail: { asked: "v1preview", would: "1.4.0" } },
+    });
+  });
+
   test("a double tap is refused by the run in flight, naming it — never a second updater", () => {
     const v = updateStartVerdict(ask(), state({ run: runAt("staging") }));
     expect(v).toEqual({
