@@ -4,7 +4,7 @@ import type { ConsoleApp, ConsoleReader } from "../console.ts";
 import { commandsModel, type DoctorInput, type OverviewInput } from "../console-model.ts";
 import { COMMANDS, verbUsage } from "../program.ts";
 import type { DoctorView } from "../render.ts";
-import { Console } from "./console.tsx";
+import { Console, type ConsoleTerminal, runConsole } from "./console.tsx";
 import { render } from "./ink-test-render.ts";
 
 // The console's screen, drawn into memory with fake reads: the keys, the three views, the picker. The
@@ -183,5 +183,55 @@ describe("the console screen", () => {
       expect(lines.at(-1)).toContain("q");
     }
     r.unmount();
+  });
+});
+
+// ── The run, with a faked terminal ───────────────────────────────────────────
+
+/** A terminal that records what the run gave back. `draw` is the part a test replaces. */
+function fakeTerminal(draw: ConsoleTerminal["draw"]) {
+  const calls: string[] = [];
+  const terminal: ConsoleTerminal = {
+    stdin: { once: () => process.stdin, off: () => process.stdin, pause: () => process.stdin },
+    draw,
+    rawOff: () => void calls.push("rawOff"),
+    showCursor: () => void calls.push("showCursor"),
+  };
+  return { terminal, calls };
+}
+
+describe("runConsole gives the terminal back", () => {
+  test("a throw while drawing restores raw mode and the cursor, and the error goes on", async () => {
+    const { terminal, calls } = fakeTerminal(() => {
+      throw new Error("draw broke");
+    });
+    await expect(runConsole(app().app, terminal)).rejects.toThrow("draw broke");
+    expect(calls).toEqual(["rawOff", "showCursor"]);
+  });
+
+  test("a throw in the draw loop, after the screen is up, unmounts it and restores", async () => {
+    let unmounts = 0;
+    const { terminal, calls } = fakeTerminal(
+      () => ({
+        unmount: () => void (unmounts += 1),
+        waitUntilExit: () => Promise.reject(new Error("loop broke")),
+      }),
+    );
+    await expect(runConsole(app().app, terminal)).rejects.toThrow("loop broke");
+    expect(unmounts).toBeGreaterThan(0);
+    expect(calls).toEqual(["rawOff", "showCursor"]);
+  });
+
+  test("the restore is safe when ink is gone already: an unmount that throws does not stop it", async () => {
+    const { terminal, calls } = fakeTerminal(
+      () => ({
+        unmount: () => {
+          throw new Error("already unmounted");
+        },
+        waitUntilExit: () => Promise.resolve(),
+      }),
+    );
+    await runConsole(app().app, terminal);
+    expect(calls).toEqual(["rawOff", "showCursor"]);
   });
 });

@@ -15,6 +15,7 @@ import { gatherCensus } from "./census.ts";
 import { lifecycleDeps } from "./deps.ts";
 import { cmdDoctor, doctorDeps } from "./doctor.ts";
 import { EXIT, type Io } from "./io.ts";
+import type { CrewFetch } from "../bridge/crew/peer-client.ts";
 import { statusFacts, statusView } from "./lifecycle.ts";
 import { waitReady } from "./sys.ts";
 import type { PaneKind } from "./walky.ts";
@@ -100,6 +101,29 @@ const QUIET: Io = { out: () => {}, err: () => {} };
  */
 const READY_ATTEMPTS = 3;
 
+/** The longest one census request may take. A service that does not answer in this time reads as one that gave no answer. */
+export const CENSUS_REQUEST_MS = 3000;
+
+/**
+ * The census's fetch, with a hard limit: the request is aborted and its promise rejected at `limitMs`, also
+ * when the fetch behind it ignores the abort. A rejection is what a silent service already is to the census,
+ * so the screen shows its existing "no readable answer" state.
+ */
+export function limitedFetch(base: CrewFetch = (url, init) => fetch(url, init), limitMs: number = CENSUS_REQUEST_MS): CrewFetch {
+  return (url, init) => {
+    const stop = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ceiling = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        stop.abort();
+        reject(new Error("the request took too long"));
+      }, limitMs);
+    });
+    const signal = init.signal === undefined || init.signal === null ? stop.signal : AbortSignal.any([init.signal, stop.signal]);
+    return Promise.race([base(url, { ...init, signal }), ceiling]).finally(() => clearTimeout(timer));
+  };
+}
+
 /** Where the keeping `Ui` puts the doctor's table, so the reader can return it. */
 interface KeptTable {
   view: DoctorView | null;
@@ -121,7 +145,7 @@ export function realConsoleReader(instance: string | undefined): ConsoleReader {
         const deps = { ...base, ready: (port: number, host: string) => waitReady(port, host, READY_ATTEMPTS) };
         const facts = await statusFacts(deps);
         const status = await statusView(deps, {}, facts);
-        const census = await gatherCensus({ ctx: deps.ctx, files: deps.files, fetch: (url, init) => fetch(url, init), now: () => Date.now() }, { running: facts.running, crew: facts.crew });
+        const census = await gatherCensus({ ctx: deps.ctx, files: deps.files, fetch: limitedFetch(), now: () => Date.now() }, { running: facts.running, crew: facts.crew });
         return { readAt, facts, status, census, error: null, home: deps.ctx.home };
       } catch (error) {
         return { readAt, facts: null, status: null, census: null, error: error instanceof Error ? error.message : String(error) };
