@@ -426,6 +426,9 @@ export interface FrameLayout {
   /** How many rows above the last non-blank row the bottom edge may sit (the frame module's
    *  search bound, M56 spec 03): the tallest thing the harness draws under a live box. */
   readonly maxTailRows: number;
+  /** A closed box with known footer chrome. At least one non-blank row must follow its edge
+   *  and every such row must match a declared pattern. */
+  readonly tailRows?: readonly string[];
   /**
    * An open box only: how many rows an extension's widget may take in one unbroken run right under
    * the box. Past `maxTailRows`, a box is still found while every row under it up to the screen's last
@@ -596,6 +599,8 @@ export interface FrameScroll {
    * no count tells sets it to `maxDraftRows`, so the count never decides there.
    */
   readonly rows: number;
+  /** Count blank continuation rows when each takes a row of the draft viewport. */
+  readonly countBlankRows?: true;
   /**
    * The top-edge label that marks a box as scrolled past its prompt row (Claude Code's `↑ 2 more`):
    * where the walk up from the bottom edge meets an edge with this label and no prompt row, the rows
@@ -1739,8 +1744,10 @@ function parseScroll(value: JsonValue, maxDraftRows: number): FrameScroll {
   const keeps = oneOf(field(node, "keeps", "idle.frame.scroll"), "idle.frame.scroll.keeps", SCROLL_KEEPS);
   const rows = whole(field(node, "rows", "idle.frame.scroll"), "idle.frame.scroll.rows", 1);
   if (rows > maxDraftRows) fail("idle.frame.scroll.rows", "must not pass maxDraftRows: the walk would never read a box that tall");
-  if (node.marker === undefined) return { keeps, rows };
-  return { keeps, rows, marker: pattern(node.marker, "idle.frame.scroll.marker").source };
+  if (node.countBlankRows !== undefined && node.countBlankRows !== true) fail("idle.frame.scroll.countBlankRows", "must be true");
+  const scroll: FrameScroll = node.countBlankRows === true ? { keeps, rows, countBlankRows: true } : { keeps, rows };
+  if (node.marker === undefined) return scroll;
+  return { ...scroll, marker: pattern(node.marker, "idle.frame.scroll.marker").source };
 }
 
 /** The most rows `idle.frame.bottomWraps` may name: each one is a row of the bottom edge's shape the walk passes. */
@@ -1769,7 +1776,10 @@ function parseFrame(frameNode: JsonObject): FrameLayout {
       ? withCaretCell
       : { ...withCaretCell, placeholderPatterns: textList(frameNode.placeholderPatterns, "idle.frame.placeholderPatterns", 1).map((item, i) => pattern(item, `idle.frame.placeholderPatterns[${String(i)}]`).source) };
   const scrolled = frameNode.scroll === undefined ? withHints : { ...withHints, scroll: parseScroll(frameNode.scroll, maxDraftRows) };
-  const base = { ...scrolled, ...parseAnswerBox(frameNode) };
+  const tailRows = frameNode.tailRows === undefined ? undefined
+    : textList(frameNode.tailRows, "idle.frame.tailRows", 1).map((value, i) => pattern(value, `idle.frame.tailRows[${String(i)}]`).source);
+  const answerBox = { ...scrolled, ...parseAnswerBox(frameNode) };
+  const base = tailRows === undefined ? answerBox : { ...answerBox, tailRows };
   if (walk === "edges") {
     for (const key of ["rows", "trailer", "continuation", "ownPrompt", "maxWidgetRows", "secret"] as const) {
       if (frameNode[key] !== undefined) fail(`idle.frame.${key}`, "belongs to the interior walk");
@@ -1784,6 +1794,7 @@ function parseFrame(frameNode: JsonObject): FrameLayout {
   }
   if (frameNode.bottomWraps !== undefined) fail("idle.frame.bottomWraps", "belongs to the edges walk");
   const interior = { ...base, bottom: anchor(field(frameNode, "bottom", "idle.frame"), "idle.frame.bottom", null, true), walk };
+  if (tailRows !== undefined && interior.bottom.open === true) fail("idle.frame.tailRows", "needs a closed box");
   if (maxWidgetRows !== undefined) {
     if (interior.bottom.open !== true) fail("idle.frame.maxWidgetRows", "belongs to an open box");
     if (maxWidgetRows <= anchors.maxTailRows) fail("idle.frame.maxWidgetRows", "must be more than maxTailRows");

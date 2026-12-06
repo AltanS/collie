@@ -222,6 +222,18 @@ export function offences(files: readonly string[], read: (file: string) => strin
 }
 
 describe.skipIf(!inGit())("personal data in fixtures", () => {
+  test("the capture notes omit redaction maps and the dsh screens omit old prompts and usage totals", () => {
+    const dir = "web/src/fixtures/panes/";
+    const notes = readFileSync(resolve(ROOT, dir, "README.md"), "utf8");
+    // Only the replacement belongs in a public capture. A substitution table discloses its input.
+    expect(notes.split("\n").some((line) => /^- `[^`]+` (?:->|→) `/u.test(line))).toBe(false);
+    const exposed = fixtureFiles().filter((file) => file.startsWith(dir + "dsh--") && file.endsWith(".txt")).filter((file) => {
+      const text = readFileSync(resolve(ROOT, file), "utf8");
+      return /<hc from=|^ {0,2}❯ \S|\d+h together · launch #\d+/mu.test(text);
+    });
+    expect(exposed).toEqual([]);
+  });
+
   test("every address in a fixture has an allowed domain and every banner a neutral name", () => {
     const files = fixtureFiles();
     expect(files.length).toBeGreaterThan(100);

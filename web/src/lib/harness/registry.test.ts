@@ -24,6 +24,7 @@ describe("hasBlockGrammar", () => {
     expect(hasBlockGrammar("opencode")).toBe(true);
     expect(hasBlockGrammar("pi")).toBe(true);
     expect(hasBlockGrammar("kiro")).toBe(true);
+    expect(hasBlockGrammar("dsh-tui")).toBe(true);
   });
 
   it("is false for every unregistered agent (no adapter ⇒ raw mirror)", () => {
@@ -46,6 +47,14 @@ describe("hasBlockGrammar", () => {
   it("registers Kiro only by its exact agent string", () => {
     expect(adapterFor("kiro")?.agent).toBe("kiro");
     for (const agent of ["Kiro", "kiro-cli", "kiro-v3", "kiro-beta", "amazon-q"]) {
+      expect(adapterFor(agent)).toBeUndefined();
+      expect(hasBlockGrammar(agent)).toBe(false);
+    }
+  });
+
+  it("registers dsh-tui only by its exact agent string", () => {
+    expect(adapterFor("dsh-tui")?.agent).toBe("dsh-tui");
+    for (const agent of ["DSH-TUI", "dsh", "dsh-core", "dsh-tui-dev"]) {
       expect(adapterFor(agent)).toBeUndefined();
       expect(hasBlockGrammar(agent)).toBe(false);
     }

@@ -2603,7 +2603,8 @@ describe("plain output parity (M43 spec 04, wrapped at 80 by M71 spec 03)", () =
   // `link-*` rows, none linked in this fixture. MiniMax Code (mcode) added its `integration-mcode`
   // row and a twelfth `sends-*` row, and its root is one more in the journal-roots count. The
   // `secrets-private` line is Windows-only: on a POSIX host it does not exist at all. The reminder of open
-  // asks (.adr/0178) added the `ask-reminder-claude` row, in place of 0177's `ask-check-claude`.
+  // asks (.adr/0178) added the `ask-reminder-claude` row, in place of 0177's `ask-check-claude`. The dsh-tui
+  // input profile added a thirteenth `sends-*` row.
   test("the plain doctor output on a POSIX host matches the golden, wrapped at 80 columns", async () => {
     const out = `${await render()}---\n${await render(blocked())}`;
     const golden = readFileSync(GOLDEN, "utf8");

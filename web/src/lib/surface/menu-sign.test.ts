@@ -21,6 +21,7 @@ describe("the generic menu sign", () => {
     ["a menu hint", ["Something", "Enter to confirm · Esc to cancel"], "hint"],
     ["an arrow hint", ["Something", "↑/↓ to navigate"], "hint"],
     ["two key hints of any verb", ["Sessions", " enter resume   esc exit   tab focus"], "hint"],
+    ["two key hints using adjust and done", ["Reasoning effort", "←/→ to adjust · Enter/Esc to done"], "hint"],
     ["a row of single keys", ["a approve  |  s request changes  |  c comment"], "single-key"],
     ["a picker's place in its list", ["  first", "  second", "  (1/9)"], "position"],
     ["a title that names only its close key", ["      Commands                     esc", "      Switch model"], "dismiss"],

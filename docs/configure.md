@@ -1742,7 +1742,9 @@ not pass its session on, so Collie asks the kernel which session lock (`session.
 `/proc/locks` lists every lock and who holds it, and on macOS, where Collie asks `lsof` which files
 the process holds open, and those of the processes in its group. On Windows, or on a Mac without
 `lsof`, a dsh-tui pane keeps its terminal view. Set `dsh_root` when dsh keeps its sessions somewhere
-else.
+else. Collie reads the input box through `dsh-tui.json`, strips the composer chrome, surfaces its
+status strip, and offers Take over for a single visible draft line. Longer drafts stay in the
+mirror, and modals show the raw mirror with an Escape card.
 
 Grok needs no Herdr integration for Chat either. Collie reads the list of live sessions Grok keeps
 (`active_sessions.json`, in `$GROK_HOME` or `~/.grok`) and takes the one its process holds. When the

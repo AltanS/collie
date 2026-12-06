@@ -86,7 +86,7 @@ const KEY = `${KEY_ATOM}(?:\\s*/\\s*${KEY_ATOM})*`;
 const MENU_VERB = "(?:confirm|select|cancel|choose|navigate|approve|deny|reject|accept|allow|decline|pick|answer|move|apply|close|exit|back|go back|continue|proceed)";
 /** Any verb a key hint names (the cue reader's list, cues.ts). */
 const ANY_VERB =
-  "(?:confirm|select|cancel|submit|continue|choose|proceed|approve|deny|reject|accept|go back|back|exit|close|dismiss|navigate|toggle|answer|adjust|amend|move|pick|view|stop|quit|filter|search|scroll|switch|apply|save|skip|next|previous|prev|open|allow|decline|change|clear|reset|focus|use|details|resume|edit|browse|delete|reply|return)";
+  "(?:confirm|select|cancel|submit|continue|choose|proceed|approve|deny|reject|accept|go back|back|exit|close|dismiss|done|navigate|toggle|answer|adjust|amend|move|pick|view|stop|quit|filter|search|scroll|switch|apply|save|skip|next|previous|prev|open|allow|decline|change|clear|reset|focus|use|details|resume|edit|browse|delete|reply|return)";
 /** A picker's place in its list: `(1/9)`, `2 / 5 · 40%`, `… 372 more below`. */
 const POSITION = /^\s*(?:\(\d+\s*\/\s*\d+\)|\d+\s*\/\s*\d+\s*(?:·|$))|…\s*\+?\d+\s+more\s+(?:below|above)|^\s*[↑↓]\s*\d+\s+more\b/iu;
 /** A title row that names only its close key, at its right end after a wide gap. */

@@ -1,0 +1,118 @@
+
+
+                                            ✦ dsh-TUI  v0.20.2
+                                            ██████ ██████ ██████ ██████ ██████ ██████ ██████ ██  ██
+                                            █▓  █▓ █▓     █▓     █▓  █▓ ▓▓     █▓     █▓     █▓ █▓
+                                            █▓  █▓ █████  █████  ████▓▓  ▓████ █████  █████  ███
+                        ▄▀▄       ▄         █▓  █▓ █▓     █▓     █▓         █▓ █▓     █▓     █▓ ██
+                        ▀▀▀▀▄  ▄▄▀▀▀        ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓     ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓▓▓▓▓ ▓▓  ▓▓
+        ▄▄▄▄▄▄▄▄▄       ▀▀▀▀▀▀▀▀▀▀▀▀
+      ▄▀▀▀▀▀▀▀▀▀▀▀▀▄▄     ▀▀▀▀▀▀▀▀▀         ██  ██   ████   ██████  ██  ██  ██████  ██████  ██████
+    ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄  ▄▀▀▀▀▀            █▓  █▓  █▓  ██  █▓  █▓  ███ █▓  █▓      ▓▓      ▓▓
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀            █████▓  █████▓  █████▓  █▓ ██▓  █████    ▓████   ▓████
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀             █▓  █▓  █▓  █▓  █▓ ▓▓   █▓  █▓  █▓          █▓      █▓
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀              ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓  ▓▓▓▓▓▓  ▓▓▓▓▓▓  ▓▓▓▓▓▓
+     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀               DeepSeek-V4.1-Flash-1017 · Max effort
+       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄              /tmp/dsh-collie-sandbox/project
+          ▀▀▀▀▀▀▀▀▀▀▀  ▀▀▀▀▀▀▀              Tip: TPS gauge: ≥50 green / ≥20 yellow / <20 red · /tips more tips
+
+          Explore the uncharted!
+
+
+
+  ● …
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    / for commands                esc to clear input          commands:
+    ? for this help               ↑/↓ for history             /new — Start a new conversation
+    ctrl+o for verbose output     ←/→ to move cursor          /clear — Clear the conversation
+    ctrl+t to open trajectory     ctrl+←/→ or                 /compact — Summarize earlier turns to free context space
+    ctrl+r to search history      Alt/Option+←/→ for word     /resume — Continue a saved session
+    ctrl+c to interrupt           jumps                       /rename — Rename the current session
+    ctrl+d to exit                tab to complete command     /recap — Generate a recap of recent session activity
+    ctrl+l to redraw              shift+tab to cycle mode     /rewind — Return the session to an earlier message
+                                  ctrl+g to open editor       /tree — Browse the session family tree (rewind / fork / adopt)
+                                  ctrl+q to fold running /    /fork — Fork the current session into a resumable copy
+                                  hide idle todos             /export — Save the session as a Markdown file
+                                                              /btw — Ask a quick side question without interrupting the conversation
+                                                              /trace — Show the session event trace timeline
+                                                              /agentview — Open the agent view (all sessions)
+    ↑/↓ scroll · PgUp/PgDn page · Home/End jump · Esc close
+                                                                                                                                                                               Reasoning effort → Max
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  ⌸ ❯                                                                                                                                                                                                ⛶
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                                                                                                                        10k/1.0M 1.0%
+   DeepSeek-V4.1-Flash-1017 · max · cache 60.8% · project                                                                                                                         ctx 1.0% (10k/1.0m)

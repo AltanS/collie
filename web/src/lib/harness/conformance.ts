@@ -710,7 +710,7 @@ export const UNPRINTED_KEY_EXCEPTIONS: readonly UnprintedKeyException[] = [
   },
   {
     letter: "f",
-    harnesses: ["agy", "antigravity", "claude", "codex", "grok", "hermes", "kiro", "muse", "omp", "opencode", "pi"],
+    harnesses: ["agy", "antigravity", "claude", "codex", "dsh-tui", "grok", "hermes", "kiro", "muse", "omp", "opencode", "pi"],
     dialog: "the unread-dialog card offers its adapter's declared cancel key, on the adapter's own modal evidence",
     steps: ["cancel"],
     keys: ["Escape", "ctrl+c"],
@@ -719,6 +719,7 @@ export const UNPRINTED_KEY_EXCEPTIONS: readonly UnprintedKeyException[] = [
       "web/src/lib/harness/agy/index.ts",
       "web/src/lib/harness/claude/index.ts",
       "web/src/lib/harness/codex/index.ts",
+      "web/src/lib/harness/dsh-tui/index.ts",
       "web/src/lib/harness/grok/index.ts",
       "web/src/lib/harness/hermes/index.ts",
       "web/src/lib/harness/kiro/index.ts",
@@ -1371,9 +1372,10 @@ export function describeAdapterConformance(
     // answering to a bare Enter means the pointer is ambiguous and the verify step could pass on the
     // wrong row).
     describe("pointer walks (walk, verify, commit)", () => {
-      for (const name of ownFixtures) {
+      const promptOwn = ownFixtures.filter((name) => modelsOf(adapter, name, "prompt-select").length > 0);
+      if (promptOwn.length === 0) it.todo(`${adapter.agent}: lifts no prompt-select from own fixtures`);
+      for (const name of promptOwn) {
         const models = modelsOf(adapter, name, "prompt-select");
-        if (models.length === 0) continue;
         it(`${name}: walk plans are one-direction arrows then Enter, and at most one row is pointed`, () => {
           for (const model of models) {
             for (const option of model.options) {

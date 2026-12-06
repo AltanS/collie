@@ -158,11 +158,11 @@
       }
     },
     "dsh-tui": {
-      "version": "0.0.0",
-      "verified": "2026-10-27",
-      "how": "unverified",
-      "adapter": false,
-      "evidence": "No block grammar: a dsh-tui pane keeps the raw mirror. The entry exists for the journal reader beside it, and 0.0.0 is the floor, so the first install reads as NEWER.",
+      "version": "0.20.2",
+      "verified": "2026-12-05",
+      "how": "capture",
+      "adapter": true,
+      "evidence": "web/src/fixtures/panes/README.md (dsh-tui 0.20.2 corpus, 52 captures on herdr-core 0.1.22, plain text, 200 and 80 columns): Tier-1 launchpad, idle, working, drafts, interrupted, rewind hint, slash palette, and modal evidence for the unread-dialog Escape card. No Tier-2 dialog lifts yet; every colour claim in dsh-tui.json is unproven on Herdr.",
       "journal": {
         "version": "0.17.0",
         "verified": "2026-10-27",

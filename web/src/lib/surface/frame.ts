@@ -171,6 +171,7 @@ interface Compiled {
   readonly prompt: CompiledAnchor;
   readonly bottom: CompiledAnchor;
   readonly footerRows: readonly CompiledFooterRow[];
+  readonly tailRows: readonly RegExp[];
   /** The edge gap (`idle.volatile.below.edgeGap`) with its status row compiled; null for a profile that names none. */
   readonly edgeGap: CompiledEdgeGap | null;
   readonly interior: CompiledInterior;
@@ -206,6 +207,7 @@ function compile(idle: IdleProfile): Compiled {
     // `d` gives the draft hole's offset, so the placeholder test reads only the runs inside it.
     prompt: compileAnchor(prompt, "du"),
     bottom: compileAnchor(bottom, "u"),
+    tailRows: (idle.frame.tailRows ?? []).map((source) => new RegExp(source, "u")),
     footerRows: (idle.volatile.below.footerRows ?? []).map((row) => ({ name: row.name, pattern: new RegExp(row.pattern, "u") })),
     edgeGap: idle.volatile.below.edgeGap === undefined ? null : { rows: idle.volatile.below.edgeGap.rows, statusRow: new RegExp(idle.volatile.below.edgeGap.statusRow, "u") },
     interior: {
@@ -1258,7 +1260,7 @@ function atScroll(rows: readonly FrameRow[], frame: Frame, idle: IdleProfile): F
   const scroll = idle.frame.scroll;
   if (scroll === undefined || frame.placeholder) return frame;
   let drawn = 0;
-  for (let j = frame.interior.prompt; j <= frame.interior.last && j < rows.length; j++) if (!isBlank(rowText(rows[j]!))) drawn++;
+  for (let j = frame.interior.prompt; j <= frame.interior.last && j < rows.length; j++) if (scroll.countBlankRows || !isBlank(rowText(rows[j]!))) drawn++;
   return drawn >= scroll.rows ? { ...frame, scrolled: true } : frame;
 }
 
@@ -1326,7 +1328,12 @@ function findLayout(rows: readonly FrameRow[], idle: IdleProfile): Frame | null 
   // or up to `maxWidgetRows` above it when those rows are one unbroken run of a widget ({@link openFrame}).
   if (c.bottom.open) return openFrame(rows, end, idle) ?? listedLayout(rows, end, idle);
   for (let b = end - 1; b >= 0 && end - 1 - b <= idle.frame.maxTailRows; b--) {
-    if (anchored(rowText(rows[b]!), c.bottom) !== null) return frameAt(rows, b, idle) ?? wrappedEdgeFrame(rows, b, idle);
+    const row = rowText(rows[b]!);
+    if (anchored(row, c.bottom) !== null) {
+      if (c.tailRows.length > 0 && b === end - 1) return null;
+      return frameAt(rows, b, idle) ?? wrappedEdgeFrame(rows, b, idle);
+    }
+    if (c.tailRows.length > 0 && !isBlank(row) && !c.tailRows.some((pattern) => pattern.test(row.trimEnd()))) return null;
   }
   return listedLayout(rows, end, idle);
 }

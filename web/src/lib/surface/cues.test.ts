@@ -783,4 +783,11 @@ describe("the transcript's echo of a sent prompt (idle.promptEchoes, Claude Code
       expect(readCues([...bare.slice(0, frame.interior.first), ...bare.slice(frame.interior.last + 1)], null, null).strength).toBe(strength);
     });
   }
+
+  it("recognises `done` as a key-hint verb in cues, mirroring menu-sign", () => {
+    expect(isKeyHintRow("    Enter/Esc to done")).toBe(true);
+    const read = readCues(plainRows(["Reasoning effort", "  Off ── High ── Max✓", "  ←/→ to adjust · Enter/Esc to done"]), null, null);
+    expect(read.cues.map((cue) => cue.kind)).toContain("key-hint");
+    expect(read.strength).toBe("strong");
+  });
 });

@@ -30,6 +30,7 @@ import { agyAdapter, antigravityAdapter } from "./agy";
 import { museAdapter } from "./muse";
 import { piAdapter } from "./pi";
 import { kiroAdapter } from "./kiro";
+import { dshTuiAdapter } from "./dsh-tui";
 
 // Built FROM the adapter list (not a hand-written literal) so a key can't silently drift from its
 const ADAPTERS: Record<string, HarnessAdapter> = Object.fromEntries(
@@ -45,6 +46,7 @@ const ADAPTERS: Record<string, HarnessAdapter> = Object.fromEntries(
     museAdapter,
     piAdapter,
     kiroAdapter,
+    dshTuiAdapter,
   ].map((a) => [a.agent, a]),
 );
 
