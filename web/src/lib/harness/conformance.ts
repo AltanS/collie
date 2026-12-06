@@ -580,12 +580,21 @@ export function emittableKeySends(block: Block): KeySend[] | null {
       // the declared way back.
       const multi = block.multi;
       if (multi.phase === "checkbox") {
+        const toggleSends =
+          multi.toggle === "arrow-space"
+            ? [...sends("walk", ["Up", "Down"]), ...sends("key", ["Space"])]
+            : [...sends("key", multi.options.map((o) => String(o.n))), ...sends("walk", ["Up", "Down"])];
+        const escapeSends = multi.escape
+          ? sends("key", multi.escape.keys ?? [String(multi.escape.n)])
+          : [];
+        const advanceSends =
+          multi.advanceKeys !== undefined
+            ? sends("key", multi.advanceKeys)
+            : sends("commit", ["Enter"]);
         return [
-          ...sends("key", multi.options.map((o) => String(o.n))),
-          ...(multi.escape ? sends("key", [String(multi.escape.n)]) : []),
-          ...sends("walk", ["Up", "Down"]),
-          ...sends("commit", ["Enter"]),
-          ...sends("key", multi.advanceKeys ?? []),
+          ...toggleSends,
+          ...escapeSends,
+          ...advanceSends,
           ...(multi.field === undefined ? [] : answerFieldSends(String(multi.field.n), false)),
         ];
       }
@@ -1204,13 +1213,22 @@ export function describeAdapterConformance(
           // THE FOOTER GROUP, not above the last row: a narrow pane wraps a footer onto two or three
           // rows (menu-hints.ts `readKeyHintFooter`), and a row spliced into the middle of one would
           // be cutting the footer in half rather than adding a row above it.
+          const beforeBlocks = adapter.buildBlocks(lines);
+          const beforeMenu = beforeBlocks.find((b) => b.kind === "menu");
+          const sigTail = beforeMenu?.kind === "menu" ? beforeMenu.menu.signature.split("\n").at(-1) : undefined;
+          const tailFooter = footerTop(lines);
+          const menuFooter =
+            sigTail !== undefined
+              ? lines.findLastIndex((line) => lineText(line).replace(/ +$/, "") === sigTail)
+              : -1;
+          const spliceAt = menuFooter > 0 && menuFooter < tailFooter ? menuFooter : tailFooter;
           const perturbed = [...lines];
-          perturbed.splice(footerTop(lines), 0, textLine("  ○ Something else entirely"));
+          perturbed.splice(spliceAt, 0, textLine("  ○ Something else entirely"));
           const after = menuSignatures(adapter.buildBlocks(perturbed));
           expect(after.length, `${name}: the perturbed capture stopped lifting a menu`).toBe(
-            menuSignatures(adapter.buildBlocks(lines)).length,
+            menuSignatures(beforeBlocks).length,
           );
-          expect(after).not.toEqual(menuSignatures(adapter.buildBlocks(lines)));
+          expect(after).not.toEqual(menuSignatures(beforeBlocks));
         });
 
         // A menu HAS the keyboard. If the adapter can tell whether its composer is on screen, it must

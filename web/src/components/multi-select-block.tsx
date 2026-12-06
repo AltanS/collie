@@ -143,6 +143,7 @@ function SpinnerMd() {
 /** One checkbox row: an option, or a typed answer field (its label in the content face). */
 function CheckboxRow({
   n,
+  showKey = true,
   label,
   description,
   checked,
@@ -152,6 +153,7 @@ function CheckboxRow({
   onToggle,
 }: {
   n: number;
+  showKey?: boolean;
   label: string;
   description?: string;
   checked: boolean;
@@ -181,7 +183,7 @@ function CheckboxRow({
       >
         {checked ? <Icon name="selected" className="size-3" /> : null}
       </span>
-      <KeyBadge tone={tone}>{n}</KeyBadge>
+      {showKey ? <KeyBadge tone={tone}>{n}</KeyBadge> : null}
       <span className="min-w-0 flex-1">
         <span className={cn("block text-sm font-medium leading-snug text-foreground", typed && "font-content")}>
           {label}
@@ -228,6 +230,7 @@ function CheckboxPhase({
           <CheckboxRow
             key={option.n}
             n={option.n}
+            showKey={multi.toggle !== "arrow-space"}
             label={option.label}
             description={option.description}
             checked={option.checked}

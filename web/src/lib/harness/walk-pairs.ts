@@ -195,6 +195,16 @@ export const WALK_PAIRS: readonly WalkPair[] = [
   ["pi", "pi--v130-login-anthropic-methods--w61.txt", "pi--v130-login-anthropic-methods-moved--w61.txt"],
   // Claude Code 2.1.325's first-run theme step (claude/first-run-theme.ts): the pointer on Dark mode, then on Light mode.
   ["claude", "claude--v2325-first-run-theme--w61.txt", "claude--v2325-first-run-theme-moved--w61.txt"],
+  // dsh-tui 0.20.2 Tier-2 walked dialogs: approval, single-select questions (single + batch),
+  // plan review, and /plan mode picker (all live-captured pairs).
+  ["dsh-tui", "dsh--v0202-approval--w200.txt", "dsh--v0202-approval-moved--w200.txt"],
+  ["dsh-tui", "dsh--v0202-approval--w80.txt", "dsh--v0202-approval-moved--w80.txt"],
+  ["dsh-tui", "dsh--v0202-question-single--w200.txt", "dsh--v0202-question-single-moved--w200.txt"],
+  ["dsh-tui", "dsh--v0202-question-single--w80.txt", "dsh--v0202-question-single-moved--w80.txt"],
+  ["dsh-tui", "dsh--v0202-question-batch-1--w200.txt", "dsh--v0202-question-batch-1-moved--w200.txt"],
+  ["dsh-tui", "dsh--v0202-plan-review--w200.txt", "dsh--v0202-plan-review-moved--w200.txt"],
+  ["dsh-tui", "dsh--v0202-plan-picker--w200.txt", "dsh--v0202-plan-picker-moved--w200.txt"],
+  ["dsh-tui", "dsh--v0202-plan-picker--w80.txt", "dsh--v0202-plan-picker-moved--w80.txt"],
 ];
 
 /**
