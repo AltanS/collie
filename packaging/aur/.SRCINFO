@@ -1,6 +1,6 @@
 pkgbase = collie-bin
 	pkgdesc = Phone web UI for the AI agents running in your terminal, served over Tailscale (official binary release)
-	pkgver = 1.31.0
+	pkgver = 1.32.0
 	pkgrel = 1
 	url = https://github.com/AltanS/collie
 	install = collie-bin.install
@@ -16,9 +16,9 @@ pkgbase = collie-bin
 	conflicts = collie
 	options = !strip
 	options = !debug
-	source_x86_64 = collie-bin-1.31.0-x86_64.tar.gz::https://github.com/AltanS/collie/releases/download/v1.31.0/collie-1.31.0-linux-x64.tar.gz
-	sha256sums_x86_64 = 94140c92dc4608dc5b2948de6124d5b230bb87f8d69ed4835a3edb0d03f422c2
-	source_aarch64 = collie-bin-1.31.0-aarch64.tar.gz::https://github.com/AltanS/collie/releases/download/v1.31.0/collie-1.31.0-linux-arm64.tar.gz
-	sha256sums_aarch64 = bb7ab328c0f8bfc5fd4ae946761f0792e00f73ba62ee01ea876bc04732cef019
+	source_x86_64 = collie-bin-1.32.0-x86_64.tar.gz::https://github.com/AltanS/collie/releases/download/v1.32.0/collie-1.32.0-linux-x64.tar.gz
+	sha256sums_x86_64 = 796aca0e08e9afd456e52f9a4af56b31cf1cbb13f5be20a93489447989f10c94
+	source_aarch64 = collie-bin-1.32.0-aarch64.tar.gz::https://github.com/AltanS/collie/releases/download/v1.32.0/collie-1.32.0-linux-arm64.tar.gz
+	sha256sums_aarch64 = f5b909359f443b528f17d83b31ad0a349e5075a89b4341ab534e327cfe828095
 
 pkgname = collie-bin
