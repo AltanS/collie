@@ -710,13 +710,14 @@ export const UNPRINTED_KEY_EXCEPTIONS: readonly UnprintedKeyException[] = [
   },
   {
     letter: "f",
-    harnesses: ["agy", "antigravity", "claude", "codex", "grok", "hermes", "kiro", "muse", "omp", "opencode", "pi"],
+    harnesses: ["agy", "antigravity", "ante", "claude", "codex", "grok", "hermes", "kiro", "muse", "omp", "opencode", "pi"],
     dialog: "the unread-dialog card offers its adapter's declared cancel key, on the adapter's own modal evidence",
     steps: ["cancel"],
     keys: ["Escape", "ctrl+c"],
     files: [
       "web/src/lib/harness/index.ts",
       "web/src/lib/harness/agy/index.ts",
+      "web/src/lib/harness/ante/index.ts",
       "web/src/lib/harness/claude/index.ts",
       "web/src/lib/harness/codex/index.ts",
       "web/src/lib/harness/grok/index.ts",

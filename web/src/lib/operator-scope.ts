@@ -18,6 +18,7 @@ export const AGENT_FAMILIES = [
   "muse",
   "agy",
   "antigravity",
+  "ante",
 ] as const;
 
 const FAMILIES: ReadonlySet<string> = new Set<string>(AGENT_FAMILIES);

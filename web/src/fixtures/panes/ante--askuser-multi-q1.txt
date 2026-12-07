@@ -1,0 +1,46 @@
+    [0m[38;2;226;91;91mBash Failed[0m
+  [0m[2m  └─ Tool call denied by user and was not executed.[0m
+
+  [0m[38;2;132;139;150m✻ Thought for 2.3s (ctrl+o expand)[0m
+
+  [0m[38;2;232;232;232m● The deletion was denied, so [0m[38;2;125;155;200m/tmp/ante-sandbox/z[0m[38;2;232;232;232m is unchanged. Let me know if you'd like a different action or to proceed anyway.[0m                               
+                                                                                                                                                                   
+[0m[38;2;138;90;40m[48;2;42;27;13m▎[0m[48;2;42;27;13m [0m[1m[38;2;250;146;59m[48;2;42;27;13m❯ [0m[38;2;232;232;232m[48;2;42;27;13mUse the AskUser tool to ask which of red or blue I prefer.[0m[48;2;42;27;13m                                                                                                   [0m  
+                                                                                                                                                                   
+  [0m[38;2;132;139;150m✻ Thought for 2.5s (ctrl+o expand)[0m                                                                                                                               
+                                                                                                                                                                   
+  [0m[38;2;168;174;181m* User skipped the agent's questions:[0m                                                                                                                            
+  [0m[2m  └─ · Which do you prefer: red or blue?[0m                                                                                                                         
+                                                                                                                                                                   
+  [0m[38;2;232;232;232m● You skipped the prompt, so there's no stated preference to record. Let me know if you'd like to answer later or move on.[0m                                       
+                                                                                                                                                                   
+[0m[38;2;138;90;40m[48;2;42;27;13m▎[0m[48;2;42;27;13m [0m[1m[38;2;250;146;59m[48;2;42;27;13m❯ [0m[38;2;232;232;232m[48;2;42;27;13mrun a bash command that sleeps for 20 seconds, then tell me it finished[0m[48;2;42;27;13m                                                                                      [0m  
+                                                                                                                                                                   
+  [0m[38;2;132;139;150m✻ Thought for 1.8s (ctrl+o expand)[0m                                                                                                                               
+                                                                                                                                                                   
+  [0m[38;2;168;174;181m● Running a 20-second sleep, blocking until it finishes.[0m                                                                                                         
+                                                                                                                                                                   
+  [0m[1m[38;2;232;232;232m● [0m[38;2;168;174;181mSleeps for 20 seconds[0m[2m[38;2;132;139;150m · 20.0s[0m                                                                                                                                  
+  [0m[2m[38;2;132;139;150m  └─ $ sleep 20 && echo done[0m                                                                                                                                     
+  [0m[2m  └─ done[0m                                                                                                                                                        
+                                                                                                                                                                   
+  [0m[38;2;232;232;232m● Finished — the sleep completed after 20 seconds (exit code 0).[0m                                                                                                 
+                                                                                                                                                                   
+[0m[38;2;138;90;40m[48;2;42;27;13m▎[0m[48;2;42;27;13m [0m[1m[38;2;250;146;59m[48;2;42;27;13m❯ [0m[38;2;232;232;232m[48;2;42;27;13mUse the AskUser tool to ask two questions: favorite color (red/blue) and favorite size (small/large).[0m[48;2;42;27;13m                                                        [0m  
+                                                                                                                                                                   
+  [0m[38;2;107;124;153m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m  
+                                                                                                                                                                   
+   [0m[7m[38;2;250;146;59m □ Color [0m  [0m[38;2;132;139;150m □ Size [0m                                                                                                                                             
+                                                                                                                                                                   
+  [0m[1mWhat is your favorite color?[0m                                                                                                                                     
+                                                                                                                                                                   
+  [0m[38;2;250;146;59m❯ [0m1. [0m[1mRed[0m                                                                                                                                                         
+       [0m[38;2;132;139;150mYou prefer red.[0m                                                                                                                                             
+  [0m[38;2;250;146;59m  [0m2. Blue                                                                                                                                                        
+       [0m[38;2;132;139;150mYou prefer blue.[0m                                                                                                                                            
+  [0m[38;2;250;146;59m  [0m3. [0m[38;2;132;139;150mType something.[0m                                                                                                                                             
+                                                                                                                                                                   
+  [0m[38;2;250;146;59m  [0m4. [0m[38;2;132;139;150mChat about this[0m                                                                                                                                             
+  [0m[38;2;107;124;153m───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m  
+                                                                                                                                                                   
+  [0m[38;2;132;139;150mEnter to select · ↑/↓ to navigate · ←/→ to switch questions · Esc to skip[0m                                                                                        
