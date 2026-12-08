@@ -59,13 +59,13 @@
         "rows": "^(?:─+|>(?: .*)?| {2}.*|)$",
         "trailer": {
           "row": "^─+$",
-          "pad": "^ {2}● (?:\\[\\d{2}:\\d{2}:\\d{2}\\] .+ running|Agent\\(\\S.*)$",
+          "pad": "^ {2}(?:● (?:\\[\\d{2}:\\d{2}:\\d{2}\\] .+ running|\\p{Lu}\\p{L}*\\(\\S.*)|↓ \\d+ more)$",
           "maxPad": 15
         },
         "continuationIndent": 2,
         "maxDraftRows": 60,
         "maxTailRows": 8,
-        "note": "The rail under the box (agy 1.4.5 background tasks, 1.4.12 sub-agents, #655): the box's bottom rule, rows of `  ● …`, then a closing rule of the same width over the status rows. The main shape takes the closing rule for the bottom edge and finds no prompt over it; here the closing rule is the edge and the box's own rule and the rail are its trailer. `rows` holds the box to its rules, the `>` row and two-space draft rows, so a dialog over the rail (its question at column 0) is no box. Fixtures agy--v1412-subagent-band-idle and agy--v1412-subagent-band-permission."
+        "note": "The rail under the box (agy 1.4.5 background tasks, 1.4.12 sub-agents, #655; 1.5.26 swarms and the `↓ N more` row under the rows it shows): the box's bottom rule, rows of `  ● …` (a task's `[hh:mm:ss] … running`, or a name and its brackets, `Agent(`, `Swarm(`) and `  ↓ N more`, then a closing rule of the same width over the status rows. agy/chrome.ts reads the rail by this same pad. The main shape takes the closing rule for the bottom edge and finds no prompt over it; here the closing rule is the edge and the box's own rule and the rail are its trailer. `rows` holds the box to its rules, the `>` row and two-space draft rows, so a dialog over the rail (its question at column 0) is no box. Fixtures agy--v1412-subagent-band-idle, agy--v1412-subagent-band-permission and agy--v1526-rail-swarm-idle--w130."
       }
     ],
     "placeholders": {

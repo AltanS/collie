@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **An idle Antigravity session with a swarm or a long task list under its box shows its message box again.** The phone showed "Collie cannot read this screen" over the idle pane. Antigravity 1.5.26 lists a swarm and a "↓ 1 more" row under its message box, beside its subagents and background tasks, and Collie did not know those rows. Collie now reads every row of that list, so the box takes your text again. Nothing to turn on.
+
 ## [1.32.1] - 2026-12-08
 
 ### Fixed

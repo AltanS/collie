@@ -16,20 +16,24 @@ const MAX_DRAFT_LINES = 100;
 const PROMPT_REGEX = /^[❯›>]\s*/;
 const ESC_TO_CANCEL = /\besc(?:ape)?\s+to\s+cancel\b/i;
 const OWN_ESC_STATUS = /^esc to cancel(?:\s|$)/i;
+const AGY_IDLE = requireProfile("agy").idle;
+
 // The rail: rows agy paints between the box's bottom rule and a closing rule of the same width, under
 // the box and over the status rows. 1.4.5 lists its background tasks there (`  ● [00:10:50] sleep 25…
 // running`, agy--v145-background-task--w80.txt); 1.4.12 lists a running sub-agent the same way
-// (`  ● Agent(research: …)  <its latest line> · 1h15m35s`, #655, agy--v1412-subagent-band-idle.txt).
-// Any other row there stays unknown, so the box stays refused.
-const BACKGROUND_TASK_ROW = /^ {2}● \[\d{2}:\d{2}:\d{2}\] .+ running$/;
-const SUBAGENT_ROW = /^ {2}● Agent\(\S.*$/;
+// (`  ● Agent(research: …)  <its latest line> · 1h15m35s`, #655, agy--v1412-subagent-band-idle.txt);
+// 1.5.26 adds a swarm (`  ● Swarm(…)`) and a `  ↓ 1 more` row under the rows it shows
+// (agy--v1526-rail-swarm-idle--w130.txt). One row shape, the profile's (the interior layout's
+// `trailer.pad`), so the Surface and this reader take the same rail. Any other row there stays unknown,
+// so the box stays refused.
+const RAIL_PAD = AGY_IDLE.frameAlternates?.find((layout) => layout.trailer?.pad !== undefined)?.trailer?.pad;
+if (RAIL_PAD === undefined) throw new Error("the agy profile names no rail row (idle.frameAlternates[].trailer.pad)");
+const RAIL_ROW = new RegExp(RAIL_PAD, "u");
 const MAX_TASK_FOOTER_ROWS = 15;
 
 function isRailRow(text: string): boolean {
-  const t = text.trimEnd();
-  return BACKGROUND_TASK_ROW.test(t) || SUBAGENT_ROW.test(t);
+  return RAIL_ROW.test(text.trimEnd());
 }
-const AGY_IDLE = requireProfile("agy").idle;
 
 // The slash-command completion popup (agy 1.3.5, live 2026-10-15) paints UNDER the box's bottom rule:
 // suggestion rows, the highlighted one led by `>` (`> /model  Set a model…`) and the rest by two

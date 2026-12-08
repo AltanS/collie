@@ -7640,6 +7640,11 @@
    "version": "1.5.24",
    "state": "draft"
   },
+  "agy--v1526-rail-swarm-idle--w130.txt": {
+   "harness": "agy",
+   "version": "1.5.26",
+   "state": "idle"
+  },
   "claude--v2-1-339-select-multi-open--w120.txt": {
    "harness": "claude",
    "version": "2.1.339",

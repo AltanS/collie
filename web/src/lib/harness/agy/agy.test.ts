@@ -57,6 +57,8 @@ const NEUTRAL = new Set([
   "agy--v1-5-24-at-ends-on-form-space--w120.txt",
   "agy--v1-5-24-at-start--w120.txt",
   "agy--v1-5-24-at-start-space--w120.txt",
+  // 1.5.26: an idle box over a rail of a swarm, two background tasks and `↓ 1 more`. Nothing to lift.
+  "agy--v1526-rail-swarm-idle--w130.txt",
 ]);
 
 // Claude captures agy's grammar still claims, by name. `isAlienBuffer` (markers.ts) keeps agy off a
