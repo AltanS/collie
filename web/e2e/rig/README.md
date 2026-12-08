@@ -321,7 +321,9 @@ handled; none of them holds a case red:
   every later Claude case then missed its recording (M79 spec 03).
 - **Raw keys on other harnesses.** Under a CPU hog on every core (2026-11-01) 20 of 20 mid-turn Claude sends, 20 of 20 Codex sends and one opencode send ended `sent`; Kiro and Hermes are untested with raw keys on the core (not installed in the lab), and Windows ConPTY differs.
 - **A Claude case that is red stops the rest.** Claude's recordings replay one session in order. A card
-  left up and then cleared with Escape puts "Request interrupted" into Claude's next prompt, and a case
+  left up and then cleared with Escape puts "Request interrupted" in front of Claude's next prompt; the
+  match leaves that mark out (since 2026-12-08), so a recording made after a red case still matches a
+  replay where that case passed. A request that met a mismatch stays in the session, though, and a case
   left out moves the session's first prompt. Either way every later Claude request misses its recording.
   So on the core, as on Herdr, a Claude case after a red one says nothing until the red one is fixed.
 - **A shell terminal for the walky talky broadcast.** The core keeps each terminal's screen itself, with
@@ -506,8 +508,9 @@ when its sha256 is listed (`LIVE_ONLY_PARAGRAPHS` in `replay/cassette.ts`). When
 recorded digest is listed with the replay's digest of the same request (`LIVE_ONLY_CONTEXTS`). Before you list
 a pair, prove that the replay sends the same prompt, tail and tools on Herdr and on herdr-core. The match leaves out the
 blocks that lead a prompt only by where its case falls in the session: the reminders of a session's first
-message, and the record of a `/model` that the picker cases ran (`<command-name>`, `<local-command-stdout>`),
-which Claude puts in front of the next prompt, whichever case sends it.
+message, the record of a `/model` that the picker cases ran (`<command-name>`, `<local-command-stdout>`),
+and the mark `[Request interrupted by user for tool use]` that a card cleared with Escape leaves. Claude puts
+both in front of the next prompt, whichever case sends it.
 
 **The tier.** The global setup reads each harness's `--version` and picks one tier for the run:
 

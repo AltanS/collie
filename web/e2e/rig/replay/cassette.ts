@@ -547,11 +547,21 @@ const LEADING_REMINDERS = /^(?:<system-reminder>\n(?:(?!<\/system-reminder>)[\s\
  */
 const LEADING_LOCAL_COMMANDS = /^(?:\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat)>(?:(?!<\/\1>)[\s\S])*<\/\1>)+\s*/u;
 
-/** A prompt with its leading session blocks (omp's reminder, Claude's reminders and local commands) left out. */
+/**
+ * Claude Code's mark of a turn the person stopped (`[Request interrupted by user]`, and `... for tool use` when
+ * a tool call was open, a question card cleared with Escape). Claude puts it in front of the NEXT prompt,
+ * whichever case that is, so it says how the case before ended, not what this request asks: case 3 red in the
+ * live run of Claude Code 2.1.339 (2026-12-08) left its card up, the rig cleared it with Escape, and case 4's
+ * recorded prompt opens with the mark; in the replay case 3 passes and case 4's prompt has none. The match key
+ * leaves it out like the local commands. Only in front of a prompt: a mark with no prompt behind it stays.
+ */
+const LEADING_INTERRUPT = /^\s*\[Request interrupted by user(?: for tool use)?\]\s*(?=\S)/u;
+
+/** A prompt with its leading session blocks (omp's reminder, Claude's reminders, local commands and interrupt marks) left out. */
 function withoutLeadingBlocks(prompt: string): string {
   let rest = prompt.replace(SESSION_REMINDER, "");
   for (let i = 0; i < 8; i++) {
-    const next = rest.replace(LEADING_REMINDERS, "").replace(LEADING_LOCAL_COMMANDS, "");
+    const next = rest.replace(LEADING_REMINDERS, "").replace(LEADING_LOCAL_COMMANDS, "").replace(LEADING_INTERRUPT, "");
     if (next === rest) return rest;
     rest = next;
   }
