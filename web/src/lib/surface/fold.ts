@@ -293,7 +293,7 @@ export function surfaceOfScreen(input: ScreenInput, idle: IdleProfile | null): S
   // A dialog drawn in the box's place (`idle.dialogsInBox`) hides the box: the screen makes no claim about it.
   const frame = idle?.dialogsInBox === true && cues.strength === "strong" ? null : found;
 
-  const turn: SurfaceTurn = frame === null || idle === null ? "unknown" : runningSign(rows, frame, idle.runningRows) ? "running" : "idle";
+  const turn: SurfaceTurn = frame === null || idle === null ? "unknown" : runningSign(rows, frame, idle.runningRows, idle.volatile.below.commandList) ? "running" : "idle";
 
   // A dialog the profile names drawn over the screen above a live box (`idle.overlayRows`), or a command
   // list in the box's edge run that is not the box's own typeahead: Enter acts on it (`commandList.inEdgeRun`).

@@ -1,0 +1,40 @@
+[90m────────────────────────────────────────────────────────────
+[1m[34m> Read README.md and add.ts, then tell me in two short sentences what this project is.[0m
+
+[32m●[39m [1m[33mExplored[0m 2 files [37m(README.md, add.ts)[39m [37m(ctrl+o to expand)[39m
+
+[37m▸ Thought for 3s, 173 tokens[39m
+
+  [94mworkshop[39m is a tiny example lab project with two small source files, as described in README.md. One of those files,
+  add.ts, exports a simple TypeScript function that adds two numbers together.
+
+[90m────────────────────────────────────────────────────────────
+[1m[34m> Read greet.ts. In one sentence, what does it return?[0m
+
+[32m●[39m [1m[33mExplored[0m 1 file [37m(greet.ts)[39m [37m(ctrl+o to expand)[39m
+
+  The [94mgreet[39m function in greet.ts returns the string [94mhello ${name}[39m using the provided [94mname[39m argument.
+
+[90m────────────────────────────────────────────────────────────
+[1m[34m> /compact[0m
+
+[37m─────────────────────────────────────────────── Conversation compacted ────────────────────────────────────────────────[39m
+                         [2m10 steps summarized · context 12.3k → ~15.6k (838 summary) · took 10s[0m
+
+[90m────────────────────────────────────────────────────────────
+[1m[34m> Use two subagents in parallel: one counts the lines of README.md, one lists the files in this folder. Then report[0m
+[1m[34m  both results in two lines.[0m
+
+[37m○[39m [37mThought for 4.8s[39m [37m(Parallelizing execution requires deploying dual research subagents to independently evaluate th...)[39m
+[32m●[39m [1m[33mSpawned[0m 2 subagents [37m(ctrl+o to expand)[39m
+
+  Started both subagents in parallel; waiting for their results.
+⣷  [90mWorking...[39m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[94m>[39m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m●[39m Agent(research: Folder File Lister)[90m · Gemini 4 Neon[39m  [37mRunning command[90m · 12s[39m
+  [38;5;220m●[39m Agent(research: README Line Counter)[90m · Gemini 4 Neon[39m  [37mMessaged Parent Agent[90m · 12s[39m
+[90m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+esc to cancel[39m                                                                [33mauto[2m[39m · Gemini 4 Neon · high · 2 subagent(s)
+

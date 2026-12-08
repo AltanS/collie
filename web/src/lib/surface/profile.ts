@@ -206,9 +206,15 @@ export interface OtherScreenRow {
  * trailing space cut; `pointer` and `entry` hold the command in the named group `command`.
  */
 export interface CommandListRows {
-  /** The highlighted entry: the pointer glyph, the command, and maybe its description. */
+  /**
+   * The highlighted entry: the pointer glyph, the command, and maybe its description. It may hold the
+   * named group `alias`: another name the harness lists beside the command and runs as that same
+   * command (`/clear (new)`, listed for a typed `/new`), written without the command's leading marks,
+   * which it takes from the command. Name the group only where the harness draws its aliases in that
+   * place and no other text can stand there.
+   */
   readonly pointer: string;
-  /** Any other entry: the command, and maybe its description. */
+  /** Any other entry: the command, and maybe its description; it may hold the group `alias` too. */
   readonly entry: string;
   /** A row of the list that is no entry, under an entry: a wrapped description, or a count row ("(1/24)"). */
   readonly wrapped: string;

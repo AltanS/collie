@@ -95,8 +95,8 @@
           "sides": [
             "under"
           ],
-          "pointer": "^> (?<command>/\\S+)(?: +\\S.*)?$",
-          "entry": "^ {2}(?<command>/\\S+)(?: +\\S.*)?$",
+          "pointer": "^> (?<command>/\\S+)(?: \\((?<alias>[\\w-]+)\\))?(?: +\\S.*)?$",
+          "entry": "^ {2}(?<command>/\\S+)(?: \\((?<alias>[\\w-]+)\\))?(?: +\\S.*)?$",
           "wrapped": "^ {4,}\\S",
           "footer": {
             "pattern": "^\\s*↑/↓ Navigate · enter Select · tab Complete\\s*$",

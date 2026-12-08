@@ -288,16 +288,33 @@ function signPatterns(sources: readonly string[]): readonly RegExp[] {
  * running rows (`idle.runningRows`): patterns read on the volatile rows, the bottom edge, the top
  * edge and the prompt row included, for a harness that marks a turn there (a spinner frame on its
  * status row, a hint only a turn shows, a label in the top rule, a prompt glyph only a turn draws).
+ *
+ * `commandList` is the profile's command list (`idle.volatile.below.commandList`). While the typed
+ * command's list stands under the box, the rows under the list are its own footer, drawn only while
+ * the list is open, and a profile sign read there is no turn: a harness that names its turn's
+ * "esc to cancel" status row draws the same row under its list, where Escape closes the list. The
+ * generic signs still count there, and a turn's own row over the box still reads as one.
  */
-export function runningSign(rows: readonly FrameRow[], frame: Frame, profileSigns: readonly string[] = []): boolean {
+export function runningSign(rows: readonly FrameRow[], frame: Frame, profileSigns: readonly string[] = [], commandList?: CommandListRows): boolean {
   const texts = rows.map(rowText);
   if (volatileRows(texts, frame).some((i) => isRunningRow(texts[i]!))) return true;
   if (profileSigns.length === 0) return false;
   const patterns = signPatterns(profileSigns);
+  const footer = listFooterFrom(texts, frame, commandList, rows);
   return [...volatileRows(texts, frame), frame.bottom, frame.top, frame.interior.prompt].some((i) => {
+    if (i >= footer) return false;
     const text = texts[i]!.trimEnd();
     return text.length > 0 && patterns.some((pattern) => pattern.test(text));
   });
+}
+
+/**
+ * The first row of the footer under the profile's command list when the list stands under the box
+ * (its rows after the list's last row), else past the screen's end: no row is the list's footer then.
+ */
+function listFooterFrom(texts: readonly string[], frame: Frame, list: CommandListRows | undefined, rows: readonly FrameRow[]): number {
+  const read = commandListAt(texts, frame, list, rows);
+  return read !== null && read.side === "under" ? read.last + 1 : texts.length;
 }
 
 interface ClusterCues {

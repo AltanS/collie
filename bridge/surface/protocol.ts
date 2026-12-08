@@ -1618,7 +1618,7 @@ function profileOfMatch(match: PaneProfileMatch | null): ReaderSource["profile"]
 
 /** What the reader made of a read, for its shape capture: codes and row numbers only. */
 function readerOfSnap(snap: Snap, match: PaneProfileMatch | null): ReaderSource {
-  return { unstyled: readIsUnstyled(snap.rows), partial: false, frame: snap.frame, cues: snap.cues, strength: snap.cueStrength, sign: menuSignOf(snap), profile: profileOfMatch(match) };
+  return { unstyled: readIsUnstyled(snap.rows), partial: false, frame: snap.frame, cues: snap.cues, strength: snap.cueStrength, sign: menuSignOf(snap, match?.profile.idle.runningRows), profile: profileOfMatch(match) };
 }
 
 /** The read's rows for the memory ring: a sign-in field's rows are left out, since they may show the secret. */
@@ -2380,19 +2380,37 @@ function overrideRefusal(reason: "stale_surface" | "menu_open", snap: Snap, deta
  * The generic menu sign on a read (menu-sign.ts). A box the reader found counts only while the reader
  * saw no dialog (modal none, or a weak cue): its rows, a notice the profile names over it and the named
  * footer rows under it are left out. On an unreadable read the whole bottom window is read.
+ *
+ * `turnRows` are the profile's running rows (`idle.runningRows`). On a read whose turn runs, a row over
+ * or under the box that is a running sign (one of those, or the generic spinner and interrupt hint) is
+ * the turn's status and is left out too: its "esc to cancel" names the key that stops the turn, not a
+ * menu's. Every other row is read as before, so a menu drawn during a turn still shows its sign.
  */
-function menuSignOf(snap: Snap): MenuSign | null {
-  return menuSign(snap.texts, menuBoxOf(snap));
+function menuSignOf(snap: Snap, turnRows: readonly string[] = []): MenuSign | null {
+  return menuSign(snap.texts, menuBoxOf(snap, turnRows));
 }
 
-function menuBoxOf(snap: Snap): MenuBox | null {
+function menuBoxOf(snap: Snap, turnRows: readonly string[] = []): MenuBox | null {
   const { frame, surface } = snap;
   if (frame === null || (surface.modal !== "none" && surface.modal !== "unknown")) return null;
   const skip = new Set<number>();
   for (let i = frame.interior.first; i <= frame.interior.last; i++) skip.add(i);
   if (snap.notice !== null) for (let i = snap.notice.first; i <= snap.notice.end; i++) skip.add(i);
   for (const hit of frame.volatile.named) skip.add(hit.row);
+  if (surface.turn === "running") for (const i of turnStatusRows(snap.texts, frame, turnRows)) skip.add(i);
   return { top: frame.top, skip };
+}
+
+/** The rows over and under a box that are running signs: the generic ones, or one of the profile's `turnRows`. */
+function turnStatusRows(texts: readonly string[], frame: Frame, turnRows: readonly string[]): number[] {
+  const signs = turnRows.map((source) => new RegExp(source, "u"));
+  const rows: number[] = [];
+  for (let i = 0; i < texts.length; i++) {
+    if (i >= frame.top && i <= frame.bottom) continue;
+    const text = texts[i]!.trimEnd();
+    if (text.length > 0 && (isRunningRow(text) || signs.some((sign) => sign.test(text)))) rows.push(i);
+  }
+  return rows;
 }
 
 /** The detail of a command refused because the turn runs. */
@@ -2715,11 +2733,17 @@ const DIALOG_AFTER_ENTER = "A dialog opened as the message went in. Check the ca
  * 120 x 36, 2026-10-17). Those blank rows count too, as the rows S0 drew at the bottom that are blank
  * after the write, but only when the list stands under the box, nothing is drawn under the list, and
  * at least {@link SCROLL_ANCHOR_ROWS} transcript rows still show above to compare.
+ *
+ * A list under the box counts its footer too (`commandList.footer`): the rows under its last entry are
+ * the list's own (the list read takes no other rows there), and they push the screen up as its entries
+ * do. On a screen whose status row stood on the last row, a one-entry list with a blank row, a key-hint
+ * row and a status row under it moved the box up three rows where its one row plus one allowed two, so
+ * every `/compact` sent there was left typed (`changed`; scratch rig, Herdr 120 x 40, 2026-12-08).
  */
 function ownListScroll(before: Snap, after: Snap): number {
   const list = after.ownList;
   if (list === null) return 0;
-  const rows = list.last - list.first + 1;
+  const rows = list.side === "under" ? Math.max(list.last + 1, contentEnd(after.texts)) - list.first : list.last - list.first + 1;
   if (list.side !== "under" || after.frame === null || contentEnd(after.texts) !== list.last + 1) return rows;
   if (transcriptAbove(after, after.frame).filter((row) => row.trim().length > 0).length < SCROLL_ANCHOR_ROWS) return rows;
   return rows + Math.max(0, contentEnd(before.texts) - contentEnd(after.texts));
@@ -6331,7 +6355,7 @@ export class SendProtocol {
     if (!overrideAsked(state.request) || isFree(s0.surface)) return;
     if (state.secretField === true || askOf(s0.surface.modal) !== null) return;
     if (!this.rowsSeen(state, s0)) throw overrideRefusal("stale_surface", s0, OVERRIDE_MOVED);
-    const sign = menuSignOf(s0);
+    const sign = menuSignOf(s0, state.match?.profile.idle.runningRows);
     if (sign !== null) throw overrideRefusal("menu_open", s0, MENU_OPEN, sign);
     // A match by the loose compare alone (a ticking clock or spinner moved, or a digit) presses no key: the
     // manual Send's commit would press Enter, so the text goes in on the override road instead.
@@ -7699,7 +7723,7 @@ export class SendProtocol {
         // Submit keys the multiplexer did not confirm: only the box letting go of the text says they
         // landed. A running sign beside the text still in the box may be a turn of its own.
         if (state.enterUnconfirmed !== null) return boxText(snap.frame).length === 0 ? "pass" : "wait";
-        return boxText(snap.frame).length === 0 || runningSign(snap.rows, snap.frame, state.match?.profile.idle.runningRows) ? "pass" : "wait";
+        return boxText(snap.frame).length === 0 || runningSign(snap.rows, snap.frame, state.match?.profile.idle.runningRows, state.match?.profile.idle.volatile.below.commandList) ? "pass" : "wait";
       }
       if (landing === null) return "wait";
       if (command) return flat(snap.plain).includes(flat([landing.probed.slice(0, landing.index) + lines.join("") + afterProbe(landing)])) ? "wait" : "pass";
