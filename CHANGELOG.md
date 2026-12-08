@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A pick-one question from Claude Code 2.1.339 keeps its card on the Herdr core.** The Herdr core is the experimental `herdr-core` backend. There the card gave way to a note that the dialog was taller than the screen, with only the keys to answer it. This Claude Code version opens the question with a new header row, and the core sends the screen without colours, so Collie did not take that row as the top of the dialog. Collie now does, and you tap your answer on the phone as on Herdr. Nothing to turn on.
+
 ## [1.32.1] - 2026-12-08
 
 ### Fixed

@@ -799,6 +799,8 @@ describe("dialogs are refused by the border and blank checks — not by the row 
     "claude--v2-1-339-select-multi-toggled--w120.txt",
     "claude--v2-1-339-select-multi-pointer-field--w120.txt",
     "claude--v2-1-339-select-multi-pointer-submit--w120.txt",
+    "claude--v2-1-339-select-one--w120.txt",
+    "claude--v2-1-339-core-select-one--w200.txt",
   ];
 
   it.each(DIALOG_FIXTURES)("%s surfaces no box, so no chrome is stripped from it", (name) => {
@@ -1307,6 +1309,9 @@ describe("real corpus — pinned so any change to the walk shows up as a diff", 
     { fixture: "v2-1-339-select-multi-toggled--w120", statusRows: 0, draft: null, stripped: 0 },
     { fixture: "v2-1-339-select-multi-pointer-field--w120", statusRows: 0, draft: null, stripped: 0 },
     { fixture: "v2-1-339-select-multi-pointer-submit--w120", statusRows: 0, draft: null, stripped: 0 },
+    // The ask form of a pick-one question, on Herdr and on herdr-core's plain 200-column screen.
+    { fixture: "v2-1-339-select-one--w120", statusRows: 0, draft: null, stripped: 0 },
+    { fixture: "v2-1-339-core-select-one--w200", statusRows: 0, draft: null, stripped: 0 },
   ];
 
   it("pins every claude fixture on disk, so a new capture can't slip past this table", () => {

@@ -1,0 +1,120 @@
+  67. Mamey sapote: Sweet and creamy, tasting like pumpkin mixed with almond, with a rich texture.
+  68. Canistel: Rich and custardy, with a very sweet, egg-yolk-like flavor and a soft texture.
+  69. Jaboticaba: Sweet and grape-like, with a juicy skin that tastes slightly tart and fresh.
+  70. Araza: Sweet and tangy, with a flavor similar to guava and a bright, tropical aroma.
+  71. Cupuacu: Tart and creamy, tasting like chocolate mixed with pineapple, with a rich, smooth texture.
+  72. Acerola: Extremely sour, with a sharp, bright taste that is high in vitamin C.
+  73. Elderberry: Tart and earthy, with a bold flavor that is best cooked before eating.
+  74. Mulberry: Sweet and juicy, with a mild tartness and a deep, berry-like flavor.
+  75. Gooseberry: Tart and sweet, with a translucent, crisp skin and a lively, refreshing taste.
+  76. Red currant: Sharp and tangy, with a bright flavor that is usually cooked into jams and sauces.
+  77. Huckleberry: Sweet and tangy, tasting like a wild blueberry with a richer, deeper flavor.
+  78. Bilberry: Sweet and tart, with an intense flavor and a deep blue color that stains the mouth.
+  79. Lingonberry: Tart and bright, with a sharp, clean taste that is often served with sugar.
+  80. Boysenberry: Sweet and tart, with a deep blackberry flavor and a juicy, soft texture.
+  81. Loganberry: Tart and sweet, tasting like a mix of raspberry and blackberry with a fresh finish.
+  82. Tayberry: Sweet and aromatic, with a raspberry-like taste and a soft, juicy texture.
+  83. Salmonberry: Mild and sweet, with a watery texture and a gentle, soft flavor.
+  84. Cloudberry: Tart and honeyed, with a golden color and a delicate, rich taste.
+  85. Sea buckthorn: Very sour and orange, with an intense, bright flavor that is high in oil.
+  86. Goji berry: Sweet and slightly bitter, with a mild taste and a chewy, soft texture.
+  87. Aronia: Very astringent and tart until fully ripe, with a dry, earthy finish.
+  88. Maqui berry: Tart and sweet, with an earthy flavor and a deep purple color.
+  89. Acai: Earthy and slightly bitter, with a mildly sweet taste similar to dark berries.
+  90. Pawpaw: Creamy and tropical, tasting like banana mixed with mango, with a custard-like texture.
+  91. Sugar apple: Sweet and custard-like, with a bumpy skin and a soft, creamy flesh.
+  92. Ilama: Sweet and creamy, tasting like pineapple with a hint of vanilla and a smooth texture.
+  93. Jambul: Tart and astringent, with purple, juicy flesh and a dry, sharp finish.
+  94. Rose apple: Mild and crisp, with a lightly floral taste and a watery, refreshing bite.
+  95. Wax apple: Crisp and mild, with a watery texture and a faint, gentle sweetness.
+  96. Bael fruit: Sweet and aromatic, with a tangy, earthy flavor and a hard, woody shell.
+  97. Wood apple: Tart and sweet, with a rich, musky taste and a thick, sticky pulp.
+  98. Cempedak: Sweet and musky, similar to jackfruit, with a strong, fruity aroma and soft flesh.
+  99. Salak: Sweet and tangy, with a crisp, scaly skin and a flavor like pineapple and apple.
+  100. Santol: Sweet and sour, with fibrous, juicy flesh and a tangy finish that is distinctive.
+  101. Langsat: Sweet and tangy, with a mild, grape-like taste and a translucent, juicy flesh.
+  102. Duku: Sweet and tart, with a juicy, delicate flesh and a light, refreshing finish.
+  103. Pitanga: Sweet and resinous, with a tangy, spicy note and a bright, orange-red color.
+  104. Azarole: Tart and mealy, tasting like a small apple with a mild, earthy flavor.
+  105. Hawthorn fruit: Tart and mealy, with a mild sweetness and a slightly dry, earthy taste.
+  106. Rowanberry: Bitter and tart until cooked, then mellow, with a sharp, fruity flavor.
+  107. Chokeberry: Astringent and tart, with an earthy taste that is strong and dry on the tongue.
+  108. Sloe: Very sour and astringent, with a bold, bitter flavor that is usually made into liqueur.
+  109. Damson: Tart and rich, with a deep plum-like flavor that is mainly used for jam.
+  110. Greengage: Sweet and perfumed, with a juicy flesh and a green, honeyed taste.
+  111. Mirabelle: Sweet and delicate, with a honey-like flavor and a small, bright yellow shape.
+  112. Cherry plum: Sweet and tart, with a thin skin and a bright, juicy flavor.
+  113. Jujube: Sweet and crisp, tasting like apple with a date-like finish and a chewy texture.
+  114. Kaki: Sweet and honey-like when soft, with a smooth, jam-like flesh.
+  115. Ackee: Mild and nutty when cooked, with a buttery texture and a subtle, savory taste.
+  116. Carambola: Sweet and tart, with a crisp texture and a star shape when sliced.
+  117. Chayote: Mild and crisp, tasting like cucumber mixed with apple, with a gentle, fresh flavor.
+  118. Pepino melon: Sweet and mild, tasting like a mix of cucumber and melon with a fresh finish.
+  119. Tree tomato: Tangy and sweet, tasting like tomato mixed with passion fruit, with a juicy texture.
+  120. Naranjilla: Tart and citrusy, tasting like lemon mixed with pineapple, with a bright, fresh flavor.
+  121. Jocote: Sweet and tangy, with a plum-like flesh and a fresh, juicy finish.
+  122. Mammee apple: Sweet and musky, with a rich, dense texture and a slightly bitter aftertaste.
+  123. Imbu: Sour and tangy, with a juicy, citrus taste and a bright, sharp finish.
+  124. Umbu: Sweet and tart, with a juicy, tropical flavor and a refreshing, tangy finish.
+  125. Ambarella: Sour and crisp, with a tangy, mango-like taste and a firm texture.
+  126. Otaheite apple: Sour and crisp, with a faint sweetness and a clean, sharp bite.
+  127. Governor's plum: Sweet and tart, with a juicy, plum-like taste and a soft, fresh texture.
+  128. Sour cherry: Very tart and sharp, with a bold flavor that is often used in baking.
+  129. Morello cherry: Sour and deep, with a rich, slightly bitter edge and dark red color.
+  130. Bing cherry: Very sweet, firm, and juicy, with a rich, deep flavor and a crisp bite.
+  131. Rainier cherry: Sweet and mild, with a yellow color and a soft, delicate flesh.
+  132. Tomatillo: Tangy and herbal, with a hint of sweetness and a flavor like green tomato.
+  133. Ugni: Sweet and aromatic, tasting like guava mixed with strawberry, with a delicate finish.
+  134. Pineberry: Mild and sweet, with a tangy note and a pineapple-like scent in the flesh.
+  135. Ice cream bean: Sweet and creamy, with a cotton-like pulp and a soft, vanilla-like taste.
+  136. Malay apple: Mild and crisp, with a lightly sweet flavor and a watery, refreshing texture.
+  137. Sapote: Sweet and creamy, with a rich, custard-like flavor and a smooth, soft texture.
+  138. Jatoba: Sweet and starchy, with a floury texture and a caramel-like taste.
+  139. Monstera fruit: Sweet and tropical, tasting like pineapple mixed with banana, with a firm texture.
+  140. Pandan fruit: Mildly sweet and fibrous, with a tropical, aromatic flavor and a dense texture.
+  141. Buddha's hand: Almost no pulp, with a sharp, floral citrus peel that is sweet and fragrant.
+  142. Finger lime: Tart and crunchy, with tiny round pearls that burst with a bright, lime-like flavor.
+  143. Ponderosa lemon: Mild and sweet, with a gentle tang and a very large, thick-skinned shape.
+  144. Blood plum: Tart and juicy, with deep red flesh and a bold, sharp plum flavor.
+  145. Cocona: Sour and tangy, with a tomato-like flavor and a sharp, acidic bite.
+  146. Uvaia: Sweet and tangy, tasting like cherry mixed with guava, with a fresh, juicy finish.
+  147. Cashew apple: Sweet, astringent, and juicy, with a bold taste and a fleshy, pear-shaped body.
+  148. Jambolan: Sweet and tart, with a plum-like taste and a deep purple color that stains.
+  149. Nance: Sweet and musky, with a creamy, cheese-like texture and a strong, distinctive aroma.
+  150. Hog plum: Sour and tangy, with a plum-like taste and a firm, juicy flesh.
+  151. Marula: Sweet and tangy, with a citrus-like flavor and a rich, creamy scent.
+  152. Baobab fruit: Sweet and tart, with a dry, powdery pulp that tastes like lemon and vanilla.
+  153. Tamarillo: Tart and tangy, with a tomato-like flavor and a sweet, bitter aftertaste.
+  154. Kei apple: Sweet and tangy, with a soft, juicy flesh and a faint, floral finish.
+  155. Bignay: Tart and sweet, with a mildly acidic taste and a juicy, berry-like texture.
+  156. Mangaba: Sweet and creamy, with a delicate, tropical flavor and a soft, fragile texture.
+  157. Abiu: Sweet and mild, with a custard-like flesh and a gentle, caramel-like taste.
+  158. Biriba: Sweet and creamy, with a rich, custard-like texture and a mild, tropical flavor.
+  159. Camu camu: Very sour, with a sharp, tangy taste and one of the highest natural vitamin C levels.
+  160. Pequi: Buttery and pungent, with a strong, savory taste and a rich, oily texture.
+
+✻ Cooked for 29s · done 3:37 PM
+
+❯ [walky-talky wt_7x2arngb0qr4] from operator "browser-leg"
+  Walky busy check: reply with only the word BUSY-OK, nothing else.
+  [/walky-talky wt_7x2arngb0qr4]
+
+● BUSY-OK
+
+✻ Crunched for 1s · done 3:37 PM
+
+❯ Use the AskUserQuestion tool exactly once: one question, header Fruit, text "Which fruit do you like?", multiSelect false, options Apple, Banana, Cherry. Give no option a preview. Do nothing else.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Fruit
+
+  Which fruit do you like?
+  ❯ 1. Apple
+       Apple
+    2. Banana
+       Banana
+    3. Cherry
+       Cherry
+    4. Type something else
+
+  ↑/↓ to navigate · Enter to select · Esc to cancel

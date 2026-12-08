@@ -244,6 +244,12 @@ export function isMultiStepHeader(text: string): boolean {
   return m !== null && m.length >= 2;
 }
 
+// THE ASK FORM's first row. Claude Code 2.1.339 draws a single AskUserQuestion, pick-one and pick-many
+// alike, with `Ask · <header>` as the first row under the dialog's top rule, in place of the `☐ <header>`
+// chip or the stepper (claude--v2-1-339-select-*.txt). `Ask` is bold on a styled read; herdr-core's
+// plain read keeps the words only. Tested on the trimmed row.
+export const ASK_FORM_HEADER = /^Ask · \S/;
+
 // The dialog families are part of the NEUTRAL prompt-select contract (harness/prompt-model.ts) —
 // each family pins a keystroke recipe the renderer and the guard rely on. Re-exported here because
 // `classifyFooter`, the Claude-specific act of reading a footer, is what produces one.

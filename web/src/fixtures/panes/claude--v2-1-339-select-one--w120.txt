@@ -1,0 +1,20 @@
+[0m[38;2;255;255;255m●[0m BUSY-OK
+
+[0m[38;2;153;153;153m✻[0m [0m[38;2;153;153;153mCrunched for 1s · done 3:00 PM[0m
+
+[0m[38;2;153;153;153m[48;2;55;55;55m❯ [0m[38;2;255;255;255m[48;2;55;55;55mUse the AskUserQuestion tool exactly once: one question, header Fruit, text "Which fruit do you like?", multiSelect [0m[48;2;55;55;55m  [0m
+[0m[48;2;55;55;55m  [0m[38;2;255;255;255m[48;2;55;55;55mfalse, options Apple, Banana, Cherry. Give no option a preview. Do nothing else.[0m[48;2;55;55;55m                                      [0m
+  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [0m[1mAsk[0m[38;2;153;153;153m · [0mFruit
+
+  Which fruit do you like?
+  [0m[38;2;177;185;249m❯[0m [0m[38;2;153;153;153m1.[0m [0m[38;2;177;185;249mApple[0m
+       [0m[38;2;153;153;153mApple[0m
+    [0m[38;2;153;153;153m2. [0mBanana
+       [0m[38;2;153;153;153mBanana[0m
+    [0m[38;2;153;153;153m3. [0mCherry
+       [0m[38;2;153;153;153mCherry[0m
+    [0m[38;2;153;153;153m4. Type something else[0m
+
+  [0m[38;2;153;153;153m↑/↓ to navigate · Enter to select · Esc to cancel[0m

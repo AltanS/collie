@@ -9,7 +9,7 @@
 //     one exception is the `Type something` field: with the pointer on it a digit is typed into the
 //     field, which the model says as `pointer: "field"`. Claude Code 2.1.339 draws the same question
 //     as the ASK FORM: an `Ask · Toppings` row in place of the stepper, no rule and no `Chat about
-//     this` under `Submit`, and a footer of its own (ASK_HEADER below). It answers at once on Submit.
+//     this` under `Submit`, and a footer of its own (the ASK FORM below). It answers at once on Submit.
 //   - `review`: activating Submit advances here — `❯ 1. Submit answers` / `2. Cancel` (under
 //     `Ready to submit your answers?` up to Claude Code 2.1.326, with no such line from 2.1.330),
 //     with the same single-question stepper. Digit 1 submits, 2 cancels; a `⚠` line means
@@ -25,6 +25,7 @@
 import type { StyledLine } from "../../blocks";
 import type { AnswerFieldPointer } from "../prompt-model";
 import {
+  ASK_FORM_HEADER,
   classifyFooter,
   selectFooterStart,
   isBlank,
@@ -76,14 +77,13 @@ const READY_PROMPT = /^ready to submit your answers\?/i;
 
 // The ASK FORM, Claude Code 2.1.339's single-question checkbox screen
 // (claude--v2-1-339-select-multi-*--w120.txt). It has no stepper: the row under the dialog's top rule
-// is `Ask · <header>`. It has no rule under the advance row and no `Chat about this` escape: `Submit`
-// is the last row above the footer. Its footer names no `Enter to select`: it reads
-// `↑/↓ to navigate · Space to toggle · Esc to cancel` while `❯` is on an option, and
-// `… Enter to confirm …` while it is on the answer field or on Submit. A digit still toggles its row
-// whatever the pointer (measured on 2.1.339), so the choreography stays `digit`. Both footer phrases
-// are ordinary words, so this form is claimed only with its header, its checkbox rows and its
-// Submit row all in place.
-const ASK_HEADER = /^Ask · \S/;
+// is `Ask · <header>` (ASK_FORM_HEADER, markers.ts). It has no rule under the advance row and no
+// `Chat about this` escape: `Submit` is the last row above the footer. Its footer names no
+// `Enter to select`: it reads `↑/↓ to navigate · Space to toggle · Esc to cancel` while `❯` is on an
+// option, and `… Enter to confirm …` while it is on the answer field or on Submit. A digit still
+// toggles its row whatever the pointer (measured on 2.1.339), so the choreography stays `digit`. Both
+// footer phrases are ordinary words, so this form is claimed only with its header, its checkbox rows
+// and its Submit row all in place.
 const ASK_FORM_FOOTER = /\b(?:space to toggle|enter to confirm)\b/i;
 
 // ---------------------------------------------------------------------------------------------
@@ -148,7 +148,7 @@ function findAskHeader(texts: string[], firstOpt: number): number {
   if (rule < 0) return -1;
   for (let i = rule + 1; i < firstOpt; i++) {
     if (isBlank(texts[i]!)) continue;
-    return ASK_HEADER.test(texts[i]!.trim()) ? i : -1;
+    return ASK_FORM_HEADER.test(texts[i]!.trim()) ? i : -1;
   }
   return -1;
 }
@@ -307,7 +307,7 @@ function detectCheckboxPhase(
   fi: number,
 ): MultiSelectRegion | null {
   // Two layouts, told apart by the footer: the select footer of the stepper form (up to 2.1.337), or
-  // the ask form's own footer (2.1.339, see ASK_HEADER above).
+  // the ask form's own footer (2.1.339, see the ASK FORM above).
   const askForm = classifyFooter(texts[fi]!, texts) !== "select";
   if (askForm && !ASK_FORM_FOOTER.test(texts[fi]!)) return null;
   // The footer's first row: a footer a narrow pane wrapped onto two rows starts above `fi`, and the

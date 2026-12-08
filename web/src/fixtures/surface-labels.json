@@ -7659,6 +7659,16 @@
    "harness": "claude",
    "version": "2.1.339",
    "state": "dialog"
+  },
+  "claude--v2-1-339-select-one--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
+  },
+  "claude--v2-1-339-core-select-one--w200.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
   }
  },
  "knownMismatches": {

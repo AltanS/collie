@@ -4522,3 +4522,22 @@ folder in the banner became `~/project`. Nothing else was changed.
 | `claude--v2-1-339-select-multi-toggled--w120.txt` | After the digits 1 and 3: `[✔] Apple`, `[ ] Banana`, `[✔] Cherry`, `❯` still on row 1 |
 | `claude--v2-1-339-select-multi-pointer-field--w120.txt` | The same with `❯` on the field, footer `… Enter to confirm · ctrl+g to edit in nano · Esc to cancel` |
 | `claude--v2-1-339-select-multi-pointer-submit--w120.txt` | The same with `❯` on `Submit`, footer `… Enter to confirm · Esc to cancel` |
+
+## The ask form of a pick-one question, on Herdr and on herdr-core (captured 2026-12-08, Claude Code 2.1.339)
+
+Claude Code 2.1.339 draws a single pick-one AskUserQuestion in the same ask form: `Ask · Fruit` under
+the dialog's top rule, the question, the options with their descriptions, `4. Type something else`, and
+the footer `↑/↓ to navigate · Enter to select · Esc to cancel`. Herdr paints `Ask` bold, so the edge was
+found there. herdr-core's plain read has no bold, and the plain title rule did not know the row, so the
+ask had no edge and the phone showed the "taller than the screen" keys card in place of the question
+card (the 1.32.1 core browser leg, case 17). Both files are the rig's own captures of that case at the
+same moment, the question card up and a WalkyTalky message held behind it, on a replay of the leg's
+recorded model calls (no live turn), with `GET /api/pane/:id?lines=200`. The Herdr file is cut to the
+rows from `● BUSY-OK` down, with its `\r\n` line ends made `\n`. The core file is the whole screen as
+the core hands it out, 200 by 120, plain text, including the end of case 16's fruit list. Nothing else
+was changed: no user, host or path name is on either screen.
+
+| Fixture | State / what's in it |
+|---|---|
+| `claude--v2-1-339-select-one--w120.txt` | Herdr: the ask form as it opens, `❯` on `1. Apple`, each option with a description equal to its label, `Enter to select` footer |
+| `claude--v2-1-339-core-select-one--w200.txt` | herdr-core: the same question on the core's 200-column screen, plain text, the prompt on one row |
