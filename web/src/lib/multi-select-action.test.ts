@@ -49,6 +49,9 @@ vi.mock("./harness/registry", async (importOriginal) => {
   };
 });
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { fetchPane, sendKeys, sendReply } from "./api";
 import { parseAnsi } from "./ansi";
 import { splitLines, type MultiSelectModel } from "./blocks";
@@ -1140,5 +1143,38 @@ describe("comparators — declared plans and answers", () => {
     expect(multiSelectEquals(checkbox, keysHarness.declare(model(checkboxBuffer({}))))).toBe(true);
     expect(multiSelectIdentity(review, keysHarness.declare(model(reviewBuffer())))).toBe(true);
     expect(multiSelectEquals(review, keysHarness.declare(model(reviewBuffer())))).toBe(true);
+  });
+});
+
+// Claude Code 2.1.339's ask form, from the real screens (claude--v2-1-339-select-multi-*--w120.txt): the
+// pointer walks from option 1 over the answer field onto Submit, then Enter. Submit answers at once there
+// (no review step), which the rig's case 3 proves end to end.
+describe("the ask form of Claude Code 2.1.339 — the real screens", () => {
+  const PANES_DIR = join(import.meta.dirname, "..", "fixtures", "panes");
+  const ask = (state: string) => readFileSync(join(PANES_DIR, `claude--v2-1-339-select-multi-${state}--w120.txt`), "utf8");
+
+  it("toggle sends the option's digit alone, bound to the form", async () => {
+    const m = model(ask("open"));
+    script(ask("open"));
+    const res = await submitMultiSelectIntent({ ...base, multi: m, intent: { kind: "toggle", n: 1 } });
+    expect(res).toEqual({ status: "sent" });
+    expect(mockSendKeys.mock.calls).toEqual([["w1:p1", ["1"], undefined, m.regionSignature]]);
+  });
+
+  it("Submit walks Down over the field onto Submit, then Enters once", async () => {
+    const m = model(ask("toggled"));
+    script(
+      ask("toggled"), // entry guard
+      ask("toggled"), // read: an option row → Down
+      ask("pointer-field"), // read: the field → Down (never a digit, never Enter)
+      ask("pointer-submit"), // read: Submit → Enter
+    );
+    const res = await submitMultiSelectIntent({ ...base, multi: m, intent: { kind: "advance" } });
+    expect(res).toEqual({ status: "sent" });
+    expect(mockSendKeys.mock.calls).toEqual([
+      ["w1:p1", ["Down"], undefined, m.regionSignature],
+      ["w1:p1", ["Down"], undefined],
+      ["w1:p1", ["Enter"], undefined],
+    ]);
   });
 });

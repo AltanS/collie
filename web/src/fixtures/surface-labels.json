@@ -7639,6 +7639,26 @@
    "harness": "agy",
    "version": "1.5.24",
    "state": "draft"
+  },
+  "claude--v2-1-339-select-multi-open--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
+  },
+  "claude--v2-1-339-select-multi-toggled--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
+  },
+  "claude--v2-1-339-select-multi-pointer-field--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
+  },
+  "claude--v2-1-339-select-multi-pointer-submit--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
   }
  },
  "knownMismatches": {

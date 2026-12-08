@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A question from Claude Code 2.1.339 that lets you pick several answers shows its card again.** It showed no card on the phone, because this Claude Code version draws the question in a new form, with a header row instead of the step row above it. Collie now reads the new form and the older one, so you tick the answers and tap Submit on the phone as before. Nothing to turn on.
+
 ## [1.32.1] - 2026-12-08
 
 ### Fixed

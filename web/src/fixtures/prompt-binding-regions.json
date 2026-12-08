@@ -1579,5 +1579,25 @@
     "fixture": "claude--background-work-exit-3.txt",
     "detector": "menu",
     "region": "──────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  Background work is running\n  The following will stop when you exit:\n\n  shell · sleep 600\n\n    1. Exit and stop tasks\n    2. Move to background and exit\n  ❯ 3. Stay\n\n  Enter to confirm · Esc to cancel"
+  },
+  {
+    "fixture": "claude--v2-1-339-select-multi-open--w120.txt",
+    "detector": "multi-select",
+    "region": "  Ask · Fruits\n\n  Which fruits do you like?\n  ❯ 1. [ ] Apple\n           Apple\n    2. [ ] Banana\n           Banana\n    3. [ ] Cherry\n           Cherry\n    4. [ ] Type something else"
+  },
+  {
+    "fixture": "claude--v2-1-339-select-multi-toggled--w120.txt",
+    "detector": "multi-select",
+    "region": "  Ask · Fruits\n\n  Which fruits do you like?\n  ❯ 1. [✔] Apple\n           Apple\n    2. [ ] Banana\n           Banana\n    3. [✔] Cherry\n           Cherry\n    4. [ ] Type something else"
+  },
+  {
+    "fixture": "claude--v2-1-339-select-multi-pointer-field--w120.txt",
+    "detector": "multi-select",
+    "region": "  Ask · Fruits\n\n  Which fruits do you like?\n    1. [✔] Apple\n           Apple\n    2. [ ] Banana\n           Banana\n    3. [✔] Cherry\n           Cherry\n  ❯ 4. [ ] Type something else"
+  },
+  {
+    "fixture": "claude--v2-1-339-select-multi-pointer-submit--w120.txt",
+    "detector": "multi-select",
+    "region": "  Ask · Fruits\n\n  Which fruits do you like?\n    1. [✔] Apple\n           Apple\n    2. [ ] Banana\n           Banana\n    3. [✔] Cherry\n           Cherry\n    4. [ ] Type something else"
   }
 ]

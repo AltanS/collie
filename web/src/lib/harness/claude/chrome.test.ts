@@ -795,6 +795,10 @@ describe("dialogs are refused by the border and blank checks — not by the row 
     "claude--v2336-wizard-review--w139.txt",
     "claude--v2336-wizard-review-unanswered--w139.txt",
     "claude--v2336-multiselect-review--w139.txt",
+    "claude--v2-1-339-select-multi-open--w120.txt",
+    "claude--v2-1-339-select-multi-toggled--w120.txt",
+    "claude--v2-1-339-select-multi-pointer-field--w120.txt",
+    "claude--v2-1-339-select-multi-pointer-submit--w120.txt",
   ];
 
   it.each(DIALOG_FIXTURES)("%s surfaces no box, so no chrome is stripped from it", (name) => {
@@ -1298,6 +1302,11 @@ describe("real corpus — pinned so any change to the walk shows up as a diff", 
     { fixture: "v2-1-336-at-popup--w60", statusRows: 1, draft: "please read @READ", stripped: 34 },
     { fixture: "v2-1-336-at-start--w120", statusRows: 1, draft: "@README.md", stripped: 37 },
     { fixture: "v2-1-336-at-start-space--w120", statusRows: 1, draft: "@README.md", stripped: 37 },
+    // Claude Code 2.1.339, the ask form of a pick-many question: a dialog, no box under it.
+    { fixture: "v2-1-339-select-multi-open--w120", statusRows: 0, draft: null, stripped: 0 },
+    { fixture: "v2-1-339-select-multi-toggled--w120", statusRows: 0, draft: null, stripped: 0 },
+    { fixture: "v2-1-339-select-multi-pointer-field--w120", statusRows: 0, draft: null, stripped: 0 },
+    { fixture: "v2-1-339-select-multi-pointer-submit--w120", statusRows: 0, draft: null, stripped: 0 },
   ];
 
   it("pins every claude fixture on disk, so a new capture can't slip past this table", () => {

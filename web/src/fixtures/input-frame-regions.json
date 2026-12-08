@@ -1121,6 +1121,22 @@
   }
  },
  {
+  "fixture": "claude--v2-1-339-select-multi-open--w120.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2-1-339-select-multi-pointer-field--w120.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2-1-339-select-multi-pointer-submit--w120.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2-1-339-select-multi-toggled--w120.txt",
+  "frame": null
+ },
+ {
   "fixture": "claude--v21314-core-ask--w120.txt",
   "frame": null
  },

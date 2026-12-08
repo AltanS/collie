@@ -755,3 +755,100 @@ describe("the comparators and the answer field", () => {
     expect(multiSelectIdentity(plain, checked)).toBe(false);
   });
 });
+
+// Claude Code 2.1.339's ask form (claude--v2-1-339-select-multi-*--w120.txt, Herdr, 120 columns): an
+// `Ask · Fruits` row in place of the stepper, `Submit` as the last row with no rule and no `Chat about
+// this` under it, and a footer that names `Space to toggle` (pointer on an option) or `Enter to
+// confirm` (pointer on the field or on Submit). Until this reader knew it, the phone drew no card.
+describe("detectMultiSelect — the ask form (Claude Code 2.1.339)", () => {
+  const ask = (state: string) => `claude--v2-1-339-select-multi-${state}--w120.txt`;
+  const checkboxOf = (name: string) => {
+    const model = detectMultiSelect(fixtureLines(name));
+    if (model?.phase !== "checkbox") throw new Error(`${name}: expected the checkbox phase`);
+    return model;
+  };
+
+  it("reads the open form as a pick-many question with three options, a field and Submit", () => {
+    const model = checkboxOf(ask("open"));
+    expect(model.question).toBe("Which fruits do you like?");
+    expect(model.options).toEqual([
+      { n: 1, label: "Apple", description: "Apple", checked: false },
+      { n: 2, label: "Banana", description: "Banana", checked: false },
+      { n: 3, label: "Cherry", description: "Cherry", checked: false },
+    ]);
+    expect(model.field).toMatchObject({ n: 4, text: "", checked: false, focused: false, pointer: "above" });
+    expect(model.escape).toBeNull();
+    expect(model.steps).toBeNull();
+    expect(model.advanceLabel).toBe("Submit");
+    expect(model.toggle).toBe("digit");
+    expect(model.pointer).toBe("option");
+  });
+
+  it("starts the region at the `Ask · Fruits` row, the prompt echo above it stays raw", () => {
+    const lines = fixtureLines(ask("open"));
+    const region = detectMultiSelectRegion(lines)!;
+    expect(lineText(lines[region.startLine]!).trim()).toBe("Ask · Fruits");
+  });
+
+  it("a digit's toggle reads as checked: Apple and Cherry ticked, Banana not", () => {
+    const model = checkboxOf(ask("toggled"));
+    expect(model.options.map((o) => [o.label, o.checked])).toEqual([
+      ["Apple", true],
+      ["Banana", false],
+      ["Cherry", true],
+    ]);
+    // The ticks are transient state: the core signature is the open form's.
+    expect(model.signature).toBe(checkboxOf(ask("open")).signature);
+  });
+
+  it("the pointer on the field reads `field` under the `Enter to confirm` footer, the same dialog", () => {
+    const model = checkboxOf(ask("pointer-field"));
+    expect(model.pointer).toBe("field");
+    expect(model.field).toMatchObject({ n: 4, focused: true, pointer: "on", text: "" });
+    expect(model.signature).toBe(checkboxOf(ask("toggled")).signature);
+  });
+
+  it("the pointer on Submit reads `advance`, the same dialog", () => {
+    const model = checkboxOf(ask("pointer-submit"));
+    expect(model.pointer).toBe("advance");
+    expect(model.field?.pointer).toBe("below");
+    expect(model.signature).toBe(checkboxOf(ask("toggled")).signature);
+    expect(multiSelectIdentity(model, checkboxOf(ask("toggled")))).toBe(true);
+  });
+
+  it("no other grammar claims the form", () => {
+    for (const state of ["open", "toggled", "pointer-field", "pointer-submit"]) {
+      const lines = fixtureLines(ask(state));
+      expect(detectPromptSelect(lines), state).toBeNull();
+      expect(detectWizard(lines), state).toBeNull();
+      expect(detectPreviewSelect(lines), state).toBeNull();
+    }
+  });
+
+  // The refusals: the ask form's footer phrases are ordinary words, so each part of the form is needed.
+  const edited = (state: string, from: string, to: string): StyledLine[] => {
+    const text = fixtureText(ask(state));
+    expect(text).toContain(from);
+    return splitLines(parseAnsi(text.replace(from, to)));
+  };
+
+  it("bails with no `Ask ·` header under the rule", () => {
+    expect(detectMultiSelect(edited("open", "\u001b[1mAsk\u001b[0m\u001b[38;2;153;153;153m · \u001b[0mFruits", "Fruits"))).toBeNull();
+  });
+
+  it("bails when a row has no checkbox (a single choice in the same form)", () => {
+    expect(detectMultiSelect(edited("open", "[ ] Banana", "Banana"))).toBeNull();
+  });
+
+  it("bails with no Submit row above the footer", () => {
+    expect(detectMultiSelect(edited("open", "\u001b[1mSubmit\u001b[0m", ""))).toBeNull();
+  });
+
+  it("bails with a rule between the options and the ask form's footer (a layout not seen)", () => {
+    expect(detectMultiSelect(edited("open", "\u001b[1mSubmit\u001b[0m\n", `\u001b[1mSubmit\u001b[0m\n${"─".repeat(120)}`))).toBeNull();
+  });
+
+  it("bails under a footer that names neither phrase of the form", () => {
+    expect(detectMultiSelect(edited("open", "Space to toggle", "Tab to switch"))).toBeNull();
+  });
+});

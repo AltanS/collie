@@ -282,10 +282,18 @@ const neutralFixtures = allClaudeFixtures.filter((f) => NEUTRAL.has(f));
 // the day it is printed, named or no longer sent.
 const FIRST_RUN_THEME_ENTER =
   "the first-run theme list commits its walked row with an Enter no footer prints (measured live 2026-11-16, harness/claude/first-run-theme.ts); not one of a to g";
+// Claude Code 2.1.339's ask form prints `Space to toggle`, not `Enter to confirm`, while the pointer is on
+// an option. The Submit walk sends its Enter only after a fresh read shows the pointer on Submit, where
+// the footer prints `Enter to confirm` (claude--v2-1-339-select-multi-pointer-submit--w120.txt), so the
+// key is printed when it goes out; the leg reads each screen alone. Not one of a to h.
+const ASK_FORM_ENTER =
+  "the 2.1.339 ask form's footer names Enter only with the pointer on the field or Submit, and the Submit walk's Enter goes out only there (harness/claude/multi-select.ts); not one of a to h";
 const UNPRINTED_KEY_FINDINGS = {
   "claude--v2325-first-run-theme--w40.txt": FIRST_RUN_THEME_ENTER,
   "claude--v2325-first-run-theme--w61.txt": FIRST_RUN_THEME_ENTER,
   "claude--v2325-first-run-theme-moved--w61.txt": FIRST_RUN_THEME_ENTER,
+  "claude--v2-1-339-select-multi-open--w120.txt": ASK_FORM_ENTER,
+  "claude--v2-1-339-select-multi-toggled--w120.txt": ASK_FORM_ENTER,
 } satisfies Readonly<Record<string, string>>;
 
 describeAdapterConformance(claudeAdapter, {

@@ -4501,3 +4501,24 @@ instead of the review. Captured from one throwaway Herdr session running `claude
 | `claude--v2336-wizard-review--w139.txt` | A two-question wizard's review, both answered: `● Which fruit?` / `→ Apple`, `● Which drink?` / `→ Coffee`, then the Submit pair with no prompt above it |
 | `claude--v2336-wizard-review-unanswered--w139.txt` | The same wizard reached via `Right`, `Right`: `⚠ Some questions are unanswered` and the Submit pair, no prompt |
 | `claude--v2336-multiselect-review--w139.txt` | A single-question multiSelect review (`←  ☒ Toppings  ✔ Submit  →`): `● Which toppings?` / `→ Cheese`, then the Submit pair with no prompt |
+
+## The ask form of a pick-many question (captured 2026-12-08, Claude Code 2.1.339, Herdr, 120 columns)
+
+Claude Code 2.1.339 draws a single-question `multiSelect` AskUserQuestion as a new form. The row under
+the dialog's top rule is `Ask · Fruits` (no `←  ☐ Fruits  ✔ Submit  →` stepper), the rows are indented
+two more columns, the field reads `Type something else`, and `Submit` is the last row: no rule and no
+`Chat about this` under it. The footer is `↑/↓ to navigate · Space to toggle · Esc to cancel` with the
+pointer on an option and `↑/↓ to navigate · Enter to confirm · Esc to cancel` on the field (with
+`ctrl+g to edit in nano`) or on Submit. A digit still toggles its row wherever the pointer is, and
+Enter on Submit answers at once (`→ Apple, Cherry`), with no review step. The multi-select grammar
+required the stepper, the rule and the select footer, so the phone drew no card (the release browser
+leg, case 3). Captured on a scratch rig (replay of the leg's recorded model call, no live turn) with
+`GET /api/pane/:id?lines=60`, cut to the rows from the version row down. One edit: the rig's project
+folder in the banner became `~/project`. Nothing else was changed.
+
+| Fixture | State / what's in it |
+|---|---|
+| `claude--v2-1-339-select-multi-open--w120.txt` | The form as it opens: `❯` on `1. [ ] Apple`, three options each with a description equal to its label, `4. [ ] Type something else`, `Submit`, the `Space to toggle` footer |
+| `claude--v2-1-339-select-multi-toggled--w120.txt` | After the digits 1 and 3: `[✔] Apple`, `[ ] Banana`, `[✔] Cherry`, `❯` still on row 1 |
+| `claude--v2-1-339-select-multi-pointer-field--w120.txt` | The same with `❯` on the field, footer `… Enter to confirm · ctrl+g to edit in nano · Esc to cancel` |
+| `claude--v2-1-339-select-multi-pointer-submit--w120.txt` | The same with `❯` on `Submit`, footer `… Enter to confirm · Esc to cancel` |
