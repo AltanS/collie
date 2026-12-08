@@ -1,5 +1,6 @@
 import { trimTrailingBlank, type Block, type StyledLine } from "../../blocks";
 import type { DialogDetector, HarnessAdapter } from "../types";
+import { detectAgyAlertRegion } from "./alert";
 import { detectArtifactRegion } from "./artifact";
 import { extractInputDraft, extractStatusLines, hasInputBox, normalizeAgyScreenRows, stripChrome } from "./chrome";
 import { detectConversationsRegion } from "./conversations";
@@ -20,6 +21,7 @@ const AGY_DIALOG_DETECTORS: readonly DialogDetector[] = [
   { name: "conversations", detect: conversationsRegion },
   { name: "artifact", detect: detectArtifactRegion },
   { name: "modal", detect: detectAgyModalRegion },
+  { name: "alert", detect: detectAgyAlertRegion },
 ];
 
 export function agyBuildBlocks(lines: StyledLine[]): Block[] {
@@ -45,7 +47,23 @@ export function agyBuildBlocks(lines: StyledLine[]): Block[] {
     return blocks;
   }
 
+  // A subagent that waits on the person, over the live box (alert.ts): the card holds the key row's one
+  // proven key, and the pane reads blocked while it stands.
+  const alert = detectAgyAlertRegion(lines);
+  if (alert) {
+    const before = trimTrailingBlank(lines.slice(0, alert.startLine));
+    const blocks: Block[] = [];
+    if (before.length > 0) blocks.push({ kind: "raw", lines: before });
+    blocks.push({ kind: "menu", menu: alert.model, lines: lines.slice(alert.startLine, alert.endLine + 1) });
+    return blocks;
+  }
+
   return [{ kind: "raw", lines: stripChrome(lines) }];
+}
+
+/** The box takes the keys, and no alert over it waits on the person: the alert's card owns the pane. */
+function agyComposerReady(lines: StyledLine[]): boolean {
+  return hasInputBox(lines) && detectAgyAlertRegion(lines) === null;
 }
 
 export { extractStatusLines, extractInputDraft, normalizeAgyScreenRows };
@@ -55,7 +73,7 @@ export const agyAdapter: HarnessAdapter = {
   buildBlocks: agyBuildBlocks,
   extractStatusLines,
   extractInputDraft,
-  composerReady: hasInputBox,
+  composerReady: agyComposerReady,
   // The way OUT of an AGY modal, for the unread-dialog card (.adr/0053). Its captures print the
   // Claude-style footer: `fixtures/panes/agy--permission-bash.txt`, `agy--permission-edit.txt`,
   // `agy--plan-approval.txt` and `agy--select-menu.txt` all print `esc to cancel`.
@@ -68,7 +86,7 @@ export const antigravityAdapter: HarnessAdapter = {
   buildBlocks: agyBuildBlocks,
   extractStatusLines,
   extractInputDraft,
-  composerReady: hasInputBox,
+  composerReady: agyComposerReady,
   // Same harness, same registration, same declaration — see `agyAdapter` above.
   cancelKey: "Escape",
   dialogDetectors: AGY_DIALOG_DETECTORS,

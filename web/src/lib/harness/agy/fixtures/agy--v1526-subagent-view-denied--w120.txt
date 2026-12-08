@@ -1,0 +1,40 @@
+  [94mmain › self[39m
+  [38;5;34m●[39m done · Gemini 4 Neon (High) · worked 14s · 3 steps
+  [90mID: abc7ccf5-9140-40d4-8f63-eaf87eb70365[39m
+  [90m────────────────────────────────────────────────────────────[39m
+
+  [1mPrompt[0m
+  [37mRun the shell command `ls /usr` and report how many entries it printed. Reply with the exact count of entries.[39m
+  [90m────────────────────────────────────────────────────────────[39m
+
+  [1mTools[0m
+    [37mBash[39m
+  [90m────────────────────────────────────────────────────────────[39m
+
+  [1mTrajectory — self (3 steps)[0m
+
+  [31m●[39m [1m[33mBash[0m[37m(ls /usr)[39m [37m(ctrl+o to expand)[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  [1m[94m↑/↓[0m[90m scroll · [1m[94mpgup/pgdown[0m[90m page · [1m[94mctrl+end[0m[90m bottom · [1m[94mctrl+home[0m[90m top · [1m[94mctrl+o[0m[90m expand · [1m[94mshift+k[0m[90m kill · [1m[94mesc[0m[90m back[39m
+                                                                                    [2mGemini 4 Neon · high · 1 subagent(s)

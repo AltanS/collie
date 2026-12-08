@@ -233,6 +233,8 @@ export const DIALOG_CONTRACT: DialogContract = {
     identity: menusSameIdentity,
     signature: (m) => m.signature,
     region: (m) => m.signature,
+    // A menu over a live box (agy's subagent alert) ends above the box and the rows under it.
+    tail: (m) => m.bindTail,
   },
   "unread-dialog": {
     // One key, and it commits — so the two comparisons are the same one, and the model says so

@@ -26,6 +26,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 ### Fixed
 
 - **An idle Antigravity session with a swarm or a long task list under its box shows its message box again.** The phone showed "Collie cannot read this screen" over the idle pane. Antigravity 1.5.26 lists a swarm and a "↓ 1 more" row under its message box, beside its subagents and background tasks, and Collie did not know those rows. Collie now reads every row of that list, so the box takes your text again. Nothing to turn on.
+- **A subagent of an Antigravity session that waits for your approval or your answer now marks the pane as needing you, with a card to act on.** The pane kept a green dot while its subagents waited for hours, because Antigravity reports such a session as done. Antigravity 1.5.26 draws the request over its message box, "self needs approval for Bash" or "self has a question". Collie now reads it, marks the pane red and shows the request as a card. **Approve** approves that one call, as ctrl+k does in the terminal. **Answer** opens the subagent's question, which then shows as a question card. The card has no Deny; deny the call in the terminal. Nothing to turn on.
 
 ## [1.32.1] - 2026-12-08
 

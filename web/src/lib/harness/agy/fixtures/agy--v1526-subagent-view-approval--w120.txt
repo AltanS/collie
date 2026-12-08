@@ -1,0 +1,40 @@
+  [94mmain › self[39m
+  [38;5;220m●[39m running · Gemini 4 Neon (High) · 13s · 3 steps
+  [90mID: c5a428ec-b39a-48a9-b2fd-c820fb08645c[39m
+  [90m────────────────────────────────────────────────────────────[39m
+
+  [1mPrompt[0m
+  [37mRun the shell command `ls /tmp` and report how many entries it printed. Reply with the count of entries.[39m
+  [90m────────────────────────────────────────────────────────────[39m
+
+  [1mTools[0m
+    [37mBash[39m
+  [90m────────────────────────────────────────────────────────────[39m
+
+  [1m[38;5;220m⚠ Approval Required[0m
+    [94m> Bash[39m
+      ls /tmp
+      [94m> 1. Yes, approve[39m
+        2. No, deny
+
+  [90m────────────────────────────────────────────────────────────[39m
+
+  [1mTrajectory — self (3 steps)[0m
+
+  [33m●[39m [1m[33mBash[0m[37m(ls /tmp)[39m [37m(ctrl+o to expand)[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  [1m[94m↑/↓[0m[90m navigate · [1m[94m/[0m[90m select · [1m[94menter[0m[90m confirm · [1m[94mesc[0m[90m cancel[39m
+                                                                                    [2mGemini 4 Neon · high · 1 subagent(s)
