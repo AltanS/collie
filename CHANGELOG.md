@@ -23,10 +23,12 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+## [1.32.1] - 2026-12-08
+
 ### Fixed
 
-- **A command sent from the phone to an Antigravity session runs again.** A `/compact` sent from the phone to an Antigravity session stayed in the box, and Submit said the agent was working when it was not. Antigravity draws the same "esc to cancel" row under its command list that it draws during a turn, and Collie took the open list for a running turn. Collie now reads that row as part of the list, also when the list pushes a full screen up, so the command runs, and a command typed by its other name, such as `/new` for `/clear`, runs too. Nothing to turn on.
-- **Send anyway types your text while Antigravity works with its subagents.** While Antigravity worked, Send anyway was refused with "A menu or a yes/no prompt is open", because Collie read the "esc to cancel" status row as a menu. Collie now reads that row as the turn's own status, so Send anyway types your text into the box, and you press Enter from the Keys pad when the turn ends. A real menu on the screen still stops it. Nothing to turn on.
+- **A command sent from the phone to an Antigravity session runs again.** A `/compact` or another command stayed typed in the box, and Submit then said the agent was working when it was not. Antigravity draws the same "esc to cancel" row under its command list that it draws during a turn, and Collie took the open list for a running turn. Collie now reads that row as part of the list, so the command runs on the first tap, and a command typed by its other name, such as `/new` for `/clear`, runs too. Nothing to turn on. ([e24e40a](https://github.com/AltanS/collie/commit/e24e40a))
+- **Send anyway works while Antigravity runs a turn.** It was refused with "A menu or a yes/no prompt is open", because Collie read Antigravity's "esc to cancel" status row as a menu. Collie now reads that row as the turn's own status, so Send anyway types your text into the box, and you press Enter from the Keys pad when the turn ends. A real menu on the screen still stops it. Nothing to turn on. ([e24e40a](https://github.com/AltanS/collie/commit/e24e40a))
 
 ## [1.32.0] - 2026-12-07
 
