@@ -23,16 +23,13 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
-### Fixed
-
-- **A question from Claude Code 2.1.339 that lets you pick several answers shows its card again.** It showed no card on the phone, because this Claude Code version draws the question in a new form, with a header row instead of the step row above it. Collie now reads the new form and the older one, so you tick the answers and tap Submit on the phone as before. Nothing to turn on.
-
 ## [1.32.1] - 2026-12-08
 
 ### Fixed
 
 - **A command sent from the phone to an Antigravity session runs again.** A `/compact` or another command stayed typed in the box, and Submit then said the agent was working when it was not. Antigravity draws the same "esc to cancel" row under its command list that it draws during a turn, and Collie took the open list for a running turn. Collie now reads that row as part of the list, so the command runs on the first tap, and a command typed by its other name, such as `/new` for `/clear`, runs too. Nothing to turn on. ([e24e40a](https://github.com/AltanS/collie/commit/e24e40a))
 - **Send anyway works while Antigravity runs a turn.** It was refused with "A menu or a yes/no prompt is open", because Collie read Antigravity's "esc to cancel" status row as a menu. Collie now reads that row as the turn's own status, so Send anyway types your text into the box, and you press Enter from the Keys pad when the turn ends. A real menu on the screen still stops it. Nothing to turn on. ([e24e40a](https://github.com/AltanS/collie/commit/e24e40a))
+- **A question from Claude Code 2.1.339 that lets you pick several answers shows its card again.** It showed no card on the phone, because this Claude Code version draws the question in a new form, with a header row instead of the step row above it. Collie now reads the new form and the older one, so you tick the answers and tap Submit on the phone as before. Nothing to turn on. ([cfcd0b7](https://github.com/AltanS/collie/commit/cfcd0b7))
 
 ## [1.32.0] - 2026-12-07
 
