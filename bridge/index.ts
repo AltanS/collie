@@ -2344,6 +2344,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
     compare: cfg.surfaceShadow && !cfg.sendProtocol,
     ledger: surfaceLedger ?? undefined,
     version: shadowVersion,
+    // A read that changes a pane's ask polls at once, so `blocked` follows the screen (shadow.ts `onAskChange`).
+    onAskChange: () => engine.pokeNow(),
   };
   const surface = computeSurface
     ? new SurfaceShadow(askBook === undefined ? shadowOptions : { ...shadowOptions, asks: { book: askBook, generation: generationOf } })

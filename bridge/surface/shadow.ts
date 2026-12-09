@@ -117,6 +117,22 @@ export interface ShadowOptions {
    * Defaults to an unref'd timer. A test passes its own clock.
    */
   readonly schedule?: (run: () => void, ms: number) => () => void;
+  /**
+   * Called when a read changes a pane's ask: one appears, another takes its place, or it goes. The bridge
+   * pokes the engine with it (bridge/index.ts), so the pane's status follows the read at once.
+   * `liftScreenAsks` (state-engine.ts) reads the newest Surface when a poll runs, and the Surface reads
+   * after the poll, so without the poke the mark trails the screen by one poll. On a quiet herd that poll
+   * is the idle interval away: a dialog a program draws with no status change of its own (a subagent's
+   * approval over an idle box, whose multiplexer status stays `done`) read `blocked` one to two idle
+   * intervals late, and `blocked` stayed that long after the dialog went (2026-12-09, a live pane).
+   */
+  readonly onAskChange?: (paneId: string) => void;
+}
+
+/** The id of the ask a read shows, or null: no read, no ask, or a box proven stale (see {@link SurfaceShadow.askOnScreen}). */
+function askIdOf(read: SurfaceRead | null): string | null {
+  if (read === null || read.surface.staleFrame === true) return null;
+  return askOf(read.surface.modal)?.id ?? null;
 }
 
 /** The default scheduler: an unref'd timer, cancelled by clearing it. */
@@ -466,11 +482,44 @@ export class SurfaceShadow {
       state.lastLegacy = this.options.compare === false ? false : legacyFree(rows, blocks, harness);
     }
 
+    const askBefore = askIdOf(state.read);
     const read = this.folded(state);
     state.read = read;
+    if (askIdOf(read) !== askBefore) this.askChanged(agent.paneId);
+    // A screen that moved since the last read while the turn reads idle: something draws there that no
+    // status reports (a subagent's elapsed time, a background task), and it can put a dialog over the
+    // box with no event at all. Read it again after one fast poll interval, so the dialog is seen on
+    // that read and not at the next idle poll. A still screen takes no extra read.
+    if (grid.ok && state.countedRead !== null && state.countedRead !== readKey && read.surface.turn === "idle") this.readAgainSoon(state);
     if (state.countedRead === readKey) return;
     state.countedRead = readKey;
     this.count(agent.paneId, state, read);
+  }
+
+  /** Tell the bridge a pane's ask changed ({@link ShadowOptions.onAskChange}). A failure is a warning. */
+  private askChanged(paneId: string): void {
+    try {
+      this.options.onAskChange?.(paneId);
+    } catch (err) {
+      console.warn(`[surface] ask change on ${paneId} failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /**
+   * One fresh read of a pane after the fast poll interval, unless one is already waiting (an edge's, or
+   * the last moving read's). It skips a pane whose read is in flight, as a poll does: that read is at
+   * least as fresh, and asks again itself if the screen still moves.
+   */
+  private readAgainSoon(state: PaneState): void {
+    if (state.reread !== null) return;
+    const paneId = state.agent.paneId;
+    state.reread = (this.options.schedule ?? timerSchedule)(() => {
+      state.reread = null;
+      if (this.panes.get(paneId) !== state) return;
+      this.readPane(state.agent, "poll").catch((err) => {
+        console.warn(`[surface] fresh read of ${paneId} failed: ${String(err)}`);
+      });
+    }, this.options.pollMs);
   }
 
   /**
