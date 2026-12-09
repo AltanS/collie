@@ -1,0 +1,8 @@
+[32m●[39m [1m[33mChecked[0m 1 task (task-14) [37m(ctrl+o to expand)[39m
+
+  The type check passed on the parser change; waiting for the lint run to finish.
+
+ [1mHow's the CLI experience so far?[0m Help us improve:
+ [1m[94m[1][0m Good  [1m[94m[2][0m Fine  [1m[94m[3][0m Bad  [1m[94m[0][0m Skip
+
+[90m?[39m [90mfor shortcuts[39m
