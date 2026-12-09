@@ -93,6 +93,8 @@ export function detectAgyAlertRegion(lines: StyledLine[]): AgyAlertRegion | null
     actions: [{ label: alert.label, keys: [key] }],
     nav: { upDown: false },
     signature: texts.slice(startLine, endLine + 1).join("\n"),
+    // The tap approves the tool call the alert prints, so the card shows it whole, wrapped.
+    wrapRows: true,
   };
   // The box, the rail and the status rows stand under the alert: the window the region ends in. Past the
   // widest window (a tall draft) none is declared, and the guarded route refuses the tap; the Ask route

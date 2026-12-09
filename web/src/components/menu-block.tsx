@@ -102,6 +102,9 @@ export function MenuBlock({ menu, lines, onAction, disabled }: MenuBlockProps) {
   // the title holds only the head's text, and the explanation is what the person tapped to read, its
   // headings and bullets drawn as the terminal drew them, so it shows under the title by itself.
   const mirrors = !readsBody && menu.liveBox === undefined;
+  // A menu whose rows are what its action commits to (`wrapRows`, an alert's tool call) wraps them, in
+  // the card and in its Terminal view, so nothing of the call hides past the right edge.
+  const wrap = menu.wrapRows === true;
   const noticeBody = menu.liveBox?.body;
 
   /** The arrow presses that walk the marker from `current` to `target`, in order. */
@@ -126,16 +129,16 @@ export function MenuBlock({ menu, lines, onAction, disabled }: MenuBlockProps) {
   return (
     // rawMode (ADR 0056 counsel fix): `mirrors` is exactly the branch below that still renders
     // the RawMirror in children, so the control there only puts the buttons away, never a swap.
-    <PromptPanel ariaLabel={menu.title} raw={lines} rawMode={mirrors ? "declutter" : "reveal"}>
+    <PromptPanel ariaLabel={menu.title} raw={lines} rawMode={mirrors ? "declutter" : "reveal"} wrap={wrap}>
       <OptionGroupCaption>{menu.title}</OptionGroupCaption>
 
       {/* The region, mirrored verbatim by default — ONLY for a card that reads just the footer. A
           card that reads the body (readsBody, above) has already parsed everything the mirror could
           show, so rendering both would repeat the same scale twice, wrapped fragments and all; its
           way back to these rows is the Terminal toggle above instead (ADR 0056). */}
-      {mirrors && <RawMirror lines={lines} />}
+      {mirrors && <RawMirror lines={lines} wrap={wrap} />}
 
-      {noticeBody !== undefined && <RawMirror lines={lines.slice(noticeBody.start, noticeBody.end + 1)} />}
+      {noticeBody !== undefined && <RawMirror lines={lines.slice(noticeBody.start, noticeBody.end + 1)} wrap={wrap} />}
 
       {/* The draft note's line is always there on a notice card and only its text comes and goes, so a
           poll that sees a draft appear never moves the buttons under a thumb (DESIGN.md §2). */}

@@ -83,6 +83,12 @@ export interface MenuModel {
    * the menu. Absent: the bridge's default window.
    */
   bindTail?: number;
+  /**
+   * The region's rows are what the card's one action commits to (a tool call a tap approves): the card
+   * wraps them, as the prompt card wraps its subject, so a person reads every row whole before the tap and
+   * no part of the call hides past the card's right edge. Absent: the rows pan sideways, as before.
+   */
+  wrapRows?: true;
 }
 
 /** Whether two derivations are the SAME on-screen menu — the decisive check for a COMMITTING key.

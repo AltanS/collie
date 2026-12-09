@@ -13,6 +13,7 @@ import { fetchPane, sendKeys } from "@/lib/api";
 import { parseAnsi } from "@/lib/ansi";
 import { splitLines } from "@/lib/blocks";
 import { claudeBuildBlocks } from "@/lib/harness/claude";
+import { agyAdapter } from "@/lib/harness/agy";
 import { submitMenuKeys } from "@/lib/menu-action";
 import { MenuBlock, type MenuBlockAction } from "./menu-block";
 
@@ -326,5 +327,35 @@ describe("MenuBlock over a notice above the box", () => {
       await vi.waitFor(() => expect(sendKeys).toHaveBeenCalledWith("w1:p1", ["1"], undefined, block.menu.signature));
       expect(block.menu.signature).toContain("1: Understood");
     });
+  });
+});
+
+// agy 1.5.26's subagent alert (agy/alert.ts): the one action approves the tool call the rows print, so
+// the card wraps the rows. At 120 columns the call and the rule pass a phone's width; a pan would hide
+// the end of the call the tap approves.
+describe("MenuBlock over a subagent's approval", () => {
+  const ALERT = readFileSync(
+    join(import.meta.dirname, "..", "lib", "harness", "agy", "fixtures", "agy--v1526-subagent-approval--w120.txt"),
+    "utf8",
+  );
+  const alertBlock = () => {
+    const block = agyAdapter.buildBlocks(splitLines(parseAnsi(ALERT))).find((b) => b.kind === "menu");
+    if (!block || block.kind !== "menu") throw new Error("the fixture lifted no menu block");
+    return block;
+  };
+
+  it("wraps the alert's rows, the tool call among them, instead of panning them", () => {
+    const block = alertBlock();
+    const { container } = render(<MenuBlock menu={block.menu} lines={block.lines} onAction={vi.fn()} />);
+    const pre = container.querySelector("pre")!;
+    expect(pre.textContent).toContain("Bash(ls /tmp)");
+    expect(pre.className).toContain("whitespace-pre-wrap");
+    expect(pre.className).not.toContain("overflow-x-auto");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+  });
+
+  it("leaves a menu that does not ask for it panning, as before", () => {
+    const pre = renderMenuContainer().querySelector("pre")!;
+    expect(pre.className).toContain("overflow-x-auto");
   });
 });
