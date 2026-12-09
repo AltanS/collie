@@ -225,7 +225,7 @@ describe("agy 1.5.26: an alert whose call shows a secret", () => {
 });
 
 // Live 2026-12-09: a call taller than the screen, its head and rule off the top (agy/alert.ts). The pane reads
-// blocked, and the ask has no option: no tap approves a call the person cannot read whole.
+// blocked, and Approve sends ctrl+k bound to the rows on screen, as the terminal offers it.
 describe("agy 1.5.26: an alert taller than the screen", () => {
   const TALL = fx("agy--v1526-subagent-approval-tall--w120.txt");
 
@@ -235,12 +235,24 @@ describe("agy 1.5.26: an alert taller than the screen", () => {
     // SAFETY: the shadow reads only `paneId` and `agent` of an AgentView (shadow.ts `observePane`).
     await shadow.observe([{ paneId: PANE, agent: HARNESS } as AgentView]);
     expect(shadow.askOnScreen(PANE)).toBe(true);
-    expect(askOf(shadow.surfaceOf(PANE)!.modal)).toMatchObject({ kind: "menu", options: [] });
+    expect(askOf(shadow.surfaceOf(PANE)!.modal)).toMatchObject({ kind: "menu", options: [{ id: "1", label: "Approve" }] });
   });
 
-  test("an answer to it is refused and sends no key", async () => {
+  test("Approve sends ctrl+k and nothing else", async () => {
     const { pane, poll, answer } = rig(TALL);
+    pane.onKeys = (keys, p) => {
+      if (keys.join(",") === "ctrl+k") p.screen = APPROVED;
+    };
     const reply = await answer(poll()!);
+    expect(reply.receipt).toMatchObject({ outcome: "sent", keys: ["ctrl+k"] });
+    expect(pane.keysSeen).toEqual(["ctrl+k"]);
+  });
+
+  test("a tap on the tall call while a normal alert stands in its place is refused, and no key goes", async () => {
+    const { pane, poll, answer } = rig(TALL);
+    const seen = poll()!;
+    pane.screen = APPROVAL;
+    const reply = await answer(seen);
     expect(reply.receipt?.outcome).toBe("refused");
     expect(pane.keysSeen).toEqual([]);
   });
