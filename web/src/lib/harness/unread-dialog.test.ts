@@ -490,8 +490,9 @@ describe("the declaration tracks the harness", () => {
 
 describe("the card is built outside the adapter", () => {
   // Nine adapters over the whole corpus: the slowest assertion in the file, and the one that has to
-  // stay exhaustive, so it gets its own budget rather than a sample.
-  it("no adapter's own buildBlocks emits the kind, on any fixture", { timeout: 30_000 }, () => {
+  // stay exhaustive, so it gets its own budget rather than a sample. About 11 s on a dev box and about
+  // three times that on the CI runner: 30 s ran out there on 2026-12-09 when agy gained its alert reader.
+  it("no adapter's own buildBlocks emits the kind, on any fixture", { timeout: 90_000 }, () => {
     for (const agent of AGENTS) {
       const adapter = adapterFor(agent)!;
       for (const name of FIXTURES) {
