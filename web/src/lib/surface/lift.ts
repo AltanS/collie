@@ -129,13 +129,30 @@ function lifted(block: Block): Lifted | null {
   }
 }
 
+/**
+ * THE HASH IS TAKEN OVER THE ROWS THE PHONE SHOWS. A bridge masks secrets in a pane's text before a phone
+ * reads it (bridge/redact.ts, on by default), and a menu card's tap carries the hash of the dialog the
+ * phone lifted from those masked rows (lib/dialog-ask.ts `cardHashOf`). A hash the bridge took over the
+ * unmasked rows never matched it on a dialog that showed a secret (`PGPASSWORD=…` in a tool call, live
+ * 2026-12-09), and every tap was refused as a changed dialog. So a bridge that masks reads the labels and
+ * the bound text through the same mask before it hashes them (`hashDialogsAs`, set once at its start).
+ * The mask keeps the length and is a fixed point on its own output, so the phone, which holds the masked
+ * rows already, hashes them as they are. The binding itself (region, styled rows) stays the screen's own.
+ */
+let hashView: (text: string) => string = (text) => text;
+
+/** Read every dialog's labels and bound text through `view` before it is hashed; null restores the text as it is. */
+export function hashDialogsAs(view: ((text: string) => string) | null): void {
+  hashView = view ?? ((text) => text);
+}
+
 /** The first dialog a block that owns the keyboard lifted, or null. The unread-dialog card is not one. */
 export function liftDialog(blocks: readonly Block[]): LiftedDialog | null {
   for (const block of blocks) {
     if (!blockOwnsKeyboard(block)) continue;
     const found = lifted(block);
     if (found === null) continue;
-    const hash = shortHash([found.kind, ...found.labels, found.hashText].join("\n"));
+    const hash = shortHash([found.kind, ...found.labels.map(hashView), hashView(found.hashText)].join("\n"));
     return { ...found, hash, block };
   }
   return null;

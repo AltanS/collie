@@ -9,13 +9,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { muxAck, muxOk, type MuxAck, type MuxGrid, type MuxGridRequest, type MuxOutcome } from "../mux/types.ts";
 import { parseAnsi } from "../../web/src/lib/ansi.ts";
-import { splitLines } from "../../web/src/lib/blocks.ts";
+import { lineText, splitLines } from "../../web/src/lib/blocks.ts";
 import type { AskReply } from "../../web/src/lib/surface/ask.ts";
 import { liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
 import { profileFor, resetProfileLog } from "../../web/src/lib/surface/profile.ts";
 import { askOf, type Ask } from "../../web/src/lib/surface/surface.ts";
 import type { AgentView } from "../types.ts";
-import { AskAnswerer, AskBook } from "./ask.ts";
+import { AskAnswerer, AskBook, hashAsksAsThePhoneReads } from "./ask.ts";
+import { maskPaneRead } from "../answer-mask.ts";
+import { buildBlocks } from "../../web/src/lib/harness/index.ts";
+import { cardHashOf } from "../../web/src/lib/dialog-ask.ts";
 import { KeyGate } from "./key-gate.ts";
 import { RowRing, SessionLocks } from "./protocol.ts";
 import { RequestStore } from "./requests.ts";
@@ -168,5 +171,53 @@ describe("agy 1.5.26: the subagent alert's card", () => {
     expect(reply.receipt).toMatchObject({ outcome: "sent", keys: ["ctrl+k"] });
     expect(pane.keysSeen).toEqual(["ctrl+k"]);
     expect(poll()).toMatchObject({ kind: "question", options: [{ label: "Red" }, { label: "Blue" }] });
+  });
+});
+
+// Live 2026-12-09: Approve did nothing on an alert whose tool call held `PGPASSWORD=…`. The phone reads the
+// pane masked (bridge/redact.ts) and its menu tap goes out only under the hash of the dialog it lifted from
+// those rows (lib/dialog-ask.ts `cardHashOf`); the bridge hashed the unmasked rows, so the two never met
+// and every tap ended "the dialog changed" with nothing sent.
+describe("agy 1.5.26: an alert whose call shows a secret", () => {
+  const SECRET = APPROVAL.replace(/ls \/tmp\)/u, 'PGPASSWORD=password psql -h 127.0.0.1 -c "select 1")');
+  /** The rows a phone reads: the mirror as the bridge answers it with the mask on. */
+  const phoneRows = (screen: string) => splitLines(parseAnsi(maskPaneRead({ paneId: PANE, text: screen, truncated: false, revision: 0 }).text));
+  afterEach(() => hashAsksAsThePhoneReads(false));
+
+  test("the ask's hash is the hash of the card the phone draws from the masked rows", async () => {
+    hashAsksAsThePhoneReads(true);
+    const { pane, book } = rig(SECRET);
+    const shadow = new SurfaceShadow({ mux: pane, pollMs: 1000, version: () => Promise.resolve("1.5.26"), compare: false, log: () => undefined, asks: { book, generation: () => GEN } });
+    // SAFETY: the shadow reads only `paneId` and `agent` of an AgentView (shadow.ts `observePane`).
+    await shadow.observe([{ paneId: PANE, agent: HARNESS } as AgentView]);
+    const ask = askOf(shadow.surfaceOf(PANE)!.modal)!;
+    const rows = phoneRows(SECRET);
+    expect(rows.map(lineText).join("\n")).toContain("PGPASSWORD=••••••••");
+    const blocks = buildBlocks(rows, { agent: HARNESS });
+    const card = blocks.find((block) => block.kind === "menu");
+    if (card === undefined || card.kind !== "menu") throw new Error("the masked rows lifted no menu card");
+    expect(cardHashOf(blocks, card.menu)).toBe(ask.hash);
+  });
+
+  test("a tap under that hash approves the call with ctrl+k", async () => {
+    hashAsksAsThePhoneReads(true);
+    const { pane, poll, answer } = rig(SECRET);
+    pane.onKeys = (keys, p) => {
+      if (keys.join(",") === "ctrl+k") p.screen = APPROVED;
+    };
+    const reply = await answer(poll()!);
+    expect(reply.receipt).toMatchObject({ outcome: "sent", keys: ["ctrl+k"] });
+    expect(pane.keysSeen).toEqual(["ctrl+k"]);
+  });
+
+  test("with the mask off the phone reads the rows as they are, and the hashes still meet", async () => {
+    const { pane, book } = rig(SECRET);
+    const shadow = new SurfaceShadow({ mux: pane, pollMs: 1000, version: () => Promise.resolve("1.5.26"), compare: false, log: () => undefined, asks: { book, generation: () => GEN } });
+    // SAFETY: as above.
+    await shadow.observe([{ paneId: PANE, agent: HARNESS } as AgentView]);
+    const blocks = buildBlocks(splitLines(parseAnsi(SECRET)), { agent: HARNESS });
+    const card = blocks.find((block) => block.kind === "menu");
+    if (card === undefined || card.kind !== "menu") throw new Error("the rows lifted no menu card");
+    expect(cardHashOf(blocks, card.menu)).toBe(askOf(shadow.surfaceOf(PANE)!.modal)!.hash);
   });
 });

@@ -26,16 +26,28 @@ import { readRows } from "../../web/src/lib/surface/split.ts";
 import type { AskReason, AskReceipt, AskReply, Answer, AskOutcome } from "../../web/src/lib/surface/ask.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { rowText } from "../../web/src/lib/surface/frame.ts";
-import { answerEchoOf, askOfLift, liftDialog, readerBlocks, type LiftedDialog } from "../../web/src/lib/surface/lift.ts";
+import { answerEchoOf, askOfLift, hashDialogsAs, liftDialog, readerBlocks, type LiftedDialog } from "../../web/src/lib/surface/lift.ts";
 import type { ProfileMatch } from "../../web/src/lib/surface/profile.ts";
 import { ANOTHER_SEND, type ReadMark } from "../../web/src/lib/surface/send.ts";
 import { askOf, shortHash, type Ask, type Surface } from "../../web/src/lib/surface/surface.ts";
+import { redactText } from "../redact.ts";
 import type { KeyGate } from "./key-gate.ts";
 import type { RowRing, SessionLocks } from "./protocol.ts";
 import type { AskRecord, RequestStore } from "./requests.ts";
 import type { Held, HoldBook } from "./hold.ts";
 
 /** An ask's lifetime when its profile names none: older than this and off the screen, it is voided. */
+
+/**
+ * Hash every ask over the rows the phone reads: masked when this bridge masks its mirror (`redact`,
+ * bridge/redact.ts), as they are when it does not. A menu card's tap is answered only under the hash
+ * of the dialog the phone lifted from its own rows (lib/dialog-ask.ts), so the two must be taken over
+ * the same text (web/src/lib/surface/lift.ts `hashDialogsAs`). Called once at the bridge's start.
+ */
+export function hashAsksAsThePhoneReads(redact: boolean): void {
+  hashDialogsAs(redact ? redactText : null);
+}
+
 export const ASK_LIFETIME_MS = 5000;
 
 /** The answer's step bounds, written as (max reads, max ms). */

@@ -325,7 +325,7 @@ import {
 } from "./systemd-user.ts";
 import { collieVersion, collieVersionBare } from "./version.ts";
 import { SurfaceShadow, type ShadowOptions } from "./surface/shadow.ts";
-import { AskAnswerer, AskBook } from "./surface/ask.ts";
+import { AskAnswerer, AskBook, hashAsksAsThePhoneReads } from "./surface/ask.ts";
 import { ClearService } from "./surface/clear.ts";
 import { StopService, type StopDeps } from "./surface/stop.ts";
 import { DequeueService } from "./surface/dequeue.ts";
@@ -2333,6 +2333,8 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   // The session's single-use ask ids (M56 spec 08): the poll's Surface, the Send Protocol's reads and
   // the answer route all lift through this one book, so the id on the phone is the id the route knows.
   const askBook = sends ? new AskBook() : undefined;
+  // An ask's hash is taken over the rows the phone reads, masked as this bridge masks its mirror.
+  hashAsksAsThePhoneReads(cfg.redact);
   // The pane's foreground read, bounded and shared by the reads of one send (the launch window's and the
   // profile's version read) and by the shadow's version read; absent where the multiplexer has none
   // (tmux, zellij, tuios).
