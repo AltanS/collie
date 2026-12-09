@@ -221,3 +221,25 @@ describe("agy 1.5.26: an alert whose call shows a secret", () => {
     expect(cardHashOf(blocks, card.menu)).toBe(askOf(shadow.surfaceOf(PANE)!.modal)!.hash);
   });
 });
+
+// Live 2026-12-09: a call taller than the screen, its head and rule off the top (agy/alert.ts). The pane reads
+// blocked, and the ask has no option: no tap approves a call the person cannot read whole.
+describe("agy 1.5.26: an alert taller than the screen", () => {
+  const TALL = fx("agy--v1526-subagent-approval-tall--w120.txt");
+
+  test("the shadow reads it as an ask, so the state engine marks the pane blocked", async () => {
+    const { pane, book } = rig(TALL);
+    const shadow = new SurfaceShadow({ mux: pane, pollMs: 1000, version: () => Promise.resolve("1.5.26"), compare: false, log: () => undefined, asks: { book, generation: () => GEN } });
+    // SAFETY: the shadow reads only `paneId` and `agent` of an AgentView (shadow.ts `observePane`).
+    await shadow.observe([{ paneId: PANE, agent: HARNESS } as AgentView]);
+    expect(shadow.askOnScreen(PANE)).toBe(true);
+    expect(askOf(shadow.surfaceOf(PANE)!.modal)).toMatchObject({ kind: "menu", options: [] });
+  });
+
+  test("an answer to it is refused and sends no key", async () => {
+    const { pane, poll, answer } = rig(TALL);
+    const reply = await answer(poll()!);
+    expect(reply.receipt.outcome).toBe("refused");
+    expect(pane.keysSeen).toEqual([]);
+  });
+});

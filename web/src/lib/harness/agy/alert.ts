@@ -26,7 +26,9 @@
 // it, and alt+j followed at once by a digit lost the digit to the main box
 // (agy--v1526-subagent-approval-draft--w120.txt). So the card offers no Manage and no Deny: a key
 // that leads to a screen the phone cannot answer is no button. The menu key whitelist has no alt key
-// either. Any other head or key row lifts nothing.
+// either. Any other head or key row lifts nothing. An alert whose head and rule are off the top of the
+// screen (a call taller than the screen) lifts as a card with no action: the pane reads blocked, the card
+// shows the rows on screen, and no tap approves a call the person cannot read whole.
 import { lineText, type StyledLine } from "../../blocks";
 import type { MenuModel } from "../menu-model";
 import { menuKeyFor } from "../menu-hints";
@@ -62,8 +64,9 @@ function railText(text: string): string | null {
 
 /**
  * The alert over agy's live input box, as a menu card with its one proven key, or null. The box must
- * stand right under the alert's key row, and the alert must read whole: its head, the rule under it,
- * and a key row of the proven segment and `alt+j manage`, every row on the rail.
+ * stand right under the alert's key row, and the alert must read whole for the key: its head, the rule
+ * under it, and a key row of the proven segment and `alt+j manage`, every row on the rail. With its head
+ * and rule off the top of the screen, the same key row lifts a card with no action.
  */
 export function detectAgyAlertRegion(lines: StyledLine[]): AgyAlertRegion | null {
   const texts = lines.map((line) => lineText(line).trimEnd());
@@ -77,20 +80,28 @@ export function detectAgyAlertRegion(lines: StyledLine[]): AgyAlertRegion | null
   if (keyRow === null) return null;
   let startLine = endLine;
   while (startLine > 0 && endLine - startLine < MAX_ALERT_ROWS && railText(texts[startLine - 1]!) !== null) startLine--;
-  if (startLine > 0 && railText(texts[startLine - 1]!) !== null) return null;
+  // More rail rows above the bound: an alert taller than any that reads whole. It lifts with no action below.
+  const cut = startLine > 0 && railText(texts[startLine - 1]!) !== null;
   if (endLine - startLine < 2) return null;
 
-  const head = railText(texts[startLine]!)!;
-  const rule = railText(texts[startLine + 1]!)!;
-  if (!isHorizontalRule(rule)) return null;
-  const alert = ALERTS.find((candidate) => candidate.head.test(head));
-  if (alert === undefined || keyRow !== `${alert.segment} · ${MANAGE}`) return null;
+  const alert = ALERTS.find((candidate) => keyRow === `${candidate.segment} · ${MANAGE}`);
+  if (alert === undefined) return null;
   const key = menuKeyFor(alert.segment.split(" ")[0]!);
   if (key === null) return null;
+  const head = railText(texts[startLine]!)!;
+  const rule = railText(texts[startLine + 1]!)!;
+  // The alert reads whole only from its head and the rule under it. A call taller than the screen pushes
+  // both off the top, and agy draws the call's tail and the key row alone (live 2026-12-09: a heredoc
+  // over the whole screen). The subagent still waits, so the card still stands and the pane reads
+  // blocked, but with no action: the person cannot read the call they would approve.
+  // A head and its rule that the lab did not see are another alert: nothing lifts, as before.
+  const headed = !cut && isHorizontalRule(rule);
+  if (headed && !alert.head.test(head)) return null;
+  const whole = headed;
 
   const model: MenuModel = {
-    title: head,
-    actions: [{ label: alert.label, keys: [key] }],
+    title: whole ? head : keyRow,
+    actions: whole ? [{ label: alert.label, keys: [key] }] : [],
     nav: { upDown: false },
     signature: texts.slice(startLine, endLine + 1).join("\n"),
     // The tap approves the tool call the alert prints, so the card shows it whole, wrapped.

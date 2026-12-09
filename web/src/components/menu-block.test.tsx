@@ -359,3 +359,20 @@ describe("MenuBlock over a subagent's approval", () => {
     expect(pre.className).toContain("overflow-x-auto");
   });
 });
+
+// An alert taller than the screen (agy/alert.ts): the card shows the rows on screen, wrapped, and offers no
+// action, since the person cannot read the call whole.
+describe("MenuBlock over an alert taller than the screen", () => {
+  it("shows the rows and no button but the Terminal control", () => {
+    const TALL = readFileSync(
+      join(import.meta.dirname, "..", "lib", "harness", "agy", "fixtures", "agy--v1526-subagent-approval-tall--w120.txt"),
+      "utf8",
+    );
+    const block = agyAdapter.buildBlocks(splitLines(parseAnsi(TALL))).find((b) => b.kind === "menu");
+    if (!block || block.kind !== "menu") throw new Error("the fixture lifted no menu block");
+    const { container } = render(<MenuBlock menu={block.menu} lines={block.lines} onAction={vi.fn()} />);
+    expect(container.querySelector("pre")!.textContent).toContain("PY)");
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.getAllByRole("button").length).toBe(1);
+  });
+});

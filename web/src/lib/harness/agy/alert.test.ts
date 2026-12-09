@@ -129,3 +129,51 @@ describe("agy 1.5.26: a subagent's alert over the box is a menu card, and the pa
     expect(detectAgyAlertRegion(rows.slice(0, at + 1))).toBeNull();
   });
 });
+
+// Live 2026-12-09: a subagent's call, a python heredoc, was taller than the screen. agy drew the call's tail
+// and the key row over the box, and the head and its rule were off the top; the rail read `Blocked · Bash`.
+// The pane must read blocked, and no tap may approve a call the person cannot read whole: the alert lifts
+// as a card with no action, titled by the key row it prints. A synthetic screen of the same shape,
+// agy--v1526-subagent-approval-tall--w120 (neutral text), in the phone's read (a line of the transcript
+// above) and in the bridge's viewport read (the rail from the top row).
+describe("agy 1.5.26: an alert taller than the screen", () => {
+  const TALL = "agy--v1526-subagent-approval-tall--w120.txt";
+  const fromTop = () => rowsOfFixture(TALL).slice(2);
+
+  it.each([
+    ["the phone's read", () => rowsOfFixture(TALL)],
+    ["the bridge's viewport read", fromTop],
+  ] as const)("%s: one card with no action, the rows on screen, wrapped", (_read, rows) => {
+    const blocks = agyAdapter.buildBlocks(rows());
+    expect(blocks.map((block) => block.kind)).toEqual(blocks.length === 1 ? ["menu"] : ["raw", "menu"]);
+    const menu = blocks.at(-1)!;
+    if (menu.kind !== "menu") throw new Error("no menu");
+    expect(menu.menu.title).toBe("ctrl+k approve · alt+j manage");
+    expect(menu.menu.actions).toEqual([]);
+    expect(menu.menu.wrapRows).toBe(true);
+    expect(lineText(menu.lines[0]!).trimEnd()).toBe(' ┃ print("rows written")');
+  });
+
+  it("the Surface carries an ask with no option: the pane reads blocked, the box takes no text, and nothing can be answered", () => {
+    for (const rows of [rowsOfFixture(TALL), fromTop()]) {
+      const surface = readScreen(rows, "agy", IDLE).surface;
+      expect(askOf(surface.modal)).toMatchObject({ kind: "menu", channel: "keys", options: [] });
+      expect(isFree(surface)).toBe(false);
+      expect(agyAdapter.composerReady!(rows)).toBe(false);
+    }
+  });
+
+  it("a whole alert keeps its one action: the head and the rule decide it", () => {
+    const menu = agyAdapter.buildBlocks(rowsOfFixture("agy--v1526-subagent-approval--w120.txt")).at(-1)!;
+    if (menu.kind !== "menu") throw new Error("no menu");
+    expect(menu.menu.actions).toEqual([{ label: "Approve", keys: ["ctrl+k"] }]);
+  });
+
+  it("rail rows past the bound above a key row lift no action either", () => {
+    const rows = fromTop();
+    const call = rows.slice(0, 4);
+    const taller = [...call, ...call, ...call, ...call, ...rows];
+    const region = detectAgyAlertRegion(taller)!;
+    expect(region.model.actions).toEqual([]);
+  });
+});
