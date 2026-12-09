@@ -18,7 +18,6 @@ import type { AgentView } from "../types.ts";
 import { AskAnswerer, AskBook, hashAsksAsThePhoneReads } from "./ask.ts";
 import { maskPaneRead } from "../answer-mask.ts";
 import { buildBlocks } from "../../web/src/lib/harness/index.ts";
-import { cardHashOf } from "../../web/src/lib/dialog-ask.ts";
 import { KeyGate } from "./key-gate.ts";
 import { RowRing, SessionLocks } from "./protocol.ts";
 import { RequestStore } from "./requests.ts";
@@ -196,7 +195,10 @@ describe("agy 1.5.26: an alert whose call shows a secret", () => {
     const blocks = buildBlocks(rows, { agent: HARNESS });
     const card = blocks.find((block) => block.kind === "menu");
     if (card === undefined || card.kind !== "menu") throw new Error("the masked rows lifted no menu card");
-    expect(cardHashOf(blocks, card.menu)).toBe(ask.hash);
+    // The phone's card hash (lib/dialog-ask.ts `cardHashOf`): the dialog lifted from the same blocks, when it is the card's.
+    const lifted = liftDialog(blocks)!;
+    expect(lifted.block).toBe(card);
+    expect(lifted.hash).toBe(ask.hash);
   });
 
   test("a tap under that hash approves the call with ctrl+k", async () => {
@@ -218,7 +220,7 @@ describe("agy 1.5.26: an alert whose call shows a secret", () => {
     const blocks = buildBlocks(splitLines(parseAnsi(SECRET)), { agent: HARNESS });
     const card = blocks.find((block) => block.kind === "menu");
     if (card === undefined || card.kind !== "menu") throw new Error("the rows lifted no menu card");
-    expect(cardHashOf(blocks, card.menu)).toBe(askOf(shadow.surfaceOf(PANE)!.modal)!.hash);
+    expect(liftDialog(blocks)!.hash).toBe(askOf(shadow.surfaceOf(PANE)!.modal)!.hash);
   });
 });
 
@@ -239,7 +241,7 @@ describe("agy 1.5.26: an alert taller than the screen", () => {
   test("an answer to it is refused and sends no key", async () => {
     const { pane, poll, answer } = rig(TALL);
     const reply = await answer(poll()!);
-    expect(reply.receipt.outcome).toBe("refused");
+    expect(reply.receipt?.outcome).toBe("refused");
     expect(pane.keysSeen).toEqual([]);
   });
 });
