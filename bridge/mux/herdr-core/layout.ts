@@ -46,6 +46,7 @@ export function isLocalAddress(address: string): boolean {
 const AGENT_BY_APP = new Map<string, string>([
   ["claude-code", "claude"],
   ["cursor-agent", "cursor"],
+  ["kiro-cli", "kiro"],
 ]);
 
 // Checked at load: every name above must be one the contract accepts.
