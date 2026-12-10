@@ -6,7 +6,7 @@
     "solo": {
       "model": "haiku",
       "skill": "98eb6ef9efe5fa69",
-      "recordedAt": "2026-12-10T11:41:05.887Z",
+      "recordedAt": "2026-12-10T17:56:55.505Z",
       "cases": [
         "claude.ask-remind",
         "claude.load-older",
@@ -26,7 +26,8 @@
         "claude.walky-space-outside",
         "claude.walky-space-refused",
         "claude.walky-space-reply",
-        "pi.walky-agents"
+        "pi.walky-agents",
+        "rig.before-first-case"
       ]
     },
     "crew": {
