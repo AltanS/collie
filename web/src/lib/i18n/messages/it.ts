@@ -893,6 +893,7 @@ export const it: Dictionary = {
   "chat.subagent.prompt": "Istruzione",
   "chat.subagent.report": "Rapporto",
   "chat.card.thinking": "Elaborazione",
+  "chat.card.recap": "Riepilogo",
   "chat.card.lines": "righe {from}–{to}",
   "chat.card.searchIn": "in {where}",
   "chat.card.status.running": "in esecuzione",

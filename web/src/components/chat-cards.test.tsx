@@ -531,6 +531,19 @@ describe("ItemView", () => {
     expect(screen.queryByRole("button", { name: /Thinking/ })).not.toBeInTheDocument();
   });
 
+  it("draws a progress line quieter than a reply, behind a dot", () => {
+    const { container } = render(<ItemView item={{ id: "k", kind: "thinking", text: "P2 is done", update: true }} />);
+    expect(container.querySelector('[data-progress-line="true"]')).not.toBeNull();
+    expect(screen.getByText("P2 is done").closest(".text-muted-foreground")).not.toBeNull();
+  });
+
+  it("draws a recap under its own label, apart from a reply", () => {
+    const { container } = render(<ItemView item={{ id: "r", kind: "reply", text: "Next: your word.", recap: true }} />);
+    expect(container.querySelector('[data-recap="true"]')).not.toBeNull();
+    expect(screen.getByText("Recap")).toBeInTheDocument();
+    expect(screen.getByText("Next: your word.")).toBeInTheDocument();
+  });
+
   it("sets a notice apart from speech", () => {
     render(<ItemView item={{ id: "n", kind: "notice", text: "Image: /api/image/7" }} />);
     expect(screen.getByText("Image: /api/image/7")).toBeInTheDocument();

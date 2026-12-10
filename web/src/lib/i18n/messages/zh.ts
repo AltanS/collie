@@ -933,6 +933,7 @@ export const zh: Dictionary = {
   "chat.subagent.prompt": "提示词",
   "chat.subagent.report": "报告",
   "chat.card.thinking": "思考过程",
+  "chat.card.recap": "回顾",
   "chat.card.lines": "第 {from}–{to} 行",
   "chat.card.searchIn": "在 {where} 中",
   "chat.card.status.running": "运行中",

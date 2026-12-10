@@ -38,7 +38,12 @@ export type PaneScreen = () => Promise<string | null>;
 
 /** One renderable piece of a turn. Deliberately small — the phone renders these as text nodes. */
 export type TranscriptPart =
-  | { kind: "text"; text: string; truncated?: boolean }
+  /**
+   * `recap`: the harness wrote this text to the person as a recap of the session when they came back to it, not as a
+   * reply to a prompt. Claude Code writes it as a `system` row of subtype `away_summary` and prints it as
+   * `※ recap: …` (2.1.34x). Chat draws it apart from replies; every other reader takes it as the agent's text.
+   */
+  | { kind: "text"; text: string; truncated?: boolean; recap?: true }
   /**
    * Extended-thinking text. Whether this ever carries anything is per-harness: Claude Code mostly
    * persists `thinking` blocks with the text stripped, while Codex and pi both write real reasoning

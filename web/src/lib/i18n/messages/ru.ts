@@ -903,6 +903,7 @@ export const ru: Dictionary = {
   "chat.subagent.prompt": "Запрос",
   "chat.subagent.report": "Отчёт",
   "chat.card.thinking": "Осмысление",
+  "chat.card.recap": "Сводка",
   "chat.card.lines": "строки {from}–{to}",
   "chat.card.searchIn": "в {where}",
   "chat.card.status.running": "выполняется",

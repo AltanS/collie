@@ -945,6 +945,7 @@ export const ko: Dictionary = {
   "chat.subagent.prompt": "프롬프트",
   "chat.subagent.report": "보고서",
   "chat.card.thinking": "사고 과정",
+  "chat.card.recap": "요약",
   "chat.card.lines": "{from}–{to}행",
   "chat.card.searchIn": "{where} 내",
   "chat.card.status.running": "실행 중",

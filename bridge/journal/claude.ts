@@ -278,6 +278,17 @@ function localCommandContent(row: RawRow): string | null {
   return isEnvelope("command-name", text) || isEnvelope("local-command-stdout", text) ? row.content : null;
 }
 
+/**
+ * The text of a recap row, `system` / `away_summary`: what Claude Code prints as `※ recap: …` when the person comes
+ * back to a session that sat idle (2.1.34x). Its own tail, "(turn off recaps in /config)", is a hint for the
+ * terminal and is cut. Null for any other row, and for an empty one.
+ */
+function awaySummary(row: RawRow): string | null {
+  if (row.subtype !== "away_summary" || typeof row.content !== "string") return null;
+  const text = stripAnsi(row.content).replace(/\s*\(turn off recaps in \/config\)\s*$/, "").trim();
+  return text === "" ? null : text;
+}
+
 /** Flatten a `tool_result.content`, which is either a plain string or a list of text blocks. */
 function toolResultText(content: JsonValue | undefined): string {
   if (typeof content === "string") return content;
@@ -1077,6 +1088,18 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // rows and 319 stdout rows across the local logs on 2026-10-08). Same envelope, other carrier, and
     // never both for one run (the two `/model` pairs found were separate runs minutes apart), so it is
     // read through the `user` path below and cannot show twice.
+    //
+    // A second `system` row is speech too: `away_summary`, the recap Claude Code writes to the person when they come
+    // back to an idle session. It is the agent's text, so it is an `assistant` turn, and its part is marked `recap`
+    // so Chat can set it apart from a reply.
+    const recap = type === "system" ? awaySummary(row) : null;
+    if (recap !== null) {
+      if (row.isSidechain === true && !opts.includeSidechains) return NO_CHANGE;
+      const at = typeof row.timestamp === "string" ? row.timestamp : "";
+      const id = typeof row.uuid === "string" ? row.uuid : "";
+      entries.push({ uuid: id, ts: at, role: "assistant", parts: [{ kind: "text", text: recap, recap: true }] });
+      return reduction(entries, changed);
+    }
     const systemCommand = type === "system" ? localCommandContent(row) : null;
     if (type !== "user" && type !== "assistant" && systemCommand === null && absorbed === null) return NO_CHANGE;
     if (row.isSidechain === true && !opts.includeSidechains) return NO_CHANGE;

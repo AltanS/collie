@@ -1078,6 +1078,7 @@ export const en = {
   "chat.subagent.prompt": "Prompt",
   "chat.subagent.report": "Report",
   "chat.card.thinking": "Thinking",
+  "chat.card.recap": "Recap",
   "chat.card.lines": "lines {from}–{to}",
   // Where a search ran, after the query it ran for. `{where}` is a folder, shown verbatim.
   "chat.card.searchIn": "in {where}",

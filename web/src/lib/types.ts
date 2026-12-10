@@ -1700,7 +1700,8 @@ export type ToolCall =
  * hand-mirrored across the two sides, as with every other response here).
  */
 export type TranscriptPart =
-  | { kind: "text"; text: string; truncated?: boolean }
+  // `recap`: a recap the harness wrote to the person when they came back to the session (bridge/journal/types.ts).
+  | { kind: "text"; text: string; truncated?: boolean; recap?: true }
   // `update`: a progress line the harness prints to the person, not reasoning (bridge/journal/types.ts).
   | { kind: "thinking"; text: string; truncated?: boolean; update?: true }
   | { kind: "image"; url: string; mimeType?: string }

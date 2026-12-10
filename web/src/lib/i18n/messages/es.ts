@@ -959,6 +959,7 @@ export const es: Dictionary = {
   "chat.subagent.prompt": "Instrucción",
   "chat.subagent.report": "Informe",
   "chat.card.thinking": "Razonamiento",
+  "chat.card.recap": "Resumen",
   "chat.card.lines": "líneas {from}–{to}",
   "chat.card.searchIn": "en {where}",
   "chat.card.status.running": "en ejecución",

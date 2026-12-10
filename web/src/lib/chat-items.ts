@@ -48,7 +48,8 @@ export type ChatItem =
   | { id: string; ts?: string; kind: "user"; text: string; requestId?: string; walky?: EnvelopeHeader }
   // `partial`: the program is still writing this text and will write it again under the same id (a durable pane,
   // WIRE.md 7.15). The card draws a cursor at its end until the flag goes.
-  | { id: string; ts?: string; kind: "reply"; text: string; partial?: true }
+  // `recap`: the harness wrote this to the person as a recap of the session when they came back to it.
+  | { id: string; ts?: string; kind: "reply"; text: string; partial?: true; recap?: true }
   // `update`: the harness prints this to the person as a progress line, so it draws as speech, outside any fold.
   | { id: string; ts?: string; kind: "thinking"; text: string; partial?: true; update?: true }
   | { id: string; ts?: string; kind: "notice"; text: string; note?: true; partial?: true }
@@ -70,7 +71,11 @@ export function isProgressLine(item: ChatItem): boolean {
  * grow any more (WIRE.md 7.15 lets a reader draw it as final), so no cursor is left on it.
  */
 export function finished(item: ChatItem): ChatItem {
-  if (item.kind === "reply") return { id: item.id, ts: item.ts, kind: "reply", text: item.text };
+  if (item.kind === "reply") {
+    const done: Extract<ChatItem, { kind: "reply" }> = { id: item.id, ts: item.ts, kind: "reply", text: item.text };
+    if (item.recap === true) done.recap = true;
+    return done;
+  }
   if (item.kind === "thinking") {
     const done: Extract<ChatItem, { kind: "thinking" }> = { id: item.id, ts: item.ts, kind: "thinking", text: item.text };
     if (item.update === true) done.update = true;
@@ -182,11 +187,13 @@ export function itemsOf(entry: TranscriptEntry, showCompactions = false): ChatIt
           return;
         }
         firstText = false;
-        items.push(
-          said === "notice"
-            ? { id, ts, kind: said, text: part.text, note: true, ...grows }
-            : { id, ts, kind: said, text: part.text, ...grows },
-        );
+        if (said === "notice") {
+          items.push({ id, ts, kind: said, text: part.text, note: true, ...grows });
+          return;
+        }
+        const reply: Extract<ChatItem, { kind: "reply" }> = { id, ts, kind: said, text: part.text, ...grows };
+        if (part.recap === true) reply.recap = true;
+        items.push(reply);
         return;
       }
       case "thinking": {

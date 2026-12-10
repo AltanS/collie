@@ -203,6 +203,13 @@ describe("a durable turn that is still being written, and a line with a request 
     expect(itemsOf(entry({ parts: [{ kind: "thinking", text: "hm" }] }))[0]).not.toHaveProperty("update");
   });
 
+  it("carries a recap's flag onto its reply item, and finished keeps it", () => {
+    const [recap] = itemsOf(entry({ role: "assistant", parts: [{ kind: "text", text: "Next: your word.", recap: true }] }));
+    expect(recap).toMatchObject({ kind: "reply", text: "Next: your word.", recap: true });
+    expect(finished(recap!)).toEqual({ id: recap!.id, ts: recap!.ts, kind: "reply", text: "Next: your word.", recap: true });
+    expect(itemsOf(entry({ role: "assistant", parts: [{ kind: "text", text: "Hi" }] }))[0]).not.toHaveProperty("recap");
+  });
+
   it("finished drops partial and nothing else", () => {
     const [grown] = itemsOf(entry({ partial: true, parts: [{ kind: "text", text: "Half" }] }));
     expect(grown).toMatchObject({ partial: true });

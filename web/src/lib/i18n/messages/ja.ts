@@ -944,6 +944,7 @@ export const ja: Dictionary = {
   "chat.subagent.prompt": "プロンプト",
   "chat.subagent.report": "レポート",
   "chat.card.thinking": "思考",
+  "chat.card.recap": "まとめ",
   "chat.card.lines": "{from}–{to} 行",
   "chat.card.searchIn": "{where} 内",
   "chat.card.status.running": "実行中",

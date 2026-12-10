@@ -889,6 +889,7 @@ export const tr: Dictionary = {
   "chat.subagent.prompt": "Görev istemi",
   "chat.subagent.report": "Rapor",
   "chat.card.thinking": "Düşünüyor",
+  "chat.card.recap": "Özet",
   "chat.card.lines": "{from}–{to} satırları",
   "chat.card.searchIn": "{where} içinde",
   "chat.card.status.running": "çalışıyor",

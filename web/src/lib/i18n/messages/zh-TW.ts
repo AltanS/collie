@@ -932,6 +932,7 @@ export const zhTW: Dictionary = {
   "chat.subagent.prompt": "提示詞",
   "chat.subagent.report": "報告",
   "chat.card.thinking": "思考過程",
+  "chat.card.recap": "回顧",
   "chat.card.lines": "第 {from}–{to} 行",
   "chat.card.searchIn": "在 {where} 中",
   "chat.card.status.running": "執行中",

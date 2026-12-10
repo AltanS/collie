@@ -428,6 +428,34 @@ function Speech({ text, partial }: { text: string; partial: boolean }) {
   return <Growing partial={partial}><MarkdownText text={text} stretches /></Growing>;
 }
 
+/**
+ * A progress line the agent printed to the person: speech, so never behind a fold, but quieter than a reply. Muted
+ * ink at the stream's text size, behind a small dot, as the terminal sets it apart with its own `●`.
+ */
+function ProgressLine({ text, partial }: { text: string; partial: boolean }) {
+  return (
+    <Growing partial={partial}>
+      <div data-progress-line="true" className="flex gap-2.5">
+        <span aria-hidden="true" className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
+        <MarkdownText text={text} className="min-w-0 flex-1 text-muted-foreground" />
+      </div>
+    </Growing>
+  );
+}
+
+/** A recap the harness wrote to the person when they came back to the session: muted, under its own label. */
+function Recap({ text }: { text: string }) {
+  return (
+    <div data-recap="true" className="flex flex-col">
+      <SectionLabel placement="above">
+        <span aria-hidden="true">※ </span>
+        {t("chat.card.recap")}
+      </SectionLabel>
+      <MarkdownText text={text} className="text-muted-foreground" />
+    </div>
+  );
+}
+
 export const ItemView = memo(function ItemView({ item }: { item: ChatItem }) {
   useLocale();
   const waiting = useContext(CardWaitingCtx)[item.id];
@@ -439,10 +467,11 @@ export const ItemView = memo(function ItemView({ item }: { item: ChatItem }) {
       // drawn without them, and only on a turn the bridge marks as sent through the view (display only).
       return item.walky === undefined ? <ViewUserTurn text={item.text} ts={item.ts} /> : <EnvelopeTurn text={item.text} ts={item.ts} header={item.walky} />;
     case "reply":
+      if (item.recap === true) return <Recap text={item.text} />;
       return <Speech text={item.text} partial={item.partial === true} />;
     case "thinking":
-      // A progress line the agent printed to the person reads as its reply does, not behind a fold.
-      if (isProgressLine(item)) return <Speech text={item.text} partial={item.partial === true} />;
+      // A progress line the agent printed to the person is speech, not behind a fold, but quieter than a reply.
+      if (isProgressLine(item)) return <ProgressLine text={item.text} partial={item.partial === true} />;
       return (
         <Disclosure label={t("chat.card.thinking")} icon="disclosure">
           {() => (
