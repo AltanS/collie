@@ -48,6 +48,10 @@ phone for the operator. The body cannot change the header.
 
 ## How to answer
 
+Reply only when the sender asked a question, asked you to confirm something, or is blocked until it has your
+result. Do not reply to an update for your information, to "thanks" or "got it", or to a message that ends with
+"No reply needed", even though `inbox` prints a `reply` command under it. A reply that answers nothing starts a loop.
+
 Answer a message from an agent with `reply`. Do not answer it in your own output: the agent cannot
 see it.
 
@@ -196,6 +200,7 @@ them. Your operator still can. `/opt/collie/bin/collie walky on` turns it on aga
 - You need something from another session, and you can say it in a few sentences.
 - You finished work another session waits on.
 - Keep to one topic. Say what you need back, or say that nothing is needed.
+- End an update that needs no answer with "No reply needed."
 - Write the body so it makes sense with no other context. The reader has not seen your session.
 - When you name another session in the body, write its full address as `who` prints it, not a pane id, a window id or a label alone.
 

@@ -542,7 +542,7 @@ describe("the help and the skill", () => {
   test("the skill's recording key did not move", () => {
     // The key of the rig's recordings (web/e2e/rig/replay/skill-text.ts). The rig renders the skill with the
     // Asks block off, so a change inside that block keeps it; a change outside it moves it, and every
-    // recording of the browser leg is made again. It moved last for the folder example in the walky who table.
-    expect(skillHash()).toBe("bfdf1fe8069f638c");
+    // recording of the browser leg is made again. It moved last for the rule on when to reply (no reply loops).
+    expect(skillHash()).toBe("98eb6ef9efe5fa69");
   });
 });
