@@ -58,6 +58,19 @@ export function inNvm(name: string, nvmRoot: string = join(HOME, ".config", "nvm
 
 const PI_PACKAGE = "@earendil-works/pi-coding-agent";
 
+/** The package root of a pi managed install whose launcher is `launcher` (real path), or null for any other layout. */
+function piManagedPackage(launcher: string): string | null {
+  const agent = dirname(dirname(launcher));
+  let version: string;
+  try {
+    version = readFileSync(join(agent, "install", "current-version"), "utf8").trim();
+  } catch {
+    return null;
+  }
+  const root = join(agent, "install", "releases", version, "node_modules", PI_PACKAGE);
+  return version !== "" && isPackageRoot(root, PI_PACKAGE) ? root : null;
+}
+
 /** True when `dir` holds a package.json named `name`. */
 function isPackageRoot(dir: string, name: string): boolean {
   try {
@@ -71,7 +84,9 @@ function isPackageRoot(dir: string, name: string): boolean {
  * pi's stock example extensions folder. The binary's real path lies inside the package
  * (`.../@earendil-works/pi-coding-agent/dist/.../cli.js`), so the walk goes up from there to the
  * package root, wherever the version manager or a stray install put the link. When the walk finds no
- * such package, the old guess beside the binary's own directory stands.
+ * such package, the old guess beside the binary's own directory stands. pi 1.9.0's own installer puts a
+ * shell launcher at `<agent>/bin/pi` that runs `<agent>/install/releases/<current-version>/`; the
+ * package sits inside that release (2026-12-10: the leg found no examples, and pi had no question tool).
  */
 export function piExamplesDir(bin: string): string {
   let real = bin;
@@ -80,6 +95,8 @@ export function piExamplesDir(bin: string): string {
   } catch {
     // no such file: the guess below
   }
+  const managed = piManagedPackage(real);
+  if (managed !== null) return join(managed, "examples", "extensions");
   for (let dir = dirname(real); ; dir = dirname(dir)) {
     if (isPackageRoot(dir, PI_PACKAGE)) return join(dir, "examples", "extensions");
     if (dirname(dir) === dir) break;
