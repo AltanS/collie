@@ -23,6 +23,9 @@ export const HERDR_NAMESPACE = "herdr";
  */
 export const HERDR_CORE_NAMESPACE = "herdr-core";
 
+/** The scope of a Rex marker read in a block that has no `REX_SERVER`, as Rex 1.0 exports none. */
+export const REX_SERVER_UNSET = "rex:server-unset";
+
 /**
  * Where a multiplexer's pane identity lives in the environment of a process running inside it.
  *
@@ -44,6 +47,8 @@ interface MuxEnvMarker {
   readonly scopeVar: string;
   /** The scope value inside that variable, for a variable that carries more than the scope. */
   scopeOf(raw: string): string;
+  /** The scope of a marker whose scope variable is missing. Only a multiplexer whose pane ids are unique across its servers names one. */
+  readonly scopeWhenUnset?: string;
 }
 
 const MUX_ENV_MARKERS: readonly MuxEnvMarker[] = [
@@ -96,6 +101,7 @@ const MUX_ENV_MARKERS: readonly MuxEnvMarker[] = [
     paneVar: "REX_BLOCK",
     scopeVar: "REX_SERVER",
     scopeOf: (raw) => raw,
+    scopeWhenUnset: REX_SERVER_UNSET,
   },
 ];
 
@@ -104,15 +110,16 @@ const MUX_ENV_MARKERS: readonly MuxEnvMarker[] = [
  * zellij and the other way round) and the emitter cannot know which one Collie is driving.
  *
  * A namespace whose scope variable is missing is skipped rather than given a default: without the
- * addressing space, `%7` from another tmux server would join to this pane's agent.
+ * addressing space, `%7` from another tmux server would join to this pane's agent. A row with
+ * `scopeWhenUnset` gets that scope instead.
  */
 export function readEnvMarkers(env: MarkerEnv): BeaconMarker[] {
   const markers: BeaconMarker[] = [];
   for (const source of MUX_ENV_MARKERS) {
     const pane = env[source.paneVar]?.trim();
+    if (!pane) continue;
     const rawScope = env[source.scopeVar]?.trim();
-    if (!pane || !rawScope) continue;
-    const scope = source.scopeOf(rawScope).trim();
+    const scope = rawScope ? source.scopeOf(rawScope).trim() : (source.scopeWhenUnset ?? "");
     if (scope === "") continue;
     markers.push({ namespace: source.namespace, scope, pane });
   }
