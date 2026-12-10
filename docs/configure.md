@@ -1663,7 +1663,7 @@ browser, and a device that already chose the terminal keeps it. **Chat view** in
 switches back.
 
 A progress line Claude Code prints to you in the middle of a turn, `● … · summary` in the
-terminal, is stored in its log as thinking. Chat draws it as a reply, outside the fold.
+terminal, shows in Chat as a reply, not behind the Thinking fold.
 
 When you queue a message while Claude Code works, Chat shows it on a **Waiting to send** card, and
 the card's **Send now** button sends the whole queue to the running turn at once. Only Claude Code
