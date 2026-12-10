@@ -17,6 +17,7 @@
 // adding the agent's conversation id, which Rex does not know and History needs.
 
 import type { BeaconMatcher } from "../../beacon/decorate.ts";
+import { REX_SERVER_UNSET } from "../../beacon/env-markers.ts";
 import type { MuxPane } from "../types.ts";
 import type { RexExec } from "./exec.ts";
 import { primaryListener } from "./protocol.ts";
@@ -41,7 +42,8 @@ export function rexBeaconMatcher(namespace: string, exec: RexExec): BeaconMatche
       return scope;
     },
     matches(pane: Pick<MuxPane, "paneId">, marker, ownScope): boolean {
-      return marker.pane === pane.paneId && rexScopeKey(marker.scope) === ownScope;
+      if (marker.pane !== pane.paneId) return false;
+      return marker.scope === REX_SERVER_UNSET || rexScopeKey(marker.scope) === ownScope;
     },
     notesWithoutHooks: {
       agentDetection: "Rex names each block's agent from the program's own status report.",

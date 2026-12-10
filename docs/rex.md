@@ -73,7 +73,9 @@ own shell prints, for example with `printf` at the prompt, so a plain shell neve
 that needs you. A program that you start from the shell can still claim any status while it runs.
 
 Rex does not know the conversation id, so a pane's History needs the hooks. They name the session
-through `$REX_BLOCK` and `$REX_SERVER`, which Rex sets in every block.
+through `$REX_BLOCK`, which Rex sets in every block. The Rex build that Collie was tested on also
+sets `$REX_SERVER`, and Collie then checks that the block is on its own server. Rex 1.0.1 does not
+set it, so Collie joins on the block id alone, which is unique.
 
 The endpoint is the Rex server. Leave it empty to use the server that `rex` finds by itself, or set
 anything `rex -S` takes. Collie asks `rex` never to start a server: start yours with
