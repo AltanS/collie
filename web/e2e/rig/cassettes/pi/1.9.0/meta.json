@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "harness": "pi",
+  "version": "1.9.0",
+  "legs": {
+    "solo": {
+      "model": "openrouter/anthropic/claude-haiku-4.5",
+      "skill": "98eb6ef9efe5fa69",
+      "recordedAt": "2026-12-10T12:47:23.144Z",
+      "cases": [
+        "claude.walky-broadcast",
+        "pi.load-older",
+        "pi.permission",
+        "pi.pick-many",
+        "pi.steer",
+        "pi.stop-pi",
+        "pi.stream-send",
+        "pi.walky-agents",
+        "pi.walky-busy",
+        "pi.walky-operator"
+      ]
+    },
+    "crew": {
+      "model": "openrouter/anthropic/claude-haiku-4.5",
+      "skill": "98eb6ef9efe5fa69",
+      "recordedAt": "2026-12-10T11:48:48.552Z",
+      "cases": [
+        "claude.walky-crew-agents",
+        "claude.walky-crew-broadcast",
+        "claude.walky-crew-member-to-lead"
+      ]
+    }
+  }
+}
