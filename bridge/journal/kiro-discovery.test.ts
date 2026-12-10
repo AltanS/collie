@@ -38,8 +38,11 @@ function discover(roots: readonly string[]): NonNullable<JournalAdapter["discove
 
 afterEach(removeKiroSandboxes);
 
+// Reads /proc and spawns `sleep` and `sh`: Linux only, as Kiro discovery by ancestry is.
+const linuxTest = test.skipIf(process.platform !== "linux");
+
 describe("Kiro 3.10 process layout", () => {
-  test("the TUI script under runtime/<version>/ is recognised, and a lock held by its child names the session", async () => {
+  linuxTest("the TUI script under runtime/<version>/ is recognised, and a lock held by its child names the session", async () => {
     // Given: a lock held by a child of this process, and this process standing in for the TUI.
     const root = await kiroSandbox();
     const child = Bun.spawn(["sleep", "30"]);
@@ -55,7 +58,7 @@ describe("Kiro 3.10 process layout", () => {
     }
   });
 
-  test("a lock the TUI holds itself wins over one held below it, as before 3.10", async () => {
+  linuxTest("a lock the TUI holds itself wins over one held below it, as before 3.10", async () => {
     // Given: the TUI's own lock (pre-3.10), and a nested Kiro run from its shell holding another.
     const root = await kiroSandbox();
     const child = Bun.spawn(["sleep", "30"]);
@@ -69,12 +72,12 @@ describe("Kiro 3.10 process layout", () => {
     }
   });
 
-  test("a herdr-core leader `kiro-cli` finds the lock held by a process below it", async () => {
+  linuxTest("a herdr-core leader `kiro-cli` finds the lock held by a process below it", async () => {
     // Given: herdr-core lists only the group leader, and the lock holder is its grandchild.
     const root = await kiroSandbox();
     const middle = Bun.spawn(["sh", "-c", "sleep 30 & wait"]);
+    let grandchild = 0;
     try {
-      let grandchild = 0;
       for (let tries = 0; tries < 50 && grandchild === 0; tries += 1) {
         await Bun.sleep(20);
         grandchild = Number((await Bun.file(`/proc/${middle.pid}/task/${middle.pid}/children`).text().catch(() => "")).trim().split(" ")[0] || 0);
@@ -84,6 +87,14 @@ describe("Kiro 3.10 process layout", () => {
       expect(await discover([root])("/shared", { processes: [{ pid: process.pid, argv: ["kiro-cli"] }] })).toEqual({ kind: "id", value: ID });
     } finally {
       middle.kill();
+      // The `sleep` below `sh` outlives a kill of `sh`; end it too.
+      if (grandchild > 0) {
+        try {
+          process.kill(grandchild);
+        } catch {
+          // Already gone.
+        }
+      }
     }
   });
 });

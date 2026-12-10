@@ -9,12 +9,15 @@
 // locks for tens of milliseconds; discovery refuses that overlap. A sub-agent holds no lock.
 //
 // What has to agree before a session is returned:
-//  - exactly one foreground process is the Kiro TUI, by its argv. The multiplexer reads that list
-//    for each request (Herdr asks the OS every time), so it is as fresh as the request;
-//  - exactly one lock under the roots names that pid, in a scan that saw every session folder;
+//  - exactly one foreground process is the Kiro TUI, by its argv, or, when no TUI is listed (the
+//    Herdr core lists only the group leader), exactly one `kiro-cli` launcher. The multiplexer reads
+//    that list for each request (Herdr asks the OS every time), so it is as fresh as the request;
+//  - exactly one lock under the roots names that pid, in a scan that saw every session folder; with
+//    none, exactly one lock held by a process at most 8 parents below it (kiro-cli 3.10);
 //  - the source's own resolve lands on that very log.
 // A Kiro that crashed leaves its lock behind. If a later process in the pane gets the same pid, this
-// would show it the crashed session; pids are reused rarely enough that discovery accepts that.
+// would show it the crashed session; pids are reused rarely enough that discovery accepts that. The
+// match by ancestry widens this to any process below the pane's Kiro, still rare.
 
 import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
