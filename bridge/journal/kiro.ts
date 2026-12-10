@@ -24,13 +24,13 @@ import type { JournalAdapter, TranscriptEntry, TranscriptPart } from "./types.ts
  * context the agent adds for the model, the approval prompt (the call's own row records the
  * outcome), and the compaction marker (the summary row after it is shown).
  */
-const SILENT_ROWS = ["agent_note", "session_start", "session_metadata", "session_event", "turn_start", "turn_end", "usage_summary", "pending_interaction", "interaction_resolved", "tombstone"];
+const SILENT_ROWS = ["agent_note", "session_start", "session_metadata", "session_event", "steering_inclusion", "turn_start", "turn_end", "usage_summary", "pending_interaction", "interaction_resolved", "tombstone"];
 
 const KIRO_KNOWN: KnownTypes = {
   rows: ["user", "assistant", "tool_call", "tool_result", "sub_agent_start", "sub_agent_complete", ...SILENT_ROWS],
   roles: [],
   // An assistant row's `operationType`: `Say` is a reply, `Summary` the text /compact writes.
-  parts: ["Say", "Summary"],
+  parts: ["Say", "Summary", "Reasoning"],
 };
 
 const STEERING_NOTE = /\[STEERING steer-[A-Za-z0-9-]{1,64}: ([^\]\n]{0,2000})\]/g;

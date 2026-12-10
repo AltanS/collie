@@ -4,7 +4,7 @@
 // project), so neither cwd nor the newest session says which one a pane shows. Discovery needs the
 // pane's foreground process list and refuses without it; there is no folder fallback.
 //
-// Observed on kiro-cli 2.32.0: the V3 TUI holds <bucket>/<id>/.lock, {pid, started_at}, for the
+// Observed on kiro-cli 2.32.0 (3.10: the lock is held by the TUI's child): the V3 TUI holds <bucket>/<id>/.lock, {pid, started_at}, for the
 // session it shows. The lock moves on /clear, /rewind and a /sessions switch. A switch holds both
 // locks for tens of milliseconds; discovery refuses that overlap. A sub-agent holds no lock.
 //
@@ -51,7 +51,8 @@ function kiroArgv(argv: readonly string[]): boolean {
   if (basename(argv[0] ?? "") !== "bun") return false;
   const at = argv.findIndex((arg, index) => index > 0 && !arg.startsWith("-"));
   if (at < 0 || argv.slice(1, at).some((flag) => BUN_CODE_FLAGS.has(flag))) return false;
-  return /(?:^|[/\\])kiro-cli[/\\]tui\.js$/.test(argv[at] ?? "");
+  // kiro-cli 3.10 moved the script to kiro-cli/runtime/<version>/tui.js.
+  return /(?:^|[/\\])kiro-cli[/\\](?:runtime[/\\][^/\\]+[/\\])?tui\.js$/.test(argv[at] ?? "");
 }
 
 /** The pid the lock in a session folder under `root` names, or null when there is no such lock. */
@@ -71,14 +72,41 @@ async function lockPid(session: string, root: string): Promise<number | null> {
   }
 }
 
+/** The parent of `pid` from /proc, or null when it cannot be read (not Linux, or the process is gone). */
+async function parentPid(pid: number): Promise<number | null> {
+  const line = await readFile(`/proc/${pid}/stat`, "utf8").catch(() => null);
+  // Format: pid (comm) state ppid ...; comm may contain spaces and parentheses, so cut at the last ")".
+  const ppid = line === null ? Number.NaN : Number(line.slice(line.lastIndexOf(")") + 2).split(" ")[1]);
+  return validPid(ppid) ? ppid : null;
+}
+
+/** How many parents a lock holder may sit below the pane's Kiro: kiro-cli 3.10 under a sandbox is five. */
+const MAX_ANCESTRY = 8;
+
+/** Whether `pid` is `owner` or runs below it, within {@link MAX_ANCESTRY} parents. */
+async function descendsFrom(pid: number, owner: number): Promise<boolean> {
+  let at: number | null = pid;
+  for (let depth = 0; at !== null && at > 1 && depth <= MAX_ANCESTRY; depth += 1) {
+    if (at === owner) return true;
+    at = await parentPid(at);
+  }
+  return false;
+}
+
 /**
  * The one session whose lock `pid` holds, or null when there is none, several, or the scan reached
  * its entry limit. Every session is scanned, never only a --resume-id in the TUI's argv: the argv
  * keeps the session it started with after a /sessions switch moves the lock.
  */
 async function onlyLockOf(roots: readonly string[], pid: number): Promise<Candidate | null> {
+  // A lock `pid` holds itself wins, as before kiro-cli 3.10. Only without one is a lock held below it
+  // taken: 3.10 takes the lock in the TUI's agent server, and herdr-core names only the launcher.
+  const below = new Map<number, boolean>();
   let left = MAX_SCAN_ENTRIES;
-  let found: Candidate | null = null;
+  let exact: Candidate | null = null;
+  let exactCount = 0;
+  let nested: Candidate | null = null;
+  let nestedCount = 0;
   for (const root of roots) {
     for (const bucket of await readdir(root).catch(() => [])) {
       const sessions = await readdir(join(root, bucket)).catch(() => []);
@@ -87,13 +115,26 @@ async function onlyLockOf(roots: readonly string[], pid: number): Promise<Candid
       for (const id of sessions) {
         if (!isKiroSessionId(id)) continue;
         const path = join(root, bucket, id);
-        if ((await lockPid(path, root)) !== pid) continue;
-        if (found !== null) return null;
-        found = { id, path, root };
+        const lock = await lockPid(path, root);
+        if (lock === null) continue;
+        if (lock === pid) {
+          exact = { id, path, root };
+          exactCount += 1;
+          continue;
+        }
+        let mine = below.get(lock);
+        if (mine === undefined) {
+          mine = await descendsFrom(lock, pid);
+          below.set(lock, mine);
+        }
+        if (!mine) continue;
+        nested = { id, path, root };
+        nestedCount += 1;
       }
     }
   }
-  return found;
+  if (exactCount > 0) return exactCount === 1 ? exact : null;
+  return nestedCount === 1 ? nested : null;
 }
 
 /** Discovery for one Kiro journal: it scans `roots`, the source's own, and checks its answer through the source's resolve. */
@@ -107,6 +148,13 @@ export function createKiroDiscovery(
     const owners = new Set<number>();
     for (const process of listed) {
       if (validPid(process.pid) && kiroArgv(process.argv)) owners.add(process.pid);
+    }
+    // herdr-core reports only the foreground group's leader, the `kiro-cli` launcher, so take it
+    // when no TUI is listed; the lock is then matched by ancestry.
+    if (owners.size === 0) {
+      for (const process of listed) {
+        if (validPid(process.pid) && basename(process.argv[0] ?? "") === "kiro-cli") owners.add(process.pid);
+      }
     }
     // More than one foreground Kiro is not proof of which one owns this pane.
     const [pid] = owners;
