@@ -16,7 +16,7 @@
 
 pkgname=collie-bin
 _pkgname=collie
-pkgver=1.32.1
+pkgver=1.32.2
 pkgrel=1
 pkgdesc="Phone web UI for the AI agents running in your terminal, served over Tailscale (official binary release)"
 arch=('x86_64' 'aarch64')
@@ -69,8 +69,8 @@ source_aarch64=("$pkgname-$pkgver-aarch64.tar.gz::$_baseurl/collie-$pkgver-linux
 # three lines — `pkgver` above and the two arrays below — are the only ones
 # `scripts/refresh-packages.ts` rewrites, and it copies them from that manifest. Nothing here
 # hashes a file itself.
-sha256sums_x86_64=('abd3586e1f7dd837286dc2a0e3d3a6a1d95256894f69f4e5fd737105bce304d2')
-sha256sums_aarch64=('010abbf4602499822c55b1006dc9d96ec62ded196683e43404100a5c64a2fbae')
+sha256sums_x86_64=('1ece5fd9e0029e88fd80bd578444850e62ec522fd64c2c056a6a87caea3bf7a5')
+sha256sums_aarch64=('23627acdce035800e45ee6b74a7378b1ed918a941a8fece45499896145768279')
 
 # The tarball's own directory name, which carries the upstream platform spelling rather than $CARCH.
 _distdir() {
