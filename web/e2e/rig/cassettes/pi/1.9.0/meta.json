@@ -6,7 +6,7 @@
     "solo": {
       "model": "openrouter/anthropic/claude-haiku-4.5",
       "skill": "98eb6ef9efe5fa69",
-      "recordedAt": "2026-12-10T12:47:23.144Z",
+      "recordedAt": "2026-12-10T16:56:23.500Z",
       "cases": [
         "claude.walky-broadcast",
         "pi.load-older",
@@ -23,7 +23,7 @@
     "crew": {
       "model": "openrouter/anthropic/claude-haiku-4.5",
       "skill": "98eb6ef9efe5fa69",
-      "recordedAt": "2026-12-10T11:48:48.552Z",
+      "recordedAt": "2026-12-10T17:02:43.215Z",
       "cases": [
         "claude.walky-crew-agents",
         "claude.walky-crew-broadcast",
