@@ -41,7 +41,17 @@ export async function writeKiroSession(root: string, log: string, id: string, bu
   return path;
 }
 
-/** Mark a session folder as held by `pid` since `takenAt` (epoch ms), as the V3 TUI's `.lock` does. */
-export async function writeKiroLock(folder: string, pid: number, takenAt: number): Promise<void> {
-  await writeFile(join(folder, ".lock"), JSON.stringify({ pid, started_at: new Date(takenAt).toISOString() }));
+/** The holder's identity Kiro 3.10 adds to a lock on Linux: the boot id and the start time in clock ticks. */
+export interface KiroLockIdentity {
+  readonly bootId: string;
+  readonly startTicks: string;
+}
+
+/**
+ * Mark a session folder as held by `pid` since `takenAt` (epoch ms), as the V3 TUI's `.lock` does;
+ * with `identity`, as kiro-cli 3.10 writes it on Linux.
+ */
+export async function writeKiroLock(folder: string, pid: number, takenAt: number, identity?: KiroLockIdentity): Promise<void> {
+  const owner = identity === undefined ? {} : { linux_boot_id: identity.bootId, linux_start_ticks: identity.startTicks };
+  await writeFile(join(folder, ".lock"), JSON.stringify({ pid, started_at: new Date(takenAt).toISOString(), ...owner }));
 }

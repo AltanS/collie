@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **Chat no longer shows a crashed Kiro session in a new process that got its number.** A Kiro that crashed leaves its session lock behind, and a later process can get the same process number. Kiro 3.10 writes who holds the lock into it, and Collie now ignores a lock whose holder is not the running process, by Kiro's own rule. Nothing to turn on. Follow-up to #919.
+
 ## [1.32.2] - 2026-12-10
 
 ### Fixed

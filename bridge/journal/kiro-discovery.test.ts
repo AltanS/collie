@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { JsonValue } from "../json.ts";
-import { KIRO_BUCKET, kiroSandbox, removeKiroSandboxes, writeKiroLock, writeKiroSession } from "./kiro-fixtures.ts";
+import { KIRO_BUCKET, type KiroLockIdentity, kiroSandbox, removeKiroSandboxes, writeKiroLock, writeKiroSession } from "./kiro-fixtures.ts";
 import { kiroJournal } from "./kiro.ts";
 import type { DiscoverHints, ForegroundProcess, JournalAdapter } from "./types.ts";
 
@@ -96,6 +96,82 @@ describe("Kiro 3.10 process layout", () => {
         }
       }
     }
+  });
+});
+
+/** The identity kiro-cli 3.10 writes for `pid`: this boot's id and field 22 of its /proc stat line. */
+async function identityOf(pid: number): Promise<KiroLockIdentity> {
+  const bootId = (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim();
+  const line = await readFile(`/proc/${pid}/stat`, "utf8");
+  const startTicks = line.slice(line.lastIndexOf(")") + 2).split(" ")[19] ?? "";
+  return { bootId, startTicks };
+}
+
+/** A session folder locked by `pid` with `identity`, as kiro-cli 3.10 writes it on Linux. */
+async function lockedWith(root: string, pid: number, identity: KiroLockIdentity, id = ID): Promise<void> {
+  const dir = dirname(await writeKiroSession(root, "", id));
+  await writeKiroLock(dir, pid, NOW - 1000, identity);
+}
+
+describe("a lock left by a process whose pid was reused", () => {
+  const tui = (): DiscoverHints => ({ processes: [{ pid: process.pid, argv: TUI_ARGV }] });
+
+  linuxTest("a lock whose identity is the live process's names the session", async () => {
+    // Given: the pane's TUI holds the lock, with its own boot id and start ticks.
+    const root = await kiroSandbox();
+    await lockedWith(root, process.pid, await identityOf(process.pid));
+    // When / Then: the live holder matches the lock.
+    expect(await discover([root])("/shared", tui())).toEqual({ kind: "id", value: ID });
+  });
+
+  linuxTest("a lock from an earlier process with the same pid names nothing", async () => {
+    // Given: a crashed Kiro's lock; a new process got its pid and started later.
+    const root = await kiroSandbox();
+    const live = await identityOf(process.pid);
+    await lockedWith(root, process.pid, { ...live, startTicks: String(Number(live.startTicks) - 1) });
+    // When / Then: the start time is not the live process's, so the lock is stale.
+    expect(await discover([root])("/shared", tui())).toBeNull();
+  });
+
+  linuxTest("a lock from an earlier boot names nothing", async () => {
+    // Given: a lock with the right start ticks, written before a reboot.
+    const root = await kiroSandbox();
+    const live = await identityOf(process.pid);
+    await lockedWith(root, process.pid, { ...live, bootId: "00000000-0000-0000-0000-000000000000" });
+    // When / Then: another boot is another process.
+    expect(await discover([root])("/shared", tui())).toBeNull();
+  });
+
+  linuxTest("a stale lock does not hide the live one beside it", async () => {
+    // Given: the crashed Kiro's lock and the live TUI's lock, both naming the same pid.
+    const root = await kiroSandbox();
+    const live = await identityOf(process.pid);
+    await lockedWith(root, process.pid, { ...live, startTicks: String(Number(live.startTicks) - 1) }, OTHER);
+    await lockedWith(root, process.pid, live);
+    // When / Then: only the live lock counts, so the match is unique.
+    expect(await discover([root])("/shared", tui())).toEqual({ kind: "id", value: ID });
+  });
+
+  linuxTest("a stale lock held below the pane's Kiro names nothing", async () => {
+    // Given: kiro-cli 3.10 layout, the lock held by a child, with another process's start ticks.
+    const root = await kiroSandbox();
+    const child = Bun.spawn(["sleep", "30"]);
+    try {
+      const live = await identityOf(child.pid);
+      await lockedWith(root, child.pid, { ...live, startTicks: String(Number(live.startTicks) + 1) });
+      // When / Then: the child is below the pane's Kiro, but it is not the lock's holder.
+      expect(await discover([root])("/shared", tui())).toBeNull();
+    } finally {
+      child.kill();
+    }
+  });
+
+  linuxTest("a lock with a malformed identity is taken by its pid, as Kiro does", async () => {
+    // Given: identity fields Kiro itself would not read.
+    const root = await kiroSandbox();
+    await lockedWith(root, process.pid, { bootId: "not-a-boot-id", startTicks: "12x" });
+    // When / Then: no identity, so the pid alone decides, as before.
+    expect(await discover([root])("/shared", tui())).toEqual({ kind: "id", value: ID });
   });
 });
 
