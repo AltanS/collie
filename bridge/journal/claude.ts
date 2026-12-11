@@ -49,6 +49,7 @@ import {
   type RowReducer,
 } from "./reduce.ts";
 import { asRecord, asText, probeTail, tokenCount } from "./cache-probe.ts";
+import { isClaudeBranchName } from "./claude-branch.ts";
 import { newestOf, stringField } from "./name-probe.ts";
 import type { NameReading } from "../session-title.ts";
 import { choicesBeforeFirstTurn, claudeResets, effortChosenAfter, lastTwoTurns, modelChoiceAfter } from "./claude-resets.ts";
@@ -1805,7 +1806,9 @@ async function claudeChoiceProbe(source: ClaudeTranscriptSource, ref: AgentSessi
  * holds the newest of each (measured 2026-11-13 on 2.1.3xx: one set per turn in a 1,050-row log).
  * `custom-title` (`customTitle`) is the `/rename` name and `agent-name` (`agentName`) repeats it: both are
  * the person's. `ai-title` (`aiTitle`) is the title Claude Code wrote itself. An empty string clears
- * one. A tail with neither row says nothing, and the tracker keeps the last name it knew.
+ * one. A tail with neither row says nothing, and the tracker keeps the last name it knew. A `/branch`
+ * writes its own name into the person's rows (claude-branch.ts): it is skipped, so an older `/rename` in
+ * the tail still names the session, and with none the tail proves the person named nothing.
  */
 async function claudeNameProbe(source: ClaudeTranscriptSource, ref: AgentSessionRef): Promise<NameReading | null> {
   const tail = await probeTail(source, ref);
@@ -1813,15 +1816,25 @@ async function claudeNameProbe(source: ClaudeTranscriptSource, ref: AgentSession
   return claudeNamesOf(tail.lines);
 }
 
+/** The name a `custom-title` or `agent-name` row carries, or undefined for any other row. */
+function personRowName(row: JsonObject): string | undefined {
+  if (row.type === "custom-title") return stringField(row, "customTitle");
+  if (row.type === "agent-name") return stringField(row, "agentName");
+  return undefined;
+}
+
 /** The names in a window of Claude Code rows, newest wins (see {@link claudeNameProbe}). Pure. */
 export function claudeNamesOf(lines: readonly string[]): NameReading {
   const reading: NameReading = {};
+  let branched = false;
   const person = newestOf(lines, (row) => {
-    if (row.type === "custom-title") return stringField(row, "customTitle");
-    if (row.type === "agent-name") return stringField(row, "agentName");
+    const name = personRowName(row);
+    if (name === undefined || !isClaudeBranchName(name)) return name;
+    branched = true;
     return undefined;
   });
   if (person !== undefined) reading.person = person.trim() === "" ? null : person;
+  else if (branched) reading.person = null;
   const agent = newestOf(lines, (row) => (row.type === "ai-title" ? stringField(row, "aiTitle") : undefined));
   if (agent !== undefined) reading.agent = agent.trim() === "" ? null : agent;
   return reading;

@@ -26,6 +26,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 ### Fixed
 
 - **Chat no longer shows a crashed Kiro session in a new process that got its number.** A Kiro that crashed leaves its session lock behind, and a later process can get the same process number. Kiro 3.10 writes who holds the lock into it, and Collie now ignores a lock whose holder is not the running process, by Kiro's own rule. Nothing to turn on. Follow-up to #919.
+- **A Claude Code session you branch keeps the name you gave its tab.** Claude Code's `/branch` names the new session after the old one, or after the start of your first prompt when it had no name, such as a pasted note or a WalkyTalky message, and Collie showed that text as a name you chose. Collie now reads a branch's own name as no name, so your tab's name, a `/rename` or the agent's own title names the session. Nothing to turn on.
 
 ## [1.32.2] - 2026-12-10
 

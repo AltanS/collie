@@ -35,6 +35,31 @@ describe("Claude Code: claudeNamesOf", () => {
     expect(claudeNamesOf([row({ type: "custom-title", customTitle: "" })])).toEqual({ person: null });
   });
 
+  test("a /branch name is Claude Code's, not the person's: it proves no name", () => {
+    // Given: Claude Code 2.1.345 names a branch after the first prompt, here a WalkyTalky header.
+    const header = "[walky-talky wt_k3f9x2m8q1a0] from agent local/w1:p2#k3f9 on agy in \"demo#mai (Branch)";
+    const lines = [
+      row({ type: "ai-title", aiTitle: "Fix the export test", sessionId: SID }),
+      row({ type: "custom-title", customTitle: header, sessionId: SID }),
+      row({ type: "agent-name", agentName: header, sessionId: SID }),
+    ];
+    // When / Then: no person's name, and the agent's own title still stands.
+    expect(claudeNamesOf(lines)).toEqual({ person: null, agent: "Fix the export test" });
+    expect(claudeNamesOf([row({ type: "custom-title", customTitle: "release train (Branch 2)" })])).toEqual({ person: null });
+  });
+
+  test("a /rename before or after a /branch still names the session", () => {
+    // Given: the person's name, then the branch's, then (second case) a new name after the branch.
+    const named = row({ type: "custom-title", customTitle: "release train" });
+    const branch = row({ type: "custom-title", customTitle: "release train (Branch)" });
+    const renamed = row({ type: "custom-title", customTitle: "hotfix" });
+    // When / Then: the newest name a person chose wins; the branch's own name never does.
+    expect(claudeNamesOf([named, branch])).toEqual({ person: "release train" });
+    expect(claudeNamesOf([named, branch, renamed])).toEqual({ person: "hotfix" });
+    // A name that only mentions a branch is a person's name.
+    expect(claudeNamesOf([row({ type: "custom-title", customTitle: "(Branch) cleanup" })])).toEqual({ person: "(Branch) cleanup" });
+  });
+
   test("the adapter reads the rows off a real log", async () => {
     const dir = await realpath(await mkdtemp(join(tmpdir(), "collie-claude-names-")));
     const project = join(dir, "-home-you-demo");

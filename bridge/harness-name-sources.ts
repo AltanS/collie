@@ -11,6 +11,7 @@
 //  - ARGV: Muse names no session in a ref Herdr reports, so its reader binds the pane by its foreground
 //    argv (journal/muse.ts `museSessionNameReader`). The bridge wires that reader under this word.
 
+import { isClaudeBranchName } from "./journal/claude-branch.ts";
 import { extractClaudeSessionName } from "./state-engine.ts";
 
 /**
@@ -23,7 +24,17 @@ export type ScreenNameReader = (text: string) => string | null | undefined;
  * The harnesses whose screens carry a name, and how to read it, by harness word: the engine looks a
  * pane's agent up here and branches on nothing.
  */
-export const SCREEN_NAME_READERS: ReadonlyMap<string, ScreenNameReader> = new Map<string, ScreenNameReader>([["claude", extractClaudeSessionName]]);
+export const SCREEN_NAME_READERS: ReadonlyMap<string, ScreenNameReader> = new Map<string, ScreenNameReader>([["claude", claudeScreenName]]);
+
+/**
+ * Claude Code's name off its input box. A `/branch` paints its own name there (journal/claude-branch.ts),
+ * which proves the person named nothing, so it reads as no name.
+ */
+function claudeScreenName(text: string): string | null | undefined {
+  const name = extractClaudeSessionName(text);
+  if (name === null || name === undefined) return name;
+  return isClaudeBranchName(name) ? null : name;
+}
 
 /** The harness word the bridge wires the Muse argv reader under (bridge/index.ts). */
 export const ARGV_NAMED_AGENT = "muse";
