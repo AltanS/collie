@@ -48,8 +48,9 @@ describe("pi adapter routing", () => {
     // The system-theme permission fixture joins the upstream corpus. `/login` (2026-11-15) adds four
     // method lists and six screens of its sign-in card. Gentle Shell's side rail (issue 710) adds the
     // 4.6.0 consent capture beside it and nine derived screens: three dialogs beside the rail, each
-    // with its pointer moved, and the same three with no rail.
-    expect(lifted).toHaveLength(86);
+    // with its pointer moved, and the same three with no rail. pi-permission-system's dialog adds its
+    // live pair (pi/permission.ts, 2026-12-12).
+    expect(lifted).toHaveLength(88);
   });
 
   it.each([

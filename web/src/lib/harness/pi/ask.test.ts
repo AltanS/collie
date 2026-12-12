@@ -93,6 +93,10 @@ const LIFTS_397 = new Map<string, Expect>([
   ["pi--v0871-permission-gate-moved.txt", "walk"],
   ["pi--v0871-permission-gate-narrow.txt", "walk"],
   ["pi--v0871-permission-gate-narrow-moved.txt", "walk"],
+  // @gotgenes/pi-permission-system 51 on pi 1.10.0: `▶ (y) Yes` rows over its own hint row, read by
+  // pi/permission.ts, a walk with Enter (live capture 2026-12-12).
+  ["pi--v1100-permission-dialog.txt", "walk"],
+  ["pi--v1100-permission-dialog-moved.txt", "walk"],
   // The Gentle AI review-consent screen (gentle-pi 4.2.0, pi 1.3.0): no rule frame, the footer is the
   // screen's last row (L12 of odd/tasks/gentle-pi-chat-cards.md).
   ["pi--v130-gentle-review-consent.txt", "walk"],

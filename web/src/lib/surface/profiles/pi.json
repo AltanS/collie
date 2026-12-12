@@ -187,6 +187,7 @@
             "pattern": "^(?:\\S| ↳ \\S)",
             "maxRows": 6
           },
+          "argumentList": true,
           "leadOpens": true
         }
       }

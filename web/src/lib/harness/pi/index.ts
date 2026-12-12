@@ -15,6 +15,7 @@ import { detectPiQuestion, piModalOnScreen, piQuestionBanner, type PiQuestion } 
 import { composerDraft, composerPrompt, composerStatusLines, locateComposer } from "./composer";
 import { piView, type PiView } from "./panel";
 import { detectPiTrust } from "./trust";
+import { detectPiPermission } from "./permission";
 import { requireProfile } from "../../surface/profile";
 import { detectSignInCard } from "../sign-in-card";
 
@@ -36,11 +37,11 @@ export function piBuildBlocks(lines: StyledLine[]): Block[] {
     );
     return blocks;
   }
-  const trust = trustOn(view, lines);
-  if (trust !== null) {
-    const before = trimTrailingBlank(lines.slice(0, trust.startLine));
+  const dialog = trustOn(view, lines) ?? permissionOn(view, lines);
+  if (dialog !== null) {
+    const before = trimTrailingBlank(lines.slice(0, dialog.startLine));
     const blocks: Block[] = before.length > 0 ? [{ kind: "raw", lines: before }] : [];
-    blocks.push({ kind: "prompt-select", prompt: trust.model, lines: lines.slice(trust.startLine) });
+    blocks.push({ kind: "prompt-select", prompt: dialog.model, lines: lines.slice(dialog.startLine) });
     return blocks;
   }
   // The `/login` panel over its sign-in field (sign-in-card.ts): pi draws it between the editor's rules.
@@ -85,6 +86,11 @@ function trustOn(view: PiView, lines: StyledLine[]): ReturnType<typeof detectPiT
   return wholeScreen(view) ? detectPiTrust(lines) : null;
 }
 
+/** pi-permission-system's dialog replaces the editor at the foot of the screen, so it is read whole too. */
+function permissionOn(view: PiView, lines: StyledLine[]): ReturnType<typeof detectPiPermission> {
+  return wholeScreen(view) ? detectPiPermission(lines) : null;
+}
+
 /** No OmO panel cut the rows: the trust prompt and the sign-in field are read from the screen as it is,
  *  beside Gentle Shell's rail as before the rail was known. */
 function wholeScreen(view: PiView): boolean {
@@ -95,6 +101,7 @@ function wholeScreen(view: PiView): boolean {
 const PI_DIALOG_DETECTORS: readonly DialogDetector[] = [
   { name: "question", detect: (lines) => boundQuestion(piView(lines), lines) },
   { name: "trust", detect: (lines) => trustOn(piView(lines), lines) },
+  { name: "permission", detect: (lines) => permissionOn(piView(lines), lines) },
   { name: "sign-in", detect: (lines) => (wholeScreen(piView(lines)) ? detectSignInCard(lines, PI_IDLE) : null) },
 ];
 
@@ -146,6 +153,6 @@ export const piAdapter: HarnessAdapter = {
   // OmO's `? Question pending` banner over a ready editor: a cue in Chat, never a card (ask.ts).
   questionPending: (lines) => piQuestionBanner(piView(lines).editor),
   // The trust prompt ends at its bottom rule with no status rows under it, so it is not a pi frame.
-  modalOnScreen: (lines) => modalOn(piView(lines)) || detectPiTrust(lines) !== null,
+  modalOnScreen: (lines) => modalOn(piView(lines)) || detectPiTrust(lines) !== null || detectPiPermission(lines) !== null,
   dialogDetectors: PI_DIALOG_DETECTORS,
 };
