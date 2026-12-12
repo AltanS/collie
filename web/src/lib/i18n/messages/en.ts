@@ -201,6 +201,9 @@ export const en = {
   "settings.enterSends.title": "Enter sends",
   "settings.enterSends.hint":
     "With a physical keyboard, Enter sends the message and Shift+Enter adds a new line. With the on-screen keyboard, Enter always adds a new line.",
+  "settings.tabNameFirst.title": "Tab name first",
+  "settings.tabNameFirst.hint":
+    "When a tab holds one pane, name it after the tab, ahead of a rename in Collie and a session name set in the agent. Off keeps those names first.",
   "settings.projectPictures.title": "Project pictures",
   "settings.projectPictures.hint":
     "Show the picture a repository names in its collie.toml in place of the agent logo, with the logo in the corner, and as the icon of its pushes.",

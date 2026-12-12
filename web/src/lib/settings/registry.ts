@@ -55,6 +55,7 @@ const LIST = [
   { id: "look.beltSize", label: "settings.beltSize.label", hint: "settings.beltSize.description", kind: "choice", scope: "device", page: "look", group: "layout", store: blob(DASH, "beltScale") },
   { id: "look.largeScreen", label: "settings.wideLayout.title", hint: "settings.wideLayout.hint", kind: "choice", scope: "device", page: "look", group: "layout", store: local("collie:wide-layout-mode:v1"), words: words("settings.words.desktop") },
   { id: "look.projectPictures", label: "settings.projectPictures.title", hint: "settings.projectPictures.hint", kind: "switch", scope: "device", page: "look", group: "layout", store: local("collie:project-pictures:v1") },
+  { id: "look.tabNameFirst", label: "settings.tabNameFirst.title", hint: "settings.tabNameFirst.hint", kind: "switch", scope: "device", page: "look", group: "layout", store: local("collie:tab-name-first:v1") },
   { id: "look.floatingThings", label: "settings.floatingThings.label", hint: "settings.floatingThings.description", kind: "switch", scope: "device", page: "look", group: "layout", store: blob(DASH, "floatingThings") },
 
   // ── 2. Chat and terminal ──────────────────────────────────────────────────────────────────────────

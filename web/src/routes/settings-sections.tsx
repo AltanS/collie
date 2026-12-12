@@ -47,6 +47,7 @@ import { SettingsPage } from "@/components/settings-page";
 import { ShortcutSettingsRow } from "@/components/shortcut-settings-row";
 import { SnoozeControl } from "@/components/snooze-control";
 import { SpeechControl } from "@/components/speech-control";
+import { TabNameFirstControl } from "@/components/tab-name-first-control";
 import { TelemetrySettingsCard, TelemetrySettingsRow } from "@/components/telemetry-settings-card";
 import { ThemeControl } from "@/components/theme-control";
 import { ThemePickerControl } from "@/components/theme-picker-control";
@@ -159,6 +160,9 @@ export function SettingsLookRoute() {
         </SettingSlot>
         <SettingSlot ids={["look.projectPictures"]}>
           <ProjectPicturesControl />
+        </SettingSlot>
+        <SettingSlot ids={["look.tabNameFirst"]}>
+          <TabNameFirstControl />
         </SettingSlot>
         <SettingSlot ids={["look.floatingThings"]}>
           <FloatingThingsControl />
