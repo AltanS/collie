@@ -23,20 +23,22 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+## [1.32.3] - 2026-12-13
+
 ### Added
 
-- **A switch names a one-pane tab after the tab.** On this device, a one-pane tab can show the name you gave the tab ahead of a rename in Collie or a session name set in the agent, so the tab strip and the pane header match the tab. Push notifications keep the default order, and Rename notes when the switch hides a pane label. Off by default; turn it on or off in Settings, Look and feel, Layout, Tab name first. Thanks @caioreis123 (#925).
+- **A switch names a one-pane tab after the tab.** On this device, a one-pane tab can show the name you gave the tab ahead of a rename in Collie or a session name set in the agent, so the tab strip and the pane header match the tab. Push notifications keep the default order, and Rename notes when the switch hides a pane label. Off by default; turn it on or off in Settings, Look and feel, Layout, Tab name first. Thanks @caioreis123 (#925). ([c8fdcae](https://github.com/AltanS/collie/commit/c8fdcae), [cd85aef](https://github.com/AltanS/collie/commit/cd85aef))
 
 ### Changed
 
-- **The header shows the Rex icon on a Rex install.** Collie drew a grey placeholder tile beside "on rex". It now draws Rex's own icon from Superlogical's press kit. Nothing to turn on. Thanks @oliver-leung (#923).
+- **The header shows the Rex icon on a Rex install.** Collie drew a grey placeholder tile beside "on rex". It now draws Rex's own icon from Superlogical's press kit. Nothing to turn on. Thanks @oliver-leung (#923). ([aebd436](https://github.com/AltanS/collie/commit/aebd436), [0bfc4b0](https://github.com/AltanS/collie/commit/0bfc4b0))
 
 ### Fixed
 
-- **Chat no longer shows a crashed Kiro session in a new process that got its number.** A Kiro that crashed leaves its session lock behind, and a later process can get the same process number. Kiro 3.10 writes who holds the lock into it, and Collie now ignores a lock whose holder is not the running process, by Kiro's own rule. Nothing to turn on. Follow-up to #919.
-- **A Claude Code session you branch keeps the name you gave its tab.** Claude Code's `/branch` names the new session after the old one, or after the start of your first prompt when it had no name, such as a pasted note or a WalkyTalky message, and Collie showed that text as a name you chose. Collie now reads a branch's own name as no name, so your tab's name, a `/rename` or the agent's own title names the session. Nothing to turn on.
-- **A Claude pane on Rex 1.0 gets its session and History.** Rex 1.0.1 does not tell a program which server owns its pane, and Collie needed that to link the pane to its Claude session. Collie now links the pane by its block id alone, which is unique across servers. Nothing to turn on. Thanks @oliver-leung (#922).
-- **A Pi permission dialog shows as a card, and sends work with an open argument list.** The phone showed the `pi-permission-system` dialog as plain text; it now shows a card with the tool, command and four answers, and each tap moves the pointer and confirms with Enter. Sending a slash command with Pi's argument list open no longer refuses when the arrow sits on the typed argument. Nothing to turn on. Thanks @paxcalpt (#926).
+- **Chat no longer shows a crashed Kiro session in a new process that got its number.** A Kiro that crashed leaves its session lock behind, and a later process can get the same process number. Kiro 3.10 writes who holds the lock into it, and Collie now ignores a lock whose holder is not the running process, by Kiro's own rule. Nothing to turn on. Follow-up to #919. ([05d5229](https://github.com/AltanS/collie/commit/05d5229))
+- **A Claude Code session you branch keeps the name you gave its tab.** Claude Code's `/branch` names the new session after the old one, or after the start of your first prompt when it had no name, such as a pasted note or a WalkyTalky message, and Collie showed that text as a name you chose. Collie now reads a branch's own name as no name, so your tab's name, a `/rename` or the agent's own title names the session. Nothing to turn on. ([61b549e](https://github.com/AltanS/collie/commit/61b549e))
+- **A Claude pane on Rex 1.0 gets its session and History.** Rex 1.0.1 does not tell a program which server owns its pane, and Collie needed that to link the pane to its Claude session. Collie now links the pane by its block id alone, which is unique across servers. Nothing to turn on. Thanks @oliver-leung (#922). ([51cb229](https://github.com/AltanS/collie/commit/51cb229))
+- **A Pi permission dialog shows as a card, and sends work with an open argument list.** The phone showed the `pi-permission-system` dialog as plain text; it now shows a card with the tool, command and four answers, and each tap moves the pointer and confirms with Enter. Sending a slash command with Pi's argument list open no longer refuses when the arrow sits on the typed argument. Nothing to turn on. Thanks @paxcalpt (#926). ([058a6e3](https://github.com/AltanS/collie/commit/058a6e3))
 
 ## [1.32.2] - 2026-12-10
 
