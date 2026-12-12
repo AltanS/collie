@@ -179,7 +179,7 @@ export const it: Dictionary = {
     "Con una tastiera fisica, Invio invia il messaggio e Maiusc+Invio aggiunge una nuova riga. Con la tastiera sullo schermo, Invio aggiunge sempre una nuova riga.",
   "settings.tabNameFirst.title": "Prima il nome della scheda",
   "settings.tabNameFirst.hint":
-    "Quando una scheda ha un solo riquadro, questo prende il nome della scheda, prima di un nome dato in Collie e del nome di sessione impostato nell'agente. Spento, quei nomi vengono prima.",
+    "Su questo dispositivo, una scheda con un solo riquadro usa il nome della scheda invece di un nome dato in Collie o del nome di sessione dell'agente. Le notifiche push mantengono l'ordine predefinito.",
   "settings.projectPictures.title": "Immagini di progetto",
   "settings.projectPictures.hint":
     "Mostra l'immagine che un repository indica nel suo collie.toml al posto del logo dell'agente, con il logo nell'angolo e come icona delle sue notifiche push.",
@@ -1116,6 +1116,7 @@ export const it: Dictionary = {
   "paneActions.hostBlockSuffix": "{hostBlock}: rinomina e chiudi non disponibili finché non risponde.",
   "paneActions.rename.label": "Rinomina",
   "paneActions.rename.placeholder": "dai un nome a questo riquadro",
+  "paneActions.rename.tabNameFirstHint": "Prima il nome della scheda è attivo, quindi questo dispositivo mostra il nome della scheda. Rinomina la scheda o disattiva l'opzione.",
   "paneActions.close.label": "Chiudi riquadro",
   "paneActions.close.conversation": "Chiudi conversazione",
   "paneActions.close.confirm": "Tocca di nuovo per chiudere",

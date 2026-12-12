@@ -27,6 +27,7 @@ import { tricksStore, trickTapper, useTrickPart, type TricksStore } from "@/lib/
 import { homePath, pathOnly, readForSession, readFrom, resolveHomeScope, trickDetailKey, trickDetailPath } from "@/lib/nav";
 import { scopeFromSearchParams, type Scope } from "@/lib/scope";
 import { paneName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { useRootData } from "@/lib/route-data";
 import type { AgentView } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -68,6 +69,7 @@ function actionControl(id: string): string {
  */
 export function TrickSessionHeaderRow({ pane, onBack, onDetails }: { pane: AgentView | undefined; onBack: () => void; onDetails?: () => void }) {
   useLocale();
+  useTabNameFirst();
   const line = pane === undefined ? null : trickSessionLine(pane);
   return (
     <>

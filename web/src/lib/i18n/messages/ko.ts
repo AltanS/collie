@@ -179,7 +179,7 @@ export const ko: Dictionary = {
     "물리 키보드에서는 Enter가 메시지를 전송하고 Shift+Enter가 줄바꿈을 합니다. 화면 키보드에서는 Enter가 항상 줄바꿈을 합니다.",
   "settings.tabNameFirst.title": "탭 이름 우선",
   "settings.tabNameFirst.hint":
-    "탭에 창이 하나뿐이면 Collie에서 바꾼 이름이나 에이전트에서 정한 세션 이름보다 탭 이름을 먼저 씁니다. 끄면 그 이름들이 먼저입니다.",
+    "이 기기에서는 창이 하나뿐인 탭에 Collie에서 바꾼 이름이나 에이전트 세션 이름 대신 탭 이름을 씁니다. 푸시 알림은 기본 순서를 따릅니다.",
   "settings.projectPictures.title": "프로젝트 이미지",
   "settings.projectPictures.hint":
     "저장소의 collie.toml에 지정된 이미지를 에이전트 로고 대신 표시하고 로고는 모서리에 둡니다. 푸시 알림의 아이콘으로도 사용합니다.",
@@ -1174,6 +1174,7 @@ export const ko: Dictionary = {
   "paneActions.hostBlockSuffix": "{hostBlock}. 응답할 때까지 이름 변경 및 닫기 작업이 비활성화됩니다.",
   "paneActions.rename.label": "이름 변경",
   "paneActions.rename.placeholder": "창 이름 입력",
+  "paneActions.rename.tabNameFirstHint": "탭 이름 우선이 켜져 있어 이 기기에서는 탭 이름이 표시됩니다. 탭 이름을 바꾸거나 이 설정을 끄세요.",
   "paneActions.close.label": "창 닫기",
   "paneActions.close.conversation": "대화 닫기",
   "paneActions.close.confirm": "한 번 더 누르면 닫힙니다",

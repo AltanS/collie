@@ -3,6 +3,7 @@ import { Fragment, useId, type ReactNode } from "react";
 import { StartedByLine, TreeRow } from "@/components/ui/tree-row";
 import { paneRowKey } from "@/lib/hosts";
 import { paneName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { nestInPlace, startedByOf } from "@/lib/pane-tree";
 import { foldBranch, unfoldBranches, useTreeFolds } from "@/lib/tree-fold";
 import type { AgentView } from "@/lib/types";
@@ -51,6 +52,7 @@ export function PlaceTreeRows({
   ownBlock?: (pane: AgentView) => boolean;
 }) {
   const folds = useTreeFolds();
+  useTabNameFirst();
   const entries = nestInPlace(rows, nest ? folds : NO_FOLDS, nest);
   // THE BLOCKS OF A DRAG (hooks/use-reorder-drag.ts). A root row moves with everything drawn under it: its wrapper is
   // the element that moves (`data-order-item`), and its "Started by" line and every wrapper and line of its

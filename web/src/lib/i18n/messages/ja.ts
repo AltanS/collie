@@ -176,7 +176,7 @@ export const ja: Dictionary = {
     "物理キーボードでは、Enter でメッセージを送信し、Shift+Enter で改行します。画面上のキーボードでは、Enter は常に改行です。",
   "settings.tabNameFirst.title": "タブ名を優先",
   "settings.tabNameFirst.hint":
-    "タブにペインが1つだけのとき、Collie での名前変更やエージェントで設定したセッション名より先に、タブの名前を使います。オフではそれらの名前が優先されます。",
+    "この端末では、ペインが1つだけのタブに、Collie での名前変更やエージェントのセッション名ではなくタブ名を使います。プッシュ通知は既定の順序のままです。",
   "settings.projectPictures.title": "プロジェクト画像",
   "settings.projectPictures.hint":
     "リポジトリの collie.toml が指定する画像を、エージェントのロゴの代わりに表示します（ロゴは角に表示）。プッシュ通知のアイコンにも使います。",
@@ -1173,6 +1173,7 @@ export const ja: Dictionary = {
   "paneActions.hostBlockSuffix": "{hostBlock} : 応答があるまで名前変更と終了は実行できません。",
   "paneActions.rename.label": "名前変更",
   "paneActions.rename.placeholder": "ペイン名",
+  "paneActions.rename.tabNameFirstHint": "「タブ名を優先」がオンのため、この端末ではタブ名が表示されます。タブ名を変更するか、その設定をオフにしてください。",
   "paneActions.close.label": "ペインを閉じる",
   "paneActions.close.conversation": "会話を閉じる",
   "paneActions.close.confirm": "再度タップして閉じる",

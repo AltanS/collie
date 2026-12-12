@@ -187,7 +187,7 @@ export const es: Dictionary = {
     "Con un teclado físico, Intro envía el mensaje y Mayús+Intro añade una línea nueva. Con el teclado en pantalla, Intro siempre añade una línea nueva.",
   "settings.tabNameFirst.title": "Nombre de la pestaña primero",
   "settings.tabNameFirst.hint":
-    "Cuando una pestaña tiene un solo panel, este lleva el nombre de la pestaña, antes de un nombre puesto en Collie y del nombre de sesión del agente. Desactivado, esos nombres van primero.",
+    "En este dispositivo, una pestaña con un solo panel usa el nombre de la pestaña en lugar de un nombre puesto en Collie o del nombre de sesión del agente. Las notificaciones push mantienen el orden predeterminado.",
   "settings.projectPictures.title": "Imágenes de proyecto",
   "settings.projectPictures.hint":
     "Muestra la imagen que un repositorio indica en su collie.toml en lugar del logo del agente, con el logo en la esquina y como icono de sus notificaciones push.",
@@ -1192,6 +1192,7 @@ export const es: Dictionary = {
   "paneActions.hostBlockSuffix": "{hostBlock}: renombrar y cerrar no estarán disponibles hasta que responda.",
   "paneActions.rename.label": "Renombrar",
   "paneActions.rename.placeholder": "nombre del panel",
+  "paneActions.rename.tabNameFirstHint": "Nombre de la pestaña primero está activo, así que este dispositivo muestra el nombre de la pestaña. Renombra la pestaña o desactiva ese ajuste.",
   "paneActions.close.label": "Cerrar panel",
   "paneActions.close.conversation": "Cerrar conversación",
   "paneActions.close.confirm": "Pulsa de nuevo para cerrar",

@@ -176,7 +176,7 @@ export const zh: Dictionary = {
     "使用实体键盘时，回车键发送消息，Shift+回车键换行。使用屏幕键盘时，回车键始终换行。",
   "settings.tabNameFirst.title": "优先使用标签页名称",
   "settings.tabNameFirst.hint":
-    "标签页只有一个窗格时，用标签页的名称命名它，优先于在 Collie 中的重命名和在代理中设置的会话名称。关闭时，这些名称优先。",
+    "在此设备上，仅含一个窗格的标签页使用标签页名称，而不是 Collie 中的重命名或代理会话名称。推送通知保持默认顺序。",
   "settings.projectPictures.title": "项目图片",
   "settings.projectPictures.hint":
     "用仓库 collie.toml 中指定的图片代替代理的徽标，徽标显示在角上，并用作推送通知的图标。",
@@ -1162,6 +1162,7 @@ export const zh: Dictionary = {
   "paneActions.hostBlockSuffix": "{hostBlock}。等待主机响应后方可重命名或关闭。",
   "paneActions.rename.label": "重命名",
   "paneActions.rename.placeholder": "窗格名称",
+  "paneActions.rename.tabNameFirstHint": "“优先使用标签页名称”已开启，因此此设备显示标签页名称。请重命名标签页，或关闭该开关。",
   "paneActions.close.label": "关闭窗格",
   "paneActions.close.conversation": "关闭会话",
   "paneActions.close.confirm": "再次点击以确认关闭",

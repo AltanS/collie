@@ -44,6 +44,7 @@ import { useTabLook } from "@/lib/tab-look";
 import { workspaceGroupKey, type WorkspaceGroup } from "@/lib/pane-groups";
 import { treeSpaceMoveRows } from "@/lib/pane-tree";
 import { paneName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { isOpenBeside, queueOpenBeside, takeOpenBeside } from "@/lib/open-beside";
 import { usePairing } from "@/lib/pairing";
 import { setStatus } from "@/lib/status";
@@ -164,6 +165,7 @@ function isNestedRow(el: Element): boolean {
 
 export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "flat" }: WideLayoutProps) {
   useLocale();
+  useTabNameFirst();
   const tabLook = useTabLook();
   const root = useRootData();
   const nav = useNav();

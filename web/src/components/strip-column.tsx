@@ -28,6 +28,7 @@ import { paneGitHead } from "@/lib/git-head";
 import { CrossfadeText } from "@/components/ui/crossfade-text";
 import { paneRowKey } from "@/lib/hosts";
 import { paneName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { paneScopeKey, type Scope } from "@/lib/scope";
 import { isUnseen, shownStatus } from "@/lib/triage";
 import type { AgentView } from "@/lib/types";
@@ -126,6 +127,7 @@ export function ColumnControls({
  */
 export function ColumnHeader({ pane, controls, onFocus }: { pane: AgentView; controls: ReactNode; onFocus: () => void }) {
   useLocale();
+  useTabNameFirst();
   const head = paneGitHead(pane);
   return (
     // 54px and the firm edge, like the focused column's docked header (app-header.tsx): the space bar's page band

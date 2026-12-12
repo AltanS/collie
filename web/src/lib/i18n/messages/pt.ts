@@ -175,7 +175,7 @@ export const pt: Dictionary = {
     "Com um teclado físico, Enter envia a mensagem e Shift+Enter adiciona uma nova linha. Com o teclado na tela, Enter sempre adiciona uma nova linha.",
   "settings.tabNameFirst.title": "Nome da aba primeiro",
   "settings.tabNameFirst.hint":
-    "Quando uma aba tem um só painel, ele leva o nome da aba, antes de um nome dado no Collie e do nome de sessão definido no agente. Desligado, esses nomes vêm primeiro.",
+    "Neste dispositivo, uma aba com um só painel usa o nome da aba em vez de um nome dado no Collie ou do nome de sessão do agente. As notificações push mantêm a ordem padrão.",
   "settings.projectPictures.title": "Imagens do projeto",
   "settings.projectPictures.hint":
     "Mostra a imagem que um repositório indica no seu collie.toml no lugar do logo do agente, com o logo no canto e como ícone das suas notificações push.",
@@ -1111,6 +1111,7 @@ export const pt: Dictionary = {
   "paneActions.hostBlockSuffix": "{hostBlock}: renomear e fechar não estão disponíveis até que ele responda.",
   "paneActions.rename.label": "Renomear",
   "paneActions.rename.placeholder": "nomear este painel",
+  "paneActions.rename.tabNameFirstHint": "Nome da aba primeiro está ligado, então este dispositivo mostra o nome da aba. Renomeie a aba ou desligue essa opção.",
   "paneActions.close.label": "Fechar painel",
   "paneActions.close.conversation": "Fechar conversa",
   "paneActions.close.confirm": "Toque novamente para fechar",

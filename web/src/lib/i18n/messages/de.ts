@@ -189,7 +189,7 @@ export const de: Dictionary = {
     "Mit einer physischen Tastatur sendet Enter die Nachricht und Umschalt+Enter fügt eine neue Zeile ein. Mit der Bildschirmtastatur fügt Enter immer eine neue Zeile ein.",
   "settings.tabNameFirst.title": "Tabname zuerst",
   "settings.tabNameFirst.hint":
-    "Hat ein Tab nur einen Bereich, trägt er den Namen des Tabs, vor einer Umbenennung in Collie und einem im Agenten gesetzten Sitzungsnamen. Aus lässt diese Namen vorn.",
+    "Auf diesem Gerät nutzt ein Tab mit einem Bereich den Namen des Tabs statt einer Umbenennung in Collie oder eines Sitzungsnamens im Agenten. Push-Benachrichtigungen behalten die Standardreihenfolge.",
   "settings.projectPictures.title": "Projektbilder",
   "settings.projectPictures.hint":
     "Zeigt das Bild, das ein Repository in seiner collie.toml nennt, statt des Agent-Logos, mit dem Logo in der Ecke und als Icon seiner Push-Benachrichtigungen.",
@@ -1193,6 +1193,7 @@ export const de: Dictionary = {
   "paneActions.hostBlockSuffix": "{hostBlock}: Umbenennen und Schließen bleiben blockiert, bis der Host antwortet.",
   "paneActions.rename.label": "Umbenennen",
   "paneActions.rename.placeholder": "Pane-Name",
+  "paneActions.rename.tabNameFirstHint": "Tabname zuerst ist an, daher zeigt dieses Gerät den Tabnamen. Benenne den Tab um oder schalte diese Option aus.",
   "paneActions.close.label": "Pane schließen",
   "paneActions.close.conversation": "Unterhaltung schließen",
   "paneActions.close.confirm": "Zum Schließen erneut tippen",

@@ -5,6 +5,7 @@ import { useWalkyLive, useWalkyLog, useWalkyOpen, useWalkySelf } from "@/compone
 import { WalkyBodyText } from "@/components/walky-name-chip";
 import { WalkyIcon } from "@/components/walky-icon";
 import { useLocale } from "@/hooks/use-locale";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { clockTime } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { remoteMachineOf, signerOf, verifiedWord, walkyKindWord, type WalkyKind, type WalkyRow } from "@/lib/walky";
@@ -78,6 +79,7 @@ function headOf(row: WalkyRow, sender: string, machine: string | null): string {
 
 export function WalkyCard({ row }: { row: WalkyRow }) {
   useLocale();
+  useTabNameFirst();
   const open = useWalkyOpen();
   const self = useWalkySelf();
   const machine = remoteMachineOf(row, self);

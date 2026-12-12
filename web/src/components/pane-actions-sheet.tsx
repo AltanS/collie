@@ -28,7 +28,8 @@ import { setStatus } from "@/lib/status";
 import { stampTopology } from "@/lib/poll-intent";
 import { CrossfadeText } from "@/components/ui/crossfade-text";
 import { paneRowKey } from "@/lib/hosts";
-import { paneName } from "@/lib/pane-name";
+import { paneName, soleTabName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { dropPin, pinMatcher, setPinned, usePins } from "@/lib/pins";
 import { isTrickPane } from "@/lib/tricks/places";
 import { rowMenu, type RowFacts, type RowKind } from "@/lib/row-menu";
@@ -316,6 +317,8 @@ export function PaneActionsSheet({
   parent,
 }: PaneActionsSheetProps) {
   useLocale();
+  const tabFirst = useTabNameFirst();
+  const renameHint = tabFirst && pane !== null && soleTabName(pane) !== null ? t("paneActions.rename.tabNameFirstHint") : undefined;
   // Whether this pane is pinned on this device, read live from the store so the row's word is right
   // on every door (lib/pins.ts).
   const pins = usePins();
@@ -569,7 +572,7 @@ export function PaneActionsSheet({
           // acting on the wrong one.
           <span className="flex min-w-0 items-center gap-1.5">
             <span data-slot="pane-actions-title-name" className="min-w-0 truncate">
-              <CrossfadeText text={paneName(pane)} identity={paneRowKey(pane)} />
+              <CrossfadeText text={paneName(pane, { tabNameFirst: tabFirst })} identity={paneRowKey(pane)} />
             </span>
             <HostChip host={pane.host} variant="target" />
           </span>
@@ -788,6 +791,7 @@ export function PaneActionsSheet({
             <ActionRow
               icon={<Icon name="edit" className="size-4 shrink-0 text-muted-foreground" />}
               label={t("paneActions.rename.label")}
+              hint={renameHint}
               onClick={() => setMode("rename")}
             />
           )}
@@ -908,6 +912,7 @@ export function PaneActionsSheet({
           // A blank pane field clears the label (blank → null on the bridge), so Save stays enabled.
           canSave={true}
           placeholder={t("paneActions.rename.placeholder")}
+          note={renameHint}
         />
       )}
       {/* THE TRICKS' GROUPS (the menu place, contract 2), after Collie's rows and Close, one per trick in

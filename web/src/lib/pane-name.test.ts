@@ -279,4 +279,14 @@ describe("tab name first — the device switch that puts a named one-pane tab ah
     setTabNameFirst(false);
     expect(localStorage.getItem(TAB_NAME_FIRST_KEY)).toBeNull();
   });
+
+  it("accepts an explicit tabNameFirst option without reading or mutating global state", () => {
+    const solePane = pane({ paneLabel: STALE_LABEL, sessionName: SESSION, soleTabName: TAB });
+    expect(tabNameFirst()).toBe(false);
+    expect(paneName(solePane, { tabNameFirst: true })).toBe(TAB);
+    expect(tabCellTitle(TAB, [solePane], { tabNameFirst: true })).toEqual({ text: TAB, positional: false });
+    setTabNameFirst(true);
+    expect(paneName(solePane, { tabNameFirst: false })).toBe(STALE_LABEL);
+    expect(tabCellTitle(TAB, [solePane], { tabNameFirst: false })).toEqual({ text: STALE_LABEL, positional: false });
+  });
 });

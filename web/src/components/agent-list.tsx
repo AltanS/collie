@@ -56,6 +56,7 @@ import { cn } from "@/lib/utils";
 import { useStillList, useStillWhileTouched } from "@/hooks/use-still-list";
 import { SUMMARY_LINE_TAP_TARGET } from "@/components/ui/tap-target";
 import { useLocale } from "@/hooks/use-locale";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { Icon } from "@/components/icons/icon";
 import { PairWithPhone } from "@/components/pair-with-phone";
 import { Card } from "@/components/ui/card";
@@ -406,6 +407,7 @@ export function AgentList({
   narrowFilter = false,
 }: AgentListProps) {
   useLocale();
+  useTabNameFirst();
   // THE FILTER'S QUERY (M97): the module store by default, so it outlives this route (a session opens by
   // remounting it) and is never stored on the device. Read above the early return, like every hook here.
   const stored = useDashFilter(scopeKey(viewScope));

@@ -147,6 +147,7 @@ import type { MenuBlockAction } from "@/components/menu-block";
 import { locateReply } from "@/lib/latest-reply";
 import { askOlderRows, canGrowRequestedLines, getRequestedLines, growRequestedLines } from "@/lib/loaders";
 import { paneName, panePlaceParts } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { paneHeaderLine, paneProgress, paneSubtitle } from "@/lib/pane-marks";
 import { PaneSignalBar } from "@/components/pane-signal-bar";
 import { PaneSignalsStrip } from "@/components/pane-signals-strip";
@@ -357,6 +358,7 @@ export function AgentChat({
   );
   const nav = useNav();
   const { revision: localeRevision } = useLocale();
+  useTabNameFirst();
   // Poll-truth "is the data on screen not live". The one header shell derives the same boolean from
   // the same two root-snapshot fields to drive the Collie mark; here we use it to dim the header's
   // status dot AND its status word, so the pane stops presenting the last snapshot's status as

@@ -203,7 +203,7 @@ export const en = {
     "With a physical keyboard, Enter sends the message and Shift+Enter adds a new line. With the on-screen keyboard, Enter always adds a new line.",
   "settings.tabNameFirst.title": "Tab name first",
   "settings.tabNameFirst.hint":
-    "When a tab holds one pane, name it after the tab, ahead of a rename in Collie and a session name set in the agent. Off keeps those names first.",
+    "On this device, a one-pane tab uses the tab's name instead of a Collie rename or an agent session name. Push notifications keep the default order.",
   "settings.projectPictures.title": "Project pictures",
   "settings.projectPictures.hint":
     "Show the picture a repository names in its collie.toml in place of the agent logo, with the logo in the corner, and as the icon of its pushes.",
@@ -1323,6 +1323,7 @@ export const en = {
   "paneActions.hostBlockSuffix": "{hostBlock}. Rename and close are unavailable until it answers.",
   "paneActions.rename.label": "Rename",
   "paneActions.rename.placeholder": "name this pane",
+  "paneActions.rename.tabNameFirstHint": "Tab name first is on, so this device shows the tab's name. Rename the tab, or turn that switch off.",
   "paneActions.close.label": "Close pane",
   "paneActions.close.conversation": "Close conversation",
   "paneActions.close.confirm": "Tap again to close",

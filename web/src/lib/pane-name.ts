@@ -49,8 +49,13 @@ export const PLACE_SEP = " › ";
  * are rendered only as React text nodes by callers, never markup, so they stay within the pane-output
  * XSS boundary.
  */
-export function paneName(pane: AgentView): string {
-  const given = givenName(pane);
+/** Options for the web-only name order override (lib/tab-name-first.ts). Omit to read this device's switch. */
+export interface PaneNameOptions {
+  readonly tabNameFirst?: boolean;
+}
+
+export function paneName(pane: AgentView, options?: PaneNameOptions): string {
+  const given = givenName(pane, options);
   if (given !== null) return given;
   if (pane.terminalTitle && pane.terminalTitleStale !== true) return pane.terminalTitle;
   return pane.kind === "shell" ? "shell" : pane.agent;
@@ -64,9 +69,13 @@ export function paneName(pane: AgentView): string {
  * for every surface that names a session, so a session reads the same in the dashboard, the chat
  * header, a push and WalkyTalky; each surface adds only its own fallback after it.
  */
-export function givenName(pane: Pick<AgentView, "paneLabel" | "sessionName" | "agentTitle" | "soleTabName">): string | null {
+export function givenName(
+  pane: Pick<AgentView, "paneLabel" | "sessionName" | "agentTitle" | "soleTabName">,
+  options?: PaneNameOptions,
+): string | null {
   const tab = soleTabName(pane);
-  if (tab !== null && tabNameFirst()) return tab;
+  const preferTab = options?.tabNameFirst ?? tabNameFirst();
+  if (tab !== null && preferTab) return tab;
   if (pane.paneLabel) return pane.paneLabel;
   if (pane.sessionName) return pane.sessionName;
   if (tab !== null) return tab;
@@ -144,8 +153,8 @@ export function tabTitle(raw: string | null | undefined): TabTitle | null {
  * or a live terminal title. False when {@link paneName} would fall back to the agent word or
  * "shell", which is a kind, not a name.
  */
-export function paneHasOwnName(pane: AgentView): boolean {
-  if (givenName(pane) !== null) return true;
+export function paneHasOwnName(pane: AgentView, options?: PaneNameOptions): boolean {
+  if (givenName(pane, options) !== null) return true;
   return !!pane.terminalTitle && pane.terminalTitleStale !== true;
 }
 
@@ -160,9 +169,13 @@ export function paneHasOwnName(pane: AgentView): boolean {
  * real group), for a tab with no pane, and for a sole pane with nothing but a kind to its name
  * ({@link paneHasOwnName} false), where the operator's `docs` beats a cell that says `shell`.
  */
-export function tabCellTitle(raw: string | null | undefined, panes: readonly AgentView[]): TabTitle | null {
-  if (panes.length === 1 && paneHasOwnName(panes[0]!)) {
-    return { text: paneName(panes[0]!), positional: false };
+export function tabCellTitle(
+  raw: string | null | undefined,
+  panes: readonly AgentView[],
+  options?: PaneNameOptions,
+): TabTitle | null {
+  if (panes.length === 1 && paneHasOwnName(panes[0]!, options)) {
+    return { text: paneName(panes[0]!, options), positional: false };
   }
   return tabTitle(raw);
 }

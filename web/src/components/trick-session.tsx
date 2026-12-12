@@ -11,6 +11,7 @@ import { useTricksState } from "@/lib/tricks/store";
 import { viaLabelKey, type PaneField, type PaneMatch } from "@/lib/pane-filter";
 import { paneHeaderLine, paneProgress, paneSubtitle } from "@/lib/pane-marks";
 import { paneName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import type { AgentView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -74,9 +75,10 @@ export function TrickSessionRow({
   match?: PaneMatch | undefined;
 }) {
   useLocale();
+  const tabFirst = useTabNameFirst();
   const progress = paneProgress(pane);
   const line = trickSessionLine(pane);
-  const name = paneName(pane);
+  const name = paneName(pane, { tabNameFirst: tabFirst });
   const marks = match?.hit.marks;
   const via = match?.hit.via ?? null;
   const viaLabel = via === null ? null : viaLabelKey(via);

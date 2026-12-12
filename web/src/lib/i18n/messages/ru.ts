@@ -177,7 +177,7 @@ export const ru: Dictionary = {
     "С физической клавиатурой Enter отправляет сообщение, а Shift+Enter добавляет новую строку. С экранной клавиатурой Enter всегда добавляет новую строку.",
   "settings.tabNameFirst.title": "Сначала имя вкладки",
   "settings.tabNameFirst.hint":
-    "Когда во вкладке одна панель, она называется по вкладке, раньше имени из Collie и имени сессии, заданного в агенте. Выключено: эти имена идут первыми.",
+    "На этом устройстве вкладка с одной панелью использует имя вкладки вместо имени из Collie или имени сессии агента. Push-уведомления сохраняют обычный порядок.",
   "settings.projectPictures.title": "Картинки проектов",
   "settings.projectPictures.hint":
     "Показывает картинку, которую репозиторий указал в своём collie.toml, вместо логотипа агента, с логотипом в углу и как значок push-уведомлений.",
@@ -1153,6 +1153,7 @@ export const ru: Dictionary = {
   "paneActions.hostBlockSuffix": "{hostBlock}: переименование и закрытие недоступны, пока нет ответа.",
   "paneActions.rename.label": "Переименовать",
   "paneActions.rename.placeholder": "название панели",
+  "paneActions.rename.tabNameFirstHint": "Включена опция «Сначала имя вкладки», поэтому на этом устройстве показано имя вкладки. Переименуйте вкладку или выключите опцию.",
   "paneActions.close.label": "Закрыть панель",
   "paneActions.close.conversation": "Закрыть разговор",
   "paneActions.close.confirm": "Нажмите еще раз, чтобы закрыть",

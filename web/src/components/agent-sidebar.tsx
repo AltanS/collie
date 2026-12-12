@@ -31,6 +31,7 @@ import {
 import { pinMatcher, type Pin } from "@/lib/pins";
 import { isTrickPane } from "@/lib/tricks/places";
 import { paneName, panePlaceParts } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { paneSubtitle } from "@/lib/pane-marks";
 import { PaneBadge } from "@/components/pane-badge";
 import { PaneGlyph } from "@/components/ui/pane-glyph";
@@ -267,6 +268,7 @@ export function ThreadSidebar({
   highlightedKey = null,
 }: ThreadSidebarProps) {
   useLocale();
+  const tabFirst = useTabNameFirst();
   // THE ORDER, AND WHY IT IS READ ONCE: see `useFrozenRanks` and the long note below. Called here, above
   // the early return, because a hook cannot sit behind one.
   const { ranks, reread } = useFrozenRanks(order, [...agents, ...shellPanes]);
@@ -286,13 +288,14 @@ export function ThreadSidebar({
   const offered = filter && filterOffered(total);
   const activeQuery = offered ? query : "";
   const hits = useMemo(() => {
+    void tabFirst;
     const options = { level: filterLevel, hidden: filterHidden, ctx: { servers } };
     const paneHits = matchPanes([...agents, ...shellPanes], activeQuery, { ...options, drawn: SWITCHER_DRAWN });
     if (paneHits === null || trickRows.length === 0) return paneHits;
     // A trick row draws only its name, so a match in its space, tab or trick id is said on line 2.
     const trickHits = matchPanes(trickRows, activeQuery, { ...options, drawn: TRICK_ROW_DRAWN });
     return new Map([...paneHits, ...(trickHits ?? [])]);
-  }, [agents, shellPanes, trickRows, activeQuery, filterLevel, filterHidden, servers]);
+  }, [agents, shellPanes, trickRows, activeQuery, filterLevel, filterHidden, servers, tabFirst]);
   // The summary line's jump to a row the query hides: the query is cleared first, and the jump runs
   // once the row is back in the list.
   const [pendingJump, setPendingJump] = useState<AgentView | null>(null);
@@ -749,6 +752,7 @@ export function PaneRow({
    */
   seenMark?: { readonly scope: Scope | undefined; readonly onSeen?: () => void } | undefined;
 }) {
+  const tabFirst = useTabNameFirst();
   const isShell = pane.kind === "shell";
   // ONE NAME, ONE PLACE (lib/pane-name.ts), the same way round as every other row in the app: the
   // pane's name on line 1, where it sits underneath. This row used to be the other way up — the
@@ -756,7 +760,7 @@ export function PaneRow({
   // could not find a pane by the name you had just read on the dashboard. The place's two halves
   // stay separate spans so the TAB survives truncation: eight rows of one project all begin with the
   // same nine characters, and the tab is the only one of the two that discriminates.
-  const name = paneName(pane);
+  const name = paneName(pane, { tabNameFirst: tabFirst });
   const { space, tab } = panePlaceParts(pane);
   const subtitle = paneSubtitle(pane);
   const marks = match?.hit.marks;

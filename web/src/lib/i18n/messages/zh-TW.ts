@@ -175,7 +175,7 @@ export const zhTW: Dictionary = {
     "使用實體鍵盤時，Enter 會傳送訊息，Shift+Enter 會換行。使用螢幕鍵盤時，Enter 一律換行。",
   "settings.tabNameFirst.title": "優先使用分頁名稱",
   "settings.tabNameFirst.hint":
-    "分頁只有一個窗格時，以分頁的名稱命名它，優先於在 Collie 中的重新命名和在代理中設定的工作階段名稱。關閉時，這些名稱優先。",
+    "在此裝置上，只有一個窗格的分頁使用分頁名稱，而不是 Collie 中的重新命名或代理工作階段名稱。推播通知維持預設順序。",
   "settings.projectPictures.title": "專案圖片",
   "settings.projectPictures.hint":
     "以儲存庫 collie.toml 指定的圖片取代代理的標誌，標誌顯示在角落，並作為推播通知的圖示。",
@@ -1161,6 +1161,7 @@ export const zhTW: Dictionary = {
   "paneActions.hostBlockSuffix": "{hostBlock}。等待主機回應後才能重新命名或關閉。",
   "paneActions.rename.label": "重新命名",
   "paneActions.rename.placeholder": "窗格名稱",
+  "paneActions.rename.tabNameFirstHint": "「優先使用分頁名稱」已開啟，因此此裝置會顯示分頁名稱。請重新命名分頁，或關閉該開關。",
   "paneActions.close.label": "關閉窗格",
   "paneActions.close.conversation": "關閉對話",
   "paneActions.close.confirm": "再次點擊以確認關閉",

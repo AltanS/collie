@@ -12,6 +12,7 @@ import { HISTORY_PAGE_SIZE, type HistoryData } from "@/lib/loaders";
 import { paneSessionLog, useMuxCapability } from "@/lib/mux-capability";
 import { panePath } from "@/lib/nav";
 import { givenName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { setStatus } from "@/lib/status";
 import { matchingIndexed, searchIndex, step, userTurnIndices } from "@/lib/transcript-search";
 import type { TranscriptEntry } from "@/lib/types";
@@ -60,6 +61,7 @@ export function HistoryRoute() {
   // `HistoryData`; React Router types a data-mode `useLoaderData()` as `unknown`.
   const data = useLoaderData() as HistoryData;
   useLocale();
+  useTabNameFirst();
   const root = useRootData();
   const { paneId = "" } = useParams();
   const nav = useNav();

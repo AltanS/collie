@@ -72,6 +72,7 @@ import {
 import { keepChangesList, keptChangesList } from "@/lib/changes-list-cache";
 import { unavailableKey } from "@/lib/changes-reason";
 import { givenName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import {
   captureDiffLines,
   diffCommentRowKey,
@@ -383,6 +384,7 @@ export function ChangesRoute() {
 
 function ChangesScreen() {
   useLocale();
+  useTabNameFirst();
   const { paneId = "", spaceId = "", "*": splat = "" } = useParams();
   // Which route this is: the pane form or the space form. Both read the same list.
   const target: ChangesTarget = useMemo(

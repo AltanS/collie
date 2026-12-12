@@ -9,6 +9,7 @@ import { useLocale } from "@/hooks/use-locale";
 import { hostName, isMultiHost } from "@/lib/hosts";
 import { t } from "@/lib/i18n";
 import { paneName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { fitCenter, isArmed, type Direction, type GestureState, type Point } from "@/lib/pane-nav-gesture";
 import { isUnseen, shownStatus, TRIAGE_STATUS, worstTriage } from "@/lib/triage";
 import type { AgentView, ServerSummary } from "@/lib/types";
@@ -108,6 +109,7 @@ export interface PaneNavOverlayProps {
 
 export function PaneNavOverlay({ state, spaces, paneOf, servers }: PaneNavOverlayProps) {
   useLocale();
+  useTabNameFirst();
   const target = state.target;
   if (!isArmed(state.phase) || target === null) return null;
   const view = target.spaces[target.space];

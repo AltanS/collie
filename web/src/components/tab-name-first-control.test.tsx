@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -39,5 +39,21 @@ describe("TabNameFirstControl", () => {
     __reloadTabNameFirst();
     render(<TabNameFirstControl />);
     expect(screen.getByRole("switch", { name: LABEL })).toBeChecked();
+  });
+
+  it("follows changes from another browser tab via the storage event", () => {
+    render(<TabNameFirstControl />);
+    const toggle = screen.getByRole("switch", { name: LABEL });
+    expect(toggle).not.toBeChecked();
+    act(() => {
+      localStorage.setItem(KEY, "1");
+      window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue: "1" }));
+    });
+    expect(toggle).toBeChecked();
+    act(() => {
+      localStorage.clear();
+      window.dispatchEvent(new StorageEvent("storage", { key: null }));
+    });
+    expect(toggle).not.toBeChecked();
   });
 });

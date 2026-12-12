@@ -177,7 +177,7 @@ export const fr: Dictionary = {
     "Avec un clavier physique, Entrée envoie le message et Maj+Entrée ajoute une nouvelle ligne. Avec le clavier à l'écran, Entrée ajoute toujours une nouvelle ligne.",
   "settings.tabNameFirst.title": "Nom de l'onglet d'abord",
   "settings.tabNameFirst.hint":
-    "Quand un onglet contient un seul volet, il porte le nom de l'onglet, avant un renommage dans Collie et un nom de session défini dans l'agent. Désactivé, ces noms passent d'abord.",
+    "Sur cet appareil, un onglet à un seul volet utilise le nom de l'onglet à la place d'un renommage dans Collie ou d'un nom de session de l'agent. Les notifications push gardent l'ordre par défaut.",
   "settings.projectPictures.title": "Images de projet",
   "settings.projectPictures.hint":
     "Affiche l'image qu'un dépôt indique dans son collie.toml à la place du logo de l'agent, avec le logo dans le coin et comme icône de ses notifications push.",
@@ -1114,6 +1114,7 @@ export const fr: Dictionary = {
   "paneActions.hostBlockSuffix": "{hostBlock} : renommer et fermer sont indisponibles tant qu'il ne répond pas.",
   "paneActions.rename.label": "Renommer",
   "paneActions.rename.placeholder": "nommer ce volet",
+  "paneActions.rename.tabNameFirstHint": "Nom de l'onglet d'abord est activé, donc cet appareil affiche le nom de l'onglet. Renommez l'onglet ou désactivez ce réglage.",
   "paneActions.close.label": "Fermer le volet",
   "paneActions.close.conversation": "Fermer la conversation",
   "paneActions.close.confirm": "Touchez à nouveau pour fermer",

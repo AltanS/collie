@@ -49,6 +49,19 @@ export function useTabNameFirst(): boolean {
   return useSyncExternalStore(subscribe, tabNameFirst, () => DEFAULT_ENABLED);
 }
 
+/** Another tab of this browser flipped the switch or wiped storage: follow it without a reload. */
+function followOtherTabs(event: StorageEvent): void {
+  if (event.key !== null && event.key !== STORAGE_KEY) return;
+  const next = load();
+  if (next === enabled) return;
+  enabled = next;
+  emit();
+}
+
+if (globalThis.window !== undefined) {
+  globalThis.window.addEventListener("storage", followOtherTabs);
+}
+
 /** Test seam: back to a device that never touched the switch. */
 export function __resetTabNameFirst(): void {
   setTabNameFirst(DEFAULT_ENABLED);

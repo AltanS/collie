@@ -5,6 +5,7 @@ import { useLocale } from "@/hooks/use-locale";
 import { paneRowKey } from "@/lib/hosts";
 import { t } from "@/lib/i18n";
 import { paneName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import type { PlaceTarget } from "@/lib/pane-tree";
 import type { AgentView } from "@/lib/types";
 
@@ -25,6 +26,7 @@ export function MoveUnderView({
   onPick: (parent: AgentView) => void;
 }) {
   useLocale();
+  useTabNameFirst();
   return (
     <div data-slot="move-under" className="flex flex-col">
       <button

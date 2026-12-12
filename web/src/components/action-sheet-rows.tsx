@@ -35,7 +35,7 @@ export function ActionRow({
   label: ReactNode;
   /** The shortcut action this row runs (`shortcutTarget`), for the key hint the prefix shows on it while the menu is open. */
   target?: ShortcutTarget;
-  hint?: string;
+  hint?: string | undefined;
   /** The row stays and reads as not yet available (dimmed, no tap). Absent on every other row. */
   disabled?: boolean;
   onClick: () => void;
@@ -124,6 +124,7 @@ export function RenameView({
   saving,
   canSave,
   placeholder,
+  note,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
   label: string;
@@ -133,6 +134,8 @@ export function RenameView({
   saving: boolean;
   canSave: boolean;
   placeholder: string;
+  /** Quiet note shown under the input when another rule (such as Tab name first) hides the saved label on screen. */
+  note?: string | undefined;
 }) {
   useLocale();
   function onInputKeyDown(e: ReactKeyboardEvent<HTMLInputElement>) {
@@ -164,6 +167,7 @@ export function RenameView({
           className="h-11 rounded-lg border border-border bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         />
       </label>
+      {note !== undefined && <p className="text-xs leading-snug text-muted-foreground">{note}</p>}
       <Button onClick={onSave} disabled={saving || !canSave} className="h-11">
         {saving ? <Icon name="busy" className="size-4 animate-spin" /> : t("actionSheet.save")}
       </Button>

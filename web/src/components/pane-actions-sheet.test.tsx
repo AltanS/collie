@@ -7,6 +7,7 @@ import { clearStatus, useStatus } from "@/lib/status";
 import { resetPollIntent, topologyBursting } from "@/lib/poll-intent";
 import { currentPins, pinMatcher, setPinned } from "@/lib/pins";
 import { __resetOperatorCommands, loadOperatorCommands } from "@/lib/operator-config";
+import { __resetTabNameFirst, setTabNameFirst } from "@/lib/tab-name-first";
 import type { AgentView, BridgeConfig, MuxConfig, ServerSummary } from "@/lib/types";
 import { CrewProvider } from "./crew-provider";
 import { PaneActionsSheet } from "./pane-actions-sheet";
@@ -19,6 +20,7 @@ import { PaneActionsSheet } from "./pane-actions-sheet";
 beforeEach(() => {
   clearStatus();
   resetPollIntent();
+  __resetTabNameFirst();
 });
 
 const agent: AgentView = {
@@ -922,5 +924,33 @@ describe("PaneActionsSheet — manual mark seen / unseen", () => {
       expect(screen.queryByRole("button", { name: /Mark as (un)?seen/ })).toBeNull();
       unmount();
     }
+  });
+});
+
+describe("PaneActionsSheet — Tab name first rename hint", () => {
+  const HINT = "Tab name first is on, so this device shows the tab's name. Rename the tab, or turn that switch off.";
+
+  afterEach(() => __resetTabNameFirst());
+
+  it("explains on the Rename row and inside the rename view when Tab name first hides a pane rename", async () => {
+    setTabNameFirst(true);
+    const user = userEvent.setup();
+    const solePane: AgentView = { ...agent, paneLabel: "old-pane", soleTabName: "named-tab" };
+    render(<PaneActionsSheet {...renderProps({ pane: solePane })} />);
+
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Rename/ }));
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+  });
+
+  it("stays quiet when Tab name first is off or the pane is not alone in a named tab", () => {
+    const solePane: AgentView = { ...agent, soleTabName: "named-tab" };
+    const { unmount } = render(<PaneActionsSheet {...renderProps({ pane: solePane })} />);
+    expect(screen.queryByText(HINT)).toBeNull();
+    unmount();
+
+    setTabNameFirst(true);
+    render(<PaneActionsSheet {...renderProps({ pane: agent })} />);
+    expect(screen.queryByText(HINT)).toBeNull();
   });
 });
