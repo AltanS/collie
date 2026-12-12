@@ -6185,6 +6185,16 @@
    "version": "1.2.0",
    "state": "dialog"
   },
+  "pi--v1100-permission-dialog-moved.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "dialog"
+  },
+  "pi--v1100-permission-dialog.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "dialog"
+  },
   "pi--v085-working-editor.txt": {
    "harness": "pi",
    "version": "0.8.5",

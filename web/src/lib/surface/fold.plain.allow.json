@@ -720,6 +720,20 @@
     "propose": "Upstream: per-row attributes (a dim or fg flag per row) in terminal.read. Text only: none; with no rules and no status rows, numbered rows over a key-hint line are also what agent prose quoting the screen looks like.",
     "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
   },
+  "pi--v1100-permission-dialog-moved.txt": {
+    "why": "pi-permission-system's dialog is told from a quoted or scrolled copy by the footer under its hint row: pi's status rows are painted, output is not. On a read with no styling that footer cannot be told from output, so the reader declines. The modal reads unreadable: no card, and the pane is still not free.",
+    "class": "colour-needed",
+    "rule": "web/src/lib/harness/pi/permission.ts:60 detectPiPermission (paintedStatus on the footer)",
+    "propose": "Upstream: per-row attributes (a dim or fg flag per row) in terminal.read. Text only: none; plain rows under the hint row are also what output scrolled under a stale copy looks like.",
+    "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
+  },
+  "pi--v1100-permission-dialog.txt": {
+    "why": "pi-permission-system's dialog is told from a quoted or scrolled copy by the footer under its hint row: pi's status rows are painted, output is not. On a read with no styling that footer cannot be told from output, so the reader declines. The modal reads unreadable: no card, and the pane is still not free.",
+    "class": "colour-needed",
+    "rule": "web/src/lib/harness/pi/permission.ts:60 detectPiPermission (paintedStatus on the footer)",
+    "propose": "Upstream: per-row attributes (a dim or fg flag per row) in terminal.read. Text only: none; plain rows under the hint row are also what output scrolled under a stale copy looks like.",
+    "effect": "ask card lost: no tap answer from the phone; the pane is not free, so a send is refused, which is correct"
+  },
   "pi--v130-gentle-review-consent.txt": {
     "why": "A dialog with no rules (the Gentle AI review-consent screen) is told from prose by its paint alone: a painted footer as the screen's last row, a painted title and painted note rows. On a read with no styling the frameless reading is not tried, so the ask is lost. The modal reads unreadable: no card, and the pane is still not free.",
     "class": "colour-needed",

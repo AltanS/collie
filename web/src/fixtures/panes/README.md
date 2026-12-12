@@ -427,6 +427,22 @@ unnumbered pi dialog at all.
 | `pi--v0871-permission-gate-narrow-moved.txt` | The same dialog at 80 columns, ` → No` | walk |
 | `pi--v0871-permission-gate-narrow.txt` | The 80-column dialog after `herdr pane send-keys <pane> Up`, ` → Yes` | walk (the pair in `walk-pairs.ts`) |
 
+## pi-permission-system's dialog on pi 1.10.0 (captured 2026-12-12, Herdr 0.9.x)
+
+Pi 1.10.0 with `@gotgenes/pi-permission-system` 51.0.0. A real model turn ran
+`ssh -o BatchMode=yes -o ConnectTimeout=3 127.0.0.1 true`, which the policy's `ssh *` rule sends to the
+dialog. Read with `herdr pane read <pane> --source visible --ansi`. The file keeps the tool row and the
+dialog as read, from the tool block down to the hint row; the transcript above was replaced by one
+neutral prompt row and the footer by pi's stock two rows, so no user, host, home path or model name
+is in it. With the extension's `doublePressToConfirm` off, one `n` denied at once and a second `n`
+landed in the editor, so pi/permission.ts walks the pointer and confirms with Enter. Collie 1.32.2
+read this screen as no dialog at all.
+
+| Fixture | State | Reads as |
+| --- | --- | --- |
+| `pi--v1100-permission-dialog.txt` | `▶ (y) Yes` pointed, four options | walk: Yes, Yes for the session, No, No with a reason |
+| `pi--v1100-permission-dialog-moved.txt` | The same dialog after `herdr pane send-keys <pane> Down`, `▶ (s)`; the countdown left the hint row on the first key | walk (the pair in `walk-pairs.ts`) |
+
 ## pi quoted-dialog negatives (built 2026-10-12 from the captures above)
 
 Agent prose can quote a whole question dialog. These four files are BUILT, not captured: a real

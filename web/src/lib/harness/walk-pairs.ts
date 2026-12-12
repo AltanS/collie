@@ -136,6 +136,8 @@ export const WALK_PAIRS: readonly WalkPair[] = [
   ["pi", "pi--v110-single-desc.txt", "pi--v110-single-moved.txt"],
   // pi 1.2.0's folder trust prompt (pi/trust.ts), before and after one Down.
   ["pi", "pi--trust-prompt.txt", "pi--trust-prompt-moved.txt"],
+  // pi-permission-system's dialog (pi/permission.ts), before and after one real Down.
+  ["pi", "pi--v1100-permission-dialog.txt", "pi--v1100-permission-dialog-moved.txt"],
   // gentle-pi 4.2.0's ask_user_choice (pi 1.3.0): unnumbered rows, the second capture after a real Down.
   ["pi", "pi--v130-gentle-choice.txt", "pi--v130-gentle-choice-moved.txt"],
   // pi's example permission-gate (pi 0.87.1), pi's own selector: Down at 120 columns, Up at 80.
