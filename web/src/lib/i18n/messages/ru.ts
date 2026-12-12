@@ -175,6 +175,9 @@ export const ru: Dictionary = {
   "settings.enterSends.title": "Enter отправляет",
   "settings.enterSends.hint":
     "С физической клавиатурой Enter отправляет сообщение, а Shift+Enter добавляет новую строку. С экранной клавиатурой Enter всегда добавляет новую строку.",
+  "settings.tabNameFirst.title": "Сначала имя вкладки",
+  "settings.tabNameFirst.hint":
+    "Когда во вкладке одна панель, она называется по вкладке, раньше имени из Collie и имени сессии, заданного в агенте. Выключено: эти имена идут первыми.",
   "settings.projectPictures.title": "Картинки проектов",
   "settings.projectPictures.hint":
     "Показывает картинку, которую репозиторий указал в своём collie.toml, вместо логотипа агента, с логотипом в углу и как значок push-уведомлений.",

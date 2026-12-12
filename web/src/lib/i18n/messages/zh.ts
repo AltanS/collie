@@ -174,6 +174,9 @@ export const zh: Dictionary = {
   "settings.enterSends.title": "回车发送",
   "settings.enterSends.hint":
     "使用实体键盘时，回车键发送消息，Shift+回车键换行。使用屏幕键盘时，回车键始终换行。",
+  "settings.tabNameFirst.title": "优先使用标签页名称",
+  "settings.tabNameFirst.hint":
+    "标签页只有一个窗格时，用标签页的名称命名它，优先于在 Collie 中的重命名和在代理中设置的会话名称。关闭时，这些名称优先。",
   "settings.projectPictures.title": "项目图片",
   "settings.projectPictures.hint":
     "用仓库 collie.toml 中指定的图片代替代理的徽标，徽标显示在角上，并用作推送通知的图标。",
