@@ -177,6 +177,9 @@ export const ko: Dictionary = {
   "settings.enterSends.title": "Enter로 전송",
   "settings.enterSends.hint":
     "물리 키보드에서는 Enter가 메시지를 전송하고 Shift+Enter가 줄바꿈을 합니다. 화면 키보드에서는 Enter가 항상 줄바꿈을 합니다.",
+  "settings.tabNameFirst.title": "탭 이름 우선",
+  "settings.tabNameFirst.hint":
+    "탭에 창이 하나뿐이면 Collie에서 바꾼 이름이나 에이전트에서 정한 세션 이름보다 탭 이름을 먼저 씁니다. 끄면 그 이름들이 먼저입니다.",
   "settings.projectPictures.title": "프로젝트 이미지",
   "settings.projectPictures.hint":
     "저장소의 collie.toml에 지정된 이미지를 에이전트 로고 대신 표시하고 로고는 모서리에 둡니다. 푸시 알림의 아이콘으로도 사용합니다.",

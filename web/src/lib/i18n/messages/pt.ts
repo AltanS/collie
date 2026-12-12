@@ -173,6 +173,9 @@ export const pt: Dictionary = {
   "settings.enterSends.title": "Enter envia",
   "settings.enterSends.hint":
     "Com um teclado físico, Enter envia a mensagem e Shift+Enter adiciona uma nova linha. Com o teclado na tela, Enter sempre adiciona uma nova linha.",
+  "settings.tabNameFirst.title": "Nome da aba primeiro",
+  "settings.tabNameFirst.hint":
+    "Quando uma aba tem um só painel, ele leva o nome da aba, antes de um nome dado no Collie e do nome de sessão definido no agente. Desligado, esses nomes vêm primeiro.",
   "settings.projectPictures.title": "Imagens do projeto",
   "settings.projectPictures.hint":
     "Mostra a imagem que um repositório indica no seu collie.toml no lugar do logo do agente, com o logo no canto e como ícone das suas notificações push.",

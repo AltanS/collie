@@ -14,6 +14,8 @@
 //           title (a push, a WalkyTalky name) asks for that alone and states its own fallback.
 //           A name a person set always comes before a name a program wrote (#815): the first three
 //           are the person's, `agentTitle` is the agent's and the agent rewrites it as it works.
+//           A device may put the named one-pane tab first of the three (lib/tab-name-first.ts); that
+//           switch is web-only, so the bridge copy and the shared fixtures keep the shipped order.
 //   PLACE — `space › tab`, or the space alone when the tab carries no name of its own.
 //
 // The place is never line 1. A name answers "what is this work", a place answers "where does it
@@ -30,6 +32,7 @@
 // that is display, web-only, and the bridge copy stays untouched by it.
 import { shortCwd } from "./format";
 import { t } from "./i18n";
+import { tabNameFirst } from "./tab-name-first";
 import type { AgentView, TabView } from "./types";
 
 /** The separator between a space and its tab, on every surface that joins them into one string. */
@@ -62,9 +65,10 @@ export function paneName(pane: AgentView): string {
  * header, a push and WalkyTalky; each surface adds only its own fallback after it.
  */
 export function givenName(pane: Pick<AgentView, "paneLabel" | "sessionName" | "agentTitle" | "soleTabName">): string | null {
+  const tab = soleTabName(pane);
+  if (tab !== null && tabNameFirst()) return tab;
   if (pane.paneLabel) return pane.paneLabel;
   if (pane.sessionName) return pane.sessionName;
-  const tab = soleTabName(pane);
   if (tab !== null) return tab;
   return pane.agentTitle ? pane.agentTitle : null;
 }

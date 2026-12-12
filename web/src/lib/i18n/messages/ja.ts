@@ -174,6 +174,9 @@ export const ja: Dictionary = {
   "settings.enterSends.title": "Enter で送信",
   "settings.enterSends.hint":
     "物理キーボードでは、Enter でメッセージを送信し、Shift+Enter で改行します。画面上のキーボードでは、Enter は常に改行です。",
+  "settings.tabNameFirst.title": "タブ名を優先",
+  "settings.tabNameFirst.hint":
+    "タブにペインが1つだけのとき、Collie での名前変更やエージェントで設定したセッション名より先に、タブの名前を使います。オフではそれらの名前が優先されます。",
   "settings.projectPictures.title": "プロジェクト画像",
   "settings.projectPictures.hint":
     "リポジトリの collie.toml が指定する画像を、エージェントのロゴの代わりに表示します（ロゴは角に表示）。プッシュ通知のアイコンにも使います。",

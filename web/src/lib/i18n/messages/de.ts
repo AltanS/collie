@@ -187,6 +187,9 @@ export const de: Dictionary = {
   "settings.enterSends.title": "Enter sendet",
   "settings.enterSends.hint":
     "Mit einer physischen Tastatur sendet Enter die Nachricht und Umschalt+Enter fügt eine neue Zeile ein. Mit der Bildschirmtastatur fügt Enter immer eine neue Zeile ein.",
+  "settings.tabNameFirst.title": "Tabname zuerst",
+  "settings.tabNameFirst.hint":
+    "Hat ein Tab nur einen Bereich, trägt er den Namen des Tabs, vor einer Umbenennung in Collie und einem im Agenten gesetzten Sitzungsnamen. Aus lässt diese Namen vorn.",
   "settings.projectPictures.title": "Projektbilder",
   "settings.projectPictures.hint":
     "Zeigt das Bild, das ein Repository in seiner collie.toml nennt, statt des Agent-Logos, mit dem Logo in der Ecke und als Icon seiner Push-Benachrichtigungen.",

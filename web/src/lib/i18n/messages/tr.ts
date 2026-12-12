@@ -173,6 +173,9 @@ export const tr: Dictionary = {
   "settings.enterSends.title": "Enter gönderir",
   "settings.enterSends.hint":
     "Fiziksel klavyede Enter mesajı gönderir, Shift+Enter yeni satır ekler. Ekran klavyesinde Enter her zaman yeni satır ekler.",
+  "settings.tabNameFirst.title": "Önce sekme adı",
+  "settings.tabNameFirst.hint":
+    "Bir sekmede tek bölme varsa, Collie'de verilen addan ve ajanda ayarlanan oturum adından önce sekmenin adı kullanılır. Kapalıyken bu adlar önce gelir.",
   "settings.projectPictures.title": "Proje resimleri",
   "settings.projectPictures.hint":
     "Bir deponun collie.toml dosyasında belirttiği resmi, köşede logo ile birlikte ajan logosunun yerine gösterir ve anlık bildirimlerin simgesi olarak da kullanır.",

@@ -90,6 +90,7 @@ const KEYS = new Map<string, KeyFate>([
   ["collie:trouble-signalled:v1", { area: "local", prefix: false, fate: "wiped", why: "which trouble cards already signalled today: kind, crew host, pane id and day, no content (lib/report/once.ts)" }],
   ["collie:wide-layout:v1", { area: "local", prefix: false, fate: "kept", why: "large-screen columns per space: pane addresses and widths, no content (ADR 0120)" }],
   ["collie:wide-sidebar:v1", { area: "local", prefix: false, fate: "kept", why: "preference" }],
+  ["collie:tab-name-first:v1", { area: "local", prefix: false, fate: "kept", why: "preference: a one-pane tab's name before the pane's own names on this device (lib/tab-name-first.ts)" }],
   ["collie:project-pictures:v1", { area: "local", prefix: false, fate: "kept", why: "preference: project pictures on or off on this device (ADR 0160)" }],
   ["collie:enter-sends:v1", { area: "local", prefix: false, fate: "kept", why: "preference: whether Enter from a physical keyboard sends (ADR 0157)" }],
   ["collie:diff-layout:v1", { area: "local", prefix: false, fate: "kept", why: "preference: a diff in one column or side by side on a large screen (ADR 0158)" }],

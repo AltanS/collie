@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   isUnnamedTab,
@@ -13,6 +13,7 @@ import {
   tabCellTitle,
   tabTitle,
 } from "./pane-name";
+import { __resetTabNameFirst, setTabNameFirst, tabNameFirst } from "./tab-name-first";
 import type { AgentView, TabView } from "./types";
 
 function pane(over: Partial<AgentView> = {}): AgentView {
@@ -30,6 +31,8 @@ function pane(over: Partial<AgentView> = {}): AgentView {
     ...over,
   };
 }
+
+const TAB_NAME_FIRST_KEY = "collie:tab-name-first:v1";
 
 const tab = (over: Partial<TabView> = {}): TabView => ({
   tabId: "w0:t1",
@@ -231,5 +234,49 @@ describe("tabCellTitle — what a belt cell says", () => {
     expect(tabCellTitle("work", two)?.text).toBe("work");
     expect(tabCellTitle("work", [])?.text).toBe("work");
     expect(tabCellTitle("", [])).toBeNull();
+  });
+});
+
+describe("tab name first — the device switch that puts a named one-pane tab ahead", () => {
+  const TAB = "🧡 slack-watcher";
+  const SESSION = "self-improvement-auto";
+  const STALE_LABEL = "loops-skills";
+
+  afterEach(() => __resetTabNameFirst());
+
+  it("keeps the shipped order while off: a session name and a Collie rename outrank the tab", () => {
+    expect(tabNameFirst()).toBe(false);
+    expect(paneName(pane({ sessionName: SESSION, soleTabName: TAB }))).toBe(SESSION);
+    expect(paneName(pane({ paneLabel: STALE_LABEL, soleTabName: TAB }))).toBe(STALE_LABEL);
+    expect(tabCellTitle(TAB, [pane({ sessionName: SESSION, soleTabName: TAB })])?.text).toBe(SESSION);
+  });
+
+  it("names the pane after its tab over a session name set in the harness", () => {
+    setTabNameFirst(true);
+    const solePane = pane({ sessionName: SESSION, soleTabName: TAB });
+    expect(paneName(solePane)).toBe(TAB);
+    expect(tabCellTitle(TAB, [solePane])).toEqual({ text: TAB, positional: false });
+  });
+
+  it("names the pane after its tab over a stale Collie rename", () => {
+    setTabNameFirst(true);
+    const solePane = pane({ paneLabel: STALE_LABEL, soleTabName: TAB });
+    expect(paneName(solePane)).toBe(TAB);
+    expect(tabCellTitle(TAB, [solePane])).toEqual({ text: TAB, positional: false });
+  });
+
+  it("changes nothing where the bridge reported no named sole tab", () => {
+    setTabNameFirst(true);
+    expect(paneName(pane({ sessionName: SESSION }))).toBe(SESSION);
+    expect(paneName(pane({ paneLabel: STALE_LABEL, soleTabName: "  " }))).toBe(STALE_LABEL);
+    const two = [pane({ sessionName: SESSION }), pane({ paneId: "w0:p2", sessionName: "other" })];
+    expect(tabCellTitle("work", two)?.text).toBe("work");
+  });
+
+  it("is remembered on this device, and off stores nothing", () => {
+    setTabNameFirst(true);
+    expect(localStorage.getItem(TAB_NAME_FIRST_KEY)).toBe("1");
+    setTabNameFirst(false);
+    expect(localStorage.getItem(TAB_NAME_FIRST_KEY)).toBeNull();
   });
 });
