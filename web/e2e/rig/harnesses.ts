@@ -399,7 +399,8 @@ export function prepareHarness(id: HarnessId, machine: Machine = "lead", options
       const [provider = "", ...rest] = SETUPS.pi.model.split("/");
       writeFileSync(
         join(d.agent, "settings.json"),
-        `${JSON.stringify({ defaultProvider: provider, defaultModel: rest.join("/"), defaultThinkingLevel: "off", theme: "dark", quietStartup: true }, null, 2)}\n`,
+        // `radiusIntroShown` skips pi 1.9.1's one-time fullscreen Radius splash screen in fresh rig dirs.
+        `${JSON.stringify({ defaultProvider: provider, defaultModel: rest.join("/"), defaultThinkingLevel: "off", theme: "dark", quietStartup: true, radiusIntroShown: true }, null, 2)}\n`,
       );
       // The model catalog, so a start does not wait on a catalog download. No secret in it.
       if (existsSync(join(realAgent, "models-store.json"))) copyFileSync(join(realAgent, "models-store.json"), join(d.agent, "models-store.json"));

@@ -198,8 +198,13 @@ export const LIVE_ONLY_PARAGRAPHS: ReadonlySet<string> = new Set(["97215b261ddf9
  *   digest is the 2.1.334 recording's. The Haiku cases of the same recording run replay with no alias. Claude
  *   Code 2.1.336 still has the 2.1.332 paragraph, and none of its other model guidance sections, alone or two
  *   together, turns the replay digest into the live one: the extra text is most likely served to the live login.
+ * - 2.1.346 on Sonnet (case 38), recorded 2026-12-13 on Herdr: every turn has `586843542dbf8f47`. A replay on
+ *   the dummy login sends `5979e49df9a00cde` on turn 0; all Haiku cases of the same recording replay with no alias.
  */
-export const LIVE_ONLY_CONTEXTS: ReadonlyMap<string, string> = new Map([["5f7fdad4d28cc59d", "38798d7b5b3d3ee1"]]);
+export const LIVE_ONLY_CONTEXTS: ReadonlyMap<string, string> = new Map([
+  ["5f7fdad4d28cc59d", "38798d7b5b3d3ee1"],
+  ["586843542dbf8f47", "5979e49df9a00cde"],
+]);
 
 /** The context a summary is matched on: a live-only digest read as the replay's ({@link LIVE_ONLY_CONTEXTS}). */
 export function matchContext(context: string | undefined, live: ReadonlyMap<string, string> = LIVE_ONLY_CONTEXTS): string | undefined {
