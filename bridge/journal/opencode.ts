@@ -280,14 +280,23 @@ function sessionMetaV1(db: Database, sessionId: string): SessionMeta {
   };
 }
 
-/** Row counts + newest touch across `session_message` for one V2 session. */
+function hasTable(db: Database, name: string): boolean {
+  return db.query("select 1 from sqlite_master where type = 'table' and name = ?").get(name) !== null;
+}
+
+/** Row counts + newest touch across messages and, since OpenCode 2.4.6, their parts. */
 function sessionMetaV2(db: Database, sessionId: string): SessionMeta {
   const row = db
     .query<CountRow, [string]>(
       "select count(*) c, coalesce(max(time_updated),0) m from session_message where session_id = ?",
     )
     .get(sessionId);
-  return { size: row?.c ?? 0, mtimeMs: row?.m ?? 0 };
+  const parts = hasTable(db, "session_part")
+    ? db.query<CountRow, [string]>(
+        "select count(*) c, coalesce(max(time_updated),0) m from session_part where session_id = ?",
+      ).get(sessionId)
+    : null;
+  return { size: (row?.c ?? 0) + (parts?.c ?? 0), mtimeMs: Math.max(row?.m ?? 0, parts?.m ?? 0) };
 }
 
 /** Parse a `data` column, or null when it isn't json. The row still renders what it can. */
@@ -398,11 +407,13 @@ function v2Role(type: string): "user" | "assistant" | "summary" | null {
   return type === "compaction" ? "summary" : null;
 }
 
-/** A V2 row's inline parts: `content` when the row carries any, else the row's one text field. */
-function v2Parts(record: JsonObject): JsonValue[] {
+/** Prefer inline parts, then stored parts, then the row's own text/error. */
+function v2Parts(record: JsonObject, stored: () => JsonValue[]): JsonValue[] {
   // An EMPTY `content` array is a failed turn, not an empty message: it must fall through to the
   // error sentence below rather than end the row here.
   if (Array.isArray(record.content) && record.content.length > 0) return record.content;
+  const parts = stored();
+  if (parts.length > 0) return parts;
   // User turns keep their text in `text`; a compaction keeps its summary in `summary`; a FAILED turn
   // carries neither and keeps its reason in `error.message`, which is the one sentence worth showing
   // rather than silently skipping the turn. V1's user `summary` was an OBJECT, so the string checks
@@ -442,12 +453,31 @@ function composeLinesV2(db: Database, sessionId: string): string[] {
       `select ${V2_COLUMNS} from session_message where session_id = ? order by seq`,
     )
     .all(sessionId);
-  return rows.map(lineV2).filter((line): line is string => line !== null);
+  return linesV2(db, rows, hasTable(db, "session_part"));
 }
 
+function linesV2(db: Database, rows: MessageRowV2[], hasParts: boolean): string[] {
+  const query = hasParts
+    ? db.query<{ data: string }, [string]>(
+        "select data from session_part where message_id = ? order by ordinal",
+      )
+    : null;
+  return rows
+    .map((row) =>
+      lineV2(
+        row,
+        () =>
+          query
+            ?.all(row.id)
+            .map((part) => parseData(part.data))
+            .filter((part): part is JsonValue => part !== null) ?? [],
+      ),
+    )
+    .filter((line): line is string => line !== null);
+}
 
 /** One V2 row as a composed line, or null for a row that is plumbing rather than speech. */
-function lineV2(row: MessageRowV2): string | null {
+function lineV2(row: MessageRowV2, stored: () => JsonValue[]): string | null {
   const role = v2Role(row.type);
   if (role === null) return null;
   const record = asRecord(parseData(row.data)) ?? {};
@@ -455,7 +485,7 @@ function lineV2(row: MessageRowV2): string | null {
     id: row.id,
     ts: row.time_created,
     data: { role, time: record.time },
-    parts: v2Parts(record).map((part, index) => ({ id: `prt_${row.id}_${index}`, data: part })),
+    parts: v2Parts(record, stored).map((part, index) => ({ id: `prt_${row.id}_${index}`, data: part })),
   });
 }
 
@@ -566,24 +596,30 @@ function composeSinceV1(db: Database, sessionId: string, at: number | null, limi
   };
 }
 
-/** V2's live read. Its parts are inline, so one row's own clock is the whole answer. */
+/** V2's live read uses the newer clock of each message and its separately stored parts. */
 function composeSinceV2(db: Database, sessionId: string, at: number | null, limit: number): SinceRows {
+  const hasParts = hasTable(db, "session_part");
+  const touch = hasParts
+    ? `max(coalesce(m.time_updated, 0), coalesce((select max(p.time_updated)
+         from session_part p where p.message_id = m.id), 0))`
+    : "coalesce(m.time_updated, 0)";
+  const selected = hasParts ? `id, type, time_created, ${touch} as time_updated, data` : V2_COLUMNS;
   const rows =
     at === null
       ? db
           .query<MessageRowV2, [string, number]>(
-            `select ${V2_COLUMNS} from session_message where session_id = ? order by seq desc limit ?`,
+            `select ${selected} from session_message m where session_id = ? order by seq desc limit ?`,
           )
           .all(sessionId, limit)
           .toReversed()
       : db
           .query<MessageRowV2, [string, number, number]>(
-            `select ${V2_COLUMNS} from session_message where session_id = ? and coalesce(time_updated, 0) >= ? order by seq limit ?`,
+            `select ${selected} from session_message m where session_id = ? and ${touch} >= ? order by seq limit ?`,
           )
           .all(sessionId, at, limit);
 
   return {
-    lines: rows.map(lineV2).filter((line): line is string => line !== null),
+    lines: linesV2(db, rows, hasParts),
     // Over ALL rows read, not only the ones that composed a line. A `system` or `idle` row is read
     // and deliberately not shown; leaving its clock out of the cursor would make every later read
     // fetch it again for ever.
