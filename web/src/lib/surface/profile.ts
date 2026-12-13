@@ -609,6 +609,15 @@ export interface FrameScroll {
    * view, whatever the rows in view hold. Absent: a box with no prompt row is no box.
    */
   readonly marker?: string;
+  /**
+   * The prompt-row text that marks a box as scrolled while its prompt row stays in view (agy 1.5.30's
+   * `> ↑ N more lines`): when the prompt row's draft hole matches this pattern and at least one draft
+   * row stands below it, the prompt row holds the scroll indicator rather than draft text, the rows
+   * under it are the visible tail of a longer draft, and the frame reads `scrolled: true`. The marker
+   * row is left out of `interior.text` so a tail compare checks only the visible draft rows. Absent:
+   * a prompt row always holds draft text.
+   */
+  readonly promptMarker?: string;
 }
 
 /** The ghost text after the cursor ({@link Profile.idle.inlineHint}). */
@@ -1756,8 +1765,10 @@ function parseScroll(value: JsonValue, maxDraftRows: number): FrameScroll {
   const keeps = oneOf(field(node, "keeps", "idle.frame.scroll"), "idle.frame.scroll.keeps", SCROLL_KEEPS);
   const rows = whole(field(node, "rows", "idle.frame.scroll"), "idle.frame.scroll.rows", 1);
   if (rows > maxDraftRows) fail("idle.frame.scroll.rows", "must not pass maxDraftRows: the walk would never read a box that tall");
-  if (node.marker === undefined) return { keeps, rows };
-  return { keeps, rows, marker: pattern(node.marker, "idle.frame.scroll.marker").source };
+  let scroll: FrameScroll = { keeps, rows };
+  if (node.marker !== undefined) scroll = { ...scroll, marker: pattern(node.marker, "idle.frame.scroll.marker").source };
+  if (node.promptMarker !== undefined) scroll = { ...scroll, promptMarker: pattern(node.promptMarker, "idle.frame.scroll.promptMarker").source };
+  return scroll;
 }
 
 /** The most rows `idle.frame.bottomWraps` may name: each one is a row of the bottom edge's shape the walk passes. */

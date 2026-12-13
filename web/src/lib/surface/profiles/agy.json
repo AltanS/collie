@@ -37,7 +37,12 @@
       },
       "continuationIndent": 2,
       "maxDraftRows": 60,
-      "maxTailRows": 8
+      "maxTailRows": 8,
+      "scroll": {
+        "keeps": "tail",
+        "rows": 60,
+        "promptMarker": "^↑ \\d+ more lines?$"
+      }
     },
     "frameAlternates": [
       {
@@ -65,6 +70,11 @@
         "continuationIndent": 2,
         "maxDraftRows": 60,
         "maxTailRows": 8,
+        "scroll": {
+          "keeps": "tail",
+          "rows": 60,
+          "promptMarker": "^↑ \\d+ more lines?$"
+        },
         "note": "The rail under the box (agy 1.4.5 background tasks, 1.4.12 sub-agents, #655; 1.5.26 swarms and the `↓ N more` row under the rows it shows): the box's bottom rule, rows of `  ● …` (a task's `[hh:mm:ss] … running`, or a name and its brackets, `Agent(`, `Swarm(`) and `  ↓ N more`, then a closing rule of the same width over the status rows. agy/chrome.ts reads the rail by this same pad. The main shape takes the closing rule for the bottom edge and finds no prompt over it; here the closing rule is the edge and the box's own rule and the rail are its trailer. `rows` holds the box to its rules, the `>` row and two-space draft rows, so a dialog over the rail (its question at column 0) is no box. Fixtures agy--v1412-subagent-band-idle, agy--v1412-subagent-band-permission and agy--v1526-rail-swarm-idle--w130."
       }
     ],
@@ -132,7 +142,7 @@
     }
   },
   "collapse": {
-    "pattern": "\\[Pasted [^\\]]*\\]"
+    "pattern": "\\[Pasted text #(?<n>\\d+)(?: \\+(?<lines>\\d+) lines| (?<chars>\\d+) chars)\\]"
   },
   "reservedLeads": [
     "/",
@@ -145,7 +155,10 @@
     "note": "No live probed send has passed in Collie's own lab: agy is not installed on the build host, LAB.md has no row for it, and the M56 spec 01 lab did not run it. A contributor's local macOS verification on 1.4.4 to 1.4.8 (PR 619) covers boxed composers, gray Auto hints, normal sends and native panels (/model, /effort, /resume, /artifact, /usage, /context); the saved screens are in web/src/fixtures/panes (agy--*.txt, 1.1.17 to 1.3.5) and web/src/lib/harness/agy/fixtures (1.4.4 to 1.4.8), plus one 1.4.12 screen from issue 655 (agy--v1412-subagent-band-idle.txt). Provisional until a live probed send passes; fallback ¤"
   },
   "paste": {
-    "bracketed": true
+    "bracketed": true,
+    "block": true,
+    "foldLines": "lines",
+    "blockNote": "Lab 2026-12-13, agy 1.5.30 over tmux (bracketed paste, zero model turns): one bracketed paste folds to `[Pasted text #N +M lines]` past the line threshold (16+ lines at 120x40, 15+ at 80x22), with M the line count (`lines`, not breaks: 16 lines -> +16, 28 lines -> +28, 16 lines with a 1,100-char line -> +16), or to `[Pasted text #N C chars]` when any line passes 1,000 characters under the line threshold, with C the total character length including newlines (1 line 1,001 chars -> 1001 chars; 2 lines 1,024+10 -> 1035 chars). Pastes under both thresholds land literally; when wrapped past the box viewport (20 rows at 120x40, 11 at 80x22) the prompt row reads `> ↑ N more lines` with the visible tail below it (`idle.frame.scroll.promptMarker`)."
   },
   "hooks": {},
   "mention": {

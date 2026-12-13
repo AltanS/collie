@@ -55,8 +55,9 @@ need a rule to be read right.
 
 ## Paste
 
-- `paste.block` says the harness takes one bracketed paste of a whole text and folds a long one into `collapse.pattern`.
-- `paste.foldLines` says what the fold's `lines` group counts: `breaks` (the default, Claude Code) or `lines` (opencode). It needs `paste.block`.
+- `paste.block` says the harness takes one bracketed paste of a whole text and folds a long one into `collapse.pattern`. A `collapse.pattern` with a `chars` group checks that count against the pasted text's length (`agy` folds a line past 1,000 characters to `[Pasted text #N C chars]`).
+- `paste.foldLines` says what the fold's `lines` group counts: `breaks` (the default, Claude Code) or `lines` (opencode, agy). It needs `paste.block`.
+- `idle.frame.scroll.promptMarker` names a scroll indicator drawn inside the prompt row while the prompt row stays in view (`agy` draws `> ↑ N more lines` over the visible tail rows). When the prompt row matches it and at least one row stands below it, the marker row stays out of `interior.text` and the frame reads `scrolled: true`.
 
 ## Native hooks
 

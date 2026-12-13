@@ -2972,15 +2972,17 @@ export function boxMatchesTail(box: string, prefix: string, lines: readonly stri
  * Whether a framed box holds the typed text: `all` of it ({@link boxMatches}), or, on a box at the
  * height where its profile scrolls the draft (`idle.frame.scroll` keeps the last rows,
  * {@link Frame.scrolled}), its `tail` ({@link boxMatchesTail}); null otherwise. A box that shows fewer
- * rows than that height shows its whole draft, so it is never compared by its tail, and neither is a
- * text written as one paste, which the harness may fold.
+ * rows than that height shows its whole draft, so it is never compared by its tail. A whole paste with
+ * no lifted images (`whole.images === 0`) that the harness kept literal and scrolled (agy 1.5.30 keeps
+ * 3 paragraphs of 800 characters literal and scrolls them to `> ↑ N more lines`) is compared by its tail
+ * the same way; a paste with lifted images is not.
  */
 function boxHolds(frame: Frame, prefix: string, lines: readonly string[], collapse: RegExp | null, whole: WholePaste | null): "all" | "tail" | null {
   const box = boxText(frame);
   // A scrolled box whose rows in view hold no text confirms nothing, by the whole compare or the tail.
   if (frame.scrolled === true && wsFree(box).length === 0) return null;
   if (boxMatches(box, prefix, lines, collapse, whole)) return "all";
-  return frame.scrolled === true && whole === null && boxMatchesTail(box, prefix, lines) ? "tail" : null;
+  return frame.scrolled === true && (whole === null || whole.images === 0) && boxMatchesTail(box, prefix, lines) ? "tail" : null;
 }
 
 /**
@@ -3029,7 +3031,7 @@ function boxMatchesForm(box: string, prefix: string, lines: readonly string[], c
     p = q;
     return true;
   };
-  const eatCollapse = (): boolean => {
+  const eatCollapse = (line: string): boolean => {
     if (collapse === null) return false;
     skip();
     collapse.lastIndex = p;
@@ -3037,11 +3039,54 @@ function boxMatchesForm(box: string, prefix: string, lines: readonly string[], c
     if (m === null || m.index !== p) return false;
     const lineCount = m.groups?.lines;
     if (lineCount !== undefined && Number(lineCount) > 1) return false;
+    const charCount = m.groups?.chars;
+    if (charCount !== undefined && Number(charCount) !== line.length) return false;
     p += m[0].length;
     return true;
   };
   if (!eat(prefix)) return false;
   if (whole !== null) {
+    const expected = whole.foldsLines === true ? lines.length : lines.length - 1;
+    const expectedChars = lines.join("\n").length;
+    const foldMatches = (m: RegExpExecArray | null, squeezed: boolean): boolean => {
+      if (m === null) return false;
+      const count = m.groups?.lines;
+      if (count !== undefined) return Number(count) === expected;
+      const chars = m.groups?.chars;
+      if (chars !== undefined) {
+        if (!squeezed) return Number(chars) === expectedChars;
+        const n = m.groups?.n;
+        if (n === undefined) return Number(chars) === expectedChars;
+        const digits = n + chars;
+        const want = String(expectedChars);
+        return digits.endsWith(want) && digits.length > want.length;
+      }
+      return lines.length === 1;
+    };
+    // First match with word-boundary spaces preserved (normalized to one space), so adjacent numeric
+    // groups separated by a space (agy's `#5 1001 chars`) never collide before checking the count.
+    const spaced = box.slice(p).trim().replace(/\s+/gu, " ");
+    let sp = 0;
+    const takeSpaced = (token: RegExp | null): RegExpExecArray | null => {
+      if (token === null) return null;
+      while (sp < spaced.length && spaced[sp] === " ") sp++;
+      const sticky = new RegExp(token.source, "uy");
+      sticky.lastIndex = sp;
+      const m = sticky.exec(spaced);
+      if (m !== null) sp += m[0].length;
+      return m;
+    };
+    let imagesOk = true;
+    for (let i = 0; i < whole.images; i++) {
+      if (takeSpaced(whole.image) === null) {
+        imagesOk = false;
+        break;
+      }
+    }
+    if (imagesOk) {
+      const m = whole.folds === false ? null : takeSpaced(collapse);
+      if (m !== null && sp === spaced.length) return foldMatches(m, false);
+    }
     // The tokens are read with all white space taken out, the box's and the pattern's: the box may wrap
     // inside a token (`+9 li` / `nes]`, ADR 0010).
     let squeezed = "";
@@ -3064,9 +3109,7 @@ function boxMatchesForm(box: string, prefix: string, lines: readonly string[], c
     for (let i = 0; i < whole.images; i++) if (take(whole.image) === null) return false;
     const after = q;
     const m = whole.folds === false ? null : take(collapse);
-    const count = m?.groups?.lines;
-    const expected = whole.foldsLines === true ? lines.length : lines.length - 1;
-    if (m !== null && q === squeezed.length && (count === undefined ? lines.length === 1 : Number(count) === expected)) return true;
+    if (m !== null && q === squeezed.length && foldMatches(m, true)) return true;
     p = at[after]!;
   }
   for (const line of lines) {
@@ -3074,7 +3117,7 @@ function boxMatchesForm(box: string, prefix: string, lines: readonly string[], c
     if (eat(line)) continue;
     p = at;
     // A whole paste folds whole or lands literally, never one line of it.
-    if (whole !== null || !eatCollapse()) return false;
+    if (whole !== null || !eatCollapse(line)) return false;
   }
   skip();
   return p === box.length;

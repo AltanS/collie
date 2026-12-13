@@ -182,6 +182,8 @@ interface Compiled {
   readonly placeholderPatterns: readonly RegExp[];
   /** The sign-in field's label row (`idle.frame.secret.lead`), or null. */
   readonly secretLead: RegExp | null;
+  /** The prompt-row scroll indicator (`idle.frame.scroll.promptMarker`), or null. */
+  readonly promptScrollMarker: RegExp | null;
 }
 
 const compiledByIdle = new WeakMap<IdleProfile, Compiled>();
@@ -223,6 +225,7 @@ function compile(idle: IdleProfile): Compiled {
     // The profile's shapes hold for every layout; a layout's own (`idle.frame.placeholderPatterns`) for it alone.
     placeholderPatterns: [...(idle.placeholders.patterns ?? []), ...(idle.frame.placeholderPatterns ?? [])].map((source) => new RegExp(source, "u")),
     secretLead: idle.frame.secret?.lead === undefined ? null : new RegExp(idle.frame.secret.lead, "u"),
+    promptScrollMarker: idle.frame.scroll?.promptMarker === undefined ? null : new RegExp(idle.frame.scroll.promptMarker, "u"),
   };
   compiledByIdle.set(idle, compiled);
   return compiled;
@@ -863,8 +866,9 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
     const cut = argumentHintStart(rows[prompt]!, texts[prompt]!, holeStart, holeEnd, rows[bottom], listed.entries);
     if (cut !== null) holeEnd = cut;
   }
+  const promptScrolled = c.promptScrollMarker !== null && prompt < bottom - 1 && c.promptScrollMarker.test((hole ?? "").trim());
   const pieces: DraftPiece[] = [];
-  const holePiece = trimmedPiece(prompt, texts[prompt]!, holeStart, holeEnd);
+  const holePiece = promptScrolled ? null : trimmedPiece(prompt, texts[prompt]!, holeStart, holeEnd);
   if (holePiece !== null) pieces.push(holePiece);
   for (let j = prompt + 1; j < bottom; j++) {
     if (listed !== null && j >= listed.first && j <= listed.last) continue;
@@ -874,14 +878,14 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
   const text = draftText(rows, texts, pieces, c.hint);
   anchorsHit.push("bottom");
 
-  const placeholder = readPlaceholder(rows, prompt, holeStart, bottom - 1, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
+  const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, bottom - 1, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
 
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
   const { status, footer, named } = walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   const above = bandAbove(texts, top, idle);
 
-  return {
+  const frame: Frame = {
     top,
     bottom,
     label: label.length > 0 ? label : null,
@@ -890,6 +894,7 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
     volatile: { above, status, footer, named },
     anchorsHit,
   };
+  return promptScrolled ? { ...frame, scrolled: true } : frame;
 }
 
 /**
@@ -1079,8 +1084,10 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
 
   const hole = promptMatch.groups?.draft;
   const holeStart = promptMatch.indices?.groups?.draft?.[0] ?? texts[prompt]!.length;
+  const promptScrolled = c.promptScrollMarker !== null && prompt < last && c.promptScrollMarker.test((hole ?? "").trim());
   const pieces: DraftPiece[] = [];
   for (let j = secret === undefined ? top + 1 : prompt; j <= last; j++) {
+    if (j === prompt && promptScrolled) continue;
     const piece = j === prompt ? trimmedPiece(j, texts[j]!, holeStart, keptBorder(texts[j]!, promptMatch) ?? holeStart + (hole ?? "").length) : interiorPiece(j, texts[j]!, c.interior.continuation);
     // A sign-in field that wraps (`secret.wrap`) holds only its own rows under the prompt row: any
     // other row there is not this screen, and no box is the safe read.
@@ -1097,7 +1104,7 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   anchorsHit.push("prompt");
   if (hole !== undefined) anchorsHit.push("draft");
   anchorsHit.push("bottom");
-  const placeholder = readPlaceholder(rows, prompt, holeStart, last, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
+  const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, last, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
 
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
@@ -1105,7 +1112,7 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   const { status, footer, named } = open ? { status: null, footer: null, named: [] } : walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   const above = bandAbove(texts, top, idle);
 
-  const frame: Frame = {
+  const baseFrame: Frame = {
     top,
     bottom,
     label: label.length > 0 ? label : null,
@@ -1114,6 +1121,7 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
     volatile: { above, status, footer, named },
     anchorsHit,
   };
+  const frame: Frame = promptScrolled ? { ...baseFrame, scrolled: true } : baseFrame;
   const hinted = hint === null ? frame : { ...frame, hint };
   // The layout's own prompt glyph (`ownPrompt`): only on a box whose every row the profile's `rows` named.
   return idle.frame.ownPrompt === true && c.interior.rows !== null ? { ...hinted, ownPrompt: { row: prompt, end: holeStart } } : hinted;
