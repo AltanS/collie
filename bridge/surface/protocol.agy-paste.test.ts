@@ -65,6 +65,16 @@ describe("agy 1.5.30 collapse forms: +M lines (line count) and C chars (total le
     expect(boxMatches("[Pasted text #1 1001 chars]", "", [line], agyCollapse, null)).toBe(true);
     expect(boxMatches("[Pasted text #1 1000 chars]", "", [line], agyCollapse, null)).toBe(false);
   });
+
+  test("char-count fold accepts Unicode code-point counts (agy 1.5.30 counts emojis as 1 char)", () => {
+    // 10 emojis + 995 ASCII = 1,005 code points (1,015 UTF-16 units); lab 2026-12-13 saw `[Pasted text #1 1005 chars]`.
+    const emojiLine = `${"🚀".repeat(10)}${"a".repeat(995)}`;
+    const whole = wholePaste(agyMatch, [emojiLine]);
+    expect(boxMatches("[Pasted text #1 1005 chars]", "", [emojiLine], agyCollapse, whole)).toBe(true);
+    expect(boxMatches("[Pasted text #1 10\n05 chars]", "", [emojiLine], agyCollapse, whole)).toBe(true);
+    expect(boxMatches("[Pasted text #1 1005 chars]", "", [emojiLine], agyCollapse, null)).toBe(true);
+    expect(boxMatches("[Pasted text #1 1004 chars]", "", [emojiLine], agyCollapse, whole)).toBe(false);
+  });
 });
 
 describe("agy 1.5.30 scrolled box (`> ↑ N more lines` on prompt row)", () => {

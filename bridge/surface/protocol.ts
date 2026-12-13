@@ -3015,6 +3015,11 @@ export function boxMatches(box: string, prefix: string, lines: readonly string[]
   return every !== undefined && boxMatchesForm(box, prefix, every.lines, collapse, { ...whole, images: every.images, lines: every.lines });
 }
 
+/** Whether a fold token's character count matches `raw` in either UTF-16 units or Unicode code points. */
+function charsMatch(got: number, raw: string): boolean {
+  return got === raw.length || got === [...raw].length;
+}
+
 /** {@link boxMatches} for one form of the box: the images taken off (`whole.images`) or none. */
 function boxMatchesForm(box: string, prefix: string, lines: readonly string[], collapse: RegExp | null, whole: WholePaste | null): boolean {
   let p = 0;
@@ -3040,26 +3045,27 @@ function boxMatchesForm(box: string, prefix: string, lines: readonly string[], c
     const lineCount = m.groups?.lines;
     if (lineCount !== undefined && Number(lineCount) > 1) return false;
     const charCount = m.groups?.chars;
-    if (charCount !== undefined && Number(charCount) !== line.length) return false;
+    if (charCount !== undefined && !charsMatch(Number(charCount), line)) return false;
     p += m[0].length;
     return true;
   };
   if (!eat(prefix)) return false;
   if (whole !== null) {
     const expected = whole.foldsLines === true ? lines.length : lines.length - 1;
-    const expectedChars = lines.join("\n").length;
+    const joined = lines.join("\n");
+    const expectedChars = joined.length;
+    const expectedCodePoints = [...joined].length;
     const foldMatches = (m: RegExpExecArray | null, squeezed: boolean): boolean => {
       if (m === null) return false;
       const count = m.groups?.lines;
       if (count !== undefined) return Number(count) === expected;
       const chars = m.groups?.chars;
       if (chars !== undefined) {
-        if (!squeezed) return Number(chars) === expectedChars;
+        if (!squeezed) return charsMatch(Number(chars), joined);
         const n = m.groups?.n;
-        if (n === undefined) return Number(chars) === expectedChars;
+        if (n === undefined) return charsMatch(Number(chars), joined);
         const digits = n + chars;
-        const want = String(expectedChars);
-        return digits.endsWith(want) && digits.length > want.length;
+        return [String(expectedChars), String(expectedCodePoints)].some((want) => digits.endsWith(want) && digits.length > want.length);
       }
       return lines.length === 1;
     };
