@@ -769,6 +769,45 @@ describe("OpencodeTranscriptSource — the V2 store", () => {
     await rm(base, { recursive: true, force: true });
   });
 
+  test("hydrates ordered V2 table parts and follows a part-only update", async () => {
+    const { base, root, db, session, msg } = await fixture();
+    try {
+      session(V2_SID, null);
+      db.run(`create table session_part (
+        message_id text, session_id text, ordinal integer, type text, call_id text,
+        time_created integer, time_updated integer, data text, primary key(message_id, ordinal))`);
+      msg("msg_a", "user", 1, 10, 30, v2UserData("hello", 10));
+      msg("msg_b", "assistant", 2, 20, 20, v2AssistantData(20, []));
+      const insert = (ordinal: number, type: string, data: JsonValue) =>
+        db.run("insert into session_part values (?, ?, ?, ?, null, 20, 25, ?)", [
+          "msg_b", V2_SID, ordinal, type, JSON.stringify(data),
+        ]);
+      insert(2, "text", textPart("draft"));
+      insert(0, "reasoning", reasoningPart("thinking"));
+      insert(1, "tool", { type: "tool", id: "call_1", name: "bash", state: { status: "running", input: {} } });
+      const src = new OpencodeTranscriptSource(root);
+      const key = (await src.resolve({ kind: "id", value: V2_SID }))!;
+      const before = await src.load(key);
+      const entries = parseOpencodeTranscript(before.text);
+      expect(entries.map((e) => e.role)).toEqual(["user", "assistant"]);
+      expect(entries[1]!.parts.map((p) => p.kind)).toEqual(["thinking", "tool", "text"]);
+      expect(await src.stat(key)).toEqual({ size: 5, mtimeMs: 30 });
+      const first = await src.readSince(key, NO_CURSOR);
+      expect(parseOpencodeTranscript(first.lines.join("\n"))).toEqual(entries);
+      db.run("update session_part set data = ?, time_updated = 40 where message_id = 'msg_b' and ordinal = 2", [
+        JSON.stringify(textPart("finished")),
+      ]);
+      expect(await src.stat(key)).toEqual({ size: 5, mtimeMs: 40 });
+      const delta = await src.readSince(key, first.cursor);
+      const updated = parseOpencodeTranscript(delta.lines.join("\n")).find((e) => e.uuid === "msg_b");
+      expect(updated?.parts).toEqual([...entries[1]!.parts.slice(0, 2), { kind: "text", text: "finished" }]);
+      expect(delta.cursor).not.toEqual(first.cursor);
+    } finally {
+      db.close();
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
   // A failed V2 turn has no content and keeps its reason in `error.message` (22 such rows live on
   // 2026-09-23). Dropping the row would skip over the failure in silence, so the reason renders.
   test("a failed turn renders its error message instead of vanishing", async () => {
