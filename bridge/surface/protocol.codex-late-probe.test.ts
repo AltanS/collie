@@ -556,3 +556,23 @@ describe("agy 1.4.12, the empty box over a sub-agent rail, replayed from the rep
     expect(pane.calls).toEqual([]);
   });
 });
+
+// #928: a slow-redrawing pane that takes 2 reads for the probe glyph to appear also needs at
+// least 2 reads for Backspace to clear it, rather than failing after 1 read.
+describe("slow-redrawing pane Backspace read-back (#928)", () => {
+  const screen = readFileSync(join(import.meta.dir, "../../web/src/fixtures/panes/agy--v1412-subagent-band-idle.txt"), "utf8");
+  const draw = (box: string): string => screen.replace(/^>$/mu, box === "" ? ">" : `> ${box}`);
+
+  test("when the probe glyph appears on read 2, Backspace also gets 2 reads and sends", async () => {
+    const pane = new FakePane("claude");
+    pane.beforeRead = (p, n) => {
+      // Reads 1-2: S0 empty; Read 3: before probe redraw (empty); Read 4: probe shown;
+      // Read 5: before Backspace redraw (still shows probe); Read 6+: clean box.
+      if (n === 3) p.fixed = draw("");
+      else if (n === 5) p.fixed = draw(PROBE);
+      else p.fixed = draw(p.box);
+    };
+    const answer = await rig({ pane, harness: "agy", version: "1.4.12" }).send("hello");
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+  });
+});

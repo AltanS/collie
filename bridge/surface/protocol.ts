@@ -7316,8 +7316,13 @@ export class SendProtocol {
       throw err;
     }
     const readsLeft = Math.max(1, budget.reads - typed.reads);
-    // Never less than one read's time: a half cut to its first gap slept and never read.
-    const back = await this.poll(state, "probe", { reads: readsLeft, ms: Math.max(PROBE_BACK_FLOOR_MS, budget.ms - spent) }, (snap) => {
+    const backReads = Math.max(readsLeft, typed.reads);
+    const remainingMs = Math.max(0, budget.ms - spent);
+    // Give Backspace at least as many reads and at least as much time as the probe glyph took to show.
+    const backMs = Math.max(PROBE_BACK_FLOOR_MS, remainingMs, spent);
+    const extraMs = Math.max(0, backMs - remainingMs);
+    if (extraMs > 0) this.stretch(state, extraMs);
+    const back = await this.poll(state, "probe", { reads: backReads, ms: backMs }, (snap) => {
       if (s0.frame !== null) {
         if (snap.frame === null) return "wait";
         return boxText(snap.frame) === boxText(s0.frame) ? "pass" : "wait";
