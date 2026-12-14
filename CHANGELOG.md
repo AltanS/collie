@@ -23,6 +23,13 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+## [1.32.4] - 2026-12-14
+
+### Fixed
+
+- **Sends to a slow-redrawing pane no longer fail the probe check.** When a long session makes an agent redraw slowly after a key, the probe check could time out waiting for Backspace to clear the test character even though the box was already clean. Collie now waits at least as long for Backspace to clear as the test character took to appear. Nothing to turn on. Thanks @HickeyHsu and @Cat441 (#928, #929). ([b8ee2fb](https://github.com/AltanS/collie/commit/b8ee2fb))
+- **Chat and History show assistant replies from OpenCode 2.4.6 sessions.** OpenCode 2.4.6 moved assistant replies into a separate parts store while leaving each message's inline content empty, so Chat showed only your own messages. Collie now reads those stored parts in order and follows updates while a reply streams. Nothing to turn on. Thanks @nicolas-cloudmate (#931). ([b9a933d](https://github.com/AltanS/collie/commit/b9a933d))
+
 ## [1.32.3] - 2026-12-13
 
 ### Added
