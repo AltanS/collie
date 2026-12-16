@@ -63,13 +63,15 @@ import { cn } from "@/lib/utils";
 //
 // ── ON A TOUCH SCREEN THE HOLD SHOWS AS A TINT, AND THE TINT STAYS WHILE THE SHEET IS OPEN ────────────
 // `useLongPress` shows a hold in the making (`data-holding` from 250ms). Elsewhere that is a tint and a 0.97 scale;
-// on a block of text the scale squeezed the message, so a block draws the tint ONLY (index.css). It shows for a touch
-// or pen press alone (`showHold: "touch"`): a mouse still selects a block's text, and its hold stays silent. On a touch
-// screen selection no longer competes, so the tint is safe there (Altan, 2026-11-06). While the sheet is open for
-// the block, the block carries `data-active` (set by the sheet, lib/block-select.ts) and the same tint at full
-// strength, so the person sees which message the sheet is about; the hold's tint flows into it with no flash. A tint
-// is an inset shadow and changes no box (DESIGN.md §2). A copy of the block's text flashes the block with the same
-// tint (`data-copied`, lib/copied-flash.ts), and the block registers its element for that (lib/block-select.ts).
+// on a block of text the scale squeezed the message, so a block draws the tint ONLY (index.css). Both the tint and
+// the hold timer apply to touch or pen presses alone (`showHold: "touch"`, `holdPointers: "touch"`): on desktop a
+// mouse hovers for `⋯` or right-clicks for the sheet, so holding the left mouse button (before selecting text, or
+// while dragging an overlay or classic scrollbar inside a wide table/code block) never opens the actions sheet. On a
+// touch screen selection no longer competes, so the tint and hold are safe there (Altan, 2026-11-06). While the sheet
+// is open for the block, the block carries `data-active` (set by the sheet, lib/block-select.ts) and the same tint at
+// full strength, so the person sees which message the sheet is about; the hold's tint flows into it with no flash. A
+// tint is an inset shadow and changes no box (DESIGN.md §2). A copy of the block's text flashes the block with the
+// same tint (`data-copied`, lib/copied-flash.ts), and the block registers its element for that (lib/block-select.ts).
 //
 // ── THE ⋯ IS AN OVERLAY. IT MOVES NOTHING AND COVERS NO CONTROL ─────────────────────────────────
 // Both marks are absolute, so a block gaining a pin or showing its `⋯` changes no box (DESIGN.md §2), and there is
@@ -265,7 +267,7 @@ export function StreamBlock({ n, item, pinned, onActions, className, children, h
           swallowNextClick();
           open();
         };
-  const hold = useLongPress(onHold, { delayMs: BLOCK_HOLD_MS, showHold: "touch", onTap });
+  const hold = useLongPress(onHold, { delayMs: BLOCK_HOLD_MS, showHold: "touch", holdPointers: "touch", onTap });
   const { onContextMenu, onPointerDown, onClickCapture: afterHold, ...handlers } = hold;
 
   const onPress = (event: ReactPointerEvent<HTMLElement>) => {

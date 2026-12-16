@@ -1011,6 +1011,15 @@ describe("a sideways scroll over a column", () => {
       expect(col.className).not.toContain("overscroll-x-contain");
     }
   });
+
+  it("hides layout chrome scrollbars while leaving horizontal content scrollers visible (#935)", async () => {
+    const { container } = await mount("w1:p1", 1200);
+    const layout = q(container, '[data-slot="wide-layout"]')!;
+    expect(layout.className).toContain("[&_*:not(.content-x-scroll)]:[scrollbar-width:none]");
+    expect(layout.className).toContain("[&_*:not(.content-x-scroll)::-webkit-scrollbar]:hidden");
+    expect(layout.className).not.toContain("[&_*]:[scrollbar-width:none]");
+    expect(layout.className).not.toContain("[&_*::-webkit-scrollbar]:hidden");
+  });
 });
 
 describe("the position line", () => {

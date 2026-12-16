@@ -2,6 +2,7 @@ import { act, createEvent, fireEvent, render, screen, within } from "@testing-li
 import { useState } from "react";
 
 import { HOLD_FEEDBACK_DELAY_MS } from "@/hooks/use-long-press";
+import { stubPart } from "@/test/stub";
 
 import type { ChatItem } from "@/lib/chat-items";
 import { BlockActionsSheet } from "./block-actions-sheet";
@@ -381,13 +382,64 @@ describe("StreamBlock tint", () => {
     expect(el).not.toHaveAttribute("data-holding");
   });
 
-  it("keeps a mouse's hold silent", () => {
-    const { container } = block({ onActions: vi.fn() });
+  it("never opens the sheet or shows a hold tint on a mouse left-hold", () => {
+    const onActions = vi.fn();
+    const { container } = block({ onActions });
     const el = blockEl(container);
     fireEvent.pointerDown(el, { button: 0, clientX: 10, clientY: 10, pointerType: "mouse" });
-    act(() => vi.advanceTimersByTime(BLOCK_HOLD_MS - 1));
+    act(() => vi.advanceTimersByTime(BLOCK_HOLD_MS + 200));
     expect(el).not.toHaveAttribute("data-holding");
     expect(el.getAttribute("style")).toBeNull();
+    expect(onActions).not.toHaveBeenCalled();
+  });
+
+  it("ignores scrollbar presses and cancels a pending touch press when a wide table inside the block scrolls (#935)", () => {
+    const onActions = vi.fn();
+    const { container } = render(
+      <StreamBlock n={1} item={item} pinned={false} onActions={onActions} className={BLOCK}>
+        <div data-testid="table-scroller">
+          <table>
+            <tbody>
+              <tr>
+                <td>wide cell</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </StreamBlock>,
+    );
+    const el = blockEl(container);
+    const scroller = screen.getByTestId("table-scroller");
+    Object.defineProperties(scroller, {
+      clientWidth: { value: 300, configurable: true },
+      scrollWidth: { value: 800, configurable: true },
+      offsetWidth: { value: 300, configurable: true },
+      clientHeight: { value: 50, configurable: true },
+      scrollHeight: { value: 50, configurable: true },
+      offsetHeight: { value: 60, configurable: true },
+      clientTop: { value: 0, configurable: true },
+      clientLeft: { value: 0, configurable: true },
+    });
+    scroller.getBoundingClientRect = () =>
+      stubPart<DOMRect>({ left: 0, top: 100, right: 300, bottom: 160, width: 300, height: 60, x: 0, y: 100 });
+
+    // Pressing inside the horizontal scrollbar gutter (y=155 >= 100 + 50) never opens the sheet or reveals ⋯.
+    fireEvent.pointerDown(scroller, { button: 0, clientX: 50, clientY: 155, pointerType: "mouse" });
+    act(() => vi.advanceTimersByTime(BLOCK_HOLD_MS + 100));
+    fireEvent.pointerUp(scroller, { button: 0, clientX: 50, clientY: 155, pointerType: "mouse" });
+    expect(onActions).not.toHaveBeenCalled();
+    expect(el).not.toHaveAttribute("data-revealed");
+
+    // Touch press inside the table whose descendant scrolls before the hold fires: neither sheet nor ⋯ opens.
+    fireEvent.pointerDown(scroller, { button: 0, clientX: 50, clientY: 120, pointerType: "touch" });
+    act(() => vi.advanceTimersByTime(HOLD_FEEDBACK_DELAY_MS + 50));
+    expect(el).toHaveAttribute("data-holding");
+    fireEvent.scroll(scroller);
+    expect(el).not.toHaveAttribute("data-holding");
+    act(() => vi.advanceTimersByTime(BLOCK_HOLD_MS));
+    fireEvent.pointerUp(scroller, { button: 0, clientX: 50, clientY: 120, pointerType: "touch" });
+    expect(onActions).not.toHaveBeenCalled();
+    expect(el).not.toHaveAttribute("data-revealed");
   });
 
   it("marks the block the open sheet is about, from the hold that opened it until the sheet closes", () => {

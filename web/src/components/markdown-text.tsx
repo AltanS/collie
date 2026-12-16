@@ -553,9 +553,9 @@ const HEADING_CLASS_LARGE = new Map<number, string>([
 
 /** Chat look E (lib/chat-look.ts): a fenced block's box, by word. `today` is the string Chat has always drawn. */
 const CODE_CLASS = {
-  today: "overflow-x-auto rounded-md border border-status-info/20 bg-status-info/5 px-2 py-1.5 font-mono text-[11px] leading-snug [font-variant-ligatures:none]",
-  neutral: "overflow-x-auto rounded-md border border-border bg-muted px-2 py-1.5 font-mono text-[11px] leading-snug [font-variant-ligatures:none]",
-  "neutral-12": "overflow-x-auto rounded-md border border-border bg-muted px-2.5 py-2 font-mono text-xs leading-normal [font-variant-ligatures:none]",
+  today: "content-x-scroll overflow-x-auto rounded-md border border-status-info/20 bg-status-info/5 px-2 py-1.5 font-mono text-[11px] leading-snug [font-variant-ligatures:none]",
+  neutral: "content-x-scroll overflow-x-auto rounded-md border border-border bg-muted px-2 py-1.5 font-mono text-[11px] leading-snug [font-variant-ligatures:none]",
+  "neutral-12": "content-x-scroll overflow-x-auto rounded-md border border-border bg-muted px-2.5 py-2 font-mono text-xs leading-normal [font-variant-ligatures:none]",
 } as const;
 
 /** Chat look F (lib/chat-look.ts): a table's cells, by word. `today` boxes every cell. */
@@ -699,7 +699,7 @@ function Block({ block, anchor, variant }: { block: MdBlock; anchor: string | nu
         // up to the column, so a narrow table's icon sits at the table's corner and a wide one's at the
         // scroller's visible corner.
         <CopyableBlock text={block.source} className="w-fit max-w-full">
-          <div className="overflow-x-auto">
+          <div className="content-x-scroll overflow-x-auto">
             <table className="w-max border-collapse text-xs">
               <thead>
                 <tr>

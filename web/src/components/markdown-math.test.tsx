@@ -115,9 +115,13 @@ describe("Markdown equations with KaTeX", () => {
     }
   });
 
-  it("draws $$...$$ in a list item as display math", () => {
+  it("draws $$...$$ in a list item as display math with a horizontal content scrollbar", () => {
     const { container } = render(<MarkdownText text="- $$E = mc^2$$" />);
-    expect(container.querySelector("li .math-display .katex-display")).not.toBeNull();
+    const display = container.querySelector("li .math-display")!;
+    expect(display.querySelector(".katex-display")).not.toBeNull();
+    expect(display.className).toContain("content-x-scroll");
+    const inline = render(<MarkdownText text="inline $x + y$ here" />).container.querySelector(".math-inline")!;
+    expect(inline.className).not.toContain("content-x-scroll");
   });
 
   it("keeps a formula's braces as TeX when stretchtext is on", () => {

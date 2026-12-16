@@ -25,6 +25,12 @@ describe("a .md file on a card wraps at spaces", () => {
     const rows = [...container.querySelectorAll("[data-diff-line] > div")].map((row) => row.textContent);
     expect(rows).toEqual(["+Keep one screen to ", `${DIFF_WRAP_MARK}one question or one `, `${DIFF_WRAP_MARK}result.`]);
   });
+
+  it("an unwrapped diff opts into the shared horizontal content scrollbar (#935)", () => {
+    const { container } = render(<DiffLines lines={["+const x = 1;"]} />);
+    const scroller = container.querySelector('[data-slot="diff-lines"] .overflow-x-auto')!;
+    expect(scroller.className).toContain("content-x-scroll");
+  });
 });
 
 describe("ProseText: the About sheet's rules, wrapped the same way", () => {

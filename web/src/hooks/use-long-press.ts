@@ -41,6 +41,12 @@ interface LongPressOptions {
    */
   showHold?: boolean | "touch";
   /**
+   * Which pointer types arm the hold timer. Default `"all"`. `"touch"` arms the hold timer for touch and pen presses
+   * only, so a mouse left-button hold (such as dragging an overlay scrollbar or holding before selecting text) never
+   * fires `onLongPress` while stationary taps and right-click (`onContextMenu`) still work.
+   */
+  holdPointers?: "all" | "touch";
+  /**
    * When the hold's look starts, in ms after `pointerdown`. Default {@link HOLD_FEEDBACK_DELAY_MS}, so a plain tap
    * never flashes it. 0 shows it at the press: a control that is only ever held (the yes to a trick's code) shows
    * its whole hold as progress.
@@ -94,6 +100,7 @@ export function useLongPress(
     moveTolerance = MOVE_CANCEL_PX,
     onReleaseAfterLongPress,
     showHold = true,
+    holdPointers = "all",
     feedbackDelayMs = HOLD_FEEDBACK_DELAY_MS,
     onTap,
     tapMoveTolerance = TAP_MOVE_PX,
@@ -157,6 +164,9 @@ export function useLongPress(
   const onPointerDown = useCallback(
     (e: ReactPointerEvent) => {
       if (!onLongPress) return;
+      // Pressing a native scrollbar gutter drives scrolling (Chromium emits `scroll` events and
+      // zero `pointermove` events while dragging a scrollbar thumb) — never arm a hold or tap.
+      if (isScrollbarPress(e)) return;
       // A row that can move gives its hold to the list's host (hooks/use-row-hold.ts): there the hold arms the row,
       // and the menu waits for the lift. This press is not ours.
       if (e.currentTarget instanceof Element && rowHoldOwns(e.currentTarget)) return;
@@ -177,8 +187,13 @@ export function useLongPress(
       // Primary pointer only (0 for touch/pen too) — ignore right-click / secondary contacts for the
       // hold timer (right-click still opens via onContextMenu below).
       if (e.button !== 0) return;
-      startPos.current = { x: e.clientX, y: e.clientY };
       tapFrom.current = onTap === undefined ? null : { x: e.clientX, y: e.clientY };
+      const armsHold = holdPointers === "all" || e.pointerType === "touch" || e.pointerType === "pen";
+      if (!armsHold) {
+        clear();
+        return;
+      }
+      startPos.current = { x: e.clientX, y: e.clientY };
       if (timer.current !== null) clearTimeout(timer.current);
       timer.current = setTimeout(fire, delayMs);
       if (feedback.current !== null) clearTimeout(feedback.current);
@@ -189,7 +204,7 @@ export function useLongPress(
         else feedback.current = setTimeout(() => setHolding(true), feedbackDelayMs);
       }
     },
-    [onLongPress, delayMs, fire, showHold, onTap, feedbackDelayMs, clear],
+    [onLongPress, delayMs, fire, showHold, holdPointers, onTap, feedbackDelayMs, clear],
   );
 
   // THE ONE MOVEMENT GATE. A press that wanders past a bound is a scroll or a drag: past the hold's bound it is no
@@ -219,18 +234,34 @@ export function useLongPress(
     [clear, finish],
   );
 
-  // The lift that ends a press: a tap when the press is still a candidate and no hold fired on it. A second finger
-  // dropped `tapFrom` on its press, so a two-finger press is never a tap.
+  // The lift that ends a press: a tap when the press is still a candidate, did not drift past the
+  // tap bound (even when zero `pointermove` events fired, e.g. a native scrollbar drag), and no
+  // hold fired on it. A second finger dropped `tapFrom` on its press, so a two-finger press is
+  // never a tap.
   const onPointerUp = useCallback(
     (e?: ReactPointerEvent) => {
-      const tapped = tapFrom.current !== null && !fired.current;
+      const tapped =
+        tapFrom.current !== null &&
+        !fired.current &&
+        e !== undefined &&
+        !movedPast(tapFrom.current, e, tapMoveTolerance);
       finishPointerGesture(e);
-      if (tapped && e !== undefined) onTap?.(e);
+      if (tapped) onTap?.(e);
     },
-    [finishPointerGesture, onTap],
+    [finishPointerGesture, onTap, tapMoveTolerance],
   );
 
   const onPointerCancel = finishPointerGesture;
+
+  // Any descendant scroll while a press is pending (for example dragging a table's or code block's
+  // native scrollbar, where Chromium emits `scroll` events with zero `pointermove` events) cancels
+  // both the hold timer and the tap candidate. Capture phase observes non-bubbling descendant
+  // scrolls inside this host without reacting to outer container auto-scrolls.
+  const onScrollCapture = useCallback(() => {
+    if (startPos.current === null && tapFrom.current === null) return;
+    tapFrom.current = null;
+    clear();
+  }, [clear]);
 
   // Android Chrome raises `contextmenu` at the end of a long-press (desktop does on right-click). When
   // actions are enabled we (1) preventDefault so the native menu never hijacks the gesture, and (2)
@@ -268,6 +299,7 @@ export function useLongPress(
     onPointerUp,
     onPointerLeave: finishPointerGesture,
     onPointerCancel,
+    onScrollCapture,
     onContextMenu,
     onClickCapture,
     // Present (as `""`) only while held, so a resting element carries neither attribute nor style.
@@ -275,6 +307,40 @@ export function useLongPress(
     // The fill runs over the time LEFT to the hold's mark, so it reaches "pressed" as the hold fires.
     style: holding ? { animationDuration: `${delayMs - feedbackDelayMs}ms` } : undefined,
   };
+}
+
+/**
+ * Whether a pointer or mouse event landed in the target element's native scrollbar gutter rather
+ * than its content/padding box. Classic (non-overlay) scrollbars sit between the border edge and
+ * the inner `clientWidth`/`clientHeight` viewport; pressing or clicking there drives native
+ * scrolling and must not arm a long-press, reveal a block chip or trigger Tap to type (#935).
+ */
+export function isScrollbarPress(event: {
+  target: EventTarget | null;
+  clientX: number;
+  clientY: number;
+}): boolean {
+  if (!(event.target instanceof HTMLElement)) return false;
+  const el = event.target;
+  const hasHorizontalBar = el.scrollWidth > el.clientWidth && el.offsetHeight > el.clientHeight;
+  const hasVerticalBar = el.scrollHeight > el.clientHeight && el.offsetWidth > el.clientWidth;
+  if (!hasHorizontalBar && !hasVerticalBar) return false;
+  const rect = el.getBoundingClientRect();
+  if (hasHorizontalBar) {
+    const barTop = rect.top + el.clientTop + el.clientHeight;
+    if (event.clientY >= barTop && event.clientY <= rect.bottom) return true;
+  }
+  if (hasVerticalBar) {
+    const contentLeft = rect.left + el.clientLeft;
+    const contentRight = contentLeft + el.clientWidth;
+    if (
+      (event.clientX >= contentRight && event.clientX <= rect.right) ||
+      (event.clientX >= rect.left && event.clientX < contentLeft)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Whether the pointer stands further than `tolerance` px from `origin` on either axis. No origin: no press to judge. */

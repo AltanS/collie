@@ -3,7 +3,7 @@ import { stubPart } from "@/test/stub";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 import { __resetHaptics } from "@/lib/haptics";
-import { HOLD_FEEDBACK_DELAY_MS, LONG_PRESS_MS, MOVE_CANCEL_PX, useLongPress } from "./use-long-press";
+import { HOLD_FEEDBACK_DELAY_MS, isScrollbarPress, LONG_PRESS_MS, MOVE_CANCEL_PX, useLongPress } from "./use-long-press";
 
 // The pointer-based long-press behind the pane-pill actions sheet. Fake timers pin the 500ms hold;
 // the handlers are called directly with minimal synthetic events (only the fields the hook reads).
@@ -562,6 +562,122 @@ describe("useLongPress", () => {
       act(() => inert.result.current.onPointerDown(down()));
       act(() => inert.result.current.onPointerUp(up()));
       expect(onTap).not.toHaveBeenCalled();
+    });
+
+    it("does not run when pointerup lands past 8px with zero pointermove events (native scrollbar drag)", () => {
+      const onTap = vi.fn();
+      const { result } = renderHook(() => useLongPress(vi.fn(), { onTap }));
+      act(() => result.current.onPointerDown(down(10, 10)));
+      act(() => result.current.onPointerUp(up(40, 10)));
+      expect(onTap).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("scrollbar presses, descendant scrolls and holdPointers (#935)", () => {
+    function makeScroller({
+      rect = { left: 100, top: 200, right: 400, bottom: 270, width: 300, height: 70 },
+      clientWidth = 300,
+      scrollWidth = 600,
+      offsetWidth = 300,
+      clientHeight = 60,
+      scrollHeight = 60,
+      offsetHeight = 70,
+      clientLeft = 0,
+      clientTop = 0,
+    } = {}): HTMLDivElement {
+      const el = document.createElement("div");
+      Object.defineProperties(el, {
+        clientWidth: { value: clientWidth, configurable: true },
+        scrollWidth: { value: scrollWidth, configurable: true },
+        offsetWidth: { value: offsetWidth, configurable: true },
+        clientHeight: { value: clientHeight, configurable: true },
+        scrollHeight: { value: scrollHeight, configurable: true },
+        offsetHeight: { value: offsetHeight, configurable: true },
+        clientLeft: { value: clientLeft, configurable: true },
+        clientTop: { value: clientTop, configurable: true },
+      });
+      el.getBoundingClientRect = () => stubPart<DOMRect>({ ...rect, x: rect.left, y: rect.top });
+      return el;
+    }
+
+    it("detects horizontal and vertical (LTR and RTL) scrollbar gutter hits, and ignores content or overlay scrollbars", () => {
+      const hScroller = makeScroller();
+      // Content area: y in [200, 260); horizontal scrollbar gutter: y in [260, 270].
+      expect(isScrollbarPress({ target: hScroller, clientX: 150, clientY: 259 })).toBe(false);
+      expect(isScrollbarPress({ target: hScroller, clientX: 150, clientY: 260 })).toBe(true);
+      expect(isScrollbarPress({ target: hScroller, clientX: 150, clientY: 268 })).toBe(true);
+      // Overlay scrollbar (offsetHeight === clientHeight): no classic gutter.
+      const overlay = makeScroller({ offsetHeight: 60, rect: { left: 100, top: 200, right: 400, bottom: 260, width: 300, height: 60 } });
+      expect(isScrollbarPress({ target: overlay, clientX: 150, clientY: 258 })).toBe(false);
+      // Vertical LTR scrollbar on the right: content x in [100, 390), bar x in [390, 400].
+      const vLtr = makeScroller({
+        scrollWidth: 290,
+        clientWidth: 290,
+        offsetWidth: 300,
+        scrollHeight: 400,
+        clientHeight: 70,
+        offsetHeight: 70,
+      });
+      expect(isScrollbarPress({ target: vLtr, clientX: 389, clientY: 230 })).toBe(false);
+      expect(isScrollbarPress({ target: vLtr, clientX: 392, clientY: 230 })).toBe(true);
+      // Vertical RTL scrollbar on the left: clientLeft includes the 10px bar.
+      const vRtl = makeScroller({
+        scrollWidth: 290,
+        clientWidth: 290,
+        offsetWidth: 300,
+        scrollHeight: 400,
+        clientHeight: 70,
+        offsetHeight: 70,
+        clientLeft: 10,
+      });
+      expect(isScrollbarPress({ target: vRtl, clientX: 105, clientY: 230 })).toBe(true);
+      expect(isScrollbarPress({ target: vRtl, clientX: 112, clientY: 230 })).toBe(false);
+      expect(isScrollbarPress({ target: null, clientX: 150, clientY: 265 })).toBe(false);
+    });
+
+    it("ignores a pointerdown in a scrollbar gutter: arms neither hold nor tap", () => {
+      const onLongPress = vi.fn();
+      const onTap = vi.fn();
+      const { result } = renderHook(() => useLongPress(onLongPress, { onTap }));
+      const scroller = makeScroller();
+      const press = stubPart<ReactPointerEvent>({ button: 0, target: scroller, clientX: 150, clientY: 265, pointerType: "mouse" });
+      act(() => result.current.onPointerDown(press));
+      act(() => vi.advanceTimersByTime(DELAY + 200));
+      expect(onLongPress).not.toHaveBeenCalled();
+      act(() => result.current.onPointerUp(stubPart<ReactPointerEvent>({ target: scroller, clientX: 150, clientY: 265, preventDefault: vi.fn() })));
+      expect(onTap).not.toHaveBeenCalled();
+    });
+
+    it("cancels both pending hold and pending tap when a descendant scrolls (onScrollCapture)", () => {
+      const onLongPress = vi.fn();
+      const onTap = vi.fn();
+      const { result } = renderHook(() => useLongPress(onLongPress, { onTap }));
+      act(() => result.current.onPointerDown(down(10, 10)));
+      act(() => vi.advanceTimersByTime(HOLD_FEEDBACK_DELAY_MS + 50));
+      expect(result.current["data-holding"]).toBe("");
+      act(() => result.current.onScrollCapture());
+      expect(result.current["data-holding"]).toBeUndefined();
+      act(() => vi.advanceTimersByTime(DELAY));
+      expect(onLongPress).not.toHaveBeenCalled();
+      act(() => result.current.onPointerUp(stubPart<ReactPointerEvent>({ clientX: 10, clientY: 10, preventDefault: vi.fn() })));
+      expect(onTap).not.toHaveBeenCalled();
+    });
+
+    it("with holdPointers: 'touch', never fires onLongPress for a mouse left-hold while keeping touch hold and stationary tap", () => {
+      const onLongPress = vi.fn();
+      const onTap = vi.fn();
+      const { result } = renderHook(() => useLongPress(onLongPress, { onTap, holdPointers: "touch", showHold: "touch" }));
+      act(() => result.current.onPointerDown(stubPart<ReactPointerEvent>({ button: 0, clientX: 10, clientY: 10, pointerType: "mouse" })));
+      act(() => vi.advanceTimersByTime(DELAY + 500));
+      expect(onLongPress).not.toHaveBeenCalled();
+      expect(result.current["data-holding"]).toBeUndefined();
+      // Stationary click still calls onTap.
+      act(() => result.current.onPointerUp(stubPart<ReactPointerEvent>({ clientX: 10, clientY: 10, pointerType: "mouse", preventDefault: vi.fn() })));
+      expect(onTap).toHaveBeenCalledOnce();
+      // Touch hold still arms and fires normally.
+      act(() => result.current.onPointerDown(stubPart<ReactPointerEvent>({ button: 0, clientX: 10, clientY: 10, pointerType: "touch" })));
+      act(() => vi.advanceTimersByTime(DELAY));
+      expect(onLongPress).toHaveBeenCalledOnce();
     });
   });
 });

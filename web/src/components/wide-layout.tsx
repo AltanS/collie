@@ -608,9 +608,10 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
       data-slot="wide-layout"
       data-width-class={widthClass}
       data-fold={fold}
-      // No scroll bar anywhere in the layout: the position strip says where the strip is, and a bar on
-      // every column and list would be a second, noisier answer.
-      className="flex min-h-0 w-full flex-1 [&_*]:[scrollbar-width:none] [&_*::-webkit-scrollbar]:hidden"
+      // No scroll bar on layout chrome (the position strip says where the strip is, and a bar on
+      // every column, sidebar and list would be a second, noisier answer), while horizontally
+      // scrolling content inside a session (`.content-x-scroll`) keeps its thin scrollbar (#935).
+      className="flex min-h-0 w-full flex-1 [&_*:not(.content-x-scroll)]:[scrollbar-width:none] [&_*:not(.content-x-scroll)::-webkit-scrollbar]:hidden"
     >
       <aside
         data-slot={sidebarShown ? "wide-sidebar" : "rail"}

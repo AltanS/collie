@@ -76,7 +76,7 @@ export function MathText({
   const content = now instanceof Promise ? (later?.key === key ? later.value : null) : (now ?? null);
   const Tag = mark === undefined ? "span" : "mark";
   return (
-    <Tag data-slot="math" className={cn(display ? "math-display" : "math-inline", mark)}>
+    <Tag data-slot="math" className={cn(display ? "math-display content-x-scroll" : "math-inline", mark)}>
       {content ?? <span className="whitespace-pre-wrap font-mono text-[0.9em]">{source}</span>}
     </Tag>
   );

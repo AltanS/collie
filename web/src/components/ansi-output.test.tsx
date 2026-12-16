@@ -311,6 +311,7 @@ describe("mirror line wrapping", () => {
     const cls = preFor({ wrap: false }).className;
     expect(cls).toContain("whitespace-pre");
     expect(cls).toContain("overflow-x-auto");
+    expect(cls).toContain("content-x-scroll");
     expect(cls).not.toContain("whitespace-pre-wrap");
   });
 
@@ -537,8 +538,13 @@ describe("a table pans while the mirror around it wraps", () => {
     expect(runs[0]!.className).toContain("inline-block");
   });
 
-  it("pins overflow-y, so a link's em-padding cannot make the run a second vertical scroller", () => {
-    expect(mirror().querySelector("span.overflow-x-auto")!.className).toContain("overflow-y-hidden");
+  it("pins overflow-y and keeps a visible thin scrollbar with bottom clearance so the last row is never covered (#935)", () => {
+    const cls = mirror().querySelector("span.overflow-x-auto")!.className;
+    expect(cls).toContain("overflow-y-hidden");
+    expect(cls).toContain("content-x-scroll");
+    expect(cls).toContain("pb-1.5");
+    expect(cls).not.toContain("[scrollbar-width:none]");
+    expect(cls).not.toContain("[&::-webkit-scrollbar]:hidden");
   });
 
   it("leaves the mirror text, the find offsets and the autolink exactly where they were", () => {

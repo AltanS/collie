@@ -20,7 +20,10 @@ describe("RawMirror", () => {
     const cells = [...container.querySelectorAll('[class~="w-[2ch]"]')];
 
     expect(cells.map((cell) => cell.textContent).join("")).toBe(wrap ? "" : "커피차");
-    expect(container.querySelector("pre")!.textContent).toBe("→ 1. 커피   │ details\n  2. 차      │ details");
+    const pre = container.querySelector("pre")!;
+    expect(pre.textContent).toBe("→ 1. 커피   │ details\n  2. 차      │ details");
+    if (wrap) expect(pre.className).not.toContain("content-x-scroll");
+    else expect(pre.className).toContain("content-x-scroll");
   });
 
   it("paints cell-filling characters and leaves the text as the terminal printed it", () => {

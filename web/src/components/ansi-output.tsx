@@ -231,7 +231,7 @@ function preClass(
         // content height — the <pre> then becomes the vertical scroller and ChatMessageList's
         // stickiness is a no-op (pane opens stuck at the oldest scrollback). `shrink-0` keeps the
         // pre at content height so vertical scroll stays on the outer list; x-scroll still works.
-        "min-w-0 w-full max-w-full shrink-0 whitespace-pre overflow-x-auto overscroll-x-contain [touch-action:pan-x_pan-y]",
+        "min-w-0 w-full max-w-full shrink-0 whitespace-pre overflow-x-auto overscroll-x-contain [touch-action:pan-x_pan-y] content-x-scroll",
     className,
   );
 }
@@ -256,14 +256,17 @@ function preClass(
 //     clipping costs is one pixel: measured at every size the A+/A- control offers, the first row's
 //     ink starts 1.0px above the run's border box, so the very top of a tall glyph is cut. The last
 //     row and a link's underline are inside the box at every size.
-//   · No scrollbar of its own. A classic (non-overlay) scrollbar is laid INSIDE an auto-height box,
-//     so it would cover about 15px at the foot of the run — a whole 13.75px row at fontSize 11 —
-//     and `overflow-y-hidden` leaves no way to reach what it covers. Overlay scrollbars, i.e. every
-//     phone, never showed one anyway. Same spelling the strips use.
+//   · Thin horizontal scrollbar via `.content-x-scroll` plus `pb-1.5` (6px) bottom clearance
+//     (#935). Previously this hid its scrollbar because a classic 15px scrollbar inside an
+//     auto-height `overflow-y-hidden` box could obscure the last 13.75px row with no way to scroll
+//     vertically. With `.content-x-scroll`, Chromium/Firefox draw a thin bar below `clientHeight`
+//     on auto-height boxes, desktop Safari draws a 6px `::-webkit-scrollbar` thumb, and `pb-1.5`
+//     keeps the last row (including descenders and `LINK_CLASS`'s `0.35em` tap pad) clear of
+//     overlay scrollbars and any engine that lays a 6px scrollbar inside the padding box.
 //   · `whitespace-pre` beats the <pre>'s `pre-wrap` for its subtree, which is the whole point, and
 //     it also means a run narrower than the phone simply does not scroll.
 const TABLE_RUN_CLASS =
-  "inline-block w-full max-w-full align-bottom whitespace-pre break-normal overflow-x-auto overflow-y-hidden overscroll-x-contain [touch-action:pan-x_pan-y] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+  "inline-block w-full max-w-full align-bottom whitespace-pre break-normal overflow-x-auto overflow-y-hidden overscroll-x-contain [touch-action:pan-x_pan-y] content-x-scroll pb-1.5";
 
 // Faithful, colored mirror of a pane's recent terminal output. Rendering flows through the Block AST
 // (blocks.ts): parseAnsi → styled lines → typed blocks → React. Text is always rendered as React

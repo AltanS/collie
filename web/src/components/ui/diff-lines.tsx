@@ -182,7 +182,7 @@ export function DiffLines({
           ))}
         </div>
       ) : (
-        <div className="overflow-x-auto overflow-y-hidden overscroll-x-contain">
+        <div className="content-x-scroll overflow-x-auto overflow-y-hidden overscroll-x-contain">
           <div className="w-max min-w-full">
             {lines.map((line, i) => {
               const kind = diffLineKind(line);
