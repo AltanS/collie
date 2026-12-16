@@ -18,7 +18,7 @@ Since 1.18.0 this is the credential for every request, reads included, not for w
 
 ```bash
 # on the host — prints an 8-character code and a QR code, good for 10 minutes
-bin/collie pair
+collie pair
 ```
 
 Pairing is always on, and reads need the pairing token as well as writes. Until a device is
@@ -36,7 +36,8 @@ The phone stores the returned token. Collie keeps only the hash, and the token i
 You do not need to restart the process; the running daemon applies pairings and revocations on
 the next request.
 
-The two device gates answer different questions, and you can run either, both, or neither:
+Pairing is always on. You can also add the proxy device header (`COLLIE_DEVICE_HEADER`) in front of
+it; the two gates answer different questions:
 
 | | asks | trusts | revoke by |
 | --- | --- | --- | --- |
@@ -46,22 +47,25 @@ The two device gates answer different questions, and you can run either, both, o
 Pairing requires no extra infrastructure. It fits a direct `tailscale serve` setup where no proxy
 exists to inject headers.
 
-Pairing gates every `/api` route, reads included. Only three routes stay open: `/api/health`, which
-a monitor or a load balancer asks, `/api/pair`, which a device needs before it holds a token, and
-`/api/pair/request`, which a device uses to [pair with a phone](#pair-with-a-phone).
+Pairing gates every `/api` route, reads included. The only open routes are `/api/health`, which
+a monitor or a load balancer asks, `/api/pair`, which a device needs before it holds a token,
+`/api/pair/request` (including `GET`/`DELETE /api/pair/request/<id>`), which a device uses to
+[pair with a phone](#pair-with-a-phone), and the `/.well-known/oauth-*` discovery endpoints.
 `/api/health` answers the build, the crew mode and three counts of the last seven days (how often the
 input box read as free, how often it could not be read, and how often a person sent by hand past a
 screen Collie could not read). The counts name no pane, no text and no person.
 
-The device header gates writes and two reads: the [Files view](changes.md#files), which can show
-every file under a workspace's folder, and the New page's
-[Browse and Folder field completion](configure.md#favourite-and-recent-folders), which list folder names under home
+The device header gates writes and six read families: the [Files view](changes.md#files), which can show
+every file under a workspace's folder, the New page's
+[Browse and Folder field completion](configure.md#favourite-and-recent-folders), which list folder names under home,
+subagent transcripts (`/subagent/:agentId`), Claude slash commands (`/claude-commands`), report
+context (`/api/report/context`), and phone pairing approvals (`/api/pair/approve/<id>`)
 ([ADR 0086](../.adr/0086-reads-need-the-pairing-token.md)). The [Changes view](changes.md#who-may-use-it)
 asks the same right when it reads your home folder or above it.
 
 ```bash
-bin/collie devices list             # what holds a credential, and when each was last seen
-bin/collie devices revoke old-phone # effective immediately, no restart
+collie devices list             # what holds a credential, and when each was last seen
+collie devices revoke old-phone # effective immediately, no restart
 ```
 
 A fresh install has no paired device, so Collie answers no phone until you run `collie pair`.
@@ -92,9 +96,10 @@ pane, it does not refuse. The check is a speed bump, not a wall
 Two rules use this check. `collie trick on`, `collie trick auto <id> on`, `collie tricks on`,
 `collie asks on`, `collie asks clear --spoken`, `collie asks state here|quiet|away` and every
 `collie token` verb run in a multiplexer pane only when the running bridge says the pane is a shell.
-They refuse when no bridge answers, too. `collie pair` and `collie door on` refuse only when the
-bridge says an agent works in the pane, and run when it cannot tell. A process with no pane markers
-is never refused by either rule. `pair` and `door on` keep the second rule on purpose. The bridge can
+They refuse when no bridge answers, too. `collie pair`, `collie door on`, and `collie console` refuse
+only when the bridge says an agent works in the pane, and run when it cannot tell. A process with no
+pane markers is never refused by either rule. `pair`, `door on`, and `console` keep the second rule
+on purpose. The bridge can
 tell only about panes of the multiplexer it watches. A pane of another multiplexer, or of another
 tmux server or Herdr socket, always reads as "cannot tell", also while Collie runs. With the first
 rule, a person who works in such a pane could not pair a phone from inside it, and starting Collie
@@ -194,9 +199,9 @@ keeps the key yours, so keep the state folder owner-only.
 A paired device keeps its token until you revoke it. To limit that, pass a lifetime when you pair:
 
 ```bash
-bin/collie pair --expires 30d             # also 12h, 2w; at most 3650d
-bin/collie devices set-expiry pixel 90d   # a new lifetime, counted from now
-bin/collie devices clear-expiry pixel     # no expiry again
+collie pair --expires 30d             # also 12h, 2w; at most 3650d
+collie devices set-expiry pixel 90d   # a new lifetime, counted from now
+collie devices clear-expiry pixel     # no expiry again
 ```
 
 The lifetime counts from the moment the phone claims the code. Without `--expires`, a token never
@@ -540,12 +545,13 @@ entirely.
   frame around the worker.
 - **On the host, a child of Collie's own binary.** One short-lived child per dictation runs
   `_whistle-transcribe` with a fixed argument list that Collie wrote. It checks the engine, the wasm
-  and the model against their pins before it compiles anything. It has a 60-second deadline, killed
-  with SIGKILL, a 256 KiB output cap and at most two at once. It gets none of the bridge's `COLLIE_*`
+  and the model against their pins before it compiles anything. Its deadline scales from 60 to 180
+  seconds with the recording length, killed with SIGKILL, with a 256 KiB output cap and at most two
+  at once. It gets none of the bridge's `COLLIE_*`
   variables. The bridge sets only two, the state folder and the install folder, to paths it resolved
   itself. Nothing from the request reaches the argument list but the recording.
-- **A second outbound call, by a person's tap.** The update check is the first. The model download is
-  the second: one file, from one pinned Hugging Face address, written only after its hash matched.
+- **An opt-in outbound call, by a person's tap.** The model download runs only on request: one file,
+  from one pinned Hugging Face address, written only after its hash matched.
   A phone never calls Hugging Face. It copies the model from the host, with the pairing token. The
   routes need a write device, run on the lead only, allow one download at a time and are audited.
 - **Setup from Settings is an exception to "setup is a CLI act".** Providers that store a credential
@@ -603,26 +609,6 @@ That line makes this machine refuse every message for its panes. The CLI on the 
 > could sign a message or claim a pane that is not its own. The signature protects a message on its
 > way between machines and tells the receiver which machine sent it. It does not protect you from a
 > program on the same machine that lies about itself.
-
-The community theme list is another outbound call, and it also happens only on a tap: **Refresh** in
-the **Browse community themes** sheet of the **Theme** card. The bridge makes one anonymous HTTPS
-`GET`, with the user-agent `Collie/<version>` and nothing about you:
-
-```text
-https://colliepwa.dev/themes/registry.json
-```
-
-The address is fixed in the bridge. The one exception is `COLLIE_THEME_REGISTRY_URL`, for a test
-against a staged copy of the site ([Configure](configure.md#the-community-theme-list)). The bridge
-follows a redirect only on the address's own site, refuses a file that is not typed as JSON, over 1 MB or with more than 500 themes,
-and keeps a theme only when Collie's own theme parser accepts it. It keeps the list in the `themes` folder of its state folder.
-The phone checks every theme again before it draws one, and the page itself never calls colliepwa.dev.
-The refresh needs a write device, runs on the lead only, allows one fetch at a time and is audited.
-A refresh within a minute of a good fetch answers that copy and fetches nothing. A copy older than a
-week is not listed, so the next tap fetches again.
-
-WalkyTalky adds no outbound call. A message to another machine rides the crew link that already
-exists, and no model, cloud service or third party sees it.
 
 ## What leaves the machine is masked
 
@@ -851,8 +837,8 @@ removed. A setting that still names it leaves speech off
 ## What leaves your machine
 
 From 1.27.0 each Collie bridge sends one small anonymous ping a day to our own analytics. It carries
-the Collie version, the operating system, how Collie was installed, and whether the bridge runs
-alone or in a crew, under a random ID made on your machine. No IP address is stored with the ping.
+the Collie version, release line, operating system, CPU architecture, how Collie was installed, the
+UTC day, and whether the bridge runs alone or in a crew, under a random ID made on your machine. No IP address is stored with the ping.
 No host name, no folder and nothing you type or read is sent. We need these numbers to
 spot regressions and slow degradations after a release, and to steer what gets built next. Up to
 1.26.x Collie sent nothing ([ADR 0129](../.adr/0129-an-anonymous-install-count-on-by-default.md)).
@@ -894,9 +880,11 @@ start of a build that has it. The exact message is written down in the contract 
 
 ### What did not change
 
-Besides the daily ping, the one unprompted outbound call is the update check: an anonymous HTTPS `GET` to GitHub's public
-tags API (`bridge/update.ts`) that compares your version to the newest tag. It carries no data about
-you or your machine, only the static user-agent `collie-update-check`.
+Besides the daily ping, the one unprompted outbound call is the update check: an HTTPS `GET` to
+GitHub's public tags API and release manifest (`collie-release.json`, `bridge/update.ts`) that
+compares your version to the newest tag. It sends no data about you or your machine, only the static
+user-agent `collie-update-check` (unauthenticated unless you configure `COLLIE_GITHUB_TOKEN`,
+`GH_TOKEN`, or `GITHUB_TOKEN`).
 
 A trick's details page adds one more read, made by the bridge and never by the phone. When a trick came
 from a repository on `github.com`, the page shows its stars and the date of its last commit. The bridge
@@ -931,6 +919,23 @@ with another hash, and unpacks it itself, with no child process. It keeps the en
 folder of its state folder until you remove them on the same card. The routes need a write device,
 run on the lead only, allow one download at a time and are audited. A development build never
 makes the call ([ADR 0132](../.adr/0132-the-math-engines-are-a-pack-the-host-downloads.md)).
+
+The community theme list is another outbound call, and it also happens only on a tap: **Refresh** in
+the **Browse community themes** sheet of the **Theme** card. The bridge makes one anonymous HTTPS
+`GET`, with the user-agent `Collie/<version>` and nothing about you:
+
+```text
+https://colliepwa.dev/themes/registry.json
+```
+
+The address is fixed in the bridge. The one exception is `COLLIE_THEME_REGISTRY_URL`, for a test
+against a staged copy of the site ([Configure](configure.md#the-community-theme-list)). The bridge
+follows a redirect only on the address's own site, refuses a file that is not typed as JSON, over 1 MB or with more than 500 themes,
+and keeps a theme only when Collie's own theme parser accepts it. It keeps the list in the `themes` folder of its state folder.
+The phone checks every theme again before it draws one, and the page itself never calls colliepwa.dev.
+The refresh needs a write device, runs on the lead only, allows one fetch at a time and is audited.
+A refresh within a minute of a good fetch answers that copy and fetches nothing. A copy older than a
+week is not listed, so the next tap fetches again.
 
 WalkyTalky adds no outbound call. A message to another machine rides the crew link and goes
 nowhere else ([WalkyTalky](#walkytalky)).

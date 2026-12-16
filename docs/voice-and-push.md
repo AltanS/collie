@@ -219,7 +219,7 @@ The engine is live at once, with no restart. Check it with `collie stt test`.
 **What is downloaded, and from where.** The host fetches `whistle.cact` from one pinned Hugging Face
 address, follows the redirect to its CDN (at most five, HTTPS only, and never to a local or private
 address), and keeps the file only when its sha256 equals a hash that this release carries. A mismatch deletes the file and reports both hashes. The download is capped at
-32 MiB and has a 10-minute deadline. The file sits in the `whistle` folder of the state folder. The
+the exact pinned model size (16,919,407 bytes, about 16.9 MB) and has a 10-minute deadline. The file sits in the `whistle` folder of the state folder. The
 engine code (about 1 MB) is part of every Collie release and comes from Collie's own files.
 
 **Nothing downloads on its own.** Not on install, not on an update, not when you pick an engine. The
@@ -454,7 +454,7 @@ message in the body. Selecting the notification navigates directly to that agent
 
 ### Which alerts Collie sends
 
-Five kinds, each with its own switch under **Settings → Notifications → Notify me when**.
+Six kinds, each with its own switch under **Settings → Notifications → Notify me when**.
 
 | Alert | Fires when | Default |
 | --- | --- | --- |
@@ -463,6 +463,7 @@ Five kinds, each with its own switch under **Settings → Notifications → Noti
 | A new Collie version | a newer Collie release is available | on |
 | Machine load stays high | a machine's CPU, memory or fullest disk stays above a rule you set for it | on |
 | Cache about to go cold | a pane's prompt cache expires in about five minutes | off |
+| Program notifications | a program in a pane requests a terminal notification (OSC 9 or OSC 777, on terminals that forward them such as Rex) | off |
 
 Finished fires when an agent goes from working to idle, so an agent you interrupt also counts as finished.
 
@@ -551,8 +552,9 @@ includes one a `/model` switch made cold with time still left.
 > countdown and no others: the harness has to keep a transcript Collie can read, and the agent has to
 > have taken at least one turn. The window a pane actually warns at is the configured seconds, or half
 > that pane's own cache lifetime, whichever is shorter. A one-hour Claude cache keeps the full 300
-> second window. A five-minute cache, Codex, OpenCode, pi and omp, warns about two and a half minutes
-> before it goes cold instead.
+> second window. A 30-minute cache (such as Codex GPT-5.6+) keeps the full 300-second window too,
+> while a five-minute cache (earlier Codex models, OpenCode, pi and omp) warns about two and a half
+> minutes before it goes cold instead.
 
 A push about a session shows that session's project picture as its icon, the small square beside the
 title, when its repository names one. A session with no picture keeps Collie's icon, and so does

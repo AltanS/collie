@@ -14,7 +14,7 @@ other machine is a member, and the deputy is the one member allowed to take over
 | `collie crew rename <name>` | Give the crew a new name (**on the lead**) |
 | `collie crew remove <member>` | Unpin and forget a member (on the lead) |
 | `collie crew set-address <member> <host:port>` | Correct where this lead dials a member |
-| `collie crew deputy <member>` | Name the ONE peer that may take over, and arm it; `--revoke` names nobody |
+| `collie crew deputy <member> [--force]` | Name the ONE peer that may take over, and arm it (`--force` skips the reachability wait); `--revoke` names nobody |
 | `collie crew approve-promote <member>` | Consent, on the lead, for one member to take over, 10 minutes, single-use; `--cancel` clears it |
 | `collie crew join <lead-address> [<token>]` | Join a crew (**on the joining machine**); without a token it prompts for one, or pass `-` for stdin or `@file` |
 | `collie crew leave` | Leave the crew; drops the crew secret and the pinned certificate of every other member on this machine |
@@ -219,8 +219,7 @@ that member only through the lead.
 
 **Multiplexer selection is local to each node.** Configure `COLLIE_MUX` in that node's own `.env`,
 at `~/.config/collie/.env` on a binary install or in Herdr's plugin config dir on a Herdr install.
-The crew protocol, which is the wire between the machines, contains no multiplexer-specific fields.
-Note that peers have only been tested with Herdr in v1
+The crew protocol, which is the wire between the machines, contains no multiplexer-specific fields
 ([`CREW_PROTOCOL.md` §16](../CREW_PROTOCOL.md)).
 
 `crew add` settles that value for a new member, because the member cannot always settle it itself. A
@@ -339,8 +338,9 @@ until you tap on the screen of the machine that will run it. No machine of the c
 on another.
 
 So an agent on a member can hand you a trick with `collie trick propose <folder>`. The files go to the
-lead and wait there, unused, as a card in Asks. Nothing runs until you tap "Switch it on" on that
-card. `collie trick guide` tells an agent how to write a trick.
+lead and wait there, unused, as a card in Asks. Nothing runs until you hold **Hold to switch on** for
+1.5 seconds (or press it twice with a keyboard) on that card. `collie trick guide` tells an agent how
+to write a trick.
 
 A tap on a dialog card of a member's pane goes to that member's own ask route, as it does on the
 lead's own panes: the lead carries `POST /api/ask/<id>` to the member, and the member checks your
@@ -355,9 +355,10 @@ that member runs.
 
 ![The deputy's standby door opens only when the lead goes quiet.](images/crew/crew-deputy-standby.svg)
 
-A deputy is one peer the lead named ahead of time. It binds a standby door with four routes, and
-that door is never published. The lead's silence arms it, and your own pairing credential spends it,
-so the phone can reach the deputy while the lead is gone.
+A deputy is one peer the lead named ahead of time. When you opt in by setting `COLLIE_STANDBY_PORT`,
+it binds a standby door with four routes, and that door is never published automatically. The lead's
+silence arms it, and your own pairing credential spends it, so the phone can reach the deputy while
+the lead is gone.
 
 The deputy keeps the crew's rows too: a read-only copy of the lead's launcher rows, which the New
 screen offers once the deputy takes over.
@@ -536,7 +537,8 @@ that machine's `.env`, or `crew_trick_reads` under `[crew]` in its `config.toml`
 | `off`, or any other word | refuses the reads |
 
 To switch the reads off on a member, add `COLLIE_CREW_TRICK_READS=off` to that member's `.env`, then
-run `collie restart` on that member. The member reads the setting only when it starts.
+run `collie restart` on that member. The member reads the setting only when it starts. Switching
+tricks off on the member (`collie tricks off`) also blocks the lead's tricks from reading its files.
 
 A session on a member that refuses shows `refused` to the trick, and one on a machine that is not
 answering shows `offline`.
@@ -551,9 +553,10 @@ The crew's lead runs its tricks. When the deputy takes over, the tricks start ag
 version you approved on the lead.
 
 The lead keeps a copy of each trick that is on, on its deputy: the trick's code, its switch and
-timer setting, its `config.toml`, and its small state with its pictures, up to 32 tricks. The deputy
-runs none of it while the lead is alive. Its standby page lists every trick that the Take over button
-starts again: eight in a sentence, and all of them under "Show all". Only that button starts them.
+timer setting, its `config.toml` (not `[[field]]` settings stored in `.collie/values.json`), and its
+small state with its pictures, up to 32 tricks. The deputy runs none of it while the lead is alive.
+Its standby page lists every trick that the Take over button starts again: eight in a sentence, and
+all of them under "Show all `<N>`". Only that button starts them.
 `collie promote` typed on the deputy starts them too. Either way the deputy starts them as it restarts
 as the lead.
 

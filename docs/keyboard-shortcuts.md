@@ -192,8 +192,8 @@ adds `shift`.
 | --- | --- |
 | Modifiers | `ctrl` (or `control`), `shift`, `alt` (or `option`, `meta`), `cmd` (or `command`, `super`), `mod` |
 | `mod` | `cmd` on a Mac, `ctrl` everywhere else |
-| Named keys | `space`, `enter`, `esc`, `tab`, `backspace`, `left`, `right`, `up`, `down`, `f1` to `f12` |
-| Symbols | `minus`, `comma`, `period`, `slash`, `backslash`, `quote`, `semicolon`, `backtick`, `plus` (or `++`) |
+| Named keys | `space`, `enter` (or `return`), `esc` (or `escape`), `tab`, `backspace` (or `bs`), `left`, `right`, `up`, `down`, `f1` to `f12` |
+| Symbols | `minus`, `comma`, `period`, `slash`, `backslash`, `quote`, `double_quote` (or `double-quote`), `semicolon`, `colon`, `percent`, `ampersand`, `backtick`, `plus` (or `++`) |
 | Digits | `1..9` stands for the nine digits. Only an action that takes a number accepts it. |
 
 A direct chord needs `ctrl`, `alt`, `cmd` or an F key. A bare letter on its own would take a key

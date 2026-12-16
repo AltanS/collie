@@ -1,7 +1,8 @@
 # The durable SDK (experimental)
 
-> **Experimental.** The package, its API and the wire it speaks may change, or the feature may be
-> removed, in a later minor release. [Versions](#versions) says what that means for your durable agent.
+> **Experimental.** The package, its API and the wire it speaks may change in a later minor release.
+> Collie keeps durable agents as a feature ([Durable agents](durable-agents.md#the-exit)).
+> [Versions](#versions) says what a change means for your durable agent.
 
 `@colliepwa/durable-sdk` is the npm package a durable agent uses to show itself on your phone through
 Collie. This page lists every part of it. [Durable agents](durable-agents.md) has the quickstart and the
@@ -32,8 +33,9 @@ needs `@earendil-works/pi-durable`, `@earendil-works/pi-ai` and `@earendil-works
 and below 2. The entry is tested with Pi Durable 1.1.0 and 1.2.0. The three are optional peer dependencies: a durable agent that never imports `./pi` installs none.
 `./durable-harness` needs the same three Pi packages, and two more optional peers at the exact versions it is
 tested on: `durable-harness` 0.0.1-beta.6 and `@workflow/world` 5.0.5. It is tested with
-`@workflow/world-local` 5.1.2, Pi 1.2.0 and Node 22 or later. A beta moves its API between releases, so the
-route checks both versions at its first request. When either differs, every request answers 500 with one line that names both.
+`@workflow/world-local` 5.1.2, Pi 1.2.0 and Node 22.19 or later. A beta moves its API between releases, so the
+route checks `specVersion === 8` on its first authenticated request (answering 401 before auth, and
+500 if the spec version differs).
 
 The runtime decides whether the durable agent can tell who answers. The descendant check refuses an act
 from the durable agent itself or from a process it started, with 403 `caller-refused`. It covers answer,
@@ -95,8 +97,8 @@ With no `socket` option, the path comes from `COLLIE_DURABLE_SOCKET`, the variab
 | `warn` | Where the SDK writes its one-line notes, for example about a Collie that speaks another wire version | `console.warn` |
 | `onRename` | Deprecated. The old name of `hooks.onRename`, kept for one release, without the request id | None |
 
-Two more options exist on `createCore` only, not on `openCollie`: `receipts` and `allowAlways`
-([Questions](#questions)).
+Four more options exist on `createCore` only, not on `openCollie`: `receipts`, `allowAlways`,
+`epoch`, and `rev` ([Questions](#questions)).
 
 | on the handle | what it is |
 | --- | --- |
@@ -323,7 +325,7 @@ The root import also exports the parts `openCollie` is made of, and the rules it
 
 | export | what it is |
 | --- | --- |
-| `createCore(options)` | The core without a server. It takes the `openCollie` options but `socket` and `callerCheck`, plus `receipts` and `allowAlways`. It returns `epoch`, `workspace`, `starters`, `history`, `ready`, `isReady` and `handle(request)` |
+| `createCore(options)` | The core without a server. It takes the `openCollie` options except `socket` and `callerCheck`, plus `receipts`, `allowAlways`, `epoch` and `rev`. It returns `epoch`, `workspace`, `starters`, `history`, `ready`, `isReady` and `handle(request)` |
 | `handle` | The wire as one function, a web `Request` in and a `Response` out. `core.handle(request)` is the usual way in |
 | `wireListener(core)` | `core.handle` as a `node:http` request listener, with `drained()` for a clean close |
 | `hello`, `versionLine` | The hello reply, and the one line a durable agent writes for a version refusal |
@@ -371,7 +373,7 @@ history.
 | `Submit`, `ReplyExtras` | The types of a custom `submit`, and of the items a durable agent adds under a finished reply |
 
 The words a card shows come in as options, so `./pi` holds no text of the example but those two
-constants. It is written against Pi Durable 1.1.0. The support desk in `examples/durable-member/`
+constants. It is tested with Pi Durable 1.1.0 and 1.2.0. The support desk in `examples/durable-member/`
 puts every part together.
 
 ## The durable-harness entry

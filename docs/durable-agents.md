@@ -477,14 +477,14 @@ durable agents back. The variable does not touch the old env form above.
 The durable agent keeps the record of its conversations. Collie keeps a cache, its receipts and its push
 memory in its state folder.
 
-The state folder is `~/.local/state/collie/`, or `COLLIE_STATE_DIR` when that is set. `<program>` is
-the name in `sources.json`, or `default`. Each durable agent's folder is mode `0700`, and each log is
-mode `0600`.
+The state folder is `~/.local/state/collie/`, or `COLLIE_STATE_DIR` when that is set. `<name>` is
+the durable agent's name in `sources.json`, or `default`. Each durable agent's folder is mode `0700`,
+and each log is mode `0600`.
 
 | file | what it holds | how long |
 | --- | --- | --- |
-| `durable/<program>/<id>.jsonl` | Chat's copy of one live conversation, with `<id>` the conversation's id in base64url | Past 8 MiB it is cut to the newest 2000 messages. All the logs together stay under 256 MiB: the oldest conversation goes first, with one line in the log |
-| `durable/<program>/<id>.cursor.json` | Where Collie stopped reading, so it goes on there after a restart | As long as its log |
+| `durable/<name>/<id>.jsonl` | Chat's copy of one live conversation, with `<id>` the conversation's id in base64url | Past 8 MiB it is cut to the newest 2000 messages. All logs inside one durable agent's folder together stay under 256 MiB: the oldest conversation goes first, with one line in the log |
+| `durable/<name>/<id>.cursor.json` | Where Collie stopped reading, so it goes on there after a restart | As long as its log |
 | `answer-receipts.json` | Each answer a phone sent: its request id, the ids it answered and the outcome. No typed text | A week, at most the newest 1000. An answer still on its way stays at least a day |
 | `control-receipts.json` | Each send, steer, stop and belt action: its request id and the outcome. The text only as a digest | As above |
 | `starter-receipts.json` | Each starter tap and the conversation it opened | As above |
@@ -495,7 +495,7 @@ always read from the durable agent, never from the cache.
 
 A durable agent keeps only the newest part of a long conversation. When it has dropped the start of a
 conversation before Collie read it, Chat shows one line in its place: "Older messages were left
-out: the durable agent no longer keeps them." Nothing on your phone was lost: Collie never had those
+out: the program no longer keeps them." Nothing on your phone was lost: Collie never had those
 messages.
 
 ## What the phone shows

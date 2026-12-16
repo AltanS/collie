@@ -2,14 +2,16 @@
 
 An agent can ask Collie what the other agents do. Collie speaks the Model Context Protocol (MCP), the
 way an agent's client such as Claude Code, Codex, opencode or Gemini CLI adds tools from a server. The
-agent then gets three tools: it lists the sessions, reads one, and waits for one to finish or to need
-you.
+server offers up to nine tools depending on the token's level: three read tools (`sessions`,
+`read_session`, `wait_for`), three send tools (`send_message`, `inbox`, `ask_operator`), and three
+control tools (`list_launchers`, `start_session`, `stop_session`).
 
 > **Experimental.** The tools, their fields and the wire can change in a minor release. Every answer
 > carries the header `Collie-Api: experimental; v=1`. The tools of a `see` or `read` token only read:
 > none types into a session, answers a question or changes anything. A `send` token adds three tools: one
 > puts a program's message into one session, one reads the replies and the answers, and one asks you a
-> question on the phone ([The send tools](#the-send-tools)).
+> question on the phone ([The send tools](#the-send-tools)). A `control` token adds three more tools
+> to list launchers and start or stop sessions ([The control tools](#the-control-tools)).
 
 The MCP server is one more way in for a [client token](tokens.md). It reaches nothing a token could not
 read already, and the token's level decides which tools the agent sees.
@@ -87,7 +89,7 @@ of the machine.
 
 | Tool | Level | What it answers |
 | --- | --- | --- |
-| `sessions` | `see` | The agent sessions on this machine: the id, the machine, the space, the agent program and the state (`idle`, `working`, `blocked`, `done`). A `read` token also gets the tab, what a blocked session waits for (`question` or `error`), the folder name (never the path) and the title the phone shows. |
+| `sessions` | `see` | The agent sessions on this machine: the id, the machine, the space, the agent program and the state (`idle`, `working`, `blocked`, `done`, `unknown`). A `read` token also gets the tab, what a blocked session waits for (`question` or `error`), the folder name (never the path) and the title the phone shows. |
 | `read_session` | `read` | One session's newest chat items (`view: "chat"`, the default, `last` from 1 to 50, default 10), or its screen (`view: "screen"`). Secrets are masked as best Collie can, as for a phone. |
 | `wait_for` | `see` | Waits up to 25 seconds (`timeout_seconds`, default 20) until a session is `blocked`, is `done`, or has any `change` (the default), for one `session` or for all. It answers the events and a `cursor`; pass the cursor as `after` in the next call, so no event is lost. `timed_out` is `true` when nothing came. |
 
@@ -178,7 +180,8 @@ quotes: Collie cleans each to one line and cuts it at 60 characters.
   A client that looks for an OAuth sign-in first gets a JSON `404` under `/.well-known/oauth-`: Collie has none.
 - A refused token: Claude Code prints "Server rejected the configured Authorization header (HTTP 401)".
   The token is wrong, expired, revoked or switched off. Run `collie token list`, then mint a new token
-  if the old one is gone. `collie token on` turns the tokens on again.
+  if the old one is gone. `collie token on` turns the tokens on again. Sending a paired device token
+  instead of a client token answers plain-text `403`.
 - "too many bad tokens": Collie counted ten unknown tokens in a minute from one address. Wait a minute.
 
 ## Turn it off

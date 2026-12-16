@@ -119,8 +119,9 @@ Collie tells you how a question ended when you did not answer it, and why a dura
 | A question timed out, or the durable agent decided it, with no tap from you | One line in the chat: "Timed out before an answer:" or "Decided in the durable agent:", then the question's title |
 | Collie refused the durable agent for its wire version | A caution box on the durable agent's home, and the words Version mismatch on its dashboard row |
 
-A question you answered from the phone, or one that ended because you stopped the turn, leaves no
-such line. Your tap already had its card.
+A question you answered from the phone leaves no such line (your tap already had its card). A
+question that ended because you stopped the turn closes with `decidedBy: "program"` and does show
+"Decided in the durable agent:" in the chat.
 
 ![A refused durable agent's home: The durable agent speaks wire v2, this Collie speaks v1.](images/programs/program-refused-version.png)
 

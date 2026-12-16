@@ -1,6 +1,7 @@
 # The durable wire (experimental)
 
-> **Experimental.** The wire may change, or the feature may be removed, in a later minor release.
+> **Experimental.** The wire may change in a later minor release. Collie keeps durable agents as a
+> feature ([Durable agents](durable-agents.md#the-exit)).
 > [Versions and the telling hello](#versions-and-the-telling-hello) says how a change reaches you.
 
 The durable wire is how Collie talks to a durable agent. This page explains it for a builder who writes a

@@ -43,7 +43,7 @@ line counts.
 - **A binary file** is listed, but its lines are not shown.
 - **This pane.** Opened from a pane, with more than one repo listed, the pane's own repo carries a
   **This pane** label. On the first read, the list scrolls to it.
-- **List or Tree.** The **Layout** switch shows the files as one flat list per repo, or as a folder
+- **List or Tree.** The **Show as a tree** toggle switches between a flat list per repo and a folder
   tree.
 - **Filter files.** The filter button narrows the list by path text and by status. The list then
   says how many of its files are shown.
@@ -153,7 +153,7 @@ in this order:
 
 The last row is a pane that moved out of its workspace's folder, for example a tab that went to `/tmp`
 and started an agent there. It reads its own folder, not another pane's repo. That folder must not be
-`/`, your home folder or above it, or the pane shows no folder. The dashboard's Changes tab, which asks by
+`/`, your home folder or above it, or the pane shows no folder. The dashboard's Files tab, which asks by
 workspace, still reads the workspace folder.
 
 A pane's own folder that is itself `/`, your home folder or above it is read only for a device that
@@ -300,8 +300,9 @@ file or a folder is there. A path outside it, a web address, and a path the term
 two lines stay plain text.
 
 Collie asks the bridge which printed paths exist, many in one request, and the bridge reads no file
-to answer. A path stays plain text until the answer comes, and for as long as the view is open when
-the answer is no. Offline, and on a crew member's pane, no path is a link.
+to answer. A path stays plain text until the answer comes, and when the answer is no, Collie caches
+that negative result for 30 seconds before checking again. Offline, and on a crew member's pane, no
+path is a link.
 
 A folder or a file is read when you open it, and again when you tap refresh. It never updates on a
 timer. The change marks follow the list of changes, which updates every 5 seconds while you look.

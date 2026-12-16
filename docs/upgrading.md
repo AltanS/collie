@@ -305,8 +305,7 @@ three versions on a checkout (`current` plus the two newest previous) and two on
 (`current` plus one previous), and only a successful run prunes, so a run that may need its rollback
 target never removes it.
 
-A **Herdr-managed** checkout is the exception and keeps advancing in place
-({D143}). It
+A **Herdr-managed** checkout is the exception and keeps advancing in place. It
 is detached and shallow, and it lives in a directory Herdr owns, so there is no `versions/` layout
 beside it, nothing to hand off, and nothing to flip back to. `--rollback` is refused there; the
 recovery path is a reinstall of a named tag
@@ -821,22 +820,26 @@ rows, so its New page shows only its own until it updates.
 Version 1.24.0 adds usage dots, a Stop button and a large-screen layout. If you come from 1.23.4,
 nothing needs doing on upgrade day. What you will notice:
 
-- **Collie leaves your statusLine alone.** Wrapping it is opt-in with
-  `collie hooks install claude --statusline`. If you took the wrap from an Edge build and want it
-  gone, run `collie hooks uninstall claude`, then `collie hooks install claude`
-  ([Collie writes hooks into Claude's own settings](multiplexers.md#collie-writes-hooks-into-claudes-own-settings)).
+- **StatusLine wrapping.** In 1.24.0, wrapping Claude's `statusLine` was opt-in with
+  `--statusline`. In current versions, wrapping is on by default when you run
+  `collie hooks install claude` (passing `--statusline` is a legacy no-op). To leave your
+  `statusLine` unwrapped, run `collie hooks install claude --no-statusline` (or uninstall and
+  reinstall with `--no-statusline`;
+  [Collie writes hooks into Claude's own settings](multiplexers.md#collie-writes-hooks-into-claudes-own-settings)).
 - **The context dot needs no new hook.** The hooks that 1.23.4 installed already include
   `SessionStart`, and they run the same command. The new Collie reads the session file with them.
   If you never ran `collie hooks install claude`, run it once. A Claude session that is already
   running shows no dot until it starts again, resumes, clears or compacts, because the window size
   comes from the session start.
-- **The usage figures read your own logins.** For Claude, Collie reads the login file on this
-  machine and asks `api.anthropic.com`. For Codex, it reads Codex's session files and asks nobody.
-  Both are on by default. Set `COLLIE_ACCOUNT_WINDOWS=0` in your `.env`, or `account_windows = false`
-  under `[bridge]`, to turn them off. OpenCode Go and Grok stay off until you name them
+- **Usage windows.** In 1.24.0, Claude usage windows read the local login file and queried
+  `api.anthropic.com`; current versions (since 1.31.0) no longer read Claude's login file and
+  instead read the wrapped `statusLine`, while Codex reads local session files. Set
+  `COLLIE_ACCOUNT_WINDOWS=0` in your `.env`, or `account_windows = false` under `[bridge]`, to turn
+  them off. OpenCode Go and Grok stay off until you name them
   ([Usage windows](configure.md#usage-windows)).
-- **A Stop button, a Clear button and Steer.** Stop takes two taps and presses the agent's own stop
-  key ([Stop a turn](configure.md#stop-a-turn)). Clear empties the input box, and Restore types the
+- **A Stop button, a Clear button and Steer.** Stop was added in 1.24.0 (originally two taps;
+  current versions use a 2-second hold) and presses the agent's own stop key
+  ([Stop a turn](configure.md#stop-a-turn)). Clear empties the input box, and Restore types the
   text back for two minutes ([Clear the box](configure.md#clear-the-box)). Hold Send to steer a
   running turn on pi, Codex and OMP ([Steer or queue](multiplexers.md#steer-or-queue)).
 - **A theme that sets `pane-active` is version 3.** A build older than 1.24.0 refuses that file with
@@ -884,7 +887,7 @@ Version 1.18.0 makes pairing mandatory for reads as well as writes
   `{"code": "...", "label": "script"}` and a same-origin `Origin` header. The token comes back once,
   in that answer. Send it as `Authorization: Bearer <token>` on every later call. Store it like a
   password.
-- **Host CLIs need nothing.** `collie doctor`, `collie history` and the crew update sweep read their
+- **Host CLIs need nothing.** `collie doctor`, `collie status`, and the crew update sweep read their
   own bridge with a local credential the bridge writes to the state directory.
 - **Rolling back below 1.18.0 ignores token expiries.** An older bridge does not know the
   `expiresAt` field, so an expired device works again until the bridge is updated. Revoke it with

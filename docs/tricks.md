@@ -346,8 +346,9 @@ own address, and no other door may type it. Then come your words, or the words o
 tapped. Last is the command that prints the rules. It goes away once the agent proves it holds them,
 by the rules id the help gives it.
 
-A view's rules are never installed as a skill. The third way is their only way in. They are plain
-visible characters: Collie refuses an invisible or direction character in them. The trick's About
+A view's rules are never installed as a skill. The third way is their only way in. They must be
+strict printable ASCII (`0x20` to `0x7E`, plus line breaks): Collie refuses non-ASCII UTF-8, tabs,
+and invisible or direction characters in them. The trick's About
 sheet in Settings shows them raw and whole, byte for byte what the agent gets, before you switch the
 trick on.
 
@@ -376,8 +377,8 @@ release names the exact version of each one, and Add fetches that version and no
 arrive switched off, like every trick.
 
 Community tricks are anyone else's. You find them on the website, under the GitHub topic
-`colliepwa-tricks`. The app never fetches a list of them. You add one by its address, and its row
-says "ColliePWA did not check this code."
+`colliepwa-tricks`. The app never fetches a list of them. You add one by its address, its row shows
+a **Community** badge, and its details page says "Written by the trick's author. Collie did not check it."
 
 Collie does not check a trick's code, official or community. Read it before you switch it on.
 
@@ -486,9 +487,11 @@ open asks too.
 
 To remove a trick, switch it off first. Then open its details page from Settings → Tricks,
 tap **Remove trick** in the Remove section at the end of the page, and confirm. The button needs a
-device with write access. Or run
-`collie trick remove <name>` in a shell. Both delete the trick's folder, its saved settings, its approved
-code and any copy waiting for your yes from that machine, and they drop its agent views and Asks' record of it.
+device with write access. To remove a trick from a shell instead, stop Collie first (`collie stop`)
+and then run `collie trick remove <name>`: `collie trick remove` refuses while the bridge is running
+so the running bridge and disk state never disagree. Both delete the trick's folder, its saved
+settings, its approved code and any copy waiting for your yes from that machine, and they drop its
+agent views and Asks' record of it.
 You cannot undo it. While the trick is on, the section says "Switch the trick off to remove it." and
 the command says to run `collie trick off <name>` first. While a run of the trick is still going,
 both refuse; try again in a few seconds. A folder of the trick that is a link, or lies outside the
@@ -549,10 +552,11 @@ you can do.
 
 **Powers.** A power is something a trick may reach beyond its own code: the environment names it asks
 for (`env`), the places it draws in (`places`), the files it reads from your agent sessions
-(`inputs`), and whether its buttons may put text into your reply box (`drafts`). The details page
-lists them. A new version that changes one always asks you again. The
-`menu` place is a power like any other place, and a Belt mark that names `sessions` only shows in fewer
-sessions, so it needs no new yes. Collie's own text also calls a power a right.
+(`inputs`), whether its buttons may put text into your reply box (`drafts`), whether it handles ask
+replies (`asks = "reply"`), event subscriptions (`watch`, `on`), API access (`access`), and agent-view
+instructions (`rules`). The details page lists them. A new version that changes one always asks you
+again. The `menu` place is a power like any other place, and a Belt mark that names `sessions` only
+shows in fewer sessions, so it needs no new yes. Collie's own text also calls a power a right.
 
 **The environment.** A program gets only the variables a shell tool needs, such as `PATH` and `HOME`.
 A trick lists any more by name, and the details page shows each name. Collie never passes a `COLLIE_`

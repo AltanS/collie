@@ -461,9 +461,6 @@ message when the box clears or the turn ends, up to 60 minutes. Do not send it a
 now, send or clear the draft in that pane. Under an older lead, "queued (outcome known on the lead)"
 also means wait.
 
-> **Note.** Known issue in 1.25.0: on a Herdr core (`herdr-core`) pane, Claude Code's grey hint in
-> an empty box can read as a draft, so a message stays held there. The fix is planned for 1.25.1.
-
 **The message sits in the inbox and was not typed.** `collie walky status <id>` prints "waiting in the
 inbox, not typed" and the reason. "held past 60 minutes" means a draft stayed in the box, the pane
 stayed busy, or a dialog stayed open, for the whole 60-minute hold: Collie never types into a draft or

@@ -44,8 +44,10 @@ zellij --session collie-zellij action new-tab --name claude
 ## zellij notes
 
 If your distribution lacks zellij packages, download a binary from
-[zellij's GitHub releases](https://github.com/zellij-org/zellij/releases) and place it in your
-`PATH`.
+[zellij's GitHub releases](https://github.com/zellij-org/zellij/releases). Place it in one of the
+six fixed directories Collie probes: `~/.local/bin`, `/usr/bin`, `/bin`, `/usr/local/bin`,
+`/opt/homebrew/bin`, or `/opt/local/bin`. Collie does not search arbitrary `PATH` entries for
+`zellij`. If you install it elsewhere, set `COLLIE_ZELLIJ_BIN` to its full path.
 
 Leaving the endpoint empty defaults to the single running session. If zero or multiple sessions
 exist, Collie halts with an error instead of selecting one. If a named session exits, Collie reports

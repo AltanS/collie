@@ -308,8 +308,8 @@ Run the proxy or tunnel on the same host as Collie. Collie refuses a connection 
 come from loopback, so a proxy on another machine needs
 [Variant D](#variant-d--off-host-identity-proxy-over-the-tailnet) instead.
 
-Then pair the phone with `collie pair`. None of these doors knows which device may type; pairing
-does ([Pair a device](security.md#pair-a-device--the-write-credential)).
+Then pair the phone with `collie pair`. Pairing is always required for both reads and writes; none
+of these doors replaces device pairing ([Pair a device](security.md#pair-a-device--the-write-credential)).
 
 | Door | Private by default | HTTPS certificate | Extra step |
 | --- | --- | --- | --- |
@@ -379,8 +379,10 @@ A tunnel made in the Zero Trust dashboard works too: set its public hostname's s
 `http://127.0.0.1:8787`. `cloudflared` forwards the public hostname as `Host`, which is what
 `COLLIE_PUBLIC_HOSTS` expects.
 
-> **Warning.** Without step 4, anyone who finds the hostname gets a shell on your machine.
-> Cloudflare Access is the door's lock; pairing then decides which device may type.
+> **Warning.** Without step 4, the hostname is on the public internet. Collie still requires a
+> paired device token for reads and writes, returning `403` on pane and API routes. However,
+> `/api/health`, `/api/pair`, and the static app shell stay reachable by anyone who finds the
+> hostname. Cloudflare Access locks the front door. Pairing then gates every paired device.
 
 5. Make Collie check the lock. In the Access application, copy the **Application Audience (AUD)
    tag**. Add it and your team name to `.env`, then restart.
@@ -402,7 +404,7 @@ A tunnel made in the Zero Trust dashboard works too: set its public hostname's s
 
    Only a process on this machine skips the token: a request to `127.0.0.1` or `localhost` that
    carries no `Cf-*` and no forwarding header (`X-Forwarded-For`, `X-Forwarded-Host`,
-   `X-Forwarded-Proto`, `Forwarded`, `X-Real-Ip`). It still needs pairing to type. `/api/health`
+   `X-Forwarded-Proto`, `Forwarded`, `X-Real-Ip`). It still needs pairing to read or write panes. `/api/health`
    and the crew links do not need a token either. `collie doctor` is such a local caller, so a green
    doctor does not show that the keys loaded or that a token verifies. Open the hostname from the
    phone to check that.
@@ -561,8 +563,8 @@ Standalone binary URL check: `bin/collie url`. Herdr plugin URL check:
 Requirements:
 - Run distinct Unix users and separate instances of `herdr`/Collie.
 - Always set `COLLIE_TRUSTED_USER` to restrict access per port.
-- Initial Tailscale bindings require operator setup: run `bin/collie serve` (or Herdr equivalent)
-  with operator privileges.
+- Initial Tailscale bindings require operator setup: run `collie serve` with operator privileges
+  (or `collie start`, which publishes the front door automatically).
 
 `COLLIE_SERVE_PORT` sets the entry port for an instance. `COLLIE_INSTANCE` creates an isolated
 instance with its own service unit and config on the same host
@@ -695,8 +697,9 @@ Set `COLLIE_STANDBY_PORT` to an identical, unused port on both the lead and depu
 ### The prerequisite: one hostname, two backends
 
 Lead and deputy must be served from the same origin to share the PWA registration and device
-credentials. A standalone crew without unified ingress recovers via `bin/collie promote` (or Herdr:
-`herdr plugin action invoke promote --plugin herdr.collie`; [`CREW_PROTOCOL §14.4`](../CREW_PROTOCOL.md)).
+credentials. A standalone crew without unified ingress recovers via `collie promote`
+([`CREW_PROTOCOL §14.4`](../CREW_PROTOCOL.md)). (`promote`, `pair`, and `crew` are CLI verbs; they
+do not exist as Herdr plugin actions.)
 
 Example Traefik configuration:
 
@@ -738,20 +741,13 @@ armed, then `200`.
 
 ### Set it up once, while everything is healthy
 
-Standalone setup on the lead:
+Run these commands on the lead (on a Herdr-managed install too, since `pair` and `crew` are CLI
+verbs rather than Herdr plugin actions):
 
 ```bash
-bin/collie pair
-bin/collie crew deputy nas
-bin/collie crew status
-```
-
-Herdr setup on the lead:
-
-```bash
-herdr plugin action invoke pair --plugin herdr.collie
-herdr plugin action invoke crew --plugin herdr.collie deputy nas
-herdr plugin action invoke crew --plugin herdr.collie status
+collie pair
+collie crew deputy nas
+collie crew status
 ```
 
 On the deputy, configure `COLLIE_STANDBY_PORT=8788` and restart. Ensure all peers restart to load
@@ -776,10 +772,8 @@ Ensure the supervisor restarts on non-zero exit codes (systemd: `Restart=always`
 
 Post-recovery:
 - The previous lead deposes itself upon reconnecting ([`CREW_PROTOCOL.md` §8.4](../CREW_PROTOCOL.md)).
-- Update the deposed node's peer address: Standalone `bin/collie crew set-address <member> <host:port>`
-  or Herdr `herdr plugin action invoke crew --plugin herdr.collie set-address <member> <host:port>`.
-- Assign a new deputy: Standalone `bin/collie crew deputy <member>` or Herdr
-  `herdr plugin action invoke crew --plugin herdr.collie deputy <member>`.
+- Update the deposed node's peer address: `collie crew set-address <member> <host:port>`.
+- Assign a new deputy: `collie crew deputy <member>`.
 - Do not run `crew rotate` until all members have reconnected.
 
 ---

@@ -1,7 +1,7 @@
 # Rex
 
 This page covers Rex: how to set it up, which agents Rex names, what works, what to know before you turn
-it on, and what works differently. Rex support is an experiment. [Terminals](multiplexers.md) compares
+it on, and what works differently. [Terminals](multiplexers.md) compares
 the terminals.
 
 ## Set it up
@@ -24,23 +24,21 @@ The start line and the hooks step are in the [Rex notes](#rex-notes).
 
 ## Rex notes
 
-Rex is Superlogical's terminal server: it keeps your sessions running when you close the app.
-Collie mirrors it as an experiment.
-
-> **Experimental.** Rex support is new, and Rex itself is in beta. The support may change, or be
-> withdrawn, in a patch release. It is off until you name it with `COLLIE_MUX=rex`, and a first run
-> never picks it on its own. Collie was tested on **Rex 0.0.1795019727**, the Linux server.
+Rex is Superlogical's terminal server. It keeps your sessions running when you close the app.
+Collie stays off Rex until you set `COLLIE_MUX=rex`. A first run never picks it on its own. Collie
+is tested on the Linux Rex server (Rex 1.0+, including 1.0.1).
 
 Rex names an agent from the status the agent reports about itself:
 
 | Agent | Rex names it | Chat and History |
 | --- | --- | --- |
 | Claude Code | yes, tested on 2.1.329 | yes, with `collie hooks install claude` |
-| Codex | yes, tested on 0.170.0, once you trust its folder | no |
-| pi | yes, tested on 1.3.0 | no |
-| Grok | yes, tested on 1.0.89 | no |
-| omp | from 18.8.7 on | no |
-| opencode | no, 1.19 reports nothing | no |
+| Codex | yes, tested on 0.170.0, once you trust its folder | yes, with `collie hooks install codex --native` |
+| pi | yes, tested on 1.3.0 | yes, discovered automatically by folder |
+| Grok | yes, tested on 1.0.89 | yes, discovered automatically by folder |
+| omp | from 18.8.7 on | yes, discovered automatically by folder |
+| OpenCode | mapped when reported (1.19 reports nothing) | no |
+| Hermes Agent | mapped when reported | no |
 
 An agent that Rex does not name shows as a shell. A tested version is the one Collie was checked
 with, and an older one may work too.

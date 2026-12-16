@@ -135,8 +135,9 @@ What the core cannot do:
   its folder.
 - Focus a terminal, so "Show in terminal" is missing. herdr-app keeps focus on its own screen.
 - Show colour. The core hands out the screen as text only.
-- Show History for a Claude or Codex pane before its hook is installed, or for an agent other than
-  Claude, Codex, pi and Oh My Pi.
+- Show History for a Claude or Codex pane before its hook is installed (self-discovering agents such
+  as pi, Oh My Pi, Grok, Muse, Kiro, Antigravity, OpenClaw, dsh-TUI and MiniMax Code find their own
+  sessions without hooks).
 - Show a terminal on another machine. Terminals of machines added to the core (`box/t7`) are not
   shown. Add that machine to your [crew](crew.md) and its own Collie shows them.
 - List sessions.
