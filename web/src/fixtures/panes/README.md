@@ -4557,3 +4557,12 @@ was changed: no user, host or path name is on either screen.
 |---|---|
 | `claude--v2-1-339-select-one--w120.txt` | Herdr: the ask form as it opens, `❯` on `1. Apple`, each option with a description equal to its label, `Enter to select` footer |
 | `claude--v2-1-339-core-select-one--w200.txt` | herdr-core: the same question on the core's 200-column screen, plain text, the prompt on one row |
+
+## Claude Code 2.1.348 light-theme empty-box hint (issue 937, 2026-12-16, Herdr ANSI, 100 columns)
+
+On Claude Code 2.1.348 with `"theme": "light"` (or `"auto"` resolving to light), `herdr pane read --format ansi` shows the empty-box hint with no faint attribute (`ESC[2m`), only foreground colour `ESC[38;2;95;95;95m` (`❯ ESC[0m ESC[38;2;95;95;95m Try "refactor <filepath>" ESC[0m`), where dark mode draws `ESC[2m`. Both files live in `web/src/fixtures/surface/`, built from the reported Herdr ANSI prompt row and Claude Code's light-theme rule (`rgb(138,138,138)`) and footer (`rgb(102,102,102)`) colours with neutral banner text (`~/project`). Pinned by `web/src/lib/surface/claude-light-placeholder.test.ts` and `bridge/surface/protocol.claude-light-hint.test.ts`.
+
+| Fixture | State | What it shows |
+|---|---|---|
+| `claude--v2-1-348-light-idle--w100.txt` | `idle` | Empty box showing `Try "refactor <filepath>"` in `rgb(95,95,95)` with no faint attribute: reads empty via `idle.placeholders.fg` |
+| `claude--v2-1-348-light-draft--w100.txt` | `draft` | The same light-theme screen holding a typed draft `fix the failing tests` in default ink: reads as a draft |
