@@ -65,8 +65,11 @@ describe("the shipped bar", () => {
     expect(barFor("pi").map((i) => i.id)).toEqual(["model", "compact", "tree", "resume"]);
   });
 
-  it("gives omp Tree, in pi's order, now that a capture vouches for it", () => {
-    expect(barFor("omp").map((i) => i.id)).toEqual(["model", "compact", "tree", "resume"]);
+  it("gives omp Model (/switch), Compact, Tree and Resume, in pi's order", () => {
+    const omp = barFor("omp");
+    expect(omp.map((i) => i.id)).toEqual(["model", "compact", "tree", "resume"]);
+    expect(omp.map((i) => i.command)).toEqual(["/switch", "/compact", "/tree", "/resume"]);
+    expect(omp[0]?.evidence).toBe("web/src/fixtures/panes/omp--v18-4-switch.txt");
   });
 
   it("gives opencode its own spellings: /models and /sessions", () => {

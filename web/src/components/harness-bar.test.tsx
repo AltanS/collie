@@ -110,6 +110,14 @@ describe("HarnessBar", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("sends /switch for omp's Model button so omp's lifted session switcher opens", async () => {
+    const onRun = took();
+    render(<HarnessBar agent="omp" onRun={onRun} />);
+    await userEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect(onRun).toHaveBeenCalledWith("/switch");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("sends Effort bare too, so the levels stay the harness's list and not ours", async () => {
     const onRun = took();
     render(<HarnessBar agent="claude" onRun={onRun} />);

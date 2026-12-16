@@ -2,10 +2,12 @@
 // spend turns, so they run only when harnesses.ts says the harness has a working provider (a key file
 // in COLLIE_RIG_KEY_FILE); otherwise they report "not reached" with the reason.
 //
-// What Collie lifts for these two (web/src/lib/harness/pi/ASK_NOTES.md, omp/ASK_NOTES.md, ADR 0077):
-// a pick-one question and a permission select are cards; a pick-many question and the /model
-// selector are raw, with the "Collie cannot read this dialog" card and the Keys board. So scenario 1
-// drives the selector through the Keys board, and scenario 3 asks a pick-one question.
+// What Collie lifts for these two (web/src/lib/harness/pi/ASK_NOTES.md, omp/ASK_NOTES.md,
+// omp/SWITCH_NOTES.md, ADR 0077, ADR 0079): a pick-one question and a permission select are cards on
+// both, and omp's Model shortcut opens `/switch`, which lifts as the `Switch Model` card. pi's
+// `/model` selector stays raw, with the "Collie cannot read this dialog" card and the Keys board.
+// So scenario 1 drives pi's selector through the Keys board and omp's through its lifted card, and
+// scenario 3 asks a pick-one question.
 //
 // History for scenario 5 costs seven model turns: since 1.23.0 a page is the last six prompts with all
 // that follows each (at least 40 rows), so the cold page starts at the second prompt and the first
@@ -23,11 +25,13 @@ import { asJsonObject, asJsonString } from "../../src/lib/json";
 import { SETUPS, harnessDirs, type HarnessId } from "./harnesses";
 import {
   NotReached,
+  askOn,
   coldPageHasOlder,
   PHONE_DEVICE,
   capture,
   captureScreen,
   expect,
+  freeSurface,
   message,
   openSession,
   phoneContext,
@@ -41,6 +45,7 @@ import {
   test,
   waitIdle,
   type Rig,
+  type ScenarioResult,
   type Session,
   type TapLog,
   type TapRecorder,
@@ -73,11 +78,19 @@ const WHOLE_SCREEN = 200;
  */
 const CORE_LOAD_OLDER_MS = 12 * 60_000;
 
-interface Plan {
+type RawPickerPlan = {
+  readonly kind: "keys";
   /** A row the selector prints only while it is open, at any of its levels. */
   readonly selectorOpen: RegExp;
   /** The Keys board keys that commit the pointed model, in order, from the selector's first level. */
   readonly commitKeys: readonly string[];
+};
+
+type PickerPlan = RawPickerPlan | { readonly kind: "switch" };
+
+interface Plan {
+  /** How scenario 1 drives the Model shortcut's picker: raw Keys board (pi) or lifted `/switch` card (omp). */
+  readonly picker: PickerPlan;
   /** The footer once the session runs on the committed model. */
   readonly footer: RegExp;
   /** The permission request, the folder or file it touches, and how the screen shows the answer. */
@@ -95,8 +108,11 @@ interface Plan {
 
 const PLANS = {
   pi: {
-    selectorOpen: /Enter to select · Ctrl\+S to set as default/,
-    commitKeys: ["Enter"],
+    picker: {
+      kind: "keys",
+      selectorOpen: /Enter to select · Ctrl\+S to set as default/,
+      commitKeys: ["Enter"],
+    },
     footer: /anthropic\/claude-haiku-4\.5/,
     // permission-gate.ts asks before `chmod … 777` (and `rm -rf`, which the phone's own destructive
     // guard would hold for a second tap). The phone answers No, so the mode stays 644.
@@ -114,10 +130,10 @@ const PLANS = {
     question: { prompt: 'Use the question tool exactly once: ask "Which fruit do you like?" with the options Apple, Banana, Cherry. Do nothing else.', option: "Cherry" },
   },
   omp: {
-    // Three levels: providers, the provider's models, the roles of the pointed model. Enter goes one
-    // level down, Enter on the role row assigns `default`, and Esc closes the selector.
-    selectorOpen: /⎋ close|→ \[ ● default/,
-    commitKeys: ["Enter", "Enter", "Enter", "Esc"],
+    // Model on omp's harness bar sends `/switch`, which Collie lifts as the `Switch Model` card
+    // (`harness/omp/switch.ts`). Scenario 1 switches to another model from the card and switches
+    // back to Haiku 4.5 so later scenarios keep replaying on Haiku 4.5.
+    picker: { kind: "switch" },
     footer: /Haiku 4\.5/,
     // omp's tool approval (approval.ts): the rig's config sets `tools.approvalMode: write`, so a bash
     // call asks. The phone approves a harmless touch.
@@ -147,11 +163,12 @@ for (const harness of ["pi", "omp"] as const) {
       Object.assign(session, await openSession(harness));
     });
 
-    test(`1 model picker (${harness}): open it, move, commit from the phone`, async ({ browser, rig }) => {
+    test(`1 model picker (${harness}): ${plan.picker.kind === "switch" ? "open /switch card, switch and restore from the phone" : "open it, move, commit from the phone"}`, async ({ browser, rig }) => {
       await runScenario(harness, "picker", session, async (pane, trail) => {
         const { context, page, recorder } = await phoneOn(browser, rig, pane, PHONE);
         try {
-          return await pickerByKeys(harness, plan, rig, page, recorder, pane, trail);
+          if (plan.picker.kind === "switch") return await pickerBySwitchCard(plan.footer, rig, page, recorder, pane, trail);
+          return await pickerByKeys(harness, plan.picker, plan.footer, rig, page, recorder, pane, trail);
         } finally {
           await context.close();
         }
@@ -337,57 +354,107 @@ function boxOf(locator: Locator) {
 }
 
 /**
- * Scenario 1 for pi and omp: open /model with the Model shortcut (and the phone's own Submit when the
- * shortcut's text was typed but not submitted), then move and commit through the Keys board, the
- * phone's way into a selector Collie shows raw.
- *
- * A shortcut the bridge refused typed nothing, so the case never presses Enter after it (M80 spec 08):
- * on 2026-10-31 omp drew a refused probe late, Enter submitted it, and the row read as a cassette
- * mismatch. After `probe_failed` the case waits for the box to read free and taps the shortcut once
- * more; a second `probe_failed` is its own red, named so.
+ * A row omp's `/switch` picker prints only while open (`omp/switch.ts`). Checked over 60 rows
+ * because on a 120-row herdr-core terminal the box holds 39 window rows plus 10 chrome rows (49).
  */
-async function pickerByKeys(harness: HarnessId, plan: Plan, rig: Rig, page: Page, recorder: TapRecorder, pane: string, trail: Trail) {
+const SWITCH_OPEN = /╭─ Switch Model ─+╮|use for this session · type to search/;
+const SWITCH_TAIL_ROWS = 60;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+interface OpenShortcutResult {
+  readonly opened: boolean;
+  readonly openTaps: number;
+  readonly refusal: string | null;
+}
+
+/**
+ * Tap the harness bar's Model shortcut and wait for the picker (`selectorOpen`) to appear on screen.
+ * Shared by pi (`/model`) and omp (`/switch`). A shortcut the bridge refused typed nothing, so the
+ * case never presses Enter after it (M80 spec 08): on 2026-10-31 omp drew a refused probe late,
+ * Enter submitted it, and the row read as a cassette mismatch. After `probe_failed` the case waits
+ * for the box to read free and taps once more; a second `probe_failed` is its own red, named so.
+ */
+async function openModelShortcut(
+  selectorOpen: RegExp,
+  tailRows: number,
+  rig: Rig,
+  page: Page,
+  recorder: TapRecorder,
+  pane: string,
+  trail: Trail,
+): Promise<OpenShortcutResult> {
   const log = trail.log;
   const notes = trail.notes;
+  const before = log.length;
   const shortcut = page.getByRole("group", { name: "Harness shortcuts" }).getByRole("button", { name: "Model", exact: true });
   let open = await tap(recorder, shortcut, "Model shortcut");
   log.push(open);
-  let opened = (await rig.until(() => rig.tail(pane, 40), (text) => plan.selectorOpen.test(text), 4000)) !== null;
+  let opened = (await rig.until(() => rig.tail(pane, tailRows), (text) => selectorOpen.test(text), 4000)) !== null;
   if (!opened && probeRefused(open)) {
     const free = await waitIdle(rig, pane, 10_000);
     notes.push(`the Model shortcut was refused probe_failed, nothing was typed and Enter was not pressed; the box ${free ? "read free" : "did not read free in 10 s"}, the shortcut went again`);
     open = await tap(recorder, shortcut, "Model shortcut (again)");
     log.push(open);
-    opened = (await rig.until(() => rig.tail(pane, 40), (text) => plan.selectorOpen.test(text), 4000)) !== null;
+    opened = (await rig.until(() => rig.tail(pane, tailRows), (text) => selectorOpen.test(text), 4000)) !== null;
   }
   const refusal = opened ? null : sendRefusal(open);
-  if (refusal !== null) {
-    trail.captures.push(await capture(page, `${harness}-1-picker`), await captureScreen(rig, pane, `${harness}-1-picker`));
-    const what = refusal === "probe_failed" ? "probe_failed: the probe character did not show in the box" : `refused (${refusal})`;
-    notes.push(`opening took ${String(log.length)} tap(s): ${log.map(tapWords).join(", ")}`);
-    return { verdict: "fail" as const, taps: log.length, minTaps: 1, note: `${harness}: the Model shortcut ${what}, so nothing was typed and Enter was not pressed; ${notes.join("; ")}`, taps_log: log, captures: trail.captures };
-  }
+  if (refusal !== null) return { opened: false, openTaps: log.length - before, refusal };
   if (!opened) {
     // The phone offers Submit after "typed, not submitted"; a person taps it.
     const submit = page.getByRole("button", { name: message("composer.protocol.submit"), exact: true });
     if (await submit.isVisible().catch(() => false)) {
       log.push(await tap(recorder, submit, "Submit (typed, not sent)"));
-      opened = (await rig.until(() => rig.tail(pane, 40), (text) => plan.selectorOpen.test(text), 5000)) !== null;
+      opened = (await rig.until(() => rig.tail(pane, tailRows), (text) => selectorOpen.test(text), 5000)) !== null;
     }
   }
   const keysButton = page.getByRole("group", { name: "Controls" }).getByRole("button", { name: message("composer.controls.keys"), exact: true });
   if (!opened) {
-    // Still the slash list over the box: the Keys board's Enter picks its first row, /model.
+    // Still the slash list over the box: the Keys board's Enter picks its pointed row.
     await tap(recorder, keysButton, "Keys", { expectAnswer: false });
     log.push(await tap(recorder, page.getByRole("button", { name: "Enter", exact: true }), "Keys: Enter"));
-    opened = (await rig.until(() => rig.tail(pane, 40), (text) => plan.selectorOpen.test(text), 5000)) !== null;
+    opened = (await rig.until(() => rig.tail(pane, tailRows), (text) => selectorOpen.test(text), 5000)) !== null;
   }
-  const openTaps = log.length;
-  notes.push(`opening took ${String(openTaps)} tap(s): ${log.map(tapWords).join(", ")}`);
-  if (!opened) {
+  const openTaps = log.length - before;
+  notes.push(`opening took ${String(openTaps)} tap(s): ${log.slice(before).map(tapWords).join(", ")}`);
+  return { opened, openTaps, refusal: null };
+}
+
+async function failRefusedOpen(harness: HarnessId, refusal: string, rig: Rig, page: Page, pane: string, trail: Trail): Promise<ScenarioResult> {
+  const log = trail.log;
+  const notes = trail.notes;
+  trail.captures.push(await capture(page, `${harness}-1-picker`), await captureScreen(rig, pane, `${harness}-1-picker`));
+  const what = refusal === "probe_failed" ? "probe_failed: the probe character did not show in the box" : `refused (${refusal})`;
+  notes.push(`opening took ${String(log.length)} tap(s): ${log.map(tapWords).join(", ")}`);
+  return { verdict: "fail", taps: log.length, minTaps: 1, note: `${harness}: the Model shortcut ${what}, so nothing was typed and Enter was not pressed; ${notes.join("; ")}`, taps_log: log, captures: trail.captures };
+}
+
+/**
+ * Scenario 1 for pi: open /model with the Model shortcut (and the phone's own Submit when the
+ * shortcut's text was typed but not submitted), then move and commit through the Keys board, the
+ * phone's way into a selector Collie shows raw.
+ */
+async function pickerByKeys(
+  harness: HarnessId,
+  plan: RawPickerPlan,
+  footerPattern: RegExp,
+  rig: Rig,
+  page: Page,
+  recorder: TapRecorder,
+  pane: string,
+  trail: Trail,
+): Promise<ScenarioResult> {
+  const log = trail.log;
+  const notes = trail.notes;
+  const open = await openModelShortcut(plan.selectorOpen, 40, rig, page, recorder, pane, trail);
+  if (open.refusal !== null) return failRefusedOpen(harness, open.refusal, rig, page, pane, trail);
+  if (!open.opened) {
     trail.captures.push(await capture(page, `${harness}-1-picker`), await captureScreen(rig, pane, `${harness}-1-picker`));
-    return { verdict: "fail" as const, taps: log.length, minTaps: 1, note: `${notes.join("; ")}; the selector did not open`, taps_log: log, captures: trail.captures };
+    return { verdict: "fail", taps: log.length, minTaps: 1, note: `${notes.join("; ")}; the selector did not open`, taps_log: log, captures: trail.captures };
   }
+  const keysButton = page.getByRole("group", { name: "Controls" }).getByRole("button", { name: message("composer.controls.keys"), exact: true });
   const unread = await page
     .getByRole("group", { name: message("unreadDialog.caption") })
     .isVisible()
@@ -401,13 +468,6 @@ async function pickerByKeys(harness: HarnessId, plan: Plan, rig: Rig, page: Page
     log.push(t);
     const moved = (await rig.until(() => rig.tail(pane, 40), (text) => text !== was, 4000)) !== null;
     if (!t.worked || !moved) notes.push(`${key}: ${t.worked ? "accepted" : "refused"}, screen ${moved ? "moved" : "did not move"}`);
-  }
-  if (harness === "omp" && !SETUPS.omp.turns) {
-    // omp lists providers it has no credential for; a commit would pick a model it cannot use.
-    log.push(await tap(recorder, page.getByRole("button", { name: "Esc", exact: true }).last(), "Keys: Esc"));
-    trail.captures.push(await capture(page, `${harness}-1-picker`), await captureScreen(rig, pane, `${harness}-1-picker`));
-    notes.push(`commit not reached: ${SETUPS.omp.noTurnsReason}, the selector offers no usable model`);
-    return { verdict: openTaps === 1 && log.every((l) => l.worked) ? ("not reached" as const) : ("fail" as const), taps: log.length, minTaps: 3 + plan.commitKeys.length, note: notes.join("; "), taps_log: log, captures: trail.captures };
   }
   const commits: TapLog[] = [];
   for (const key of plan.commitKeys) {
@@ -434,11 +494,171 @@ async function pickerByKeys(harness: HarnessId, plan: Plan, rig: Rig, page: Page
     if (!t.worked || !moved) notes.push(`${key}: ${t.worked ? "accepted" : "refused"}, screen ${moved ? "moved" : "did not move"}`);
   }
   const closed = (await rig.until(() => rig.tail(pane, 40), (text) => !plan.selectorOpen.test(text), 5000)) !== null;
-  const footer = plan.footer.test(await rig.tail(pane, 6));
+  const footer = footerPattern.test(await rig.tail(pane, 6));
   trail.captures.push(await capture(page, `${harness}-1-picker`), await captureScreen(rig, pane, `${harness}-1-picker`));
   notes.push(closed ? "the selector closed on the commit" : "the selector stayed open", footer ? "the footer names the model" : "the footer does not name the model");
-  const verdict = openTaps === 1 && closed && footer && commits.every((t) => t.worked) && log.every((l) => l.worked) ? ("pass" as const) : ("fail" as const);
+  const verdict = open.openTaps === 1 && closed && footer && commits.every((t) => t.worked) && log.every((l) => l.worked) ? "pass" : "fail";
   return { verdict, taps: log.length, minTaps: 3 + plan.commitKeys.length, note: notes.join("; "), taps_log: log, captures: trail.captures };
+}
+
+/**
+ * Wait until the bridge's snapshot carries a live question ask matching `ok`, the phone's own
+ * snapshot poll has received that exact ask id, and `card` is visible on screen.
+ */
+async function waitSwitchCardReady(
+  rig: Rig,
+  recorder: TapRecorder,
+  pane: string,
+  card: Locator,
+  ok: (labels: readonly string[]) => boolean,
+): Promise<boolean> {
+  const matched = await rig.until(
+    () => rig.pane(pane),
+    (p) => {
+      const ask = askOn(p);
+      return ask !== null && ask.kind === "question" && ok(ask.options.map((o) => o.label));
+    },
+    10_000,
+  );
+  const askId = askOn(matched)?.id ?? null;
+  if (askId === null) return false;
+  const phoneSynced = (await rig.until(async () => recorder.askSeen.at(-1)?.askId ?? null, (id) => id === askId, 10_000)) !== null;
+  const visible = await card
+    .waitFor({ state: "visible", timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  return phoneSynced && visible;
+}
+
+/**
+ * Scenario 1 for omp: tap the harness bar's Model shortcut (which sends `/switch`), verify the
+ * lifted `Switch Model` card (`omp/switch.ts`), tap another model to prove the walk-verify-commit
+ * path end-to-end, then reopen `/switch` and switch back to `SETUPS.omp.model` (Haiku 4.5) so later
+ * scenarios keep replaying on Haiku 4.5.
+ */
+async function pickerBySwitchCard(
+  footerPattern: RegExp,
+  rig: Rig,
+  page: Page,
+  recorder: TapRecorder,
+  pane: string,
+  trail: Trail,
+): Promise<ScenarioResult> {
+  const log = trail.log;
+  const notes = trail.notes;
+  const startModel = SETUPS.omp.model;
+  recorder.watchAsks(pane);
+  try {
+    const open1 = await openModelShortcut(SWITCH_OPEN, SWITCH_TAIL_ROWS, rig, page, recorder, pane, trail);
+    if (open1.refusal !== null) return await failRefusedOpen("omp", open1.refusal, rig, page, pane, trail);
+    if (!open1.opened) {
+      trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
+      return { verdict: "fail", taps: log.length, minTaps: 1, note: `${notes.join("; ")}; the Switch Model picker did not open`, taps_log: log, captures: trail.captures };
+    }
+    const card = page.getByRole("group", { name: /^Switch Model\b/ });
+    if (!SETUPS.omp.turns) {
+      // Without credentials or recordings omp may show no usable model; close cleanly and report not reached.
+      const closeBtn = card.getByRole("button", { name: /^Close\b/ });
+      const unread = page.getByRole("group", { name: message("unreadDialog.caption") });
+      await closeBtn
+        .or(unread)
+        .first()
+        .waitFor({ state: "visible", timeout: 8000 })
+        .catch(() => undefined);
+      if (await closeBtn.isVisible().catch(() => false)) {
+        log.push(await tap(recorder, closeBtn, "Switch Model: Close"));
+      } else {
+        await tap(recorder, page.getByRole("group", { name: "Controls" }).getByRole("button", { name: message("composer.controls.keys"), exact: true }), "Keys", { expectAnswer: false });
+        // `.last()`: the unread-dialog card carries an Esc of its own above the Keys board.
+        log.push(await tap(recorder, page.getByRole("button", { name: "Esc", exact: true }).last(), "Keys: Esc"));
+      }
+      trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
+      notes.push(`commit not reached: ${SETUPS.omp.noTurnsReason}, the picker offers no usable model`);
+      return { verdict: open1.openTaps === 1 && log.every((l) => l.worked) ? "not reached" : "fail", taps: log.length, minTaps: 2, note: notes.join("; "), taps_log: log, captures: trail.captures };
+    }
+
+    const ready1 = await waitSwitchCardReady(rig, recorder, pane, card, (labels) => labels.some((label) => label.includes("/")));
+    if (!ready1) {
+      trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
+      return { verdict: "fail", taps: log.length, minTaps: 4, note: `${notes.join("; ")}; Switch Model card did not lift on the phone`, taps_log: log, captures: trail.captures };
+    }
+    const startPattern = new RegExp(`^${escapeRegExp(startModel)}(?:\\s|$)`);
+    const currentHidden = (await card.getByRole("button", { name: startPattern }).count()) === 0;
+    notes.push(currentHidden ? `current model (${startModel}) hidden from card as designed` : `current model (${startModel}) was unexpectedly offered on card`);
+
+    const modelButtons = card.getByRole("button", { name: /^\S+\/\S+/ });
+    const count = await modelButtons.count();
+    let other: Locator | null = null;
+    let otherId = "";
+    for (let i = 0; i < count; i++) {
+      const candidate = modelButtons.nth(i);
+      const id =
+        (await candidate.innerText().catch(() => ""))
+          .split("\n")
+          .map((line) => line.trim())
+          .find((line) => /^\S+\/\S+$/.test(line)) ?? "";
+      if (id !== "" && id !== startModel && !id.startsWith(`${startModel}:`)) {
+        other = candidate;
+        otherId = id;
+        break;
+      }
+    }
+    if (other === null) {
+      trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
+      return { verdict: "fail", taps: log.length, minTaps: 4, note: `${notes.join("; ")}; no other model offered on Switch Model card`, taps_log: log, captures: trail.captures };
+    }
+
+    const pick = await tap(recorder, other, `Switch to ${otherId}`);
+    log.push(pick);
+    const closed1 = (await rig.until(() => rig.tail(pane, SWITCH_TAIL_ROWS), (text) => !SWITCH_OPEN.test(text), 8000)) !== null;
+    await rig.until(() => rig.pane(pane), freeSurface, 8000);
+    notes.push(tapWords(pick), closed1 ? `switched to ${otherId} and closed` : `picker stayed open after tapping ${otherId}`);
+
+    // Reopen `/switch` and switch back to Haiku 4.5 so scenarios 2–5 stay on the recorded model.
+    const open2 = await openModelShortcut(SWITCH_OPEN, SWITCH_TAIL_ROWS, rig, page, recorder, pane, trail);
+    if (open2.refusal !== null) return await failRefusedOpen("omp", open2.refusal, rig, page, pane, trail);
+    if (!open2.opened) {
+      trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
+      return { verdict: "fail", taps: log.length, minTaps: 4, note: `${notes.join("; ")}; Switch Model picker did not reopen`, taps_log: log, captures: trail.captures };
+    }
+    const ready2 = await waitSwitchCardReady(rig, recorder, pane, card, (labels) => labels.some((label) => label.includes("/")));
+    if (!ready2) {
+      trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
+      return { verdict: "fail", taps: log.length, minTaps: 4, note: `${notes.join("; ")}; Switch Model card did not lift on reopen`, taps_log: log, captures: trail.captures };
+    }
+
+    let backButton = card.getByRole("button", { name: startPattern });
+    if (!(await backButton.isVisible().catch(() => false))) {
+      // On a 40-row Herdr pane (7-row window), the newly picked model enters recents and can push
+      // Haiku 4.5 below the visible window. Type the model tail to filter, then tap from the card.
+      const query = startModel.split("/").at(-1) ?? startModel;
+      await rig.keys(pane, [...query]);
+      await rig.until(() => rig.tail(pane, SWITCH_TAIL_ROWS), (text) => text.includes(`> ${query}`), 8000);
+      const searchedCard = page.getByRole("group", { name: new RegExp(`^Switch Model[\\s\\S]*> ${escapeRegExp(query)}`) });
+      const searchedReady = await waitSwitchCardReady(rig, recorder, pane, searchedCard, (labels) => labels.includes(startModel));
+      if (!searchedReady) {
+        trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
+        return { verdict: "fail", taps: log.length, minTaps: 4, note: `${notes.join("; ")}; ${startModel} did not appear in Switch Model card after filtering "${query}"`, taps_log: log, captures: trail.captures };
+      }
+      backButton = searchedCard.getByRole("button", { name: startPattern });
+    }
+
+    const back = await tap(recorder, backButton, `Switch back to ${startModel}`);
+    log.push(back);
+    const closed2 = (await rig.until(() => rig.tail(pane, SWITCH_TAIL_ROWS), (text) => !SWITCH_OPEN.test(text), 8000)) !== null;
+    const footer = (await rig.until(() => rig.tail(pane, 6), (text) => footerPattern.test(text), 5000)) !== null;
+    trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
+    notes.push(tapWords(back), closed2 ? "picker closed on switch back" : "picker stayed open on switch back", footer ? "the footer names the model" : "the footer does not name the model");
+    const verdict = open1.openTaps === 1 && open2.openTaps === 1 && currentHidden && pick.worked && closed1 && back.worked && closed2 && footer && log.every((l) => l.worked) ? "pass" : "fail";
+    return { verdict, taps: log.length, minTaps: 4, note: notes.join("; "), taps_log: log, captures: trail.captures };
+  } finally {
+    // Leave no open `/switch` modal behind if an early failure returned (two Escapes in case a search was typed).
+    for (let i = 0; i < 2; i++) {
+      if (!SWITCH_OPEN.test(await rig.tail(pane, SWITCH_TAIL_ROWS).catch(() => ""))) break;
+      await rig.keys(pane, ["Escape"]).catch(() => undefined);
+      await sleep(400);
+    }
+  }
 }
 
 /**

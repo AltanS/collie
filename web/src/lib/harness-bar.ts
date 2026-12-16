@@ -104,15 +104,19 @@ const PI: readonly HarnessBarItem[] = [
 ];
 
 // ── omp ──────────────────────────────────────────────────────────────────────
-// Capture-sourced, so every row names a capture. Tree shipped commented out because omp being a pi
-// fork is not evidence; `omp--tree.txt` is. `/tree` was run on a live omp v18.1.19 pane and painted a
-// `Session Tree` picker, which is also what puts Tree on the bar rather than in the palette alone.
+// Capture-sourced, so every row names a capture. Model uses `/switch` rather than `/model`:
+// `/switch` opens omp's compact session-only `Switch Model` picker that Collie lifts as a card
+// (`harness/omp/switch.ts`, `omp--v18-4-switch.txt`), while `/model` opens omp's large two-pane
+// provider/role manager (intentionally unlifted and taller than a 40-row pane) and stays in the
+// command palette. Tree shipped commented out because omp being a pi fork is not evidence;
+// `omp--tree.txt` is. `/tree` was run on a live omp v18.1.19 pane and painted a `Session Tree`
+// picker, which is also what puts Tree on the bar rather than in the palette alone.
 const OMP: readonly HarnessBarItem[] = [
   {
     id: "model",
     label: "harnessBar.model",
-    command: "/model",
-    evidence: `${PANES}/omp--menu-model.txt`,
+    command: "/switch",
+    evidence: `${PANES}/omp--v18-4-switch.txt`,
   },
   {
     id: "compact",

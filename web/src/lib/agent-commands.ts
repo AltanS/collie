@@ -231,11 +231,16 @@ const OMP: readonly AgentCommand[] = [
   { command: "/shake", description: "Drop heavy tool results from context without a full compact", takesArg: true, argHint: "[images]", common: true, dangerous: false },
 
   // (c) The capture log — each of these was typed to produce a fixture, so its screen is in the
-  //     corpus and the command demonstrably exists. All four open a MODAL, and this adapter
-  //     up-levels none of omp's modals: from a phone they land the user on the raw mirror, to be
-  //     driven with the special-keys pad and dismissed with Escape, and `composerReady` refuses
-  //     free-text sends until it is. Useful, but not what to surface first — hence `common: false`.
-  { command: "/model", description: "Open the provider/model picker", takesArg: false, argHint: "", common: false, dangerous: false }, // harness-bar
+  //     corpus and the command demonstrably exists. `/switch` and `/resume` are lifted as native
+  //     cards (`harness/omp/switch.ts`, `harness/omp/resume.ts`); `/model`, `/settings` and
+  //     `/tree` stay raw overlays driven with Keys/Escape, and `composerReady` refuses free-text
+  //     sends while any modal is up.
+  // Vouched for by both omp's own `/` palette (`omp--v18-6-slash-model-list--w120.txt`, where omp
+  // prints live state "Model: none selected") and its captured `Switch Model` picker
+  // (`omp--v18-4-switch.txt`, `omp--v18-17-0-switch--w120.txt`). Surfaced first and backs the
+  // harness bar's Model button.
+  { command: "/switch", description: "Switch the model for this session", takesArg: false, argHint: "", common: true, dangerous: false }, // harness-bar
+  { command: "/model", description: "Open the provider and role model manager", takesArg: false, argHint: "", common: false, dangerous: false },
   { command: "/settings", description: "Open the settings panel", takesArg: false, argHint: "", common: false, dangerous: false },
   // Described by the screen `omp--tree.txt` shows, not by pi's own /tree: omp paints a `Session Tree`
   // picker whose first hint is `Enter: switch`, over the session's turns.

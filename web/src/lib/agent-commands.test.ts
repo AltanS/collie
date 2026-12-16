@@ -71,10 +71,12 @@ describe("commandsFor", () => {
     expect(cmds.some((c) => c.command === "/plan-review")).toBe(true); // omp-specific command
     // The corpus vouches for a command in three ways and the catalog reads all three, so a palette
     // row is not the only thing that gets in: /shake and /compact are named by omp's own tip line,
+    // /switch appears in omp--v18-6-slash-model-list--w120.txt and opens omp--v18-4-switch.txt,
     // and /model was typed to produce omp--menu-model.txt. What stays out is anything the corpus is
     // silent on — /init is Claude's and appears in no omp capture, so it must not be typed at omp.
     expect(cmds.some((c) => c.command === "/shake")).toBe(true); // omp's tip line names it
-    expect(cmds.some((c) => c.command === "/model")).toBe(true); // typed to produce a fixture
+    expect(cmds.find((c) => c.command === "/switch")).toMatchObject({ common: true, takesArg: false, dangerous: false });
+    expect(cmds.find((c) => c.command === "/model")).toMatchObject({ common: false, takesArg: false, dangerous: false });
     expect(cmds.some((c) => c.command === "/init")).toBe(false); // vouched for by nothing in the corpus
   });
 

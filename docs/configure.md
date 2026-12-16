@@ -230,13 +230,14 @@ cannot usefully drive, and opencode cycles its variants on a key.
 opencode spells two buttons its own way: Model sends `/models` and Resume sends `/sessions`. Its
 Compact works once the session holds a turn, because opencode offers `/compact` only then.
 
-omp's Tree button sits between Compact and Resume. It opens omp's own session tree in the mirror, a
-picker that jumps to any earlier point in the session. The same command, `/tree`, is also in omp's
-command palette.
+omp's Model button sends `/switch`, which opens omp's compact session model switcher as a tappable
+card on the phone; `/model` stays in omp's command palette for the full provider and role manager.
+omp's Tree button sits between Compact and Resume and opens omp's session tree picker (`/tree`) in
+the mirror.
 
-Every harness button sends its command bare. **Model sends `/model`, and the agent's own model
-picker takes over in the pane.** Collie keeps no list of model names, because that list is the
-harness's and it changes without telling us. Effort works the same way.
+Every harness button sends its command bare. **Model opens the agent's own model picker** (`/model`
+on most harnesses, `/models` on opencode, `/switch` on omp). Collie keeps no list of model names,
+because that list is the harness's and it changes without telling us. Effort works the same way.
 
 Your bar rows replace the shipped harness segment for the panes they address, and leave it alone
 everywhere else. The Agent palette is a separate surface and one bar row never blanks it
