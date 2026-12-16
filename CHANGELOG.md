@@ -34,6 +34,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **The Model button on an omp pane opens the session model switcher.** Tapping Model now runs `/switch` instead of `/model`, so omp's compact Switch Model picker opens as a tappable card on the phone instead of the taller two-pane provider and role manager. `/switch` is also now listed in omp's command palette, and `/model` stays available there when you want to edit role assignments. Nothing to turn on. Thanks @mvallebr (#936).
 - **Claude Code's light theme no longer blocks sending messages.** In light mode, Claude Code draws its empty-box hint in grey text instead of dim text, so Collie mistook the hint for an unsent draft and refused sends and Replace. Collie now recognises that light-theme hint as an empty box. Nothing to turn on. Thanks @sjwasko (#937).
 
+### Docs
+
+- **The HTTP API reference lists the real response types and mailbox errors.** The client routes table now separates the response types for Chat, History and Pins, names the real receipt list response instead of an inner row, drops internal server wrappers from the type column, and lists the mailbox refusal codes.
+
 ## [1.32.4] - 2026-12-14
 
 ### Fixed

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { API_MARKER, API_MARKER_HEADER, HTTP_ROUTES } from "../bridge/api/http-routes.ts";
-import { ANSWER_TYPES, bodyOf, clientRows, displayPath, ownerIdRule, ownerRows, REFERENCE_COMMAND, REFERENCE_PAGE, renderReference } from "./api-reference.ts";
+import { ANSWER_TYPES, answerTypeList, bodyOf, clientRows, displayPath, ownerIdRule, ownerRows, REFERENCE_COMMAND, REFERENCE_PAGE, renderReference } from "./api-reference.ts";
 
 const ROOT = join(import.meta.dir, "..");
 
@@ -44,11 +44,16 @@ describe("the API reference page", () => {
   test("every client row names the type of its answer, or says none, and every named type is declared in its file", () => {
     const shown = new Set(clientRows().map((row) => displayPath(row.path)));
     expect([...ANSWER_TYPES.keys()].toSorted()).toEqual([...shown].toSorted());
-    for (const named of ANSWER_TYPES.values()) {
-      if (named === null) continue;
-      const source = read(named.file);
-      expect({ type: named.name, declared: new RegExp(`(?:interface|type)\\s+${named.name}\\b`, "u").test(source) }).toEqual({ type: named.name, declared: true });
+    for (const spec of ANSWER_TYPES.values()) {
+      for (const named of answerTypeList(spec)) {
+        const source = read(named.file);
+        expect({ type: named.name, declared: new RegExp(`(?:interface|type)\\s+${named.name}\\b`, "u").test(source) }).toEqual({ type: named.name, declared: true });
+      }
     }
+    expect(PAGE).toContain("`PaneChatResponse` (`/chat`), `PaneHistoryResponse` (`/history`), `PinRow` (`/pins` items)");
+    expect(PAGE).toContain("`SendReceiptsAnswer`");
+    expect(PAGE).toContain("`inbox.bad_query`");
+    expect(PAGE).toContain("`inbox.too_many_waits`");
   });
 
   test("the page says experimental, names the marker and the token's source, and never shows a token", () => {

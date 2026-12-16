@@ -56,39 +56,50 @@ export function ownerIdRule(row: HttpRoute, method: string): string {
   return /\/(?:reply|keys)$/u.test(sampleOf(row)) ? "`id`, required; a repeat acts once" : "the route's own id, as from the phone";
 }
 
-/** One named type: where it is declared in the code. */
+/** One named type: where it is declared in the code, with an optional scope note for multi-route or item types. */
 export interface TypeName {
   readonly name: string;
   readonly file: string;
+  readonly note?: string;
 }
+
+/** One or more named types for a route family, or null when no HTTP body type is named. */
+export type AnswerTypeSpec = TypeName | readonly TypeName[] | null;
 
 /**
  * The type each route answers with, by name only: the page does not list fields. A route with no entry
- * answers something the page does not name (a picture's bytes, a short list) and shows a dash. The test
- * fails for a client row with no entry here, so a new route gets a decision, and for a name that is not
- * declared in its file.
+ * answers something the page does not name (a picture's bytes, a short list, a JSON-RPC envelope) and
+ * shows "none named". The test fails for a client row with no entry here, so a new route gets a
+ * decision, and for a name that is not declared in its file.
  */
-export const ANSWER_TYPES: ReadonlyMap<string, TypeName | null> = new Map([
+export const ANSWER_TYPES: ReadonlyMap<string, AnswerTypeSpec> = new Map([
   ["/api/snapshot", { name: "SnapshotResponse", file: "bridge/types.ts" }],
   ["/api/refresh", null],
   ["/api/config", { name: "BridgeConfig", file: "bridge/types.ts" }],
   ["/api/crew", { name: "CrewStatusResponse", file: "bridge/types.ts" }],
-  ["/api/events", { name: "WireEvent", file: "bridge/api/event-wire.ts" }],
-  ["/api/mcp", { name: "McpHttpAnswer", file: "bridge/api/mcp.ts" }],
+  ["/api/events", { name: "WireEvent", file: "bridge/api/event-wire.ts", note: "each item in `events`" }],
+  ["/api/mcp", null],
   ["/api/telemetry", { name: "TelemetryView", file: "web/src/lib/types.ts" }],
   ["/api/tricks", null],
   ["/api/update/check", { name: "UpdateCheckResponse", file: "web/src/lib/types.ts" }],
   ["/api/pane/<id>", { name: "PaneReadResponse", file: "bridge/types.ts" }],
-  ["/api/pane/<id>/{chat,history,pins}", { name: "ChatWindowBody", file: "bridge/journal/live.ts" }],
+  [
+    "/api/pane/<id>/{chat,history,pins}",
+    [
+      { name: "PaneChatResponse", file: "bridge/types.ts", note: "`/chat`" },
+      { name: "PaneHistoryResponse", file: "bridge/types.ts", note: "`/history`" },
+      { name: "PinRow", file: "bridge/pins/routes.ts", note: "`/pins` items" },
+    ],
+  ],
   ["/api/blobs/<id>", null],
   ["/api/durable/conversations", { name: "DurableConversationsResponse", file: "bridge/types.ts" }],
   ["/api/durable/conversation/<id>/items", null],
-  ["/api/send/receipts", { name: "SendReceiptRow", file: "web/src/lib/surface/send.ts" }],
+  ["/api/send/receipts", { name: "SendReceiptsAnswer", file: "web/src/lib/surface/send.ts" }],
   ["/api/tricks/parts", { name: "TrickReadAnswer", file: "bridge/tricks/read.ts" }],
   ["/api/pane/<id>/message", { name: "ClientMessageAnswer", file: "bridge/walky/client-send.ts" }],
   ["/api/client/inbox", { name: "ClientInboxAnswer", file: "bridge/walky/client-send.ts" }],
-  ["/api/client/ask", { name: "AskAnswer", file: "bridge/hill/client-ask.ts" }],
-  ["/api/client/ask/<id>", { name: "AskAnswer", file: "bridge/hill/client-ask.ts" }],
+  ["/api/client/ask", null],
+  ["/api/client/ask/<id>", null],
   ["/api/client/launchers", { name: "ControlLaunchersAnswer", file: "bridge/client-control.ts" }],
   ["/api/client/session", { name: "ControlStartAnswer", file: "bridge/client-control.ts" }],
   ["/api/client/session/<id>/stop", { name: "ControlStopAnswer", file: "bridge/client-control.ts" }],
@@ -101,9 +112,19 @@ export function bodyOf(row: HttpRoute): string {
   return "full";
 }
 
+/** Normalizes an entry of {@link ANSWER_TYPES} to its list of named types (empty for `null`). */
+export function answerTypeList(spec: AnswerTypeSpec | undefined): readonly TypeName[] {
+  if (spec === null || spec === undefined) return [];
+  return "name" in spec ? [spec] : spec;
+}
+
+function formatTypeName(entry: TypeName): string {
+  return entry.note === undefined ? word(entry.name) : `${word(entry.name)} (${entry.note})`;
+}
+
 function typeOf(row: HttpRoute): string {
-  const named = ANSWER_TYPES.get(displayPath(row.path));
-  return named === null || named === undefined ? "none named" : word(named.name);
+  const entries = answerTypeList(ANSWER_TYPES.get(displayPath(row.path)));
+  return entries.length === 0 ? "none named" : entries.map(formatTypeName).join(", ");
 }
 
 function routesSection(): string[] {
@@ -120,7 +141,7 @@ function routesSection(): string[] {
     "- **Level** is the lowest level of a token that reaches the route. A `read` token reaches every route of a `see` token too, a `send` token every route of a `read` token, and a `control` token every route of a `send` token.",
     "- **The parts of tricks** (experimental): `GET /api/tricks/parts` answers the tricks of this machine and their parts. Discover it in `GET /api/config`: `tricks: 1` where the read is served; the key is absent where tricks do not run or run on the machine's lead (a crew member, a deputy), and an older bridge answers this path with a plain `403`. The query: `tier` (`text`, `base` or `rich`) and `schema` (the client's schema number; send `1` today) are required; `places` is a comma list of places (absent is all); `hash` is the last answer's hash; `looks` is `1` or `0`. The answer: `ok`, `now` (the service's clock when it made the answer, an ISO 8601 instant in UTC), `rev`, `hash`, `schemaMax` (the highest schema number this bridge writes), `tricks` in one order (the official tricks in the official list's order, then the others by name), each with `id`, `name`, `icon`, `on`, `state`, `lastRunAt` and `error`; and `parts`, in the order of their trick, each with `trick`, `part`, `place`, `rev`, `asOf`, `fresh`, `stale`, `problem`, `fallback`, and either `value` (the part as written, less every control's intent and value, its binding and any file path) or `text` (its text form: `lines`, `targets`, `notes`, `truncated` and `version`), never both. `tier=text` gets the text form, `base` gets `value` for a part of base kinds only, `rich` gets `value`. `fallback` says why a part is text where the tier asked more: `picture` (a picture is never served to a token, in every tier), `schema` (the part needs a higher `schema`; each target carries `disabled: \"client.schema\"`) or `kinds` (a rich kind on `tier=base`). Targets are for display only. A client must accept a `state`, `icon` or `place` word it does not know. When tricks are switched off as a whole, the answer carries `off: true`, the list and no part; the key is absent otherwise. Every time in the answer is an ISO 8601 instant in UTC (`now`, `lastRunAt`, `asOf`, and the `at` of a status chip or of a chip or run in a view); a time that is none is left out. A client works out a clock chip's \"ago\", \"elapsed\" and \"left\" from `now`, not from its own clock. A part nests to 64 nodes deep, the limit of the node table, which is about two JSON levels for each node, so a parser with a nesting limit must raise it. The hash covers everything but `rev` and `now` (`lastRunAt`, `asOf` and `fresh` are covered), so two answers with the same content and another clock have the same hash; a matching `hash` gets `{ok, now, rev, hash, unchanged: true}`. Ask with the `hash` of your last answer: about every 5 seconds is a good rate while a person looks, and slower otherwise; the service enforces no rate. Text a trick writes comes as written, with secrets masked; nothing Collie keeps about a trick comes with it. `looks=1` keeps the tricks' programs running for 5 minutes after the read. Send it only while a person watches. A client that polls with it keeps approved programs, and what they cost, running until you revoke its token. A token never taps, switches, adds, updates or removes a trick, and never reads its pictures, code or About text. This machine only: `?host=` answers `400 trick.local_only`. Refusals carry a `code`: `trick.bad_query` (with `field`: the first field at fault, or `unknown`), `trick.local_only`, `trick.unavailable` (404), `trick.read_failed` (500).",
     "- **A `send` token** (experimental) also puts a message into one agent session, as a program: the agent sees `from client \"<the token's name>\": a message from a program, not your operator.`, never your own turn. The path names the session by its session id (from `GET /api/events` or the MCP tool `sessions`), and the JSON body holds `text` (1 to 4,000 characters), an optional `subject` and a `requestId` (8 to 64 of `A-Z a-z 0-9 _ -`). The same `requestId` again answers the first answer and types nothing new. The answer names the message `id`, its `state` and `form` (`nudge`, or `inline` on a machine with no WalkyTalky socket, at most 1,000 characters). At most 30 messages in 10 minutes per token, and 12 to one session. On a crew lead, `?host=<member>` puts it into a session of that member: the lead counts the limits and keeps the record, and the agent's reply comes back to the lead. A member that runs an older Collie answers `409 send.member_too_old`, and nothing is sent there. Refusals carry a `code`: `send.bad_body`, `send.not_an_agent`, `send.id_reused`, `send.rate_limit`, `send.walky_off`, `send.too_long_inline`, `send.member_too_old`, `send.member_unreachable`, `send.no_crew` (`404`: `?host=` names a member this machine does not lead, and on a Collie with no crew every `?host=` does), `api.session_unknown`, `api.session_replaced`.",
-    "- **The mailbox** of a `send` token holds the replies to its own messages and nothing else: an agent answers with `collie walky reply`, and only to a message the token sent it. `GET /api/client/inbox?after=<cursor>&wait=<0 to 25>&limit=<1 to 50>` answers the replies after the cursor; a wait counts in the token's four, as an events wait does.",
+    "- **The mailbox** of a `send` token holds the replies to its own messages and the answers to its own asks, and nothing else: an agent answers with `collie walky reply`, and only to a message the token sent it. `GET /api/client/inbox?after=<cursor>&wait=<0 to 25>&limit=<1 to 50>` answers the items after the cursor; a wait counts in the token's four, as an events wait does. Refusals carry a `code`: `inbox.bad_query` (400) and `inbox.too_many_waits` (429, with `retry-after`).",
     "- **A program's ask** (experimental) puts a question with options on your phone, through [Asks](asks.md#a-programs-ask). `POST /api/client/ask` takes JSON with `question` (up to 90 characters, ending with `?`), 2 to 5 `options` of `{label, does?}` (a label up to 60 characters and starting with a verb: a bare `Yes`, `No`, `OK` or `Cancel` as a label answers `ask.bad_body`; `does` up to 300), optional `details` (up to 240 characters of plain text), optional `expiresHours` (1 to 168, default 24) and a `requestId`. The same `requestId` again answers the first ask and posts nothing new. The phone shows it under **Programs**, as \"A program asks: `<the token's name>`\". The answer is never typed into a session: `GET /api/client/ask/<id>?wait=<0 to 25>` answers its `state` (`open`, `answered`, `dismissed`, `withdrawn`, `expired`) and the `answer` as data (`choice` is `option` with its number, `own` with your words, `more-context`, or `dismissed`), and the mailbox holds one `answer` item per ask. `DELETE /api/client/ask/<id>` takes an open ask back. At most 5 open asks and 10 posts in an hour per token. An ask closes when it expires, when you turn Asks off and when the token stops working. On a crew it goes to the lead; `?host=` is refused with `400 ask.no_host`, also on a Collie with no crew. Refusals carry a `code`: `ask.bad_body`, `ask.not_plain`, `ask.asks_off`, `ask.not_on_lead`, `ask.no_host`, `ask.too_many_open`, `ask.rate_limit`, `ask.id_reused`, `ask.unknown`, `ask.closed`, `ask.bad_query`, `ask.too_many_waits`, `ask.unavailable`. Another token's ask answers `ask.unknown`, as an id that does not exist.",
     "- **A `control` token** (experimental) also starts a program your operator marked with `token = true` in `launchers.toml` on this machine, and stops a session it started itself. `GET /api/client/launchers` answers each marked row's `label`, `command` and pinned `cwd`, and nothing else; a row without the mark is not listed, and a start of it answers as a command that is no row. `POST /api/client/session` takes JSON with `command`, exactly as listed, and an optional `cwd`, and no other field: Collie types the row's own line, so a token never gives a command line, an agent, a sign-in, an account or a pane. A row with a pinned folder starts only there: a `cwd` that differs answers `400 control.fixed_folder`. For a row with no pinned folder the folder takes the phone's rule (no `..` part, no control character, a folder that exists; a relative one is under home), and it may not start with `-`. The answer names the new `session` id and its `paneId`. At most 6 starts in 10 minutes per token (above it `429` with `retry_after_seconds`), and at most 5 sessions open at once per token and 10 across all tokens (above either `429`); a stop frees an open slot but does not refill the start budget. `POST /api/client/session/<session id>/stop` closes the pane of a session this token started; any other session answers `404`, as an id that does not exist. The stop needs the very pane the start made: once Collie has seen that pane gone, the id answers `404`, also when the multiplexer gives the pane id to a new pane. Collie keeps which token started which session in memory: after a restart a stop answers `404`, so close those sessions from the phone, and a revoked token's sessions are forgotten. A token revoked while its start runs owns nothing (`403 control.token_gone`); the session stays open. This machine only: `?host=` answers `400 control.no_host`. Refusals carry a `code`: `control.bad_body`, `control.bad_folder`, `control.fixed_folder`, `control.not_a_row`, `control.no_host`, `control.bad_query`, `control.rate_limit`, `control.live_limit`, `control.live_limit_total`, `control.token_gone`, `control.replayed`, `control.not_found`, `control.start_failed`, `control.stop_failed`, and the start's own `launch.bad_folder` and `launch.folder_missing`. See [Start and stop a session](#start-and-stop-a-session) for a worked example.",
     "- **Body** `full` is the whole answer. `short` is the shorter view the same route gives a token of a lower level: it leaves out titles, asks, held sends, the settings rows that name the operator, a log tail and a trick's error line, so it holds no screen or message text and no program output.",
