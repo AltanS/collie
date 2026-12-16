@@ -65,12 +65,12 @@ experimental; see [Windows support](#windows-support-experimental).
 | `curl`, `tar`, sha256 tool (`sha256sum`/`shasum`) | Binary install script and updates | Download and verify release archives. |
 | [Bun](https://bun.sh) | Source builds | Run the bridge and build the web UI. |
 | git | Source builds and Herdr routes | Clone and update the repository. |
-| Multiplexer: Herdr, [tmux](https://github.com/tmux/tmux), [zellij](https://zellij.dev), tuios, Tern or Rex | All installs | Mirrored backend set via `COLLIE_MUX`. tmux and zellij are experimental in 1.0, and tuios, Tern and Rex are experimental too; see [Pointing Collie at a multiplexer](multiplexers.md#pointing-collie-at-a-multiplexer) and [`MUX_CONTRACT.md`](../MUX_CONTRACT.md). |
+| Multiplexer: Herdr, Rex, [tmux](https://github.com/tmux/tmux), [zellij](https://zellij.dev), tuios or Tern | All installs | Mirrored backend set via `COLLIE_MUX`. Herdr and Rex are supported; the Herdr core, tmux, zellij, tuios and Tern are experimental. See [Pointing Collie at a multiplexer](multiplexers.md#pointing-collie-at-a-multiplexer) and [`MUX_CONTRACT.md`](../MUX_CONTRACT.md). |
 | [Herdr](https://herdr.dev) ≥ 0.7.0 (0.9.3 on Windows) | Herdr backend only | Required when `COLLIE_MUX=herdr`. Check with `herdr --version`. |
 | [Tailscale](https://tailscale.com) | The default front door | `tailscale serve` proxies Collie to your tailnet. Not needed behind [another front door](deployment.md#front-doors-one-product-at-a-time). |
 
 > **Note.** Collie enforces no minimum tmux or zellij version. The adapters were tested against tmux
-> 3.4, tmux 3.6b, and zellij 0.44.2. One tmux edge case is handled: on a server using
+> 3.4, tmux 3.7c, and zellij 0.44.2. One tmux edge case is handled: on a server using
 > `window-size manual`, tmux below 3.7 crashes when creating a window. Collie blocks the request
 > and tells you to run `tmux set -g window-size latest`.
 
@@ -78,7 +78,6 @@ Soft dependencies, needed only for these features:
 
 | Tool | Needed for |
 | --- | --- |
-| Node.js | Formats MagicDNS names in logs. |
 | systemd / launchd | Service supervision; falls back to `nohup`. |
 | [`web-push`](https://www.npmjs.com/package/web-push) | Optional, see [Web Push](voice-and-push.md#web-push-optional). |
 
@@ -346,8 +345,9 @@ your package manager manages this tree.
 
 ## Name your multiplexer
 
-Collie mirrors one backend: `COLLIE_MUX=herdr` (default), `herdr-core`, `tmux`, or `zellij`. tuios,
-Tern and Rex (experimental) work too, but `start` never looks for them: name one with `COLLIE_MUX`.
+Collie mirrors one backend: `COLLIE_MUX=herdr` (default), `herdr-core`, `rex`, `tmux`, or `zellij`.
+Rex, tuios (experimental), and Tern (experimental) work too, but `start` never looks for them: name
+one with `COLLIE_MUX`.
 
 You do not need to set it before the first start. `start` looks for a live Herdr socket, a Herdr
 core socket without a Herdr socket, a running tmux server and zellij sessions, prints what it found, and writes your choice to the config `.env`,
@@ -405,7 +405,9 @@ building web UI (first run)…                    # linked clone only; a GitHub 
 bridge started (systemd --user: collie)
 tailscale serve (https) → tailnet :443 -> 127.0.0.1:8787
 
-  ✓ Collie is running  ·  v1.0.0+b158755
+  ✓ Collie is running  ·  v1.32.4+7fb7d74
+    instance  collie
+    mux       herdr
     service   systemd --user (collie) · active
     local     http://127.0.0.1:8787
     tailnet   https://myhost.tail1234.ts.net
@@ -437,7 +439,9 @@ Verify status and logs:
 ```console
 $ collie status
 
-  ✓ Collie is running  ·  v1.0.0+b158755
+  ✓ Collie is running  ·  v1.32.4+7fb7d74
+    instance  collie
+    mux       herdr
     service   systemd --user (collie) · active
     local     http://127.0.0.1:8787
     tailnet   https://myhost.tail1234.ts.net

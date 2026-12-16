@@ -232,7 +232,7 @@ default = 10
 
 There are four kinds: `text` (one line), `choice` (`options`, 2 to 8), `switch` and `number` (`min`
 and `max`, whole numbers). The person sets them on the phone, on the trick's details page, under
-Settings. Collie keeps the values on the machine that runs the trick, in its state folder, as
+**This trick's settings**. Collie keeps the values on the machine that runs the trick, in its state folder, as
 `.collie/values.json`. A person or an agent who edits that file by hand is the same case as an edit of
 `config.toml`: it is accepted, and Collie reads the file through the field rules on the next look.
 
@@ -331,9 +331,10 @@ collie trick propose ~/work/idle-watch
 `propose` takes the draft from the agent's own work folder, such as the `./<id>/` that `init` made.
 It adds nothing to this machine's tricks. `propose` runs the same check as `collie trick check`, then sends the files to the person as a
 card, "Switch on the trick idle-watch?". The card shows in the agent's own session on the phone, and
-in Settings, Tricks under "Waiting for your yes", and in Asks too while Asks is on. One tap on
-Switch it on approves exactly the code the card showed and switches the trick on. Not now closes the
-card in the session, and the trick still waits in Settings, Tricks. It brings the PNG, JPEG and WebP
+in Settings, Tricks under "Waiting for your yes", and in Asks too while Asks is on. A 1.5-second hold
+on **Hold to switch on** (or two keyboard presses) approves exactly the code the card showed and
+switches the trick on. Not now closes the card in the session, and the trick still waits in Settings,
+Tricks. It brings the PNG, JPEG and WebP
 pictures of `media/` and `captures/` (at most 50, 2 MB each), and the card names each one. It leaves dot
 files, `node_modules/`, logs, `inputs/`, `config.toml` and any other file in `media/` or `captures/`
 behind, and names each file of those two folders that stays behind. It prints the card's id. Read the answer with

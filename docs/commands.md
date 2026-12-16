@@ -18,7 +18,7 @@ If the host runs multiple instances, add `--instance collie-<name>` to a verb, o
 | **Serve status** | `collie serve status` | Print what `tailscale serve` publishes on this machine, which is every front door on it and not only Collie's. Read only. `collie status --verbose` prints the same |
 | **URL** | `collie url` | Print the tailnet URL |
 | **QR** | `collie qr` | The same URL as a scannable code |
-| **Version** | `collie version` | The running version (`0.x.y+sha`) |
+| **Version** | `collie version` | The running version (`1.x.y+sha`) |
 | **Skill** | `collie skill` | The agent-facing brief on Collie, for an AI coding agent working in your terminal (also `collie --skill`). `collie skill install`, `uninstall`, `sync`, `status` and `print` manage the WalkyTalky skill in your agents' skills folders; `collie update` runs `sync` after each update ([Install the skill](walky-talky.md#install-the-skill)) |
 | **Docs** | `collie docs` · `collie docs <name>` · `collie docs --all` | These pages, printed out of the binary itself |
 | **Update** | `collie update` | Stage the newest release of your major, flip to it, restart and verify (`--check` preflights, `--status` reports, `--major` crosses one) |
@@ -35,20 +35,21 @@ If the host runs multiple instances, add `--instance collie-<name>` to a verb, o
 | **WalkyTalky** | `collie walky who` · `collie walky send <address> <text>` · `collie walky reply <id> <text>` · `collie walky inbox` · `collie walky status <id>` · `collie walky ask "<question>" --option <id>=<label> ...` · `collie walky asks` · `collie walky cancel <id>...` · `collie walky off` · `collie walky on` | Message an agent session from a terminal, or from one agent to another ([WalkyTalky](walky-talky.md)). An agent leaves an open question for you with `ask` (`ask --from <file.json>` sends it from one JSON file), lists its own open asks with `asks`, and takes one back with `cancel` ([What an agent does](asks.md#what-an-agent-does)) |
 | **Asks** | `collie asks on\|off` · `collie asks clear [--spoken]` · `collie asks state [here\|quiet\|away]` | Your own commands for the list of open questions from your agents and tricks. `collie asks off` switches Asks off on this instance, the same switch as Settings → Tricks → Asks; `on` switches it back. `clear` removes every closed ask and prints how many went, open ones stay, and the Answered group on the Asks page has the same Clear button with a second tap to confirm. `state` reads or sets Here, Quiet or Away. An agent asks with `collie walky ask`, not with these ([Asks](asks.md), [Asks from any machine](crew.md#asks-from-any-machine)) |
 | **Local door** | `collie door on\|off\|status [--instance collie-<name>]` | Experimental, Linux only. `on` opens the local door, a socket through which a program that runs as you reaches this Collie with no pairing; `off` closes it; `status` says `on`, `off` or `on, but closed` with the reason. No restart. Every answer names its instance. With several instances on the machine, `on` and `off` need `--instance collie-<name>`, and `status` with no name prints one line for each. `on` is refused in a pane where an agent works ([The local door](local-door.md)) |
-| **Client tokens** | `collie token mint <name> [--level see\|read\|send] [--expires <duration>\|never]` · `collie token list` · `collie token revoke <name\|id>` · `collie token off` · `collie token on` | Experimental: a token for one of your own programs on the web port, at a level. `mint` prints it once; the default is `read` for 90 days. `off` refuses every client token and leaves paired phones working. Every verb is refused in a pane where an agent works ([Client tokens](tokens.md)) |
-| **API** | `collie api <operation> [--instance collie-<name>] [--token-file <path>] [--json]` | Experimental: read sessions, screens, the Chat view, send receipts, settings, machines and events over HTTP with a client token, from `COLLIE_API_TOKEN` or a token file. It reads, and with a `send` token it also puts a program's message into one session (`message send`) and reads the replies (`message inbox`). `collie api` alone lists the operations ([The API over HTTP](api.md), [`collie api`](#collie-api-experimental)). A trick reads its own socket with `t.api` ([The local API](#the-local-api-experimental)) |
-| **Tricks** | `collie trick list` · `collie trick add [<name> \| <https-url>[//<folder>][#<ref>]]` · `collie trick update <id>` · `collie trick remove <id>` · `collie trick on <id>` · `collie trick off <id>` · `collie trick auto <id> on\|off` · `collie trick init [--sh] [--dir <folder>] <id>` · `collie trick dev <folder\|id>` · `collie trick check [--run] [--json] <folder>` · `collie trick helper <id\|folder>` · `collie trick skill [<id>]` | Add a trick from a git repository, switch it on or off, and write one. A trick is a small program that adds parts to Collie. `add` with no source lists the official repository and adds nothing, and a trick stays off until `on`, which is your yes to its code and refuses in an agent's pane. `dev` runs a trick once and prints what the phone would draw, and `check` lists what its code does ([Tricks](tricks.md), [Write a trick](tricks-authoring.md)) |
+| **Client tokens** | `collie token mint <name> [--level see\|read\|send\|control] [--owner] [--expires <duration>\|never] [--out <path>]` · `collie token list [--json]` · `collie token revoke <name\|id>` · `collie token off` · `collie token on` | Experimental: a token for one of your own programs on the web port, at a level. `mint` prints it once; the default is `read` for 90 days. `off` refuses every client token and leaves paired phones working. Every verb is refused in a pane where an agent works ([Client tokens](tokens.md)) |
+| **API** | `collie api <operation> [--instance collie-<name>] [--token-file <path>] [--json]` | Experimental: read sessions, screens, the Chat view, send receipts, settings, machines, tricks and events over HTTP with a client token, from `COLLIE_API_TOKEN` or a token file. With a `send` token it also sends a program's message (`message send`), reads replies (`message inbox`), and posts, checks or withdraws asks (`ask post`, `ask status`, `ask withdraw`). `collie api` alone lists the operations ([The API over HTTP](api.md), [`collie api`](#collie-api-experimental)). A trick reads its own socket with `t.api` ([The local API](#the-local-api-experimental)) |
+| **MCP** | `collie mcp [--print-config]` | Experimental: stdio MCP server exposing Collie's tools to agent clients, or `--print-config` to print Claude Code and Codex snippets ([The MCP server](mcp.md)) |
+| **Hooks** | `collie hooks install\|uninstall\|status [claude\|codex]` | Install, inspect or remove Collie's beacon, statusLine and permission-hold hooks for Claude Code and Codex ([Collie writes hooks into Claude's own settings](multiplexers.md#collie-writes-hooks-into-claudes-own-settings)) |
+| **Tricks** | `collie trick list` · `collie trick add [<name> \| <https-url>[//<folder>][#<ref>]]` · `collie trick update <id>` · `collie trick remove <id>` · `collie trick on <id>` · `collie trick off <id>` · `collie trick auto <id> on\|off` · `collie trick init [--sh] [--dir <folder>] <id>` · `collie trick dev <folder\|id>` · `collie trick check [--run] [--json] <folder>` · `collie trick helper <id\|folder>` · `collie trick guide` · `collie trick propose` · `collie trick view` · `collie trick skill [<id>]` · `collie tricks on\|off\|status` | Add a trick from a git repository, switch or inspect all tricks (`collie tricks on\|off\|status`) or switch one trick on or off, and write or preview one. A trick is a small program that adds parts to Collie. `add` with no source lists the official repository and adds nothing, and a trick stays off until `on`, which is your yes to its code and refuses in an agent's pane. `dev` runs a trick once and prints what the phone would draw, and `check` lists what its code does ([Tricks](tricks.md), [Write a trick](tricks-authoring.md)) |
 | **Theme check** | `collie theme check <file>...` · `collie theme check --json <file>...` | Check theme files with the app's own parser before you share them: one line per refusal and per contrast warning, the words Settings shows. Exits 0 when every file passes, 1 when one is refused, 2 on a usage error. `--shipped` accepts the id of a shipped theme. Reads only the files you name ([Check a theme before you share it](themes.md#check-a-theme-before-you-share-it)) |
 | **Theme brief** | `collie theme skill` · `collie theme --skill` | Print the brief for an AI agent that writes a theme: the steps, with `collie theme check`, and the sections of [Themes](themes.md) that list every key and word a theme file may use |
 | **Agent sessions** | `collie sessions` · `collie sessions --state blocked` · `collie sessions --member <member>` · `collie sessions --all` · `collie sessions --json` | List every agent session the crew shows: member, mux, seat, harness, state, whether a session is known, and how long ago you last used it. Read-only ([Sessions](sessions.md#list-the-sessions-from-a-terminal)) |
-| **Voice** | `collie stt setup` · `stt test` · `stt status` · `stt off` | Configure / check / disable [voice input](voice-and-push.md#voice-input-optional) |
-| **Push keys** | `collie push-keys` | Generate the VAPID keypair into your `.env` |
-| **Push test** | `collie push-test` | Send one notification to prove it works |
+| **Voice** | `collie stt setup` · `stt whistle` · `stt test` · `stt status` · `stt off` | Configure, download Whistle, check or disable [voice input](voice-and-push.md#voice-input-optional) |
+| **Push** | `collie push-keys` · `collie push-test` · `collie push list` · `collie push forget` | Generate the VAPID keypair into your `.env`, send a test notification, or list and forget subscribed devices |
 
-The CLI also includes `build`, `serve` (publish the front door; `serve status` reads it), `unserve`, `doctor`, and `crew …` for less frequent tasks.
+The CLI also includes `build`, `serve` (publish the front door; `serve status` reads it), `unserve`, `doctor`, `console`, `crew …`, `join`, `leave`, `promote`, `reconnect`, and `help` for less frequent tasks.
 
 Both `start` and `status` output the **Collie is running** banner: a health mark and the version,
-then a `service`, a `local` and a `tailnet` line.
+then `instance`, `mux`, `service`, `local` and `tailnet` lines.
 [First run](install.md#first-run-what-youll-see) shows it in full, including what a failed health
 check prints instead. The reported version reads from the served bundle stamp, reflecting the active
 build.
@@ -78,9 +79,9 @@ the same time.
 `read` is `ok`, `bridge-not-running`, `member`, `refused` or `unreadable`. `member` is a crew member, which does not read its own sessions here (its lead shows them). When it is not `ok`, `total`,
 `byState` and `withSessionId` are `null`, because a count that was not read is not zero.
 
-**Ink or plain text.** The `start`, `status`, `doctor`, `crew add`, and `crew status` commands
-render an interactive terminal UI when stdout is a TTY. Passing `--plain`, or redirecting output to
-a pipe, file, systemd journal, or CI runner, falls back to raw line output.
+**Ink or plain text.** The `start`, `status`, `doctor`, `console`, `crew add`, `crew status`, and
+`crew update` commands render an interactive terminal UI when stdout is a TTY. Passing `--plain`, or
+redirecting output to a pipe, file, systemd journal, or CI runner, falls back to raw line output.
 `--plain` works in any position, with one exception. In a command that carries a message
 (`walky send`, `walky reply`, `walky ask`, `walky cancel --because`, `api message send` and
 `api ask post`), it is the output switch only before the words of the message. Among or after those words, after `--`, or as the value of a
@@ -90,11 +91,11 @@ flag such as `--subject`, it is a word of the message and is sent as typed.
 the first one, `collie-<name>` for another) and the state directory it reads. If you run two lanes on one machine,
 check that line before you trust the rest, because a shell with the wrong `COLLIE_INSTANCE` reads
 the wrong lane. `--json` gives the same two values as `instance` and `stateDir` on the `collie`
-entry. To read a lane without exporting anything, run `collie doctor --instance collie-<name>`. It reads
-that lane and wins over `COLLIE_INSTANCE`; `--instance collie` reads the first one. A name
+entry. To read a lane without exporting anything, pass `--instance collie-<name>` (globally before
+any verb, or after the verb on lane-aware commands such as `collie doctor --instance collie-<name>`).
+It wins over `COLLIE_INSTANCE`; `--instance collie` reads the first one. A name
 this machine has no config for stops with exit 2 and lists the instances it does have. A short name such as
-`next` is refused, and the message gives the full name. Only
-`doctor` takes the flag. Every other command still reads `COLLIE_INSTANCE`.
+`next` is refused, and the message gives the full name.
 
 **`collie doctor` lists your agent programs.** Each program Collie has an input profile for gets
 one `harness-<name>` row: the file Collie would run on your login shell's `PATH`, the version it
@@ -290,8 +291,9 @@ and [ADR 0155](../.adr/0155-the-local-api-answers-a-run-token.md) hold the reaso
 
 ## `collie api` (experimental)
 
-`collie api` reads one Collie over its web port, as a client with a client token
-([Client tokens](tokens.md)). It reads only, except `message send` with a `send` token
+`collie api` calls one Collie over its web port, as a client with a client token
+([Client tokens](tokens.md)). It reads sessions, screens, Chat, receipts, config, machines, events
+and trick parts, and with a `send` token it also sends messages and posts or withdraws asks
 ([A program's message](tokens.md#a-programs-message)).
 
 ```
@@ -302,8 +304,13 @@ collie api receipts <pane>
 collie api config
 collie api machines
 collie api events [--after <cursor>] [--wait <seconds>]
+collie api tricks [--tier text|base|rich] [--places <list>] [--hash <hash>] [--looks 0|1]
 collie api message send <session> --text <text> [--subject <text>] [--request-id <text>]
 collie api message inbox [--after <cursor>] [--wait <seconds>] [--limit <number>]
+collie api ask post --question <text> --option <label> --option <label> \
+  [--details <text>] [--expires-hours <hours>] [--request-id <text>]
+collie api ask status <ask> [--wait <seconds>]
+collie api ask withdraw <ask>
 ```
 
 `collie api` alone lists them, each with the level of token it needs. Each prints a few compact
@@ -358,7 +365,8 @@ command resolves to.
 ## Herdr actions
 
 **Applies only to a Herdr-managed install** created with `herdr plugin install AltanS/collie` or
-`herdr plugin link`. Herdr is one of five multiplexers Collie supports. These actions map directly
+`herdr plugin link`. Herdr is one of seven terminal multiplexers Collie supports (alongside durable
+agents). These actions map directly
 to the adapter: each action forwards the verb to the same `collie` binary documented in the table
 above. On binary installs created via `scripts/install.sh`, plugin actions do not exist, and
 `collie <verb>` is the only syntax.
@@ -374,8 +382,9 @@ Collie registers these actions in `herdr-plugin.toml`. Invoke them with
 | `restart` | `collie restart` | `stop` + `start` |
 | `status` | `collie status` | The *Collie is running* banner (readiness ✓/⚠, version, URLs), then members, devices and agent sessions |
 | `url` | `collie url` | Print the tailnet URL |
-| `version` | `collie version` | Print the running version (`0.x.y+sha`) |
+| `version` | `collie version` | Print the running version (`1.x.y+sha`) |
 | `update` | `collie update` | Advance the checkout (pull, or fetch + re-detach) + rebuild + restart |
+| `update-major` | `collie update --major` | Advance the checkout across a major release + rebuild + restart |
 | `uninstall` | `collie uninstall` | Tear down the service (keeps `.env` + checkout) |
 | `push-keys` | `collie push-keys` | Write a VAPID keypair into the `.env` the service reads |
 | `push-test` | `collie push-test` | Push one notification to every subscribed device |

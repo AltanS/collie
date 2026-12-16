@@ -572,7 +572,7 @@ A **crew** is several machines that each run an [instance](terminology.md#instan
 
 These limits also hold:
 
-- Collie allows one install per Windows machine. The task name is always `herdr.collie`.
+- One install per Windows machine is supported (`herdr.collie`). Named instances work with a warning (`COLLIE_INSTANCE`) and register their own task, though running multiple instances on Windows is untested.
 - Collie does not rotate `collie.log` ([Logs](#logs)).
 - `herdr plugin install` is not a Windows install path. Use `install.ps1`, then `collie start`.
 - Herdr's action buttons do not exist on Windows, because they need `bash`.
@@ -617,8 +617,9 @@ Why Collie says experimental, for readers who want the evidence. You do not need
 
 Two words on this page have a fixed meaning:
 
-- **Supported** means the maintainer owns the Windows code and tests it: a CI run on every push,
-  and a rehearsal on a Windows 11 virtual machine before each release tag
+- **Supported** means the maintainer owns the Windows code and tests it: nightly CI runs (plus runs
+  on every release-branch push and manual dispatch) and a rehearsal on a Windows 11 virtual machine
+  before each release tag
   ([ADR 0075](../.adr/0075-windows-is-a-supported-host.md)). CI is the automatic test run on
   GitHub. An ADR is a short decision record kept in the repository.
 - **Experimental** means an update between two real releases and the HTTPS phone path are not yet

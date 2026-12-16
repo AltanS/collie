@@ -319,10 +319,11 @@ goes to that token as data and is never typed into a session ([A program's ask](
 ## MCP server
 
 Collie's tools for an agent's client, such as Claude Code or Codex, over the Model Context Protocol:
-`sessions`, `read_session` and `wait_for`, read only, and for a `send` token also `send_message` and `inbox`. The client runs `collie mcp`, or calls
-`POST /api/mcp` on the web port, with a [client token](#client-token); the token's level decides which
-tools it sees. Text a tool quotes from a session sits between two `collie-quote` marks
-([The MCP server](mcp.md)).
+`sessions`, `read_session` and `wait_for` (read only), `send_message`, `inbox` and `ask_operator` for
+a `send` token, and `list_launchers`, `start_session` and `stop_session` for a `control` token. The
+client runs `collie mcp`, or calls `POST /api/mcp` on the web port, with a [client token](#client-token);
+the token's level decides which tools it sees. Text a tool quotes from a session sits between two
+`collie-quote` marks ([The MCP server](mcp.md)).
 
 ## Owner token
 
@@ -563,7 +564,8 @@ arrive off, like every trick ([Official and community tricks](tricks.md#official
 ## Community tricks
 
 The tricks anyone else writes, each in a repository of its own. The app never fetches a list of them:
-you add one by its address, and its row says "ColliePWA did not check this code."
+you add one by its address, its row carries a **Community** badge, and its details page says
+"Written by the trick's author. Collie did not check it."
 ([Official and community tricks](tricks.md#official-and-community-tricks)).
 
 ## Place

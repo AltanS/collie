@@ -1,7 +1,7 @@
 # Troubleshooting a durable agent
 
-> **Experimental.** The wire, the SDK and this page may change, or the feature may be removed, in a
-> later minor release. [Durable agents](durable-agents.md) says what decides whether it stays.
+> **Experimental.** The wire, the SDK and this page may change in a later minor release. Collie keeps
+> durable agents as a feature ([Durable agents](durable-agents.md#the-exit)).
 
 A durable agent that does not show up, shows Unreachable, or does not answer a tap: three commands find
 the cause, and a table of reasons and a list of cases give the fix.
@@ -198,9 +198,9 @@ durable agent that derives the question's id from its tool call raises the same 
 answer sent across the restart lands and the tool runs once. A durable agent that makes a new id each
 time raises a new question for the same tool call. The card shows it, and Collie sends no second
 push, because the push guard keys on the tool call. The guard also allows 3 pushes per
-conversation a minute, 10 per host a minute and 30 per host an hour. The push that would be the 31st
-in an hour becomes one summary push for that host, and the host sends no more until an hour after
-it. A card is always shown.
+conversation a minute, 10 per durable agent on one machine a minute, and 30 per durable agent on
+one machine an hour. The push that would be the 31st in an hour becomes one summary push for that
+durable agent, and it sends no more until an hour after it. A card is always shown.
 
 ### 403 caller-refused
 

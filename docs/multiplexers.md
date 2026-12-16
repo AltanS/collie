@@ -18,7 +18,7 @@ Open the page for your terminal, or the notes for it further down this page.
 | [Herdr](herdr.md) | Setting it up, the default terminal, the Herdr core (`herdr-core`) and herdr-app, and its Collie panel |
 | [tmux](tmux.md) | Setting it up, the binary and socket notes, the window-size crash case, and getting your windows back after a reboot |
 | [zellij](zellij.md) | Setting it up, sessions, `XDG_RUNTIME_DIR`, and what to do after a reboot |
-| [Rex](rex.md) | Setting it up, and the experimental support: which agents Rex names, what works, and what works differently |
+| [Rex](rex.md) | Setting it up, which agents Rex names, what works, and what works differently |
 | [Tern](#tern-notes) | The notes for Tern, further down this page |
 | [tuios](#tuios-notes) | The notes for tuios, further down this page |
 | [durable](#durable-notes) | A durable agent has no screen and is not a terminal: its notes, further down this page, name its pages |
@@ -27,12 +27,12 @@ Open the page for your terminal, or the notes for it further down this page.
 
 Name the backend in `COLLIE_MUX`, point it at an endpoint, restart, and install the beacon hooks.
 
-> **Experimental.** tmux and zellij (since 1.0) were tested on **tmux 3.6b** and **zellij 0.44.2**,
+> **Experimental backends.** tmux and zellij (since 1.0) were tested on **tmux 3.7c** and **zellij 0.44.2**,
 > on a single host. tuios (since 1.15.0) was tested on **tuios 0.8.4**. The Herdr core (since 1.25.0)
-> was tested on **hc 0.1.14**, a 0.x preview. Tern was probed by its
-> contributor on **Tern 0.4.5**, a closed beta that the maintainers cannot run. Rex was probed by
-> its contributor on **Rex 0.0.1795019727**, the Linux server of an invite-only beta.
-> Herdr is the default and the primary supported backend. **Testers wanted:** open an issue on
+> was tested on **hc 0.1.21**, a 0.x preview. Tern was probed by its
+> contributor on **Tern 0.4.5**, a closed beta that the maintainers cannot run.
+> Herdr is the default and the primary supported backend, and Rex is supported on the Linux Rex
+> server (Rex 1.0+). **Testers wanted:** open an issue on
 > [AltanS/collie](https://github.com/AltanS/collie/issues/new) titled `tmux: …`, `zellij: …`,
 > `tuios: …`, `tern: …` or `rex: …`, with your multiplexer, version, OS, and what you saw.
 
@@ -163,7 +163,7 @@ Collie does not detect Tern on its own, as it does not detect tuios: name it wit
 ### Rex notes
 
 Rex is Superlogical's terminal server: it keeps your sessions running when you close the app. Collie
-mirrors it as an experiment, and it stays off until you name it with `COLLIE_MUX=rex`.
+stays off Rex until you name it with `COLLIE_MUX=rex`.
 [Rex](rex.md#rex-notes) lists which agents Rex names, what works, and what works differently.
 
 ### durable notes
@@ -324,7 +324,7 @@ and `hint`.
 
 ```bash
 collie doctor   # the `mux` check names the multiplexer, its endpoint,
-                # and whether it answered (durable: the six `durable-*` checks)
+                # and whether it answered (durable: the seven `durable-*` checks)
 
 # `[bridge] mux: tmux · socket /run/user/1000/collie-tmux.sock`, printed at
 # startup; a multiplexer it cannot reach is one warning line more
@@ -411,8 +411,8 @@ Behavior details for Claude configuration changes:
   running bridge.
 - **Claude Code reloads its hooks while it runs.** This holds for 2.1.301. Restart an older Claude
   if no hook edges come.
-- **Linux only.** The agent liveness check depends on `/proc`. Other operating systems do not emit
-  beacons.
+- **Linux, macOS, and Windows.** Agent liveness checks work on Linux (`/proc`), macOS (`/bin/ps`),
+  and Windows (kernel32 process start times). Only `statusLine` wrapping is disabled on Windows.
 - **Beacons are multiplexer-specific.** They record pane and session identifiers for the active
   backend. Switching `COLLIE_MUX` invalidates existing beacons. Old beacons remain on disk until
   cleared, visible under `collie doctor`'s `beacons` count.
@@ -429,7 +429,7 @@ broken paths to moved checkouts. For runtime details, see
 The table below summarizes key differences. Refer to [`MUX_CONTRACT.md`](../MUX_CONTRACT.md) for the
 exact specification.
 
-| | Herdr | tmux | zellij | Rex (experimental) |
+| | Herdr | tmux | zellij | Rex |
 | --- | --- | --- | --- | --- |
 | [a **space** is](../MUX_CONTRACT.md#what-a-space-and-a-tab-are-per-multiplexer) | a workspace | a session | the session, exactly one, so the phone drops the space strip | a session |
 | [a **tab** is](../MUX_CONTRACT.md#what-a-space-and-a-tab-are-per-multiplexer) | a tab | a window | a tab | a window |
@@ -441,7 +441,7 @@ exact specification.
 | [open a space](../MUX_CONTRACT.md#capabilities) | yes | yes | **no**, a session it made would be invisible to it | yes |
 | [a start split beside a pane](api.md#where-a-start-lands) (experimental, `splitPane`) | yes, the focus stays; a zoomed tab refuses it | yes, the focus and the zoom stay | **no**, zellij splits only the pane that has its focus | **no**, Rex has no verb that splits one block beside another |
 | [a **New worktree**](../MUX_CONTRACT.md#contract-owned-rules) | yes, with git | yes, with git | **no**, it cannot open a space | yes, with git |
-| [pane history](../MUX_CONTRACT.md#capabilities) | from Herdr's own pane record | from the beacon's session key | from the beacon's session key | from the beacon's session key (Claude Code only) |
+| [pane history](../MUX_CONTRACT.md#capabilities) | from Herdr's own pane record | from the beacon's session key | from the beacon's session key | Claude/Codex beacon hooks, plus folder discovery for pi, omp and Grok |
 
 Without active beacons, tmux, zellij and Tern present panes as raw shells, and pane history is marked
 unavailable rather than returning empty content.
@@ -498,8 +498,8 @@ linked, [as described above](#collie-writes-hooks-into-claudes-own-settings). Th
 performs no writes.
 
 Running `hooks uninstall claude` removes only entries added by Collie. It modifies your *global*
-Claude configuration, not project-level files. This is Linux-only: the liveness check inspects
-`/proc`, and Collie writes no beacons on other operating systems.
+Claude configuration, not project-level files. Beacons and liveness checks work on Linux (`/proc`),
+macOS (`/bin/ps`), and Windows; only `statusLine` wrapping is skipped on Windows.
 
 Claude becomes visible immediately on startup. Because the hook triggers on `SessionStart`, an open
 pane waiting for input displays as an idle agent instead of a shell.
@@ -854,15 +854,16 @@ presses no Enter.
 
 | Agent | Enter during a turn | Send key | Probe | Checked against |
 | ----- | ------------------- | -------- | ----------------- | --------------- |
-| OpenCode | Queues the message | Enter | Yes | 1.18.33 |
+| OpenCode | Queues the message | Enter | Yes | 1.19.5 |
 | pi | Steers the turn; Alt+Enter queues | Alt+Enter, Ctrl+Q on Windows and in WSL | Short texts and sends into a turn | 1.1.0; screens of 1.4.0 |
-| OMP | Steers the turn; Ctrl+Q queues | Ctrl+Q | Yes | 18.4.10 |
-| Grok | Not measured | Enter | Yes | 1.0.41 |
+| OMP | Steers the turn; Ctrl+Q queues | Ctrl+Q | Yes | 18.6.1 |
+| Grok | Queues the message | Enter | Yes | 1.0.77 |
 | Antigravity (`agy`) | Not measured | Enter | Yes | Screens of 1.4.8, one of 1.4.12 |
-| Muse | Not measured | Enter | Yes | 1.4.7 |
+| Muse | Steers the turn; Tab queues | Tab | Yes | 1.4.7 |
 | Hermes (classic CLI) | Interrupts the turn by default; Hermes's `/busy` can make it queue or steer | Enter | Yes | 0.22.2, screens of 0.22.5 |
 | Cursor CLI (`cursor-agent`) | Queues the message | Enter | Yes | 2026.10.16 |
 | Kiro (`kiro-cli`) | Steers the turn; Collie holds a send until the turn ends | Enter | Short texts | 2.32.0 |
+| MiniMax Code (`mcode`) | Not measured | Enter | Yes | Provisional (0.7.0 - 0.7.6) |
 
 A command, such as `/model`, always goes with Enter. A probed send types one extra character first.
 Collie checks that the character lands in the box, then removes it.
@@ -919,9 +920,10 @@ Collie checks that the character lands in the box, then removes it.
 
 - **Muse** draws its box as a rule that may carry a label, a `❯` row and a rule.
   An empty box shows a grey hint, and Collie reads that hint as no text.
-  A command palette that opens under the box shows as your draft.
+  A command palette that opens under the box is parsed as a command list (`commandList`).
   The list of background tasks under the box reads as unknown, and a send needs your tap.
   A running turn shows a row with a timer and `esc to interrupt`.
+  Enter steers a running turn; Tab queues the message for after the turn.
 
 - **Hermes** draws its classic CLI box as a rule, a `❯` row and a rule.
   Below 64 columns it draws no rule under the box. A named profile shows its name before the `❯`.
@@ -965,11 +967,11 @@ Collie checks that the character lands in the box, then removes it.
   So Collie holds a send while Kiro is busy, and sends it when the box reads free.
   Its profile was checked on Herdr only, not on tmux or zellij.
 
-Grok, Antigravity and Muse are not installed on the build host.
-Their profiles rest on saved screens of each agent.
-No live message has gone to them through a profile, so Collie probes every send there.
-Nobody measured what Enter does during a turn for them.
-So Collie refuses a send while the screen shows the turn running, and it types nothing.
+Grok passed three live probed sends on Grok Build 1.0.77: two on an idle box and one queued into a
+running turn. Probe inertness in Grok dialogs is unmeasured, so sends stay probed. Antigravity
+(`agy`) and MiniMax Code (`mcode`) leave Enter-during-turn unmeasured. Collie therefore refuses
+sends while the screen shows a turn running, and it probes every send. Muse's profile is verified
+through 1.4.7 with Enter steering and Tab queueing.
 Where a harness draws no running sign, Collie cannot tell, and the agent decides what Enter does.
 OpenCode and OMP passed live sends on a version above the checked one.
 Collie probes every send on them until a send passes inside the checked range.

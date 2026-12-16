@@ -34,7 +34,7 @@ The instance file wins key by key, never file by file: a key absent from it keep
 value. There is no `config.<instance>.toml`, because on a Herdr-managed install the config dir is
 already per instance, and on a binary install it is `~/.config/collie`. A second instance on one host
 therefore puts its own settings in its own config dir, see
-[docs/deployment.md → One instance per user on one host](deployment.md#one-instance-per-user-on-one-host). A
+[docs/deployment.md → Multiple Collie instances on one host](deployment.md#multiple-collie-instances-on-one-host). A
 `.collie/` inside a project directory is not read at all.
 
 Three verbs drive the file:
@@ -53,7 +53,8 @@ environment says. Every other key in the file still applies.
 
 Collie reads `config.toml` only during startup. Run `collie restart` after modifying it.
 
-> **Note.** A file holding `[push] vapid_private` or `[stt] stt_key` is held to mode 600, exactly as
+> **Note.** A file holding any secret key (`[push] vapid_private`, `[stt] stt_key`,
+> `[mux] durable_token`, or `[update] github_token`) is held to mode 600, exactly as
 > your `.env` is. If Collie cannot tighten it, those keys alone are dropped and `collie doctor` says
 > so.
 
@@ -76,8 +77,8 @@ Paths below use `~/.config/collie/…`. On a Herdr-managed install, replace that
 
 Collie reads `.env` only during startup. Run `collie restart` after modifying it.
 
-The [`.env.example`](../.env.example) file lists all options, and so does
-`collie config init --print`.
+Run `collie config init --print` to print the complete list of supported options and defaults;
+[`.env.example`](../.env.example) provides a starter template for `.env`.
 
 It includes `COLLIE_PORT`, `COLLIE_SERVE_MODE=http` (for Headscale or `.internal` domains), and
 `COLLIE_SERVE_PORT` (to expose HTTPS on a port other than `:443`; see
@@ -88,7 +89,8 @@ bridge.
 ## What each section holds
 
 The config file groups every setting under a `[section]`. The environment name of a key is
-`COLLIE_` plus the key in capitals, so `[bridge] poll_ms` is `COLLIE_POLL_MS`.
+`COLLIE_` plus the key in capitals, so `[bridge] poll_ms` is `COLLIE_POLL_MS` (the one exception is
+`[mux] socket_path`, which maps to `HERDR_SOCKET_PATH`).
 
 | section | what it holds |
 | --- | --- |
@@ -103,10 +105,10 @@ The config file groups every setting under a `[section]`. The environment name o
 | `standby` | the deputy's second door: port, bind address, arming |
 | `update` | where releases come from, how many versions stay, a GitHub token for the release check |
 | `serve` | whether Collie publishes the front door, on what, and under which path (`base_path`) |
+| `stt` | speech-to-text, absent until `collie stt setup` runs |
 
 The durable agents one instance runs beside its multiplexer are not in `config.toml`. Each is one entry in
 `sources.json`, in the same folder as `.env` ([Durable agents](durable-agents.md#attach-a-durable-agent)).
-| `stt` | speech-to-text, absent until `collie stt setup` runs |
 
 ### Telemetry
 
@@ -217,6 +219,7 @@ Each harness ships its own buttons, in this order:
 | Grok Build | Model, Compact, Resume |
 | Muse Code | Model, Effort, Compact, Resume |
 | Antigravity (agy) | Model, Compact, Resume |
+| MiniMax Code (mcode) | Plan, Compact, History, Resume |
 
 Codex, Grok and Antigravity have no Effort button, because their `/model` picker also sets the
 reasoning effort. A bare `/effort` in Grok opens no picker at all.
@@ -689,6 +692,10 @@ was read off that agent's own `--help`:
 | opencode | Auto-approve, Plan agent, Continue last | `--auto`, `--agent plan`, `--continue` |
 | pi | Continue last, Thinking: high | `--continue`, `--thinking high` |
 | omp | Continue last, Thinking: high | `--continue`, `--thinking=high` |
+| Grok Build | Always approve, Continue last | `--always-approve`, `--continue` |
+| Antigravity (agy) | Skip permission prompts, Plan mode, Continue last | `--dangerously-skip-permissions`, `--mode plan`, `--continue` |
+| Muse Code | Yolo mode, Never ask, No question prompts | `--yolo`, `--approval-mode never`, `--disable-request-user-input` |
+| MiniMax Code (mcode) | Continue last, Programmatic Tool Calling, Mode: lightweight, Mode: standard | `--continue`, `--ptc`, `--mode lightweight`, `--mode standard` |
 
 A **free line**, such as an alias like `claude-danger` or a plain `htop`, is possible only with
 `free_text = true`. Without it, **Write a command** shows one disabled row, "Turned off on" the
@@ -940,7 +947,7 @@ typed.
 The interface font is a per-device setting. Under **Settings → Look and feel → Typeface**, you can choose between
 System, Space Grotesk, Aldrich, IBM Plex Sans, Geist, Atkinson Hyperlegible Next (the default) and Nunito. A
 [theme](themes.md) that names a face writes it here once, when you pick the theme. You can add custom fonts in
-`theme.toml`, the fourth configuration file:
+`theme.toml`:
 
 ```bash
 cp theme.toml.example ~/.config/collie/theme.toml
@@ -1727,7 +1734,7 @@ cannot work this out.
 | Multiplexer | What reports the session | Chat works for |
 | --- | --- | --- |
 | Herdr | The matching Herdr integration for that agent, installed once with `herdr integration install <agent>` (for example `claude`, `codex`, `opencode`, `pi`, `omp`, `grok`, `hermes`), then restart the agent | Every agent that has an integration and a session log Collie reads |
-| tmux, zellij, Tern, Rex (experimental) | Collie's [beacon hooks](multiplexers.md#agent-beacons-optional-linux) | Claude Code, after `collie hooks install claude`; Codex, after `collie hooks install codex --native` (on macOS, or for two Codex in one folder, started as `codex --no-daemon`) |
+| Rex, tmux, zellij, Tern (tmux, zellij and Tern are experimental) | Collie's [beacon hooks](multiplexers.md#agent-beacons-optional-linux) | Claude Code, after `collie hooks install claude`; Codex, after `collie hooks install codex --native` (on macOS, or for two Codex in one folder, started as `codex --no-daemon`) |
 | tuios | The tuios daemon | The agents the daemon reports |
 
 OpenClaw needs no Herdr integration for Chat. Herdr does not pass an OpenClaw session on, so Collie
@@ -1864,7 +1871,8 @@ Collie's interface is available in twelve languages. Configure this under **Sett
 - Español
 - 한국어
 - 日本語
-- 中文
+- 简体中文
+- 繁體中文
 - Русский
 - Italiano
 - Français

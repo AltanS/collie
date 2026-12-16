@@ -171,7 +171,7 @@ else is given beside it, except `--dry-run`, `--request-id` and `--json`.
   ],
   "recommend": { "id": "edge", "why": "Testers see it first." },
   "body": { "file": "notes/edge-check.md" },
-  "files": [{ "path": "docs/hill.md", "heading": "Asks" }]
+  "files": [{ "path": "docs/asks.md", "heading": "Asks" }]
 }
 ```
 
@@ -555,7 +555,9 @@ author's words. Collie did not check them.", and then every file of its code, as
   While you hold, the chat stays still under your finger. With a keyboard or a switch device, press it
   twice. Collie reads the stored files again and installs them only when their hash matches the card. The
   trick is then on, approved as exactly that code.
-- **Not now** drops the stored copy. So do Dismiss, an expiry, and a newer proposal from the same session.
+- **Not now** on the Asks page drops the stored copy (as do Dismiss, an expiry, and a newer proposal
+  from the same session). In a session's Chat view, **Not now** only hides the card locally while
+  leaving the proposal waiting in Settings → Tricks.
 
 Your answer is typed into the session that proposed the trick, and it starts a turn there. After the
 option, the card shrinks to one line that stays in the conversation and scrolls away with it: the tricks

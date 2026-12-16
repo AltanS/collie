@@ -147,8 +147,9 @@ changes.
 ## What you need
 
 - A Linux or macOS host with Claude Code installed.
-- A terminal multiplexer: Herdr, the Herdr core, tmux, zellij, tuios, Tern or Rex (experimental). Herdr, tuios and Rex detect
-  agents directly. On tmux, zellij and Tern, Collie uses beacon hooks, which require Linux.
+- A terminal multiplexer: Herdr or Rex, or experimental Herdr core, tmux, zellij, tuios or Tern.
+  Herdr, tuios and Rex detect agents directly. On tmux, zellij and Tern, Collie uses beacon hooks
+  (supported on Linux, macOS, and Windows).
 - Tailscale installed on the host and phone, with HTTPS enabled on your tailnet. For other setups,
   see [Deployment](deployment.md).
 - An iPhone or an Android phone.
@@ -179,7 +180,7 @@ On tmux or zellij, install beacon hooks once per host. This lets Collie distingu
 plain shells. Next, open a window or tab in the tmux or zellij session Collie mirrors, then launch Claude Code:
 
 ```bash
-collie hooks install claude    # once per host, Linux only
+collie hooks install claude    # once per host
 tmux new-window -n claude      # or: zellij action new-tab --name claude
 claude
 ```
@@ -260,7 +261,8 @@ What linking does:
 - A plain message and a WalkyTalky message go in as data. At the desk, Claude Code shows "Prompt from
   the collie plugin" above such a prompt.
 - A WalkyTalky message still waits while you have a draft in the box, as when Collie types, and goes
-  in once the box is empty. The plugin tells Collie only whether a draft is there, never its text.
+  in once the box is empty. Passive plugin events report only whether a draft is present, while the
+  plugin also answers `read-draft` requests with the box text when Collie checks the draft.
 - An Allow or Deny tap on a permission card answers the dialog through the plugin. A tap at the desk
   still wins when it comes first.
 - Everything else keeps the screen path: slash commands, shell lines, attachments and steers. So do
@@ -309,7 +311,8 @@ The page has these parts, from the top:
 - **New worktree.** A switch, described [above](#run-several-claude-code-sessions-at-once).
 - **A line** that says what will start where, and **Start**, pinned at the foot above the keyboard.
 
-**Agent** lists Claude Code, Codex, opencode, pi, omp, Grok, Hermes, Kiro, Muse, Antigravity and dsh-TUI.
+**Agent** lists Claude Code, Codex, opencode, pi, omp, Grok, Hermes, Kiro, Muse, Antigravity,
+dsh-TUI and MiniMax Code.
 Each machine checks which of them are installed, on the `PATH` your login shell uses. An agent
 installed through nvm, or in your home folder, counts. An agent that is not found stays in the list.
 It is disabled, and the reason follows its name in brackets, for example "not installed". Nothing

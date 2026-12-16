@@ -61,8 +61,8 @@ curl --unix-socket ~/.local/state/collie/door/sock -H 'Collie-Caller: my-client'
 ```
 
 The host name in the URL is not read: the door sets it to `door`. Only these headers reach a route:
-`Content-Type`, `Accept`, `Accept-Encoding`, `If-None-Match` and `Collie-Caller`. The door drops every
-other one, and sets the length from the body it read.
+`Content-Type`, `Accept`, `Accept-Encoding`, `If-None-Match`, `Collie-Caller`, and
+`Collie-Caller-Markers`. The door drops every other one, and sets the length from the body it read.
 
 ## Who may call
 
@@ -182,7 +182,7 @@ A second request with the same id gets the first one's answer and types nothing 
 How long an id is remembered: a send through the Send Protocol, an answer to a dialog and a durable
 agent's send or answer keep their receipt on disk, so a retry after a restart is still answered from it.
 Keys, raw text and a bare Enter have no stored receipt on the phone's path. On the door, Collie keeps
-their answer for ten minutes per caller, pane and id, in memory, and only an answer that succeeded. The
+their answer for ten minutes per Unix UID, pane and id, in memory, and only an answer that succeeded. The
 same id with another body inside those ten minutes is refused with `door.id_reused`. A restart of Collie
 forgets these, so a retry after a restart inside those ten minutes presses the keys again.
 
@@ -200,7 +200,7 @@ A refusal of the door has the shape `{ "ok": false, "error": "<sentence>", "code
 | --- | --- | --- | --- |
 | `door.agent_pane` | 403 | The caller, or a parent process, runs in a pane where an agent works | Run the client in a terminal or a shell pane where no agent works |
 | `door.caller_gone` | 403 | The process that connected is gone or was replaced | Connect again from the process that makes the requests |
-| `door.caller_unreadable` | 403 | A process of your user above the caller hides its environment; only for a write | Start the client from a shell whose processes Collie can read |
+| `door.caller_unreadable` | 403 | Collie could not read `/proc/<pid>/status` for a process of your user above the caller; only for a write | Start the client from a shell whose processes Collie can read |
 | `door.request_id_required` | 400 | A `reply` or `keys` request has no `id` | Send a new `id` with each write |
 | `door.id_reused` | 409 | The same `id` came with another body in the last ten minutes | Use a new `id` for a new request |
 | `door.keys_unbound` | 409 | Keys to a pane with a dialog name no `expected_prompt`, or an empty one | Read the screen and send the dialog's prompt |

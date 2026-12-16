@@ -1,7 +1,7 @@
 # Security of a durable agent
 
-> **Experimental.** The wire, the SDK and this page may change, or the feature may be removed, in a
-> later minor release. [Durable agents](durable-agents.md) says what decides whether it stays.
+> **Experimental.** The wire, the SDK and this page may change in a later minor release. Collie keeps
+> durable agents as a feature ([Durable agents](durable-agents.md#the-exit)).
 
 A durable agent is code you run or deploy, and Collie treats its words as untrusted text. This page says
 what a durable agent can reach, what keeps others out of it, what Collie does to its text, and what the
@@ -28,9 +28,10 @@ The durable agent, not Collie, enforces what an approved action does. A button o
 the durable agent's rights, and Collie only sends the tap.
 
 A durable agent cannot flood your lock screen. Collie decides each question once, keyed on the durable agent and
-the tool call, and pushes it at most once. It allows 3 pushes per conversation a minute, 10 per host
-a minute and 30 per host an hour. The push that would be the 31st becomes one summary push, and the
-host sends no more until an hour after it. A card is always shown.
+the tool call, and pushes it at most once. It allows 3 pushes per conversation a minute, 10 per
+durable agent on one machine a minute, and 30 per durable agent on one machine an hour. The push
+that would be the 31st becomes one summary push, and that durable agent sends no more until an hour
+after it. A card is always shown.
 
 > **Caution.** The same user can answer a question on a socket. A socket keeps other users out,
 > not a process of your own user, and that includes a tool your agent runs. The descendant check is

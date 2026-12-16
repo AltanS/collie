@@ -60,7 +60,7 @@ The [Themes reference](themes-reference.md) lists every key, token, word and lim
 
 ## The four themes
 
-Collie ships four themes, and every one of them uses every part of a theme file except [`character`](#characters) and [`characterMotion`](#character-motion). Each picture shows the Dashboard,
+Collie ships four themes, and every one of them uses every part of a theme file except [`character`](#characters), [`characterMotion`](#character-motion), [`glyphs`](#glyphs), and the v4 object form of `surface.ground`. Each picture shows the Dashboard,
 light on the left and dark on the right.
 
 - **Collie** is the default. It is black and white like the Collie dog, with warm neutral greys, the black ink
@@ -226,13 +226,14 @@ list shows at most 25 causes, then one line "and N more". A file is refused for 
 
 - It is not a JSON object, or it is over 64 KiB.
 - It sets no colour.
-- It has an unknown key, a version Collie does not read, a value that is not a colour, or a typeface Collie
-  does not ship.
+- It has an unknown key, a version Collie does not read, a value that is not a colour, or a
+  `fonts.ui`/`fonts.display`, `character`, `glyphs`, or `surface.ground` object word that is not a
+  valid lower-case word (valid unknown words for those keys are accepted with fallback and a note;
+  see [A word this Collie does not know](#a-word-this-collie-does-not-know)).
 - A shape word is not on its list, or a number stands where a word goes.
 - It has a `surface` block, a `fonts.display` face or an `ansi` block, and says version 1.
-- It sets `pane-active`, `tab-active` or `find`, and says version 1 or 2.
-- It sets `character`, and says version 1, 2 or 3. Or `character` is not a word from
-  [Characters](#characters).
+- It sets `pane-active`, `tab-active`, `find`, `surface-recess` or `surface-paper`, and says version 1 or 2.
+- It sets `character`, `glyphs`, or `surface.ground` as an object, and says version 1, 2 or 3.
 - It sets `characterMotion`, and says version 1 to 4. Or `characterMotion` is not `moves` or `still`.
 - Its `ansi` block lacks a key, has a colour with an alpha, or fails a gate under
   [Terminal palette](#terminal-palette).
@@ -439,13 +440,13 @@ A file says which version it is, and Collie writes the lowest version that holds
 | --- | --- |
 | 1 | Colours in `light` and `dark`, and `fonts.ui`. |
 | 2 | Everything in version 1, and any of `surface`, `fonts.display` and `ansi`. |
-| 3 | Everything in version 2, and the optional tokens `pane-active`, `tab-active` and `find`. |
+| 3 | Everything in version 2, and the optional tokens `pane-active`, `tab-active`, `find`, `surface-recess` and `surface-paper`. |
 | 4 | Everything in version 3, the keys `character` and `glyphs`, and `surface.ground` as an object. |
 | 5 | Everything in version 4, and the key `characterMotion`. |
 
 - A file with a `surface` block, a `fonts.display` face or an `ansi` block must say 2. A file that says 1 and
   has one of them is refused.
-- A file with `pane-active`, `tab-active` or `find` in `light` or `dark` must say 3. A file that says 1 or 2 and
+- A file with `pane-active`, `tab-active`, `find`, `surface-recess` or `surface-paper` in `light` or `dark` must say 3. A file that says 1 or 2 and
   sets one of them is refused. The cause names the token and the version.
 - A file with `character` or `glyphs` must say 4. A file that says 1, 2 or 3 and has one of them is refused:
   "A file with "character" must say version 4. This one says version 3."
@@ -454,7 +455,7 @@ A file says which version it is, and Collie writes the lowest version that holds
 - A file with `surface.ground` as an object must say 4. The word form, such as `"ground": "grain"`, is
   the same in every version from 2.
 - A file without those blocks, without an optional token, without `character`, without `glyphs` and without `characterMotion` may say
-  1 or 2. Collie reads all five
+  any version from 1 to 5. Collie reads all five
   versions, and an export of a theme with colours and `fonts.ui` only says 1.
 - A version 2 file needs Collie 1.22.0 or newer.
 - A version 3 file needs Collie 1.24.0 or newer. An older Collie refuses it and names the version: "The
@@ -681,7 +682,7 @@ shows Lucide, the icons Collie has always drawn.
   ([A word this Collie does not know](#a-word-this-collie-does-not-know)).
 - **Every control icon changes.** Back, Close, Send, the belt, the Keys tray, the rows of a sheet, the
   banners and the tool cards in Chat all draw in the set. Each icon is named by what it means, so a set may
-  draw Close and Remove apart even where Lucide draws both as an X. The list of all 326 is
+  draw Close and Remove apart even where Lucide draws both as an X. The list of all 354 is
   [KEYS.md](https://github.com/AltanS/collie/blob/main/web/src/components/icons/KEYS.md).
 - **Some things never change.** The agent logos, the Collie mark and the characters, the five status
   shapes, the walky talky radio, the unread mark, the multiplexer logo, the favicon and the app icons stay
@@ -689,8 +690,8 @@ shows Lucide, the icons Collie has always drawn.
 - **`icons` still sets the line width.** The `icons` word of [Look](#look) thins or thickens Lucide and
   Iconoir, and Iconoir draws each width at three quarters, its own lighter line. Phosphor draws solid
   shapes, so the word changes nothing there.
-- **A missing icon falls back to Lucide.** Phosphor has no drawing for 3 of the 326 icons: the Space key
-  and the two text size buttons. Iconoir also lacks the spinner, so it falls back on 4.
+- **A missing icon falls back to Lucide.** Phosphor has no drawing for 3 of the 354 icons: the Space key
+  and the two text size buttons. Iconoir also lacks the spinner and `hill`, so it falls back on 5.
 - **A set downloads when it is needed.** Lucide is part of the app. Each other set is one download of
   about 15 to 22 KB, fetched the first time a theme names it, then kept for offline use. Until it arrives,
   and offline right after an update, the app draws Lucide in the same place and at the same size.
@@ -760,7 +761,7 @@ shape, so map Close to the library's close icon and Remove to its remove icon, e
 
 - **Every key, by meaning.** A key with no icon that says the same thing maps to `null`, and draws
   Lucide. List those keys in `FALLBACKS`. The test fails when the list and the map differ, and when
-  the fallbacks reach 5 percent of the keys, 17 of 326 today.
+  the fallbacks reach 5 percent of the keys, 18 of 354 today.
 - **One chunk, at most 60 KB gzip.** The build reads only the files your map names, at one weight,
   into one chunk under `glyphs/`. The sets Collie ships are 14 to 22 KB.
 - **An open licence.** MIT, ISC, Apache 2.0, or a similar licence that allows redistribution. Copy
@@ -973,7 +974,8 @@ These are the problems people meet most, with the cause and the fix for each.
   and [Look](#look).
 - **The file is refused and names `ansi`.** A palette holds all 18 keys, in dark space, and each colour
   must pass its gate. The refusal names the key and the number it measured.
-- **The file is refused and names `character`.** The word must come from [Characters](#characters), and the
-  file must say version 4.
+- **The file is refused and names `character`.** The file must say version 4 or newer, and the value
+  must be a valid lower-case word (letters, digits and hyphens, up to 32 characters; unknown valid
+  words load with the standard character fallback and a note).
 - **The theme is gone after clearing browser data.** Imported themes live in this browser only. Import the
   file again.
