@@ -42,8 +42,8 @@ const API_SHARED_VALUES = ["--token-file", "--instance"] as const;
 export const WORD_VERBS: readonly WordVerb[] = [
   // `walky send <address> [flags] <text...>`: once the address is named, the first word that is not a flag starts the text.
   { path: ["walky", "send"], values: SEND_VALUES, operands: 1, names: ["--to"] },
-  // `walky reply <id> [flags] <text...>`: the same parser.
-  { path: ["walky", "reply"], values: SEND_VALUES, operands: 1, names: ["--to"] },
+  // `walky reply <id> [flags] <text...>`: the id may also be given as `--reply-to` or `--to`.
+  { path: ["walky", "reply"], values: SEND_VALUES, operands: 1, names: ["--to", "--reply-to"] },
   // `walky ask "<question>" --option ... [-- <body>]`: the question is one quoted word; the body follows `--`.
   { path: ["walky", "ask"], values: ASK_VALUES, operands: null },
   // `walky cancel <ak_id> --because <reason>`.
