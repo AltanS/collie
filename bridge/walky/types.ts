@@ -132,6 +132,8 @@ export const RESTING = "resting";
 export const WALKY_OFF = "walky talky off";
 /** The reason of a message from an agent whose own pane turned its walky talky off (M89). */
 export const SENDER_OFF = "your walky talky is off";
+/** The reason of a reply refused because its reply chain is past the depth limit (deliver.ts `THREAD_DEPTH_MAX`). */
+export const THREAD_DEPTH = "thread depth";
 
 /** The longest receipt `reason` read or written (CREW_PROTOCOL §21, added 2026-10-18). */
 export const RECEIPT_REASON_MAX = 120;

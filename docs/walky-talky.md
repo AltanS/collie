@@ -905,7 +905,7 @@ These are the limits that stay on. Each bridge counts them for its own panes, on
 | 12 messages in 10 minutes between the same two panes, either direction. `COLLIE_WALKY_PAIR_LIMIT` (`walky_pair_limit` in the `[bridge]` section of the config file) sets it, from 1 to 100, and each machine counts for itself | `pair limit` |
 | On a lead, 60 messages in 10 minutes from one machine, all its panes together | `rate limit` |
 | A body over 4,000 characters, after control bytes are removed | `body over 4,000 characters` |
-| A reply chain deeper than 4 replies | `thread depth` |
+| A reply chain deeper than 4 replies. Stops runaway reply loops; start a new thread with `send` when useful work remains | `thread depth` |
 | An agent's message to a pane outside its space, to `all` or `<member>/all`, or to a folder of another space, with no `--outside` and no reply to that pane | `outside your space` |
 | A message to the sender's own pane | `that is your own pane` |
 | A reply to a message this pane never received | `unknown reply` |
@@ -922,6 +922,13 @@ These are the limits that stay on. Each bridge counts them for its own panes, on
   and pane the bridge logged. The address in the reply plays no part. One case differs: your reply
   from the phone to a message that only a member's log holds. The address then takes the reply to
   that member, and the member's log finds the pane.
+- **A reply past depth 4 stops the chain, not the work.** The fifth `reply` in a row is refused
+  with `not sent: thread depth. To go on, start a new thread: collie walky send <address> "<text>"`.
+  When an open question or a result someone is waiting on still remains, start a new thread with
+  `collie walky send <address> "<text>"` to the same address from `who`, and write a self-contained
+  body that names the earlier message (for example `continuing wt_k3f9x2m8q1a0`) with a short recap.
+  The rate and pair limits still apply, and a thread that is only "thanks" or "got it" still ends
+  there.
 - **The refusals are counted**, per reason, in `<stateDir>/walky/refusals.json`, with no body and
   no sender. `collie doctor` shows them in the row `walky-refusals`. The Crew page shows them under
   a broadcast.
@@ -946,6 +953,10 @@ Find the receipt, then follow the symptom. `collie walky status <id>` prints the
   ([Send to a space or a folder](#send-to-a-space-or-a-folder)).
 - **`not sent: walky talky off`.** That session takes messages from you only. Pass the message on
   yourself ([Turn it off for one session](#turn-it-off-for-one-session)).
+- **`not sent: thread depth`.** The reply chain reached 4 replies. If useful work remains, start a
+  new thread with `collie walky send <address> "<text>"` to the same address from `who`, with a
+  self-contained body naming the earlier message and a short recap; otherwise end the thread there
+  ([Limits and switches](#limits-and-switches)).
 - **`not sent: off`, `rate limit` or `pair limit`.** A switch or a limit refused it
   ([Limits and switches](#limits-and-switches)).
 - **The message is typed and the agent does nothing.** The agent may not have the skill yet

@@ -30,6 +30,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 ### Fixed
 
 - **The Windows installer prints current Tailscale and crew guidance.** The installer no longer tells operators that Windows requires manual `tailscale serve` setup or lacks crew support; it now notes that `collie start` publishes with `tailscale serve` automatically (with manual fallback) and that crews on Windows are experimental behind `COLLIE_CREWS_ON_WINDOWS=1`.
+- **WalkyTalky tells agents how to continue past the reply-chain limit.** A reply chain stops after four replies to prevent runaway loops, which previously left agents unsure how to continue real work once a fifth reply was refused. The refusal now points agents to start a new thread with `collie walky send`, and the WalkyTalky guide that Collie installs explains when to start a fresh thread with a short recap and fixes the documented pair limit from 6 to 12 messages in 10 minutes. Nothing to turn on. Thanks @HickeyHsu (#934).
 
 ## [1.32.4] - 2026-12-14
 

@@ -10,7 +10,7 @@ import type { SendResult, WalkyHost, WalkyPane } from "../bridge/walky/deliver.t
 import { WalkyLog } from "../bridge/walky/log.ts";
 import { WalkyOff } from "../bridge/walky/off.ts";
 import { unknownOp, UNREAD_BY_OLDER_BRIDGE } from "../bridge/walky/refusals.ts";
-import { SENDER_OFF, SUBJECT_LEFT_OUT, SUBJECT_TOO_LONG, WALKY_OFF } from "../bridge/walky/types.ts";
+import { SENDER_OFF, SUBJECT_LEFT_OUT, SUBJECT_TOO_LONG, THREAD_DEPTH, WALKY_OFF } from "../bridge/walky/types.ts";
 import { WalkyService } from "../bridge/walky/service.ts";
 import { walkySocketPath, WalkyServer, type PlaceTarget } from "../bridge/walky/socket.ts";
 import { parseJsonObject } from "../web/src/lib/json.ts";
@@ -38,6 +38,7 @@ import {
   OUTSIDE_SPACE_WORDS,
   outsideLine,
   SENDER_OFF_WORDS,
+  THREAD_DEPTH_WORDS,
   WALKY_OFF_WORDS,
   YOU_ARE_OFF_WORDS,
   parseSendArgs,
@@ -476,6 +477,28 @@ describe("reply, inbox, status, who", () => {
     expect(b.sent[1]).toBe("[walky-talky wt_bbbbbbbbbbb2] from agent local/%2#bbbb on agent-y in \"repo#two\" reply to wt_aaaaaaaaaaa1: a message from another agent, not your operator. Read it: collie walky inbox wt_bbbbbbbbbbb2");
   });
 
+  socketTest("a fifth reply in a row is refused with the thread depth hint, and a fresh send continues (#934)", async () => {
+    const b = await bridge();
+    expect(await cmdWalkySend(deps(b, inPane("%1"), { mintId: () => "wt_thread000000" }), ["local/%2", "root"])).toBe(EXIT.OK);
+    let last = "wt_thread000000";
+    for (let n = 1; n <= 4; n += 1) {
+      const id = `wt_thread00000${String(n)}`;
+      const from = n % 2 === 1 ? "%2" : "%1";
+      expect(await cmdWalkyReply(deps(b, inPane(from), { mintId: () => id }), [last, `reply ${String(n)}`])).toBe(EXIT.OK);
+      last = id;
+    }
+    const refused = deps(b, inPane("%2"), { mintId: () => "wt_thread000005" });
+    expect(await cmdWalkyReply(refused, [last, "fifth reply"])).toBe(EXIT.REFUSED);
+    expect(refused.io.stdout).toEqual(["wt_thread000005", "to local/%1#aaaa, agent-x, repo#one", THREAD_DEPTH_WORDS]);
+    const json = deps(b, inPane("%2"), { mintId: () => "wt_thread000006" });
+    expect(await cmdWalkyReply(json, ["--json", last, "fifth reply json"])).toBe(EXIT.REFUSED);
+    expect(JSON.parse(json.io.stdout[0]!)).toMatchObject({ id: "wt_thread000006", receipts: [{ state: "refused", reason: THREAD_DEPTH }] });
+    // Starting a new thread with `send` to the same address continues past the reply chain cap.
+    const fresh = deps(b, inPane("%2"), { mintId: () => "wt_thread000007" });
+    expect(await cmdWalkySend(fresh, ["local/%1#aaaa", "continuing wt_thread000004: recap and next step"])).toBe(EXIT.OK);
+    expect(fresh.io.stdout.at(-1)).toBe("typed into the pane");
+  });
+
   socketTest("--subject rides the send and the reply: the typed line says what it is about, and so does the inbox (M98 spec 07)", async () => {
     const b = await bridge();
     expect(await cmdWalkySend(deps(b, inPane("%1"), { mintId: () => "wt_aaaaaaaaaaa1" }), ["local/%2", "--subject", "export tests are green", "all 41 pass"])).toBe(EXIT.OK);
@@ -729,6 +752,12 @@ describe("reply, inbox, status, who", () => {
     expect(SENDER_OFF_WORDS).toBe(stateWords({ ...receipt, reason: SENDER_OFF }));
     // The machine-wide switch keeps its bare word.
     expect(stateWords({ ...receipt, reason: "off" })).toBe("not sent: off");
+  });
+
+  test("the receipt wording for thread depth names how to start a new thread (#934)", () => {
+    const receipt = { id: "wt_aaaaaaaaaaa1", target: "local/%2", state: "refused", reason: THREAD_DEPTH, verified: "local", at: 1, by: "solo" } as const;
+    expect(stateWords(receipt)).toBe('not sent: thread depth. To go on, start a new thread: collie walky send <address> "<text>"');
+    expect(THREAD_DEPTH_WORDS).toBe(stateWords(receipt));
   });
 
   /** A bridge whose panes carry the flag a real `WalkyOff` holds, as bridge/index.ts wires it. */

@@ -214,8 +214,16 @@ them. Your operator still can. `{{COLLIE_BIN}} walky on` turns it on again. The 
 - If your operator tells you to send, send it as given, test message or not. Otherwise, do a
   one-command job yourself.
 
-A body is limited to 4,000 characters. Each session may send 30 messages in 10 minutes, two sessions may trade 6 in 10
-minutes, and a reply chain stops after 4 replies. A refusal says which limit it hit. Do not work around it.
+A body is limited to 4,000 characters. Each session may send 30 messages in 10 minutes, two sessions may trade 12 in 10
+minutes, and a reply chain stops after 4 replies. A refusal says which limit it hit. Do not work around rate or pair
+limits.
+
+The 4-reply limit stops runaway reply loops, not real work. When `reply` is refused with `thread depth` and the
+exchange still has an open question or a result someone is waiting on, start a new thread with `send` to the same
+address (from `who`), not `reply`. Write a self-contained body that names the earlier message it continues (for example
+"continuing wt_k3f9x2m8q1a0") with a short recap. Starting a fresh `send` after `thread depth` is allowed and is not
+working around the limit; the rate and pair limits still apply. Do this only when useful work remains: a thread that is
+just "thanks" or "got it" should still end there.
 
 If a send prints `not sent: off`, or the command cannot find a bridge, tell your operator. Do not work around it.
 

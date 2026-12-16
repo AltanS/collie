@@ -37,7 +37,7 @@ import { MEMBER_LIMIT, PAIR_LIMIT, pairKey, RateLimiter, senderKey } from "./rat
 import { HERE_FROM_PHONE, hereWithoutFolder, MEMBER_UNREACHABLE, OUT_OF_SCOPE, RefusalCounter, scopeEmpty, scopeIsMember, scopeTooWide, type RefusalCounts } from "./refusals.ts";
 import { seenHash, WalkySeen } from "./seen.ts";
 import { groupOfSpace, sameSpace, type WalkySpace } from "./space.ts";
-import { formatEnvelope, receiptReason, SEND_ID, RESTING, SENDER_OFF, WALKY_OFF, type BorderVerdict, type WalkyMessage, type WalkyReceipt, type WalkyReceiptState, type WalkyTarget, type WalkyVerified } from "./types.ts";
+import { formatEnvelope, receiptReason, SEND_ID, RESTING, SENDER_OFF, THREAD_DEPTH, WALKY_OFF, type BorderVerdict, type WalkyMessage, type WalkyReceipt, type WalkyReceiptState, type WalkyTarget, type WalkyVerified } from "./types.ts";
 
 /**
  * How long a held send may wait before the message is left in the inbox only: one clock per message,
@@ -286,8 +286,9 @@ interface ReceiptExtra {
   readonly overDraft?: boolean;
 }
 
-/** The deepest reply chain a message may sit in: a fifth reply in a row is refused `thread depth`. */
+/** The deepest reply chain a message may sit in: a fifth reply in a row is refused {@link THREAD_DEPTH}. */
 export const THREAD_DEPTH_MAX = 4;
+export { THREAD_DEPTH };
 
 /**
  * Whether two messages under one id are the same message. The sender's clock (`at`) is left out: a
@@ -615,7 +616,7 @@ export class WalkyDeliverer {
     if (remote && options.localOnly === true) return refuse("no such pane");
     if (message.from.address !== null && this.ownPane(message.from.address, message.to)) return refuse("that is your own pane");
     if (this.senderOff(message, sender)) return refuse(SENDER_OFF);
-    if (this.threadDepth(message) > THREAD_DEPTH_MAX) return refuse("thread depth");
+    if (this.threadDepth(message) > THREAD_DEPTH_MAX) return refuse(THREAD_DEPTH);
     if (remote) return this.capped(message, 1, options) ?? this.remote(message, address.memberId, sender);
     if (!this.deps.enabled()) return refuse("off");
     const panes = this.deps.host.panes();
@@ -926,7 +927,7 @@ export class WalkyDeliverer {
     if (!resolved.ok) return refuse(resolved.reason);
     const { reach } = resolved;
     if (address.kind === "workspace" && address.branch === null && this.isMemberWord(address.repo)) return refuse(scopeIsMember(address.repo));
-    if (this.threadDepth(message) > THREAD_DEPTH_MAX) return refuse("thread depth");
+    if (this.threadDepth(message) > THREAD_DEPTH_MAX) return refuse(THREAD_DEPTH);
     // A member hands the scope to its lead whole: one token from the sender's bucket, and the lead expands it.
     if (this.deps.outcomesOnLead === true && this.deps.routeRemote !== undefined) {
       const caps = this.scopeCaps(message, [], options, true);
@@ -1002,7 +1003,7 @@ export class WalkyDeliverer {
     if (held !== undefined) return [held];
     const resolved = this.scopeOf(message, address);
     if (!resolved.ok) return refuse(resolved.reason);
-    if (this.threadDepth(message) > THREAD_DEPTH_MAX) return refuse("thread depth");
+    if (this.threadDepth(message) > THREAD_DEPTH_MAX) return refuse(THREAD_DEPTH);
     if (!this.deps.enabled()) return refuse("off");
     const named = this.deps.host.panes().filter((pane) => pane.paneId === options.pane);
     if (named.length > 1) return refuse("ambiguous pane");

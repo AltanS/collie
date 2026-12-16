@@ -183,10 +183,17 @@ describe("the rendered skill", () => {
     // 185 until the skill taught the hill and tricks (two short parts, about 30 lines), 225 with the wording rules,
     // 230 with the `who` columns and the addressing text (session names) beside the data-path wording (M99),
     // 245 with the recipient rules and the two lines `send` prints (the pick tests of 2026-11-23),
-    // 256 with the rule on when to reply (no reply loops).
-    expect(WALKY_TALKY_SKILL_TEMPLATE.split("\n").length).toBeLessThan(260);
+    // 256 with the rule on when to reply (no reply loops),
+    // 264 with the thread depth recovery rule (#934).
+    expect(WALKY_TALKY_SKILL_TEMPLATE.split("\n").length).toBeLessThan(270);
     expect(WALKY_TALKY_SKILL_TEMPLATE).not.toContain("—");
     for (const verb of ["who", "send", "reply", "inbox"]) expect(WALKY_TALKY_SKILL_TEMPLATE).toContain(`walky ${verb}`);
+    // Pair limit matches PAIR_LIMIT (12) and thread depth tells agents how to continue real work (#934).
+    expect(flat).toContain("two sessions may trade 12 in 10 minutes");
+    expect(flat).not.toContain("trade 6 in 10");
+    expect(flat).toContain("The 4-reply limit stops runaway reply loops, not real work.");
+    expect(flat).toContain("start a new thread with `send` to the same address (from `who`), not `reply`");
+    expect(flat).toContain("Starting a fresh `send` after `thread depth` is allowed and is not working around the limit; the rate and pair limits still apply.");
   });
 
   test("the block form drops the front matter and wraps the body in the markers", () => {
