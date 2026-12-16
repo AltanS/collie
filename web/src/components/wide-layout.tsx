@@ -191,8 +191,8 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
   const byColumn = useMemo(() => new Map(herd.map((p) => [columnKeyOf(p, places), p])), [herd, places]);
   const byRow = useMemo(() => new Map(herd.map((p) => [paneRowKey(p), p])), [herd]);
   const spaces = useMemo(
-    () => spacesInOrder(root.agents, root.shellPanes, { order: "fixed", tabs: root.tabs, servers: root.servers }),
-    [root.agents, root.shellPanes, root.tabs, root.servers],
+    () => spacesInOrder(root.agents, root.shellPanes, { order: "fixed", tabs: root.tabs, servers: root.servers, scope, sessions: root.sessions }),
+    [root.agents, root.shellPanes, root.tabs, root.servers, scope, root.sessions],
   );
   const spaceKeys = useMemo(() => spaces.map((g) => (g.panes[0] === undefined ? g.key : spaceKeyOf(g.panes[0], places))), [spaces, places]);
 

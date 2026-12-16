@@ -10,9 +10,10 @@
 //
 // ── WHAT DECIDES THE ORDER ───────────────────────────────────────────────────
 // Groups run by MACHINE first, in the order of the snapshot's `servers` list (the lead leads, then
-// peers by member id), then by WORKSPACE NUMBER — the multiplexer's own numbering, the same order
-// the space strip and the space navigator use. A crew's two machines therefore never interleave
-// their workspaces, which numbering alone would do, because both machines number from 1. A machine
+// peers by member id), then by SESSION when widened (in the host's `sessions` order, falling back to
+// first-met order), then by WORKSPACE NUMBER — the multiplexer's own numbering, the same order
+// the space strip and the space navigator use. Two machines or two widened sessions therefore never
+// interleave their workspaces, which numbering alone would do, because each numbers from 1. A machine
 // the caller passes no `servers` for falls back to the order its first pane was met in, which the
 // bridge now sends in place order too.
 //
@@ -29,7 +30,7 @@
 // verbatim, and it is deliberate.
 //
 // Pure and host-aware, so a crew's two `w1`s are two workspaces (lib/hosts.ts § spaceKey).
-import { hostKey, leadHost, paneSpaceKey, primarySession, scopeHostKey, sessionsOnHost, spaceKey } from "./hosts";
+import { hostKey, leadHost, paneSpaceKey, primarySession, scopeHostKey, serverFor, sessionsOnHost, spaceKey } from "./hosts";
 import { PLACE_SEP, panePlaceParts } from "./pane-name";
 import { repoNameOf, repoRootKey, uniqueRootByRepo } from "./spaces";
 import type { AgentView, ServerSummary, SessionSummary, TabView, WorkspaceView } from "./types";
@@ -100,12 +101,20 @@ interface Bucket {
   heading: string | undefined;
   /** The machine's place in `servers`, or after them in first-met order — the outermost sort key. */
   hostSeq: number;
-  /** The multiplexer's own workspace number — the sort key within one machine. */
+  /** The session's place in `sessions` on that host (or first-met order when absent), -1 for unwidened panes. */
+  sessionSeq: number;
+  /** The multiplexer's own workspace number — the sort key within one machine and session. */
   workspaceNumber: number;
   /** Where this workspace was first met, so two workspaces sharing a number still have an order. */
   seq: number;
   spaceSeqs: Map<string, number>;
   tabs: Map<string, TabBucket>;
+}
+
+/** Locale order first, with raw code-unit order as a strict tie-breaker so distinct strings never compare equal. */
+function compareIds(a: string, b: string): number {
+  if (a === b) return 0;
+  return a.localeCompare(b) || (a < b ? -1 : 1);
 }
 
 /**
@@ -114,7 +123,7 @@ interface Bucket {
  */
 export const byPlaceInTab = (a: AgentView, b: AgentView) =>
   (a.tabPosition ?? Number.MAX_SAFE_INTEGER) - (b.tabPosition ?? Number.MAX_SAFE_INTEGER) ||
-  a.paneId.localeCompare(b.paneId);
+  compareIds(a.paneId, b.paneId);
 
 /**
  * `(host, session, workspaceId)`. A workspace id is unique only within one session on one machine,
@@ -128,14 +137,13 @@ export function workspaceGroupKey(pane: AgentView): string {
 
 /**
  * Whether a pane on `host` with `paneSession` (`pane.session`, or `undefined` when unwidened)
- * belongs to the session that `workspaces` on `host` came from.
+ * belongs to the session that `workspaces` and `tabs` on `host` came from.
  *
- * On the lead (or solo), `localSnapshot` reads `workspaces` from `scope.session` when the lead is
- * addressed and from its primary session when a peer is addressed. On a crew peer, `SWEEP_VIEW`
- * (`bridge/crew/merge.ts`) always sweeps `workspaces` from the peer's primary session, while
- * `narrowPeerBody` strips `pane.session` after filtering to `scope.session` — so an untagged pane
- * on an addressed peer belongs to `scope.session`, which matches `workspaces` only when
- * `scope.session` is absent or is that peer's primary session.
+ * When the lead names `ServerSummary.topologySession` for `host`, that session owns `workspaces` and `tabs`
+ * (issue #785 on a peer, or a named non-primary session on the lead). Otherwise: on the lead (or solo),
+ * `localSnapshot` reads them from `scope.session` when the lead is addressed and from its primary session
+ * when a peer is addressed; on a crew peer, `SWEEP_VIEW` (`bridge/crew/merge.ts`) supplies the peer's
+ * primary session until a non-primary topology arrives.
  */
 function isInWorkspaceMetadataSession(
   host: string,
@@ -147,13 +155,14 @@ function isInWorkspaceMetadataSession(
   const lead = leadHost(servers) ?? "";
   const addressed = scopeHostKey(scope ?? {}, servers);
   const primary = primarySession(sessions && sessionsOnHost(sessions, { host }, servers));
-  const metaSession = host === lead && host === addressed ? (scope?.session ?? primary) : primary;
+  const server = serverFor(servers, host === "" ? undefined : host);
+  const metaSession = server?.topologySession ?? (host === lead && host === addressed ? (scope?.session ?? primary) : primary);
   if (paneSession !== undefined) {
     return metaSession !== undefined && paneSession === metaSession;
   }
   if (host !== addressed || scope?.session === undefined) return true;
-  if (host === lead) return true;
-  return primary !== undefined && scope.session === primary;
+  if (host === lead) return server?.topologySession === undefined || server.topologySession === scope.session;
+  return metaSession !== undefined && scope.session === metaSession;
 }
 
 /**
@@ -256,6 +265,34 @@ export function groupPanesByWorkspace(
   const hostSeqs = new Map<string, number>(servers?.map((sv, i) => [sv.id, i]));
   const leadRank = servers?.findIndex((sv) => sv.isLead) ?? -1;
   if (leadRank >= 0 && !hostSeqs.has("")) hostSeqs.set("", leadRank);
+  const lead = leadHost(servers) ?? "";
+  // Seeded from `sessions`, so widened multi-session panes stay grouped by session instead of interleaving
+  // workspace numbers across sessions. Sessions absent from `sessions` keep their first-met bridge order,
+  // matching `hostSeqs` above.
+  const sessionSeqs = new Map<string, number>();
+  sessions?.forEach((s, i) => {
+    const sh = hostKey(s);
+    const k = `${sh}${KEY_SEP}${s.name}`;
+    if (!sessionSeqs.has(k)) sessionSeqs.set(k, i);
+  });
+  let unknownSessionSeq = sessions?.length ?? 0;
+  const seqOfSession = (host: string, session: string | undefined): number => {
+    if (session === undefined) return -1;
+    const directKey = `${host}${KEY_SEP}${session}`;
+    const direct = sessionSeqs.get(directKey);
+    if (direct !== undefined) return direct;
+    if (host === "" && lead !== "") {
+      const viaLead = sessionSeqs.get(`${lead}${KEY_SEP}${session}`);
+      if (viaLead !== undefined) return viaLead;
+    }
+    if (host !== "") {
+      const untagged = sessionSeqs.get(`${KEY_SEP}${session}`);
+      if (untagged !== undefined) return untagged;
+    }
+    const assigned = unknownSessionSeq++;
+    sessionSeqs.set(directKey, assigned);
+    return assigned;
+  };
   let workspaceSeq = 0;
   let tabSeq = 0;
 
@@ -293,6 +330,7 @@ export function groupPanesByWorkspace(
         label: parent !== undefined ? parent.label.trim() || parent.workspaceId : panePlaceParts(pane).space,
         heading: parent === undefined && inMetaSession ? unfoldedHeading(pane) : undefined,
         hostSeq,
+        sessionSeq: seqOfSession(host, pane.session),
         workspaceNumber: effectiveNumber,
         seq: workspaceSeq++,
         spaceSeqs: new Map(),
@@ -310,10 +348,13 @@ export function groupPanesByWorkspace(
     const tabKey = `${pane.workspaceId}${KEY_SEP}${pane.tabId}`;
     let tab = bucket.tabs.get(tabKey);
     if (tab === undefined) {
+      // Only panes belonging to the session `tabs` came from take ranks from `tabs`; other sessions
+      // in a widened body keep their bridge arrival tab order.
+      const rank = inMetaSession ? tabRank(pane) : unknownTabRank;
       tab = {
         worktreeRank: parent !== undefined && pane.workspaceId !== parent.workspaceId ? 1 : 0,
         spaceOrder: order === "fixed" ? pane.workspaceNumber * 1e6 + spaceSeq : spaceSeq,
-        seq: order === "fixed" ? tabRank(pane) * 1e6 + tabSeq++ : tabSeq++,
+        seq: order === "fixed" ? rank * 1e6 + tabSeq++ : tabSeq++,
         agents: [],
         shells: [],
       };
@@ -328,7 +369,10 @@ export function groupPanesByWorkspace(
   return [...byKey.values()]
     .toSorted(
       (a, b) =>
-        a.hostSeq - b.hostSeq || a.workspaceNumber - b.workspaceNumber || a.seq - b.seq,
+        a.hostSeq - b.hostSeq ||
+        a.sessionSeq - b.sessionSeq ||
+        a.workspaceNumber - b.workspaceNumber ||
+        a.seq - b.seq,
     )
     .map((g) => ({
       key: g.key,

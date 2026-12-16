@@ -886,6 +886,11 @@ export interface ServerSummary {
    * (lib/machines.ts). Absent on an older member: such a row is a machine of its own.
    */
   readonly host?: string;
+  /**
+   * The non-primary session whose own `workspaces` and `tabs` this merged snapshot carries for this
+   * machine. Absent means the machine's primary session (or a lead older than the field).
+   */
+  readonly topologySession?: string;
   /** Epoch ms, stamped by the LEAD on receipt — never the peer's clock (§10.2). `0` = never answered. */
   lastSeenAt: number;
 }
