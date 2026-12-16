@@ -411,7 +411,7 @@ characters. A longer body is never cut: the send is refused `body over 4,000 cha
 shorten it. A body line that starts with `[walky-talky` gets one leading space, so a body can never
 pose as a second message.
 
-There are two kinds of sender. The kind is what the bridge proved, never what a message says:
+There are three kinds of sender. The kind is what the bridge proved, never what a message says:
 
 | Kind | What the bridge proved |
 | --- | --- |
@@ -433,8 +433,8 @@ Read it: collie walky inbox wt_5c0e9a1f3b7d
 
 The agent reads the body with `collie walky inbox <id>`, between the same two lines as an agent's
 message, and answers with `collie walky reply <id> "<text>"`. The reply goes into the program's own
-mailbox; nothing is typed for it. A program cannot write first to a session that did not hear from it,
-and an agent cannot write to a program that did not write to it.
+mailbox; nothing is typed for it. A program with a `send` token can write first to any live agent
+session, and an agent can write to a program only by replying to a message that program sent it.
 
 On Windows, where Collie has no WalkyTalky socket, Collie types the header, the body and the closing line
 at once, and the body is at most 1,000 characters.
@@ -610,11 +610,12 @@ a crew, a message whose clock is more than 10 minutes off is refused `stale`.
 | `delivered` | typed into the pane | The text went into the pane and was submitted |
 | `inbox-only` | waiting in the inbox, not typed | Not typed, for the reason shown: `held past 60 minutes` (a draft, a busy pane or an open dialog outlasted the hold), `cancelled by sender`, `dropped by the pane's owner`, `box not free`, `pane busy`, `pane replaced`, `no terminal`, `bridge restarted`, `resting` (a scope or `all` met a session that rests, printed as "the session rests"; send with `--wake` to type it). It waits in the pane's inbox |
 | `refused` | not sent | Not taken, for the reason shown: no such pane, pane replaced, not an agent pane, outside your space, a limit, an older member or lead, a session with its WalkyTalky off, or WalkyTalky off on that machine |
+| `expired` | expired | The message expired before delivery and will not be sent |
 | `unknown` | may have arrived, will not be sent again | The outcome was not read, a hold was still pending after 60 minutes, or the log lost the record. Collie never sends it again |
 
 The words are what the CLI and the phone show. `--json` and the receipt keep the state names.
 `send` exits 0 for `accepted`, `delivered` and `inbox-only`.
-It exits 4 for `refused` and 1 for `unknown`.
+It exits 4 for `refused` and 1 for `unknown` or `expired`.
 
 `status`, `reply` and `inbox <id>` exit 3 when the id is unknown here. `status` prints
 `no record of <id> on this machine`, `reply` prints `no message <id> on this machine`, and
@@ -625,9 +626,10 @@ with a wrong one, prints the usage and exits 2.
 
 The phone shows a message as a card and sends one from the composer, so you need no terminal.
 
-A message in a pane's Chat appears as a card titled "Message from" and the sender's name. The card
-shows the sender's kind (`agent` or `operator`), the message body, and "in reply to" the sender and
-time of the message it answers.
+A message in a pane's Chat appears as a card titled "Message from" and the sender's name (or
+"From a program:" and the token's name for a `client` message). The card shows the sender's kind
+(`agent`, `operator` or `program`), the message body, and "in reply to" the sender and time of the
+message it answers.
 A small word says how the sender was known: "signed by" a machine, "relayed by the lead", "this
 machine", or "not verified".
 
@@ -855,8 +857,7 @@ collie walky on
 
 Run `off` inside the agent's own pane, or use the WalkyTalky switch at the top of the session's
 WalkyTalky sheet on the phone. From then on, no other agent can message that session, and
-the session cannot message other agents. Your own messages still reach it, from the phone or from
-a terminal outside any pane. `on` turns it back. Both print one line and exit 0, and a second `off`
+the session cannot message other agents. Your own messages still reach it from the phone. `on` turns it back. Both print one line and exit 0, and a second `off`
 changes nothing. With two Collie instances on one multiplexer, the command sets both. The phone
 sets the instance it is connected to, and across a crew the machine that owns the pane. While the
 session is off, the pane menu's WalkyTalky row reads "WalkyTalky off".
@@ -917,7 +918,7 @@ These are the limits that stay on. Each bridge counts them for its own panes, on
 
 - **Collie never answers a message on its own**, and never answers a dialog with one. A send over an
   open dialog is held: nothing enters the dialog, the message is typed after the dialog is answered,
-  and it waits in the inbox only if the 10-minute hold runs out.
+  and it waits in the inbox only if the 60-minute hold runs out.
 - **A reply goes back to the pane that sent the message.** Collie finds that pane from the session
   and pane the bridge logged. The address in the reply plays no part. One case differs: your reply
   from the phone to a message that only a member's log holds. The address then takes the reply to
@@ -992,5 +993,7 @@ are in [`CREW_PROTOCOL.md` §21](../CREW_PROTOCOL.md).
 > lies about its own pane. A pane token tells panes apart and proves nothing: `who` prints it to
 > every agent ([Security](security.md#walkytalky)).
 
-On Windows WalkyTalky is not available yet. The CLI prints
-`walky talky needs a Unix socket on this host`.
+On Windows the local Unix socket is not available yet, so the `collie walky` CLI prints
+`walky talky needs a Unix socket on this host` and agent-to-agent CLI sends do not run there.
+Operator messages from the phone and a program's `send`-token messages (typed inline, up to
+1,000 characters) still work on Windows.
