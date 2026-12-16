@@ -4566,3 +4566,12 @@ On Claude Code 2.1.348 with `"theme": "light"` (or `"auto"` resolving to light),
 |---|---|---|
 | `claude--v2-1-348-light-idle--w100.txt` | `idle` | Empty box showing `Try "refactor <filepath>"` in `rgb(95,95,95)` with no faint attribute: reads empty via `idle.placeholders.fg` |
 | `claude--v2-1-348-light-draft--w100.txt` | `draft` | The same light-theme screen holding a typed draft `fix the failing tests` in default ink: reads as a draft |
+
+## Claude Code 2.1.350 `CLAUDE_CONFIG_DIR` warning over slash-command list (2026-12-16, Herdr ANSI, 120 columns)
+
+When `CLAUDE_CONFIG_DIR` is set (as with Collie Accounts), Claude Code 2.1.350 draws a wrapped yellow `⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set · …` warning directly under the box's bottom rule, above both the idle mode row and the slash-command completion list. Both files live in `web/src/fixtures/surface/`, captured live from Herdr in the browser leg with the config path replaced by `~/.config/collie/accounts/work/CLAUDE.md`. Pinned by `web/src/lib/surface/command-list.test.ts` and `bridge/surface/protocol.claude-21350.test.ts`.
+
+| Fixture | State | What it shows |
+|---|---|---|
+| `claude--v2-1-350-config-dir-idle--w120.txt` | `idle` | Empty box over the two-row `⚠` `CLAUDE_CONFIG_DIR` warning and `⏸ manual mode on · ? for shortcuts`: reads idle, free |
+| `claude--v2-1-350-config-dir-slash-model--w120.txt` | `draft` | Box holding `/model` over the two-row `⚠` warning and the eight-row slash list pointed at `❯ /model`: reads own command list via `commandList.header`, `modal: "none"` |

@@ -104,7 +104,12 @@
         "commandList": {
           "pointer": "^ {1,4}❯ (?<command>[/…]\\S+)(?: +\\S.*)?$",
           "entry": "^ {2,6}(?<command>[/…]\\S+)(?: +\\S.*)?$",
-          "wrapped": "^ {8,}\\S"
+          "wrapped": "^ {8,}\\S",
+          "header": {
+            "pattern": "^ {0,4}⚠ \\S",
+            "maxRows": 8
+          },
+          "headerNote": "Claude Code 2.1.350 (browser leg 2026-12-16): when CLAUDE_CONFIG_DIR is set (Collie Accounts and isolated configs), Claude draws a wrapped `⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set · …` warning directly under the box's bottom rule and above its slash-command completion list (same slot as `⚠ Transcript saving is off …`). Without naming this header, `ownCommandList` returned null, the eight-row `/model` list read as a strong modal cue (`modal: unreadable`), and every slash command from the phone stopped at `typed_not_submitted (modal_cue)`. Up to eight rows covers wrapped paths on narrow panes; `withoutCommandList` blanks only the list rows, so any modal cue inside the header rows still stops a send. Fixtures surface/claude--v2-1-350-config-dir-slash-model--w120 and surface/claude--v2-1-350-config-dir-idle--w120."
         }
       }
     },

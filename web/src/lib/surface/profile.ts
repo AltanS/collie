@@ -230,6 +230,13 @@ export interface CommandListRows {
    */
   readonly sides?: readonly CommandListSide[];
   /**
+   * The harness's own rows that may stand between the box's bottom edge and a list drawn under the box
+   * (a wrapped `⚠ …` warning banner): the first row matches `pattern`, no row in the header is blank,
+   * and the header is at most `maxRows` tall. The rows are left in place for modal cues, so a dialog
+   * cue there still stops a send. Optional: with none, the list opens on the row straight under the edge.
+   */
+  readonly header?: CommandListHeader;
+  /**
    * The harness's own rows that stay on screen under a list drawn under the box (a folder row and a
    * stats row): the first row after the list matches `pattern`, and from it to the screen's last row
    * the rows are one run with no blank row, at most `maxRows` tall. Optional: with none, the list runs
@@ -353,6 +360,14 @@ export interface PopupRows {
 
 /** A side of the box a command list stands on. */
 export type CommandListSide = "under" | "above" | "inside";
+
+/** The rows that may stand over a command list drawn under the box ({@link CommandListRows.header}). */
+export interface CommandListHeader {
+  /** A regular expression source for the header's first row, matched with its trailing space cut. */
+  readonly pattern: string;
+  /** The header's most rows, wrapped lines included. */
+  readonly maxRows: number;
+}
 
 /** The rows that stay under a command list drawn under the box ({@link CommandListRows.footer}). */
 export interface CommandListFooter {
@@ -1516,7 +1531,8 @@ function commandList(value: JsonValue | undefined): CommandListRows {
   const base: CommandListRows = { pointer: one("pointer"), entry: one("entry"), wrapped: one("wrapped") };
   const withLead = node.lead === undefined ? base : { ...base, lead: commandListLead(node.lead, `${path}.lead`) };
   const withSides = node.sides === undefined ? withLead : { ...withLead, sides: commandListSides(node.sides, `${path}.sides`) };
-  const withFooter = node.footer === undefined ? withSides : { ...withSides, footer: commandListFooter(node.footer, `${path}.footer`) };
+  const withHeader = node.header === undefined ? withSides : { ...withSides, header: commandListBand(node.header, `${path}.header`) };
+  const withFooter = node.footer === undefined ? withHeader : { ...withHeader, footer: commandListBand(node.footer, `${path}.footer`) };
   const withNamespaces = node.namespaces === undefined ? withFooter : { ...withFooter, namespaces: commandListNamespaces(node.namespaces, `${path}.namespaces`) };
   if (node.pointerBold !== undefined && node.pointerBold !== true && node.pointerBold !== false) fail(`${path}.pointerBold`, "must be true or false");
   if (node.argumentHint !== undefined && node.argumentHint !== true && node.argumentHint !== false) fail(`${path}.argumentHint`, "must be true or false");
@@ -1567,7 +1583,7 @@ function commandListSides(value: JsonValue, path: string): CommandListSide[] {
   return sides.filter((side): side is CommandListSide => side === "under" || side === "above" || side === "inside");
 }
 
-function commandListFooter(value: JsonValue, path: string): CommandListFooter {
+function commandListBand(value: JsonValue, path: string): CommandListHeader {
   const node = object(value, path);
   const compiled = pattern(field(node, "pattern", path), `${path}.pattern`);
   if (compiled.test("")) fail(`${path}.pattern`, "must not match a blank row");

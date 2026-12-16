@@ -42,6 +42,7 @@ interface CompiledCommandList {
   readonly pointerBold: boolean;
   readonly pointerFill: boolean;
   readonly inEdgeRun: boolean;
+  readonly header: { readonly pattern: RegExp; readonly maxRows: number } | null;
   readonly footer: { readonly pattern: RegExp; readonly maxRows: number } | null;
   readonly notForText: RegExp | null;
 }
@@ -64,6 +65,7 @@ function listPatterns(list: CommandListRows): CompiledCommandList {
     pointerBold: list.pointerBold === true,
     pointerFill: list.pointerFill === true,
     inEdgeRun: list.inEdgeRun === true,
+    header: list.header === undefined ? null : { pattern: new RegExp(list.header.pattern, "u"), maxRows: list.header.maxRows },
     footer: list.footer === undefined ? null : { pattern: new RegExp(list.footer.pattern, "u"), maxRows: list.footer.maxRows },
     notForText: list.notForText === undefined ? null : new RegExp(list.notForText, "u"),
   };
@@ -179,17 +181,17 @@ function withAlias(read: CommandListRead, alias: string | null): CommandListRead
 }
 
 /**
- * The list under the bottom edge `bottom`: the first row under it is an entry, every other non-blank
- * row is an entry or a row that is no entry, at most one carries the pointer, and the list runs to the
+ * The list starting straight on row `first`: the first row is an entry, every other non-blank row is
+ * an entry or a row that is no entry, at most one carries the pointer, and the list runs to the
  * screen's last row, or to the profile's footer under it. Anything else there (a dialog, a status row
- * the profile does not name, a second pointer, a gap right under the edge) is no list.
+ * the profile does not name, a second pointer, a gap before the first entry) is no list.
  */
-function listUnder(texts: readonly string[], bottom: number, patterns: CompiledCommandList, rows?: readonly FrameRow[], fill?: FrameRow): CommandListRead | null {
+function listUnderFrom(texts: readonly string[], first: number, patterns: CompiledCommandList, rows?: readonly FrameRow[], fill?: FrameRow): CommandListRead | null {
   let pointed: string | null = null;
   let alias: string | null = null;
   const entries: string[] = [];
-  let last = bottom;
-  for (let i = bottom + 1; i < texts.length; i++) {
+  let last = first - 1;
+  for (let i = first; i < texts.length; i++) {
     const text = texts[i]!.trimEnd();
     if (isBlank(text)) {
       if (entries.length === 0) return null;
@@ -212,7 +214,29 @@ function listUnder(texts: readonly string[], bottom: number, patterns: CompiledC
     }
     last = i;
   }
-  return entries.length === 0 ? null : withAlias({ pointed, side: "under", first: bottom + 1, last, entries }, alias);
+  return entries.length === 0 ? null : withAlias({ pointed, side: "under", first, last, entries }, alias);
+}
+
+/**
+ * The list under the bottom edge `bottom`: either starting straight under the edge ({@link listUnderFrom}),
+ * or standing under the profile's header (`commandList.header`) when the first row under the edge matches
+ * `header.pattern`, no row in the header is blank or carries the list's pointer, and the header is at most
+ * `header.maxRows` tall. The returned span covers only the list's own rows, so the header rows stay visible
+ * to modal cues.
+ */
+function listUnder(texts: readonly string[], bottom: number, patterns: CompiledCommandList, rows?: readonly FrameRow[], fill?: FrameRow): CommandListRead | null {
+  const direct = listUnderFrom(texts, bottom + 1, patterns, rows, fill);
+  if (direct !== null) return direct;
+  const header = patterns.header;
+  if (header === null || bottom + 1 >= texts.length || !header.pattern.test(texts[bottom + 1]!.trimEnd())) return null;
+  for (let skip = 1; skip <= header.maxRows && bottom + 1 + skip < texts.length; skip++) {
+    const passed = texts[bottom + skip]!.trimEnd();
+    if (isBlank(passed)) return null;
+    if (listRow(passed, patterns, rows?.[bottom + skip], fill)?.kind === "pointer") return null;
+    const read = listUnderFrom(texts, bottom + 1 + skip, patterns, rows, fill);
+    if (read !== null) return read;
+  }
+  return null;
 }
 
 /**
@@ -451,20 +475,29 @@ export function anyListRow(texts: readonly string[], first: number, last: number
 }
 
 /**
- * The row a box past its own list would end on: from the screen's last non-blank row (`end` - 1) up,
- * at most `reach` rows, the first row that is no list row and whose rows under it read as a list with
- * a pointer ({@link listUnder}). Only one row can: a row higher up has that row under it, which is no
- * list row. The frame module tries a box there when it found none at the screen's end, and keeps one
- * only when the list is its own. Null on a profile whose list never stands under the box.
+ * The rows a box past its own list could end on: from the screen's last non-blank row (`end` - 1) up,
+ * at most `reach` rows, the first row that is no list row and whose rows straight under it read as a list
+ * with a pointer ({@link listUnderFrom}), followed by the row over any matching header (`commandList.header`)
+ * ending on that row. The frame module tries each in order when it found no box at the screen's end, and
+ * keeps one only when the list is its own. Empty on a profile whose list never stands under the box.
  */
-export function listedBottom(texts: readonly string[], end: number, reach: number, list: CommandListRows | undefined): number | null {
-  if (list === undefined) return null;
+export function listedBottoms(texts: readonly string[], end: number, reach: number, list: CommandListRows | undefined): number[] {
+  if (list === undefined) return [];
   const patterns = listPatterns(list);
-  if (!patterns.under) return null;
+  if (!patterns.under) return [];
   for (let b = end - 2; b >= 0 && end - 1 - b <= reach; b--) {
     if (isBlank(texts[b]!) || listRow(texts[b]!.trimEnd(), patterns) !== null) continue;
-    const read = listUnder(texts, b, patterns);
-    if (read !== null && read.pointed !== null) return b;
+    const read = listUnderFrom(texts, b + 1, patterns);
+    if (read === null || read.pointed === null) continue;
+    const bottoms = [b];
+    if (patterns.header !== null) {
+      for (let h = b; h >= 1 && b - h < patterns.header.maxRows; h--) {
+        const row = texts[h]!.trimEnd();
+        if (isBlank(row)) break;
+        if (patterns.header.pattern.test(row)) bottoms.push(h - 1);
+      }
+    }
+    return bottoms;
   }
-  return null;
+  return [];
 }

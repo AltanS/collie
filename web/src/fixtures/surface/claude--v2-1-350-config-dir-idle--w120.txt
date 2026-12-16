@@ -1,0 +1,14 @@
+[0m[38;2;168;168;168m✻[0m [0m[38;2;168;168;168mChurned for 23s · done 11:51 PM[0m
+
+[0m[38;2;168;168;168m[48;2;50;50;50m❯ [0m[38;2;255;255;255m[48;2;50;50;50mStream note: reply with only the word PINEAPPLE-OK.[0m[48;2;50;50;50m                                                                   [0m
+
+[0m[38;2;255;255;255m●[0m PINEAPPLE-OK
+
+[0m[38;2;168;168;168m✻ Baked for 0s · done 11:51 PM[0m
+
+[0m[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+❯ [0m[7m [0m
+[0m[38;2;136;136;136m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [0m[38;2;255;193;7m⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set · to keep using [0m
+  [0m[38;2;255;193;7mCLAUDE.md, add @~/.claude/CLAUDE.md to ~/.config/collie/accounts/work/CLAUDE.md[0m
+  [0m[38;2;168;168;168m⏸ manual mode on · ? for shortcuts[0m

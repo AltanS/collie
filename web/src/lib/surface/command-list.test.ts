@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { fixtureRows, SURFACE_FIXTURES_DIR } from "../../test/surface-corpus";
 import { commandListNear, openedByText, openListUnder, ownListUnder, pointsAt, staleListUnder, type CommandListRead } from "./command-list";
+import { ownCommandList, readCues, readCuesFor, withoutCommandList } from "./cues";
+import { surfaceOfScreen } from "./fold";
 import { findInputFrame, rowText } from "./frame";
 import { requireProfile } from "./profile";
 
@@ -405,5 +407,141 @@ describe("omp's file popup under a path (notForText)", () => {
     const frame = findInputFrame(sheet, OMP)!;
     const list = commandListNear(sheet.map(rowText), frame.top, frame.bottom, LIST, undefined, frame.interior.prompt, "/mo");
     expect(list).toMatchObject({ pointed: "/model", side: "under" });
+  });
+});
+
+// Claude Code 2.1.350 (browser leg 2026-12-16): when CLAUDE_CONFIG_DIR is set (Collie Accounts and
+// isolated configs), Claude draws a wrapped `⚠` warning banner straight under the bottom rule, above
+// both the idle mode row and the slash-command completion list. The profile names that banner as
+// `commandList.header`; `withoutCommandList` blanks only the list entries, so a modal cue in the
+// header rows still stops a send.
+describe("Claude's slash list under a warning banner (commandList.header, 2.1.350)", () => {
+  const CLAUDE = requireProfile("claude").idle;
+  const CLAUDE_LIST = CLAUDE.volatile.below.commandList!;
+  const sheet = (name: string) => fixtureRows(name, SURFACE_FIXTURES_DIR);
+
+  it("the shipped Claude profile names the warning header over its slash list", () => {
+    expect(CLAUDE_LIST.header).toEqual({ pattern: "^ {0,4}⚠ \\S", maxRows: 8 });
+  });
+
+  it("reads the live 2.1.350 CLAUDE_CONFIG_DIR /model capture as its own command list with no modal", () => {
+    const rows = sheet("claude--v2-1-350-config-dir-slash-model--w120.txt");
+    const frame = findInputFrame(rows, CLAUDE);
+    expect(frame).not.toBeNull();
+    expect(frame!.interior.text).toBe("/model");
+    const texts = rows.map(rowText);
+    const list = commandListNear(texts, frame!.top, frame!.bottom, CLAUDE_LIST, rows);
+    expect(list).toMatchObject({ pointed: "/model", side: "under", first: frame!.bottom + 3 });
+    expect(list!.entries).toHaveLength(8);
+    expect(ownCommandList(texts, frame, CLAUDE, rows)).toEqual(list);
+    expect(readCuesFor(rows, frame, CLAUDE).strength).toBe("none");
+    expect(surfaceOfScreen({ seq: 1, source: "screen", at: 0, revision: 1, rows, ask: null }, CLAUDE).surface).toEqual({
+      revision: 1,
+      turn: "idle",
+      modal: "none",
+      composer: "draft",
+    });
+  });
+
+  it("reads the live 2.1.350 CLAUDE_CONFIG_DIR idle capture as empty and free", () => {
+    const rows = sheet("claude--v2-1-350-config-dir-idle--w120.txt");
+    expect(surfaceOfScreen({ seq: 1, source: "screen", at: 0, revision: 1, rows, ask: null }, CLAUDE).surface).toEqual({
+      revision: 1,
+      turn: "idle",
+      modal: "none",
+      composer: "empty",
+    });
+  });
+
+  it("without header, the same capture fails list recognition and reads as an unreadable modal", () => {
+    const rows = sheet("claude--v2-1-350-config-dir-slash-model--w120.txt");
+    const { header, ...withoutHeader } = CLAUDE_LIST;
+    void header;
+    const withoutProfile = { ...CLAUDE, volatile: { ...CLAUDE.volatile, below: { ...CLAUDE.volatile.below, commandList: withoutHeader } } };
+    const frame = findInputFrame(rows, withoutProfile)!;
+    expect(commandListNear(rows.map(rowText), frame.top, frame.bottom, withoutHeader, rows)).toBeNull();
+    expect(surfaceOfScreen({ seq: 1, source: "screen", at: 0, revision: 1, rows, ask: null }, withoutProfile).surface.modal).toBe("unreadable");
+  });
+
+  it("accepts wrapped warning banners up to header.maxRows and rejects one row taller or a blank row inside", () => {
+    const rule = "─".repeat(40);
+    const tail = [
+      "  ❯ /model          Switch model",
+      "    /effort         Set effort level",
+      "    /status         Show status",
+    ];
+    const build = (headerLines: readonly string[]) =>
+      [rule, "❯ /model", rule, ...headerLines, ...tail].map((text) => ({ segments: [{ text }] }));
+    const most = CLAUDE_LIST.header!.maxRows;
+    const wrapped = (n: number) => [
+      "  ⚠ ~/.claude/CLAUDE.md and",
+      ...Array.from({ length: n - 1 }, (_, i) => `  wrapped warning line ${String(i + 2)}`),
+    ];
+
+    const atLimit = build(wrapped(most));
+    const atLimitFrame = findInputFrame(atLimit, CLAUDE)!;
+    expect(commandListNear(atLimit.map(rowText), atLimitFrame.top, atLimitFrame.bottom, CLAUDE_LIST)).toMatchObject({
+      pointed: "/model",
+      first: atLimitFrame.bottom + 1 + most,
+    });
+
+    const overLimit = build(wrapped(most + 1));
+    const overFrame = findInputFrame(overLimit, CLAUDE)!;
+    expect(commandListNear(overLimit.map(rowText), overFrame.top, overFrame.bottom, CLAUDE_LIST)).toBeNull();
+
+    const withGap = build(["  ⚠ ~/.claude/CLAUDE.md warning", "", "  continuation after gap"]);
+    const gapFrame = findInputFrame(withGap, CLAUDE)!;
+    expect(commandListNear(withGap.map(rowText), gapFrame.top, gapFrame.bottom, CLAUDE_LIST)).toBeNull();
+  });
+
+  it("finds a box past a tall list and header via listedLayout when below exceeds maxTailRows", () => {
+    const shortTail = { ...CLAUDE, frame: { ...CLAUDE.frame, maxTailRows: 2 } };
+    const rows = sheet("claude--v2-1-350-config-dir-slash-model--w120.txt");
+    const frame = findInputFrame(rows, shortTail);
+    expect(frame).not.toBeNull();
+    expect(frame!.interior.text).toBe("/model");
+  });
+
+  it("keeps the header rows visible to modal cues: a dialog key-hint inside a warning header still reads strong", () => {
+    const rule = "─".repeat(80);
+    const shortRows = [
+      rule,
+      "❯ /model",
+      rule,
+      "  ⚠ Confirm change · Enter to confirm · Esc to cancel",
+      "  ❯ /model          Switch model",
+      "    /effort         Set effort level",
+      "    /status         Show status",
+    ].map((text) => ({ segments: [{ text }] }));
+    const shortFrame = findInputFrame(shortRows, CLAUDE)!;
+    const own = ownCommandList(shortRows.map(rowText), shortFrame, CLAUDE, shortRows);
+    expect(own).not.toBeNull();
+    // Frameless read below the box (Send Protocol's belowCues) keeps the warning row visible.
+    expect(readCues(withoutCommandList(shortRows, own).slice(shortFrame.bottom + 1), null, null).strength).toBe("strong");
+
+    // When the list + warning exceeds below.maxRows (like the real 8-row slash list), Surface itself reads unreadable.
+    const tallRows = [
+      ...shortRows,
+      ...[
+        "    /clear          Clear history",
+        "    /compact        Compact conversation",
+        "    /context        Show context",
+        "    /cost           Show cost",
+        "    /doctor         Diagnose setup",
+      ].map((text) => ({ segments: [{ text }] })),
+    ];
+    expect(surfaceOfScreen({ seq: 1, source: "screen", at: 0, revision: 1, rows: tallRows, ask: null }, CLAUDE).surface.modal).toBe("unreadable");
+  });
+
+  it("recognises a list under the warning header even when it points at a different command so ownCommandList rejects it", () => {
+    const rows = sheet("claude--v2-1-350-config-dir-slash-model--w120.txt").map((row) =>
+      rowText(row).includes("/model") && rowText(row).startsWith("❯")
+        ? { segments: [{ text: "❯\u00a0/mod" }] }
+        : row,
+    );
+    const frame = findInputFrame(rows, CLAUDE)!;
+    const texts = rows.map(rowText);
+    expect(commandListNear(texts, frame.top, frame.bottom, CLAUDE_LIST, rows)).toMatchObject({ pointed: "/model" });
+    expect(ownCommandList(texts, frame, CLAUDE, rows)).toBeNull();
   });
 });
