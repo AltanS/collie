@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **The Windows installer prints current Tailscale and crew guidance.** The installer no longer tells operators that Windows requires manual `tailscale serve` setup or lacks crew support; it now notes that `collie start` publishes with `tailscale serve` automatically (with manual fallback) and that crews on Windows are experimental behind `COLLIE_CREWS_ON_WINDOWS=1`.
+
 ## [1.32.4] - 2026-12-14
 
 ### Fixed

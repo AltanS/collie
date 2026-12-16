@@ -535,7 +535,7 @@ describe.skipIf(!IS_WINDOWS)("scripts/install.ps1 on Windows, against a local mi
     expect(tail).toContain(`${exe} url`);
     // Pairing is always on (ADR 0086), so pairing is a step of its own.
     expect(tail).toContain(`${exe} pair`);
-    expect(tail).toContain("Linking several machines (crew) does not work on Windows yet. Collie on one machine works fine.");
+    expect(tail).toContain("Crews on Windows are experimental behind COLLIE_CREWS_ON_WINDOWS=1. Single-machine use works out of the box.");
     expect(tail).toContain("collie.exe is unsigned: Windows does not know the publisher of this file.");
     expect(r.out).toContain("COLLIE_NO_PATH_EDIT=1 is set, so your PATH was not changed.");
     // No herdr on this PATH: the PATH check says so, and the install goes on.

@@ -82,8 +82,8 @@ id, prompt, model name or timing. One row per pair, three keys:
 
 | Key       | Rule                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------ |
-| `harness` | The agent program, from a closed list: one of `agy`, `antigravity`, `claude`, `codex`, `dsh-tui`, `grok`, `hermes`, `kiro`, `muse`, `omp`, `openclaw`, `opencode`, `pi` (this build's list), or `other`. |
-| `mux`     | The multiplexer, from a closed list: `durable`, `herdr`, `herdr-core`, `tern`, `tmux`, `tuios`, `zellij` (this build's list), or `other`. |
+| `harness` | The agent program, from a closed list: one of `agy`, `antigravity`, `claude`, `codex`, `dsh-tui`, `grok`, `hermes`, `kiro`, `mcode`, `muse`, `omp`, `openclaw`, `opencode`, `pi` (this build's list), or `other`. |
+| `mux`     | The multiplexer, from a closed list: `durable`, `herdr`, `herdr-core`, `rex`, `tern`, `tmux`, `tuios`, `zellij` (this build's list), or `other`. |
 | `linked`  | A boolean: `true` when at least one session of the pair had the optional data link on in the window, that is, a part bound to its pane after `collie harness link`. |
 
 The receiver treats `harness` and `mux` as text of the shape `^[a-z0-9-]{1,24}$` and does not
@@ -119,7 +119,7 @@ another, `screen`, and from `v: 4` a `dialog` row may hold `outline` and a `send
 | `screen`  | Optional, `dialog` rows only: 8 lowercase hex characters, `^[0-9a-f]{8}$`. Absent otherwise. |
 | `outline` | `v: 4` only. Optional, `dialog` rows only: 8 lowercase hex characters, `^[0-9a-f]{8}$`. Absent otherwise. |
 | `stage`   | `v: 4` only. Optional, `send` rows only: one code of the closed list below. Absent otherwise. |
-| `linked`  | `v: 3` only: a boolean, `true` when the pane the card came from had the optional data link on at that moment. Rows that differ only in `linked` are separate rows. |
+| `linked`  | `v: 3` and `v: 4`: a boolean, `true` when the pane the card came from had the optional data link on at that moment. Rows that differ only in `linked` are separate rows. |
 | `count`   | How often since the last ping, 1 to 999.                                               |
 
 A tally holds at most 20 distinct rows; a signal for a 21st is dropped. The tally is cleared when the
