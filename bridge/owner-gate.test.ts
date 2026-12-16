@@ -32,7 +32,10 @@ function config(overrides: Partial<Config> = {}): Config {
 interface Rig {
   gate: PairingGate;
   owner: string;
+  see: string;
   read: string;
+  send: string;
+  control: string;
 }
 
 function rig(): Rig {
@@ -42,13 +45,19 @@ function rig(): Rig {
   writeFileSync(join(dir, DEVICES_FILENAME), JSON.stringify({ devices: [{ label: "phone", tokenHash: sha256Hex(PHONE), createdAt: now, lastSeenAt: now }] }));
   const a = mintClientToken(EMPTY_CLIENT_TOKENS, { name: "desk-tui", level: "read", owner: true, now, lifetimeMs: 86_400_000 });
   if (!a.ok) throw new Error(a.reason);
-  const b = mintClientToken(a.file, { name: "orchestrator", level: "read", now, lifetimeMs: 86_400_000 });
+  const s = mintClientToken(a.file, { name: "watcher", level: "see", now, lifetimeMs: 86_400_000 });
+  if (!s.ok) throw new Error(s.reason);
+  const b = mintClientToken(s.file, { name: "orchestrator", level: "read", now, lifetimeMs: 86_400_000 });
   if (!b.ok) throw new Error(b.reason);
-  writeClientTokensFile(dir, b.file);
+  const c = mintClientToken(b.file, { name: "sender", level: "send", now, lifetimeMs: 86_400_000 });
+  if (!c.ok) throw new Error(c.reason);
+  const d = mintClientToken(c.file, { name: "controller", level: "control", now, lifetimeMs: 86_400_000 });
+  if (!d.ok) throw new Error(d.reason);
+  writeClientTokensFile(dir, d.file);
   const clients = new ClientTokenStore(fileClientTokensIo(dir));
   const base = browserPairingGate(new PairingStore(filePairingIo(dir)), undefined, () => "127.0.0.1", "127.0.0.1");
   const gate: PairingGate = { ...base, client: (token) => clients.resolve(token) };
-  return { gate, owner: a.token, read: b.token };
+  return { gate, owner: a.token, see: s.token, read: b.token, send: c.token, control: d.token };
 }
 
 function req(method: string, path: string, token: string | null, headers: { readonly [name: string]: string } = {}): Request {
@@ -91,6 +100,11 @@ const SPEC_ROWS: readonly (readonly [string, string])[] = [
   ["POST", "/api/order"],
   // ADR 0205: a person's parent choice, with the rights of a move.
   ["POST", "/api/pane/w1/parent"],
+  // Issue #938: Changes (pane and space), pane uploads, and the composer command list.
+  ["GET", "/api/pane/w1/changes"],
+  ["GET", "/api/workspace/w1/changes"],
+  ["POST", "/api/pane/w1/upload"],
+  ["GET", "/api/pane/w1/claude-commands"],
 ];
 
 /** What the owner's client must never reach, by family, with the method each answers. */
@@ -129,8 +143,7 @@ const NEVER: readonly (readonly [string, string])[] = [
   // push
   ["POST", "/api/subscribe"],
   ["POST", "/api/notifications/prefs"],
-  // uploads and every other pane write
-  ["POST", "/api/pane/w1/upload"],
+  // every other pane write
   ["POST", "/api/pane/w1/rename"],
   ["POST", "/api/pane/w1/focus"],
   ["POST", "/api/pane/w1/clear"],
@@ -144,7 +157,6 @@ const NEVER: readonly (readonly [string, string])[] = [
   ["POST", "/api/workspace"],
   ["POST", "/api/worktree"],
   // reads the spec does not name
-  ["GET", "/api/pane/w1/changes"],
   ["GET", "/api/pane/w1/subagent/a1"],
   ["GET", "/api/workspace/w1/files"],
   ["GET", "/api/folders/browse"],
@@ -158,6 +170,10 @@ const NEVER: readonly (readonly [string, string])[] = [
   ["GET", "/api/pane/w1/close"],
   ["POST", "/api/pane/w1/files"],
   ["DELETE", "/api/pane/w1/keys"],
+  ["GET", "/api/pane/w1/upload"],
+  ["POST", "/api/pane/w1/changes"],
+  ["POST", "/api/workspace/w1/changes"],
+  ["POST", "/api/pane/w1/claude-commands"],
   // a longer path under an owner row
   ["GET", "/api/pane/w1/files/image/x"],
   ["POST", "/api/launch/check"],
@@ -187,7 +203,7 @@ describe("the owner's client at the gate", () => {
     expect(clientLocalView(req("GET", "/api/update/check", r.owner), "/api/update/check", r.gate)).toBe(true);
   });
 
-  test("an owner token is refused on pairing, devices, tokens, trust, update, config writes, tricks, push, uploads", () => {
+  test("an owner token is refused on pairing, devices, tokens, trust, update, config writes, tricks, push", () => {
     const r = rig();
     for (const [method, path] of NEVER) {
       expect({ method, path, front: front(r, method, path, r.owner)?.status }).toEqual({ method, path, front: 403 });
@@ -196,12 +212,16 @@ describe("the owner's client at the gate", () => {
     }
   });
 
-  test("a plain client token at read is still refused on every owner row", () => {
+  test("see, read, send and control tokens are refused on every owner row", () => {
     const r = rig();
     expect(OWNER_ROWS.length).toBe(SPEC_ROWS.length);
-    for (const [method, path] of OWNER_ROWS) {
-      expect({ method, path, front: front(r, method, path, r.read)?.status }).toEqual({ method, path, front: 403 });
-      for (const level of ["write", "device-read"] as const) expect({ method, path, level, guard: guard(req(method, path, r.read), config(), level, r.gate)?.status }).toEqual({ method, path, level, guard: 403 });
+    for (const [who, token] of [["see", r.see], ["read", r.read], ["send", r.send], ["control", r.control]] as const) {
+      for (const [method, path] of OWNER_ROWS) {
+        expect({ who, method, path, front: front(r, method, path, token)?.status }).toEqual({ who, method, path, front: 403 });
+        for (const level of ["read", "write", "device-read"] as const) {
+          expect({ who, method, path, level, guard: guard(req(method, path, token), config(), level, r.gate)?.status }).toEqual({ who, method, path, level, guard: 403 });
+        }
+      }
     }
   });
 
@@ -211,9 +231,13 @@ describe("the owner's client at the gate", () => {
     // The owner's client, with no header and with an unlisted one: the token is the credential.
     expect(guard(req("POST", "/api/pane/w1/keys", r.owner), cfg, "write", r.gate)).toBeNull();
     expect(guard(req("POST", "/api/pane/w1/keys", r.owner, { "x-collie-device": "stranger" }), cfg, "write", r.gate)).toBeNull();
+    expect(guard(req("POST", "/api/pane/w1/upload", r.owner), cfg, "write", r.gate)).toBeNull();
     expect(guard(req("GET", "/api/pane/w1/files", r.owner), cfg, "device-read", r.gate)).toBeNull();
+    expect(guard(req("GET", "/api/pane/w1/changes", r.owner), cfg, "device-read", r.gate)).toBeNull();
+    expect(guard(req("GET", "/api/workspace/w1/changes", r.owner), cfg, "device-read", r.gate)).toBeNull();
+    expect(guard(req("GET", "/api/pane/w1/claude-commands", r.owner), cfg, "device-read", r.gate)).toBeNull();
     // Off its rows the header changes nothing for it.
-    expect(guard(req("POST", "/api/pane/w1/upload", r.owner, { "x-collie-device": "desk" }), cfg, "write", r.gate)?.status).toBe(403);
+    expect(guard(req("POST", "/api/pane/w1/rename", r.owner, { "x-collie-device": "desk" }), cfg, "write", r.gate)?.status).toBe(403);
     // The phone: an unlisted or missing header is refused, the listed one passes, as before.
     const refused = async (headers: Record<string, string>) => guard(req("POST", "/api/pane/w1/keys", PHONE, { origin: `http://${HOST}`, ...headers }), cfg, "write", r.gate)?.text();
     expect(await refused({ "x-collie-device": "stranger" })).toBe("device not authorised");

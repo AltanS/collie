@@ -18,11 +18,12 @@
 // `read` client the full body. `view: "local-always"` gives every client the view; on the tricks list that
 // view also leaves out the error line, program text at every level (bridge/local-key.ts `clientTricksView`).
 //
-// THE OWNER'S CLIENT (M109 spec 04a). A token of kind `owner` (`collie token mint --owner`) is the person's
+// THE OWNER'S CLIENT (M109 spec 04a, amended by #938). A token of kind `owner` (`collie token mint --owner`) is the person's
 // own client: it reaches every client row at `read`, and the rows marked `owner: true` below, which stay
 // `device` for every other client. Exactly those: the local door's write rows (a send, its cancel, a reply,
-// keys, a durable send, an answer), the start (launchers, folders, launch), the close and the stop, and the
-// pane's Files reads. Deny by default for it too: a row with no mark is refused to an owner token, also a
+// keys, a durable send, an answer), the start (launchers, folders, launch), the close and the stop, order,
+// seen, parent, the pane's Files reads, the Changes views (pane and space), pane uploads, and the pane's
+// composer command list. Deny by default for it too: a row with no mark is refused to an owner token, also a
 // `send` or `control` row a client of that level may reach later. They sit BEFORE the `device` families,
 // because the first row that matches decides.
 //
@@ -139,6 +140,11 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files$`, "u"), level: "device", owner: true, op: "device", reason: "the Files view of a pane: one folder or one file" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files/image$`, "u"), level: "device", owner: true, op: "device", reason: "one picture under a pane's Files root" },
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/files/exist$`, "u"), level: "device", owner: true, op: "device", reason: "which of a pane's named paths exist under its Files root; changes nothing" },
+  // The Changes view (pane and space), pane uploads, and the composer command list (issue #938).
+  { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/changes$`, "u"), level: "device", owner: true, op: "device", reason: "the Changes view of a pane: its repos, its diffs and its last commit" },
+  { methods: ["GET"], path: new RegExp(`^/api/workspace/${ID}/changes$`, "u"), level: "device", owner: true, op: "device", reason: "the Changes view of a space: its repos, its diffs and its last commit" },
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/upload$`, "u"), level: "device", owner: true, op: "send", reason: "upload an attachment for a pane (multipart form data, saved in the uploads folder and swept after 48 hours)" },
+  { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/claude-commands$`, "u"), level: "device", owner: true, op: "chat", reason: "the composer's command and skill list for a pane; this machine only" },
 
   // ── A paired device only ───────────────────────────────────────────────────────────────────────────
   { methods: "*", path: /^\/api\/pair(?:\/.*)?$/u, level: "device", op: "pair", reason: "pairing: open routes for an unpaired phone, and the approve of a paired one; never a client" },

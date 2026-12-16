@@ -64,7 +64,7 @@ describe("the API reference page", () => {
     const owner = PAGE.slice(PAGE.indexOf("## The owner's client"), PAGE.indexOf("## What this page does not say"));
     const lines = owner.split("\n").filter((l) => /^\| (?:GET|POST|DELETE) /u.test(l));
     const rows = ownerRows().flatMap((row) => (row.methods === "*" ? [] : row.methods.map((method) => ({ row, method }))));
-    expect(rows.length).toBe(21);
+    expect(rows.length).toBe(25);
     expect(lines.length).toBe(rows.length);
     for (const { row, method } of rows) {
       const line = lines.find((l) => l.startsWith(`| ${method} | \`${displayPath(row.path)}\` |`));
@@ -82,6 +82,18 @@ describe("the API reference page", () => {
     expect(rule("POST", "/api/pane/<id>/keys")).toContain("`id`, required");
     expect(rule("POST", "/api/pane/<id>/reply")).toContain("`id`, required");
     expect(rule("GET", "/api/pane/<id>/files")).toBe("none: it changes nothing");
+    expect(rule("GET", "/api/pane/<id>/changes")).toBe("none: it changes nothing");
+    expect(rule("GET", "/api/workspace/<id>/changes")).toBe("none: it changes nothing");
+    expect(rule("POST", "/api/pane/<id>/upload")).toBe("none: multipart form data; saves a temporary upload file swept after 48 hours");
+    expect(rule("GET", "/api/pane/<id>/claude-commands")).toBe("none: it changes nothing");
+    // Guard: no non-GET owner route (other than read-only `files/exist`) may silently fall into the no-op wording.
+    const readOnlyOwnerPosts = new Set(["POST /api/pane/<id>/files/exist"]);
+    for (const { row, method } of rows) {
+      if (method === "GET") continue;
+      const key = `${method} ${displayPath(row.path)}`;
+      if (readOnlyOwnerPosts.has(key)) continue;
+      expect({ key, rule: ownerIdRule(row, method) }).not.toEqual({ key, rule: "none: it changes nothing" });
+    }
     expect(owner).toContain("owner.member_too_old");
     expect(owner).toContain("owner.not_from_token");
   });

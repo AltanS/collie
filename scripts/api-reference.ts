@@ -51,6 +51,7 @@ export function ownerIdRule(row: HttpRoute, method: string): string {
   const rule = ownerWriteOf(sampleOf(row), method);
   if (rule === "once") return "`requestId`, required; a repeat acts once";
   if (sampleOf(row).endsWith("/seen")) return "none: it sets a value and a repeat is harmless; a `requestId` is echoed";
+  if (sampleOf(row).endsWith("/upload")) return "none: multipart form data; saves a temporary upload file swept after 48 hours";
   if (rule === null) return "none: it changes nothing";
   return /\/(?:reply|keys)$/u.test(sampleOf(row)) ? "`id`, required; a repeat acts once" : "the route's own id, as from the phone";
 }
@@ -178,8 +179,8 @@ function ownerSection(): string[] {
       ownerRows().flatMap((row) => (row.methods === "*" ? [] : row.methods).map((method) => [method, word(displayPath(row.path)), word(row.op), ownerIdRule(row, method), row.reason])),
     ),
     "",
-    "- **Request id**: a reply and keys name an `id`, and a start, a close and a stop name a `requestId`, in the JSON body. The same id with the same request answers the first answer and acts once. The same id with another request answers `409` with the code `owner.id_reused`. Collie keeps these for ten minutes, in memory: after a restart a repeat acts again, but a start keeps its own receipt and never opens a second pane.",
-    "- **A crew member's panes**: on a crew lead, a write with `?host=` reaches that member, as from the phone. The lead checks the token, and the member takes the write on its lead's word. A member that runs an older Collie answers `409` with the code `owner.member_too_old`, and nothing happens there: update Collie on that member. Reads with `?host=` work as for every token.",
+    "- **Request id**: a reply and keys name an `id`, and a start, a close, a stop, a move and a parent choice name a `requestId`, in the JSON body. The same id with the same request answers the first answer and acts once. The same id with another request answers `409` with the code `owner.id_reused`. Collie keeps these for ten minutes, in memory: after a restart a repeat acts again, but a start keeps its own receipt and never opens a second pane. An upload (`POST /api/pane/<id>/upload`) takes `multipart/form-data` with the file in the `file` field and no request id; it saves a temporary file swept after 48 hours and returns its `path` on the target pane's host (the crew member when `?host=` is set), ready to pass back in a reply or send.",
+    "- **A crew member's panes**: on a crew lead, a write with `?host=` (uploads included) reaches that member, as from the phone. The lead checks the token, and the member takes the write on its lead's word. A member that runs an older Collie answers `409` with the code `owner.member_too_old`, and nothing happens there: update Collie on that member. Reads with `?host=` forward with `X-Crew-Device: token:<name>`: on a member whose `COLLIE_DEVICE_ALLOWLIST` is set and does not name `token:<name>`, `changes` still succeeds with `wide` repo discovery narrowed to the workspace root. `GET /api/pane/<id>/claude-commands` is local-only: passing `?host=` answers `501` (`route_not_federated`), matching paired phones, so clients should skip it for remote panes rather than treating it as an auth error.",
     "- **A start** takes the phone's inputs and the phone's limits: a row of `launchers.toml`, an agent by id, or a shell. It may also name where it lands, with `place` ([Where a start lands](#where-a-start-lands)). A one-off line (`run`) and a sign-in start (`signIn`) answer `403` with the code `owner.not_from_token`.",
     "- A send, a reply and keys are your own turn, exactly as from the phone. The send receipts show `via: \"token\"` and the token's name and id.",
   ];

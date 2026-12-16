@@ -103,6 +103,62 @@ describe("the lead's forward of a client token's write", () => {
     expect(dial.calls[0]?.route).toBe("pane/w1%3Ap1/keys");
     expect(new Headers(dial.calls[0]?.init.headers).get(LEAD_CLIENT_HEADER)).toBeNull();
   });
+
+  test("an owner token's upload takes the client path with multipart content-type preserved, and refuses an old member (#938)", async () => {
+    const boundary = "----CollieTestBoundary";
+    const multipart = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--${boundary}--\r\n`;
+    const contentType = `multipart/form-data; boundary=${boundary}`;
+    const dial = transportOf();
+    const [req, url] = post("/api/pane/w1%3Ap1/upload?host=laptop", multipart, { "content-type": contentType });
+    const ok = await forward(req, url, { transport: dial.transport, device: "token:desk-tui", client: OWNER, clientForward: true });
+    expect(ok.status).toBe(200);
+    expect(dial.calls[0]?.route).toBe(`${CLIENT_ROUTE_PREFIX}pane/w1%3Ap1/upload`);
+    const sentHeaders = new Headers(dial.calls[0]?.init.headers);
+    expect(sentHeaders.get(LEAD_CLIENT_HEADER)).toBe(encodeLeadClient(OWNER));
+    expect(sentHeaders.get("content-type")).toBe(contentType);
+    expect(sentHeaders.get("x-crew-device")).toBe("token:desk-tui");
+
+    const oldDial = transportOf();
+    const audit: ForwardAuditEntry[] = [];
+    const [oldReq, oldUrl] = post("/api/pane/w1%3Ap1/upload?host=laptop", multipart, { "content-type": contentType });
+    const oldRes = await forward(oldReq, oldUrl, { transport: oldDial.transport, client: OWNER, clientForward: false, audit: (e) => audit.push(e) });
+    expect(oldRes.status).toBe(409);
+    expect(await oldRes.json()).toMatchObject({ ok: false, code: "owner.member_too_old" });
+    expect(oldDial.calls).toEqual([]);
+    expect(audit).toEqual([{ action: "upload", host: "laptop", outcome: "old_member", reason: "member_old", by: "lead", paneId: "w1:p1" }]);
+  });
+
+  test("an owner token's Changes reads stay on the plain path and are lead-masked, and claude-commands stays local-only (#938)", async () => {
+    const maskedAnswers: string[] = [];
+    const dial = transportOf();
+    for (const [path, expectedRoute] of [
+      ["/api/pane/w1%3Ap1/changes?host=laptop", "pane/w1%3Ap1/changes"],
+      ["/api/workspace/w1/changes?host=laptop", "workspace/w1/changes"],
+    ] as const) {
+      const url = new URL(`https://lead.example${path}`);
+      const res = await forward(new Request(url), url, {
+        transport: dial.transport,
+        device: "token:desk-tui",
+        client: OWNER,
+        clientForward: true,
+        mask: (kind, body) => {
+          maskedAnswers.push(kind);
+          return body.replace("true", "true");
+        },
+      });
+      expect(res.status).toBe(200);
+      const last = dial.calls.at(-1)!;
+      expect(last.route).toBe(expectedRoute);
+      expect(new Headers(last.init.headers).get(LEAD_CLIENT_HEADER)).toBeNull();
+    }
+    expect(maskedAnswers).toEqual(["changes", "changes"]);
+
+    // claude-commands is local-only and never forwarded over the crew link.
+    const cmdUrl = new URL("https://lead.example/api/pane/w1%3Ap1/claude-commands?host=laptop");
+    const cmdRes = await forward(new Request(cmdUrl), cmdUrl, { transport: dial.transport, client: OWNER, clientForward: true });
+    expect(cmdRes.status).toBe(501);
+    expect(await cmdRes.json()).toMatchObject({ ok: false, code: "route_not_federated" });
+  });
 });
 
 describe("the member's router on the client path", () => {
@@ -135,9 +191,11 @@ describe("the member's router on the client path", () => {
     const { call, seen } = peerRouter();
     const label = encodeLeadClient(OWNER);
     expect((await call(keys, { method: "POST", headers: { ...authed, [LEAD_CLIENT_HEADER]: label } }))?.status).toBe(200);
+    expect((await call(`${CREW_PREFIX}client/pane/w1:p1/upload`, { method: "POST", headers: { ...authed, [LEAD_CLIENT_HEADER]: label } }))?.status).toBe(200);
     expect((await call(`${CREW_PREFIX}pane/w1:p1/keys`, { method: "POST", headers: { ...authed, [LEAD_CLIENT_HEADER]: label } }))?.status).toBe(200);
     expect(seen).toEqual([
       { path: "/api/pane/w1:p1/keys", from: "desk", client: OWNER },
+      { path: "/api/pane/w1:p1/upload", from: "desk", client: OWNER },
       { path: "/api/pane/w1:p1/keys", from: "desk", client: undefined },
     ]);
   });

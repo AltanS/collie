@@ -133,6 +133,7 @@ const DEVICE_SAMPLES: readonly [string, string][] = [
   ["DELETE", "/api/pane/w1/held"],
   ["GET", "/api/pane/w1/files"],
   ["GET", "/api/pane/w1/changes"],
+  ["GET", "/api/workspace/w1/changes"],
   ["GET", "/api/pane/w1/claude-commands"],
   ["GET", "/api/pane/w1/walky"],
   ["POST", "/api/tab"],

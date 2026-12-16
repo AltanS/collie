@@ -22,6 +22,10 @@
 //   - THE PHONE'S LIMITS ON A START. A one-off line (`run`) and a sign-in start (`signIn`) are a paired
 //     device's: `403 owner.not_from_token`. Every other launch input is the phone's, checked by the route
 //     against `launchers.toml` as for the phone.
+//   - UPLOADS TAKE NO REQUEST ID (`POST /api/pane/<id>/upload`, issue #938). The body is `multipart/form-data`,
+//     not JSON, so `ownerWriteOf` returns `null` and `OwnerWrites.handle` streams it straight to the route
+//     (and to `/crew/v1/client/` across a crew) without cloning or parsing it as JSON. An upload saves a
+//     bounded temporary file under `<stateDir>/uploads` (swept after 48 hours) and changes no session state.
 //
 // IN MEMORY, AND THE GAP IS THE DOOR'S (bridge/door/key-receipts.ts): a bridge restart forgets these
 // receipts, so a retry after a restart inside the ten minutes acts again. A launch keeps its own receipt on
@@ -60,7 +64,10 @@ const ONCE_PATHS: readonly RegExp[] = [/^\/api\/launch$/u, /^\/api\/pane\/[^/]+\
 
 /**
  * Which rule a request of the owner's client meets: `door` on a write row of the local door's table, `once`
- * on a start, a close or a stop, and null on everything else (a read, the Files reads, `files/exist`).
+ * on a start, a close, a stop, a move or a parent choice, and null on everything else (reads, Files, Changes,
+ * `claude-commands`, `files/exist`, `seen`, and `POST /api/pane/<id>/upload`: multipart upload saves a bounded
+ * temporary file under `<stateDir>/uploads` swept in 48 hours and changes no session state, so it takes no
+ * JSON body or request id).
  */
 export function ownerWriteOf(pathname: string, method: string): "door" | "once" | null {
   if (doorRouteOf(pathname, method)?.write === true) return "door";

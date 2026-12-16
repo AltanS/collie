@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DOOR_ROUTES } from "../door/routes.ts";
 import { LOCAL_KEY_ROUTES } from "../local-key.ts";
 import { MUX_LOGO_PATH, OPERATOR_FONTS_PATH } from "../types.ts";
-import { clientMay, HTTP_ROUTES, httpRouteOf } from "./http-routes.ts";
+import { clientMay, HTTP_ROUTES, httpRouteOf, ownerMay } from "./http-routes.ts";
 import { OPERATION_NAMES } from "./operations.ts";
 
 // ── THE RIGHTS TABLE AGAINST THE DISPATCHER'S SOURCE (M109 spec 01) ──────────────────────────────
@@ -77,7 +77,7 @@ const CONTROL_ROWS: readonly { readonly method: string; readonly path: string; r
   { method: "POST", path: "/api/client/session/ses_x/stop", op: "session.stop" },
 ];
 
-/** Door read rows that no client token reaches: the handler asks the Files right (`device-read`). */
+/** Door read rows that non-owner client tokens do not reach: the handler asks `device-read` (only owner tokens and paired devices reach them). */
 const DEVICE_ONLY_DOOR_READS: ReadonlySet<string> = new Set(["/api/pane/id1/claude-commands"]);
 
 describe("the rights table", () => {
@@ -103,8 +103,8 @@ describe("the rights table", () => {
     for (const r of LOCAL_KEY_ROUTES) expect({ path: r.path, row: httpRouteOf(r.path, r.method)?.level }).toEqual({ path: r.path, row: expect.stringMatching(/^(see|read)$/u) });
     for (const r of DOOR_ROUTES.filter((d) => !d.write && d.op !== "hello")) {
       const sample = doorSample(r.path.source);
-      // The command list reads this machine's disk: the handler asks the Files right, which a token never holds,
-      // so it is a device row here though the local door serves it.
+      // The command list reads this machine's disk: the handler asks `device-read`, so it stays at level `device`
+      // (only a paired device and an owner token reach it; `see`, `read`, `send` and `control` tokens do not).
       const level = DEVICE_ONLY_DOOR_READS.has(sample) ? "device" : expect.stringMatching(/^(see|read)$/u);
       expect({ sample, level: httpRouteOf(sample, r.method)?.level }).toEqual({ sample, level });
     }
@@ -136,6 +136,20 @@ describe("the rights table", () => {
     // `GET /api/launchers` stays a paired device's (and the owner's client's).
     expect(httpRouteOf("/api/launchers", "GET")?.level).toBe("device");
     expect(clientMay("/api/launchers", "GET", "control")).toBe(false);
+    // Changes (pane and space), uploads and the composer command list stay `device` with `owner: true` (#938).
+    for (const [method, path] of [
+      ["GET", "/api/pane/w1/changes"],
+      ["GET", "/api/workspace/w1/changes"],
+      ["POST", "/api/pane/w1/upload"],
+      ["GET", "/api/pane/w1/claude-commands"],
+    ] as const) {
+      const row = httpRouteOf(path, method);
+      expect({ method, path, level: row?.level, owner: row?.owner }).toEqual({ method, path, level: "device", owner: true });
+      expect({ method, path, ownerMay: ownerMay(path, method) }).toEqual({ method, path, ownerMay: true });
+      for (const right of ["see", "read", "send", "control"] as const) {
+        expect({ method, path, right, may: clientMay(path, method, right) }).toEqual({ method, path, right, may: false });
+      }
+    }
     expect(clientRows.every((r) => r.level === "see" || r.level === "read" || r.level === "send" || r.level === "control")).toBe(true);
     expect(reach.size).toBeGreaterThan(10);
   });

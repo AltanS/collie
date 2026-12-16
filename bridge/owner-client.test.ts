@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ActivityLedger } from "./activity.ts";
 import { AuditLog } from "./audit.ts";
+import { gitEnv } from "./changes.ts";
 import { ClientTokenStore, EMPTY_CLIENT_TOKENS, fileClientTokensIo, mintClientToken, readClientTokensFile, switchClientTokens, writeClientTokensFile } from "./client-tokens.ts";
 import { loadConfig } from "./config.ts";
 import { EventBus } from "./events/bus.ts";
@@ -82,6 +83,14 @@ class Mux {
 
 const RID = (n: number): string => `0b9e6a1c-3f2d-4c5e-8a7b-${String(n).padStart(12, "0")}`;
 
+function git(cwd: string, ...args: string[]): void {
+  const run = Bun.spawnSync(
+    ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", ...args],
+    { cwd, env: gitEnv(process.env), stdout: "pipe", stderr: "pipe" },
+  );
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${run.stderr.toString()}`);
+}
+
 describe("the owner's client on the real front door", () => {
   const stateDir = mkdtempSync(join(tmpdir(), "collie-owner-client-"));
   const filesDir = mkdtempSync(join(tmpdir(), "collie-owner-files-"));
@@ -91,30 +100,55 @@ describe("the owner's client on the real front door", () => {
   let base = "";
   let stop: () => void = () => undefined;
   let owner = "";
+  let see = "";
   let reader = "";
+  let sender = "";
+  let controller = "";
   let phone = "";
 
   beforeAll(async () => {
-    writeFileSync(join(filesDir, "notes.txt"), "a note\n");
+    git(filesDir, "init", "-q");
+    writeFileSync(join(filesDir, "notes.txt"), "initial note\n");
     mkdirSync(join(filesDir, "src"));
+    git(filesDir, "add", "notes.txt");
+    git(filesDir, "commit", "-q", "-m", "init");
+    writeFileSync(join(filesDir, "notes.txt"), "a note\n");
+    mkdirSync(join(stateDir, ".claude", "commands"), { recursive: true });
+    writeFileSync(join(stateDir, ".claude", "commands", "hello.md"), "---\ndescription: Say hello\n---\nHello!\n");
     const configDir = join(stateDir, "config");
     mkdirSync(configDir);
     writeFileSync(join(configDir, "launchers.toml"), '[[launchers]]\ncommand = "htop"\nlabel = "htop"\n');
-    const cfg = { ...loadConfig({ HOME: stateDir, COLLIE_STATE_DIR: stateDir }), host: "127.0.0.1", port: 0, launchersFile: join(configDir, "launchers.toml") };
+    const cfg = {
+      ...loadConfig({ HOME: stateDir, COLLIE_STATE_DIR: stateDir, COLLIE_TRANSCRIPT_ROOT: join(stateDir, ".claude", "projects") }),
+      host: "127.0.0.1",
+      port: 0,
+      launchersFile: join(configDir, "launchers.toml"),
+      maxUploadBytes: 4096,
+    };
     const pairing = new PairingStore(filePairingIo(stateDir));
     phone = (await pairing.enrolApproved("phone")).token;
     const now = Date.now();
     const a = mintClientToken(EMPTY_CLIENT_TOKENS, { name: "desk-tui", level: "read", owner: true, now, lifetimeMs: 86_400_000 });
     if (!a.ok) throw new Error(a.reason);
-    const b = mintClientToken(a.file, { name: "reader", level: "read", now, lifetimeMs: 86_400_000 });
+    const s = mintClientToken(a.file, { name: "watcher", level: "see", now, lifetimeMs: 86_400_000 });
+    if (!s.ok) throw new Error(s.reason);
+    const b = mintClientToken(s.file, { name: "reader", level: "read", now, lifetimeMs: 86_400_000 });
     if (!b.ok) throw new Error(b.reason);
-    writeClientTokensFile(stateDir, b.file);
+    const c = mintClientToken(b.file, { name: "sender", level: "send", now, lifetimeMs: 86_400_000 });
+    if (!c.ok) throw new Error(c.reason);
+    const d = mintClientToken(c.file, { name: "controller", level: "control", now, lifetimeMs: 86_400_000 });
+    if (!d.ok) throw new Error(d.reason);
+    writeClientTokensFile(stateDir, d.file);
     owner = a.token;
+    see = s.token;
     reader = b.token;
+    sender = c.token;
+    controller = d.token;
     const working = { ...PANE_BASE, paneId: "w1:p1", status: "working", cwd: filesDir } satisfies Partial<AgentView>;
     const idle = { ...PANE_BASE, paneId: "w1:p2", status: "idle", cwd: filesDir } satisfies Partial<AgentView>;
     // SAFETY: the routes read paneId, status, kind, cwd and the space fields of a pane; the rest stay unset.
     const panes = [working as AgentView, idle as AgentView];
+    const workspaces = [{ workspaceId: "w1", number: 1, label: "w1", focused: false, activeTabId: "w1:t1", tabCount: 1, paneCount: 2, folder: filesDir }];
     const parts = (): SessionParts => ({
       herdr: plainPart<SessionParts["herdr"]>({
         mux: "herdr",
@@ -131,7 +165,7 @@ describe("the owner's client on the real front door", () => {
         refresh: () => mux.refresh(),
       }),
       engine: plainPart<SessionParts["engine"]>({
-        current: () => ({ agents: panes, shellPanes: [], workspaces: [], tabs: [], bridge: "connected" }),
+        current: () => ({ agents: panes, shellPanes: [], workspaces, tabs: [], bridge: "connected" }),
         noteAttention: () => undefined,
         noteInput: () => undefined,
         pokeNow: () => undefined,
@@ -314,6 +348,77 @@ describe("the owner's client on the real front door", () => {
     }
   });
 
+  test("an owner token reads Changes (pane and space), uploads attachments, and reads claude-commands (#938)", async () => {
+    // 1. Changes view: pane and workspace list + diff.
+    const paneChangesRes = await call("GET", "/api/pane/w1%3Ap2/changes", owner);
+    expect(paneChangesRes.status).toBe(200);
+    const paneChangesBody = parseJsonObject(await paneChangesRes.text());
+    expect(paneChangesBody?.available).toBe(true);
+    expect(JSON.stringify(paneChangesBody?.repos)).toContain("notes.txt");
+    const paneDiffRes = await call("GET", "/api/pane/w1%3Ap2/changes?repo=.&path=notes.txt", owner);
+    expect(paneDiffRes.status).toBe(200);
+    expect(await paneDiffRes.text()).toContain("a note");
+
+    const wsChangesRes = await call("GET", "/api/workspace/w1/changes", owner);
+    expect(wsChangesRes.status).toBe(200);
+    const wsChangesBody = parseJsonObject(await wsChangesRes.text());
+    expect(wsChangesBody?.available).toBe(true);
+    expect(JSON.stringify(wsChangesBody?.repos)).toContain("notes.txt");
+    const wsDiffRes = await call("GET", "/api/workspace/w1/changes?repo=.&path=notes.txt", owner);
+    expect(wsDiffRes.status).toBe(200);
+    expect(await wsDiffRes.text()).toContain("a note");
+
+    // 2. Upload: multipart/form-data with no requestId and no Origin; saves under uploads/, enforces type and size, audits via token.
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    const upload = (token: string, file: File): Promise<Response> => {
+      const form = new FormData();
+      form.append("file", file);
+      return fetch(`${base}/api/pane/w1%3Ap2/upload`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "collie-caller": "collie-tui/0.0.11" },
+        body: form,
+      });
+    };
+    const okUpload = await upload(owner, new File([pngBytes], "shot.png", { type: "image/png" }));
+    expect(okUpload.status).toBe(200);
+    const uploaded = parseJsonObject(await okUpload.text());
+    expect(uploaded?.ok).toBe(true);
+    const savedPath = asJsonString(uploaded?.path) ?? "";
+    expect(savedPath.startsWith(join(stateDir, "uploads"))).toBe(true);
+    expect(new Uint8Array(readFileSync(savedPath))).toEqual(pngBytes);
+    await Bun.sleep(10);
+    const uploadAudit = lines.map((line) => parseJsonObject(line) ?? {}).find((line) => line.action === "upload");
+    expect(uploadAudit?.via).toBe("token");
+    expect(uploadAudit?.device).toBe("token:desk-tui");
+    expect(uploadAudit?.paneId).toBe("w1:p2");
+    expect(uploadAudit?.client).toMatchObject({ kind: "owner", name: "desk-tui", claims: "collie-tui/0.0.11" });
+
+    // Type and size limits still hold for an owner token, and save nothing.
+    const uploadsBefore = readdirSync(join(stateDir, "uploads")).length;
+    const badType = await upload(owner, new File([new Uint8Array([0, 1, 2, 3])], "evil.bin", { type: "application/octet-stream" }));
+    expect(await codeOf(badType)).toBe("upload.bad_type");
+    const tooLarge = await upload(owner, new File(["x".repeat(5000)], "big.txt", { type: "text/plain" }));
+    expect(await codeOf(tooLarge)).toBe("upload.too_large");
+    expect(readdirSync(join(stateDir, "uploads")).length).toBe(uploadsBefore);
+
+    // 3. Composer command list (`claude-commands`).
+    const cmdsRes = await call("GET", "/api/pane/w1%3Ap2/claude-commands", owner);
+    expect(cmdsRes.status).toBe(200);
+    const cmdsBody = parseJsonObject(await cmdsRes.text());
+    expect(JSON.stringify(cmdsBody?.commands)).toContain("/hello");
+
+    // 4. Lower token levels (see, read, send, control) still get 403 on all four routes.
+    for (const [who, token] of [["see", see], ["read", reader], ["send", sender], ["control", controller]] as const) {
+      for (const path of ["/api/pane/w1%3Ap2/changes", "/api/workspace/w1/changes", "/api/pane/w1%3Ap2/claude-commands"]) {
+        const denied = await call("GET", path, token);
+        expect({ who, path, status: denied.status }).toEqual({ who, path, status: 403 });
+      }
+      const deniedUpload = await upload(token, new File([pngBytes], "nope.png", { type: "image/png" }));
+      expect({ who, path: "/api/pane/w1%3Ap2/upload", status: deniedUpload.status }).toEqual({ who, path: "/api/pane/w1%3Ap2/upload", status: 403 });
+    }
+    expect(readdirSync(join(stateDir, "uploads")).length).toBe(uploadsBefore);
+  });
+
   test("keys from an owner token name an id, and a retry presses once", async () => {
     expect(await codeOf(await call("POST", "/api/pane/w1%3Ap2/keys", owner, { keys: ["Enter"] }))).toBe("owner.id_required");
     expect(await codeOf(await call("POST", "/api/pane/w1%3Ap2/reply", owner, { text: "", submit: true }))).toBe("owner.id_required");
@@ -359,7 +464,6 @@ describe("the owner's client on the real front door", () => {
   test("an unmarked row with ?host= is refused before any forward", async () => {
     const before = counts();
     for (const [method, path] of [
-      ["POST", "/api/pane/w1%3Ap2/upload?host=laptop"],
       ["POST", "/api/pane/w1%3Ap2/rename?host=laptop"],
       ["POST", "/api/tab?host=laptop"],
       ["POST", "/api/workspace?host=laptop"],

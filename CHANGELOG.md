@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **Owner tokens now reach Changes, uploads, and composer commands.** Clients authenticated with `collie token mint <name> --owner` can now inspect the Changes view of a pane or a space, upload attachments to a pane (with the same size limits, allowed types, and 48-hour sweep as a paired phone), and read a pane's composer command and skill list on the local machine. Existing `--owner` tokens gain these routes automatically on upgrade with no re-mint needed; lower token levels still cannot reach any of the three. Thanks @jupiterozeye (#938).
+
 ### Fixed
 
 - **The Windows installer prints current Tailscale and crew guidance.** The installer no longer tells operators that Windows requires manual `tailscale serve` setup or lacks crew support; it now notes that `collie start` publishes with `tailscale serve` automatically (with manual fallback) and that crews on Windows are experimental behind `COLLIE_CREWS_ON_WINDOWS=1`.

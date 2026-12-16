@@ -14,50 +14,42 @@
 
 ## Context
 
-Owners want their own programs on Collie's web port: an agent that watches the other sessions, a
-terminal client, a script that waits for "done". Until now the only bearer was a paired device's token,
-and it holds full rights. A program that only reads had to hold a phone's power, and the audit log could
-not tell it from the phone.
+Owners want their own programs on Collie's web port: an agent that watches the other sessions, a terminal client, a
+script that waits for "done". Until now the only bearer was a paired device's token, and it holds full rights. A
+program that only reads had to hold a phone's power, and the audit log could not tell it from the phone.
 
-The spec first put a level and a kind on the device records. The phone registry's reading rule
-(`coerceRegistry`) drops every field it does not know. An older build, a rollback or the deputy's copy
-would read a `see` token as a device with full rights. So the level cannot live in that file.
+The spec first put a level and a kind on the device records. The phone registry's reading rule (`coerceRegistry`) drops
+every field it does not know. An older build, a rollback or the deputy's copy would read a `see` token as a device with
+full rights. So the level cannot live in that file.
 
-The local door (0181) reaches programs on the same machine only, and its check is the pane guard. A
-program on another machine, behind the owner's front door, needs a bearer.
+The local door (0181) reaches programs on the same machine only, and its check is the pane guard. A program on another machine, behind the owner's front door, needs a bearer.
 
-The routes had no one list of what each needs. Each guard named a level in its own place, and a new
-route could land with none.
+The routes had no one list of what each needs. Each guard named a level in its own place, and a new route could land with none.
 
 ## Decision
 
-1. **A separate token file, written only by the CLI.** `client-tokens.json` in the state folder holds
-   each token's id, name, level, creation time, expiry and the SHA-256 hash of its secret. Only
-   `collie token` writes it. The bridge writes the time of last use to `client-tokens-seen.json`, so a
-   stamp can never undo a revoke. The phone registry does not change. A token reads
-   `ct_<8 base32 id>_<43 base64url secret>`; the id finds the entry and the secret is compared in
-   constant time.
-2. **Two levels in this build.** `see` lists the sessions with the snapshot and config views that hold
-   no screen or message text (the same views the local key gets). `read` adds the screens, the chat,
-   the scrollback, the pins, pictures, a durable agent's conversations and the send receipts. `send`
-   and `control` came later (M109 specs 04 and 05; ADR 0189). The default expiry is 90 days; `--expires never` is
-   allowed. An expired token answers as an unknown one.
-3. **One rights table for every route.** `HTTP_ROUTES` names each `/api/*` route with the level it
-   needs, `see`, `read` or `device`, and the reason. A test fails when a route in `server.ts` has no
-   row. The front gate refuses a client token on every route its level does not reach, before the
-   route runs. A client token never reaches pairing, devices, tokens, updates, writes, uploads, push,
-   the Hill, WalkyTalky, the Files and Changes views or the crew's own routes.
-4. **The origin rule.** Only a valid client token skips "origin required". A request that sends an
-   `Origin` must still send Collie's own. The open routes do not change.
-5. **Bad bearers are slowed, good ones never.** Ten unknown bearers in a minute from one source give
-   `429` with `retry-after`, with one audit line per burst. A valid bearer always passes.
-6. **A person's act.** `mint`, `list`, `revoke`, `off` and `on` refuse in a pane that is not a proven
-   shell (`paneNotProvenShell`), and write an audit line. `collie token off` refuses every client token
-   at the next request; paired phones keep working.
+1. **A separate token file, written only by the CLI.** `client-tokens.json` in the state folder holds each token's
+   id, name, level, creation time, expiry and the SHA-256 hash of its secret. Only `collie token` writes it. The
+   bridge writes the time of last use to `client-tokens-seen.json`, so a stamp can never undo a revoke. The phone
+   registry does not change. A token reads `ct_<8 base32 id>_<43 base64url secret>`; the id finds the entry and the
+   secret is compared in constant time.
+2. **Two levels in this build.** `see` lists the sessions with the snapshot and config views that hold no screen or
+   message text (the same views the local key gets). `read` adds the screens, the chat, the scrollback, the pins,
+   pictures, a durable agent's conversations and the send receipts. `send` and `control` came later (M109 specs 04
+   and 05; ADR 0189). The default expiry is 90 days; `--expires never` is allowed. An expired token answers as an unknown one.
+3. **One rights table for every route.** `HTTP_ROUTES` names each `/api/*` route with the level it needs, `see`, `read`
+   or `device`, and the reason. A test fails when a route in `server.ts` has no row. The front gate refuses a client
+   token on every route its level does not reach, before the route runs. A client token never reaches pairing, devices,
+   tokens, updates, writes, uploads, push, the Hill, WalkyTalky, the Files and Changes views or the crew's own routes.
+4. **The origin rule.** Only a valid client token skips "origin required". A request that sends an `Origin` must still
+   send Collie's own. The open routes do not change.
+5. **Bad bearers are slowed, good ones never.** Ten unknown bearers in a minute from one source give `429` with
+   `retry-after`, with one audit line per burst. A valid bearer always passes.
+6. **A person's act.** `mint`, `list`, `revoke`, `off` and `on` refuse in a pane that is not a proven shell
+   (`paneNotProvenShell`), and write an audit line. `collie token off` refuses every client token at the next request; paired phones keep working.
 7. **The audit names the client.** Each request of a token stamps `via: "token"` with its name and id.
-8. **Crew.** A forward to a member carries `X-Crew-Device: token:<name>`. Only the declared client
-   reads are forwarded. A client write is never forwarded to a member whose header gate is off; a
-   test stub that fails by design holds that line until `send` exists.
+8. **Crew.** A forward to a member carries `X-Crew-Device: token:<name>`. Only the declared client reads are forwarded.
+   A client write is never forwarded to a member whose header gate is off; a test stub that fails by design holds that line until `send` exists.
 
 The mint output says, word for word: "Any program that runs as you can read a file that holds this
 token. A level limits mistakes and outside clients, not a program on this machine."
@@ -102,6 +94,14 @@ on disk. `--out <file>` writes a token into a new owner-only file (the ACL on Wi
 A token's write holds on every machine of the crew; `owner.local_only` is gone. The lead's table decides, then sends it
 on `/crew/v1/client/<route>` with `X-Collie-Lead-Client` (CREW_PROTOCOL §5, §6, §12); the member acts on that word,
 not its device gate. No `clientForward` in its hello: `409 owner.member_too_old`. Any kind; a machine scope sits on the lead.
+
+## Amendment 2026-12-16: Changes, uploads and the command list (issue #938)
+
+Four `device` rows gain `owner: true` on `--owner` with no new mint flag: `GET /api/pane/<id>/changes` and
+`GET /api/workspace/<id>/changes` (read-only git diffs, lead-masked across a crew, `wide` from `device-read`),
+`POST /api/pane/<id>/upload` (multipart temp file under `<stateDir>/uploads`, 48h sweep, no request id or session
+state, crew-forwarded on `/crew/v1/client/`), and `GET /api/pane/<id>/claude-commands` (local-only disk scan). An
+owner client already holds Files reads and writes; `see`, `read`, `send` and `control` still get `403`.
 
 ## Consequences
 
