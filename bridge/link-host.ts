@@ -16,8 +16,15 @@
 // Nothing here throws and nothing here logs.
 
 import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 
 import { normalizePeerAddress } from "./server.ts";
+
+/** Which IP families a proven link host name resolved to, so a v4-only bind never links through an IPv6-only name. */
+export interface LinkHostFamilies {
+  readonly v4: boolean;
+  readonly v6: boolean;
+}
 
 /** How soon a check runs again while no name is proven. */
 export const LINK_HOST_RETRY_MS = 10 * 60 * 1000;
@@ -64,6 +71,7 @@ function isLoopback(address: string): boolean {
 
 export class LinkHostProof {
   private proven: string | undefined;
+  private provenFamilies: LinkHostFamilies | undefined;
   private cancel: (() => void) | null = null;
   private stopped = false;
   private started = false;
@@ -73,6 +81,11 @@ export class LinkHostProof {
   /** The proven name, or undefined: then no port gets a link. Read on the snapshot path; never waits. */
   current(): string | undefined {
     return this.proven;
+  }
+
+  /** The IP families the proven name resolved to, or undefined while no name is proven. */
+  families(): LinkHostFamilies | undefined {
+    return this.provenFamilies;
   }
 
   /** The first check, now; a second call does nothing. Its answer comes later; nothing waits on it. */
@@ -92,15 +105,23 @@ export class LinkHostProof {
   /** One round: the first name that proves wins, and the next round is armed. Never throws. */
   async check(): Promise<void> {
     let found: string | undefined;
+    let foundFamilies: LinkHostFamilies | undefined;
     for (const name of this.deps.names) {
-      if (await this.holds(name)) {
+      const families = await this.holds(name);
+      if (families !== null) {
         found = name;
+        foundFamilies = families;
         break;
       }
     }
     if (this.stopped) return;
-    if (found !== this.proven) {
+    const changed =
+      found !== this.proven ||
+      foundFamilies?.v4 !== this.provenFamilies?.v4 ||
+      foundFamilies?.v6 !== this.provenFamilies?.v6;
+    if (changed) {
       this.proven = found;
+      this.provenFamilies = foundFamilies;
       try {
         this.deps.onChange?.();
       } catch {
@@ -111,20 +132,26 @@ export class LinkHostProof {
     this.cancel = this.deps.setTimer(() => void this.check(), found === undefined ? LINK_HOST_RETRY_MS : LINK_HOST_RECHECK_MS);
   }
 
-  /** Whether every address `name` resolves to is one this machine holds, and there is at least one. */
-  private async holds(name: string): Promise<boolean> {
+  /** The proven address families when every address `name` resolves to is one this machine holds, else null. */
+  private async holds(name: string): Promise<LinkHostFamilies | null> {
     const addresses = await this.resolveBounded(name);
-    if (addresses.length === 0) return false;
+    if (addresses.length === 0) return null;
     let own: ReadonlySet<string>;
     try {
       own = this.deps.ownAddresses();
     } catch {
-      return false;
+      return null;
     }
-    return addresses.every((raw) => {
+    let v4 = false;
+    let v6 = false;
+    for (const raw of addresses) {
       const address = normalizePeerAddress(raw);
-      return !isLoopback(address) && own.has(address);
-    });
+      if (isLoopback(address) || !own.has(address)) return null;
+      const family = isIP(address);
+      if (family === 4) v4 = true;
+      else if (family === 6) v6 = true;
+    }
+    return v4 || v6 ? { v4, v6 } : null;
   }
 
   /** The addresses, or none when the lookup fails, throws or has not answered in time. */
