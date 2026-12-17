@@ -3347,6 +3347,54 @@
   "frame": null
  },
  {
+  "fixture": "claude--v2348-dialog-over-box--w57.txt",
+  "frame": {
+   "top": 33,
+   "prompt": 34,
+   "bottom": 35,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 36,
+    "last": 36
+   },
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2348-dialog-over-box-statusline--w119.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 34,
+    "last": 38
+   },
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2348-dialog-over-box-statusline-moved--w119.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 34,
+    "last": 38
+   },
+   "footer": null
+  }
+ },
+ {
   "fixture": "claude--wizard-multiselect-checked.txt",
   "frame": null
  },

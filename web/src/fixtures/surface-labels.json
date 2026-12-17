@@ -1470,6 +1470,21 @@
    "version": "2.1.336",
    "state": "dialog"
   },
+  "claude--v2348-dialog-over-box--w57.txt": {
+   "harness": "claude",
+   "version": "2.1.348",
+   "state": "dialog"
+  },
+  "claude--v2348-dialog-over-box-statusline--w119.txt": {
+   "harness": "claude",
+   "version": "2.1.348",
+   "state": "dialog"
+  },
+  "claude--v2348-dialog-over-box-statusline-moved--w119.txt": {
+   "harness": "claude",
+   "version": "2.1.348",
+   "state": "dialog"
+  },
   "claude--v2302-preview-wrapped-rule--w141.txt": {
    "harness": "claude",
    "version": "2.1.302",

@@ -4575,3 +4575,22 @@ When `CLAUDE_CONFIG_DIR` is set (as with Collie Accounts), Claude Code 2.1.350 d
 |---|---|---|
 | `claude--v2-1-350-config-dir-idle--w120.txt` | `idle` | Empty box over the two-row `⚠` `CLAUDE_CONFIG_DIR` warning and `⏸ manual mode on · ? for shortcuts`: reads idle, free |
 | `claude--v2-1-350-config-dir-slash-model--w120.txt` | `draft` | Box holding `/model` over the two-row `⚠` warning and the eight-row slash list pointed at `❯ /model`: reads own command list via `commandList.header`, `modal: "none"` |
+
+## A select dialog drawn over the live input box (captured 2026-12-16, Claude Code 2.1.348, Herdr)
+
+In auto mode Claude Code 2.1.348 asks `Teach auto mode about your environment?` (`1. Yes`, `2. Not now`,
+`3. Don't show again`, footer `enter to confirm · esc to cancel`) ABOVE its input box, and the box stays on
+screen under it. The dialog holds the keys: a typed letter does not reach the box, Down moves the pointer, and
+Esc answers `Not now`, after which the held message is sent (measured in the same lab). Every Claude grammar
+read the box as "no dialog here", so the phone showed no buttons; `harness/claude/dialog-over-box.ts` reads it.
+Captured from a throwaway Herdr session (`herdr --session` with its own `XDG_CONFIG_HOME`) running `claude`
+with `--setting-sources project`, `--permission-mode auto`, a copied config whose `autoModeEnvSetup` count
+makes the prompt show, and no plugins. Read with `herdr pane read --source visible --format ansi --raw`. One
+length-preserving edit: the lab folder became `/tmp/claude-lab/over-box-v2348----------/work` in the reply and
+`/tmp/claude-lab/obx-v2348----/work` in the banner. Nothing else was changed.
+
+| Fixture | State / what's in it |
+|---|---|
+| `claude--v2348-dialog-over-box--w57.txt` | The dialog over the box at 57 columns, the mode row alone under the box |
+| `claude--v2348-dialog-over-box-statusline--w119.txt` | The same at 119 columns, under a four-row statusline (a lab script's rows) and the mode row |
+| `claude--v2348-dialog-over-box-statusline-moved--w119.txt` | The same after one Down: `❯ 2. Not now` |

@@ -121,6 +121,11 @@ const ANCHORED_DIALOG_MISSES = [
   // the Submit row, out of the tail the reading anchors on. Under the omp profile they never read free.
   "omp--v19-1-1-ask-multi--w89.txt",
   "omp--v19-2-0-ask-multi--w89.txt",
+  // Claude Code 2.1.348's select dialog drawn over its live box, with a five-row statusline under the box: the box
+  // and the statusline sit between the footer and the tail. Under the claude profile the dialog-over-box reader
+  // lifts it and it never reads free.
+  "claude--v2348-dialog-over-box-statusline--w119.txt",
+  "claude--v2348-dialog-over-box-statusline-moved--w119.txt",
 ];
 
 /** The one shell screen the anchored reading fires on: a dev server's key list ("press r + enter to restart") that waits for a key. */

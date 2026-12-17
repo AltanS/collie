@@ -78,6 +78,14 @@ export interface MenuModel {
    */
   liveBox?: { draft: boolean; body?: { start: number; end: number } };
   /**
+   * A select dialog drawn over the harness's live input box, the box still on screen under it (Claude
+   * Code 2.1.348's auto mode setup prompt, harness/claude/dialog-over-box.ts). Unlike `liveBox`, the
+   * dialog holds the keys, so the card is an ordinary menu of the keys its footer printed. Its
+   * `signature` runs from the dialog's top edge through the box's bottom edge: the bridge binds a tap
+   * only while that box still stands inside its tail window.
+   */
+  overBox?: true;
+  /**
    * The tail window the region may end in (`expected_tail_lines`, lib/tail-lines.ts), for a menu drawn
    * above its harness's live chrome: the rows under it are the box and the rows under the box, not
    * the menu. Absent: the bridge's default window.
