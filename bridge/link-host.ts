@@ -18,7 +18,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
-import { normalizePeerAddress } from "./server.ts";
+import { isConcreteTailnetIp, normalizeIpLiteral } from "./pane-signals-store.ts";
 
 /** Which IP families a proven link host name resolved to, so a v4-only bind never links through an IPv6-only name. */
 export interface LinkHostFamilies {
@@ -44,7 +44,7 @@ export interface LinkHostDeps {
   readonly ownAddresses: () => ReadonlySet<string>;
   /** Runs `fn` once after `ms`; the answer cancels it. */
   readonly setTimer: (fn: () => void, ms: number) => () => void;
-  /** The proven name changed (to a name, or to none). */
+  /** The proven name or its resolved IP families changed. */
   readonly onChange?: () => void;
 }
 
@@ -62,11 +62,6 @@ export function linkHostCandidates(hosts: readonly string[]): string[] {
 export async function resolveAll(name: string): Promise<readonly string[]> {
   const rows = await lookup(name, { all: true, verbatim: true });
   return rows.map((row) => row.address);
-}
-
-/** A loopback address answers only on this machine: it proves nothing to another device. */
-function isLoopback(address: string): boolean {
-  return address === "::1" || address.startsWith("127.");
 }
 
 export class LinkHostProof {
@@ -132,24 +127,28 @@ export class LinkHostProof {
     this.cancel = this.deps.setTimer(() => void this.check(), found === undefined ? LINK_HOST_RETRY_MS : LINK_HOST_RECHECK_MS);
   }
 
-  /** The proven address families when every address `name` resolves to is one this machine holds, else null. */
+  /** The proven address families when every address `name` resolves to is a concrete non-loopback, non-link-local address this machine holds, else null. */
   private async holds(name: string): Promise<LinkHostFamilies | null> {
     const addresses = await this.resolveBounded(name);
     if (addresses.length === 0) return null;
-    let own: ReadonlySet<string>;
+    const own = new Set<string>();
     try {
-      own = this.deps.ownAddresses();
+      for (const rawOwn of this.deps.ownAddresses()) {
+        const normalized = normalizeIpLiteral(rawOwn);
+        if (normalized !== null && isConcreteTailnetIp(normalized)) own.add(normalized);
+      }
     } catch {
       return null;
     }
     let v4 = false;
     let v6 = false;
     for (const raw of addresses) {
-      const address = normalizePeerAddress(raw);
-      if (isLoopback(address) || !own.has(address)) return null;
+      const address = normalizeIpLiteral(raw);
+      if (address === null || !isConcreteTailnetIp(address) || !own.has(address)) return null;
       const family = isIP(address);
       if (family === 4) v4 = true;
       else if (family === 6) v6 = true;
+      else return null;
     }
     return v4 || v6 ? { v4, v6 } : null;
   }

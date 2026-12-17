@@ -641,6 +641,7 @@ describe("mergeSnapshot — one list across hosts, ordered by place and never by
       "secondary:sec-t1",
       "secondary:sec-t2",
     ]);
+    expect(merged.servers?.find((s) => s.isLead)?.topologySession).toBeUndefined();
 
     // When the ambient tab list belongs to a non-primary session, only that session follows `tabs`.
     const ambientSecondary = mergeSnapshot(
@@ -662,6 +663,7 @@ describe("mergeSnapshot — one list across hosts, ordered by place and never by
       "secondary:sec-t2",
       "secondary:sec-t1",
     ]);
+    expect(ambientSecondary.servers?.find((s) => s.isLead)?.topologySession).toBe("secondary");
   });
 
   test("an unwidened non-primary peer session ignores the peer's primary tab list until its own topology lands", () => {

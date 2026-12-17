@@ -157,6 +157,9 @@ describe("ports", () => {
         "[fe80::1%utun4]",
         "fe80::1%en0",
         "febf::1%en0",
+        "0.0.0.0",
+        "[::]",
+        "::ffff:0.0.0.0",
         "host..",
       ]),
     ).toEqual({

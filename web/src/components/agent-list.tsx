@@ -268,10 +268,12 @@ function frozenNeedsKeys(...lists: (readonly AgentView[] | null)[]): ReadonlySet
   return keys;
 }
 const NO_TABS: readonly TabView[] = [];
+const NO_SERVERS: readonly ServerSummary[] = [];
 const NO_WORKSPACES: readonly WorkspaceView[] = [];
 const NO_SESSIONS: readonly SessionSummary[] = [];
 /** A tab's identity across machines: the tab id alone repeats from one machine to the next. */
 const tabRowKey = (tab: TabView): string => `${tab.host ?? ""}\u0000${tab.tabId}`;
+const serverRowKey = (server: ServerSummary): string => server.id;
 const workspaceRowKey = (w: WorkspaceView): string => `${w.host ?? ""}\u0000${w.workspaceId}`;
 const sessionRowKey = (s: SessionSummary): string => `${s.host ?? ""}\u0000${s.name}`;
 const NO_KEYS: readonly string[] = [];
@@ -453,6 +455,9 @@ export function AgentList({
   // held through its tab's or session's removal keeps the place it was drawn at instead of sliding under a thumb.
   const liveSessions = registry ?? newTab?.sessions;
   const heldTabs = useStillWhileTouched(tabs ?? NO_TABS, tabRowKey, listRoot);
+  // Freeze `servers` while touched so a mid-hold `topologySession` arrival or expiry cannot flip which session
+  // matches `heldTabs` and re-rank rows under a finger (ADR 0147).
+  const stillServers = useStillList(servers ?? NO_SERVERS, serverRowKey, listRoot);
   const heldWorkspaces = useStillWhileTouched(workspaces ?? NO_WORKSPACES, workspaceRowKey, listRoot);
   const heldSessions = useStillWhileTouched(liveSessions ?? NO_SESSIONS, sessionRowKey, listRoot);
   // Whether the multiplexer can say which agent a pane holds. Read unconditionally — a hook cannot
@@ -612,7 +617,7 @@ export function AgentList({
   const groupScope = {
     order: "fixed" as const,
     tabs: tabs === undefined ? undefined : heldTabs,
-    servers,
+    servers: servers === undefined ? undefined : (stillServers.frozen ?? servers),
     workspaces: workspaces === undefined ? undefined : heldWorkspaces,
     scope: viewScope,
     sessions: liveSessions === undefined ? undefined : heldSessions,

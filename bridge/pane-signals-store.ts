@@ -82,10 +82,10 @@ const IPV6_ZONE = /^[a-z0-9._-]+$/i;
 
 /**
  * Normalize a literal IPv4 or IPv6 address to canonical form: validate via `isIP`, strip a valid IPv6
- * zone id (`%utun4`), canonicalize IPv6 compression (`::01` → `::1`), and unwrap any IPv4-mapped IPv6
- * (`::ffff:100.x.y.z`, `0:0:0:0:0:ffff:6465:203` → `100.x.y.z`). Returns null for invalid inputs.
+ * zone id (`%utun4`), canonicalize IPv6 compression (`::01` -> `::1`), and unwrap any IPv4-mapped IPv6
+ * (`::ffff:100.x.y.z`, `0:0:0:0:0:ffff:6465:203` -> `100.x.y.z`). Returns null for invalid inputs.
  */
-function normalizeIpLiteral(address: string): string | null {
+export function normalizeIpLiteral(address: string): string | null {
   const trimmed = address.trim().toLowerCase();
   if (trimmed === "") return null;
   const pct = trimmed.indexOf("%");
@@ -131,14 +131,19 @@ function isLinkLocalIpv6(plain: string): boolean {
 }
 
 /** Whether a canonical IP literal is eligible as a tailnet bind/address (neither loopback nor IPv6 link-local). */
-function isTailnetEligibleIp(plain: string): boolean {
+export function isTailnetEligibleIp(plain: string): boolean {
   return !isLoopbackIp(plain) && !isLinkLocalIpv6(plain);
+}
+
+/** Whether a canonical IP literal is a concrete tailnet host address (neither loopback, link-local, nor wildcard). */
+export function isConcreteTailnetIp(plain: string): boolean {
+  return isTailnetEligibleIp(plain) && plain !== "0.0.0.0" && plain !== "::";
 }
 
 /**
  * The tailnet facts from `cfg.tailscaleHosts` (`host.tailnet.ts.net,100.64.0.1,[fd7a::1]`, each perhaps with a
- * `:port`). The first entry that is a dotted DNS name is the name; non-loopback, non-link-local IP literals are
- * the addresses.
+ * `:port`). The first entry that is a dotted DNS name is the name; concrete non-loopback, non-link-local IP
+ * literals are the addresses.
  */
 export function tailnetOf(hosts: readonly string[]): Tailnet {
   let name: string | undefined;
@@ -148,13 +153,13 @@ export function tailnetOf(hosts: readonly string[]): Tailnet {
     const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(host);
     if (bracketed !== null) {
       const ip = normalizeIpLiteral(bracketed[1]!);
-      if (ip !== null && isTailnetEligibleIp(ip)) addresses.add(ip);
+      if (ip !== null && isConcreteTailnetIp(ip)) addresses.add(ip);
       continue;
     }
     const bare = host.replace(/:\d+$/, "");
     const ip = bare.includes(":") ? normalizeIpLiteral(host) : normalizeIpLiteral(bare);
     if (ip !== null) {
-      if (isTailnetEligibleIp(ip)) addresses.add(ip);
+      if (isConcreteTailnetIp(ip)) addresses.add(ip);
       continue;
     }
     const dns = bare.replace(/\.$/, "");
@@ -180,7 +185,7 @@ function familiesOfTailnet(tailnet: Tailnet): LinkHostFamilies {
   let v6 = false;
   for (const raw of tailnet.addresses) {
     const ip = normalizeIpLiteral(raw);
-    if (ip === null || !isTailnetEligibleIp(ip)) continue;
+    if (ip === null || !isConcreteTailnetIp(ip)) continue;
     const family = isIP(ip);
     if (family === 4) v4 = true;
     else if (family === 6) v6 = true;
@@ -217,8 +222,8 @@ function portRows(list: readonly MuxListenPort[], tailnet: Tailnet, ownPid: numb
 /** The rows as the phone sees them: a link `http://<name>:<port>` when the proven name resolves to a family the bind answers. */
 function shownPorts(rows: readonly PortRow[], name: string | undefined, families: LinkHostFamilies | undefined): PanePort[] {
   return rows.map((row) => {
-    if (name === undefined) return { port: row.port };
-    const matches = families === undefined ? row.v4 || row.v6 : (row.v4 && families.v4) || (row.v6 && families.v6);
+    if (name === undefined || families === undefined) return { port: row.port };
+    const matches = (row.v4 && families.v4) || (row.v6 && families.v6);
     return matches ? { port: row.port, url: `http://${name}:${String(row.port)}` } : { port: row.port };
   });
 }
