@@ -140,8 +140,116 @@ describe("ports", () => {
   test("the tailnet facts are read from the hosts list: the dotted name, and the IPs without brackets or ports", () => {
     expect(TAILNET.name).toBe("machine.example.ts.net");
     expect([...TAILNET.addresses].toSorted()).toEqual(["100.101.2.3", "fd7a:115c::9"]);
+    expect(tailnetOf(["Machine.Example.ts.net.", "[fd7a:115c::9%utun4]:8787", "::FFFF:100.101.2.3"])).toEqual({
+      name: "machine.example.ts.net",
+      addresses: new Set(["fd7a:115c::9", "100.101.2.3"]),
+    });
+    expect(
+      tailnetOf([
+        "machine.example.ts.net",
+        "::ffff:foo.bar",
+        "127.0.0.1:8787",
+        "[::1]:8787",
+        "[::01]:8787",
+        "0::1",
+        "0:0:0:0:0:ffff:127.0.0.1",
+        "0:0:0:0:0:ffff:7f00:1",
+        "[fe80::1%utun4]",
+        "fe80::1%en0",
+        "febf::1%en0",
+        "host..",
+      ]),
+    ).toEqual({
+      name: "machine.example.ts.net",
+      addresses: new Set(),
+    });
     expect(tailnetOf(["100.101.2.3:8787", "machine"]).name).toBeUndefined();
     expect(tailnetOf([]).name).toBeUndefined();
+  });
+
+  test("IPv4-mapped IPv6 binds and IPv6 zone ids match tailnet reachability while loopback, link-local and invalid addresses stay unlinked", () => {
+    const withLoopback = {
+      name: "machine.example.ts.net",
+      addresses: new Set(["100.101.2.3", "fd7a:115c::9", "127.0.0.1", "::1", "fe80::1"]),
+    };
+    expect(
+      panePorts(
+        [
+          { port: 3000, address: "::ffff:0.0.0.0" },
+          { port: 3001, address: "::FFFF:100.101.2.3" },
+          { port: 3002, address: "fd7a:115c::9%utun4" },
+          { port: 3003, address: "::ffff:6465:203" },
+          { port: 3004, address: "::ffff:127.0.0.1" },
+          { port: 3005, address: "0:0:0:0:0:ffff:127.0.0.1" },
+          { port: 3006, address: "0:0:0:0:0:ffff:7f00:1" },
+          { port: 3007, address: "::01" },
+          { port: 3008, address: "0::1" },
+          { port: 3009, address: "::ffff:192.168.1.4" },
+          { port: 3010, address: "fe80::1%en0" },
+          { port: 3011, address: "0.0.0.0%bogus" },
+          { port: 3012, address: "100.101.2.3%notv6" },
+          { port: 3013, address: "::ffff:0.0.0.0%" },
+          { port: 3014, address: "::%" },
+          { port: 3015, address: "::%en0%bad" },
+          { port: 3016, address: "::%not a zone" },
+          { port: 3017, address: "::ffff:foo.bar" },
+          { port: 3018, address: "0:0:0:0:0:0:0:0" },
+          { port: 3019, address: "::ffff:0:0" },
+        ],
+        withLoopback,
+        1,
+      ),
+    ).toEqual([
+      { port: 3000, url: "http://machine.example.ts.net:3000" },
+      { port: 3001, url: "http://machine.example.ts.net:3001" },
+      { port: 3002, url: "http://machine.example.ts.net:3002" },
+      { port: 3003, url: "http://machine.example.ts.net:3003" },
+      { port: 3004 },
+      { port: 3005 },
+      { port: 3006 },
+      { port: 3007 },
+      { port: 3008 },
+      { port: 3009 },
+      { port: 3010 },
+      { port: 3011 },
+      { port: 3012 },
+      { port: 3013 },
+      { port: 3014 },
+      { port: 3015 },
+      { port: 3016 },
+      { port: 3017 },
+      { port: 3018, url: "http://machine.example.ts.net:3018" },
+      { port: 3019, url: "http://machine.example.ts.net:3019" },
+    ]);
+  });
+
+  test("IPv4-only and IPv4-mapped binds stay unlinked when the link host only resolves to IPv6", () => {
+    const ipv6OnlyTailnet = tailnetOf(["machine.example.ts.net", "[fd7a:115c::9]"]);
+    const binds = [
+      { port: 3000, address: "0.0.0.0" },
+      { port: 3001, address: "::ffff:0.0.0.0" },
+      { port: 3002, address: "::ffff:0:0" },
+      { port: 3003, address: "::ffff:100.101.2.3" },
+      { port: 3004, address: "0:0:0:0:0:0:0:0" },
+      { port: 3005, address: "fd7a:115c::9%utun4" },
+    ];
+    // Even if `tailnet.addresses` has both v4 and v6, an explicit AAAA-only DNS proof keeps v4-only binds unlinked.
+    expect(panePorts(binds, TAILNET, 1, { v4: false, v6: true })).toEqual([
+      { port: 3000 },
+      { port: 3001 },
+      { port: 3002 },
+      { port: 3003 },
+      { port: 3004, url: "http://machine.example.ts.net:3004" },
+      { port: 3005, url: "http://machine.example.ts.net:3005" },
+    ]);
+    expect(panePorts(binds, ipv6OnlyTailnet, 1)).toEqual([
+      { port: 3000 },
+      { port: 3001 },
+      { port: 3002 },
+      { port: 3003 },
+      { port: 3004, url: "http://machine.example.ts.net:3004" },
+      { port: 3005, url: "http://machine.example.ts.net:3005" },
+    ]);
   });
 
   test("a bind on every interface or on a tailnet address gets a link; loopback and a LAN address get none", async () => {

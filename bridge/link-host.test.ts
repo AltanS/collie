@@ -138,6 +138,51 @@ describe("the store's links follow the proof", () => {
     expect((await paneOf("p"))?.ports).toEqual([{ port: 3000, url: "http://box.example-tailnet.test:3000" }]);
     expect((await paneOf("q"))?.ports).toEqual([{ port: 4000 }]);
   });
+
+  test("an IPv6-only proven name links IPv6 binds but leaves IPv4-only and mapped wildcard binds unlinked until IPv4 is proven", async () => {
+    let records: readonly string[] = ["fd7a:115c::9"];
+    const clock = fakeTimers();
+    const p = new LinkHostProof({
+      names: ["box.example-tailnet.test"],
+      resolve: () => Promise.resolve(records),
+      ownAddresses: () => OWN,
+      setTimer: clock.timers.setTimer,
+    });
+    const { send, inner, paneOf, store, advance } = rig(undefined, {
+      tailnet: { addresses: new Set(["100.101.2.3", "fd7a:115c::9"]) },
+      linkName: () => p.current(),
+      linkFamilies: () => p.families(),
+    });
+    inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
+    send("p", {
+      kind: "ports",
+      status: "ok",
+      ports: [
+        { port: 3000, address: "::ffff:0.0.0.0" },
+        { port: 3001, address: "fd7a:115c::9%utun4" },
+      ],
+    });
+    p.start();
+    await settle();
+    expect(p.current()).toBe("box.example-tailnet.test");
+    expect(p.families()).toEqual({ v4: false, v6: true });
+    store.relink();
+    expect((await paneOf("p"))?.ports).toEqual([
+      { port: 3000 },
+      { port: 3001, url: "http://box.example-tailnet.test:3001" },
+    ]);
+    // Once DNS gains an IPv4 record for this machine, the next recheck updates families and links port 3000.
+    records = ["100.101.2.3", "fd7a:115c::9"];
+    advance(POKE_WINDOW_MS);
+    clock.advance(LINK_HOST_RECHECK_MS);
+    await settle();
+    expect(p.families()).toEqual({ v4: true, v6: true });
+    store.relink();
+    expect((await paneOf("p"))?.ports).toEqual([
+      { port: 3000, url: "http://box.example-tailnet.test:3000" },
+      { port: 3001, url: "http://box.example-tailnet.test:3001" },
+    ]);
+  });
 });
 
 describe("start", () => {

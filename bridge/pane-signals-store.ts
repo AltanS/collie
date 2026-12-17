@@ -20,7 +20,9 @@
 // notification listener, whose callers are the clipboard route and bridge/pane-notify.ts.
 
 import { randomBytes } from "node:crypto";
+import { isIP } from "node:net";
 
+import type { LinkHostFamilies } from "./link-host.ts";
 import type { MuxListenPort, MuxPortList, PaneClipboardMark, PanePort, PaneProgressReport, PaneSignal, PaneSignalKind } from "./mux/pane-signals.ts";
 
 /** A progress report with no newer one is dropped after this long (the lead's rule, 2026-12-04). */
@@ -75,68 +77,155 @@ export interface Tailnet {
 /** No tailnet: every port is listed, none gets a link. */
 export const NO_TAILNET: Tailnet = { addresses: new Set() };
 
-const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const HOST_NAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+const IPV6_ZONE = /^[a-z0-9._-]+$/i;
+
+/**
+ * Normalize a literal IPv4 or IPv6 address to canonical form: validate via `isIP`, strip a valid IPv6
+ * zone id (`%utun4`), canonicalize IPv6 compression (`::01` → `::1`), and unwrap any IPv4-mapped IPv6
+ * (`::ffff:100.x.y.z`, `0:0:0:0:0:ffff:6465:203` → `100.x.y.z`). Returns null for invalid inputs.
+ */
+function normalizeIpLiteral(address: string): string | null {
+  const trimmed = address.trim().toLowerCase();
+  if (trimmed === "") return null;
+  const pct = trimmed.indexOf("%");
+  let base = trimmed;
+  let family: number;
+  if (pct >= 0) {
+    const zone = trimmed.slice(pct + 1);
+    if (!IPV6_ZONE.test(zone)) return null;
+    base = trimmed.slice(0, pct);
+    family = isIP(base);
+    if (family !== 6) return null;
+  } else {
+    family = isIP(base);
+    if (family === 0) return null;
+  }
+  if (family === 4) return base;
+  let canonical: string;
+  try {
+    canonical = new URL(`http://[${base}]`).hostname.slice(1, -1);
+  } catch {
+    return null;
+  }
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(canonical);
+  if (mapped !== null) {
+    const hi = Number.parseInt(mapped[1]!, 16);
+    const lo = Number.parseInt(mapped[2]!, 16);
+    return `${String((hi >> 8) & 0xff)}.${String(hi & 0xff)}.${String((lo >> 8) & 0xff)}.${String(lo & 0xff)}`;
+  }
+  return canonical;
+}
+
+/** Whether a canonical IP literal is loopback (`127.0.0.0/8` or `::1`; all mapped/expanded forms already unwrap). */
+function isLoopbackIp(plain: string): boolean {
+  return plain === "::1" || plain.startsWith("127.");
+}
+
+/**
+ * Whether a canonical IPv6 literal is link-local (`fe80::/10`): link-local addresses are scoped to one
+ * interface, so stripping their zone id cannot safely match them across interfaces or produce a tailnet link.
+ */
+function isLinkLocalIpv6(plain: string): boolean {
+  return /^fe[89ab][0-9a-f]:/.test(plain);
+}
+
+/** Whether a canonical IP literal is eligible as a tailnet bind/address (neither loopback nor IPv6 link-local). */
+function isTailnetEligibleIp(plain: string): boolean {
+  return !isLoopbackIp(plain) && !isLinkLocalIpv6(plain);
+}
 
 /**
  * The tailnet facts from `cfg.tailscaleHosts` (`host.tailnet.ts.net,100.64.0.1,[fd7a::1]`, each perhaps with a
- * `:port`). The first entry that is a dotted DNS name is the name; IP literals are the addresses.
+ * `:port`). The first entry that is a dotted DNS name is the name; non-loopback, non-link-local IP literals are
+ * the addresses.
  */
 export function tailnetOf(hosts: readonly string[]): Tailnet {
   let name: string | undefined;
   const addresses = new Set<string>();
   for (const raw of hosts) {
     const host = raw.trim();
-    const bracketed = /^\[([0-9a-f:.]+)\](?::\d+)?$/i.exec(host);
+    const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(host);
     if (bracketed !== null) {
-      addresses.add(bracketed[1]!.toLowerCase());
+      const ip = normalizeIpLiteral(bracketed[1]!);
+      if (ip !== null && isTailnetEligibleIp(ip)) addresses.add(ip);
       continue;
     }
     const bare = host.replace(/:\d+$/, "");
-    if (IPV4.test(bare)) addresses.add(bare);
-    else if (bare.includes(":")) addresses.add(host.toLowerCase());
-    else if (name === undefined && HOST_NAME.test(bare)) name = bare.toLowerCase();
+    const ip = bare.includes(":") ? normalizeIpLiteral(host) : normalizeIpLiteral(bare);
+    if (ip !== null) {
+      if (isTailnetEligibleIp(ip)) addresses.add(ip);
+      continue;
+    }
+    const dns = bare.replace(/\.$/, "");
+    if (name === undefined && HOST_NAME.test(dns) && !/^[\d.]+$/.test(dns)) name = dns.toLowerCase();
   }
   return name === undefined ? { addresses } : { name, addresses };
 }
 
-/** Whether a bind on `address` answers on the tailnet: every interface, or one of this machine's tailnet addresses. */
-function reachable(address: string, tailnet: Tailnet): boolean {
-  const plain = address.toLowerCase();
-  return plain === "0.0.0.0" || plain === "::" || tailnet.addresses.has(plain);
+/** Which IP families a bind on `address` answers on the tailnet: every interface, or one of this machine's tailnet addresses. */
+function reachableFamilies(address: string, tailnet: Tailnet): LinkHostFamilies {
+  const plain = normalizeIpLiteral(address);
+  if (plain === null || !isTailnetEligibleIp(plain)) return { v4: false, v6: false };
+  if (plain === "::") return { v4: true, v6: true };
+  if (plain === "0.0.0.0") return { v4: true, v6: false };
+  if (!tailnet.addresses.has(plain)) return { v4: false, v6: false };
+  const family = isIP(plain);
+  return { v4: family === 4, v6: family === 6 };
 }
 
-/** One port the store keeps: the number, and whether its bind answers on the tailnet. The address ends here. */
+/** Infer reachable families from `tailnet.addresses` when no explicit DNS proof families are supplied. */
+function familiesOfTailnet(tailnet: Tailnet): LinkHostFamilies {
+  let v4 = false;
+  let v6 = false;
+  for (const raw of tailnet.addresses) {
+    const ip = normalizeIpLiteral(raw);
+    if (ip === null || !isTailnetEligibleIp(ip)) continue;
+    const family = isIP(ip);
+    if (family === 4) v4 = true;
+    else if (family === 6) v6 = true;
+  }
+  return v4 || v6 ? { v4, v6 } : { v4: true, v6: true };
+}
+
+/** One port the store keeps: the number, and which IP families its binds answer on the tailnet. The address ends here. */
 interface PortRow {
   readonly port: number;
-  readonly open: boolean;
+  readonly v4: boolean;
+  readonly v6: boolean;
 }
 
 /**
  * One list as the store keeps it: one row per port number (an IPv4 and an IPv6 bind of the same port are one),
- * marked open when any bind of it answers on the tailnet, sorted, and at most {@link PANE_PORTS_MAX} rows, the
+ * tracking which IP families answer on the tailnet, sorted, and at most {@link PANE_PORTS_MAX} rows, the
  * lowest numbers. A socket the bridge's own process holds is left out. The address and the pid end here.
  */
 function portRows(list: readonly MuxListenPort[], tailnet: Tailnet, ownPid: number): PortRow[] {
-  const open = new Map<number, boolean>();
+  const open = new Map<number, { v4: boolean; v6: boolean }>();
   for (const entry of list) {
     if (entry.pid === ownPid) continue;
-    open.set(entry.port, (open.get(entry.port) ?? false) || reachable(entry.address, tailnet));
+    const prev = open.get(entry.port) ?? { v4: false, v6: false };
+    const reach = reachableFamilies(entry.address, tailnet);
+    open.set(entry.port, { v4: prev.v4 || reach.v4, v6: prev.v6 || reach.v6 });
   }
   return [...open.entries()]
     .toSorted(([a], [b]) => a - b)
     .slice(0, PANE_PORTS_MAX)
-    .map(([port, reach]) => ({ port, open: reach }));
+    .map(([port, reach]) => ({ port, v4: reach.v4, v6: reach.v6 }));
 }
 
-/** The rows as the phone sees them: a link `http://<name>:<port>` on an open row, and only with a proven name. */
-function shownPorts(rows: readonly PortRow[], name: string | undefined): PanePort[] {
-  return rows.map((row) => (row.open && name !== undefined ? { port: row.port, url: `http://${name}:${String(row.port)}` } : { port: row.port }));
+/** The rows as the phone sees them: a link `http://<name>:<port>` when the proven name resolves to a family the bind answers. */
+function shownPorts(rows: readonly PortRow[], name: string | undefined, families: LinkHostFamilies | undefined): PanePort[] {
+  return rows.map((row) => {
+    if (name === undefined) return { port: row.port };
+    const matches = families === undefined ? row.v4 || row.v6 : (row.v4 && families.v4) || (row.v6 && families.v6);
+    return matches ? { port: row.port, url: `http://${name}:${String(row.port)}` } : { port: row.port };
+  });
 }
 
 /** The ports the phone sees of one list, with `tailnet.name` as the link's host ({@link portRows}). */
-export function panePorts(list: readonly MuxListenPort[], tailnet: Tailnet, ownPid: number): PanePort[] {
-  return shownPorts(portRows(list, tailnet, ownPid), tailnet.name);
+export function panePorts(list: readonly MuxListenPort[], tailnet: Tailnet, ownPid: number, families?: LinkHostFamilies): PanePort[] {
+  return shownPorts(portRows(list, tailnet, ownPid), tailnet.name, families ?? familiesOfTailnet(tailnet));
 }
 
 /** Calls `fn`, and swallows what it throws: a listener's fault never leaves the store's event path. */
@@ -162,6 +251,11 @@ export interface PaneSignalDeps {
    * machine (bridge/link-host.ts), or undefined, and then no port gets a link. Absent: `tailnet.name` (tests).
    */
   readonly linkName?: () => string | undefined;
+  /**
+   * Which IP families {@link linkName} resolved to (`LinkHostProof.families()`), so an IPv4-only bind is not
+   * linked through an IPv6-only DNS name. Absent: inferred from `tailnet.addresses`.
+   */
+  readonly linkFamilies?: () => LinkHostFamilies | undefined;
   /** The bridge's own process id: its own sockets are never listed. */
   readonly ownPid?: number;
   /** A bell that marks the pane (the activity ledger's `noteBell`). */
@@ -210,6 +304,7 @@ export class PaneSignalStore {
   private readonly onNotification: (paneId: string, title: string, body: string) => void;
   private readonly mintId: () => string;
   private readonly linkName: () => string | undefined;
+  private readonly linkFamilies: () => LinkHostFamilies | undefined;
   /** Panes whose port list the store has not read yet: new ones, and all of them after the watch went down. */
   private readonly portsUnknown = new Set<string>();
   /** Per pane, a count of the port lists taken: a seed read that started before a newer list is not taken. */
@@ -229,6 +324,7 @@ export class PaneSignalStore {
     this.onNotification = deps.onNotification ?? (() => undefined);
     this.mintId = deps.mintId ?? mintClipboardId;
     this.linkName = deps.linkName ?? (() => this.tailnet.name);
+    this.linkFamilies = deps.linkFamilies ?? (() => familiesOfTailnet(this.tailnet));
   }
 
   /** The wrapper's poke for a pane whose row changed off the event path. One listener; a later one replaces it. */
@@ -439,9 +535,9 @@ export class PaneSignalStore {
     if (this.kinds.has("ports") && this.lastLive.has(paneId)) this.portsUnknown.add(paneId);
   }
 
-  /** The link name may have changed (bridge/link-host.ts): every pane with an open port is told. */
+  /** The link name or its proven families may have changed (bridge/link-host.ts): every pane with a reachable port is told. */
   relink(): void {
-    for (const [paneId, entry] of this.panes) if (entry.ports?.some((row) => row.open) === true) this.tell(paneId);
+    for (const [paneId, entry] of this.panes) if (entry.ports?.some((row) => row.v4 || row.v6) === true) this.tell(paneId);
   }
 
   private entry(paneId: string): PaneEntry {
@@ -520,7 +616,7 @@ export class PaneSignalStore {
       if (at - entry.progress.at > PROGRESS_STALE_MS) delete entry.progress;
       else out.paneProgress = entry.progress.report;
     }
-    if (entry.ports !== undefined) out.ports = shownPorts(entry.ports, this.linkName());
+    if (entry.ports !== undefined) out.ports = shownPorts(entry.ports, this.linkName(), this.linkFamilies());
     const clip = this.livingClip(paneId);
     // A copy shows once its text is held, or it is known too large; never while it is read.
     if (clip !== undefined && (clip.text !== undefined || clip.tooLarge === true)) {
