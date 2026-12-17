@@ -56,6 +56,10 @@ class Recorder implements DurableEventSink {
   all(paneId: string): DurableEvent[] {
     return (this.batches.get(paneId) ?? []).flat();
   }
+  /** The last batch handed over for this pane: a reset-view host replays its whole state on every changed read. */
+  latest(paneId: string): DurableEvent[] {
+    return (this.batches.get(paneId) ?? []).at(-1) ?? [];
+  }
 }
 
 async function until<T>(what: string, look: () => Promise<T | undefined>, ms = 10_000): Promise<T> {
@@ -213,7 +217,7 @@ describe.skipIf(!RUNS)("the durable-harness example against the real adapter ove
     expect(readFileSync(shipped, "utf8").trim().split("\n")).toHaveLength(1);
     expect(readFileSync(shipped, "utf8")).toContain("Please ship order 5521: the blue mug");
     await adapter.syncEvents();
-    const after = recorder.all(shipPane);
+    const after = recorder.latest(shipPane);
     // This host derives its events from the log, so a read after a change is a reset view: it holds the items as they
     // stand and no `ask-closed` of the past. The receipt is the answer to a second, different request for the same ask.
     const second = { requestId: crypto.randomUUID(), askId: ask.id, revision: ask.revision, optionId: "deny" };
@@ -231,10 +235,12 @@ describe.skipIf(!RUNS)("the durable-harness example against the real adapter ove
     await until("the reply", async () => {
       await adapter.refresh(); // the events reader reads the panes the last snapshot shows changed
       await adapter.syncEvents();
-      return recorder.all(stockPane).some((event) => event.type === "item" && event.item.kind === "reply" && event.item.text === "Noted: thank you") ? true : undefined;
+      return recorder.latest(stockPane).some((event) => event.type === "item" && event.item.kind === "reply" && event.item.text === "Noted: thank you") ? true : undefined;
     }, 15_000);
     await until("idle again", async () => ((await pane(stockPane))?.state === "idle" ? true : undefined));
-    const users = recorder.all(stockPane).flatMap((event) => (event.type === "item" && event.item.kind === "user" ? [event.item.text] : []));
+    // Polling inside `until` can catch a mid-turn reset view (user item only) and then the settled reset view
+    // (user + reply); read `latest`, not `all`, so those two full snapshots are never concatenated.
+    const users = recorder.latest(stockPane).flatMap((event) => (event.type === "item" && event.item.kind === "user" ? [event.item.text] : []));
     expect(users.filter((text) => text === "thank you")).toHaveLength(1); // the replay wrote nothing new
   }, 30_000);
 });

@@ -305,6 +305,7 @@ describe("CopiedTextChip, the sheet", () => {
     api.read.mockResolvedValue(text(LONG));
     mount();
     tap();
+    await screen.findByRole("dialog");
     fireEvent.keyDown(window, { key: "Escape" });
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     tap();

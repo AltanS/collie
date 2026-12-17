@@ -169,35 +169,44 @@ async function viaRun(label: string, argv: readonly string[]): Promise<string> {
  */
 async function viaChild(label: string, argv: readonly string[]): Promise<string> {
   const home = scratchDir("child-home");
-  const child = Bun.spawnSync([process.execPath, join(import.meta.dir, "main.ts"), ...argv], {
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts"), ...argv], {
     cwd: home,
     stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
     env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, XDG_STATE_HOME: join(home, "state"), XDG_CONFIG_HOME: join(home, "config"), COLLIE_PLUGIN_ROOT: FIXTURE_ROOT },
   });
-  const lines = (bytes: Uint8Array): string[] => {
-    const text = new TextDecoder().decode(bytes);
-    return text === "" ? [] : text.replace(/\n$/u, "").split("\n");
-  };
-  return section(label, child.exitCode ?? -1, lines(child.stdout), lines(child.stderr), "");
+  const [code, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  const lines = (text: string): string[] => (text === "" ? [] : text.replace(/\n$/u, "").split("\n"));
+  return section(label, code, lines(stdout), lines(stderr), "");
 }
 
 // ── The cases ───────────────────────────────────────────────────────────────────────────────────────────
+
+// Cold `bun cli/main.ts` startup on Windows CI runners can take 5 to 7s under load, exceeding Bun's 5s default.
+const DEFAULT_CASE_TIMEOUT_MS = 5_000;
+const CHILD_CASE_TIMEOUT_MS = 30_000;
 
 interface Case {
   readonly id: string;
   readonly kind: FrozenKind;
   readonly run: () => Promise<string>;
+  readonly timeout?: number;
 }
 
 const CASES: Case[] = [];
 
-function row(id: string, kind: FrozenKind, body: () => Promise<string>): void {
-  CASES.push({ id, kind, run: body });
+function row(id: string, kind: FrozenKind, body: () => Promise<string>, timeout?: number): void {
+  CASES.push(timeout === undefined ? { id, kind, run: body } : { id, kind, run: body, timeout });
 }
 
 /** The help of a row: the table's own `--help` for its words. */
 function helpOf(id: string, words: readonly string[], via: typeof viaRun = viaRun): void {
-  row(id, "help", async () => await via(`collie ${words.join(" ")} --help`, [...words, "--help"]));
+  row(id, "help", async () => await via(`collie ${words.join(" ")} --help`, [...words, "--help"]), via === viaChild ? CHILD_CASE_TIMEOUT_MS : undefined);
 }
 
 // ── The hook verbs ──────────────────────────────────────────────────────────────────────────────────────
@@ -1008,10 +1017,10 @@ row("mcp", "success", async () => {
 
 // ── Briefs and checks an agent reads ────────────────────────────────────────────────────────────────────
 
-row("skill", "usage", async () => await viaChild("collie skill frobnicate", ["skill", "frobnicate"]));
+row("skill", "usage", async () => await viaChild("collie skill frobnicate", ["skill", "frobnicate"]), CHILD_CASE_TIMEOUT_MS);
 helpOf("skill", ["skill"], viaChild);
-row("skill", "success", async () => await viaChild("collie skill", ["skill"]));
-row("skill-flag", "success", async () => await viaChild("collie --skill", ["--skill"]));
+row("skill", "success", async () => await viaChild("collie skill", ["skill"]), CHILD_CASE_TIMEOUT_MS);
+row("skill-flag", "success", async () => await viaChild("collie --skill", ["--skill"]), CHILD_CASE_TIMEOUT_MS);
 
 const THEME_OK = JSON.stringify({ id: "contract-demo", name: "Contract demo", scheme: "dark", colors: {} });
 
@@ -1091,8 +1100,8 @@ row("sessions", "usage", async () => (await observe("an unknown flag", async (io
 helpOf("sessions", ["sessions"]);
 row("sessions", "success", async () => (await observe("the table", async (io) => await cmdSessions(sessionsWorld(io), []))) + (await observe("--json", async (io) => await cmdSessions(sessionsWorld(io), ["--json"]))));
 
-row("version", "success", async () => await viaChild("collie version", ["version"]));
-row("version-flag", "success", async () => await viaChild("collie --version", ["--version"]));
+row("version", "success", async () => await viaChild("collie version", ["version"]), CHILD_CASE_TIMEOUT_MS);
+row("version-flag", "success", async () => await viaChild("collie --version", ["--version"]), CHILD_CASE_TIMEOUT_MS);
 
 const lifecycleHarness = (over: LifecycleOptions = {}): LifecycleHarness => {
   const h = lifecycleRig(over);
@@ -1233,7 +1242,7 @@ describe("the frozen verbs, byte for byte", () => {
       }
       expect(existsSync(path)).toBe(true);
       expect(withoutMode(text)).toBe(withoutMode(readFileSync(path, "utf8")));
-    });
+    }, one.timeout ?? DEFAULT_CASE_TIMEOUT_MS);
   }
 });
 
