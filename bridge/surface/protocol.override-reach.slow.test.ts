@@ -54,16 +54,18 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // a pick-one question, on Herdr and on herdr-core's plain screen, is guarded: 286 pass, 487 are guarded.
   // 2026-12-13, 775: pi 1.10.0's pi-permission-system dialog (initial and after one Down, PR #926) is guarded:
   // 286 pass, 489 are guarded.
+  // 2026-12-16, 778: Claude Code 2.1.348's select dialog drawn over its live box (the auto mode setup prompt, with
+  // and without a statusline under the box) passes with no key: 289 pass, 489 are guarded.
   // The walk is split by harness: one test per harness and foreground, each over its own share of the corpus
-  // (the biggest, Claude's, is 257 screens). On GitHub's Windows runner the whole walk took 12 s, and once
+  // (the biggest, Claude's, is 260 screens). On GitHub's Windows runner the whole walk took 12 s, and once
   // 130 s (2026-11-30, nightly run 46436828006), past bun's limit; a share of a few seconds names the harness
   // that was slow and keeps one stall from costing a whole walk. Every fixture keeps the same checks, and the
   // tally below pins each share: a new capture changes its harness's numbers, and a new harness fails the
-  // coverage test until it gets a row. Measured 2026-12-13 with 775 dialogs, the same for every foreground.
-  // [passed, guarded] per harness; the sum is 286 and 489.
+  // coverage test until it gets a row. Measured 2026-12-16 with 778 dialogs, the same for every foreground.
+  // [passed, guarded] per harness; the sum is 289 and 489.
   const TALLY = {
     agy: [1, 13],
-    claude: [8, 249],
+    claude: [11, 249],
     codex: [5, 27],
     cursor: [0, 4],
     grok: [7, 21],
@@ -80,8 +82,8 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
     for (const [, label] of dialogs) counted.set(label.harness, (counted.get(label.harness) ?? 0) + 1);
     const expected = new Map(Object.entries(TALLY).map(([harness, [passed, guarded]]) => [harness, passed + guarded]));
     expect(counted).toEqual(expected);
-    expect(dialogs.length).toBe(775);
-    expect(Object.values(TALLY).reduce((sum, [passed]) => sum + passed, 0)).toBe(286);
+    expect(dialogs.length).toBe(778);
+    expect(Object.values(TALLY).reduce((sum, [passed]) => sum + passed, 0)).toBe(289);
     expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(489);
   });
 

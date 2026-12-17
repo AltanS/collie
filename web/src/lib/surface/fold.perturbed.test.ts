@@ -20,6 +20,10 @@ const KNOWN_PERTURBED = {
   // goes back to what it was before 2026-12-01 (modal none over the screen's own draft, never free).
   "claude-lab--agents-screen--w40.txt": ["the last row moved up one: modal unreadable -> none"],
   "claude-lab--agents-screen--w82.txt": ["the last row moved up one: modal unreadable -> none"],
+  // A select dialog over the live box (2.1.348) with one mode row under the box: swapped with the box's bottom edge,
+  // the mode row stands inside the box and reads as its draft. The dialog still holds the read (a modal), so it is
+  // never free.
+  "claude--v2348-dialog-over-box--w57.txt": ["the last row moved up one: composer empty -> draft"],
 } satisfies Readonly<Record<string, readonly string[]>>;
 const knownMoves = (name: string): readonly string[] => Object.entries(KNOWN_PERTURBED).find(([fixture]) => fixture === name)?.[1] ?? [];
 

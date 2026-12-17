@@ -1206,6 +1206,11 @@ describe("real corpus — pinned so any change to the walk shows up as a diff", 
     // A draft taller than the box (2.1.331): the `↑ 5 more` edge, no `❯` row. The visible tail is no
     // whole draft, so no draft is read (wholeDraft), as before the box was read at all.
     { fixture: "v2331-draft-scrolled-up--w59", statusRows: 0, draft: null, stripped: 8 },
+    // Claude Code 2.1.348's auto mode setup prompt, a select dialog drawn over the live box: the box and
+    // the rows under it go as on any idle screen.
+    { fixture: "v2348-dialog-over-box--w57", statusRows: 1, draft: null, stripped: 4 },
+    { fixture: "v2348-dialog-over-box-statusline--w119", statusRows: 5, draft: null, stripped: 8 },
+    { fixture: "v2348-dialog-over-box-statusline-moved--w119", statusRows: 5, draft: null, stripped: 8 },
     { fixture: "v2323-rc-on-idle-joined--w100", statusRows: 1, draft: null, stripped: 14 },
     { fixture: "v2323-rc-on-idle-notice--w100", statusRows: 3, draft: null, stripped: 30 },
     { fixture: "v2323-rc-on-idle-usage--w100", statusRows: 3, draft: null, stripped: 30 },

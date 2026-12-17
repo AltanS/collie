@@ -870,6 +870,21 @@
     "region": "←  ☒ Toppings  ✔ Submit  →\n\nReview your answers\n\n ● Which toppings?\n   → Cheese\n\n❯ 1. Submit answers\n  2. Cancel"
   },
   {
+    "fixture": "claude--v2348-dialog-over-box--w57.txt",
+    "detector": "menu",
+    "region": "─────────────────────────────────────────────────────────\n  Teach auto mode about your environment?\n\n  Auto mode works better when it knows your\n  environment. Takes about a minute.\n\n  ❯ 1. Yes\n    2. Not now\n    3. Don't show again\n\n  enter to confirm · esc to cancel\n─────────────────────────────────────────────────────────\n❯ \n─────────────────────────────────────────────────────────"
+  },
+  {
+    "fixture": "claude--v2348-dialog-over-box-statusline--w119.txt",
+    "detector": "menu",
+    "region": "───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  Teach auto mode about your environment?\n\n  Auto mode works better when it knows your environment. Takes about a minute.\n\n  ❯ 1. Yes\n    2. Not now\n    3. Don't show again\n\n  enter to confirm · esc to cancel                                                                             \n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────"
+  },
+  {
+    "fixture": "claude--v2348-dialog-over-box-statusline-moved--w119.txt",
+    "detector": "menu",
+    "region": "───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  Teach auto mode about your environment?\n\n  Auto mode works better when it knows your environment. Takes about a minute.\n\n    1. Yes\n  ❯ 2. Not now\n    3. Don't show again\n\n  enter to confirm · esc to cancel                                                                             \n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────"
+  },
+  {
     "fixture": "claude--v2302-preview-wrapped-rule--w141.txt",
     "detector": "preview-select",
     "region": "  ──\n   ☐ Description \n     \n  │ How should a running call show the description the agent gave it? Mock, section 5: \n  │ D:\\work\\projects\\docs\\plans\\canvases\\sample-page-demo\\sample-page-demo.html\n \n  ❯ 1. B: description, call         ┌─────────────────────────────────────────────────────────┐\n      beneath                       │ [$ 3 ran] [◧ 1 read]                                    │\n    2. A: description, call dim     │ $ … Show working tree status                            │\n      after                         │     Bash(git status --short && git diff --stat)         │\n    3. C: call, description dim     │ • … Agent(Review the test suite diff)                   │\n      after                         │ ◧ … Read(tests/test-suite.tsx)                          │\n    4. D: description replaces      └─────────────────────────────────────────────────────────┘\n      argument\n                                    Notes: press n to add notes\n \n  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ──\n    Chat about this\n \n  Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel"
