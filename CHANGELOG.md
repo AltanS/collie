@@ -23,6 +23,16 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+## [1.33.1] - 2026-12-17
+
+### Fixed
+
+- **Two pi sessions in one folder on Windows now open in Chat on herdr-core.** On Windows, npm launches `pi` through `node.exe` and `dist\cli.js`, or `herdr-core` omits foreground `argv`. Collie previously ignored the pane's `pi.session_file` terminal label and kept both panes on the shared-folder card. Collie now falls back to the pane's reported harness identity when foreground arguments do not name another harness. It also handles Windows paths cleanly in herdr-core layouts and pi session folders. Nothing to turn on. Thanks @xaltmiles (#942). ([109772a](https://github.com/AltanS/collie/commit/109772a))
+- **Widened crew views keep each session's workspaces and tab order separate.** When viewing all sessions on a machine in a crew, workspaces from different sessions no longer interleave. One session's tab order no longer spills onto another session on the bridge or in the web UI. Holding the dashboard list under a finger also keeps session order and server topology fixed until you lift. Nothing to turn on. Thanks @GGGODLIN (#946). ([b4d94dd](https://github.com/AltanS/collie/commit/b4d94dd), [141f3c5](https://github.com/AltanS/collie/commit/141f3c5))
+- **Port links handle dual-stack IPv4-mapped and zoned IPv6 binds accurately.** Listening port chips now recognise IPv4-mapped IPv6 and zoned IPv6 binds. They leave loopback and link-local IPv6 addresses unlinked. They also match the proven link host's IPv4 and IPv6 DNS families, so an IPv4-only server never links to an IPv6-only hostname, or the reverse. Nothing to turn on. Thanks @GGGODLIN (#945). ([277dab8](https://github.com/AltanS/collie/commit/277dab8), [141f3c5](https://github.com/AltanS/collie/commit/141f3c5))
+- **`collie walky reply --reply-to` keeps the first word of the reply.** Passing `--reply-to <id>` instead of a positional message id no longer drops the first word of the reply text or strips `--plain` from the body. Passing both a positional/`--to` id and `--reply-to` now causes a usage error. Nothing to turn on. Thanks @GGGODLIN (#944). ([6fb50c1](https://github.com/AltanS/collie/commit/6fb50c1))
+- **`collie walky cancel --because` routes ask and message ids properly.** Placing `--because <reason>` before an ask id no longer routes the command to message cancellation. A reason that resembles an ask id also no longer hijacks a message cancel. Nothing to turn on. Thanks @GGGODLIN (#943). ([4d1592e](https://github.com/AltanS/collie/commit/4d1592e))
+
 ## [1.33.0] - 2026-12-16
 
 ### Added
