@@ -5,8 +5,8 @@
   "legs": {
     "solo": {
       "model": "openrouter/anthropic/claude-haiku-4.5",
-      "skill": "98eb6ef9efe5fa69",
-      "recordedAt": "2026-12-10T17:56:55.505Z",
+      "skill": "55ac12bd8360b11d",
+      "recordedAt": "2026-12-16T23:03:31.117Z",
       "cases": [
         "claude.walky-broadcast",
         "pi.load-older",
@@ -22,8 +22,8 @@
     },
     "crew": {
       "model": "openrouter/anthropic/claude-haiku-4.5",
-      "skill": "98eb6ef9efe5fa69",
-      "recordedAt": "2026-12-10T17:02:43.215Z",
+      "skill": "55ac12bd8360b11d",
+      "recordedAt": "2026-12-17T00:37:06.289Z",
       "cases": [
         "claude.walky-crew-agents",
         "claude.walky-crew-broadcast",

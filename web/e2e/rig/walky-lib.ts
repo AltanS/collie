@@ -368,8 +368,21 @@ export async function busyMessage(browser: Browser, rig: Rig, pane: string, trai
   const notes = trail.notes;
   try {
     const prompt = `List ${String(c.items)} different fruits, one per line, numbered 1 to ${String(c.items)}, each with one sentence of about twenty words about its taste. Write the list as plain text in your reply and call no tool. No other text.`;
+    const promptHead = `List ${String(c.items)} different fruits`;
     log.push(await sendFromComposer(page, recorder, prompt, "send the long prompt"));
-    if ((await rig.screenUntil(pane, c.streaming, 60_000, 120)) === null) {
+    // Only the reply under THIS prompt counts: an earlier case on the same pane (case 29 on omp)
+    // leaves a numbered fruit list in the 120-line scrollback window.
+    const streaming = await rig.until(
+      async () => {
+        const screen = await rig.screen(pane, 120);
+        const at = screen.lastIndexOf(promptHead);
+        return at >= 0 && c.streaming.test(screen.slice(at)) && (await turnRuns(rig, pane));
+      },
+      (ready) => ready,
+      60_000,
+      150,
+    );
+    if (streaming !== true) {
       trail.captures.push(await captureScreen(rig, pane, `walky-${c.tag}-no-stream`));
       throw new NotReached("the long reply never started streaming");
     }

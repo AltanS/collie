@@ -200,10 +200,13 @@ export const LIVE_ONLY_PARAGRAPHS: ReadonlySet<string> = new Set(["97215b261ddf9
  *   together, turns the replay digest into the live one: the extra text is most likely served to the live login.
  * - 2.1.346 on Sonnet (case 38), recorded 2026-12-13 on Herdr: every turn has `586843542dbf8f47`. A replay on
  *   the dummy login sends `5979e49df9a00cde` on turn 0; all Haiku cases of the same recording replay with no alias.
+ * - 2.1.350 on Sonnet (case 38), recorded 2026-12-16 on Herdr: every turn has `d6505e05e334984d`. A replay on
+ *   the dummy login sends `02af2cc962d072e0` on turn 0; all Haiku cases of the same recording replay with no alias.
  */
 export const LIVE_ONLY_CONTEXTS: ReadonlyMap<string, string> = new Map([
   ["5f7fdad4d28cc59d", "38798d7b5b3d3ee1"],
   ["586843542dbf8f47", "5979e49df9a00cde"],
+  ["d6505e05e334984d", "02af2cc962d072e0"],
 ]);
 
 /** The context a summary is matched on: a live-only digest read as the replay's ({@link LIVE_ONLY_CONTEXTS}). */
