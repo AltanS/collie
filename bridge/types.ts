@@ -1239,6 +1239,13 @@ export interface ServerSummary {
    */
   host?: string;
   /**
+   * The non-primary session whose own `workspaces` and `tabs` this merged snapshot carries for this
+   * machine (issue #785 on a peer, or a named local session on the lead). Additive and optional (§7.1):
+   * absent means the machine's primary session, which is what an older lead sends and what a peer gets
+   * while its non-primary topology has not yet been fetched or has gone stale.
+   */
+  topologySession?: string;
+  /**
    * Epoch ms, **stamped by the lead on receipt — never the peer's clock** (§10.2). The client
    * derives "stale since …" from it (stale once older than 3 × pollMs or 15 s, whichever is first);
    * `0` means this member has never answered.

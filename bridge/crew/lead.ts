@@ -1668,12 +1668,16 @@ export class CrewLead {
         const topology = this.sessionTopology(c.state.memberId, c.body, view, now);
         const narrowed: PeerContribution = Object.assign({}, c, { body: withSessionTopology(narrowPeerBody(c.body, view), topology) });
         const session = c.body === null ? undefined : narrowedSessionOf(c.body.sessions, view);
-        return session === undefined ? narrowed : Object.assign(narrowed, { session });
+        const tabsSession = topology !== undefined ? topologySessionOf(c.body, view) : undefined;
+        const withSession = session === undefined ? narrowed : Object.assign(narrowed, { session });
+        return tabsSession === undefined ? withSession : Object.assign(withSession, { tabsSession });
       }),
       now,
     };
     const selfSession = narrowedSessionOf(local.sessions, plan.local);
-    return mergeSnapshot(local, selfSession === undefined ? ctx : Object.assign(ctx, { selfSession }));
+    const selfTabsSession = plan.local.session !== undefined && plan.local.session !== "" ? plan.local.session : undefined;
+    const withSelfSession = selfSession === undefined ? ctx : Object.assign(ctx, { selfSession });
+    return mergeSnapshot(local, selfTabsSession === undefined ? withSelfSession : Object.assign(withSelfSession, { selfTabsSession }));
   }
 
   /**

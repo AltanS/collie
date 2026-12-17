@@ -161,6 +161,11 @@ export interface PeerContribution {
    * publishes no sessions.
    */
   readonly session?: string;
+  /**
+   * The session the body's `tabs` list belongs to when it is not the member's primary (e.g. replaced
+   * by `withSessionTopology`). Absent means the member's primary session.
+   */
+  readonly tabsSession?: string;
 }
 
 /**
@@ -285,6 +290,11 @@ export interface MergeContext {
    * from a child on a member (ADR 0204). Absent for a widened `local` body.
    */
   readonly selfSession?: string;
+  /**
+   * The session `local.tabs` belongs to when the request widened the lead while naming a non-primary
+   * ambient session (`?s=<other>&all=1`). Absent means `selfSession`, else the lead's primary session.
+   */
+  readonly selfTabsSession?: string;
   /** The lead's clock, for its own `lastSeenAt`. Peers' timestamps come from their `PeerState`. */
   readonly now: number;
 }
@@ -325,6 +335,8 @@ export function serverSummaryFor(c: PeerContribution): ServerSummary {
   // M77 spec 01: the host name the member's last status answer carried, banked the same way. Absent
   // when the member never said, which is how a reader knows to treat it as its own machine.
   if (c.state.host !== undefined) summary.host = c.state.host;
+  // Issue #785: which non-primary session's `workspaces` and `tabs` this snapshot carries for this member.
+  if (c.tabsSession !== undefined) summary.topologySession = c.tabsSession;
   return summary;
 }
 
@@ -362,6 +374,10 @@ export function mergeSnapshot(local: SnapshotResponse, ctx: MergeContext): Snaps
   // Assigned, never conditionally spread: a lead that names no multiplexer carries no `mux` key.
   if (ctx.self.mux !== undefined && ctx.self.mux !== "") leadEntry.mux = ctx.self.mux;
   if (ctx.self.host !== undefined && ctx.self.host !== "") leadEntry.host = ctx.self.host;
+  const localPrimary = primarySessionName(local.sessions);
+  if (ctx.selfTabsSession !== undefined && ctx.selfTabsSession !== localPrimary) {
+    leadEntry.topologySession = ctx.selfTabsSession;
+  }
   const servers: ServerSummary[] = [leadEntry, ...peers.map(serverSummaryFor)];
 
   const sessions: SessionSummary[] = [
@@ -396,15 +412,25 @@ export function mergeSnapshot(local: SnapshotResponse, ctx: MergeContext): Snaps
   const homeSession = new Map<string, string>();
   if (ctx.selfSession !== undefined) homeSession.set(self, ctx.selfSession);
   for (const p of peers) if (p.session !== undefined) homeSession.set(p.state.memberId, p.session);
+  // Which session each host's `tabs` list came from: `tabs` always belongs to one session per machine,
+  // never to every session of a widened body, so another session's panes must not be ordered by it.
+  const tabsSession = new Map<string, string>();
+  const selfTabs = ctx.selfTabsSession ?? ctx.selfSession ?? primarySessionName(local.sessions);
+  if (selfTabs !== undefined) tabsSession.set(self, selfTabs);
+  for (const p of peers) {
+    const owner = p.tabsSession ?? primarySessionName(p.body?.sessions ?? []);
+    if (owner !== undefined) tabsSession.set(p.state.memberId, owner);
+  }
+  const sortCtx: PlaceSortContext = { tabs, self, sessions, homeSession, tabsSession };
   const [crewAgents, crewShells] = resolveRelations([
     placeSorted([
       ...local.agents.map((p) => tag(p, self)),
       ...peers.flatMap((p) => (p.body?.agents ?? []).map((pane) => tag(pane, p.state.memberId))),
-    ], tabs, self),
+    ], sortCtx),
     placeSorted([
       ...local.shellPanes.map((p) => tag(p, self)),
       ...peers.flatMap((p) => (p.body?.shellPanes ?? []).map((pane) => tag(pane, p.state.memberId))),
-    ], tabs, self),
+    ], sortCtx),
   ], { sessionOf: (row) => homeSession.get(row.host ?? self) });
   return {
     ...local,
@@ -417,34 +443,84 @@ export function mergeSnapshot(local: SnapshotResponse, ctx: MergeContext): Snaps
   };
 }
 
+function primarySessionName(list: readonly SessionSummary[]): string | undefined {
+  return (list.find((s) => s.isPrimary === true) ?? list[0])?.name;
+}
+
+interface PlaceSortContext {
+  readonly tabs: readonly TabView[];
+  readonly self: string;
+  readonly sessions: readonly SessionSummary[];
+  readonly homeSession: ReadonlyMap<string, string>;
+  readonly tabsSession: ReadonlyMap<string, string>;
+}
+
+/** Locale order first, with raw code-unit order as a strict tie-breaker so distinct strings never compare equal. */
+function compareIds(a: string, b: string): number {
+  if (a === b) return 0;
+  return a.localeCompare(b) || (a < b ? -1 : 1);
+}
+
 /**
- * The crew's one pane order, by PLACE and never by status (ADR 0063): machine, then space, then tab,
- * then the pane's position in its tab. `bridge/state-engine.ts`'s `byPlace` is the same rule on one
- * machine; this is it across machines, with the host as the outermost key because
- * `workspaceNumber` is meaningless across hosts (every host has a space 1). The lead sorts first
- * among hosts, matching `servers`, so a solo-shaped herd reads unchanged.
+ * The crew's one pane order, by PLACE and never by status (ADR 0063): machine, then session (when
+ * widened), then space, then tab, then the pane's position in its tab. `bridge/state-engine.ts`'s
+ * `byPlace` is the same rule on one machine; this is it across machines, with the host as the outermost
+ * key because `workspaceNumber` is meaningless across hosts (every host has a space 1). The lead sorts
+ * first among hosts, matching `servers`, so a solo-shaped herd reads unchanged.
  *
  * Status used to lead this comparator, so a peer's pane that blocked jumped above every lead pane
  * and dropped back when it resumed. A crew list re-sorts on every sweep, which made that jump a
  * poll-rate event under the operator's thumb. Urgency is the phone's mark to paint, not an order.
  *
- * The tab key is the tab's index in the merged `tabs` list, which carries each machine's own tab
- * order (the multiplexer's). A pane from an older peer that sends no `tabPosition` sorts after its
- * tab's positioned panes.
+ * The tab key is the tab's index in the merged `tabs` list for panes that belong to the session `tabs`
+ * came from; panes of another session (in a widened body, or before a peer's named-session topology
+ * arrives) keep their own arrival tab order instead of inheriting the primary session's tab ranks. A
+ * pane from an older peer that sends no `tabPosition` sorts after its tab's positioned panes.
  *
- * TOTALLY ORDERED ON PURPOSE. `(host, paneId)` is unique across the crew and `paneId` is the last
- * key, so no two rows can compare equal: a tie is impossible rather than hoped away by a stable sort.
+ * TOTALLY ORDERED ON PURPOSE. `(host, session, paneId)` is unique across the crew and `paneId` is the
+ * last key, so no two rows can compare equal: a tie is impossible rather than hoped away by a stable sort.
  */
-function placeSorted(panes: PaneWire[], tabs: readonly TabView[], self: string): PaneWire[] {
+function placeSorted(panes: PaneWire[], { tabs, self, sessions, homeSession, tabsSession }: PlaceSortContext): PaneWire[] {
+  const sessionRank = new Map(sessions.map((s, i) => [`${s.host ?? self}\u0000${s.name}`, i]));
   const tabRank = new Map(tabs.map((t, i) => [`${t.host ?? self}\u0000${t.tabId}`, i]));
-  const rankOfTab = (p: PaneWire) => tabRank.get(`${p.host ?? self}\u0000${p.tabId}`) ?? Number.MAX_SAFE_INTEGER;
+  const firstSeenTab = new Map<string, number>();
+  panes.forEach((p, i) => {
+    const sess = typeof p.session === "string" ? p.session : "";
+    const tab = typeof p.tabId === "string" ? p.tabId : "";
+    const key = `${p.host ?? self}\u0000${sess}\u0000${tab}`;
+    if (!firstSeenTab.has(key)) firstSeenTab.set(key, i);
+  });
+  const rankOfSession = (a: PaneWire, b: PaneWire): number => {
+    const sa = typeof a.session === "string" ? a.session : "";
+    const sb = typeof b.session === "string" ? b.session : "";
+    if (sa === sb) return 0;
+    const host = a.host ?? self;
+    const ra = sessionRank.get(`${host}\u0000${sa}`) ?? Number.MAX_SAFE_INTEGER;
+    const rb = sessionRank.get(`${host}\u0000${sb}`) ?? Number.MAX_SAFE_INTEGER;
+    return ra - rb || compareIds(sa, sb);
+  };
+  const usesHostTabs = (p: PaneWire): boolean => {
+    const host = p.host ?? self;
+    const owner = tabsSession.get(host);
+    if (p.session !== undefined) return owner !== undefined && p.session === owner;
+    const home = homeSession.get(host);
+    return home === undefined || owner === undefined || home === owner;
+  };
+  const rankOfTab = (p: PaneWire): number => {
+    const host = p.host ?? self;
+    const tab = typeof p.tabId === "string" ? p.tabId : "";
+    if (usesHostTabs(p)) return tabRank.get(`${host}\u0000${tab}`) ?? Number.MAX_SAFE_INTEGER;
+    const sess = typeof p.session === "string" ? p.session : "";
+    return firstSeenTab.get(`${host}\u0000${sess}\u0000${tab}`) ?? Number.MAX_SAFE_INTEGER;
+  };
   return panes.toSorted(
     (a, b) =>
       hostRank(a, b, self) ||
+      rankOfSession(a, b) ||
       a.workspaceNumber - b.workspaceNumber ||
       rankOfTab(a) - rankOfTab(b) ||
       (a.tabPosition ?? Number.MAX_SAFE_INTEGER) - (b.tabPosition ?? Number.MAX_SAFE_INTEGER) ||
-      a.paneId.localeCompare(b.paneId),
+      compareIds(a.paneId, b.paneId),
   );
 }
 
@@ -455,7 +531,7 @@ function hostRank(a: PaneWire, b: PaneWire, self: string): number {
   if (ha === hb) return 0;
   if (ha === self) return -1;
   if (hb === self) return 1;
-  return ha.localeCompare(hb);
+  return compareIds(ha, hb);
 }
 
 /** Stamp the host the lead dialled onto a pane. The pane's own claim, if any, was already dropped. */
@@ -643,6 +719,8 @@ function isPaneWire(value: JsonValue | undefined): value is JsonValue & PaneWire
     p.paneId.length > 0 &&
     typeof p.status === "string" &&
     p.status in STATUS_RANK &&
-    typeof p.workspaceNumber === "number"
+    typeof p.workspaceNumber === "number" &&
+    (p.session === undefined || typeof p.session === "string") &&
+    (p.tabId === undefined || typeof p.tabId === "string")
   );
 }

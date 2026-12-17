@@ -505,4 +505,71 @@ describe("groupPanesByWorkspace — tabs run in the multiplexer's tab order", ()
     );
     expect(ids(groups)).toEqual([["a", "b", "c"]]);
   });
+
+  it("keeps widened sessions grouped and scopes fixed tab order to the session owning tabs", () => {
+    const servers: ServerSummary[] = [
+      { id: "lead", name: "lead", isLead: true, reachable: true, protocol: "ok", lastSeenAt: 0 },
+    ];
+    const sessions = [
+      { host: "lead", name: "main", isPrimary: true, reachable: true, agents: 3, working: 0, blocked: 0 },
+      { host: "lead", name: "aux", isPrimary: false, reachable: true, agents: 2, working: 0, blocked: 0 },
+    ];
+    // `tabs` belongs to `main` only (w1:t2 before w1:t1). `aux` reuses the same tab ids in opposite order.
+    const tabs = [
+      tab("w1:t2", 2, { host: "lead" }),
+      tab("w1:t1", 1, { host: "lead" }),
+    ];
+    const panes = [
+      onTab("m-w1-t1", "w1:t1", { host: "lead", session: "main", workspaceId: "w1", workspaceNumber: 1, workspaceLabel: "main-w1" }),
+      onTab("m-w1-t2", "w1:t2", { host: "lead", session: "main", workspaceId: "w1", workspaceNumber: 1, workspaceLabel: "main-w1" }),
+      onTab("m-w2-t1", "w2:t1", { host: "lead", session: "main", workspaceId: "w2", workspaceNumber: 2, workspaceLabel: "main-w2" }),
+      onTab("a-w1-t1", "w1:t1", { host: "lead", session: "aux", workspaceId: "w1", workspaceNumber: 1, workspaceLabel: "aux-w1" }),
+      onTab("a-w1-t2", "w1:t2", { host: "lead", session: "aux", workspaceId: "w1", workspaceNumber: 1, workspaceLabel: "aux-w1" }),
+    ];
+    const groups = groupPanesByWorkspace(panes, [], { order: "fixed", tabs, servers, sessions, scope: {} });
+    // `main`'s workspaces stay grouped before `aux`'s, and `aux` keeps arrival tab order instead of inheriting `main`'s `tabs`.
+    expect(labels(groups)).toEqual(["main-w1", "main-w2", "aux-w1"]);
+    expect(ids(groups)).toEqual([["m-w1-t2", "m-w1-t1"], ["m-w2-t1"], ["a-w1-t1", "a-w1-t2"]]);
+
+    // When `sessions` is omitted, widened sessions keep their bridge arrival order (`main` before `aux`, not alphabetical).
+    const withoutSessions = groupPanesByWorkspace(panes, [], { order: "fixed", servers });
+    expect(labels(withoutSessions)).toEqual(["main-w1", "main-w2", "aux-w1"]);
+  });
+
+  it("uses ServerSummary.topologySession so a peer's fetched secondary tabs rank secondary panes only", () => {
+    const servers: ServerSummary[] = [
+      { id: "lodge", name: "lodge", isLead: true, reachable: true, protocol: "ok", lastSeenAt: 0 },
+      { id: "attic", name: "attic", isLead: false, reachable: true, protocol: "ok", topologySession: "secondary", lastSeenAt: 0 },
+    ];
+    const sessions = [
+      { host: "attic", name: "primary", isPrimary: true, reachable: true, agents: 2, working: 0, blocked: 0 },
+      { host: "attic", name: "secondary", isPrimary: false, reachable: true, agents: 2, working: 0, blocked: 0 },
+    ];
+    // Lead fetched `secondary`'s topology: w1:t2 before w1:t1.
+    const tabs = [
+      tab("w1:t2", 2, { host: "attic" }),
+      tab("w1:t1", 1, { host: "attic" }),
+    ];
+    // Narrow view `?h=attic&s=secondary`: agent in t1, shell in t2 — secondary tabs must rank t2 before t1.
+    const narrow = groupPanesByWorkspace(
+      [onTab("sec-agent", "w1:t1", { host: "attic", workspaceLabel: "sec" })],
+      [onTab("sec-shell", "w1:t2", { host: "attic", kind: "shell", agent: "shell", workspaceLabel: "sec" })],
+      { order: "fixed", tabs, servers, sessions, scope: { host: "attic", session: "secondary" } },
+    );
+    expect(ids(narrow)).toEqual([["sec-shell", "sec-agent"]]);
+
+    // Wide view `?h=attic&s=secondary&all=1`: `secondary` uses `tabs` (`[t2, t1]`), while `primary` keeps arrival (`[t1, t2]`).
+    const wide = groupPanesByWorkspace(
+      [
+        onTab("pri-t1", "w1:t1", { host: "attic", session: "primary", workspaceLabel: "pri" }),
+        onTab("pri-t2", "w1:t2", { host: "attic", session: "primary", workspaceLabel: "pri" }),
+        onTab("sec-t1", "w1:t1", { host: "attic", session: "secondary", workspaceLabel: "sec" }),
+        onTab("sec-t2", "w1:t2", { host: "attic", session: "secondary", workspaceLabel: "sec" }),
+      ],
+      [],
+      { order: "fixed", tabs, servers, sessions, scope: { host: "attic", session: "secondary" } },
+    );
+    expect(labels(wide)).toEqual(["pri", "sec"]);
+    expect(ids(wide)).toEqual([["pri-t1", "pri-t2"], ["sec-t2", "sec-t1"]]);
+  });
 });

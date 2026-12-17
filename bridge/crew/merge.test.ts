@@ -621,6 +621,116 @@ describe("mergeSnapshot — one list across hosts, ordered by place and never by
     }).toEqual(local);
   });
 
+  test("widened sessions do not interleave or inherit another session's tab order", () => {
+    const merged = mergeSnapshot(
+      localBody({
+        sessions: [session({ name: "default", isPrimary: true }), session({ name: "secondary", isPrimary: false })],
+        tabs: [tabOf({ tabId: "w1:t2", workspaceId: "w1", number: 2 }), tabOf({ tabId: "w1:t1", workspaceId: "w1", number: 1 })],
+        agents: [
+          pane({ paneId: "def-t1", session: "default", tabId: "w1:t1", tabPosition: 0 }),
+          pane({ paneId: "def-t2", session: "default", tabId: "w1:t2", tabPosition: 0 }),
+          pane({ paneId: "sec-t1", session: "secondary", tabId: "w1:t1", tabPosition: 0 }),
+          pane({ paneId: "sec-t2", session: "secondary", tabId: "w1:t2", tabPosition: 0 }),
+        ],
+      }),
+      { self: SELF, peers: [contribution({ state: state({ memberId: "laptop" }), body: body() })], now: NOW },
+    );
+    expect(merged.agents.map((p) => `${p.session}:${p.paneId}`)).toEqual([
+      "default:def-t2",
+      "default:def-t1",
+      "secondary:sec-t1",
+      "secondary:sec-t2",
+    ]);
+
+    // When the ambient tab list belongs to a non-primary session, only that session follows `tabs`.
+    const ambientSecondary = mergeSnapshot(
+      localBody({
+        sessions: [session({ name: "default", isPrimary: true }), session({ name: "secondary", isPrimary: false })],
+        tabs: [tabOf({ tabId: "w1:t2", workspaceId: "w1", number: 2 }), tabOf({ tabId: "w1:t1", workspaceId: "w1", number: 1 })],
+        agents: [
+          pane({ paneId: "def-t1", session: "default", tabId: "w1:t1", tabPosition: 0 }),
+          pane({ paneId: "def-t2", session: "default", tabId: "w1:t2", tabPosition: 0 }),
+          pane({ paneId: "sec-t1", session: "secondary", tabId: "w1:t1", tabPosition: 0 }),
+          pane({ paneId: "sec-t2", session: "secondary", tabId: "w1:t2", tabPosition: 0 }),
+        ],
+      }),
+      { self: SELF, selfTabsSession: "secondary", peers: [contribution({ state: state({ memberId: "laptop" }), body: body() })], now: NOW },
+    );
+    expect(ambientSecondary.agents.map((p) => `${p.session}:${p.paneId}`)).toEqual([
+      "default:def-t1",
+      "default:def-t2",
+      "secondary:sec-t2",
+      "secondary:sec-t1",
+    ]);
+  });
+
+  test("an unwidened non-primary peer session ignores the peer's primary tab list until its own topology lands", () => {
+    const peerData = body({
+      sessions: [session({ name: "default", isPrimary: true }), session({ name: "secondary", isPrimary: false })],
+      tabs: [tabOf({ tabId: "w1:t2", workspaceId: "w1", number: 2 }), tabOf({ tabId: "w1:t1", workspaceId: "w1", number: 1 })],
+      agents: [
+        pane({ paneId: "sec-t1", tabId: "w1:t1", tabPosition: 0 }),
+        pane({ paneId: "sec-t2", tabId: "w1:t2", tabPosition: 0 }),
+      ],
+    });
+    const beforeTopology = mergeSnapshot(localBody({ agents: [], shellPanes: [] }), {
+      self: SELF,
+      peers: [contribution({ state: state({ memberId: "laptop" }), body: peerData, session: "secondary" })],
+      now: NOW,
+    });
+    expect(beforeTopology.agents.map((p) => p.paneId)).toEqual(["sec-t1", "sec-t2"]);
+
+    const withTopology = mergeSnapshot(localBody({ agents: [], shellPanes: [] }), {
+      self: SELF,
+      peers: [contribution({ state: state({ memberId: "laptop" }), body: peerData, session: "secondary", tabsSession: "secondary" })],
+      now: NOW,
+    });
+    expect(withTopology.agents.map((p) => p.paneId)).toEqual(["sec-t2", "sec-t1"]);
+  });
+
+  test("non-string peer session and tabId values are rejected at parsePeerSnapshot instead of throwing during merge", () => {
+    // SAFETY: untrusted peer JSON body with malformed `session` and `tabId` types alongside valid panes.
+    const parsed = parsePeerSnapshot({
+      sessions: [],
+      agents: [
+        { ...pane({ paneId: "bad-num" }), session: 1 },
+        { ...pane({ paneId: "bad-obj" }), session: {} },
+        { ...pane({ paneId: "bad-tab" }), tabId: { toString: null } },
+        pane({ paneId: "good-a", session: "work" }),
+        pane({ paneId: "good-b", session: "main" }),
+      ],
+      shellPanes: [],
+      workspaces: [],
+      tabs: [],
+    } as never);
+    expect(parsed?.agents.map((p) => p.paneId)).toEqual(["good-a", "good-b"]);
+    const merged = mergeSnapshot(localBody({ agents: [], shellPanes: [] }), {
+      self: SELF,
+      peers: [contribution({ state: state({ memberId: "laptop" }), body: parsed! })],
+      now: NOW,
+    });
+    expect(merged.agents.map((p) => p.paneId)).toEqual(["good-b", "good-a"]);
+  });
+
+  test("canonically equivalent Unicode paneIds and session names stay totally ordered regardless of input order", () => {
+    const nfc = "é";
+    const nfd = "é";
+    expect(nfc).not.toBe(nfd);
+    expect(nfc.localeCompare(nfd)).toBe(0);
+
+    const a = pane({ paneId: nfc, session: "work", tabId: "w1:t1" });
+    const b = pane({ paneId: nfd, session: "work", tabId: "w1:t1" });
+    const forward = mergeSnapshot(localBody({ agents: [a, b], shellPanes: [] }), { self: SELF, peers: [], now: NOW });
+    const backward = mergeSnapshot(localBody({ agents: [b, a], shellPanes: [] }), { self: SELF, peers: [], now: NOW });
+    expect(forward.agents.map((p) => p.paneId)).toEqual(backward.agents.map((p) => p.paneId));
+
+    const s1 = pane({ paneId: "w1:p1", session: nfc, tabId: "w1:t1" });
+    const s2 = pane({ paneId: "w1:p1", session: nfd, tabId: "w1:t1" });
+    const sForward = mergeSnapshot(localBody({ agents: [s1, s2], shellPanes: [] }), { self: SELF, peers: [], now: NOW });
+    const sBackward = mergeSnapshot(localBody({ agents: [s2, s1], shellPanes: [] }), { self: SELF, peers: [], now: NOW });
+    expect(sForward.agents.map((p) => p.session)).toEqual(sBackward.agents.map((p) => p.session));
+  });
+
   test("the lead's own workspaces/tabs are not unioned with a peer's", () => {
     const merged = mergeSnapshot(localBody({ workspaces: [], tabs: [] }), {
       self: SELF,

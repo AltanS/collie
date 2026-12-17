@@ -48,7 +48,7 @@ export function usePaneNavMap({ agent, agents, shellPanes, tabs, servers, scope 
   const stored = useSpaceStrips();
   return useMemo(() => {
     const places: Places = { scope: scope ?? NO_SCOPE, servers, sessions };
-    const groups = spacesInOrder(agents, shellPanes, { order: "fixed", tabs, servers });
+    const groups = spacesInOrder(agents, shellPanes, { order: "fixed", tabs, servers, scope: places.scope, sessions });
     const byKey = new Map<string, AgentView>();
     const defs = groups.map((g) => {
       const keys = g.panes.map((p) => {

@@ -1823,10 +1823,23 @@ prevents (`web/src/lib/api.ts:201-203`).
   it does for a pane's `instance`; anything else is dropped. A lead that predates the field passes it
   through untouched, and the phone prints the registry name for a member that sends none.
 
+- **A `ServerSummary` may carry `topologySession`** (additive-optional, §7.1, added 2026-12-17):
+  names the non-primary session whose own `workspaces` and `tabs` this merged snapshot carries for
+  that machine (issue #785 on a peer once fetched, or a named non-primary session on the lead).
+  Absent when the machine's `workspaces` and `tabs` belong to its primary session, before a peer's
+  non-primary topology arrives or after it goes stale, and from every lead that predates the field.
+  A client that reads it scopes `workspaces` metadata and `tabs` ranking strictly to that session so
+  another session's panes do not inherit its tab ranks or worktree folding. `CREW_PROTOCOL_VERSION`
+  stays `2`.
+
 **The merged `agents` and `shellPanes` run in place order, never by status.** The lead's panes come
-first, then each peer's in member-id order. Inside one machine the order is workspace number, then
-the tab's index in the merged `tabs` list, then `tabPosition`, then the pane id. A status change
-therefore never moves a row. *(added 2026-09-23; the rule today is
+first, then each peer's in member-id order. Inside one machine the order is session (when widened,
+following that host's `sessions` order with deterministic code-unit tie-break), then workspace
+number, then the tab's index in the merged `tabs` list for panes belonging to the session `tabs`
+came from (panes of other sessions keep their arrival tab order instead of inheriting another
+session's tab ranks), then `tabPosition`, then the pane id (with deterministic code-unit
+tie-break). A status change therefore never moves a row. *(added 2026-09-23, session grouping and
+tab-order scoping added 2026-12-17; the rule today is
 [ADR 0147](./.adr/0147-a-pane-list-keeps-its-place-and-the-footer-holds-views.md); the merge used to sort by
 status first.)*
 
