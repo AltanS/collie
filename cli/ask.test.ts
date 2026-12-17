@@ -270,7 +270,10 @@ describe("walky asks, status and cancel", () => {
   test("the id's prefix routes status and cancel: ak_ and dc_ to the ask, wt_ to the message", () => {
     expect(namesAnAsk(["ak_aaaaaaaaaaaa"])).toBe(true);
     expect(namesAnAsk(["--json", "dc_aaaaaaaaaaaa"])).toBe(true);
+    expect(namesAnAsk(["--because", "The test answers it.", "ak_aaaaaaaaaaaa"])).toBe(true);
+    expect(namesAnAsk(["--json", "--because", "done", "ak_aaaaaaaaaaaa"])).toBe(true);
     expect(namesAnAsk(["wt_aaaaaaaaaaaa"])).toBe(false);
+    expect(namesAnAsk(["--because", "ak_aaaaaaaaaaaa", "wt_aaaaaaaaaaaa"])).toBe(false);
     expect(namesAnAsk(["--answered"])).toBe(false);
   });
 
