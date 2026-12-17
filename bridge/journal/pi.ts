@@ -32,7 +32,7 @@ import { newestOf, probeHeadLine, rowOf, stringField } from "./name-probe.ts";
 import type { NameReading } from "../session-title.ts";
 import { processStartMs } from "./process-start.ts";
 import { type MeasuredContext, piAgentDirLookups, WindowCatalog } from "./model-window.ts";
-import { HOST, isInside } from "../host.ts";
+import { dropExtendedPrefix, HOST, isInside } from "../host.ts";
 import {
   containedRealpath,
   containedRealpathIn,
@@ -1604,16 +1604,35 @@ export class PiTranscriptSource implements TranscriptSource {
   }
 
   /**
-   * The session the pane's terminal label names (#675), or null. The key is `<harness>.session_file`,
-   * built from the harness the pane's foreground process runs, so an omp pane never reads the pi label
+   * Which harness's `<harness>.session_file` label this pane may read, or undefined.
+   *
+   * Foreground argv wins when it names a known harness binary, so an omp process never reads a pi
+   * label and a pane whose foreground moved to another harness (claude, codex) never reads a stale
+   * pi/omp label. When argv names no known harness binary (for example npm's Windows shim running
+   * `node.exe ...\pi-coding-agent\dist\cli.js`, a multiplexer that omits argv, or a tool child
+   * running under pi), fall back to the pane's own harness identity (`hints.agent`) when that is pi
+   * or omp (#942).
+   */
+  private labelHarnessOf(hints: DiscoverHints): string | undefined {
+    if (hints.processes !== undefined) {
+      const running = paneHarnessOf(hints.processes, profileBinaries(), null)?.harness;
+      if (running !== undefined) return RESUME_FLAGS.has(running) ? running : undefined;
+    }
+    const agent = hints.agent?.trim().toLowerCase();
+    return agent !== undefined && RESUME_FLAGS.has(agent) ? agent : undefined;
+  }
+
+  /**
+   * The session the pane's terminal label names (#675, #942), or null. The key is `<harness>.session_file`,
+   * built from the harness the pane runs ({@link labelHarnessOf}), so an omp pane never reads the pi label
    * and the reverse. The value is a hint under ADR 0024 and passes {@link namedByPath}, the check the
    * command line's path passes: inside a root after symlink resolution, directly in a folder this cwd
    * is filed under, a session id for a name. A relative path, or any failure, is null and falls to the
    * next step. Never throws.
    */
   private async labelledSession(discovery: PiDiscoveryContext, hints: DiscoverHints | undefined): Promise<AgentSessionRef | null> {
-    if (hints?.labels === undefined || hints.processes === undefined) return null;
-    const harness = piProcessOf(hints.processes)?.harness;
+    if (hints?.labels === undefined) return null;
+    const harness = this.labelHarnessOf(hints);
     if (harness === undefined) return null;
     const value = hints.labels[`${harness}.session_file`];
     if (value === undefined || !isAbsolute(value)) return null;
@@ -1941,10 +1960,12 @@ function inside(from: string, to: string): string | null {
  * A name only narrows the search; the session row's cwd decides.
  */
 export function piSessionFolderNames(cwd: string, places: PiPlaces): string[] {
-  const names = [`--${encodePath(cwd.replace(/^[/\\]/u, ""))}--`];
-  const underTmp = inside(places.tmp, cwd);
+  const clean = dropExtendedPrefix(cwd);
+  const trimmed = /^[a-zA-Z]:[\\/]+$/u.test(clean) || /^[/\\]+$/u.test(clean) ? clean : clean.replace(/[\\/]+$/u, "");
+  const names = [`--${encodePath(trimmed.replace(/^[/\\]/u, ""))}--`];
+  const underTmp = inside(places.tmp, trimmed);
   if (underTmp !== null) names.push(underTmp === "" ? "-tmp" : `-tmp-${encodePath(underTmp)}`);
-  const underHome = inside(places.home, cwd);
+  const underHome = inside(places.home, trimmed);
   if (underHome !== null) names.push(`-${encodePath(underHome)}`);
   return [...new Set(names)];
 }

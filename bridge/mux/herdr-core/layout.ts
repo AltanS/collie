@@ -116,17 +116,18 @@ function agentOf(status: WireStatus | null, foreground: WireForeground | null): 
     if (record !== undefined) found.programStatus = record;
     return found;
   }
-  const running = foreground === null ? null : agentForApp(foreground.name);
+  const running = foreground === null ? null : agentForApp(foreground.name.replace(/\.(exe|cmd|bat)$/iu, ""));
   if (running !== null) return { agent: running, status: "unknown" };
   return { agent: MUX_SHELL_AGENT, status: "unknown" };
 }
 
 /** The last part of a path, `~` for the home folder, or `""`. */
 export function folderName(path: string, home: string): string {
-  const trimmed = path.replace(/\/+$/u, "");
+  const trimmed = path.replace(/[\\/]+$/u, "");
   if (trimmed === "") return "";
-  if (home !== "" && trimmed === home.replace(/\/+$/u, "")) return "~";
-  return trimmed.slice(trimmed.lastIndexOf("/") + 1);
+  if (home !== "" && trimmed === home.replace(/[\\/]+$/u, "")) return "~";
+  const cut = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  return trimmed.slice(cut + 1);
 }
 
 /** herdr-app's display names for one terminal's place; either may be empty. */
@@ -316,7 +317,7 @@ export function absoluteCwd(path: string, home: string): string {
   const base = home.replace(/[\\/]+$/u, "");
   if (base === "") return "";
   if (path === "~") return base;
-  if (path.startsWith("~/")) return `${base}${path.slice(1)}`;
+  if (path.startsWith("~/") || path.startsWith("~\\")) return `${base}${path.slice(1)}`;
   return "";
 }
 

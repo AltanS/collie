@@ -64,6 +64,9 @@ describe("the herdr-core snapshot mapping", () => {
     expect(named.spaces[0]?.label).toBe("repo");
     const home = toSnapshot([terminal({ address: "t1", labels: inSpace("spA", "tbA1") })], LAYOUT, "/home/dev");
     expect(home.spaces[0]?.label).toBe("~");
+    const win = toSnapshot([terminal({ address: "t1", labels: inSpace("spA", "tbA1"), foreground: { name: "pi.exe", cwd: "C:\\data\\dev\\" } })], LAYOUT, "C:\\Users\\dev");
+    expect(win.spaces[0]?.label).toBe("dev");
+    expect(win.panes[0]?.agent).toBe("pi");
   });
 
   test("ids the document does not know become a space and a tab after the known ones", () => {

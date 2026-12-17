@@ -156,18 +156,39 @@ describe("HerdrCoreMux over a fake core", () => {
     const first = omp({ [sessionFile("omp")]: logs[0]! });
     const second = omp({ [sessionFile("omp")]: logs[1]! });
     const bare = omp({});
-    await adapter.snapshot();
+    const piWinShim = fake.add({
+      status: { state: "idle", app: "pi", kind: "" },
+      cwd: "/srv/proj",
+      labels: { [sessionFile("pi")]: logs[0]! },
+      foreground: {
+        name: "node.exe",
+        pid: 4243,
+        argv: ["C:\\Program Files\\nodejs\\node.exe", "C:\\Users\\dev\\AppData\\Roaming\\npm\\node_modules\\@mariozechner\\pi-coding-agent\\dist\\cli.js"],
+        cwd: "/srv/proj",
+      },
+    });
+    const piNoArgv = fake.add({
+      status: { state: "idle", app: "pi", kind: "" },
+      cwd: "/srv/proj",
+      labels: { [sessionFile("pi")]: logs[1]! },
+      foreground: { name: "pi.exe", cwd: "/srv/proj" },
+    });
+    const snap = await adapter.snapshot();
     const src = new PiTranscriptSource(join(base, "sessions"), { home: join(base, "home"), tmp: join(base, "tmp") });
     const discover = async (pane: string) => {
       const processes = await adapter.foregroundProcesses(pane);
       if (!processes.ok) throw new Error("no foreground");
+      const agent = snap.panes.find((p) => p.paneId === pane)?.agent;
       const hints: DiscoverHints = { shared: true, processes: processes.value };
+      if (agent !== undefined) hints.agent = agent;
       const labels = adapter.paneLabels(pane);
       if (labels !== undefined) hints.labels = labels;
       return src.discoverSession("/srv/proj", hints);
     };
     expect(await discover(first)).toEqual({ kind: "id", value: idOne });
     expect(await discover(second)).toEqual({ kind: "id", value: idTwo });
+    expect(await discover(piWinShim)).toEqual({ kind: "id", value: idOne });
+    expect(await discover(piNoArgv)).toEqual({ kind: "id", value: idTwo });
     expect(await discover(bare)).toBeNull();
     await rm(base, { recursive: true, force: true });
   });

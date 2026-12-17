@@ -238,6 +238,12 @@ export interface ForegroundProcess {
  * pane that has no such thing, simply yields no hint.
  */
 export interface DiscoverHints {
+  /**
+   * The pane's own harness name before adapter aliasing (`journalAgentOf(pane)`, e.g. `"pi"` or `"omp"`).
+   * Used when foreground argv does not name the harness binary directly (for example Windows npm shims
+   * launching `node.exe ...\dist\cli.js`, or a multiplexer that reports agent status without argv).
+   */
+  agent?: string;
   /** The pane's visible text, as a thunk read only when asked ({@link PaneScreen}). */
   screen?: PaneScreen;
   /** The pane's foreground argv ({@link ForegroundProcess}). */

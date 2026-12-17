@@ -6354,7 +6354,11 @@ export async function discoveryHints(
 ): Promise<DiscoverHints | undefined> {
   // A reported session is never discovered, so the foreground argv would buy nothing.
   if (adapter.discover === undefined || pane.agentSession !== undefined) return undefined;
-  const hints: DiscoverHints = { screen: paneScreen(mux, paneId), processes: await discoverProcesses(mux, paneId) };
+  const hints: DiscoverHints = {
+    agent: journalAgentOf(pane),
+    screen: paneScreen(mux, paneId),
+    processes: await discoverProcesses(mux, paneId),
+  };
   // The labels come from the last snapshot and cost no call. Which key a journal reads is its own.
   const labels = mux.paneLabels?.(paneId);
   if (labels === undefined) return hints;

@@ -6649,9 +6649,10 @@ describe("discoveryHints — what a pane's journal discovery gets", () => {
     },
   };
 
-  test("a discovering adapter on a pane with no session gets the screen and the argv", async () => {
+  test("a discovering adapter on a pane with no session gets the agent, the screen and the argv", async () => {
     fetched = 0;
     const hints = await discoveryHints(discovering, view(), mux, "w1:p1");
+    expect(hints?.agent).toBe("muse");
     expect(hints?.processes).toEqual([{ argv: ["muse", "resume", "x"] }]);
     expect(await hints?.screen?.()).toBeNull();
     expect(fetched).toBe(1);
