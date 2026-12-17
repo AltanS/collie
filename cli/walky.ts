@@ -535,7 +535,8 @@ interface SendArgs {
 }
 
 /** `send <address> [text...]`, `--to` and `--reply-to` as aliases, `--wake`, `--outside`, `--subject <words>`, `--` before a text that starts with a dash. */
-export function parseSendArgs(args: readonly string[]): SendArgs | { readonly error: string } {
+export function parseSendArgs(args: readonly string[], options?: { readonly reply?: boolean }): SendArgs | { readonly error: string } {
+  const reply = options?.reply === true;
   let to: string | null = null;
   let replyTo: string | null = null;
   let json = false;
@@ -550,8 +551,9 @@ export function parseSendArgs(args: readonly string[]): SendArgs | { readonly er
       i += 1;
       break;
     }
-    // Once the address (or the id) is named, the first word that is not a flag starts the text.
-    if (to !== null && !arg.startsWith("--")) break;
+    // Once the address (or the id on `reply`) is named, the first word that is not a flag starts the text.
+    const hasTarget = to !== null || (reply && replyTo !== null);
+    if (hasTarget && !arg.startsWith("--")) break;
     if (arg === "--to" || arg === "--reply-to" || arg === "--subject") {
       const value = args[i + 1];
       if (value === undefined) return { error: `\`${arg}\` needs a value` };
@@ -731,10 +733,13 @@ async function holderOf(deps: WalkyDeps, id: string): Promise<{ readonly ok: tru
 /** `walky reply <id> [text...]`: send to the pane the message came from, as a reply to it. */
 export async function cmdWalkyReply(deps: WalkyDeps, args: readonly string[]): Promise<number> {
   if (windows(deps)) return EXIT.STATE;
-  const parsed = parseSendArgs(args);
+  const parsed = parseSendArgs(args, { reply: true });
   if ("error" in parsed) return usage(deps, "reply", parsed.error);
   if (parsed.wake) return usage(deps, "reply", "a reply goes to one pane: `--wake` is for a scope or `all`");
   if (parsed.outside && !inAgentPane(deps)) return usage(deps, "reply", OUTSIDE_NEEDS_A_PANE);
+  if (parsed.replyTo !== null && parsed.to !== null) {
+    return usage(deps, "reply", "name only one message id: use `<id>` or `--reply-to`, not both");
+  }
   const id = parsed.replyTo ?? parsed.to;
   if (id === null || !WALKY_ID.test(id)) return usage(deps, "reply", "name the message id to reply to (wt_ and 12 characters)");
   // The bridge that holds the message answers the reply: an older one asked first may know this pane

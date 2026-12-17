@@ -128,9 +128,14 @@ describe("takePlainFlag", () => {
       expect(takePlainFlag(["api", "message", "send", "s1", "--text", "hi", "--plain"])).toEqual({ plain: true, rest: ["api", "message", "send", "s1", "--text", "hi"] });
     });
 
-    test("an address named by --to: the next word starts the text", () => {
-      const argv = ["walky", "send", "--to", "a/1", "hi", "--plain"];
-      expect(takePlainFlag(argv)).toEqual({ plain: false, rest: argv });
+    test("an address named by --to or a reply target named by --reply-to: the next word starts the text", () => {
+      const send = ["walky", "send", "--to", "a/1", "hi", "--plain"];
+      expect(takePlainFlag(send)).toEqual({ plain: false, rest: send });
+      const reply = ["walky", "reply", "--reply-to", "wt_abcdefghijkl", "hi", "--plain"];
+      expect(takePlainFlag(reply)).toEqual({ plain: false, rest: reply });
+      // On `send`, `--reply-to` still leaves the address positional before the text.
+      const sendWithReply = ["walky", "send", "--reply-to", "wt_abcdefghijkl", "a/1", "hi", "--plain"];
+      expect(takePlainFlag(sendWithReply)).toEqual({ plain: false, rest: sendWithReply });
     });
 
     test("a quoted message that holds --plain inside one word is unchanged, as before", () => {
