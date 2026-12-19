@@ -111,6 +111,14 @@ export const TEXT_EXTS: readonly string[] = [
 ];
 
 /**
+ * The document formats Collie takes: binary like an image, so the text veto cannot judge them, and
+ * accepted only when the name AND the signature agree. Published among `/api/config`'s `textTypes`,
+ * the list a phone already matches a file's name against.
+ */
+export const DOC_EXTS: readonly string[] = ["pdf"];
+const PDF_SIGNATURE = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
+
+/**
  * How many leading bytes {@link looksLikeText} reads. A binary that survives four kilobytes without
  * a single stray control byte is not a file this check was ever going to catch, and reading more
  * buys nothing for a decision the extension already made.
@@ -149,7 +157,7 @@ export function extFromName(name: string): string | null {
 /**
  * THE WHOLE ACCEPT DECISION, in one pure function: the extension to save this upload under, or null
  * to refuse it. Bytes first (an image is what its signature says, whatever it is called), then the
- * name against the text allow-list with the bytes as a veto.
+ * name: a PDF must also carry its signature, and a text type has the bytes as a veto.
  *
  * `extraExts` is the operator's own additions, already normalised by `bridge/config.ts`. They join
  * the TEXT half only — an install cannot teach Collie a new *binary* format this way, because there
@@ -164,6 +172,7 @@ export function uploadExt(
   if (image !== null) return image;
   const claimed = extFromName(name);
   if (claimed === null) return null;
+  if (claimed === "pdf") return matchesAt(head, 0, PDF_SIGNATURE) ? claimed : null;
   if (!TEXT_EXTS.includes(claimed) && !extraExts.includes(claimed)) return null;
   return looksLikeText(head) ? claimed : null;
 }

@@ -1176,19 +1176,22 @@ that did not go.
 | `COLLIE_MAX_UPLOAD_MB` | `10` | Largest file accepted, in whole megabytes. Out of range or not a whole number falls back to the default and logs a warning. |
 | `COLLIE_UPLOAD_EXTRA_TYPES` | *(empty)* | Extra text types to accept, beyond the list below. Comma-separated bare extensions; a leading dot is forgiven and anything that is not letters and digits is dropped with a warning. |
 
-Two kinds of file are accepted, and they are checked differently.
+Three kinds of file are accepted, and they are checked differently.
 
 **Images** are identified by their signature bytes, never by their name or their declared type:
 `png`, `jpg`, `gif` and `webp`. SVG is refused on purpose, because it is script-bearing markup
 rather than a picture.
+
+**PDF** needs both: a `.pdf` name and the `%PDF-` signature at the start of the file. Anything else
+named `.pdf` is refused.
 
 **Text** is identified by its extension, with the bytes as a veto: a file whose first 4 KB contain a
 NUL or a stray control byte is refused whatever it is called. The shipped list is `md`, `markdown`,
 `txt`, `json`, `jsonl`, `yaml`, `yml`, `toml`, `csv`, `tsv`, `log`, `xml`, `html`, `htm`, `css`,
 `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `py`, `go`, `rs`, `sh`, `bash`, `sql`, `diff` and `patch`.
 
-> **Note.** `COLLIE_UPLOAD_EXTRA_TYPES` adds text types only. An image needs a signature to check it
-> against, so there is no binary format you can add this way.
+> **Note.** `COLLIE_UPLOAD_EXTRA_TYPES` adds text types only. An image or a PDF needs a signature to
+> check it against, so there is no binary format you can add this way.
 
 Raising `COLLIE_MAX_UPLOAD_MB` raises two other numbers with it. The bridge reads a whole upload into
 memory before it can measure it, so a large cap plus several uploads at once is that much memory. And
