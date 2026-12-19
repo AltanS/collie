@@ -393,10 +393,21 @@ describe("the owner's client on the real front door", () => {
     expect(uploadAudit?.paneId).toBe("w1:p2");
     expect(uploadAudit?.client).toMatchObject({ kind: "owner", name: "desk-tui", claims: "collie-tui/0.0.11" });
 
+    // A PDF is on the published list the phone filters by, and is saved as it was sent.
+    const config = parseJsonObject(await (await call("GET", "/api/config", owner)).text());
+    expect(config?.upload).toMatchObject({ textTypes: expect.arrayContaining(["md", "pdf"]) });
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a, 0, 1, 0x7f]);
+    const pdfUpload = parseJsonObject(await (await upload(owner, new File([pdfBytes], "report.pdf", { type: "application/pdf" }))).text());
+    const pdfPath = asJsonString(pdfUpload?.path) ?? "";
+    expect(pdfPath.endsWith(".pdf")).toBe(true);
+    expect(new Uint8Array(readFileSync(pdfPath))).toEqual(pdfBytes);
+
     // Type and size limits still hold for an owner token, and save nothing.
     const uploadsBefore = readdirSync(join(stateDir, "uploads")).length;
     const badType = await upload(owner, new File([new Uint8Array([0, 1, 2, 3])], "evil.bin", { type: "application/octet-stream" }));
     expect(await codeOf(badType)).toBe("upload.bad_type");
+    const fakePdf = await upload(owner, new File(["not a pdf"], "fake.pdf", { type: "application/pdf" }));
+    expect(await codeOf(fakePdf)).toBe("upload.bad_type");
     const tooLarge = await upload(owner, new File(["x".repeat(5000)], "big.txt", { type: "text/plain" }));
     expect(await codeOf(tooLarge)).toBe("upload.too_large");
     expect(readdirSync(join(stateDir, "uploads")).length).toBe(uploadsBefore);
