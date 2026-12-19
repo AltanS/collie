@@ -300,8 +300,9 @@ export interface JournalAdapter {
    * Correct a reported ref the multiplexer kept after the harness moved to another session, or
    * return it unchanged.
    *
-   * OPTIONAL, and present only on grok, whose in-agent `/resume` Herdr does not take
-   * (journal/grok.ts). Called only while the pane still runs this harness, because a pane whose
+   * OPTIONAL, and present only on grok and claude, whose session Herdr can leave stale: grok's
+   * in-agent `/resume` is not taken (journal/grok.ts), and a pane's restored id can outlive a fresh
+   * start or `/clear` (journal/claude.ts). Called only while the pane still runs this harness, because a pane whose
    * agent exited has no live session to move to. Like `discover`, the answer is an ordinary id ref
    * that goes through the same `resolve` and containment.
    */

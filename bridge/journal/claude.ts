@@ -26,7 +26,7 @@
 // `isSidechain` marks subagent traffic (dropped by default); `isCompactSummary` marks the summary
 // Claude writes when a session is compacted.
 
-import { readdir, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { observedClaim, type Sourced } from "../cache/claims.ts";
@@ -1009,6 +1009,50 @@ export function handedOverTo(lines: readonly string[]): string | null {
   return null;
 }
 
+/** Most `<pid>.json` rows read per config dir; a healthy dir holds one per running claude. */
+const MAX_SESSION_FILES = 512;
+/** A `<pid>.json` row is a few hundred bytes; anything larger is not one. */
+const MAX_SESSION_FILE_BYTES = 64 * 1024;
+
+/** Whether a pid names a running process. EPERM means it runs as someone else, which is still alive. */
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err instanceof Error && "code" in err && err.code === "EPERM";
+  }
+}
+
+/** Two folder paths are the same folder when they differ at most by trailing slashes. */
+function sameFolder(a: string, b: string): boolean {
+  return withoutTrailingSlashes(a) === withoutTrailingSlashes(b);
+}
+
+function withoutTrailingSlashes(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/, "") : path;
+}
+
+/** One `<pid>.json` row Claude keeps for a running process, or null when it is not that shape. */
+function parseSessionFile(text: string): { pid: number; sessionId: string; cwd: string } | null {
+  let parsed: JsonValue;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const rec = asRecord(parsed);
+  if (rec === null) return null;
+  const { pid, sessionId, cwd } = rec;
+  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) return null;
+  if (typeof sessionId !== "string" || !isSessionId(sessionId)) return null;
+  if (typeof cwd !== "string" || cwd === "") return null;
+  // `kind` tells an interactive pane from a headless run (`sdk-cli`) that happens to share the folder;
+  // rows from older Claude versions carry none and are kept.
+  if (typeof rec.kind === "string" && rec.kind !== "interactive") return null;
+  return { pid, sessionId, cwd };
+}
+
 /**
  * Real filesystem source rooted at Claude's projects directory.
  *
@@ -1037,8 +1081,50 @@ export class ClaudeTranscriptSource implements TranscriptSource {
 
   private readonly roots: string[];
 
-  constructor(roots: string | readonly string[]) {
+  constructor(
+    roots: string | readonly string[],
+    private readonly isAlive: (pid: number) => boolean = processAlive,
+  ) {
     this.roots = rootList(roots);
+  }
+
+  /**
+   * Herdr's id, or the live session Claude says this pane's process holds. Herdr can keep an id it
+   * restored from an earlier life of the pane and ignore the replacement a `/clear` or a fresh start
+   * announces, so the id it reports may name another conversation, even another project's. Claude
+   * writes `<config dir>/sessions/<pid>.json` (`{pid, sessionId, cwd}`) for every running process and
+   * keeps it current across `/clear`; the swap happens only when exactly one live process sits in
+   * the pane's folder and the reported id is not among them. The answer is only ever a key for
+   * `resolve`, which still finds and contains the file.
+   */
+  async reconcile(ref: AgentSessionRef, cwd: string): Promise<AgentSessionRef> {
+    if (ref.kind !== "id") return ref;
+    const live: string[] = [];
+    for (const root of this.roots) {
+      for (const row of await this.liveSessions(join(dirname(root), "sessions"))) {
+        if (sameFolder(row.cwd, cwd) && !live.includes(row.sessionId)) live.push(row.sessionId);
+      }
+    }
+    if (live.includes(ref.value)) return ref;
+    const only = live.length === 1 ? live[0] : undefined;
+    return only === undefined ? ref : { kind: "id", value: only };
+  }
+
+  /** The running processes `dir` lists, or none when it cannot be read: a guess here must never throw. */
+  private async liveSessions(dir: string): Promise<{ sessionId: string; cwd: string }[]> {
+    const names = await readdir(dir).catch(() => null);
+    if (names === null) return [];
+    const rows: { sessionId: string; cwd: string }[] = [];
+    for (const name of names.slice(0, MAX_SESSION_FILES)) {
+      if (!name.endsWith(".json")) continue;
+      const path = join(dir, name);
+      const size = await stat(path).then((st) => (st.isFile() ? st.size : null), () => null);
+      if (size === null || size > MAX_SESSION_FILE_BYTES) continue;
+      const text = await readFile(path, "utf8").catch(() => null);
+      const row = text === null ? null : parseSessionFile(text);
+      if (row !== null && this.isAlive(row.pid)) rows.push({ sessionId: row.sessionId, cwd: row.cwd });
+    }
+    return rows;
   }
 
   async resolve(ref: AgentSessionRef): Promise<string | null> {
@@ -1308,6 +1394,7 @@ export function claudeJournal(roots: string | readonly string[]): JournalAdapter
     parse: (text) => parseClaudeTranscript(text),
     reducer: () => createClaudeReducer(),
     cacheProbe: (ref) => claudeCacheProbe(source, ref),
+    reconcile: (ref, cwd) => source.reconcile(ref, cwd),
     // Proven 2026-10-07 on a throwaway pane under Herdr 0.9.3: with two messages queued behind a
     // running tool, `ctrl+Enter` through `POST /api/pane/:id/keys` made Claude Code write a `remove`
     // row for BOTH (`absorbed_mid_turn`) and the "ctrl+enter to send now" hint went away. NOT on tmux
