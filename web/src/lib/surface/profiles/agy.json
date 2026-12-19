@@ -81,12 +81,22 @@
     "placeholders": {
       "texts": [
         "Ask anything or type / for commands",
-        "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)"
+        "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)",
+        "Accept-edits mode: file edits auto-approved (shift+tab to cycle)",
+        "Plan mode: research & plan only (shift+tab to cycle)",
+        "Best-of-N mode: parallel arms, /model to pick models (shift+tab to cycle)"
       ],
       "prefixes": [
-        "Auto mode: edits & safe commands auto-approved"
+        "Auto mode: edits & safe commands auto-approved",
+        "Accept-edits mode: file edits auto-approved",
+        "Plan mode: research & plan only",
+        "Best-of-N mode: parallel arms, /model to pick models"
       ],
-      "sgr": 2
+      "sgr": 2,
+      "fg": [
+        "var(--ansi-8)"
+      ],
+      "fgNote": "Live 2026-12-19, agy 1.6.1 on herdr: `herdr pane read --format ansi` draws the empty-box mode hint with indexed ANSI colour 8 (`ESC[38;5;8m`, parsed as `var(--ansi-8)`) and no faint attribute (`ESC[2m`): `ESC[38;5;12m>ESC[0m ESC[38;5;8mAccept-edits mode: file edits auto-approved (shift+tab to cycle)ESC[0m`, while real typed drafts use default foreground colour. Naming `var(--ansi-8)` reads styled mode hints (including narrow-pane truncated forms) as empty on a pure read without marking typed drafts empty. Fixtures surface/agy--v1-6-1-accept-edits-idle--w120.txt and surface/agy--v1-6-1-accept-edits-draft--w120.txt."
     },
     "volatile": {
       "above": {
