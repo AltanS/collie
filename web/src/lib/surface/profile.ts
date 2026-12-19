@@ -637,7 +637,7 @@ export interface FrameScroll {
 
 /** The ghost text after the cursor ({@link Profile.idle.inlineHint}). */
 export interface InlineHint {
-  /** The foreground colours the ghost text is painted in, each as `rgb(r,g,b)`. */
+  /** The foreground colours the ghost text is painted in, each as `rgb(r,g,b)` or `var(--ansi-N)` (0–15). */
   readonly fg: readonly string[];
 }
 
@@ -694,10 +694,10 @@ export interface Profile {
       /** The SGR attribute the placeholder renders with (2 is faint). */
       readonly sgr: number;
       /**
-       * The foreground colours the placeholder renders in, each as `rgb(r,g,b)`, for a harness that
-       * paints the text of an empty box (a tip, a prompt suggestion) in a grey of its own and no
-       * faint attribute. A hole whose every visible run wears one of these colours is a placeholder
-       * too; one run in any other colour is typed text. Optional.
+       * The foreground colours the placeholder renders in, each as `rgb(r,g,b)` or `var(--ansi-N)`
+       * (0–15), for a harness that paints the text of an empty box (a tip, a prompt suggestion) in a
+       * grey of its own and no faint attribute. A hole whose every visible run wears one of these
+       * colours is a placeholder too; one run in any other colour is typed text. Optional.
        */
       readonly fg?: readonly string[];
       /**
@@ -917,10 +917,10 @@ export interface Profile {
     /**
      * The ghost text the harness paints after the cursor at the end of the draft (OMP's word
      * completion: `push` typed, `ed` painted after it), named by the exact foreground colours it is
-     * painted in, each as `rgb(r,g,b)`. Every frame shape reads such a run as blank, but only when the
-     * run is letters only, has no other attribute, stands last in the draft on the draft's last row,
-     * and follows a visible draft character in another style. Any other run stays draft text, so a box
-     * that shows more than was typed stops a send. Optional.
+     * painted in, each as `rgb(r,g,b)` or `var(--ansi-N)` (0–15). Every frame shape reads such a run
+     * as blank, but only when the run is letters only, has no other attribute, stands last in the
+     * draft on the draft's last row, and follows a visible draft character in another style. Any
+     * other run stays draft text, so a box that shows more than was typed stops a send. Optional.
      */
     readonly inlineHint?: InlineHint;
   };
@@ -1676,13 +1676,15 @@ function parseNoticeGaps(value: JsonValue | undefined): string[] {
   });
 }
 
-/** A list of foreground colours: at least one, each written `rgb(r,g,b)` as the ANSI reader gives it, none twice. */
+/** A list of foreground colours: at least one, each `rgb(r,g,b)` or `var(--ansi-N)` (0–15) as the ANSI reader gives it, none twice. */
 function colourList(value: JsonValue, path: string): string[] {
   const fg = textList(value, path, 1);
   fg.forEach((colour, i) => {
     const at = `${path}[${String(i)}]`;
+    const isAnsiVar = /^var\(--ansi-(1[0-5]|[0-9])\)$/u.test(colour);
     const parts = /^rgb\((\d{1,3}),(\d{1,3}),(\d{1,3})\)$/u.exec(colour);
-    if (parts === null || parts.slice(1).some((part) => Number(part) > 255)) fail(at, "must read rgb(r,g,b) with each part 0 to 255");
+    const isRgb = parts !== null && parts.slice(1).every((part) => Number(part) <= 255);
+    if (!isAnsiVar && !isRgb) fail(at, "must read rgb(r,g,b) with each part 0 to 255, or var(--ansi-N) with N 0 to 15");
     if (fg.indexOf(colour) !== i) fail(at, "is named twice");
   });
   return fg;
