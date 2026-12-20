@@ -2918,7 +2918,8 @@ export function wholePaste(match: ProfileMatch | null, lines: readonly string[],
   const alone = uploadAlone(match, lines, imageFile);
   if (alone !== null) return alone;
   const text = lines.join("\n");
-  if (lines.length === 1 && text.length <= WHOLE_PASTE_MIN_CHARS) return null;
+  const hasBlockChar = paste.blockChars !== undefined && [...paste.blockChars].some((ch) => text.includes(ch));
+  if (lines.length === 1 && text.length <= WHOLE_PASTE_MIN_CHARS && !hasBlockChar) return null;
   if (reservedLead(lines[0] ?? "", match.profile.reservedLeads) !== null) return null;
   const counted: Pick<WholePaste, "foldsLines"> = paste.foldLines === "lines" ? { foldsLines: true } : {};
   if (paste.image === undefined) return { images: 0, image: null, lines, literal: lines, ...counted };

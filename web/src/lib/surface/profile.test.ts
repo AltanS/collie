@@ -482,8 +482,8 @@ interface Spec14Case {
   readonly queueKey?: string;
   /** The pause after the text write the profile names (`paste.settleMs`, #507), where it names one. */
   readonly pasteSettleMs?: number;
-  /** A whole-text paste the profile measured (`paste.block`) and what its fold counts (`paste.foldLines`), where it names one. */
-  readonly pasteBlock?: { readonly foldLines: "breaks" | "lines" };
+  /** A whole-text paste the profile measured (`paste.block`) and what its fold counts (`paste.foldLines`), plus optional `paste.blockChars`. */
+  readonly pasteBlock?: { readonly foldLines: "breaks" | "lines"; readonly blockChars?: string };
 }
 
 const SPEC14_CASES: readonly Spec14Case[] = [
@@ -552,7 +552,7 @@ const SPEC14_CASES: readonly Spec14Case[] = [
       { anchor: "top", row: "──── hello" },
     ],
     collapse: { text: "[Pasted text #1 +16 lines]", group: "lines", value: "16" },
-    pasteBlock: { foldLines: "lines" },
+    pasteBlock: { foldLines: "lines", blockChars: "\u201c\u2018" },
     submit: ["Enter"],
     probeStatus: "provisional",
     rangeStatus: "provisional",
@@ -755,7 +755,12 @@ describe.each(SPEC14_CASES)("the $id profile (M56 spec 14)", (c) => {
     expect(p.reservedLeads).toEqual(c.reservedLeads ?? ["/", "!", "@"]);
     expect(p.probe.char.length).toBeGreaterThan(0);
     const written = c.pasteSettleMs === undefined ? { bracketed: true } : { bracketed: true, settleMs: c.pasteSettleMs };
-    expect(p.paste).toEqual(c.pasteBlock === undefined ? written : { ...written, block: true, foldLines: c.pasteBlock.foldLines });
+    let expectedPaste: typeof p.paste = written;
+    if (c.pasteBlock !== undefined) {
+      expectedPaste = { ...written, block: true, foldLines: c.pasteBlock.foldLines };
+      if (c.pasteBlock.blockChars !== undefined) expectedPaste = { ...expectedPaste, blockChars: c.pasteBlock.blockChars };
+    }
+    expect(p.paste).toEqual(expectedPaste);
     expect(p.hooks).toBeDefined();
   });
 

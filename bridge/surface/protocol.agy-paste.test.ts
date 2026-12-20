@@ -251,4 +251,40 @@ describe("SendProtocol on agy 1.5.30: folded whole pastes and scrolled literal d
     expect(answer.receipt?.detail).toContain("taller than the box");
     expect(pane.keysSeen).toEqual([]);
   });
+
+  test("single-line send with curly left quotes uses pasteBlock instead of typeText (#954)", async () => {
+    for (const msg of ["她说\u201c你好\u201d", "check \u2018this\u2019 value"]) {
+      const pane = new Agy1530Pane();
+      const pasted: string[] = [];
+      const typed: string[] = [];
+      const origPaste = pane.pasteBlock;
+      pane.pasteBlock = (paneId, text) => {
+        pasted.push(text);
+        return origPaste(paneId, text);
+      };
+      const origType = pane.typeText;
+      pane.typeText = (paneId, text) => {
+        typed.push(text);
+        return origType(paneId, text);
+      };
+      const { send } = rig({ pane, harness: "agy", version: "1.5.30", block: true });
+      const answer = await send(msg);
+      expect(answer.receipt).toMatchObject({ outcome: "sent" });
+      expect(pasted).toEqual([msg]);
+      expect(typed).not.toContain(msg);
+    }
+  });
+
+  test("single-line send without blockChars or with a reserved lead stays typed", () => {
+    expect(wholePaste(agyMatch, ["plain ascii text"])).toBeNull();
+    expect(wholePaste(agyMatch, ["closing \u201d and \u2019 only"])).toBeNull();
+    expect(wholePaste(agyMatch, ["/cmd \u201carg\u201d"])).toBeNull();
+  });
+
+  test("paste.blockChars requires a non-empty string and paste.block", () => {
+    const base = asJsonObject(parseJsonObject(readFileSync(join(import.meta.dir, "../../web/src/lib/surface/profiles/agy.json"), "utf8")));
+    expect(() => parseProfile({ ...base, paste: { bracketed: true, blockChars: "\u201c" } })).toThrow(ProfileError);
+    expect(() => parseProfile({ ...base, paste: { bracketed: true, block: true, blockChars: "" } })).toThrow(ProfileError);
+    expect(parseProfile({ ...base, paste: { bracketed: true, block: true, blockChars: "\u201c\u2018" } }).paste?.blockChars).toBe("\u201c\u2018");
+  });
 });
