@@ -1085,6 +1085,12 @@ export interface Profile {
      */
     readonly foldLines?: "breaks" | "lines";
     /**
+     * Characters whose presence on a short single-line send forces one bracketed paste (`pasteBlock`)
+     * instead of typed keys, because the harness treats them as shortcuts when typed (#954). Optional,
+     * and only with `block`.
+     */
+    readonly blockChars?: string;
+    /**
      * The token the harness draws for an image file it takes off a whole-text paste, as a regular
      * expression source (Claude Code: `[Image #N]`). Optional, and only with `block`: without it, a
      * send that names an image file is not modelled, so such a box stays unproven. With `block`, this
@@ -2127,6 +2133,12 @@ export function parseProfile(raw: JsonValue): Profile {
       if (foldLines !== "breaks" && foldLines !== "lines") fail("paste.foldLines", 'must be "breaks" or "lines"');
       if (block !== true) fail("paste.foldLines", "needs paste.block");
       paste = { ...paste, foldLines };
+    }
+    if (pasteNode.blockChars !== undefined) {
+      if (block !== true) fail("paste.blockChars", "needs paste.block");
+      const blockChars = text(pasteNode.blockChars, "paste.blockChars");
+      if (blockChars.length === 0) fail("paste.blockChars", "must be a non-empty string");
+      paste = { ...paste, blockChars };
     }
     if (pasteNode.image !== undefined) {
       if (block !== true) fail("paste.image", "needs paste.block");
