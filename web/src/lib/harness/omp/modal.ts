@@ -63,8 +63,14 @@ const FOOTER_WINDOW = 4;
 /** The closing segment, before only the known suffixes below. */
 const ESCAPE_SEGMENT = /^(?:⎋|esc|\u{F12B7})(?: (cancel|close)| to (close))$/iu;
 
+/** The model picker's `close` segment, which alone may precede a clipped task-mode toggle. */
+const CLOSE_SEGMENT = /^(?:⎋|esc|\u{F12B7}) close$/iu;
+
 /** The model picker's trailing task-mode toggle. Case-sensitive: OMP prints it one way. */
 const TASK_MODE_SEGMENT = /^[A-Za-z0-9+]+ (?:task|session) model$/;
+
+/** Trailing task-mode tails omp 19.x's `frameRow` clips with `…` on 111–128 column panes while keeping `⎋ close` intact. */
+const CLIPPABLE_TASK_TAILS = [" · Alt+P task model", " · Alt+P session model"] as const;
 
 /** Bound hint lists so long transcript lines cannot be read as modal controls. */
 const MAX_FOOTER_CHARS = 160;
@@ -87,6 +93,25 @@ export interface OmpFooter {
 }
 
 /**
+ * If `text` ends with a prefix of omp's trailing ` · Alt+P task/session model` toggle clipped by `…`
+ * right after a complete `close` hint (as omp 19.7.0 draws `/switch` on 111–128 column panes, including
+ * 120 columns), return the intact hint list before that clipped tail; otherwise return `text` unchanged.
+ */
+function stripClippedTaskTail(text: string): string {
+  if (!text.endsWith("…")) return text;
+  const body = text.slice(0, -1);
+  for (const tail of CLIPPABLE_TASK_TAILS) {
+    for (let k = Math.min(tail.length - 1, body.length); k >= 0; k--) {
+      if (!body.endsWith(tail.slice(0, k))) continue;
+      const head = body.slice(0, body.length - k);
+      const tailPart = head.split(SEGMENT_SPLIT).at(-1)?.trim() ?? "";
+      if (CLOSE_SEGMENT.test(tailPart)) return head;
+    }
+  }
+  return text;
+}
+
+/**
  * Read two to eight short key hints ending in a way out plus only the known suffixes above.
  * `text` is the list ALONE, with any
  * box side or `[ ]` bracket already taken off by the caller; an omp footer wears a different frame on
@@ -96,7 +121,8 @@ export interface OmpFooter {
 export function readOmpHintList(text: string): OmpFooter | null {
   const trimmed = text.trim();
   if (trimmed.length === 0 || trimmed.length > MAX_FOOTER_CHARS) return null;
-  const segments = trimmed.split(SEGMENT_SPLIT).map((s) => s.trim());
+  const normalized = stripClippedTaskTail(trimmed);
+  const segments = normalized.split(SEGMENT_SPLIT).map((s) => s.trim());
   if (segments.length < MIN_SEGMENTS || segments.length > MAX_SEGMENTS) return null;
   if (segments.some((s) => s.length === 0 || s.length > MAX_SEGMENT_CHARS)) return null;
   let escapeAt = segments.length - 1;

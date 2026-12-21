@@ -79,11 +79,18 @@ const DECLINED_SWITCH = [
   "omp--v18-4-switch-nomatch.txt",
   "omp--v18-4-switch-quick-roles.txt",
   "omp--v18-4-switch-task.txt",
+  "omp--v19-7-0-switch-clipped--w80.txt",
+  "omp--v19-7-0-switch-nomatch--w160.txt",
+  "omp--v19-7-0-switch-quick-roles--w160.txt",
+  "omp--v19-7-0-switch-task--w160.txt",
 ];
-// omp 18.17.0's picker captures (`unicode` and `nerd` presets, 2026-11-06) and 18.18.0's `nerd` one (2026-11-08)
-// join the 18.4.10 cohort by name.
+// omp 18.17.0's picker captures (`unicode` and `nerd` presets, 2026-11-06), 18.18.0's `nerd` one (2026-11-08)
+// and 19.7.0's (`unicode` and `nerd` presets, 2026-12-21, issue #936) join the 18.4.10 cohort by name.
 const SWITCH_COHORT = allOmpFixtures.filter(
-  (name) => name.startsWith("omp--v18-4-switch") || /^omp--v18-1[78]-0-(?:nerd-)?switch/.test(name),
+  (name) =>
+    name.startsWith("omp--v18-4-switch") ||
+    /^omp--v18-1[78]-0-(?:nerd-)?switch/.test(name) ||
+    /^omp--v19-7-0-(?:nerd-)?switch/.test(name),
 );
 const SWITCH_LIFTED = SWITCH_COHORT.filter((name) => !DECLINED_SWITCH.includes(name));
 
@@ -867,6 +874,26 @@ describe("the omp corpus", () => {
     "omp--v19-2-0-ask-multi--w89.txt",
     "omp--v19-2-0-ask-multi-composer--w89.txt",
     "omp--v19-2-0-ask-single--w89.txt",
+    "omp--v19-7-0-nerd-switch--w120.txt",
+    "omp--v19-7-0-nerd-switch--w160.txt",
+    "omp--v19-7-0-nerd-switch-moved--w120.txt",
+    "omp--v19-7-0-nerd-switch-moved--w160.txt",
+    "omp--v19-7-0-nerd-switch-overcontext--w160.txt",
+    "omp--v19-7-0-nerd-switch-search--w160.txt",
+    "omp--v19-7-0-switch--w120.txt",
+    "omp--v19-7-0-switch--w160.txt",
+    "omp--v19-7-0-switch-clipped--w80.txt",
+    "omp--v19-7-0-switch-moved--w120.txt",
+    "omp--v19-7-0-switch-moved--w160.txt",
+    "omp--v19-7-0-switch-nomatch--w160.txt",
+    "omp--v19-7-0-switch-overcontext--w160.txt",
+    "omp--v19-7-0-switch-overcontext-moved--w160.txt",
+    "omp--v19-7-0-switch-quick-roles--w160.txt",
+    "omp--v19-7-0-switch-search-short--w160.txt",
+    "omp--v19-7-0-switch-search-short-moved--w160.txt",
+    "omp--v19-7-0-switch-task--w160.txt",
+    "omp--v19-7-0-switch-thinking-off--w160.txt",
+    "omp--v19-7-0-switch-thinking-on--w160.txt",
     "omp--working.txt",
   ];
 

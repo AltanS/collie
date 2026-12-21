@@ -213,12 +213,52 @@ The codepoints are the same in omp 18.4.10 (`omp--v18-4-switch-nerd.txt`) and 18
 (`omp--v18-17-0-nerd-switch*.txt`). The card prints the unicode glyphs for every preset (a private-use
 glyph may not exist in the card's face), while the signature keeps the screen verbatim. omp 18.18.0
 printed the dot of an unselected role chip under `nerd` as U+F10C (`○` in `unicode`,
-`omp--v18-18-0-nerd-switch--w250.txt`, 2026-11-08), so it reads since. Still not captured in `nerd`, so a
-screen that prints it declines: the over-context mark (`⦸` in `unicode`).
+`omp--v18-18-0-nerd-switch--w250.txt`, 2026-11-08), so it reads since. omp 19.7.0 captured the `nerd`
+over-context glyph as U+F05E (`⦸` in `unicode`, `omp--v19-7-0-nerd-switch-overcontext--w160.txt`), so
+the 19.x `nerd` reader handles over-context rows too (the 18.x `nerd` reader still declines them).
 
 Also declined, read from source and not captured: the `ascii` preset (`>` pointer, `[/]` search,
 `[x]` mark), a config error in place of the status row, a rebound key in the footer, and a row with
 a word or badge the grammar does not know.
+
+## omp 19.x (`named` layout, captured 2026-12-21 on omp 19.7.0, issue #936)
+
+Corpus: `omp--v19-7-0-*switch*.txt`, 20 captures in a scratch `HOME` with dummy API keys and an
+isolated scratch tmux server (`unicode` and `nerd` presets, 160, 120 and 80 columns). Source checked
+at `can1357/oh-my-pi@v19.7.0` (`packages/coding-agent/src/ui/styles/pickers/model-picker.ts`,
+`model-browser.ts`, `packages/coding-agent/src/ui/overlays/pickers/model-picker.tsx`,
+`model-browser-state.ts`).
+
+Four changes in omp 19.7.0 relative to 18.x:
+
+1. **Status row thinking suffix.** `paintModelPicker` appends ` · thinking <Level>`
+   (`Auto|Off|Min|Low|Med|High|XHigh|Max|Persistent`) or ` · no thinking` for the currently pointed
+   model (`omp--v19-7-0-switch-thinking-off--w160.txt` → `-thinking-on--w160.txt`). Moving the pointer
+   between a non-reasoning model and a reasoning model (or between models with different clamped
+   efforts) rewrites the status row, so `coreSignature` blanks the status row's thinking suffix and
+   `question` keeps only the fixed status sentence, while `signature` keeps the status row verbatim so
+   a desk `Left`/`Right` change still refuses a stale entry.
+2. **Named model rows.** `pickerBrowser` calls `browser.setPickerNames(true)`, so each row prints
+   `<display name>  <provider display name>` (separated by exactly two spaces) instead of
+   `provider/id`, and the first detail row opens with `provider/id` instead of the display name.
+   `readNamedModelRow` peels right-aligned badge cells from the right in omp's fixed column order
+   (`cost`, `ctx`, `perf`, `intelligence`, requiring at least two spaces between adjacent badges, and
+   accepting measured speed with an optional service tier word such as `fast` or `priority`), then
+   optional ` ⦸ context>N` and ` ●`, then splits `<name>  <provider>` on exact two spaces. Card labels
+   render as `<name> · <provider>` so identical display names across providers (`Claude Opus 4.6 ·
+   Anthropic` vs `Claude Opus 4.6 · OpenRouter`) stay distinct.
+3. **Extended footer and 120-column truncation.** The session footer adds `⇥ provider · ←/→ thinking`
+   (`U+F0312` under `nerd`), growing from 97 to 125 cells. On 111–128 column panes (including standard
+   120-column terminals, `omp--v19-7-0-switch--w120.txt` and `omp--v19-7-0-nerd-switch--w120.txt`),
+   `frameRow` clips only the trailing ` · Alt+P task model` toggle with `…`, leaving `⎋ close` and
+   every key Collie emits intact. Both `switch.ts` and `modal.ts` accept a prefix of ` · Alt+P task
+   model` (or `session model` in `modal.ts`) clipped by `…` right after a complete `⎋ close` hint;
+   panes ≤110 columns (`omp--v19-7-0-switch-clipped--w80.txt`) clip `⎋ close` itself and decline, just
+   like 18.x at 74 columns.
+4. **Live keystroke verification (2026-12-21, omp 19.7.0, scratch tmux, no model turns).** Verified
+   `Up`/`Down` moves across the recents rule and over-context rows, `Escape` clears a typed search on
+   the first press and closes on the second, and `Down` + `Enter` switches the live session model
+   (`Session-only model: anthropic/claude-haiku-5-5. Use Alt+M or /model for roles.`).
 
 ## Not proven by the captures
 

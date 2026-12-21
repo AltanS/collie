@@ -416,6 +416,10 @@ const CARD_FIXTURES = {
       "omp--v18-4-switch-nomatch.txt",
       "omp--v18-4-switch-quick-roles.txt",
       "omp--v18-4-switch-task.txt",
+      // omp 19.7.0's declined `/switch` states keep the Escape card (the 80-col clipped picker has no `⎋ close`).
+      "omp--v19-7-0-switch-nomatch--w160.txt",
+      "omp--v19-7-0-switch-quick-roles--w160.txt",
+      "omp--v19-7-0-switch-task--w160.txt",
     ],
     notModals: [],
   },

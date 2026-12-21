@@ -902,12 +902,33 @@ describe("tail anchoring", () => {
   });
 });
 
+// omp 19.7.0's lifted session-state captures are tested in full in switch-v19.test.ts and listed here
+// so the corpus pin below keeps asserting the exact set of every capture `detectSwitchPicker` lifts.
+const LIFTED_V19 = [
+  "omp--v19-7-0-nerd-switch--w120.txt",
+  "omp--v19-7-0-nerd-switch--w160.txt",
+  "omp--v19-7-0-nerd-switch-moved--w120.txt",
+  "omp--v19-7-0-nerd-switch-moved--w160.txt",
+  "omp--v19-7-0-nerd-switch-overcontext--w160.txt",
+  "omp--v19-7-0-nerd-switch-search--w160.txt",
+  "omp--v19-7-0-switch--w120.txt",
+  "omp--v19-7-0-switch--w160.txt",
+  "omp--v19-7-0-switch-moved--w120.txt",
+  "omp--v19-7-0-switch-moved--w160.txt",
+  "omp--v19-7-0-switch-overcontext--w160.txt",
+  "omp--v19-7-0-switch-overcontext-moved--w160.txt",
+  "omp--v19-7-0-switch-search-short--w160.txt",
+  "omp--v19-7-0-switch-search-short-moved--w160.txt",
+  "omp--v19-7-0-switch-thinking-off--w160.txt",
+  "omp--v19-7-0-switch-thinking-on--w160.txt",
+];
+
 describe("the grammar claims nothing else in the corpus", () => {
-  it(`lifts exactly the ${LIFTED.length} pinned session-state captures, out of every capture in the corpus (none of them offered only the current model)`, () => {
+  it(`lifts exactly the ${LIFTED.length + LIFTED_V19.length} pinned session-state captures, out of every capture in the corpus (none of them offered only the current model)`, () => {
     const all = readdirSync(PANES_DIR).filter((f) => f.endsWith(".txt"));
     expect(all.length).toBeGreaterThan(300);
     const lifted = all.filter((name) => detectSwitchPicker(load(name)) !== null);
-    expect(lifted.toSorted()).toEqual(LIFTED);
+    expect(lifted.toSorted()).toEqual([...LIFTED, ...LIFTED_V19].toSorted());
   });
 });
 

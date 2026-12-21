@@ -105,19 +105,34 @@ export interface SwitchPickerRegion {
 }
 
 /**
- * The glyphs of one omp symbol preset (`symbolPreset` in omp's config), the only part of this screen
- * that changes between presets. Each preset is read whole: the footer decides which one, and every
- * other glyph must then be that preset's own, so a screen that mixes two presets declines.
+ * The two list-row formats omp has drawn for this picker:
+ * - `"id"` (omp 18.x): each row opens with `provider/id` (no spaces) and the status row carries no
+ *   thinking slider;
+ * - `"named"` (omp 19.x, `browser.setPickerNames(true)` in `model-picker.tsx` and `model-browser.ts`):
+ *   each row opens with `<display name>  <provider display name>` (separated by two spaces), the facts
+ *   row names the pointed model's `provider/id`, the status row appends ` · thinking <Level>` or
+ *   ` · no thinking` for the pointed model, and the footer adds `⇥ provider · ←/→ thinking`.
+ */
+type SwitchFormat = "id" | "named";
+
+/**
+ * The glyphs of one omp symbol preset (`symbolPreset` in omp's config) and picker generation. Each
+ * preset is read whole: the footer decides which one, and every other glyph and row format must then be
+ * that entry's own, so a screen that mixes two presets or two generations declines.
  *
- * `unicode` is the default (omp 18.4.10, captures `omp--v18-4-switch*.txt`; 18.17.0, `omp--v18-17-0-*`).
- * `nerd` is read from the same picker in 18.4.10 (`omp--v18-4-switch-nerd.txt`) and 18.17.0
- * (`omp--v18-17-0-nerd-switch*.txt`): the same glyph codepoints in both. The over-context mark and
- * the unselected role dot of `nerd` are not captured, so `nerd` has no spelling for them and a screen
- * that prints one declines. `ascii` is not captured at all and declines.
+ * `unicode` is the default (omp 18.4.10, `omp--v18-4-switch*.txt`; 18.17.0, `omp--v18-17-0-*`; 19.7.0,
+ * `omp--v19-7-0-switch*`). `nerd` is read from 18.4.10 (`omp--v18-4-switch-nerd.txt`), 18.17.0
+ * (`omp--v18-17-0-nerd-switch*`), 18.18.0 (`omp--v18-18-0-nerd-switch--w250.txt`), and 19.7.0
+ * (`omp--v19-7-0-nerd-switch*`, which also captured the `nerd` over-context glyph U+F05E). `ascii` is
+ * not captured at all and declines.
  */
 interface SwitchPreset {
-  /** The session footer (`footerHint("session")` plus the task-mode toggle, model-picker.ts). */
+  format: SwitchFormat;
+  /** The full session footer (`footerHint("session")` plus the task-mode toggle, model-picker.ts/tsx). */
   footer: string;
+  /** Trailing task-mode suffix that omp 19.x clips with `…` on 111–128 column panes while leaving
+   *  `⎋ close` intact (`omp--v19-7-0-switch--w120.txt`), or null when only the full footer matches. */
+  clippableTail: string | null;
   /** The search row's icon, before the input's `>` prompt. */
   searchIcon: string;
   /** The pointer column's glyph. */
@@ -134,7 +149,9 @@ interface SwitchPreset {
 
 const PRESETS: readonly SwitchPreset[] = [
   {
+    format: "id",
     footer: "↑/↓ models · ⏎ use for this session · type to search · @ quick roles · ⎋ close · Alt+P task model",
+    clippableTail: null,
     searchIcon: "🔍",
     pointer: "❯",
     dot: "●",
@@ -144,8 +161,10 @@ const PRESETS: readonly SwitchPreset[] = [
     hollowDot: "○",
   },
   {
+    format: "id",
     footer:
       "↑/↓ models · \u{F0311} use for this session · type to search · @ quick roles · \u{F12B7} close · Alt+P task model",
+    clippableTail: null,
     searchIcon: "\u{F002}",
     pointer: "\u{F054}",
     dot: "\u{F111}",
@@ -155,10 +174,41 @@ const PRESETS: readonly SwitchPreset[] = [
     // The unselected role chip, first captured in 18.18.0 (`omp--v18-18-0-nerd-switch--w250.txt`).
     hollowDot: "\u{F10C}",
   },
+  {
+    format: "named",
+    footer:
+      "↑/↓ models · ⏎ use for this session · ⇥ provider · ←/→ thinking · type to search · @ quick roles · ⎋ close · Alt+P task model",
+    clippableTail: " · Alt+P task model",
+    searchIcon: "🔍",
+    pointer: "❯",
+    dot: "●",
+    brain: "🧠",
+    window: "◫",
+    overContext: "⦸",
+    hollowDot: "○",
+  },
+  {
+    format: "named",
+    footer:
+      "↑/↓ models · \u{F0311} use for this session · \u{F0312} provider · ←/→ thinking · type to search · @ quick roles · \u{F12B7} close · Alt+P task model",
+    clippableTail: " · Alt+P task model",
+    searchIcon: "\u{F002}",
+    pointer: "\u{F054}",
+    dot: "\u{F111}",
+    brain: "\u{EE9C}",
+    window: "\u{E70F}",
+    // First captured in 19.7.0 (`omp--v19-7-0-nerd-switch-overcontext--w160.txt`).
+    overContext: "\u{F05E}",
+    hollowDot: "\u{F10C}",
+  },
 ];
 
 const TITLE = /^╭─ Switch Model ─+╮$/;
-const STATUS = /^│ {2}Session-only switch — role models stay unchanged\s*│$/;
+const STATUS_SENTENCE = "Session-only switch — role models stay unchanged";
+const STATUS_ID = /^│ {2}Session-only switch — role models stay unchanged\s*│$/;
+/** omp 19.x appends the pointed model's thinking level (`STEP_LABELS` in `model-picker.tsx`) or `no thinking`. */
+const STATUS_NAMED =
+  /^│ {2}Session-only switch — role models stay unchanged · (?:thinking (?:Auto|Off|Min|Low|Med|High|XHigh|Max|Persistent)|no thinking)\s*│$/;
 const BOTTOM = /^╰─+╯$/;
 const BLANK_ROW = /^│\s*│$/;
 const BOXED = /^│ ([\s\S]*?)\s*│$/;
@@ -173,7 +223,9 @@ const TITLE_SCAN_WINDOW = MAX_WINDOW + 12;
 /** The pointer the CARD shows on the pointed row, whatever glyph the screen printed: a private-use
  *  glyph may not exist in the card's face, so the card says `❯` for every preset (as ask.ts does). */
 const POINTER = "❯";
-/** What the core signature keeps of the two detail rows, which follow the pointer (see below). */
+/** What the core signature keeps of rows that follow the pointer: the 19.x thinking suffix on the
+ *  status row (`· thinking High` ↔ `· no thinking`) and the two detail rows under the list. */
+const STATUS_THINKING_BLANK = "│  Session-only switch — role models stay unchanged · <thinking> │";
 const DETAIL_FACTS_BLANK = "<detail facts>";
 const DETAIL_CHIPS_BLANK = "<detail chips>";
 /** The last row's label while a search is typed: omp's first Escape clears it rather than closing. */
@@ -183,23 +235,41 @@ const SCROLL_CELLS = new Set(["█", "│"]);
 /** The rule omp draws between the recents and the rest: two spaces, then dashes (its two trailing
  *  spaces are padding, taken off with the rest). */
 const RULE = /^ {2}─+$/;
+/** Characters that never belong in an omp 19.x model display name or provider display name: any preset's
+ *  control/badge glyph, box drawing, ellipsis, Nerd Font PUA codepoints, or ASCII `[x]` marker. */
+const FORBIDDEN_NAMED_CHARS = /[●○⦸❯🧠◫🔍…─\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFF}]|\[x\]/u;
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Whether `text` is `preset.footer`, or (when `clippableTail` is set) the exact prefix clipped by `…`
+ *  inside that trailing suffix while leaving every hint through `⎋ close` intact. */
+function matchesFooter(text: string, preset: SwitchPreset): boolean {
+  if (text === preset.footer) return true;
+  if (preset.clippableTail === null || !text.endsWith("…")) return false;
+  const base = preset.footer.slice(0, preset.footer.length - preset.clippableTail.length);
+  if (!text.startsWith(base)) return false;
+  const clipped = text.slice(base.length, -1);
+  return clipped.length < preset.clippableTail.length && preset.clippableTail.startsWith(clipped);
+}
 
 /** The patterns one preset's glyphs build, made once per preset. */
 interface SwitchReader {
   preset: SwitchPreset;
   /** The search row: the preset's icon, the input's `>` prompt, then the query. */
   search: RegExp;
-  /** A model row's text after the pointer column: the id (no spaces, at least one `/`), the dot for the
-   *  current model, ` ⦸ context>N` for an over-context one, then the badge columns. The id is the whole
-   *  `provider/id`: the session state always prints the provider (`setShowProvider(!roleMode)` in
-   *  model-picker.ts), and only the declined role state drops it. */
+  /** A 18.x model row's text after the pointer column: the id (no spaces, at least one `/`), the dot for
+   *  the current model, ` ⦸ context>N` for an over-context one, then the badge columns. */
   modelRow: RegExp;
   /** The badge columns, one per kind (model-browser.ts `#renderRow`). Each cell is padded on the left and
    *  separated by two spaces. A cell that matches none of them is text this grammar does not know, and
    *  the row is read as unknown. */
   badgeCells: readonly RegExp[];
+  /** For 19.x (`named`) rows: the four badge columns anchored at the right end of the row, in reverse
+   *  column order (cost, context, perf, intelligence), capturing `(leadingSpaces, badgeText)`. */
+  trailingBadges: readonly RegExp[];
+  /** For 19.x (`named`) rows: optional trailing over-context flag and current-model dot. */
+  trailingOver: RegExp | null;
+  trailingDot: RegExp;
   /** The second detail row: chips that each open with a status dot, or the over-context warning. */
   chip: RegExp;
   overContextWarning: RegExp | null;
@@ -211,16 +281,29 @@ function readerOf(preset: SwitchPreset): SwitchReader {
   const dot = escapeRegExp(preset.dot);
   const dots = [dot, ...(preset.hollowDot === null ? [] : [escapeRegExp(preset.hollowDot)])].join("|");
   const over = preset.overContext === null ? NEVER.source : `${escapeRegExp(preset.overContext)} context>\\S+`;
+  const intSrc = `${escapeRegExp(preset.brain)} \\d+`;
+  // Speed: estimated `~95t/s`, or measured `118t/s` / `0.9s 118t/s` with optional service tier (`priority`, `fast`).
+  const perfSrc = `(?:(?:\\d+(?:\\.\\d+)?s )?\\d+(?:\\.\\d+)?t\\/s(?: [a-z][a-z0-9-]*)?|~\\d+(?:\\.\\d+)?t\\/s)`;
+  const ctxSrc = `\\d+(?:\\.\\d+)?[kmbt]? ${escapeRegExp(preset.window)}`;
+  const costSrc = `(?:\\$[\\d.?]+\\/[\\d.?]+(?: [\\d.?]+×)?|[\\d.?]+×|free|included|varies|unknown)`;
   return {
     preset,
     search: new RegExp(`^│ {2}${escapeRegExp(preset.searchIcon)} >(?: ([\\s\\S]*?))?\\s*│$`, "u"),
     modelRow: new RegExp(`^(\\S+\\/\\S+)( ${dot})?( ${over})?(?: +(\\S[\\s\\S]*))?$`, "u"),
     badgeCells: [
-      new RegExp(`^${escapeRegExp(preset.brain)} \\d+$`, "u"), // intelligence
-      /^(?:\d+(?:\.\d+)?s )?~?\d+(?:\.\d+)?t\/s$/, // speed: estimated `~95t/s`, measured `118t/s` or `0.9s 118t/s`
-      new RegExp(`^\\d+(?:\\.\\d+)?[kmbt]? ${escapeRegExp(preset.window)}$`, "u"), // context window
-      /^(?:\$[\d.?]+\/[\d.?]+(?: [\d.?]+×)?|[\d.?]+×|free|included|varies|unknown)$/, // price, `?` for an unknown leg
+      new RegExp(`^${intSrc}$`, "u"),
+      new RegExp(`^${perfSrc}$`, "u"),
+      new RegExp(`^${ctxSrc}$`, "u"),
+      new RegExp(`^${costSrc}$`, "u"),
     ],
+    trailingBadges: [
+      new RegExp(`( +)(${costSrc})$`, "u"),
+      new RegExp(`( +)(${ctxSrc})$`, "u"),
+      new RegExp(`( +)(${perfSrc})$`, "u"),
+      new RegExp(`( +)(${intSrc})$`, "u"),
+    ],
+    trailingOver: preset.overContext === null ? null : new RegExp(` ${over}$`, "u"),
+    trailingDot: new RegExp(` ${dot}$`, "u"),
     chip: new RegExp(`^(?:${dots}) \\S(?:[^·]*\\S)?$`, "u"),
     overContextWarning:
       preset.overContext === null
@@ -256,9 +339,9 @@ export function detectSwitchPickerRegion(lines: StyledLine[]): SwitchPickerRegio
   while (end >= 0 && isBlank(texts[end]!)) end--;
   if (end < 0 || !BOTTOM.test(texts[end]!)) return null;
   const footerText = BOXED.exec(texts[end - 1] ?? "")?.[1];
-  // The footer, character for character, names the symbol preset; every other glyph is then read as
-  // that preset's own.
-  const reader = READERS.find((r) => r.preset.footer === footerText);
+  // The footer decides both the symbol preset and the 18.x/19.x layout; every other glyph and row shape
+  // is then read as that preset's own.
+  const reader = footerText === undefined ? undefined : READERS.find((r) => matchesFooter(footerText, r.preset));
   if (reader === undefined || footerText === undefined) return null;
   const footer = readOmpHintList(footerText);
   if (footer === null) return null;
@@ -276,7 +359,8 @@ export function detectSwitchPickerRegion(lines: StyledLine[]): SwitchPickerRegio
     }
   }
   if (titleAt < 0) return null;
-  if (!STATUS.test(texts[titleAt + 1] ?? "")) return null;
+  const statusPattern = reader.preset.format === "named" ? STATUS_NAMED : STATUS_ID;
+  if (!statusPattern.test(texts[titleAt + 1] ?? "")) return null;
   const search = reader.search.exec(texts[titleAt + 2] ?? "");
   if (search === null) return null;
   // omp's first Escape clears a typed search and closes the picker only when the search is empty. The
@@ -347,11 +431,14 @@ export function detectSwitchPickerRegion(lines: StyledLine[]): SwitchPickerRegio
   if (signature.length > MAX_REGION_CHARS) return null;
   const pointedRow = windowStart + rows.indexOf(pointed);
   // The core signature blanks everything the pointer's own move changes (ADR 0080 point 5): the pointer
-  // glyph, and the two detail rows under the list, which describe the pointed model.
+  // glyph, the two detail rows under the list, and (on omp 19.x) the status row's thinking-level suffix,
+  // which flips between `· thinking <Level>` and `· no thinking` when the pointer moves between reasoning
+  // and non-reasoning models.
   const detailFactsAt = end - 3 - titleAt;
   const detailChipsAt = end - 2 - titleAt;
   const coreSignature = region
     .map((row, i) => {
+      if (i === 1 && reader.preset.format === "named") return STATUS_THINKING_BLANK;
       if (i === detailFactsAt) return DETAIL_FACTS_BLANK;
       if (i === detailChipsAt) return DETAIL_CHIPS_BLANK;
       return titleAt + i === pointedRow ? row.replace(reader.preset.pointer, " ") : row;
@@ -362,10 +449,11 @@ export function detectSwitchPickerRegion(lines: StyledLine[]): SwitchPickerRegio
   const current = models.find((m) => m.current)?.id ?? undefined;
   const model: PromptModel = {
     // The accessible name carries what the raw rows above the card print: the title, the status
-    // sentence and the search row as typed.
+    // sentence (without the pointer-dependent 19.x thinking suffix, so `promptsSameIdentity` stays
+    // stable across a pointer move) and the search row as typed.
     question: [
       title,
-      boxedText(texts[titleAt + 1]!),
+      STATUS_SENTENCE,
       // The search row as the card's face can print it: the unicode icon for every preset.
       boxedText(texts[titleAt + 2]!).replace(reader.preset.searchIcon, PRESETS[0]!.searchIcon),
       ...(current === undefined ? [] : [`${CURRENT_MARK} current: ${current}`]),
@@ -427,9 +515,10 @@ function readModelRow(content: string, reader: SwitchReader): ModelRow | null {
   if (head === null) return null;
   const pointed = head[1] === reader.preset.pointer;
   const body = head[2]!;
-  // omp shortened the row to fit the pane (`truncateToWidth`, which ends in `…`). The row is still a
-  // model the arrows stop on, but its id may not all be on screen, so it is never offered.
+  // omp shortened the row to fit the pane (`truncateToWidth` / `truncate`, which ends in `…`). The row
+  // is still a model the arrows stop on, but its full name or id is not on screen, so it is never offered.
   if (body.includes("…")) return { kind: "model", pointed, id: null, current: false, overContext: false, badges: [] };
+  if (reader.preset.format === "named") return readNamedModelRow(body, pointed, reader);
   const m = reader.modelRow.exec(body);
   if (m === null) return null;
   const badges = m[4] === undefined ? [] : m[4].trim().split(/\s{2,}/);
@@ -444,6 +533,60 @@ function readModelRow(content: string, reader: SwitchReader): ModelRow | null {
     id: m[1]!,
     current: m[2] !== undefined,
     overContext: m[3] !== undefined,
+    badges: shown,
+  };
+}
+
+/**
+ * One omp 19.x (`named`) model row after the pointer column: `<name>  <provider>[ ●][ ⦸ context>N]`
+ * followed by right-aligned badge cells in strict column order (`intelligence`, `perf`, `ctx`, `cost`).
+ * Badges are peeled from the right in reverse order, then the optional flags, leaving `<name>  <provider>`
+ * separated by omp's exact two spaces. Anything else — an extra column, an unknown badge, another preset's
+ * glyph, or a row without a provider suffix — returns null.
+ */
+function readNamedModelRow(body: string, pointed: boolean, reader: SwitchReader): ModelRow | null {
+  let rest = body;
+  const badges: string[] = [];
+  let rightGap: number | null = null;
+  for (const pattern of reader.trailingBadges) {
+    const m = pattern.exec(rest);
+    if (m === null) continue;
+    // Adjacent badge columns are separated by `"  "` plus right-alignment padding; a single space
+    // between two badges is not omp's column layout.
+    if (rightGap !== null && rightGap < 2) return null;
+    badges.unshift(m[2]!);
+    rightGap = m[1]!.length;
+    rest = rest.slice(0, m.index);
+  }
+  let overContext = false;
+  if (reader.trailingOver !== null) {
+    const over = reader.trailingOver.exec(rest);
+    if (over !== null) {
+      overContext = true;
+      rest = rest.slice(0, over.index);
+    }
+  }
+  let current = false;
+  const dot = reader.trailingDot.exec(rest);
+  if (dot !== null) {
+    current = true;
+    rest = rest.slice(0, dot.index);
+  }
+  const parts = rest.split(/ {2,}/);
+  if (parts.length !== 2) return null;
+  const name = parts[0]!;
+  const provider = parts[1]!;
+  if (`${name}  ${provider}` !== rest || name.length === 0 || provider.length === 0) return null;
+  if (FORBIDDEN_NAMED_CHARS.test(name) || FORBIDDEN_NAMED_CHARS.test(provider)) return null;
+  const shown = badges.map((cell) =>
+    cell.replace(reader.preset.brain, PRESETS[0]!.brain).replace(reader.preset.window, PRESETS[0]!.window),
+  );
+  return {
+    kind: "model",
+    pointed,
+    id: `${name} · ${provider}`,
+    current,
+    overContext,
     badges: shown,
   };
 }

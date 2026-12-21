@@ -105,6 +105,17 @@ export const WALK_PAIRS: readonly WalkPair[] = [
   ["omp", "omp--v18-4-switch-top-edge.txt", "omp--v18-4-switch-wrapped.txt"],
   // The same picker in omp 18.17.0's `nerd` preset (private-use pointer, dot, icons and keycaps), one `Down` apart.
   ["omp", "omp--v18-17-0-nerd-switch--w120.txt", "omp--v18-17-0-nerd-switch-moved--w120.txt"],
+  // omp 19.7.0's `/switch` picker (named rows `<name>  <provider>`, status thinking suffix, extended footer
+  // whose trailing `Alt+P task model` clips at 120 columns): wide and 120-column pairs in `unicode` and `nerd`,
+  // a short un-scrollbarred search, an over-context pair, and a reasoning-boundary pair (`· no thinking` →
+  // `· thinking High`, proving `coreSignature` and `question` hold across the status suffix change).
+  ["omp", "omp--v19-7-0-switch--w160.txt", "omp--v19-7-0-switch-moved--w160.txt"],
+  ["omp", "omp--v19-7-0-switch--w120.txt", "omp--v19-7-0-switch-moved--w120.txt"],
+  ["omp", "omp--v19-7-0-switch-search-short--w160.txt", "omp--v19-7-0-switch-search-short-moved--w160.txt"],
+  ["omp", "omp--v19-7-0-switch-thinking-off--w160.txt", "omp--v19-7-0-switch-thinking-on--w160.txt"],
+  ["omp", "omp--v19-7-0-switch-overcontext--w160.txt", "omp--v19-7-0-switch-overcontext-moved--w160.txt"],
+  ["omp", "omp--v19-7-0-nerd-switch--w160.txt", "omp--v19-7-0-nerd-switch-moved--w160.txt"],
+  ["omp", "omp--v19-7-0-nerd-switch--w120.txt", "omp--v19-7-0-nerd-switch-moved--w120.txt"],
   // opencode permission dialog: horizontal chips, the pointer is a background colour and not a glyph,
   // so the TEXT of each pair is identical and only the option plans differ (Right × d, then Enter).
   // `promptsEqual` still tells them apart because it compares the exact plans (prompt-model.ts).
