@@ -7165,6 +7165,101 @@
    "version": "1.5.0",
    "state": "draft"
   },
+  "pi--v1100-opentui-inline-idle--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-inline-idle--w80.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-inline-ascii-idle--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-inline-extstatus-idle--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-inline-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-inline-draft--w80.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-inline-multiline-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-inline-wrapped-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-inline-rail-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-inline-slash-model--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "popup"
+  },
+  "pi--v1100-opentui-inline-model-selector--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "dialog"
+  },
+  "pi--v1100-opentui-inline-settings--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "dialog"
+  },
+  "pi--v1100-opentui-settings-overlay--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "dialog"
+  },
+  "pi--v1100-opentui-footer-idle--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-footer-idle--w80.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-footer-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-footer-copy-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-footer-multiline-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-footer-slash-model--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "popup"
+  },
   "pi--v130-quiet-prompt-two-line-draft--w140.txt": {
    "harness": "pi",
    "version": "1.3.0",

@@ -760,6 +760,55 @@ describe("real screens from the fixture corpus", () => {
       expect(pane.keysSeen).toEqual([]);
     });
   }
+
+  // Issue 957: pi 1.10.0 with pi-open-tui's framed editor (inlineFooter: true and false).
+  // Typing a non-empty draft also inserts `[Copy]` into the bottom border, which sits inside the
+  // frame and must not look like a moved screen during the probed send.
+  for (const name of ["pi--v1100-opentui-inline-idle--w120.txt", "pi--v1100-opentui-footer-idle--w120.txt"]) {
+    test(`an idle pi-open-tui screen (${name}) reads free at S0`, async () => {
+      const { protocol } = rig({ pane: still(fixture(name)), harness: "pi", version: "1.10.0" });
+      const prepared = await protocol.handle({ id: `opentui-prep-${name}`, text: "", mode: "prepare" }, { session: "main", paneId: "%1", harness: "pi" });
+      expect(prepared.surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
+      expect(prepared.offers).toEqual([]);
+    });
+  }
+
+  test("a probed send goes through on pi 1.10.0 with pi-open-tui even when [Copy] toggles in the bottom border", async () => {
+    const emptyLines = fixture("pi--v1100-opentui-inline-idle--w120.txt").split("\n");
+    const boxTop = emptyLines.length - 3;
+    const width = 120;
+    const pane = new FakePane();
+    pane.afterInput = (p, what) => {
+      if ((what === "keys:alt+Enter" || what === "keys:ctrl+q") && p.box.length > 0) {
+        p.transcript.push(`> ${p.box}`);
+        p.box = "";
+      }
+    };
+    pane.render = (): string => {
+      const above = [...emptyLines.slice(0, boxTop), ...pane.transcript];
+      const text = pane.box;
+      const pad = " ".repeat(Math.max(0, width - 4 - text.length));
+      const body = `│ ${text}${pad} │`;
+      const bottom = text.length > 0
+        ? emptyLines[boxTop + 2]!.replace("──────────────────────────────────────", "───────────────────────────── [Copy] ─")
+        : emptyLines[boxTop + 2]!;
+      return [...above, emptyLines[boxTop]!, body, bottom].join("\n");
+    };
+    const { send } = rig({ pane, harness: "pi", version: "1.10.0" });
+    const answer = await send("check the build");
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.transcript.at(-1)).toBe("> check the build");
+  });
+
+  test("a send over pi-open-tui's /open-tui settings overlay is refused with zero keys pressed", async () => {
+    const pane = still(fixture("pi--v1100-opentui-settings-overlay--w120.txt"));
+    const { send } = rig({ pane, harness: "pi", version: "1.10.0" });
+    const answer = await send("this must not land");
+    expect(answer.surface).toMatchObject({ modal: "unreadable", composer: "unknown" });
+    expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "unconfirmed", keys: [] });
+    expect(pane.calls).toEqual([]);
+    expect(pane.keysSeen).toEqual([]);
+  });
 });
 
 describe("counters, the cap and the examples", () => {

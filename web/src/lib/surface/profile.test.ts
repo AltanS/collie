@@ -887,9 +887,9 @@ describe("the frame schema of the interior walk (M56 spec 14)", () => {
     expect(failure(change(own, ["idle", "frame", "rows"], undefined)).path).toBe("idle.frame.ownPrompt");
     const pi = parseProfile(parseJsonObject(readFileSync(join(PROFILES_DIR, "pi.json"), "utf8"))!);
     expect(pi.idle.frame.ownPrompt).toBeUndefined();
-    // The rail layout (issue 747) names no glyph of its own: every row of it carries the rail. Nor does
-    // the `/login` sign-in field, the first alternate.
-    expect(pi.idle.frameAlternates?.map((frame) => frame.ownPrompt)).toEqual([undefined, true, true, undefined]);
+    // The rail layout (issue 747) and pi-open-tui's rounded frames (issue 957) name no glyph of their
+    // own: every row of them carries the rail. Nor does the `/login` sign-in field, the first alternate.
+    expect(pi.idle.frameAlternates?.map((frame) => frame.ownPrompt)).toEqual([undefined, true, true, undefined, undefined, undefined]);
   });
 
   it("names a newline draft as the box's own lines (`draftLines`) on Muse alone, never on pi (#552)", () => {

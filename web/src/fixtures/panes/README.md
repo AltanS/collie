@@ -405,6 +405,37 @@ rails, and pi's error rows stand between it and the live box. Nothing personal w
 | `pi--v150-zentui-model-selector--w120.txt`, `-model-selector--w80.txt` | pi's `/model` selector, drawn in the editor's place with no rail | modal unreadable, never free |
 | `pi--v150-zentui-native-footer-idle--w120.txt`, `-native-footer-draft--w120.txt` | The rail box over pi's native footer | free, and draft `hello from the probe`; a plain read gives the same |
 
+## pi 1.10.0 under pi-open-tui's framed editor (issue 957, captured 2026-12-21, tmux)
+
+**Live**, from a lab run: pi 1.10.0 (`@earendil-works/pi-coding-agent`) with `pi-open-tui` 0.4.10
+(`OldSuns/pi-open-tui`) loaded in an isolated private tmux server (`tmux -L`) with a scratch `HOME`,
+a scratch `PI_CODING_AGENT_DIR`, a scratch git folder `~/proj`, and a placeholder OpenRouter key
+(zero model turns). Read with `capture-pane -e -p`: LF line ends, no trailing newline. `pi-open-tui`
+wraps pi's editor in a full rounded box (`╭─...─╮`, `│ <content> │`, `╰─...─╯`). With
+`inlineFooter: true`, the top and bottom borders carry the footer segments and zero rows (or only
+extension status rows) sit below `╰...╯`. With `inlineFooter: false`, the borders are bare (except
+for `[Copy]` when `copyButtons: true` and a draft is non-empty, or scroll/working marks) and
+`pi-open-tui`'s two-row footer sits below `╰...╯`. Nothing personal was on screen.
+
+| Fixture | State | Reads as |
+| --- | --- | --- |
+| `pi--v1100-opentui-inline-idle--w120.txt`, `-idle--w80.txt` | Empty `inlineFooter: true` box, welcome header above, zero rows below | free (idle, modal none, empty); plain read gives the same |
+| `pi--v1100-opentui-inline-ascii-idle--w120.txt` | Same with `icons.mode: "ascii"` | free |
+| `pi--v1100-opentui-inline-extstatus-idle--w120.txt` | Empty `inlineFooter: true` box with one extension status row (` LSP Inactive \| 12 mem`) below | free |
+| `pi--v1100-opentui-inline-draft--w120.txt`, `-draft--w80.txt` | `hello from the probe` typed (`[Copy]` in bottom border) | draft `hello from the probe` |
+| `pi--v1100-opentui-inline-multiline-draft--w120.txt` | Two lines typed with Ctrl+J | draft `hello from the probe second line of the draft` |
+| `pi--v1100-opentui-inline-wrapped-draft--w120.txt` | Long single line soft-wrapped inside the frame | draft, the two rows joined |
+| `pi--v1100-opentui-inline-rail-draft--w120.txt` | `a │` typed inside the framed box | draft `a │` (the box's right rail stripped, the typed `│` kept) |
+| `pi--v1100-opentui-inline-slash-model--w120.txt` | `/model` typed, pi's command list below `╰...╯` | draft `/model`, modal none, list pointed at `/model` |
+| `pi--v1100-opentui-inline-model-selector--w120.txt` | pi's `/model` selector replacing the editor | modal unreadable, never free |
+| `pi--v1100-opentui-inline-settings--w120.txt` | pi's `/settings` dialog replacing the editor | modal unreadable, never free |
+| `pi--v1100-opentui-settings-overlay--w120.txt` | `/open-tui` settings overlay drawn above the still-visible framed editor | modal unreadable, composer unknown (`overlayRows`), never free |
+| `pi--v1100-opentui-footer-idle--w120.txt`, `-idle--w80.txt` | Empty `inlineFooter: false` bare rounded box over open-tui's two-row footer | free |
+| `pi--v1100-opentui-footer-draft--w120.txt` | `hello from the probe` typed with `copyButtons: false` (bare bottom border) | draft `hello from the probe` |
+| `pi--v1100-opentui-footer-copy-draft--w120.txt` | `hello from the probe` typed with `copyButtons: true` (`[Copy]` in bottom border) | draft `hello from the probe` |
+| `pi--v1100-opentui-footer-multiline-draft--w120.txt` | Two lines typed with Ctrl+J over the two-row footer | draft `hello from the probe second line of the draft` |
+| `pi--v1100-opentui-footer-slash-model--w120.txt` | `/model` typed, pi's command list and two-row footer below `╰...╯` | draft `/model`, modal none, list pointed at `/model` |
+
 ## pi's permission gate on pi 0.87.1 (captured 2026-10-17, Herdr 0.9.4)
 
 Stock pi 0.87.1 with the example pi ships, `examples/extensions/permission-gate.ts` (`pi -e <path>`), in

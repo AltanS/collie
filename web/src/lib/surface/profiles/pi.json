@@ -158,6 +158,56 @@
         },
         "under": "^(?:[~/…⎇]|[A-Za-z]:\\\\|\\d[\\d.]*%)",
         "underPainted": true
+      },
+      {
+        "walk": "interior",
+        "top": {
+          "pattern": "^╭─.*─╮$",
+          "minCells": 8,
+          "column": 0
+        },
+        "prompt": {
+          "pattern": "^│ (?<draft>.*?) │$",
+          "column": 0
+        },
+        "bottom": {
+          "pattern": "^╰─+ .*[^\\s─].* ─+╯$",
+          "minCells": 8,
+          "column": 0
+        },
+        "continuationIndent": 2,
+        "maxDraftRows": 30,
+        "maxTailRows": 4,
+        "rows": "^(?:╭─.*─╮|│ .* │)$",
+        "continuation": "^│ (?<text>.*?) │$",
+        "under": "^(?:(?:[📁@]\\s+)?(?:[~/…]|[A-Za-z]:\\\\)|[🔌]\\s+|⎇|\\d[\\d.]*%)",
+        "underPainted": true,
+        "note": "pi-open-tui's framed editor with footer text or a label in the bottom border (`inlineFooter: true`, or `[Copy]` / `↓ N more` in `inlineFooter: false`, issue 957). Every interior row has `│ ` on the left and ` │` on the right; the non-dash bottom border separates it from pi-open-tui's welcome header and framed code blocks, whose bottom borders are bare `╰─+╯`."
+      },
+      {
+        "walk": "interior",
+        "top": {
+          "pattern": "^╭─+(?: (?:↑ \\d+ more|\\[Copy\\]) ─+| ?[⠀-⣿•](?: .*)?─+)?╮$",
+          "minCells": 8,
+          "column": 0
+        },
+        "prompt": {
+          "pattern": "^│ (?<draft>.*?) │$",
+          "column": 0
+        },
+        "bottom": {
+          "pattern": "^╰─+(?: (?:↓ \\d+ more|\\[Copy\\]) ─+)?╯$",
+          "minCells": 8,
+          "column": 0
+        },
+        "continuationIndent": 2,
+        "maxDraftRows": 30,
+        "maxTailRows": 4,
+        "rows": "^(?:╭─+(?: (?:↑ \\d+ more|\\[Copy\\]) ─+| ?[⠀-⣿•](?: .*)?─+)?╮|│ .* │)$",
+        "continuation": "^│ (?<text>.*?) │$",
+        "under": "^(?:(?:[📁@]\\s+)?(?:[~/…]|[A-Za-z]:\\\\)|⎇|\\d[\\d.]*%)",
+        "underPainted": true,
+        "note": "pi-open-tui's framed editor with `inlineFooter: false` (issue 957): bare rounded top and bottom borders (or scroll / working / `[Copy]` marks only, never a titled welcome header or code fence), over pi-open-tui's or pi's footer."
       }
     ],
     "placeholders": {
@@ -195,8 +245,13 @@
     "runningRows": [
       "^\\s*[⠀-⣿•] Working\\b",
       "\\bWorking\\s*\\(.*esc to interrupt\\)",
-      "^ ?─+\\s+[⠀-⣿]\\s+Working\\b",
+      "^(?: ?|╭)─+\\s+[⠀-⣿•]\\s+Working\\b",
+      "^╭─{2,3} ?[⠀-⣿•](?:\\s|─)",
+      "^(?:╭─|[📁@🌿*⌂🔖◷]).*[◷] working \\d+[hms]\\b",
       "^ ▎ [✿❀❁✾] (?:queued|(?:working|authorizing|exploring|researching|deciding|planning|implementing|checking|closing)…)(?: · |$)"
+    ],
+    "overlayRows": [
+      "^\\s*Tab/Shift\\+Tab/←/→[:：]\\s*(?:tabs|切页)\\s*·\\s*↑/↓[:：]\\s*(?:move|移动)(?:\\s*·|$)"
     ],
     "dialogsInBox": true
   },

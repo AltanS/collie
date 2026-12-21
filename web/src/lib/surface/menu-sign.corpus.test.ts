@@ -121,6 +121,10 @@ const ANCHORED_DIALOG_MISSES = [
   // the Submit row, out of the tail the reading anchors on. Under the omp profile they never read free.
   "omp--v19-1-1-ask-multi--w89.txt",
   "omp--v19-2-0-ask-multi--w89.txt",
+  // pi-open-tui's /open-tui settings overlay (issue 957): the overlay's hint and pointer rows sit
+  // above the still-visible framed editor, past the tail anchor. Under the pi profile, overlayRows
+  // marks it unreadable and it never reads free.
+  "pi--v1100-opentui-settings-overlay--w120.txt",
 ];
 
 /** The one shell screen the anchored reading fires on: a dev server's key list ("press r + enter to restart") that waits for a key. */
