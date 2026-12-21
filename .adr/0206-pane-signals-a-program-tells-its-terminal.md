@@ -1,6 +1,6 @@
 # 0206: Pane signals: what a program tells its terminal reaches the phone, under the bridge's rules
 
-- **Status:** Accepted
+- **Status:** Accepted; Superseded in part by [ADR 0209](./0209-loopback-only-ports-are-not-listed.md) (first sentence of the second "Left out" bullet: loopback-only ports are not listed)
 - **Date:** 2026-12-04
 - **Trail:** issues 897, 898 and 899 (a bell, a notification, progress, ports and copies of a program in a Rex
   block), the probe of rex 0.0.1795116584 at API revision 19 (MUX_CONTRACT.md source **RX2**, the scrubbed

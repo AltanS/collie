@@ -952,7 +952,8 @@ updated machines, so build skew is the steady state (§7), and this section is t
   dial host, or the dial host must be its first label (a short name); otherwise the port has no link. A member
   sends a `url` only with a name it proved to be its own (it resolves to the member's own addresses). An older
   member sends the `url` of its first configured name; where that is not the dial host its ports show with no
-  link. **An older lead gets neither
+  link. A member lists no port bound only to loopback; an older member that predates this change still lists
+  them without a link, and the lead keeps those unlinked rows as before. **An older lead gets neither
   `clipboard` nor a port `url`**: a lead from before the fields copies a member's unknown pane fields through to
   its phone and its client tokens, so the member sends the two only when the sweep's `X-Crew-Lead-Reads` header
   says `paneSignals=1` or more (the header is described below), and otherwise strips `clipboard` and each port's

@@ -139,10 +139,12 @@ exits does not clear it. The row updates at once when it clears; it does not wai
 ### Ports
 
 The session row lists the ports a program in the session listens on, at most 64, the lowest first.
+Collie lists a port unless the program listens only on loopback. Dev servers bound to `localhost`
+(such as Vite or Next) appear once started on all addresses, for example with `--host`.
+
 A port gets a link when your tailnet reaches it: the program listens on every address, or on this
-machine's tailnet address. A port on `127.0.0.1` is listed with no link. A firewall on this machine
-can still block a port that has a link. The address and the process stay on this machine; only the
-port number and the link reach the phone.
+machine's tailnet address. A firewall on this machine can still block a port that has a link. The
+address and the process stay on this machine; only the port number and the link reach the phone.
 
 The link uses a host name only when Collie proved that the name is this machine: the name resolves
 to addresses that this machine's own network holds. A name that points to a proxy on another machine

@@ -8,8 +8,9 @@
 //   • progress: a state word and a whole percent. Cleared on `remove`, when the pane goes, when the watch
 //     goes down (a `remove` may have been missed), and {@link PROGRESS_STALE_MS} after the last report,
 //     because a program that exits sends none (probed on Rex).
-//   • ports: a port and a link the bridge built from its own tailnet name and the integer. The address
-//     decides only whether there is a link; it and the pid never leave this file.
+//   • ports: a port and a link the bridge built from its own tailnet name and the integer. Ports bound
+//     only to loopback are dropped; the address otherwise decides only whether there is a link, and it
+//     and the pid never leave this file.
 //   • a copy: its text, at most {@link CLIPBOARD_MAX_BYTES}, for {@link CLIPBOARD_KEEP_MS}, under an id
 //     made here from a CSPRNG. The phone learns the id, the size and the time; the text leaves only
 //     through the clipboard route, to a paired device that may write to the pane.
@@ -74,7 +75,7 @@ export interface Tailnet {
   readonly addresses: ReadonlySet<string>;
 }
 
-/** No tailnet: every port is listed, none gets a link. */
+/** No tailnet: every non-loopback port is listed, none gets a link. */
 export const NO_TAILNET: Tailnet = { addresses: new Set() };
 
 const HOST_NAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
@@ -168,9 +169,8 @@ export function tailnetOf(hosts: readonly string[]): Tailnet {
   return name === undefined ? { addresses } : { name, addresses };
 }
 
-/** Which IP families a bind on `address` answers on the tailnet: every interface, or one of this machine's tailnet addresses. */
-function reachableFamilies(address: string, tailnet: Tailnet): LinkHostFamilies {
-  const plain = normalizeIpLiteral(address);
+/** Which IP families a canonical bind address answers on the tailnet: every interface, or one of this machine's tailnet addresses. */
+function reachableFamilies(plain: string | null, tailnet: Tailnet): LinkHostFamilies {
   if (plain === null || !isTailnetEligibleIp(plain)) return { v4: false, v6: false };
   if (plain === "::") return { v4: true, v6: true };
   if (plain === "0.0.0.0") return { v4: true, v6: false };
@@ -202,18 +202,24 @@ interface PortRow {
 
 /**
  * One list as the store keeps it: one row per port number (an IPv4 and an IPv6 bind of the same port are one),
- * tracking which IP families answer on the tailnet, sorted, and at most {@link PANE_PORTS_MAX} rows, the
- * lowest numbers. A socket the bridge's own process holds is left out. The address and the pid end here.
+ * tracking which IP families answer on the tailnet. A socket the bridge's own process holds is left out first,
+ * and a port whose every remaining bind is provably loopback (`127.0.0.0/8`, `::1`, or IPv4-mapped loopback) is
+ * dropped (ADR 0209, superseding ADR 0206 in part; issue 915). Any non-loopback bind—including link-local or an unparseable address (fail-open,
+ * unlinked)—keeps the port. Exposed rows are filtered before sorting and capping at {@link PANE_PORTS_MAX}, the
+ * lowest numbers. The address and the pid end here.
  */
 function portRows(list: readonly MuxListenPort[], tailnet: Tailnet, ownPid: number): PortRow[] {
-  const open = new Map<number, { v4: boolean; v6: boolean }>();
+  const open = new Map<number, { v4: boolean; v6: boolean; exposed: boolean }>();
   for (const entry of list) {
     if (entry.pid === ownPid) continue;
-    const prev = open.get(entry.port) ?? { v4: false, v6: false };
-    const reach = reachableFamilies(entry.address, tailnet);
-    open.set(entry.port, { v4: prev.v4 || reach.v4, v6: prev.v6 || reach.v6 });
+    const prev = open.get(entry.port) ?? { v4: false, v6: false, exposed: false };
+    const plain = normalizeIpLiteral(entry.address);
+    const loopbackProven = plain !== null && isLoopbackIp(plain);
+    const reach = reachableFamilies(plain, tailnet);
+    open.set(entry.port, { v4: prev.v4 || reach.v4, v6: prev.v6 || reach.v6, exposed: prev.exposed || !loopbackProven });
   }
   return [...open.entries()]
+    .filter(([, row]) => row.exposed)
     .toSorted(([a], [b]) => a - b)
     .slice(0, PANE_PORTS_MAX)
     .map(([port, reach]) => ({ port, v4: reach.v4, v6: reach.v6 }));

@@ -154,18 +154,20 @@ describe("the store's links follow the proof", () => {
   test("until a name is proven a reachable port shows no link; once proven its pane is poked and the link appears", async () => {
     let name: string | undefined;
     const { send, inner, paneOf, store, changed, advance } = rig(undefined, { tailnet: { addresses: new Set(["100.101.2.3"]) }, linkName: () => name });
-    inner.snap = { panes: [pane("p"), pane("q")], spaces: [], tabs: [] };
+    inner.snap = { panes: [pane("p"), pane("q"), pane("r")], spaces: [], tabs: [] };
     send("p", { kind: "ports", status: "ok", ports: [{ port: 3000, address: "0.0.0.0" }] });
-    send("q", { kind: "ports", status: "ok", ports: [{ port: 4000, address: "127.0.0.1" }] });
+    send("q", { kind: "ports", status: "ok", ports: [{ port: 4000, address: "192.168.1.4" }] });
+    send("r", { kind: "ports", status: "ok", ports: [{ port: 5000, address: "127.0.0.1" }] });
     expect((await paneOf("p"))?.ports).toEqual([{ port: 3000 }]);
     advance(POKE_WINDOW_MS);
     changed.length = 0;
     name = "box.example-tailnet.test";
     store.relink();
-    // Only the pane with a reachable port is poked; a loopback-only pane has nothing to link.
+    // Only the pane with a reachable port is poked; an unlinked LAN pane and a loopback-only pane have nothing to link.
     expect(changed).toEqual(["p"]);
     expect((await paneOf("p"))?.ports).toEqual([{ port: 3000, url: "http://box.example-tailnet.test:3000" }]);
     expect((await paneOf("q"))?.ports).toEqual([{ port: 4000 }]);
+    expect((await paneOf("r"))?.ports).toBeUndefined();
   });
 
   test("an IPv6-only proven name links IPv6 binds and notifies onChange automatically when IPv4 arrives or leaves", async () => {

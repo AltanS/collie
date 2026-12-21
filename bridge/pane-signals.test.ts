@@ -4,7 +4,7 @@ import { ActivityLedger, coerceActivityFile } from "./activity.ts";
 import { withPaneSignals } from "./pane-signals-mux.ts";
 import { ALL, pane, rig, SignalAdapter } from "./pane-signals.rig.ts";
 import { muxOk } from "./mux/types.ts";
-import { NO_TAILNET, PaneSignalStore, panePorts, tailnetOf } from "./pane-signals-store.ts";
+import { NO_TAILNET, PANE_PORTS_MAX, PaneSignalStore, panePorts, tailnetOf } from "./pane-signals-store.ts";
 import { withPaneActivity } from "./server.ts";
 import { StateEngine } from "./state-engine.ts";
 import type { AgentView } from "./types.ts";
@@ -170,7 +170,7 @@ describe("ports", () => {
     expect(tailnetOf([]).name).toBeUndefined();
   });
 
-  test("IPv4-mapped IPv6 binds and IPv6 zone ids match tailnet reachability while loopback, link-local and invalid addresses stay unlinked", () => {
+  test("IPv4-mapped IPv6 binds and IPv6 zone ids match tailnet reachability; provably loopback binds are dropped while link-local and invalid addresses stay unlinked", () => {
     const withLoopback = {
       name: "machine.example.ts.net",
       addresses: new Set(["100.101.2.3", "fd7a:115c::9", "127.0.0.1", "::1", "fe80::1"]),
@@ -207,11 +207,6 @@ describe("ports", () => {
       { port: 3001, url: "http://machine.example.ts.net:3001" },
       { port: 3002, url: "http://machine.example.ts.net:3002" },
       { port: 3003, url: "http://machine.example.ts.net:3003" },
-      { port: 3004 },
-      { port: 3005 },
-      { port: 3006 },
-      { port: 3007 },
-      { port: 3008 },
       { port: 3009 },
       { port: 3010 },
       { port: 3011 },
@@ -255,7 +250,7 @@ describe("ports", () => {
     ]);
   });
 
-  test("a bind on every interface or on a tailnet address gets a link; loopback and a LAN address get none", async () => {
+  test("a bind on every interface or on a tailnet address gets a link; loopback-only is dropped and a LAN address stays unlinked", async () => {
     const { send, paneOf, inner } = rig(ALL, { tailnet: TAILNET });
     inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
     send("p", list([
@@ -269,24 +264,68 @@ describe("ports", () => {
     expect((await paneOf("p"))?.ports).toEqual([
       { port: 3000, url: "http://machine.example.ts.net:3000" },
       { port: 5173, url: "http://machine.example.ts.net:5173" },
-      { port: 8080 },
       { port: 9000, url: "http://machine.example.ts.net:9000" },
       { port: 9001, url: "http://machine.example.ts.net:9001" },
       { port: 9002 },
     ]);
   });
 
-  test("an IPv4 and an IPv6 bind of one port are one row, linked when either is reachable", () => {
+  test("an all-loopback list yields no ports key and no poke, and clears previously listed ports", async () => {
+    const { send, paneOf, inner, changed, store } = rig(ALL, { tailnet: TAILNET });
+    inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
+    send("p", list([
+      { port: 3000, address: "127.0.0.1" },
+      { port: 3001, address: "127.0.0.2" },
+      { port: 3002, address: "::1" },
+      { port: 3003, address: "::ffff:127.0.0.1" },
+    ]));
+    expect(changed).toEqual([]);
+    expect(store.facts("p")).toEqual({});
+    expect((await paneOf("p"))?.ports).toBeUndefined();
+    send("p", list([{ port: 3000, address: "0.0.0.0" }]));
+    expect(changed).toEqual(["p"]);
+    expect((await paneOf("p"))?.ports).toEqual([{ port: 3000, url: "http://machine.example.ts.net:3000" }]);
+    send("p", list([{ port: 3000, address: "127.0.0.1" }]));
+    expect((await paneOf("p"))?.ports).toBeUndefined();
+  });
+
+  test("multi-bind: kept when any bind is non-loopback, linked when any bind is reachable, dropped when all binds are loopback", () => {
     expect(panePorts([{ port: 3000, address: "127.0.0.1" }, { port: 3000, address: "::" }], TAILNET, 1)).toEqual([{ port: 3000, url: "http://machine.example.ts.net:3000" }]);
-    expect(panePorts([{ port: 3000, address: "127.0.0.1" }, { port: 3000, address: "::1" }], TAILNET, 1)).toEqual([{ port: 3000 }]);
+    expect(panePorts([{ port: 3000, address: "127.0.0.1" }, { port: 3000, address: "192.168.1.4" }], TAILNET, 1)).toEqual([{ port: 3000 }]);
+    expect(panePorts([{ port: 3000, address: "127.0.0.1" }, { port: 3000, address: "::1" }], TAILNET, 1)).toEqual([]);
+  });
+
+  test("link-local and unparseable addresses fail open as unlinked ports", () => {
+    expect(
+      panePorts(
+        [
+          { port: 3000, address: "fe80::1" },
+          { port: 3001, address: "fe80::1%en0" },
+          { port: 3002, address: "not-an-ip" },
+          { port: 3003, address: "::ffff:foo.bar" },
+        ],
+        TAILNET,
+        1,
+      ),
+    ).toEqual([{ port: 3000 }, { port: 3001 }, { port: 3002 }, { port: 3003 }]);
+  });
+
+  test("the 64-port cap applies after loopback-only ports are filtered out", () => {
+    const loopback = Array.from({ length: 100 }, (_, i) => ({ port: 1000 + i, address: "127.0.0.1" }));
+    const exposed = Array.from({ length: 70 }, (_, i) => ({ port: 2000 + i, address: "192.168.1.4" }));
+    const shown = panePorts([...loopback, ...exposed], TAILNET, 1);
+    expect(shown).toHaveLength(PANE_PORTS_MAX);
+    expect(shown[0]).toEqual({ port: 2000 });
+    expect(shown.at(-1)).toEqual({ port: 2000 + PANE_PORTS_MAX - 1 });
   });
 
   test("with no tailnet name, no port gets a link", () => {
     expect(panePorts([{ port: 3000, address: "0.0.0.0" }], NO_TAILNET, 1)).toEqual([{ port: 3000 }]);
   });
 
-  test("a socket of the bridge's own process is never listed", () => {
-    expect(panePorts([{ port: 8797, address: "127.0.0.1", pid: 42 }, { port: 3000, address: "127.0.0.1", pid: 7 }], TAILNET, 42)).toEqual([{ port: 3000 }]);
+  test("a socket of the bridge's own process is never listed, and is skipped before loopback aggregation", () => {
+    expect(panePorts([{ port: 8797, address: "0.0.0.0", pid: 42 }, { port: 3000, address: "192.168.1.4", pid: 7 }], TAILNET, 42)).toEqual([{ port: 3000 }]);
+    expect(panePorts([{ port: 3000, address: "0.0.0.0", pid: 42 }, { port: 3000, address: "127.0.0.1", pid: 7 }], TAILNET, 42)).toEqual([]);
   });
 
   test("no address, pid or process name reaches the pane", async () => {
@@ -301,13 +340,13 @@ describe("ports", () => {
   test("a new list replaces the old; an empty list and `unsupported` clear it", async () => {
     const { send, paneOf, inner } = rig();
     inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
-    send("p", list([{ port: 3000, address: "127.0.0.1" }]));
-    send("p", list([{ port: 4000, address: "127.0.0.1" }], "partial"));
+    send("p", list([{ port: 3000, address: "192.168.1.4" }]));
+    send("p", list([{ port: 4000, address: "192.168.1.4" }], "partial"));
     expect((await paneOf("p"))?.ports).toEqual([{ port: 4000 }]);
     send("p", list([]));
     expect((await paneOf("p"))?.ports).toBeUndefined();
-    send("p", list([{ port: 4000, address: "127.0.0.1" }]));
-    send("p", list([{ port: 4000, address: "127.0.0.1" }], "unsupported"));
+    send("p", list([{ port: 4000, address: "192.168.1.4" }]));
+    send("p", list([{ port: 4000, address: "192.168.1.4" }], "unsupported"));
     expect((await paneOf("p"))?.ports).toBeUndefined();
   });
 
@@ -316,7 +355,7 @@ describe("ports", () => {
     const asked: string[] = [];
     inner.readPorts = (paneId: string) => {
       asked.push(paneId);
-      return Promise.resolve(muxOk({ status: "ok" as const, ports: [{ port: 3000, address: "127.0.0.1" }] }));
+      return Promise.resolve(muxOk({ status: "ok" as const, ports: [{ port: 3000, address: "192.168.1.4" }] }));
     };
     inner.snap = { panes: [pane("p"), pane("q")], spaces: [], tabs: [] };
     await adapter.snapshot();

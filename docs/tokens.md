@@ -65,9 +65,9 @@ trick program's output. A `read` token reads the error line, with secrets masked
 
 A session row can carry what a program in it told its terminal ([Rex](rex.md#what-a-program-tells-its-terminal)).
 A `see` token gets the progress (`paneProgress`) and the time of the newest bell (`lastBellAt`). A `read`
-token also gets the listening ports (`ports`, each a port number and perhaps a link). No token gets the
-copy mark (`clipboard`) or the copy's text (`POST /api/pane/<id>/clipboard`), at any level, the owner's
-included: a copy can hold anything a person selected.
+token also gets the listening ports that are not loopback-only (`ports`, each a port number and perhaps a
+link). No token gets the copy mark (`clipboard`) or the copy's text (`POST /api/pane/<id>/clipboard`), at
+any level, the owner's included: a copy can hold anything a person selected.
 
 The pane's command list for the composer (`…/claude-commands`) reads this machine's disk, so `see`,
 `read`, `send` and `control` tokens get `403` there; only an owner token and a paired device reach it.
