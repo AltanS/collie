@@ -2830,7 +2830,7 @@ export interface UploadCapability {
   maxBytes: number;
   /** Image extensions accepted, bare and lowercase. The bridge sniffs these from the bytes. */
   imageTypes: string[];
-  /** Text extensions accepted, bare and lowercase. The bridge takes these from the name. */
+  /** Text and PDF extensions accepted, bare and lowercase — taken from the name, then checked against the bytes (carried in `textTypes` for wire compatibility; not all entries are UTF-8 text). */
   textTypes: string[];
 }
 

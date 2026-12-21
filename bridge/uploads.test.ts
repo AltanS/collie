@@ -159,6 +159,11 @@ describe("uploadExt", () => {
     expect(uploadExt("notes.pdf", TEXT_BYTES)).toBeNull();
     expect(uploadExt("notes.pdf", TEXT_BYTES, ["pdf"])).toBeNull();
     expect(uploadExt("empty.pdf", new Uint8Array())).toBeNull();
+    expect(uploadExt("short.pdf", Uint8Array.of(0x25, 0x50, 0x44, 0x46))).toBeNull();
+  });
+
+  test("image bytes still beat a .pdf name, matching text extensions", () => {
+    expect(uploadExt("scan.pdf", PNG_BYTES)).toBe("png");
   });
 
   test("SVG is refused — script-bearing markup, not a raster image or a declared text type", () => {

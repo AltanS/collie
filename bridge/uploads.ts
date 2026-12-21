@@ -73,7 +73,7 @@ const SIGNATURES: { ext: string; bytes: number[]; at: number }[] = [
   { ext: "webp", at: 8, bytes: [0x57, 0x45, 0x42, 0x50] },
 ];
 
-function matchesAt(head: Uint8Array, at: number, bytes: number[]): boolean {
+function matchesAt(head: Uint8Array, at: number, bytes: readonly number[]): boolean {
   if (head.length < at + bytes.length) return false;
   return bytes.every((b, i) => head[at + i] === b);
 }
@@ -112,11 +112,21 @@ export const TEXT_EXTS: readonly string[] = [
 
 /**
  * The document formats Collie takes: binary like an image, so the text veto cannot judge them, and
- * accepted only when the name AND the signature agree. Published among `/api/config`'s `textTypes`,
- * the list a phone already matches a file's name against.
+ * accepted only when the name AND the signature agree. Published among `/api/config`'s `textTypes`
+ * for wire compatibility with older clients (consumers must not assume `textTypes` entries are
+ * UTF-8 plain text). `<stateDir>/uploads/` is never served over HTTP; agents read files by path.
  */
-export const DOC_EXTS: readonly string[] = ["pdf"];
-const PDF_SIGNATURE = [0x25, 0x50, 0x44, 0x46, 0x2d]; // "%PDF-"
+const DOC_SIGNATURES = {
+  pdf: [0x25, 0x50, 0x44, 0x46, 0x2d], // "%PDF-"
+} as const satisfies Record<string, readonly number[]>;
+export const DOC_EXTS: readonly string[] = Object.keys(DOC_SIGNATURES);
+
+function docSignatureOf(ext: string): readonly number[] | undefined {
+  for (const [key, sig] of Object.entries(DOC_SIGNATURES)) {
+    if (key === ext) return sig;
+  }
+  return undefined;
+}
 
 /**
  * How many leading bytes {@link looksLikeText} reads. A binary that survives four kilobytes without
@@ -172,7 +182,8 @@ export function uploadExt(
   if (image !== null) return image;
   const claimed = extFromName(name);
   if (claimed === null) return null;
-  if (claimed === "pdf") return matchesAt(head, 0, PDF_SIGNATURE) ? claimed : null;
+  const docSig = docSignatureOf(claimed);
+  if (docSig !== undefined) return matchesAt(head, 0, docSig) ? claimed : null;
   if (!TEXT_EXTS.includes(claimed) && !extraExts.includes(claimed)) return null;
   return looksLikeText(head) ? claimed : null;
 }

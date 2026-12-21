@@ -4800,7 +4800,7 @@ export function startServer(opts: {
             upload: {
               maxBytes: cfg.maxUploadBytes,
               imageTypes: [...IMAGE_EXTS],
-              textTypes: [...TEXT_EXTS, ...DOC_EXTS, ...cfg.uploadExtraTypes],
+              textTypes: [...new Set([...TEXT_EXTS, ...DOC_EXTS, ...cfg.uploadExtraTypes])],
             },
             // The lead's own switch, for the lead's own answer only. A member-scoped read leaves the
             // key out rather than inventing a value: the lead masks member text again whenever ITS

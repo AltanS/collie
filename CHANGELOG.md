@@ -23,6 +23,15 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **PDF files can now be attached from the phone.** Collie accepts a `.pdf` file whose bytes start with `%PDF-`, up to the configured upload size cap, and refuses any other file named `.pdf`. In a crew, both the lead and the member that saves the file need this release. Nothing to turn on. Thanks @hubrix (#949).
+
+### Fixed
+
+- **Icon buttons on the large-screen layout draw at full size again.** The collapsed sidebar's New space button, a column's Remove from view button, the space switcher arrows, and the wide Home header's Hill button drew their icons at roughly half width inside 44px buttons. Thanks @JinnanDuan (#958).
+- **Single-line sends with curly left quotes now land intact on `agy` panes.** Messages containing `“` or `‘` now go as a bracketed paste on `agy` instead of typed keys, so they no longer trigger `agy`'s Agent View shortcut and cut off the rest of the message. Thanks @Shashankcodelover (#954).
+
 ## [1.33.1] - 2026-12-17
 
 ### Fixed
