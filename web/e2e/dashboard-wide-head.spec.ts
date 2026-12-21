@@ -193,6 +193,8 @@ test("the Hill is an icon button with its count in the header's right cluster", 
   await page.goto("/");
   const hill = page.locator('[data-slot="header-hill"]');
   await expect(hill).toBeVisible();
+  expect(await box(hill)).toMatchObject({ width: 44, height: 44 });
+  expect(await box(hill.locator("svg"))).toMatchObject({ width: 20, height: 20 });
   await expect(hill).toHaveAccessibleName(new RegExp(`^${en["hill.title"]}`, "u"));
   await expect(hill).toContainText("3");
   await hill.click();
