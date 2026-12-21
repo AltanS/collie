@@ -60,7 +60,9 @@ const server = Bun.serve({
   hostname: "127.0.0.1", port: 0, idleTimeout: 0,
   fetch(req) {
     const p = new URL(req.url).pathname;
-    // Headers, then silence for ever. Bun's server holds the headers back until the first body byte.
+    // Never answers at all: headers never arrive, so the dial meets the header budget on every Bun version.
+    if (p.endsWith("/no-headers")) return new Promise(() => {});
+    // Headers, then silence for ever. Bun <= 1.4 holds headers until the first byte; Bun >= 1.5 flushes them at once.
     if (p.endsWith("/silent")) return new Response(new ReadableStream({ start() {} }), { headers: json });
     // Headers and the first byte, then silence for ever.
     if (p.endsWith("/open")) return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("{")); } }), { headers: json });
@@ -174,15 +176,25 @@ async function throughThePhone(route: string, streamDeadlineMs?: number): Promis
 }
 
 describe("the time limit: a stuck member never holds the lead", () => {
-  test("headers then silence: the read ends within the budget, as a member out of reach", async () => {
-    // A Bun member sends no headers before its first body byte, so this one meets the header budget.
+  test("silence before headers: the header budget ends it, as a member out of reach", async () => {
     const started = performance.now();
-    const outcome = await dial().json(link, "silent");
+    const outcome = await dial().json(link, "no-headers");
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
     expect(outcome.state === "unreachable" && outcome.timedOut).toBe(true);
     expect(performance.now() - started).toBeLessThan(2_500);
   });
+
+  test("headers then silence: the read ends within the budget, as a member out of reach", async () => {
+    // Bun <= 1.4 holds headers back until the first body byte (1 s header budget); Bun >= 1.5 flushes
+    // headers immediately for a ReadableStream, so the read ends at the 3 s total body deadline.
+    const started = performance.now();
+    const outcome = await dial().json(link, "silent");
+    expect(outcome.ok).toBe(false);
+    if (outcome.ok) return;
+    expect(outcome.state === "unreachable" && outcome.timedOut).toBe(true);
+    expect(performance.now() - started).toBeLessThan(3_600);
+  }, 10_000);
 
   test("headers and a first byte, then silence: the total deadline ends it, on the lead's own clock", async () => {
     const started = performance.now();
