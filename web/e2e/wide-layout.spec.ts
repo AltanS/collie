@@ -30,6 +30,24 @@ test("on Auto the pane screen is a sidebar beside a strip, and the belt pins the
   await expect(page.locator('[data-slot="space-header"]').getByRole("button", { name: en["actions.open.aria"], exact: true })).toBeVisible();
 });
 
+// The large text button's padding squeezed a 20px icon into 10px even with px-0 (#958).
+test("with the sidebar collapsed, 44px buttons keep their 20px icons", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("collie:wide-sidebar:v1", "0"));
+  await page.goto("/pane/w1:p1");
+  await expect(page.locator('[data-slot="rail"]')).toBeVisible();
+
+  for (const button of [
+    page.locator('[data-slot="new-space"]'),
+    page.locator('[data-slot="column-remove"]'),
+    page.locator('[data-slot="sidebar-toggle"]'),
+    page.getByRole("button", { name: en["wide.space.previous"], exact: true }),
+    page.getByRole("button", { name: en["wide.space.next"], exact: true }),
+  ]) {
+    expect(await button.boundingBox()).toMatchObject({ width: 44, height: 44 });
+    expect.soft(await button.locator("svg").boundingBox(), button.toString()).toMatchObject({ width: 20, height: 20 });
+  }
+});
+
 // THE BELT'S ACTIONS BUTTON ON A DESKTOP. The pinned button was left out of the focused column of a large
 // screen's strip ("it has a shortcut, but it should still be there"). It is the phone's button, whole inside
 // the belt, and a press opens the palette like the shortcut does.

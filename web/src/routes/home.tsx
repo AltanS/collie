@@ -478,9 +478,9 @@ export function HomeRoute() {
   const hillButton = wide && bar.hill !== null && (
     <Button
       variant="ghost"
-      size="lg"
+      size="icon-lg"
       data-slot="header-hill"
-      className="relative size-11 px-0"
+      className="relative"
       aria-label={bar.hill > 0 ? `${t("hill.title")}, ${tn("home.tabs.hill", bar.hill)}` : t("hill.title")}
       onClick={() => nav.down(hillPath(data.scope))}
     >
