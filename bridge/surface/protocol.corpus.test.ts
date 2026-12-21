@@ -272,6 +272,90 @@ describe("real screens from the fixture corpus", () => {
     }
   });
 
+  // Issue #927 (Claude Code 2.1.346, herdr, 123x40): `[-]` over a two-space glyphless `  Heads up · ...`
+  // notice and a right-aligned `◎ /<cmd> <status> (<dur>) · ✔ Update installed · /restart to apply` gap row.
+  // Sends were refused `unconfirmed`, and overriding refused `menu_open` on the notice's key row.
+  const HEADS_UP_2346_BASE = [
+    `${" ".repeat(119)}[-]`,
+    "  Heads up · One of the scripts checks nightly backups and can run on its own whenever an agent opens the",
+    "  workspace at midnight.",
+    "  1: Learn more   2: Knew this already   0: Dismiss",
+  ];
+  const PILL_UPDATE_ROW = `${" ".repeat(61)}◎ /loop active (9m) · ✔ Update installed · /restart to apply`;
+  const PILL_ALONE_ROW = `${" ".repeat(102)}◎ /loop active (9m)`;
+
+  test("on Claude Code 2.1.346's glyphless Heads up notice over the ◎ status pill: messages send cleanly and notice digits take the notice path (issue 927)", async () => {
+    for (const gap of [PILL_UPDATE_ROW, PILL_ALONE_ROW]) {
+      for (const text of ["hello", "10"]) {
+        const { pane, send } = rig({ version: "2.1.346" });
+        pane.over = [...HEADS_UP_2346_BASE, gap];
+        const answer = await send(text);
+        expect(answer.receipt, `${text} / ${gap.trim()}`).toMatchObject({ outcome: "sent" });
+        expect(answer.cause, text).toBeUndefined();
+        expect(pane.transcript.at(-1)).toBe(`> ${text}`);
+      }
+    }
+
+    // Exact 123-col screen shape with titled top edge: prepare reads free (no unconfirmed, no menu_open).
+    const titledScreen = [
+      "● done",
+      "",
+      ...HEADS_UP_2346_BASE,
+      PILL_UPDATE_ROW,
+      `${"─".repeat(113)} session ─`,
+      "❯",
+      "─".repeat(123),
+      "  sonnet · project · main",
+    ].join("\n");
+    const captured = rig({ pane: still(titledScreen), version: "2.1.346" });
+    const prepared = await captured.protocol.handle({ id: "fixture-927-prep", text: "", mode: "prepare" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(prepared.surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
+    expect(prepared.offers).toEqual([]);
+
+    // One of the notice's printed digits still takes the notice_key path and answers without Enter.
+    const { pane, send } = rig({ version: "2.1.346" });
+    pane.over = [...HEADS_UP_2346_BASE, PILL_UPDATE_ROW];
+    const first = await send("1");
+    expect(first.receipt).toMatchObject({ outcome: "refused", reason: "unconfirmed", keys: [] });
+    expect(first.cause).toBe("notice_key");
+    expect(first.offers).toEqual(["commit", "keys"]);
+    pane.afterInput = answersDigit;
+    const commit = await send("1", { rowsHash: first.rowsHash! });
+    expect(commit.receipt).toMatchObject({ outcome: "sent", keys: [] });
+    expect(pane.keysSeen).toEqual([]);
+  });
+
+  test("on Claude Code 2.1.346's glyphless Heads up notice under a running turn: plain text queues and a digit refuses to keys (issue 927)", async () => {
+    const { pane, send } = rig({ version: "2.1.346" });
+    pane.over = ["✻ Thinking… (2s · esc to interrupt)", "", ...HEADS_UP_2346_BASE, PILL_UPDATE_ROW];
+    expect((await send("hello")).receipt).toMatchObject({ outcome: "sent" });
+
+    const digitRig = rig({ version: "2.1.346" });
+    digitRig.pane.over = ["✻ Thinking… (2s · esc to interrupt)", "", ...HEADS_UP_2346_BASE, PILL_UPDATE_ROW];
+    const digit = await digitRig.send("2");
+    expect(digit.receipt).toMatchObject({ outcome: "refused", reason: "unconfirmed", keys: [] });
+    expect(digit.cause).toBe("notice_key");
+    expect(digit.offers).toEqual(["keys"]);
+    expect(digitRig.pane.calls).toEqual([]);
+  });
+
+  test("a real single-key prompt under [-] or an unrecognised ◎ row still refuses with menu_open on override (issue 927)", async () => {
+    const screens = [
+      ["● Proceed?", `${" ".repeat(119)}[-]`, "  1: Yes   2: No"],
+      [...HEADS_UP_2346_BASE, "  ◎ /loop active (9m) · run the build"],
+    ];
+    for (const over of screens) {
+      const { pane, send } = rig({ version: "2.1.346" });
+      pane.over = over;
+      const first = await send("hello");
+      expect(first.surface?.modal, over.at(-1)).toBe("unreadable");
+      expect(first.receipt, over.at(-1)).toMatchObject({ outcome: "refused", reason: "unconfirmed", keys: [] });
+      const override = await send("hello", { rowsHash: first.rowsHash!, override: true, fromPhone: true });
+      expect(override.receipt, over.at(-1)).toMatchObject({ outcome: "refused", reason: "menu_open", keys: [] });
+      expect(pane.calls, over.at(-1)).toEqual([]);
+    }
+  });
+
   // Lane 8788, 2026-10-19: Claude Code's rating survey stood on the update row right over the box, and
   // every send was refused `unconfirmed` (modal unreadable) until it went. The survey is a notice now
   // (ADR 0109) and the update row a gap the profile names: a sentence goes on one tap, a digit takes the

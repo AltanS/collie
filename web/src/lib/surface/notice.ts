@@ -55,7 +55,7 @@ export interface AboveNotice {
   readonly last: number;
   /** The last row before the box's top edge: the blank and gap rows under the key block belong to the notice. */
   readonly end: number;
-  /** The head without its leading glyph, and each continuation row, joined by one space. */
+  /** The head without its leading glyph (if any), and each continuation row, joined by one space. */
   readonly text: string;
   /** The keys of the whole key block, in the order it printed them, top row first. */
   readonly keys: readonly NoticeKey[];
@@ -113,9 +113,9 @@ function blockKeys(block: readonly (readonly string[])[], letters: boolean): Not
   });
 }
 
-/** The head without its leading glyph. */
+/** The head without its leading glyph (a leading non-alphanumeric symbol token, if any). */
 function headText(text: string): string {
-  return text.trim().replace(/^\S+\s+/u, "");
+  return text.trim().replace(/^[^\p{L}\p{N}\s]+\s+/u, "");
 }
 
 /** A head row that carries keys after the head's match: its text up to the match's end, and those keys.

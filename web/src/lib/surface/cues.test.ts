@@ -73,6 +73,47 @@ describe("the bottom cluster", () => {
     expect(read.surface.modal).toBe("none");
   });
 
+  // Issue #927 (Claude Code 2.1.346, herdr): glyphless two-space `  Heads up · ...` under `[-]` and a
+  // right-aligned `◎ /<cmd> <status> (<dur>) · ✔ Update installed · /restart to apply` gap row.
+  it("passes over Claude Code 2.1.346's glyphless Heads up notice over the ◎ status + update gap row (issue 927)", () => {
+    const wide = "─".repeat(123);
+    const titled = `${"─".repeat(113)} session ─`;
+    const rows = rowsOf(
+      [
+        "● done",
+        "",
+        `${" ".repeat(119)}[-]`,
+        "  Heads up · One of the scripts checks nightly backups and can run on its own whenever an agent opens the",
+        "  workspace at midnight.",
+        "  1: Learn more   2: Knew this already   0: Dismiss",
+        `${" ".repeat(61)}◎ /loop active (9m) · ✔ Update installed · /restart to apply`,
+        titled,
+        "❯",
+        wide,
+        "  model · ctx 3%",
+      ].join("\n"),
+    );
+    const read = readScreen(rows, "claude", IDLE);
+    expect(read.cues?.cues.map((cue) => cue.kind)).not.toContain("single-key");
+    expect(read.cues?.strength).toBe("none");
+    expect(read.surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
+    expect(isFree(read.surface)).toBe(true);
+  });
+
+  it("still flags a real single-key prompt under [-] or an unrecognised ◎ gap row as strong (issue 927)", () => {
+    const cases = [
+      [`${" ".repeat(119)}[-]`, "  1: Yes   2: No"],
+      ["  Heads up · Something new", "  1: Learn more   2: Knew this already   0: Dismiss", "  ◎ /loop active (9m) · run the build"],
+    ];
+    for (const over of cases) {
+      const rows = rowsOf(["● done", "", ...over, RULE, "❯ ", RULE, "  model · ctx 3%"].join("\n"));
+      const read = readScreen(rows, "claude", IDLE);
+      expect(read.cues?.cues.map((cue) => cue.kind), over.join(" / ")).toContain("single-key");
+      expect(read.cues?.strength, over.join(" / ")).toBe("strong");
+      expect(read.surface.modal, over.join(" / ")).toBe("unreadable");
+    }
+  });
+
   it("keeps the strong cue on a notice-shaped block that is not exact", () => {
     const keys = "  1: Learn more   2: Knew this already   0: Dismiss";
     const notExact = [

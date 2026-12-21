@@ -233,7 +233,7 @@ function printedNoticeKeys(rows: readonly string[], title: string): string[] {
     keys.unshift(found);
   }
   if (keys.length === rows.length - 1) {
-    const head = rows[0]!.trim().replace(/^\S+\s+/u, "");
+    const head = rows[0]!.trim().replace(/^[^\p{L}\p{N}\s]+\s+/u, "");
     keys.unshift(keyed(head.startsWith(title) ? head.slice(title.length) : head));
   }
   return keys.flat();

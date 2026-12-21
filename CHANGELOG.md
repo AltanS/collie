@@ -32,6 +32,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Icon buttons on the large-screen layout draw at full size again.** The collapsed sidebar's New space button, a column's Remove from view button, the space switcher arrows, and the wide Home header's Hill button drew their icons at roughly half width inside 44px buttons. Thanks @JinnanDuan (#958).
 - **Single-line sends with curly left quotes now land intact on `agy` panes.** Messages containing `“` or `‘` now go as a bracketed paste on `agy` instead of typed keys, so they no longer trigger `agy`'s Agent View shortcut and cut off the rest of the message. Thanks @Shashankcodelover (#954).
 - **A Rex session no longer shows ports only the machine can reach.** Ports bound only to loopback (`127.0.0.1` or `::1`), such as Claude Code's local server, are left out of the header strip and dashboard rows while exposed ports keep showing. Thanks @waynehoover (#915).
+- **Messages send cleanly past Claude Code 2.1.346's Heads up notices.** Claude Code 2.1.346 drops the leading star from its Heads up notice above the message box and can show a right-aligned slash-command status pill beside the update notice below it, which made Collie mistake the notice's numbered shortcuts for an open menu and refuse sends. Collie now recognises both the updated notice layout and that status pill, so normal messages send on one tap and the notice still lifts as its own card. Nothing to turn on. Thanks @zedd3v (#927).
 
 ## [1.33.1] - 2026-12-17
 

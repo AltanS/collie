@@ -217,6 +217,58 @@ describe("the notice above the box", () => {
     if (card?.kind !== "menu") throw new Error("no menu");
     expect(card.menu.actions.map((action) => action.keys)).toEqual([["1"], ["2"], ["0"]]);
   });
+
+  // Issue #927 (Claude Code 2.1.346, herdr, 123x40): `[-]` above a two-space glyphless `  Heads up · ...`
+  // notice, followed by a right-aligned `◎ /<cmd> <status> (<dur>) · ✔ Update installed · /restart to apply`
+  // gap row above a titled top edge.
+  it("lifts Claude Code 2.1.346's glyphless Heads up notice over the ◎ + update row and keeps the box live (issue 927)", () => {
+    const rule = "─".repeat(123);
+    const titled = `${"─".repeat(113)} session ─`;
+    const seen = [
+      "● done",
+      "",
+      `${" ".repeat(119)}[-]`,
+      "  Heads up · One of the scripts checks nightly backups and can run on its own whenever an agent opens the",
+      "  workspace at midnight.",
+      "  1: Learn more   2: Knew this already   0: Dismiss",
+      `${" ".repeat(61)}◎ /loop active (9m) · ✔ Update installed · /restart to apply`,
+      titled,
+      "❯",
+      rule,
+      "  ctx: 12% | model · main",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)",
+    ].join("\n");
+    const rows = splitLines(parseAnsi(seen));
+    expect(readScreen(rows, "claude", requireProfile("claude").idle).surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
+    expect(claudeAdapter.composerReady?.(rows)).toBe(true);
+    const blocks = claudeBuildBlocks(rows);
+    expect(blocks.map((b) => b.kind)).toEqual(["raw", "menu"]);
+    expect(blocks.some(blockOwnsKeyboard)).toBe(false);
+    expect(dialogNounOf(blocks)).toBeNull();
+    const raw = blocks[0]!;
+    if (raw.kind !== "raw") throw new Error("no raw");
+    expect(lineText(raw.lines.at(-1)!)).toContain("[-]");
+    const card = blocks[1]!;
+    if (card.kind !== "menu") throw new Error("no menu");
+    expect(card.menu.title).toBe(
+      "Heads up · One of the scripts checks nightly backups and can run on its own whenever an agent opens the workspace at midnight.",
+    );
+    expect(card.menu.actions).toEqual([
+      { label: "Learn more", keys: ["1"] },
+      { label: "Knew this already", keys: ["2"] },
+      { label: "Dismiss", keys: ["0"] },
+    ]);
+    expect(card.menu.liveBox).toEqual({ draft: false });
+    const region = card.menu.signature.split("\n").map((row) => row.trimEnd());
+    expect(region[0]).toMatch(/^  Heads up · /u);
+    expect(region[3]).toMatch(/^ +◎ \/loop active \(9m\) · ✔ Update installed · \/restart to apply$/u);
+    expect(region.at(-3)).toBe(titled);
+    expect(region.at(-1)).toBe(rule);
+
+    const drafted = rows.map((line) => (lineText(line).trim() === "❯" ? splitLines(parseAnsi("❯ half a thought"))[0]! : line));
+    const draftedCard = claudeBuildBlocks(drafted).find((b) => b.kind === "menu");
+    expect(draftedCard?.kind === "menu" && draftedCard.menu.liveBox).toEqual({ draft: true });
+  });
 });
 
 // Decided 2026-10-19 (ADR 0109): Claude Code's rating survey is a notice like Heads up. On lane 8788 it
