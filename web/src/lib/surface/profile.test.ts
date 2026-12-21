@@ -994,7 +994,7 @@ describe("the frame schema of the interior walk (M56 spec 14)", () => {
       { head: "^(?:✦ |  )(?:Heads up|You should know) ·(?:\\s|$)", body: true },
       { head: "^[●⏺] How is Claude doing this session\\? \\(optional\\)$" },
       { head: "^[●⏺] Can Anthropic look at your session transcript to help us improve Claude Code\\?$", letters: true },
-      { head: "^✦ Dismissed\\.(?=\\s|$)" },
+      { head: "^(?:✦ |  )Dismissed\\.(?=\\s|$)" },
     ]);
     expect(parseProfile(rawOpencode()).idle.notices).toBeUndefined();
   });

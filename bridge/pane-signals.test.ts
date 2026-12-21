@@ -187,6 +187,8 @@ describe("ports", () => {
           { port: 3006, address: "0:0:0:0:0:ffff:7f00:1" },
           { port: 3007, address: "::01" },
           { port: 3008, address: "0::1" },
+          { port: 3020, address: "::1%lo0" },
+          { port: 3021, address: "::ffff:127.0.0.1%lo0" },
           { port: 3009, address: "::ffff:192.168.1.4" },
           { port: 3010, address: "fe80::1%en0" },
           { port: 3011, address: "0.0.0.0%bogus" },
@@ -271,7 +273,7 @@ describe("ports", () => {
   });
 
   test("an all-loopback list yields no ports key and no poke, and clears previously listed ports", async () => {
-    const { send, paneOf, inner, changed, store } = rig(ALL, { tailnet: TAILNET });
+    const { send, paneOf, inner, changed, store, advance } = rig(ALL, { tailnet: TAILNET });
     inner.snap = { panes: [pane("p")], spaces: [], tabs: [] };
     send("p", list([
       { port: 3000, address: "127.0.0.1" },
@@ -285,7 +287,9 @@ describe("ports", () => {
     send("p", list([{ port: 3000, address: "0.0.0.0" }]));
     expect(changed).toEqual(["p"]);
     expect((await paneOf("p"))?.ports).toEqual([{ port: 3000, url: "http://machine.example.ts.net:3000" }]);
+    advance(60_000);
     send("p", list([{ port: 3000, address: "127.0.0.1" }]));
+    expect(changed).toEqual(["p", "p"]);
     expect((await paneOf("p"))?.ports).toBeUndefined();
   });
 

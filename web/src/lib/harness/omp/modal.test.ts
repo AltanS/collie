@@ -258,6 +258,10 @@ describe("the footer spellings", () => {
     "Enter select · ↑/↓ move · ⎋ to cancel",
     "Enter select · ↑/↓ move · Escape cancel",
     "Enter select · ↑/↓ move · Esc dismiss",
+    // Spurious whitespace gaps before an ellipsis are not a clipped ` · Alt+P task model` tail.
+    "Enter select · ⎋ close  …",
+    "Enter select  Esc close  …",
+    "Enter select · ⎋ close  · Alt+P …",
     // The way out is the LAST segment: one mid-list is not a footer's closing hint.
     "Esc cancel · Enter select · ↑/↓ move",
     // A way out with nothing beside it is a sentence, not a hint list.

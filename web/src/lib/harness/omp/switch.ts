@@ -51,21 +51,23 @@
 //
 // FAIL CLOSED. Every piece below is required, and any one missing returns null, which leaves the raw
 // mirror and the unread-dialog card's Escape (omp/modal.ts):
-//   * the bottom border is the last non-blank row, and the footer above it is exactly the session
-//     footer of one symbol preset, character for character: `↑/↓ models · ⏎ use for this session · type
-//     to search · @ quick roles · ⎋ close · Alt+P task model` (`unicode`), or the same list with the two
-//     private-use keycaps (`nerd`, below). So the `@` quick-roles state, the task-model state (Alt+P), a
-//     rebound key, the ascii preset and a footer omp clipped with `…` all decline;
-//   * the title is exactly `Switch Model` and the status row exactly `Session-only switch — role models
-//     stay unchanged` (a config error replaces that row, and declines);
+//   * the bottom border is the last non-blank row, and the footer above it is the session footer of
+//     one symbol preset (`unicode` or `nerd`, in either 18.x or 19.x shape). On 19.x, panes between
+//     111 and 128 columns clip only the trailing ` · Alt+P task model` suffix with `…`, keeping every
+//     hint through `⎋ close` intact; anything else (the `@` quick-roles state, the Alt+P task-model
+//     state, a rebound key, the ascii preset, or a footer that clips `close`) declines;
+//   * the title is exactly `Switch Model` and the status row is `Session-only switch — role models
+//     stay unchanged` (18.x) or that sentence plus ` · thinking <Level>` / ` · no thinking` (19.x; a
+//     config error replaces that row and declines);
 //   * the search row, `🔍 >` in the preset's own glyph, a blank row, then the window: five to sixty rows (omp sizes it to the
 //     terminal, `max(5, floor(rows × 0.4) − 9)`; captured at 5, 15 and 16), each a model row or the rule;
 //     with no scrollbar, blank rows may pad the window after the last model row; with a scrollbar every
 //     row carries a scrollbar cell and none is blank;
-//   * a model row is the pointer column (`❯ ` or two spaces), then the id, then ` ●` for the current
-//     model and ` ⦸ context>N` for an over-context one, then badges that each read as one of omp's
-//     columns (intelligence, speed, context, price). Anything else in a row is a row this grammar does
-//     not know, and the screen declines;
+//   * a model row is the pointer column (`❯ ` or two spaces), then `provider/id` (18.x) or
+//     `<name>  <provider>` (19.x), then ` ●` for the current model and ` ⦸ context>N` for an
+//     over-context one, then badges that each read as one of omp's columns (intelligence, speed,
+//     context, price). Anything else in a row is a row this grammar does not know, and the screen
+//     declines;
 //   * exactly one pointer, at most one `●`, at most one rule;
 //   * a blank row, then the two detail rows: the first the pointed model's facts, the second blank, a
 //     list of chips (`● current`, `● default ◒`, `○ advisor ◒`) or the over-context warning, and the
@@ -75,13 +77,14 @@
 //   * a region short enough for the bridge to bind (32000 characters, as resume.ts).
 //
 // THE RACE GUARD. The signature is the whole box verbatim, title through bottom border, rows trimmed of
-// trailing space: the pointer column, the search text, every row of the window, the scrollbar thumb and
-// both detail rows. A pointer moved at the desk, a search typed or changed, a scroll, a current-model
-// mark that moved, all refuse the tap (ADR 0055 point 6). The core signature blanks what the pointer's
-// own move changes: the pointer glyph and both detail rows. omp rewrites those two rows to describe the
-// pointed model, so a walk changes them (captured: `omp--v18-4-switch-ptr-*.txt`, same picker, only the
-// pointer moved). Each becomes one fixed token, so the core stays sensitive to the list, the search, the
-// scrollbar and every other row.
+// trailing space: the pointer column, the status row (including any 19.x thinking suffix), the search
+// text, every row of the window, the scrollbar thumb and both detail rows. A pointer moved at the desk,
+// a thinking change, a search typed or changed, a scroll, or a current-model mark that moved all refuse
+// the tap (ADR 0055 point 6). The core signature blanks what the pointer's own move changes: the pointer
+// glyph, the 19.x thinking suffix on the status row, and both detail rows. omp rewrites those rows to
+// describe the pointed model, so a walk changes them (captured: `omp--v18-4-switch-ptr-*.txt`,
+// `omp--v19-7-0-switch-thinking-*.txt`). Each becomes one fixed token, so the core stays sensitive to
+// the list, the search, the scrollbar and every other row.
 //
 // NOT MODELLED. The search box: the card types nothing into it (Type mode does, SWITCH_NOTES.md), and
 // each keystroke changes the signature, so the card re-derives on the next poll. `@ quick roles` and
@@ -235,9 +238,12 @@ const SCROLL_CELLS = new Set(["█", "│"]);
 /** The rule omp draws between the recents and the rest: two spaces, then dashes (its two trailing
  *  spaces are padding, taken off with the rest). */
 const RULE = /^ {2}─+$/;
-/** Characters that never belong in an omp 19.x model display name or provider display name: any preset's
- *  control/badge glyph, box drawing, ellipsis, Nerd Font PUA codepoints, or ASCII `[x]` marker. */
-const FORBIDDEN_NAMED_CHARS = /[●○⦸❯🧠◫🔍…─\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFF}]|\[x\]/u;
+/** Characters or markers that never belong in an omp 19.x model display name or provider display name:
+ *  any preset's control/badge glyph, box drawing, ellipsis, Nerd Font PUA codepoints, ASCII `[x]`,
+ *  bracketed/warning status markers, or a raw `context>` suffix (so an unknown over-context glyph fails closed). */
+const FORBIDDEN_NAMED_CHARS = /[●○⦸❯🧠◫🔍…─<>[\]⚠⊘✕│█\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFF}]|\[x\]|context>/iu;
+/** Bare-word cost badges that could collide with a trailing provider word if peeled across a single space. */
+const BARE_COST_WORD = /^(?:free|included|varies|unknown)$/;
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -255,6 +261,8 @@ function matchesFooter(text: string, preset: SwitchPreset): boolean {
 /** The patterns one preset's glyphs build, made once per preset. */
 interface SwitchReader {
   preset: SwitchPreset;
+  /** The pointer column plus body on one model row: `(pointer | " ") + " " + nonEmptyBody`. */
+  pointerLine: RegExp;
   /** The search row: the preset's icon, the input's `>` prompt, then the query. */
   search: RegExp;
   /** A 18.x model row's text after the pointer column: the id (no spaces, at least one `/`), the dot for
@@ -288,6 +296,7 @@ function readerOf(preset: SwitchPreset): SwitchReader {
   const costSrc = `(?:\\$[\\d.?]+\\/[\\d.?]+(?: [\\d.?]+×)?|[\\d.?]+×|free|included|varies|unknown)`;
   return {
     preset,
+    pointerLine: new RegExp(`^(${escapeRegExp(preset.pointer)}| ) (\\S[\\s\\S]*)$`, "u"),
     search: new RegExp(`^│ {2}${escapeRegExp(preset.searchIcon)} >(?: ([\\s\\S]*?))?\\s*│$`, "u"),
     modelRow: new RegExp(`^(\\S+\\/\\S+)( ${dot})?( ${over})?(?: +(\\S[\\s\\S]*))?$`, "u"),
     badgeCells: [
@@ -509,9 +518,14 @@ function readWindow(rows: string[], reader: SwitchReader): WindowRow[] | null {
   return read;
 }
 
+/** The card prints the badges in the `unicode` glyphs, whatever preset the screen used. */
+function normalizeBadges(badges: readonly string[], preset: SwitchPreset): string[] {
+  return badges.map((cell) => cell.replace(preset.brain, PRESETS[0]!.brain).replace(preset.window, PRESETS[0]!.window));
+}
+
 /** One model row's content (the pointer column on), or null when it is not one. */
 function readModelRow(content: string, reader: SwitchReader): ModelRow | null {
-  const head = new RegExp(`^(${escapeRegExp(reader.preset.pointer)}| ) (\\S[\\s\\S]*)$`, "u").exec(content);
+  const head = reader.pointerLine.exec(content);
   if (head === null) return null;
   const pointed = head[1] === reader.preset.pointer;
   const body = head[2]!;
@@ -523,17 +537,13 @@ function readModelRow(content: string, reader: SwitchReader): ModelRow | null {
   if (m === null) return null;
   const badges = m[4] === undefined ? [] : m[4].trim().split(/\s{2,}/);
   if (!badges.every((cell) => reader.badgeCells.some((re) => re.test(cell)))) return null;
-  // The card prints the badges in the `unicode` glyphs, whatever preset the screen used.
-  const shown = badges.map((cell) =>
-    cell.replace(reader.preset.brain, PRESETS[0]!.brain).replace(reader.preset.window, PRESETS[0]!.window),
-  );
   return {
     kind: "model",
     pointed,
     id: m[1]!,
     current: m[2] !== undefined,
     overContext: m[3] !== undefined,
-    badges: shown,
+    badges: normalizeBadges(badges, reader.preset),
   };
 }
 
@@ -542,7 +552,7 @@ function readModelRow(content: string, reader: SwitchReader): ModelRow | null {
  * followed by right-aligned badge cells in strict column order (`intelligence`, `perf`, `ctx`, `cost`).
  * Badges are peeled from the right in reverse order, then the optional flags, leaving `<name>  <provider>`
  * separated by omp's exact two spaces. Anything else — an extra column, an unknown badge, another preset's
- * glyph, or a row without a provider suffix — returns null.
+ * glyph, a badgeless non-model row, or a row without a provider suffix — returns null.
  */
 function readNamedModelRow(body: string, pointed: boolean, reader: SwitchReader): ModelRow | null {
   let rest = body;
@@ -558,6 +568,10 @@ function readNamedModelRow(body: string, pointed: boolean, reader: SwitchReader)
     rightGap = m[1]!.length;
     rest = rest.slice(0, m.index);
   }
+  // Every omp 19.x model row carries at least one badge (context or cost), and a lone bare-word cost
+  // (`free`, `unknown`, …) peeled across a single space could be a provider word rather than a column.
+  if (badges.length === 0) return null;
+  if (badges.length === 1 && rightGap !== null && rightGap < 2 && BARE_COST_WORD.test(badges[0]!)) return null;
   let overContext = false;
   if (reader.trailingOver !== null) {
     const over = reader.trailingOver.exec(rest);
@@ -572,22 +586,20 @@ function readNamedModelRow(body: string, pointed: boolean, reader: SwitchReader)
     current = true;
     rest = rest.slice(0, dot.index);
   }
+  if (/\s$/.test(rest)) return null;
   const parts = rest.split(/ {2,}/);
   if (parts.length !== 2) return null;
   const name = parts[0]!;
   const provider = parts[1]!;
   if (`${name}  ${provider}` !== rest || name.length === 0 || provider.length === 0) return null;
   if (FORBIDDEN_NAMED_CHARS.test(name) || FORBIDDEN_NAMED_CHARS.test(provider)) return null;
-  const shown = badges.map((cell) =>
-    cell.replace(reader.preset.brain, PRESETS[0]!.brain).replace(reader.preset.window, PRESETS[0]!.window),
-  );
   return {
     kind: "model",
     pointed,
     id: `${name} · ${provider}`,
     current,
     overContext,
-    badges: shown,
+    badges: normalizeBadges(badges, reader.preset),
   };
 }
 

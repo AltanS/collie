@@ -489,10 +489,14 @@ describe("Claude Code 2.1.346 glyphless Heads up notice and ◎ status pill (iss
     expect(notice?.keys.map((k) => k.key)).toEqual(["1", "2", "0"]);
   });
 
-  it("reads the rating survey over a standalone or combined ◎ status pill", () => {
+  it("reads the rating survey and glyphless Dismissed row over a standalone or combined ◎ status pill", () => {
     const survey = ["● How is Claude doing this session? (optional)", "  1: Bad    2: Fine   3: Good   0: Dismiss"];
+    const dismissed = "  Dismissed.   1: That was helpful   2: Not relevant   0: Skip";
     for (const gap of [PILL_ALONE, PILL_UPDATE]) {
       expect(noticeOf(screen([...survey, gap]))?.keys.map((k) => k.key), gap.trim()).toEqual(["1", "2", "3", "0"]);
+      const d = noticeOf(screen([HIDE, dismissed, gap]));
+      expect(d?.text, gap.trim()).toBe("Dismissed.");
+      expect(d?.keys.map((k) => k.key), gap.trim()).toEqual(["1", "2", "0"]);
     }
   });
 

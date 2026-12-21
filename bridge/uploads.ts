@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 // Upload limits. Herdr's socket only carries text/keys, so we can't paste a file into the terminal
 // — instead we save it to a host file and the client references its path in the message (the agent
-// reads images and text files by path). See `uploadPane()` in bridge/server.ts.
+// reads images, text files, and documents by path). See `uploadPane()` in bridge/server.ts.
 //
 // The limit lives HERE, next to the sweep, rather than in server.ts, because two independent places
 // enforce it: the handler that writes the file, and the lead's upload forward, which rejects an
@@ -121,6 +121,11 @@ const DOC_SIGNATURES = {
 } as const satisfies Record<string, readonly number[]>;
 export const DOC_EXTS: readonly string[] = Object.keys(DOC_SIGNATURES);
 
+/** Deduplicated list published as `/api/config`'s `upload.textTypes`. */
+export function publishedTextTypes(extraExts: readonly string[] = []): string[] {
+  return [...new Set([...TEXT_EXTS, ...DOC_EXTS, ...extraExts])];
+}
+
 function docSignatureOf(ext: string): readonly number[] | undefined {
   for (const [key, sig] of Object.entries(DOC_SIGNATURES)) {
     if (key === ext) return sig;
@@ -167,7 +172,8 @@ export function extFromName(name: string): string | null {
 /**
  * THE WHOLE ACCEPT DECISION, in one pure function: the extension to save this upload under, or null
  * to refuse it. Bytes first (an image is what its signature says, whatever it is called), then the
- * name: a PDF must also carry its signature, and a text type has the bytes as a veto.
+ * name: a declared document format must also carry its signature, and a text type has the bytes as
+ * a veto.
  *
  * `extraExts` is the operator's own additions, already normalised by `bridge/config.ts`. They join
  * the TEXT half only — an install cannot teach Collie a new *binary* format this way, because there

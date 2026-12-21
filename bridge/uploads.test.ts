@@ -6,6 +6,7 @@ import {
   filesToPrune,
   imageExtFromBytes,
   looksLikeText,
+  publishedTextTypes,
   sweepUploads,
   uploadExt,
   uploadTooLarge,
@@ -168,6 +169,14 @@ describe("uploadExt", () => {
 
   test("SVG is refused — script-bearing markup, not a raster image or a declared text type", () => {
     expect(uploadExt("logo.svg", new TextEncoder().encode("<svg></svg>"))).toBeNull();
+  });
+
+  test("publishedTextTypes deduplicates overlapping extra extensions such as COLLIE_UPLOAD_EXTRA_TYPES=pdf", () => {
+    const types = publishedTextTypes(["pdf", "md", "rb", "pdf"]);
+    expect(types.filter((ext) => ext === "pdf")).toEqual(["pdf"]);
+    expect(types.filter((ext) => ext === "md")).toEqual(["md"]);
+    expect(types).toContain("rb");
+    expect(new Set(types).size).toBe(types.length);
   });
 });
 

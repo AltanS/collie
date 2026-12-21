@@ -120,7 +120,7 @@ describe("a signal's payload, read defensively", () => {
       ],
     });
     expect(mixed).toEqual({ kind: "ports", status: "ok", ports: [{ port: 3000, address: "::" }] });
-    const many = Array.from({ length: 100 }, (_, i) => ({ port: 1000 + i, address: "127.0.0.1", protocol: "tcp" }));
+    const many = Array.from({ length: PORT_LIST_MAX + 50 }, (_, i) => ({ port: 1000 + i, address: "127.0.0.1", protocol: "tcp" }));
     const capped = parseSignal("ports_changed", { status: "ok", ports: many });
     expect(capped?.kind === "ports" && capped.ports.length).toBe(PORT_LIST_MAX);
   });

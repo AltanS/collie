@@ -262,8 +262,6 @@ describe("moving the pointer across reasoning and non-reasoning models preserves
 describe("omp 19.7.0 fails closed and refuses mutations", () => {
   const BASE = "omp--v19-7-0-switch-moved--w160.txt";
   const base = textsOf(BASE);
-  const titleAt = base.findIndex((t) => t.startsWith("╭─ Switch Model"));
-  const footerAt = base.findLastIndex((t) => t.startsWith("╰─")) - 1;
 
   const swap = (texts: string[], from: string, to: string) => {
     const at = texts.findIndex((t) => t.includes(from));
@@ -312,6 +310,21 @@ describe("omp 19.7.0 fails closed and refuses mutations", () => {
     const nerd = textsOf("omp--v19-7-0-nerd-switch-overcontext--w160.txt");
     expect(swap(nerd, "\u{F05E} context>8.2k", "⦸ context>8.2k")).toBeNull();
     expect(swap(nerd, "\u{F0312} provider", "⇥ provider")).toBeNull();
+    // Unknown over-context glyphs, double space before ●, badgeless rows, and single-space bare-word cost peel.
+    expect(swap(base, "Claude Opus 5.5  Anthropic               ", "Claude Opus 5.5  Anthropic ⚠ context>8.2k")).toBeNull();
+    expect(swap(base, "Claude Opus 5.5  Anthropic             ", "Claude Opus 5.5  Anthropic context>8.2k")).toBeNull();
+    expect(swap(base, "Claude Opus 4.6  Anthropic ● ", "Claude Opus 4.6  Anthropic  ●")).toBeNull();
+    const rowAt = base.findIndex((t) => t.includes("Claude Opus 5.5  Anthropic"));
+    expect(
+      detectSwitchPicker(
+        fromTexts(base.map((t, i) => (i === rowAt ? `│    Error  loading${" ".repeat(138)}│ │` : t))),
+      ),
+    ).toBeNull();
+    expect(
+      detectSwitchPicker(
+        fromTexts(base.map((t, i) => (i === rowAt ? `│    Llama 3  OpenRouter free${" ".repeat(128)}│ │` : t))),
+      ),
+    ).toBeNull();
   });
 
   it("accepts measured speed badges with a service tier suffix (e.g. `0.9s 118t/s priority`) and skips truncated names", () => {
@@ -364,8 +377,5 @@ describe("omp 19.7.0 fails closed and refuses mutations", () => {
     const swapped = [...base];
     [swapped[a], swapped[b]] = [base[b]!, base[a]!];
     expect(promptsSameIdentity(orig, model(swapped))).toBe(false);
-    // Sanity check indices stayed inside the box.
-    expect(titleAt).toBeGreaterThanOrEqual(0);
-    expect(footerAt).toBeGreaterThan(titleAt);
   });
 });

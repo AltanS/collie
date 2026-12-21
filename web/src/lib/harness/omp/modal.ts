@@ -104,7 +104,8 @@ function stripClippedTaskTail(text: string): string {
     for (let k = Math.min(tail.length - 1, body.length); k >= 0; k--) {
       if (!body.endsWith(tail.slice(0, k))) continue;
       const head = body.slice(0, body.length - k);
-      const tailPart = head.split(SEGMENT_SPLIT).at(-1)?.trim() ?? "";
+      if (/\s$/.test(head)) continue;
+      const tailPart = head.split(SEGMENT_SPLIT).at(-1) ?? "";
       if (CLOSE_SEGMENT.test(tailPart)) return head;
     }
   }

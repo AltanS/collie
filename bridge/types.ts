@@ -2845,7 +2845,7 @@ export interface UploadCapability {
   maxBytes: number;
   /** Image extensions accepted, bare and lowercase — sniffed from the bytes, never from the name. */
   imageTypes: string[];
-  /** Text and PDF extensions accepted, bare and lowercase — taken from the name, then checked against the bytes. */
+  /** Text and PDF extensions accepted, bare and lowercase — taken from the name, then checked against the bytes (carried in `textTypes` for wire compatibility; not all entries are UTF-8 plain text). */
   textTypes: string[];
 }
 

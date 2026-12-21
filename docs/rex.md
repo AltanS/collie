@@ -140,7 +140,8 @@ exits does not clear it. The row updates at once when it clears; it does not wai
 
 The session row lists the ports a program in the session listens on, at most 64, the lowest first.
 Collie lists a port unless the program listens only on loopback. Dev servers bound to `localhost`
-(such as Vite or Next) appear once started on all addresses, for example with `--host`.
+(such as Vite or Next) appear once bound to a non-loopback address, for example Vite's `--host` or
+this machine's tailnet address.
 
 A port gets a link when your tailnet reaches it: the program listens on every address, or on this
 machine's tailnet address. A firewall on this machine can still block a port that has a link. The

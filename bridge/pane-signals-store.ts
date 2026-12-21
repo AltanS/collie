@@ -204,9 +204,9 @@ interface PortRow {
  * One list as the store keeps it: one row per port number (an IPv4 and an IPv6 bind of the same port are one),
  * tracking which IP families answer on the tailnet. A socket the bridge's own process holds is left out first,
  * and a port whose every remaining bind is provably loopback (`127.0.0.0/8`, `::1`, or IPv4-mapped loopback) is
- * dropped (ADR 0209, superseding ADR 0206 in part; issue 915). Any non-loopback bind—including link-local or an unparseable address (fail-open,
- * unlinked)—keeps the port. Exposed rows are filtered before sorting and capping at {@link PANE_PORTS_MAX}, the
- * lowest numbers. The address and the pid end here.
+ * dropped (ADR 0209, superseding ADR 0206 in part; issue 915). Any non-loopback bind, including link-local or an
+ * unparseable address (fail-open, unlinked), keeps the port. Exposed rows are filtered before sorting and capping
+ * at {@link PANE_PORTS_MAX}, the lowest numbers. The address and the pid end here.
  */
 function portRows(list: readonly MuxListenPort[], tailnet: Tailnet, ownPid: number): PortRow[] {
   const open = new Map<number, { v4: boolean; v6: boolean; exposed: boolean }>();

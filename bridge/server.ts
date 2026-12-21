@@ -207,7 +207,7 @@ import type { Push, PushMessage, PushSubscription } from "./push.ts";
 import { RefreshCoalescer } from "./refresh.ts";
 import { herdTagFor, selectView, type SessionRegistry, type SessionRuntime, widenedPanes } from "./sessions.ts";
 import type { Snooze } from "./snooze.ts";
-import { DOC_EXTS, IMAGE_EXTS, TEXT_EXTS, TEXT_SNIFF_BYTES, uploadExt } from "./uploads.ts";
+import { IMAGE_EXTS, publishedTextTypes, TEXT_SNIFF_BYTES, uploadExt } from "./uploads.ts";
 import { compareSemver, type UpdateMonitor } from "./update.ts";
 import { readStagingLog } from "./staging-log.ts";
 import {
@@ -4800,7 +4800,7 @@ export function startServer(opts: {
             upload: {
               maxBytes: cfg.maxUploadBytes,
               imageTypes: [...IMAGE_EXTS],
-              textTypes: [...new Set([...TEXT_EXTS, ...DOC_EXTS, ...cfg.uploadExtraTypes])],
+              textTypes: publishedTextTypes(cfg.uploadExtraTypes),
             },
             // The lead's own switch, for the lead's own answer only. A member-scoped read leaves the
             // key out rather than inventing a value: the lead masks member text again whenever ITS

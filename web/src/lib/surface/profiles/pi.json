@@ -171,7 +171,7 @@
           "column": 0
         },
         "bottom": {
-          "pattern": "^╰─+ .*[^\\s─].* ─+╯$",
+          "pattern": "^╰─+ [\\s─]*[^\\s─].* ─+╯$",
           "minCells": 8,
           "column": 0
         },
@@ -246,12 +246,12 @@
       "^\\s*[⠀-⣿•] Working\\b",
       "\\bWorking\\s*\\(.*esc to interrupt\\)",
       "^(?: ?|╭)─+\\s+[⠀-⣿•]\\s+Working\\b",
-      "^╭─{2,3} ?[⠀-⣿•](?:\\s|─)",
-      "^(?:╭─|[📁@🌿*⌂🔖◷]).*[◷] working \\d+[hms]\\b",
+      "^╭─{2,3} (?:[⠀-⣿](?:\\s|─)|•(?: Working\\b|  | ─))|^╭─{2,3}[⠀-⣿•]─",
+      "^(?:╭─|[📁🌿⌂🔖◷]).*[◷] working \\d+[hms]\\b",
       "^ ▎ [✿❀❁✾] (?:queued|(?:working|authorizing|exploring|researching|deciding|planning|implementing|checking|closing)…)(?: · |$)"
     ],
     "overlayRows": [
-      "^\\s*Tab/Shift\\+Tab/←/→[:：]\\s*(?:tabs|切页)\\s*·\\s*↑/↓[:：]\\s*(?:move|移动)(?:\\s*·|$)"
+      "(?:^|\\s{2})Tab/Shift\\+Tab/←/→[:：]\\s*(?:tabs|切页)\\s*·\\s*↑/↓[:：]\\s*(?:move|移动)(?:\\s*·|$)"
     ],
     "dialogsInBox": true
   },

@@ -156,17 +156,21 @@ Escape card stands in for it.
 ## What the grammar requires, all of it
 
 1. The bottom border is the last non-blank row.
-2. The footer above it is exactly the session footer, character for character:
-   `↑/↓ models · ⏎ use for this session · type to search · @ quick roles · ⎋ close · Alt+P task model`.
+2. The footer above it is the session footer of one preset (`18.x` or `19.x`, `unicode` or `nerd`):
+   `18.x`: `↑/↓ models · ⏎ use for this session · type to search · @ quick roles · ⎋ close · Alt+P task model`;
+   `19.x`: the same list with `⇥ provider · ←/→ thinking` inserted before `type to search`, and on
+   111–128 column panes the trailing ` · Alt+P task model` suffix may be clipped with `…` as long as
+   `⎋ close` stays intact.
 3. Above the footer: the chips row, the facts row (non-empty), a blank row.
 4. The title `╭─ Switch Model ─╮`, then the status row `Session-only switch — role models stay
-   unchanged`, then the search row `🔍 >`, then a blank row.
+   unchanged` (plus ` · thinking <Level>` or ` · no thinking` on `19.x`), then the search row
+   `🔍 >`, then a blank row.
 5. A window of 5 to 60 rows between them. Each row is a model row or the rule. With a scrollbar,
    every row carries a scrollbar cell, one of them is the thumb `█`, and none is blank. Without one,
    blank rows may pad the window after the last model row, and nowhere else.
-6. Each model row reads whole: the pointer column, an id with a `/`, the optional ` ●` and
-   ` ⦸ context>N`, then badges that each match one of the columns above. A shortened row is accepted
-   as a row the arrows stop on and is not offered.
+6. Each model row reads whole: the pointer column, `provider/id` (`18.x`) or `<name>  <provider>`
+   (`19.x`), the optional ` ●` and ` ⦸ context>N`, then badges that each match one of the columns
+   above. A shortened row is accepted as a row the arrows stop on and is not offered.
 7. Exactly one pointer, at most one `●`, at most one rule.
 8. The chips row is blank, a list of chips that each open with `●` or `○`, or the over-context
    warning. It agrees with the pointed row: the warning exactly when that row carries `⦸`, otherwise
@@ -201,10 +205,12 @@ picks which one reads the rest. A screen that mixes two presets declines.
 | Glyph | `unicode` | `nerd` |
 |---|---|---|
 | Enter keycap in the footer | `⏎` | U+F0311 |
+| Tab keycap in the 19.x footer | `⇥` | U+F0312 |
 | Escape keycap in the footer | `⎋` | U+F12B7 |
 | search icon | `🔍` | U+F002 |
 | pointer | `❯` | U+F054 |
 | status dot (current model, role chips) | `●` | U+F111 |
+| over-context marker (19.x) | `⦸` | U+F05E |
 | intelligence badge | `🧠` | U+EE9C |
 | context badge | `◫` | U+E70F |
 | unselected role chip | `○` | U+F10C |

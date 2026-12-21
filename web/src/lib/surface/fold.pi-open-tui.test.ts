@@ -99,6 +99,25 @@ describe("pi-open-tui's framed editor (issue 957)", () => {
     expect(isFree(found.surface)).toBe(false);
   });
 
+  it("the /open-tui settings overlay still blocks when background text sits in the left margin", () => {
+    const base = stripSgr(readFileSync(join(PANES_DIR, "pi--v1100-opentui-settings-overlay--w120.txt"), "utf8")).split("\n");
+    const hintAt = base.findIndex((row) => row.includes("Tab/Shift+Tab/←/→: tabs"));
+    expect(hintAt).toBeGreaterThan(0);
+    for (const margin of ["│", "╰───────────────────", "[Extensions]", "Finished the build."]) {
+      const rows = [...base];
+      rows[hintAt] = `${margin}${" ".repeat(22 - margin.length)}${rows[hintAt]!.slice(22)}`;
+      const found = readScreen(rowsOf(rows.join("\n")), "pi", pi);
+      expect(found.surface, margin).toMatchObject({ modal: "unreadable", composer: "unknown" });
+      expect(isFree(found.surface), margin).toBe(false);
+    }
+    // Ordinary single-space prose in the transcript above the volatile band quoting the hint never trips overlayRows.
+    const idleRows = fixtureRows("pi--v1100-opentui-inline-idle--w120.txt").map(rowText);
+    idleRows[15] = "See Tab/Shift+Tab/←/→: tabs · ↑/↓: move · Enter/Space: change";
+    const idle = readScreen(rowsOf(idleRows.join("\n")), "pi", pi);
+    expect(idle.surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
+    expect(isFree(idle.surface)).toBe(true);
+  });
+
   describe("working status embedded in the top border or footer", () => {
     const replaceTop = (name: string, nextTop: string) => {
       const rows = fixtureRows(name).map(rowText);
@@ -160,6 +179,17 @@ describe("pi-open-tui's framed editor (issue 957)", () => {
       );
       expect(found.surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
       expect(isFree(found.surface)).toBe(true);
+    });
+
+    it("titled boxes and markdown bullets in the transcript above the frame do not flip idle to running", () => {
+      for (const line of ["╭── • Summary ───╮", "╭─── • Note ───╮", "* saw ◷ working 5s", "@note ◷ working 5s"]) {
+        const rows = fixtureRows("pi--v1100-opentui-inline-idle--w120.txt").map(rowText);
+        const top = own("pi--v1100-opentui-inline-idle--w120.txt").frame!.top;
+        rows[top - 2] = line;
+        const found = readScreen(rowsOf(rows.join("\n")), "pi", pi);
+        expect(found.surface, line).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
+        expect(isFree(found.surface), line).toBe(true);
+      }
     });
   });
 

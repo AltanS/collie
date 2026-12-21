@@ -181,6 +181,7 @@ describe("the time limit: a stuck member never holds the lead", () => {
     const outcome = await dial().json(link, "no-headers");
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
+    expect(outcome.reason).toBe("no-headers: timed out after 1000ms");
     expect(outcome.state === "unreachable" && outcome.timedOut).toBe(true);
     expect(performance.now() - started).toBeLessThan(2_500);
   });
