@@ -37,7 +37,8 @@ class AgyPane extends FakePane {
     const rows = this.screens[""]!.split("\n");
     const plain = rows.map((row) => stripVTControlCharacters(row).trimEnd());
     const prompt = plain.findLastIndex((row, i) => /^>(?: |$)/u.test(row) && /^─{8,}$/u.test(plain[i + 1] ?? ""));
-    rows[prompt] = `> ${this.box}`;
+    // Keep agy's own prompt reset so the preceding rule's `\x1b[90m` does not bleed onto the typed text.
+    rows[prompt] = `\x1b[94m>\x1b[39m ${this.box}`;
     return rows.join("\n");
   }
 }
