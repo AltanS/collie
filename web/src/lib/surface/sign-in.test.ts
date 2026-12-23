@@ -17,7 +17,7 @@ import { paneSurface, unreachable } from "../send-slot";
 import { foldSurface, type SurfaceInput } from "./fold";
 import { askOf } from "./surface";
 import { parseProfile, ProfileError } from "./profile";
-import { fieldShows, maskedText } from "./secret-field";
+import { fieldShows, maskedText, signInPending, signInRejections } from "./secret-field";
 
 const PANES = join(import.meta.dirname, "..", "..", "fixtures", "panes");
 const PROFILES = join(import.meta.dirname, "profiles");
@@ -248,9 +248,10 @@ describe("the first run's sign-in field", () => {
   it("reads `wrap` and `signInRows` in the profile grammar, and refuses bad ones", () => {
     const claude = parseProfile(raw("claude"));
     expect(claude.idle.frameAlternates?.[1]?.secret).toEqual({ mask: { glyph: "*", clear: 6 }, wrap: true });
-    expect(claude.idle.signInRows).toEqual(["^Paste code here if prompted >"]);
+    expect(claude.idle.signInRows).toEqual(["^Paste code here if prompted(?: ?>|$)"]);
     expect(failure(change(raw("claude"), ["idle", "frameAlternates", 1, "secret", "wrap"], false)).path).toBe("idle.frameAlternates[1].secret.wrap");
     expect(failure(change(raw("claude"), ["idle", "signInRows"], ["^\\s*$"])).path).toBe("idle.signInRows[0]");
+    expect(failure(change(raw("claude"), ["idle", "signInPending"], ["^\\s*$"])).path).toBe("idle.signInPending[0]");
   });
 
   it("takes wrapped rows by their length and their clear tail, the tail no longer than the last row", () => {
@@ -319,6 +320,100 @@ describe("the first run's sign-in field", () => {
     const at = texts.findIndex((text) => text.startsWith(" Paste code here"));
     const under = [...texts.slice(0, at + 1), "  one more status row"];
     expect(readTexts("claude", under).frame).toBeNull();
+  });
+});
+
+// ── Claude Code 2.1.353 to 2.1.357 (issue 961) ─────────────────────────────────────────────────────
+// The label stands on a row of its own, the field is the `>` row under it, a long code wraps on both
+// screens, and the footers are in small letters: `esc to cancel` on `/login`, `esc to go back` or `esc to
+// clear` on the first run. Lab 2026-12-23 on 2.1.357 with empty config folders and a made-up code
+// (claude--v2357-*); 2.1.353, 2.1.355 and 2.1.356 draw the same field.
+describe("Claude Code 2.1.357's sign-in field, the prompt under its label", () => {
+  const FIELDS = [
+    ["claude--v2357-login-url--w40.txt", "Login"],
+    ["claude--v2357-login-url--w61.txt", "Login"],
+    ["claude--v2357-login-url--w120.txt", "Login"],
+    ["claude--v2357-login-console-url--w61.txt", "Login"],
+    ["claude--v2357-first-run-url--w40.txt", "Browser didn't open? Use the"],
+    ["claude--v2357-first-run-url--w61.txt", "Browser didn't open? Use the"],
+    ["claude--v2357-first-run-url--w120.txt", "Browser didn't open? Use the"],
+  ] as const;
+
+  for (const [name, title] of FIELDS) {
+    it(`${name}: a free sign-in field under the link card, with no label row in the card`, () => {
+      const { harness, rows, read } = screen(name);
+      expect(read.surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty", field: "secret" });
+      expect(read.frame?.secret).toEqual({ mask: { glyph: "*", clear: 6 }, wrap: true });
+      const card = detectSignInCard(rows, idleFor(harness)!)!;
+      expect(card.model.title.startsWith(title)).toBe(true);
+      const runs = card.model.text.flat();
+      expect(runs.filter((run) => run.kind === "link")).toHaveLength(1);
+      expect(runs.map((run) => run.text).join(" ")).not.toContain("Paste code here");
+      expect(adapterFor(agentOf(harness))!.buildBlocks(rows).map((block) => block.kind).at(-1)).toBe("box-text");
+    });
+  }
+
+  for (const [name, text] of [
+    ["claude--v2357-login-url-typed--w61.txt", "***************ESTATE"],
+    ["claude--v2357-first-run-url-typed--w61.txt", "***************ESTATE"],
+    ["claude--v2357-login-url-pasted--w40.txt", `${"*".repeat(33)} ${"*".repeat(33)} ${"*".repeat(33)} 345`],
+    ["claude--v2357-login-url-pasted--w61.txt", `${"*".repeat(54)} ${"*".repeat(42)}012345`],
+    ["claude--v2357-first-run-url-pasted--w61.txt", `${"*".repeat(57)} ${"*".repeat(39)}012345`],
+  ] as const) {
+    it(`${name}: the field's rows are the draft, and the card never shows them`, () => {
+      const { harness, rows, read } = screen(name);
+      expect(read.surface).toMatchObject({ composer: "draft", field: "secret" });
+      expect(read.frame?.interior.text).toBe(text);
+      const words = detectSignInCard(rows, idleFor(harness)!)!.model.text.flat().map((run) => run.text).join(" ");
+      expect(words).not.toContain("***");
+      expect(words).not.toContain("012345");
+    });
+  }
+
+  it("lifts both `/login` lists over the small-letter footer, and the first run's list", () => {
+    const card = (name: string) => {
+      const { harness, rows } = screen(name);
+      const block = adapterFor(agentOf(harness))!.buildBlocks(rows).find((b) => b.kind === "prompt-select");
+      return block?.kind === "prompt-select" ? block.prompt : null;
+    };
+    const first = card("claude--v2357-login-methods--w61.txt");
+    expect(first?.question).toBe("Select login method:");
+    expect(first?.caption).toBe("Login");
+    expect(first?.options.map((option) => option.keys)).toEqual([["1"], ["2"], ["3"]]);
+    expect(card("claude--v2357-login-console-methods--w61.txt")?.options.map((option) => option.label)).toEqual([
+      "Sign in with your Console account (recommended)",
+      "Create an API key (legacy) · adds a key to your Console workspace",
+      "Go back",
+    ]);
+    expect(card("claude--v2357-first-run-methods--w61.txt")?.question).toBe("Select login method:");
+  });
+
+  it("reads the refused code's words whole, without the `✘` in front, on five rows too", () => {
+    const { idle } = parseProfile(raw("claude"));
+    for (const name of ["claude--v2357-login-bad-code--w40.txt", "claude--v2357-login-bad-code--w61.txt", "claude--v2357-first-run-bad-code--w61.txt"]) {
+      expect(signInRejections(textsOf(name), idle), name).toEqual([
+        "OAuth error: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt. Sign in again to get a new code.",
+      ]);
+      expect(screen(name).read.surface.field, name).toBeUndefined();
+    }
+  });
+
+  it("names the screen that still checks the code, and no other sign-in screen", () => {
+    const { idle } = parseProfile(raw("claude"));
+    for (const name of ["claude--v2357-login-finishing--w61.txt", "claude--v2357-first-run-finishing--w61.txt"]) {
+      expect(signInPending(textsOf(name), idle), name).toBe(true);
+      expect(screen(name).read.frame, name).toBeNull();
+    }
+    for (const name of ["claude--v2357-login-url--w61.txt", "claude--v2357-login-bad-code--w61.txt", "claude--v2325-first-run-login-ok--w219.txt"]) {
+      expect(signInPending(textsOf(name), idle), name).toBe(false);
+    }
+  });
+
+  it("the field at an indent no layout knows still names itself: the label alone on its row is enough", () => {
+    const texts = textsOf("claude--v2357-login-url-typed--w61.txt").map((text) => (/^ {2}(?:Paste code here| ?>)/u.test(text) ? `   ${text}` : text));
+    const read = readTexts("claude", texts);
+    expect(read.frame).toBeNull();
+    expect(read.surface.field).toBe("secret");
   });
 });
 

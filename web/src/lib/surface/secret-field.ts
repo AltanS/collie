@@ -70,18 +70,13 @@ export function fieldShows(shown: string, typed: string, field: Pick<SecretField
   return shown === drawn || (field.tail === true && tailOf(shown, drawn));
 }
 
-/** How many of the screen's last rows that are not blank {@link signInShown} reads. */
+/** How many of the screen's last rows that are not blank {@link signInShown} and {@link signInPending} read. */
 const SIGN_IN_REACH = 12;
 
 const signInCache = new WeakMap<readonly string[], readonly RegExp[]>();
 
-/**
- * Whether one of the profile's `idle.signInRows` matches one of the screen's last rows that are not
- * blank: a sign-in field is on screen, whether or not a layout reads it. The caller asks only where no
- * other box was found, so a chat line that quotes such a row over a live input box never counts.
- */
-export function signInShown(texts: readonly string[], idle: Pick<Profile["idle"], "signInRows">): boolean {
-  const sources = idle.signInRows;
+/** Whether one of `sources` matches one of the screen's last {@link SIGN_IN_REACH} rows that are not blank, trimmed. */
+function rowNearEnd(texts: readonly string[], sources: readonly string[] | undefined): boolean {
   if (sources === undefined || sources.length === 0) return false;
   let patterns = signInCache.get(sources);
   if (patterns === undefined) {
@@ -98,15 +93,37 @@ export function signInShown(texts: readonly string[], idle: Pick<Profile["idle"]
   return false;
 }
 
+/**
+ * Whether one of the profile's `idle.signInRows` matches one of the screen's last rows that are not
+ * blank: a sign-in field is on screen, whether or not a layout reads it. The caller asks only where no
+ * other box was found, so a chat line that quotes such a row over a live input box never counts.
+ */
+export function signInShown(texts: readonly string[], idle: Pick<Profile["idle"], "signInRows">): boolean {
+  return rowNearEnd(texts, idle.signInRows);
+}
+
+/**
+ * Whether the agent still checks a sign-in code it took from the field: one of the profile's
+ * `idle.signInPending` rows near the screen's end (Claude Code 2.1.357's `✶ Finishing sign-in…`). The
+ * field is gone by then, but the answer is not there yet.
+ */
+export function signInPending(texts: readonly string[], idle: Pick<Profile["idle"], "signInPending">): boolean {
+  return rowNearEnd(texts, idle.signInPending);
+}
+
 const rejectCache = new WeakMap<readonly string[], readonly RegExp[]>();
 
-/** How many rows an error sentence may wrap onto under the row that matched. */
-const REJECTION_ROWS = 4;
+/** The mark in front of an error row: one symbol, then a space. */
+const LEADING_MARK = /^[^\p{L}\p{N}\s]\s+/u;
+
+/** How many rows an error sentence may wrap onto under the row that matched (five at 40 columns on Claude Code 2.1.357). */
+const REJECTION_ROWS = 6;
 
 /**
  * What the screen says where the agent did not take a sign-in code, top to bottom: each row one of the
  * profile's `idle.signInErrors` matches, joined with the rows its sentence wraps onto (up to a blank
- * row or a row with no letter, a rule; at most {@link REJECTION_ROWS} rows in all), each trimmed. An
+ * row or a row with no letter, a rule; at most {@link REJECTION_ROWS} rows in all), each trimmed, and
+ * without the mark an agent sets in front of its error (Claude Code 2.1.357's `✘ `). An
  * earlier try's error may still stand in the scrollback, so a caller compares the count with a read
  * from before the code went in. Pure.
  */
@@ -128,7 +145,7 @@ export function signInRejections(texts: readonly string[], idle: Pick<Profile["i
       if (text === "" || !/\p{L}/u.test(text)) break;
       words.push(text);
     }
-    found.push(words.join(" "));
+    found.push(words.join(" ").replace(LEADING_MARK, ""));
   }
   return found;
 }

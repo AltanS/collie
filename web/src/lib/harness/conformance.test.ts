@@ -212,6 +212,13 @@ const NEUTRAL = new Set([
   // `/login` after a refused code (2.1.325): an error and `Press Enter to retry. Esc to cancel`, no
   // grammar. The unread-dialog card carries the way out (unread-dialog.test.ts).
   "claude--v2325-login-bad-code--w61.txt",
+  // The same on 2.1.357 (issue 961), on the first run too, and the screen before it: a spinner row while
+  // the agent checks the code. No grammar on any of them.
+  "claude--v2357-login-bad-code--w40.txt",
+  "claude--v2357-login-bad-code--w61.txt",
+  "claude--v2357-login-finishing--w61.txt",
+  "claude--v2357-first-run-bad-code--w61.txt",
+  "claude--v2357-first-run-finishing--w61.txt",
   // The first run's third-party list (2.1.325, an empty config folder), which asks no question and
   // draws a row under its options. Not lifted; it shows the unread-dialog card (unread-dialog.test.ts).
   // The first run's theme step lifts as a pointed list (first-run-theme.ts). `/theme` in a session:

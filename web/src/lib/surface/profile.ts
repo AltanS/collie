@@ -866,6 +866,12 @@ export interface Profile {
      */
     readonly signInErrors?: readonly string[];
     /**
+     * Rows that say the agent is still checking a sign-in code, as regular expression sources read on the
+     * trimmed text of each of the screen's last rows (secret-field.ts `signInPending`). The field is gone
+     * then, and nothing is said yet about the code, so a code send waits on such a read. Optional.
+     */
+    readonly signInPending?: readonly string[];
+    /**
      * How long, in ms, a code sent into a sign-in field may take to settle after the submit key: the
      * agent checks the code with its server before it draws the next screen. The send stays open past
      * S2 for this long, until a read with no field stands still or an error row shows. Optional; 0 or
@@ -1975,10 +1981,19 @@ export function parseProfile(raw: JsonValue): Profile {
           return row.source;
         });
   const withSignInErrors: Profile["idle"] = signInErrors === undefined ? withSignInRows : { ...withSignInRows, signInErrors };
+  const signInPending =
+    idleNode.signInPending === undefined
+      ? undefined
+      : list(idleNode.signInPending, "idle.signInPending").map((item, i) => {
+          const row = pattern(item, `idle.signInPending[${String(i)}]`);
+          if (row.test("")) fail(`idle.signInPending[${String(i)}]`, "must not match a blank row");
+          return row.source;
+        });
+  const withSignInPending: Profile["idle"] = signInPending === undefined ? withSignInErrors : { ...withSignInErrors, signInPending };
   const withSignIn: Profile["idle"] =
     idleNode.signInSettleMs === undefined
-      ? withSignInErrors
-      : { ...withSignInErrors, signInSettleMs: millis(idleNode.signInSettleMs, "idle.signInSettleMs", 0, 30_000) };
+      ? withSignInPending
+      : { ...withSignInPending, signInSettleMs: millis(idleNode.signInSettleMs, "idle.signInSettleMs", 0, 30_000) };
   const dialogRows =
     idleNode.dialogRows === undefined
       ? undefined

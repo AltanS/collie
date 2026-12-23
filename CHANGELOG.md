@@ -23,6 +23,11 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **You can sign in to Claude Code from the phone again.** Claude Code 2.1.353 moved the field for the sign-in code to a row of its own, so Collie did not know the screen: the sign-in card was gone and the code did not go through. Collie also kept the unsent code in a file that only your user can read; it does not any more. The card, the link and the code field work again for `/login` and for a new account, and a code that Claude Code refuses shows its reason. Nothing to turn on. Thanks @hubrix (#961).
+- **The survey questions read on a narrow pane again.** When a phone narrows the pane, Claude Code wraps the question or cuts the row under it short, and the phone showed no buttons and refused every send until it was answered at the keyboard. Nothing to turn on. Thanks @OowhitecatoO (#962).
+
 ## [1.33.2] - 2026-12-21
 
 ### Added

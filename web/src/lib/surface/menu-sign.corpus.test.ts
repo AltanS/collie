@@ -22,6 +22,8 @@ interface Case {
   readonly state: string;
   readonly texts: string[];
   readonly box: MenuBox | null;
+  /** A sign-in field (`secret`): idle by its label, with an `Esc to cancel` of its own under it. */
+  readonly field: boolean;
 }
 
 function cases(): Case[] {
@@ -42,7 +44,7 @@ function cases(): Case[] {
       for (const hit of frame.volatile.named) skip.add(hit.row);
       box = { top: frame.top, skip };
     }
-    out.push({ name, state: label.state, texts, box });
+    out.push({ name, state: label.state, texts, box, field: frame?.secret !== undefined });
   }
   return out;
 }
@@ -50,6 +52,12 @@ function cases(): Case[] {
 const ALL = cases();
 const DIALOGS = ALL.filter((c) => c.state === "dialog");
 const IDLES = ALL.filter((c) => c.state === "idle");
+/**
+ * The idle screens the two profile-free rates count: those with no sign-in field. A field's own footer
+ * names Escape, so the sign fires there by design, and each new login capture would move the rate and
+ * say nothing about the sign (issue 961 added seven).
+ */
+const BOX_IDLES = IDLES.filter((c) => !c.field);
 
 /**
  * The idle fixtures the sign fires on as the bridge applies it. All are Claude Code's agents panel
@@ -94,12 +102,13 @@ describe("the generic menu sign over the fixture corpus", () => {
     expect(DIALOGS.filter((c) => menuSign(c.texts, null) === null).map((c) => c.name)).toEqual([]);
   });
 
-  it("profile-free (no box): the false rate on idle screens stays where it was measured (36 of 230 on 2026-11-17)", () => {
-    // With no box to set the person's text and the transcript apart, a list in the agent's answer, a
-    // notice's digit row and a login screen's "Esc to cancel" read as a menu. That costs the person a
-    // press on the key pad on a screen whose box the reader did not find, never a wrong key.
-    const hits = IDLES.filter((c) => menuSign(c.texts, null) !== null).length;
-    expect(hits / IDLES.length).toBeLessThanOrEqual(0.16);
+  it("profile-free (no box): the false rate on idle screens stays where it was measured (34 of 242 on 2026-12-23)", () => {
+    // With no box to set the person's text and the transcript apart, a list in the agent's answer and a
+    // notice's digit row read as a menu. That costs the person a press on the key pad on a screen whose
+    // box the reader did not find, never a wrong key.
+    const hits = BOX_IDLES.filter((c) => menuSign(c.texts, null) !== null).length;
+    expect(BOX_IDLES.length).toBeGreaterThan(200);
+    expect(hits / BOX_IDLES.length).toBeLessThanOrEqual(0.15);
   });
 });
 
@@ -147,11 +156,11 @@ describe("the anchored reading (the blind road on a program or an unknown foregr
     expect(hits.length / SHELLS.length).toBeLessThanOrEqual(0.05);
   });
 
-  it("the false rate on idle screens with no box stays where it was measured (30 of 230 on 2026-11-17, above the 5 % goal)", () => {
+  it("the false rate on idle screens with no box stays where it was measured (26 of 242 on 2026-12-23, above the 5 % goal)", () => {
     // An idle agent's answer list sits a few rows over its box and status, as a dialog's options do: with
     // no box, K cannot tell the two apart. Kept for the dialog rate, which comes first.
-    const hits = IDLES.filter((c) => menuSign(c.texts, null, ANCHORED) !== null).length;
-    expect(hits / IDLES.length).toBeLessThanOrEqual(0.14);
+    const hits = BOX_IDLES.filter((c) => menuSign(c.texts, null, ANCHORED) !== null).length;
+    expect(hits / BOX_IDLES.length).toBeLessThanOrEqual(0.12);
   });
 
   it("leaves a found box's reading as it was", () => {

@@ -365,13 +365,19 @@ describe("perturbed fixtures", () => {
 
   it("perturb: a re-wrap at another width keeps most frames", () => {
     let kept = 0;
+    let boxes = 0;
     for (const { fixture } of framed) {
       const rows = fixtureRows(fixture);
       const frame = findInputFrame(rows, IDLE)!;
+      // `rewrap` draws the box anew between two rules. A sign-in field has no bottom rule, so what it draws
+      // is no sign-in screen; those have captures at 40, 61 and 120 columns instead (sign-in.test.ts).
+      if (frame.secret !== undefined) continue;
+      boxes++;
       const rewrapped = perturbations(rows, frame).find((p) => p.name.startsWith("re-wrapped"))!;
       if (findInputFrame(rewrapped.rows, IDLE) !== null) kept++;
     }
-    expect(kept).toBeGreaterThan(framed.length * 0.9);
+    expect(boxes).toBeGreaterThan(200);
+    expect(kept).toBeGreaterThan(boxes * 0.9);
   });
 
   it("perturb: dropping the bottom edge never closes a frame on a different interior", () => {

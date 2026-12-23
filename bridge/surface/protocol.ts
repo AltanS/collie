@@ -320,7 +320,7 @@ import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
 import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
-import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
+import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInPending, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
 import { liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
 import type { AboveNotice } from "../../web/src/lib/surface/notice.ts";
 import type { CommandListRows, FooterRow, OtherScreenRow, Profile, ProfileMatch, QueuedRow, SteerWitness } from "../../web/src/lib/surface/profile.ts";
@@ -7742,9 +7742,10 @@ export class SendProtocol {
         rejected.words = said[said.length - 1]!;
         return "fail";
       }
-      // The field still up (it may hold the code while the agent checks it). A box with no field, the
-      // agent's own composer back (pi), is the field gone as surely as no box.
-      if (snap.frame?.secret !== undefined) {
+      // The field still up (it may hold the code while the agent checks it), or gone with the agent's own
+      // word that it still checks (`idle.signInPending`, a spinner two reads may catch on one glyph). A box
+      // with no field, the agent's own composer back (pi), is the field gone as surely as no box.
+      if (snap.frame?.secret !== undefined || (idle !== undefined && signInPending(snap.texts, idle))) {
         fieldGone = null;
         return "wait";
       }

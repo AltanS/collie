@@ -1360,6 +1360,106 @@
    "version": "2.1.353",
    "state": "idle"
   },
+  "claude--v2357-first-run-bad-code--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "dialog"
+  },
+  "claude--v2357-first-run-finishing--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "other"
+  },
+  "claude--v2357-first-run-methods--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "dialog"
+  },
+  "claude--v2357-first-run-url--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "idle"
+  },
+  "claude--v2357-first-run-url--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "idle"
+  },
+  "claude--v2357-first-run-url--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "idle"
+  },
+  "claude--v2357-first-run-url-pasted--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "draft"
+  },
+  "claude--v2357-first-run-url-typed--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "draft"
+  },
+  "claude--v2357-login-bad-code--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "dialog"
+  },
+  "claude--v2357-login-bad-code--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "dialog"
+  },
+  "claude--v2357-login-console-methods--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "dialog"
+  },
+  "claude--v2357-login-console-url--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "idle"
+  },
+  "claude--v2357-login-finishing--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "other"
+  },
+  "claude--v2357-login-methods--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "dialog"
+  },
+  "claude--v2357-login-url--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "idle"
+  },
+  "claude--v2357-login-url--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "idle"
+  },
+  "claude--v2357-login-url--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "idle"
+  },
+  "claude--v2357-login-url-pasted--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "draft"
+  },
+  "claude--v2357-login-url-pasted--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "draft"
+  },
+  "claude--v2357-login-url-typed--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.357",
+   "state": "draft"
+  },
   "claude--v2304-ask-no-question-mark--w135.txt": {
    "harness": "claude",
    "version": "2.1.304",
