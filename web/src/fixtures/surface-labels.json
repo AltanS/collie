@@ -1350,6 +1350,16 @@
    "version": "2.1.306",
    "state": "idle"
   },
+  "claude--v2332-survey-cut-gap-row--w54.txt": {
+   "harness": "claude",
+   "version": "2.1.332",
+   "state": "idle"
+  },
+  "claude--v2353-transcript-survey-wrapped-head--w69.txt": {
+   "harness": "claude",
+   "version": "2.1.353",
+   "state": "idle"
+  },
   "claude--v2304-ask-no-question-mark--w135.txt": {
    "harness": "claude",
    "version": "2.1.304",

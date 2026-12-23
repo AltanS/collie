@@ -224,6 +224,9 @@ describe("parity with the old walk on the real corpus", () => {
     "claude--v2303-titled-edge-working--w160.txt",
     // The survey's transcript question, 2.1.306 (captured 2026-10-21): the box stands under it.
     "claude--v2306-transcript-survey--w153.txt",
+    // The two survey questions on a narrow pane (2.1.332 at 54 columns, 2.1.353 at 69): the box stands under them.
+    "claude--v2332-survey-cut-gap-row--w54.txt",
+    "claude--v2353-transcript-survey-wrapped-head--w69.txt",
     "claude--v2307-auth-refresh-before-output--w61.txt",
     "claude--v2307-auth-refresh-output--w61.txt",
     "claude--v2309-auth-refresh-locked--w120.txt",

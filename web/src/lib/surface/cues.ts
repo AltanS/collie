@@ -578,7 +578,7 @@ function withoutOwnPrompt(rows: readonly FrameRow[], frame: Frame): readonly Fra
  */
 export function noticeOver(texts: readonly string[], frame: Frame | null, idle: IdleProfile | null): AboveNotice | null {
   if (frame === null || idle === null) return null;
-  return readAboveNotice(texts, frame.top, idle.notices ?? [], idle.noticeGaps ?? []);
+  return readAboveNotice(texts, frame.top, idle.notices ?? [], idle.noticeGaps ?? [], idle.noticeGapItems ?? []);
 }
 
 /**

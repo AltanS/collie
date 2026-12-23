@@ -216,7 +216,8 @@ The rule today: [0151](./0151-a-dialog-becomes-a-card-by-its-own-words-and-a-tap
 | [0072](./0072-a-two-pane-box-pans.md) | A frame row with a column junction anchors a table run, so a two-pane box pans. | Retired: the rule lives in `web/src/lib/table-run.ts` |
 | [0080](./0080-a-pointed-list-is-walked-verified-then-confirmed.md) | A tap on a pointed row is walked, verified by a fresh read, then confirmed. | Accepted |
 | [0108](./0108-a-dialog-over-live-chrome-declares-its-tail.md) | A dialog over live chrome declares how many rows lie below it (`bindTail`). | Superseded by 0151 |
-| [0109](./0109-an-above-prompt-notice-is-not-a-modal.md) | An above-prompt notice whose keys act on a one-character box is not a modal. | Accepted |
+| [0109](./0109-an-above-prompt-notice-is-not-a-modal.md) | An above-prompt notice whose keys act on a one-character box is not a modal. | Accepted, amended in scope by 0210 |
+| [0210](./0210-a-notice-a-narrow-pane-wrapped-or-cut-still-reads.md) | A notice a narrow pane wrapped or cut still reads: a head joins over up to three rows where the width broke it, and a gap row may be named items cut with `…` after their stems. | Accepted |
 | [0113](./0113-an-askuserquestion-answer-is-typed-into-its-field.md) | An AskUserQuestion answer is typed into its field. | Accepted |
 | [0159](./0159-the-sign-in-box-is-known-by-its-shape-and-place-and-its-title-is-a-label.md) | The sign-in box over the input box is known by its shape and place; an unknown title lifts only a keyless box with a link. | Accepted |
 | [0183](./0183-a-dialog-with-no-top-edge-is-answered-with-the-keys.md) | A dialog with no top edge (taller than the screen) is refused before any key; its ask carries `edge: "missing"`, and its card offers no option, only the keys sentence and the Keys pad. | Accepted |

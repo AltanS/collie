@@ -155,6 +155,16 @@ export interface NoticeHead {
   readonly letters?: true;
 }
 
+/**
+ * One item of a gap row (`idle.noticeGapItems`) as the harness prints it: a stem, then the rest. A
+ * narrow pane may cut the item short with "…" anywhere after its stem, so the stem is the least of it
+ * that must show. `{n}` in the rest stands for a token count as Claude Code prints it (`12`, `48.3k`).
+ */
+export interface NoticeGapItem {
+  readonly stem: string;
+  readonly rest: string;
+}
+
 /** A named row under the box (`idle.volatile.below.footerRows`). */
 export interface FooterRow {
   /** What the row is, for a trace or a log line. */
@@ -908,6 +918,13 @@ export interface Profile {
      * the notice. Any other row there is no notice. Read only beside `idle.notices`. Optional.
      */
     readonly noticeGaps?: readonly string[];
+    /**
+     * Items a gap row between a notice's key row and the box's top edge is made of, for a row a
+     * narrow pane cut short: one to three items joined by ` · `, each printed whole or cut with "…"
+     * after its stem. The reader skips such a row as it skips a `noticeGaps` row. Read only beside
+     * `idle.notices`. Optional.
+     */
+    readonly noticeGapItems?: readonly NoticeGapItem[];
     /**
      * Other shapes of the same box, tried in order when `frame` finds none. A harness whose border
      * style the person can change (OMP) draws more than one. Each is a full frame as `frame` is.
@@ -1682,6 +1699,25 @@ function parseNoticeGaps(value: JsonValue | undefined): string[] {
   });
 }
 
+/** The fewest characters a gap item's stem holds: a cut row must show this much of an item to be skipped. */
+const MIN_GAP_STEM = 6;
+/** A keyed item as a notice prints one (`1: Bad`, `y: Yes`): no gap item may hold one, so a cut key row is never a gap. */
+const KEYED_ITEM = /(?:^|\s)[A-Za-z0-9][:)]/u;
+
+/** `idle.noticeGapItems`: each an object with a stem of at least {@link MIN_GAP_STEM} characters and a non-empty rest, neither holding "…" or a key, only the rest holding `{n}`. */
+function parseNoticeGapItems(value: JsonValue | undefined): NoticeGapItem[] {
+  const path = "idle.noticeGapItems";
+  return list(value, path).map((item, i) => {
+    const at = `${path}[${String(i)}]`;
+    const node = object(item, at);
+    const stem = text(field(node, "stem", at), `${at}.stem`);
+    if ([...stem.trim()].length < MIN_GAP_STEM || stem.includes("…") || stem.includes("{") || KEYED_ITEM.test(stem)) fail(`${at}.stem`, `must be text of at least ${String(MIN_GAP_STEM)} characters with no "…", no placeholder and no key`);
+    const rest = text(field(node, "rest", at), `${at}.rest`);
+    if (rest.includes("…") || rest.replaceAll("{n}", "").includes("{") || KEYED_ITEM.test(rest)) fail(`${at}.rest`, "must be text with no \"…\", no placeholder but {n} and no key");
+    return { stem, rest };
+  });
+}
+
 /** A list of foreground colours: at least one, each written `rgb(r,g,b)` as the ANSI reader gives it, none twice. */
 function colourList(value: JsonValue, path: string): string[] {
   const fg = textList(value, path, 1);
@@ -1979,7 +2015,8 @@ export function parseProfile(raw: JsonValue): Profile {
   const withDialogs: Profile["idle"] = idleNode.promptEchoes === true ? { ...withDialogs0, promptEchoes: true } : withDialogs0;
   const withNotices: Profile["idle"] = idleNode.notices === undefined ? withDialogs : { ...withDialogs, notices: parseNotices(idleNode.notices) };
   const withGaps: Profile["idle"] = idleNode.noticeGaps === undefined ? withNotices : { ...withNotices, noticeGaps: parseNoticeGaps(idleNode.noticeGaps) };
-  const withHint: Profile["idle"] = idleNode.inlineHint === undefined ? withGaps : { ...withGaps, inlineHint: parseInlineHint(idleNode.inlineHint) };
+  const withGapItems: Profile["idle"] = idleNode.noticeGapItems === undefined ? withGaps : { ...withGaps, noticeGapItems: parseNoticeGapItems(idleNode.noticeGapItems) };
+  const withHint: Profile["idle"] = idleNode.inlineHint === undefined ? withGapItems : { ...withGapItems, inlineHint: parseInlineHint(idleNode.inlineHint) };
   const idleBlock: Profile["idle"] =
     idleNode.answerPrompt === undefined ? withHint : { ...withHint, answerPrompt: pattern(idleNode.answerPrompt, "idle.answerPrompt").source };
 

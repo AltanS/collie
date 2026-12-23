@@ -130,7 +130,15 @@
       "^ +\\d{1,3}% until auto(?:-[\\w…]*)?$",
       "^ *(?:◎ /[a-z][a-z0-9:_-]+(?: [a-z][a-z0-9…-]+(?: \\(<?\\d+[a-z](?: ?\\d+[a-z])*\\))?| \\(<?\\d+[a-z](?: ?\\d+[a-z])*\\))|new task\\? /clear to save \\d{1,3}(?:\\.\\d)?[km]? tokens|✔ Update installed · (?:Restart to (?:update|apply)|/restart to apply))(?: · (?:◎ /[a-z][a-z0-9:_-]+(?: [a-z][a-z0-9…-]+(?: \\(<?\\d+[a-z](?: ?\\d+[a-z])*\\))?| \\(<?\\d+[a-z](?: ?\\d+[a-z])*\\))|new task\\? /clear to save \\d{1,3}(?:\\.\\d)?[km]? tokens|✔ Update installed · (?:Restart to (?:update|apply)|/restart to apply))){0,2}$"
     ],
-    "noticeGapsNote": "Right-aligned status rows Claude Code draws between a notice's keys and the input box's top edge: limit usage (2.1.302), verbose token count (2.1.317), context percent until auto-compact (2.1.317, issue 705), and the middot-joined right-aligned pill row combining the `◎ /<cmd> <status> (<dur>)` status pill (2.1.346, issue 927), the idle `new task? /clear to save <n> tokens` hint (2.1.316), and `✔ Update installed · Restart to update|Restart to apply|/restart to apply` (2.1.303-2.1.314)."
+    "noticeGapsNote": "Right-aligned status rows Claude Code draws between a notice's keys and the input box's top edge: limit usage (2.1.302), verbose token count (2.1.317), context percent until auto-compact (2.1.317, issue 705), and the middot-joined right-aligned pill row combining the `◎ /<cmd> <status> (<dur>)` status pill (2.1.346, issue 927), the idle `new task? /clear to save <n> tokens` hint (2.1.316), and `✔ Update installed · Restart to update|Restart to apply|/restart to apply` (2.1.303-2.1.314).",
+    "noticeGapItems": [
+      { "stem": "new task?", "rest": " /clear to save {n} tokens" },
+      { "stem": "✔ Update", "rest": " installed · Restart to update" },
+      { "stem": "✔ Update", "rest": " installed · Restart to apply" },
+      { "stem": "✔ Update", "rest": " installed · /restart to apply" },
+      { "stem": "✔ Update", "rest": " installed · restart to apply" }
+    ],
+    "noticeGapItemsNote": "The items of the middot-joined gap row, for a row a narrow pane cut short: Claude Code draws each item with Ink's wrap: \"truncate\", which cuts it with \"…\" (2.1.332 at 54 columns: `new task? /clear to… · ✔ Update installed · resta…`). The native updater's own wording is `Update installed · restart to apply`, lower case, in the 2.1.330-2.1.336 bundles."
   },
   "keys": {
     "submit": ["Enter"],

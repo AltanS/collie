@@ -4645,3 +4645,12 @@ and `walk-pairs.ts`.
 | `omp--v19-7-0-switch-quick-roles--w160.txt` | `dialog` | `@` quick-roles state (`Quick role switch …`): declined by `switch.ts`, Escape card via `modal.ts` |
 | `omp--v19-7-0-switch-task--w160.txt` | `dialog` | `Alt+P` task-model state (`Switch Task Model`): declined by `switch.ts`, Escape card via `modal.ts` |
 | `omp--v19-7-0-switch-nomatch--w160.txt` | `dialog` | Search `zzzznomatch` (`No matching models`): declined by `switch.ts`, Escape card via `modal.ts` |
+
+## The survey questions on a narrow pane (field screens of 2026-12-22 and 12-23, Herdr ANSI)
+
+Two field screens a phone could not read, saved with `herdr pane read --source visible --format ansi` and cut to the row of the last turn's `✻` summary. Transport CRLF is normalized to LF. Privacy: the session titles in the box's top edge, the faint suggestion in the box and the project name in the statusline were replaced with text of the same display width (`#233 demo session`, `#313 demo thread`, `clear the cache.`, `stop the log`, `demo-project`), so every rule and column is unchanged.
+
+| Fixture | State | Reads as |
+| --- | --- | --- |
+| `claude--v2353-transcript-survey-wrapped-head--w69.txt` | 2.1.353 on Linux, 69 columns: the transcript question's head wrapped onto two rows, the update row under the keys | a `y`/`n`/`d` card over a live, empty box |
+| `claude--v2332-survey-cut-gap-row--w54.txt` | 2.1.332 on macOS, 54 columns: the rating survey (`⏺`) over `new task? /clear to… · ✔ Update installed · resta…` | a `1`/`2`/`3`/`0` card over a live, empty box |

@@ -12,6 +12,7 @@ import { requireProfile } from "./profile";
 const IDLE = requireProfile("claude").idle;
 const NOTICES = IDLE.notices ?? [];
 const GAPS = IDLE.noticeGaps ?? [];
+const GAP_ITEMS = IDLE.noticeGapItems ?? [];
 const RULE = "─".repeat(60);
 const HEAD = "✦ Heads up · With GitHub triggers, anyone who files an issue can put text in front of a session";
 const KEYS = "  1: Learn more   2: Knew this already   0: Dismiss";
@@ -41,7 +42,7 @@ const SEEN = [
 function noticeOf(rows: ReturnType<typeof plainRows>) {
   const frame = findInputFrame(rows, IDLE);
   expect(frame).not.toBeNull();
-  return readAboveNotice(rows.map(rowText), frame!.top, NOTICES, GAPS);
+  return readAboveNotice(rows.map(rowText), frame!.top, NOTICES, GAPS, GAP_ITEMS);
 }
 
 function screen(over: readonly string[]): ReturnType<typeof plainRows> {
@@ -230,8 +231,8 @@ describe("readAboveNotice", () => {
     const lettered = [{ head: "^● Can Anthropic look", letters: true as const }];
     const rows = plainRows(["● done", "", "● Can Anthropic look   1: Yes   2: No", RULE, "❯ ", RULE, "  model · ctx 3%"]);
     const frame = findInputFrame(rows, IDLE);
-    expect(readAboveNotice(rows.map(rowText), frame!.top, lettered, GAPS)).toBeNull();
-    expect(readAboveNotice(rows.map(rowText), frame!.top, [{ head: "^● Can Anthropic look" }], GAPS)?.keys.map((k) => k.key)).toEqual(["1", "2"]);
+    expect(readAboveNotice(rows.map(rowText), frame!.top, lettered, GAPS, GAP_ITEMS)).toBeNull();
+    expect(readAboveNotice(rows.map(rowText), frame!.top, [{ head: "^● Can Anthropic look" }], GAPS, GAP_ITEMS)?.keys.map((k) => k.key)).toEqual(["1", "2"]);
   });
 
   it("does not read the survey's head when the agent's prose quotes it with other rows under it", () => {
@@ -266,7 +267,7 @@ describe("readAboveNotice", () => {
 
   it("reads nothing with no notice shapes", () => {
     const rows = fixtureRows("claude--v2302-heads-up-above-box--w142.txt");
-    expect(readAboveNotice(rows.map(rowText), findInputFrame(rows, IDLE)!.top, [], GAPS)).toBeNull();
+    expect(readAboveNotice(rows.map(rowText), findInputFrame(rows, IDLE)!.top, [], GAPS, GAP_ITEMS)).toBeNull();
   });
 });
 

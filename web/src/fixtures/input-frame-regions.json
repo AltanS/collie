@@ -3335,6 +3335,22 @@
   }
  },
  {
+  "fixture": "claude--v2332-survey-cut-gap-row--w54.txt",
+  "frame": {
+   "top": 5,
+   "prompt": 6,
+   "bottom": 7,
+   "label": "#313 demo thread",
+   "text": "stop the log",
+   "placeholder": true,
+   "status": {
+    "first": 8,
+    "last": 10
+   },
+   "footer": null
+  }
+ },
+ {
   "fixture": "claude--v2336-multiselect-review--w139.txt",
   "frame": null
  },
@@ -3345,6 +3361,22 @@
  {
   "fixture": "claude--v2336-wizard-review-unanswered--w139.txt",
   "frame": null
+ },
+ {
+  "fixture": "claude--v2353-transcript-survey-wrapped-head--w69.txt",
+  "frame": {
+   "top": 8,
+   "prompt": 9,
+   "bottom": 10,
+   "label": "#233 demo session",
+   "text": "clear the cache.",
+   "placeholder": true,
+   "status": {
+    "first": 11,
+    "last": 14
+   },
+   "footer": null
+  }
  },
  {
   "fixture": "claude--wizard-multiselect-checked.txt",
