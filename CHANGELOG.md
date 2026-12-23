@@ -23,18 +23,15 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
-### Fixed
-
-- **A note you take over from the terminal is sent once.** Take over copies the text that waits in the agent's box to your phone, and sending it could type it a second time. When the box already holds the same words, Collie now submits them as they are. If you add words to a note you took over, the phone offers Replace and no longer Add to it, because that would repeat the note. A shell line (`!`) in the box is never submitted this way: the phone shows it and asks first. Nothing to turn on. Thanks @marcodelpin (#965).
-- **Claude Code commands run by their other name too.** Claude Code gives some commands two names and lists them as one, such as `/changelog (release-notes)`. Collie took the listed name for another command and left your text in the box. Either name now runs from the phone. Nothing to turn on. Thanks @marcodelpin (#963).
-- **A Claude Code list that fills a tall terminal has its buttons.** On a terminal of more than about 60 rows, Collie did not see where a long list began, such as the version picker of `/changelog`, so the phone showed no buttons for it. Nothing to turn on. Thanks @marcodelpin (#964).
-
 ## [1.33.3] - 2026-12-23
 
 ### Fixed
 
 - **You can sign in to Claude Code from the phone again.** Since Claude Code 2.1.353 the field for the sign-in code looks different, so Collie did not recognise it, and a code from the phone was not submitted. The card with the link and the separate code field work again, for `/login` and for the first start of a new account, and when Claude Code refuses a code, the phone shows its reason. A code that did not go through also stayed for up to seven days in a Collie file that only your own user can read; Collie does not store it any more. Nothing to turn on. Thanks @hubrix (#961). ([b4e0942](https://github.com/AltanS/collie/commit/b4e0942))
 - **Claude Code's survey questions show their buttons on a narrow pane again.** On a pane as narrow as a phone, Claude Code wraps the survey question or cuts the row under it short. Collie then showed no buttons and refused every message until someone answered at the keyboard. Nothing to turn on. Thanks @OowhitecatoO (#962). ([93a5d6c](https://github.com/AltanS/collie/commit/93a5d6c))
+- **A note you take over from the terminal is sent once.** Take over copies the text that waits in the agent's box to your phone, and sending it could type it a second time. When the box already holds the same words, Collie now submits them as they are. If you add words to a note you took over, the phone offers Replace and Cancel, and no longer Add to it, because that would repeat the note. A shell line (`!`) in the box is never submitted this way: the phone shows it and asks first. Nothing to turn on. Thanks @marcodelpin (#965). ([3c4f1a7](https://github.com/AltanS/collie/commit/3c4f1a7))
+- **Claude Code commands run by their other name too.** Claude Code gives some commands two names and lists them as one, such as `/changelog (release-notes)`. Collie took the listed name for another command and left your text in the box. Either name now runs from the phone. Nothing to turn on. Thanks @marcodelpin (#963). ([0d047d4](https://github.com/AltanS/collie/commit/0d047d4))
+- **A Claude Code list that fills a tall terminal has its buttons.** When a list such as the version picker of `/changelog` filled a terminal of more than about 60 rows, Collie did not see where it began, and the phone showed no buttons. Nothing to turn on. Thanks @marcodelpin (#964). ([ce727b8](https://github.com/AltanS/collie/commit/ce727b8))
 
 ## [1.33.2] - 2026-12-21
 
