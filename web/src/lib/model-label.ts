@@ -26,6 +26,17 @@ function withoutControls(raw: string): string {
   );
 }
 
+/** What follows a colon that belongs to the model's name: Ollama's `:30b`, OpenRouter's `:free`, Bedrock's `:0`. */
+const TAG = /^(?:\d\S*|latest|cloud|free)$/i;
+
+/** The model's own name. `gateway/vendor/model` and `provider:model` both end in it, but it may hold a colon itself. */
+function withoutProvider(name: string): string {
+  const slash = name.lastIndexOf("/");
+  if (slash !== -1) return name.slice(slash + 1);
+  const rest = name.slice(name.indexOf(":") + 1);
+  return TAG.test(rest) ? name : rest;
+}
+
 /** The short label for a pane's model, or null when there is nothing to show. */
 export function modelLabel(raw: string | undefined): string | null {
   if (raw === undefined) return null;
@@ -33,8 +44,7 @@ export function modelLabel(raw: string | undefined): string | null {
     .replace(/\[[^\]]*\]/g, "")
     .replace(/\([^)]*\)/g, "")
     .trim();
-  // `provider:model` and `gateway/vendor/model` both end in the model's own name.
-  name = name.slice(Math.max(name.lastIndexOf(":"), name.lastIndexOf("/")) + 1).trim();
+  name = withoutProvider(name).trim();
   if (name === "" || name === "<synthetic>") return null;
   const claude = CLAUDE_ID.exec(name);
   if (claude !== null) {
