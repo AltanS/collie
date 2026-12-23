@@ -197,6 +197,45 @@ describe("Composer on the Send Protocol (M56 specs 05 and 06)", () => {
     expect(screen.getByPlaceholderText(/type a reply/i)).toHaveValue("same words");
   });
 
+  // The box was submitted and its answer was lost: a plain send would type the words a second time.
+  it("the tap after a lost answer to that submit asks for the same request again, never a new send", async () => {
+    const user = userEvent.setup();
+    const { sends } = bridge([
+      { body: { receipt: receipt("refused", "draft_present"), offers: ["append", "replace", "cancel"], rowsHash: "h1", draftText: "same words" } },
+      { status: 500 },
+      { body: { receipt: receipt("sent"), offers: [] } },
+    ]);
+    renderComposer();
+    await user.type(screen.getByPlaceholderText(/type a reply/i), "same words");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sends).toHaveLength(2));
+    await waitFor(() => expect(screen.getByPlaceholderText(/type a reply/i)).toHaveValue("same words"));
+    await user.click(await screen.findByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(sends).toHaveLength(3));
+    expect(sends[2]).toMatchObject({ id: sends[1]!.id, text: "same words", mode: "submit", rowsHash: "h1" });
+    await waitFor(() => expect(screen.getByPlaceholderText(/type a reply/i)).toHaveValue(""));
+    expect(sends).toHaveLength(3);
+  });
+
+  it("other words after a lost answer to that submit are a send of their own", async () => {
+    const user = userEvent.setup();
+    const { sends } = bridge([
+      { body: { receipt: receipt("refused", "draft_present"), offers: ["append", "replace", "cancel"], rowsHash: "h1", draftText: "same words" } },
+      { status: 500 },
+      { body: { receipt: receipt("sent"), offers: [] } },
+    ]);
+    renderComposer();
+    await user.type(screen.getByPlaceholderText(/type a reply/i), "same words");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sends).toHaveLength(2));
+    await waitFor(() => expect(screen.getByPlaceholderText(/type a reply/i)).toHaveValue("same words"));
+    await user.type(screen.getByPlaceholderText(/type a reply/i), " and more");
+    await user.click(await screen.findByRole("button", { name: /^Send/ }));
+    await waitFor(() => expect(sends).toHaveLength(3));
+    expect(sends[2]).toMatchObject({ text: "same words and more", mode: "send" });
+    expect(sends[2]!.id).not.toBe(sends[1]!.id);
+  });
+
   // The independent review of 2026-12-23: the box empties at the tap, so the next message may already be there.
   it("words typed while the first request runs stay in the box when the same text is submitted", async () => {
     const user = userEvent.setup();

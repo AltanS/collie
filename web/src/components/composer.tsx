@@ -44,7 +44,7 @@ import { HeldCard, drawnHeldRows, type HeldAction } from "@/components/composer-
 import { offerMode, overridePasses, type SendNote } from "@/lib/send-protocol";
 import { continuesTakenOver, isSameDraft } from "@/lib/same-draft";
 import { SecretField } from "@/components/secret-field";
-import { modeFor, sendText } from "@/lib/reply-action";
+import { modeFor, sendText, unansweredSubmit } from "@/lib/reply-action";
 import { viewRefusalKey, type ViewRequestNote } from "@/lib/agent-view/reader";
 import { fieldLocked, sendSlot, unreachable, type SendSlot } from "@/lib/send-slot";
 import { wayOut } from "@/lib/way-out";
@@ -2618,11 +2618,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       if (isDraft && !secret && resend === undefined && view === undefined && t.trim() !== "" && composeLine(draftAtSend, sentFrom.chips, isShell).trim() === t.trim() && !secretDraftRef.current && noEchoRef.current === null) {
         calm = startCalm(sentFrom, t, mode, seenUserUuids, sentAt);
       }
-      let res = await sendText(view === undefined ? base : { ...base, view });
+      const plainSend = mode === "send" && rowsHash === null && !capAck && !override && !secret && resend === undefined && view === undefined && when === undefined;
+      // The last tap submitted this text from the box and no answer came: this tap asks for that request again.
+      const unanswered = plainSend ? unansweredSubmit(base.held, t) : null;
+      let res = await sendText(view === undefined ? (unanswered === null ? base : { ...base, mode: "submit", rowsHash: unanswered }) : { ...base, view });
       // The box already holds this very text (Take over copies it to the phone and leaves the box as it is): the
       // box is submitted as it stands, on the rows the refusal read, so the words go out once (2026-12-23). One
       // more request of the SAME send: what the person typed since the tap is theirs, and the box settles once.
-      if (mode === "send" && !override && !secret && resend === undefined && view === undefined && when === undefined && res.status === "answered" && res.reply.reason === "draft_present" && res.reply.rowsHash !== null && isSameDraft(t, res.reply, takenOverRef.current)) {
+      if (plainSend && unanswered === null && res.status === "answered" && res.reply.reason === "draft_present" && res.reply.rowsHash !== null && isSameDraft(t, res.reply, takenOverRef.current)) {
         res = await sendText({ ...base, mode: "submit", rowsHash: res.reply.rowsHash, held: null });
       }
       if (res.status === "noAnswer") {
