@@ -17,6 +17,11 @@ describe("modelLabel", () => {
     ["anthropic:claude-opus-5-5", "Opus 5.5"],
     ["openrouter:openai/gpt-5.6-sol", "gpt-5.6-sol"],
     ["openrouter:anthropic/claude-opus-4", "Opus 4"],
+    // A tag after the model's own colon is part of its name, never the whole label.
+    ["openrouter:deepseek/deepseek-r1:free", "deepseek-r1:free"],
+    ["ollama:qwen3-coder:30b", "qwen3-coder:30b"],
+    ["gpt-oss:20b", "gpt-oss:20b"],
+    ["ollama:gpt-oss:latest", "gpt-oss:latest"],
     // Every other name is printed as the harness wrote it.
     ["gpt-5.6-codex", "gpt-5.6-codex"],
   ])("%s reads as %s", (raw, label) => {
