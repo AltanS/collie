@@ -465,7 +465,73 @@ export function startUnsupervised(deps: LifecycleDeps): number {
   return EXIT.OK;
 }
 
+/**
+ * This instance's systemd unit when another manager owns the file (ADR 0211), or null when it is
+ * Collie's own or not there. Collie writes its unit in place as a regular file it can write again, so
+ * two shapes are not Collie's: a symlink, also one whose target is gone (Home Manager links its units in
+ * from the Nix store), and a file this user may not write. `writable` that cannot answer is not a no.
+ *
+ * Asked BEFORE anything is stopped: `systemctl disable` deletes a unit that is a symlink, so a stop
+ * that asks afterwards finds nothing left to protect. The file is read first, so an install with
+ * Collie's own unit makes no extra call.
+ */
+export function foreignUnit(
+  deps: Pick<LifecycleDeps, "files" | "exec" | "host"> & { readonly ctx: Pick<CliContext, "home" | "instance" | "env"> },
+): ForeignUnit | null {
+  if (deps.host.platform !== "linux") return null;
+  const file = unitFilePath(deps.ctx.home, deps.ctx.instance);
+  const type = deps.files.entryType(file);
+  const theirs = type === "symlink" || (type === "file" && deps.files.writable(file) === false);
+  if (!theirs || supervisionTier(deps.exec, deps.host, deps.ctx.env) !== "systemd") return null;
+  return { unit: unitName(deps.ctx.instance), file };
+}
+
+/** A systemd unit another manager owns: its name for `systemctl`, and where its file sits. */
+export interface ForeignUnit {
+  readonly unit: string;
+  readonly file: string;
+}
+
+/** `systemctl stop`'s exit code for a unit systemd does not know: nothing runs, so nothing to stop. */
+const SYSTEMCTL_NOT_LOADED = 5;
+
+/**
+ * The whole of what Collie does to a unit another manager owns ({@link foreignUnit}): ask systemd to
+ * start, stop or restart it. Never `enable` or `disable`, which add and delete links, and never a
+ * write. A start and a restart reload the units first: a person who edited the file means the new text,
+ * and systemd would run the old one and only warn. Prints the reason of a refusal; true when systemd
+ * did it.
+ */
+export function driveForeignUnit(
+  deps: Pick<LifecycleDeps, "exec" | "io">,
+  foreign: ForeignUnit,
+  action: "start" | "stop" | "restart",
+): boolean {
+  if (action !== "stop") reloadUnits(deps);
+  const r = deps.exec.capture("systemctl", ["--user", action, foreign.unit]);
+  if (r.found && (r.code === 0 || (action === "stop" && r.code === SYSTEMCTL_NOT_LOADED))) return true;
+  if (r.stderr.trim() !== "") deps.io.err(r.stderr.trimEnd());
+  deps.io.err(`error: systemctl --user ${action} ${foreign.unit} failed`);
+  deps.io.err(`       Collie does not manage this unit (${foreign.file}): it is a link, or a file you cannot write.`);
+  deps.io.err("       Look at it where it is declared. To hand it to Collie, remove that file and run `collie start`.");
+  return false;
+}
+
+/** Have systemd read the unit files again. It changes no file and stops nothing. */
+export function reloadUnits(deps: Pick<LifecycleDeps, "exec">): void {
+  deps.exec.capture("systemctl", ["--user", "daemon-reload"]);
+}
+
+/** Start or restart a unit another manager owns, with the `bridge started` line of the other tiers. */
+function launchForeignUnit(deps: LifecycleDeps, foreign: ForeignUnit, action: "start" | "restart"): number {
+  if (!driveForeignUnit(deps, foreign, action)) return EXIT.FAIL;
+  deps.io.out(`bridge ${action}ed (systemd --user: ${foreign.unit}, a unit Collie does not manage)`);
+  return EXIT.OK;
+}
+
 function startSystemd(deps: LifecycleDeps): number {
+  const foreign = foreignUnit(deps);
+  if (foreign !== null) return launchForeignUnit(deps, foreign, "start");
   if (!writeUnit(deps)) return EXIT.FAIL;
   const unit = unitName(deps.ctx.instance);
   const r = deps.exec.capture("systemctl", ["--user", "enable", "--now", unit]);
@@ -1080,8 +1146,11 @@ export interface ServiceBackend {
    * that could not tell whether the bridge stopped; it printed its own reason.
    */
   stop(deps: LifecycleDeps, verb?: StopVerb): void | number | Promise<void | number>;
-  /** After `stop`: remove the service definition and every record of it. */
-  remove(deps: LifecycleDeps): void;
+  /**
+   * After `stop`: remove the service definition and every record of it. A returned path is a
+   * definition that is not Collie's, which was left in place.
+   */
+  remove(deps: LifecycleDeps): void | string;
   /** The banner's `service` value. */
   describe(deps: LifecycleDeps): string;
   /** A restart of its own; `null` (or no method) takes `stop` then `start`. */
@@ -1096,10 +1165,29 @@ const pidfileDescription = (deps: LifecycleDeps): string | undefined =>
 const BACKENDS = {
   systemd: {
     start: startSystemd,
-    stop(deps) {
-      deps.exec.capture("systemctl", ["--user", "disable", "--now", unitName(deps.ctx.instance)]);
+    stop(deps, verb = "stop") {
+      const foreign = foreignUnit(deps);
+      if (foreign === null) {
+        deps.exec.capture("systemctl", ["--user", "disable", "--now", unitName(deps.ctx.instance)]);
+        return EXIT.OK;
+      }
+      if (!driveForeignUnit(deps, foreign, "stop")) return EXIT.FAIL;
+      if (verb === "stop") {
+        deps.io.out(`note: Collie does not manage the unit ${foreign.unit} (${foreign.file}), so it was stopped and not disabled.`);
+        deps.io.out("      It can start again at the next login. To keep it stopped, disable it where it is declared.");
+      }
+      return EXIT.OK;
+    },
+    // A unit of another manager is restarted in place (ADR 0211). Collie's own takes `stop` + `start`,
+    // which writes the unit again from this build.
+    restart(deps) {
+      const foreign = foreignUnit(deps);
+      if (foreign === null) return Promise.resolve(null);
+      return launchBridge(deps, () => launchForeignUnit(deps, foreign, "restart"));
     },
     remove(deps) {
+      const foreign = foreignUnit(deps);
+      if (foreign !== null) return foreign.file;
       deps.files.remove(unitFilePath(deps.ctx.home, deps.ctx.instance));
       deps.exec.capture("systemctl", ["--user", "daemon-reload"]);
       deps.exec.capture("systemctl", ["--user", "reset-failed", unitName(deps.ctx.instance)]);
@@ -1226,11 +1314,14 @@ async function startBridge(deps: LifecycleDeps): Promise<number> {
 }
 
 /** Build if needed, start the service, publish the front door, print the banner. */
-async function launchBridge(deps: LifecycleDeps): Promise<number> {
+async function launchBridge(
+  deps: LifecycleDeps,
+  launch: () => number | Promise<number> = () => serviceBackend(deps).start(deps),
+): Promise<number> {
   // The lazy first build. It warns rather than fails: a host whose UI won't build still gets its
   // API, and the 503 is legible where a refused `start` is not.
   ensureBuild(deps);
-  const started = await serviceBackend(deps).start(deps);
+  const started = await launch();
   if (started !== EXIT.OK) return started;
 
   // A front door that won't come up must not abort `start`. The bridge is already running on
@@ -1287,11 +1378,17 @@ export async function cmdUninstall(deps: LifecycleDeps): Promise<number> {
   const unserved = cmdUnserve(deps);
   if (unserved !== EXIT.OK) return unserved;
 
-  serviceBackend(deps).remove(deps);
+  const left = serviceBackend(deps).remove(deps);
   deps.files.remove(pidFilePath(deps.ctx.configDir, deps.ctx.instance));
-  deps.io.out(
-    "✓ uninstalled: service stopped & disabled, service definition removed, Collie's tailscale serve mapping removed",
-  );
+  if (left === undefined) {
+    deps.io.out(
+      "✓ uninstalled: service stopped & disabled, service definition removed, Collie's tailscale serve mapping removed",
+    );
+  } else {
+    deps.io.out("✓ uninstalled: service stopped, Collie's tailscale serve mapping removed");
+    deps.io.out(`  kept: ${left}, a service definition Collie does not manage. It can start the bridge again at the`);
+    deps.io.out("  next login, so remove it where it is declared.");
+  }
   // The data path's parts (M99 spec 09) are one per machine user, shared by every instance: they go
   // only with the last installed instance, so an uninstall of one lane never breaks another.
   // Behind a dynamic import: the parts are embedded as text, and this module sits on the bare-checkout

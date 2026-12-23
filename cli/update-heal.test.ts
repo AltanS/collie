@@ -22,6 +22,7 @@ import {
   type Harness,
   type HealthReply,
   INST,
+  LINKED,
   LS_REMOTE,
   MANAGED,
   NEW,
@@ -95,6 +96,35 @@ describe("a checkout whose files are current under a bridge that is not", () => 
     // No record is coming after this one, so a lead's `crew update` is told so, as on any no-op.
     expect(told).toBe(1);
     expect(h.files.read(LOCK_FILE)).toBeNull();
+  });
+
+  test("another manager's unit (ADR 0211): it is restarted when it runs these files, and left alone when it does not", async () => {
+    const follows = stale(says("0.31.1+a1a1a1a"), [{ version: "0.32.0+ab12cd3" }]);
+    follows.files.entryTypes.set(unitFilePath(follows.deps.ctx.home, "collie"), "symlink");
+    expect(await cmdUpdate(follows.deps)).toBe(EXIT.OK);
+    expect(follows.restarts).toBe(1);
+
+    // By the name `collie link` publishes: this install's too, though the path is not in its folder.
+    const byName = ownUnit(stale(says("0.31.1+a1a1a1a"), [{ version: "0.32.0+ab12cd3" }]), ROOT, "/home/pat/.local/bin/collie");
+    byName.files.entryTypes.set(unitFilePath(byName.deps.ctx.home, "collie"), "symlink");
+    const linked = { ...byName.deps, link: { ...byName.deps.link, probe: (p: string) => (p === "/home/pat/.local/bin/collie" ? { kind: "symlink" as const, target: `${ROOT}/bin/collie` } : byName.deps.link.probe(p)) } };
+    expect(await cmdUpdate(linked)).toBe(EXIT.OK);
+    expect(byName.restarts).toBe(1);
+
+    const elsewhere = ownUnit(stale(says("0.31.1+a1a1a1a")), ROOT, "/nix/store/abc/bin/collie");
+    elsewhere.files.entryTypes.set(unitFilePath(elsewhere.deps.ctx.home, "collie"), "symlink");
+    expect(await cmdUpdate(elsewhere.deps)).toBe(EXIT.OK);
+    expect(elsewhere.restarts).toBe(0);
+    expect(elsewhere.io.stdout.join("\n")).toContain("which Collie does not manage, starts /nix/store/abc/bin/collie, so nothing was restarted.");
+  });
+
+  test("a clone that never staged a version (ADR 0211): its files are its own, so another manager's unit on them is restarted", async () => {
+    // `current` is not there yet: a line that sends the person to it would take the bridge down.
+    const h = stale(says("0.31.1+a1a1a1a"), [{ version: "0.32.0+ab12cd3" }], {}, LINKED);
+    h.files.entryTypes.set(unitFilePath(h.deps.ctx.home, "collie"), "symlink");
+    expect(await cmdUpdate(h.deps)).toBe(EXIT.OK);
+    expect(h.io.stdout.join("\n")).not.toContain("current/bin/collie");
+    expect(h.exec.calls).toContain("systemctl --user restart collie");
   });
 
   test("R2: a crew member whose listener answers nothing on plain HTTP heals off what it runs (its runtime marker)", async () => {

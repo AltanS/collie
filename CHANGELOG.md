@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **Collie no longer replaces a systemd service that you or another tool declare.** On Linux, Home Manager or a dotfiles tool can own the service file that runs Collie. Until now `collie start`, `collie restart` and every update, also one from the phone, deleted that tool's link and wrote Collie's own file there, so your declared settings were lost. When the file was read-only instead, the bridge stopped and did not come back. Collie now only asks systemd to start, stop or restart such a service. If the service starts another copy of Collie than the one an update replaces, the update leaves the bridge running and says what to change. Is there a folder `current` in your install? Then make sure that your unit starts `current/bin/collie` before you take this update, because the updater of 1.33.3 still replaces a unit that starts another file. Did Collie replace your link already? Delete `~/.config/systemd/user/collie.service`, apply your own setup again, then run `collie restart`. `docs/install.md` → *Your own systemd unit* has an example. Nothing to turn on.
+
 ## [1.33.3] - 2026-12-23
 
 ### Fixed

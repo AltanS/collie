@@ -34,8 +34,9 @@ import {
 import { packageCommand } from "./package-command.ts";
 import { EXIT, type Io } from "./io.ts";
 import { type LinkReader, realLinkFs } from "./link.ts";
-import { agentFileInUse, agentFilePath, scheduledTaskName, unitFilePath, unitName } from "./unit.ts";
-import { supervisionTier } from "./lifecycle.ts";
+import { unitElsewhere, unitElsewhereWords } from "./sibling-bridges.ts";
+import { agentFileInUse, agentFilePath, collieBinary, scheduledTaskName, unitFilePath, unitName } from "./unit.ts";
+import { foreignUnit, supervisionTier } from "./lifecycle.ts";
 import { queryTask, TASK_QUERY_PATIENT_MS } from "./task-scheduler.ts";
 import {
   type RemoteResult,
@@ -692,10 +693,26 @@ async function listTags(deps: UpdateCheckDeps, install: InstallKind, repo: strin
 }
 
 /**
+ * Where this install's update puts the new binary, as `cmdUpdate` picks its path: behind `current` for
+ * a release install, a staged checkout and a linked clone (its first update stages), in place otherwise.
+ * Null where Collie makes no update: a package manager's folder, or one it cannot name.
+ */
+function binaryAfterUpdate(ctx: CliContext, install: InstallKind, host: Host): string | null {
+  if (install.kind === "packaged" || install.kind === "unknown") return null;
+  if (install.kind === "binary" || host.path.basename(host.path.dirname(ctx.root)) === "versions") {
+    return collieBinary(binaryLayout(ctx.root, host).currentLink, host);
+  }
+  return collieBinary(install.kind === "linked-clone" ? host.path.join(ctx.root, "current") : ctx.root, host);
+}
+
+/**
  * The service unit an update has to restart afterwards. This is not "is it running" — a stopped
  * unit restarts fine — it is "is there something here for the restart to act on".
+ *
+ * `published` is the binary this install's update puts in place ({@link binaryAfterUpdate}), or null
+ * where Collie makes no update. It is read only against a unit another manager owns (ADR 0211).
  */
-export function serviceCheck(deps: UpdateCheckDeps): PreflightCheck {
+export function serviceCheck(deps: UpdateCheckDeps, published: string | null = null): PreflightCheck {
   const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
   if (tier === "launchd") {
     // Either label counts (ADR 0196): an agent a later Collie wrote under the other label is retired
@@ -732,6 +749,10 @@ export function serviceCheck(deps: UpdateCheckDeps): PreflightCheck {
   }
   const unit = unitName(deps.ctx.instance);
   const file = unitFilePath(deps.ctx.home, deps.ctx.instance);
+  const foreign = foreignUnit(deps);
+  if (foreign !== null && !deps.files.exists(file)) {
+    return red("service", `the systemd user unit at ${file} is a link to a file that is gone, and Collie does not manage it, so an update would have nothing to restart`);
+  }
   if (!deps.files.exists(file)) {
     return red(
       "service",
@@ -744,8 +765,19 @@ export function serviceCheck(deps: UpdateCheckDeps): PreflightCheck {
   // `active`, `inactive` and `activating` are all states `systemctl restart` acts on. `failed` is
   // too — but a unit that is already failing is worth saying out loud before an update blames
   // itself for it.
+  // Asked first: an update restarts nothing here, whatever the state.
+  const elsewhere = published === null ? null : unitElsewhere(deps, published);
+  if (elsewhere !== null) {
+    return amber(
+      "service",
+      `${unit} is ${state}, and Collie does not manage its unit file, which ${unitElsewhereWords(elsewhere)}. An update puts the new version at ${published} and restarts nothing`,
+    );
+  }
   if (state === "failed") {
     return amber("service", `${unit} is in the failed state — an update will still try to restart it`);
+  }
+  if (foreign !== null) {
+    return green("service", `${unit} is ${state}. Collie does not manage its unit file, and the update can restart it`);
   }
   return green("service", `${unit} is ${state} — the update can restart it`);
 }
@@ -784,7 +816,7 @@ export async function instanceChecks(
   if (buildsFromSource(install)) checks.push(bunCheck(deps));
   if (isCheckout(install)) checks.push(treeCheck(deps));
   checks.push(await upstreamCheck(deps, install, toTag, choice));
-  checks.push(serviceCheck(deps));
+  checks.push(serviceCheck(deps, binaryAfterUpdate(deps.ctx, install, deps.host)));
   return checks;
 }
 
