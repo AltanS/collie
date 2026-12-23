@@ -65,7 +65,7 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // [passed, guarded] per harness; the sum is 309 and 489.
   const TALLY = {
     agy: [1, 13],
-    claude: [8, 249],
+    claude: [8, 255],
     codex: [5, 27],
     cursor: [0, 4],
     grok: [7, 21],
@@ -82,9 +82,9 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
     for (const [, label] of dialogs) counted.set(label.harness, (counted.get(label.harness) ?? 0) + 1);
     const expected = new Map(Object.entries(TALLY).map(([harness, [passed, guarded]]) => [harness, passed + guarded]));
     expect(counted).toEqual(expected);
-    expect(dialogs.length).toBe(798);
+    expect(dialogs.length).toBe(804);
     expect(Object.values(TALLY).reduce((sum, [passed]) => sum + passed, 0)).toBe(309);
-    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(489);
+    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(495);
   });
 
   for (const foreground of [undefined, "unknown", "program"] as const) {
