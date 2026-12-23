@@ -2203,6 +2203,19 @@ describe("Composer — terminal-draft preview", () => {
 
   // The phone sweeps nothing since M56 spec 06: the bridge sees the draft still in the host's box,
   // refuses `draft_present`, and its Replace offer is the one deliberate way to overwrite it.
+  it("words added after Take over offer Replace and not Add, so the draft does not go out twice", async () => {
+    const user = userEvent.setup();
+    server.use(...replyHandler(() => undefined, undefined, (request) => sendAnswer(request.id, "refused", "draft_present", { offers: ["append", "replace", "cancel"], rowsHash: "h1", draftText: "adopted line" })));
+    renderDraftHarness();
+    strandDraft("adopted line");
+    await user.click(await screen.findByRole("button", { name: /take over/i }));
+    await user.type(screen.getByPlaceholderText(/type a reply/i), " and more");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    const sheet = await screen.findByTestId("send-offer-modal");
+    expect(sheet).toHaveTextContent("Replace");
+    expect(sheet).not.toHaveTextContent("Add to it");
+  });
+
   it("send after Take over meets the host line at the bridge: Replace overwrites it, and no key leaves the phone", async () => {
     const user = userEvent.setup();
     const callOrder: string[] = [];
