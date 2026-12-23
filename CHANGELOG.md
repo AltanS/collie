@@ -23,6 +23,12 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A note you take over from the terminal is sent once.** Take over copies the text that waits in the agent's box to your phone, and sending it could type it a second time. When the box already holds the same words, Collie now submits them as they are. If you add words to a note you took over, the phone offers Replace and no longer Add to it, because that would repeat the note. A shell line (`!`) in the box is never submitted this way: the phone shows it and asks first. Nothing to turn on. Thanks @marcodelpin (#965).
+- **Claude Code commands run by their other name too.** Claude Code gives some commands two names and lists them as one, such as `/changelog (release-notes)`. Collie took the listed name for another command and left your text in the box. Either name now runs from the phone. Nothing to turn on. Thanks @marcodelpin (#963).
+- **A Claude Code list that fills a tall terminal has its buttons.** On a terminal of more than about 60 rows, Collie did not see where a long list began, such as the version picker of `/changelog`, so the phone showed no buttons for it. Nothing to turn on. Thanks @marcodelpin (#964).
+
 ## [1.33.3] - 2026-12-23
 
 ### Fixed

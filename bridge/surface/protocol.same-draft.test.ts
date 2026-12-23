@@ -60,3 +60,16 @@ test("a submit on a box that changed since the refusal presses nothing", async (
   expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "stale_surface" });
   expect(moved.keys).toEqual([]);
 });
+
+// Shell mode paints the prompt mark as `!`, and the frame's draft is the command alone. The phone submits a box
+// that holds the very text of a send, so the refusal quotes the `!`: a message never matches a shell command.
+for (const [name, harness, version, end] of [
+  ["claude-lab--mode-bash-v2291--w82.txt", "claude", "2.1.325", "| head -3"],
+  ["cursor--shell-mode-draft.txt", "cursor", "2026.10.16", "echo hi"],
+] as const) {
+  test(`${name}: a draft in shell mode is quoted with its mark, so it is no message's own text`, async () => {
+    const refused = await rig(new DraftPane(pane(name), end), { harness, version }).send("other words", { fromPhone: true });
+    expect(refused.receipt).toMatchObject({ outcome: "refused", reason: "draft_present" });
+    expect(refused.draftText).toMatch(/^! \S/u);
+  });
+}

@@ -18,6 +18,10 @@ describe("same draft", () => {
     expect(isSameDraft(NOTE, { draftText: SEAM }, NOTE)).toBe(true);
     expect(isSameDraft(NOTE, { draftText: SEAM }, "another copy")).toBe(false);
   });
+  it("a shell line in the box is not the message its command reads as, taken over or typed", () => {
+    expect(isSameDraft("ls -1 src", { draftText: "! ls -1 src" }, null)).toBe(false);
+    expect(isSameDraft("ls -1 src", { draftText: "! ls -1 src" }, "ls -1 src")).toBe(false);
+  });
   it("a cut, empty or missing read proves nothing, whatever was taken over", () => {
     expect(isSameDraft(NOTE, { draftText: READ, draftCut: true }, NOTE)).toBe(false);
     expect(isSameDraft("", { draftText: " " }, "")).toBe(false);

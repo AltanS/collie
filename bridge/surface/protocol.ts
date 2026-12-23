@@ -8121,6 +8121,9 @@ function draftRefusal(state: RunState, s0: Snap): Ended {
 /** The most characters (code points) of a draft an offer carries ({@link draftShown}). */
 export const DRAFT_TEXT_MAX = 2000;
 
+/** A prompt row in shell mode: a bare `!` stands where the prompt mark was (Claude Code, Cursor). */
+const SHELL_MARK = /^\s*!(?=\s|$)/u;
+
 /**
  * The draft as the offer shows it (ADR 0166): the box's own text in this read, as Add to it would go after
  * it and Replace would delete it. The frame's read already leaves out the prompt mark, the border, a
@@ -8129,13 +8132,18 @@ export const DRAFT_TEXT_MAX = 2000;
  * characters at most, so the start of the draft shows. Null where the read does not hold the whole text
  * (a box at its scroll height shows only a slice), on a sign-in field (its content is never sent), and on
  * an empty box. The route masks it like every other text it sends (`maskedAnswer`).
+ *
+ * A box in shell mode keeps its `!` ({@link SHELL_MARK}). There the mark says what Enter does: the phone
+ * submits a draft that holds the very text of a send (web/src/lib/same-draft.ts), and a message must not
+ * match a shell command it only looks like (2026-12-23).
  */
 function draftShown(snap: Snap, probe: string): { readonly text: string; readonly cut: boolean } | null {
   const { frame } = snap;
   if (frame === null || frame.placeholder || frame.scrolled === true) return null;
   if (frame.secret !== undefined || snap.surface.field === "secret") return null;
-  const text = boxText(frame).split(probe).join("").trim();
-  if (text.length === 0) return null;
+  const words = boxText(frame).split(probe).join("").trim();
+  if (words.length === 0) return null;
+  const text = SHELL_MARK.test(snap.texts[frame.interior.prompt] ?? "") && !words.startsWith("!") ? `! ${words}` : words;
   const points = [...text];
   if (points.length <= DRAFT_TEXT_MAX) return { text, cut: false };
   return { text: points.slice(0, DRAFT_TEXT_MAX).join(""), cut: true };
