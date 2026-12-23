@@ -604,6 +604,8 @@ export function resetSends(): void {
 export interface SendAnswerParts {
   readonly offers?: readonly string[];
   readonly rowsHash?: string;
+  /** The box's text on a `draft_present` refusal. */
+  readonly draftText?: string;
   readonly surface?: Surface;
   readonly detail?: string;
   /** The cap's answer (M56 spec 09): the count, the limit, the harness and its version. */
@@ -630,6 +632,7 @@ export function sendAnswer(id: string, outcome: string | null, reason?: string, 
     body.receipt = receipt;
   }
   if (parts.rowsHash !== undefined) body.rowsHash = parts.rowsHash;
+  if (parts.draftText !== undefined) body.draftText = parts.draftText;
   if (parts.surface !== undefined) body.surface = parseJsonObject(JSON.stringify(parts.surface)) ?? {};
   if (parts.detail !== undefined) body.detail = parts.detail;
   if (parts.cap !== undefined) body.cap = { ...parts.cap };
