@@ -11,6 +11,8 @@
 //     (s) Yes, allow bash "ssh *" for this session
 //     (n) No
 //     (r) No, provide reason
+//     (e) Edit pattern                        pi-permission-system 53 adds these two; they open a step
+//     (p) Save as a rule…                     of their own, so they walk the pointer but get no button
 //
 //   ↑/↓ move · enter confirm · esc deny · press a letter, then again to confirm · …
 //   <footer rows>
@@ -35,11 +37,13 @@ export interface PiPermissionRegion {
 const HINT = /^↑\/↓ move · enter confirm · esc deny · press a letter, then again to confirm(?: · .*)?$/;
 const COUNTDOWN = / · unanswered, denies in \d+s$/;
 const TITLE = /^(Permission Required(?: \(Subagent\))?)$/;
-const OPTION = /^(▶| ) \((\S)\) ((?:Yes|No)\b.*)$/;
+const OPTION = /^(▶| ) \((\S)\) ((?:Yes|No)\b.*|Edit pattern|Save as a rule…)$/;
+const ANSWER = /^(?:Yes|No)\b/;
 // The footer under the dialog: pi's own rows and the status rows extensions add, painted as pi paints
 // them (`paintedStatus`), or none. Plain output or an editor there means the dialog scrolled away or is
 // text quoted above an editor, not the open dialog.
-const MAX_FOOTER_ROWS = 6;
+// Fabric's activity panel (a blank row, a head row and one row per shell or agent) can sit under them.
+const MAX_FOOTER_ROWS = 12;
 // The facts between the title and the options; a long request is cut by the dialog itself.
 const MAX_HEADER_ROWS = 40;
 
@@ -81,7 +85,9 @@ export function detectPiPermission(lines: StyledLine[]): PiPermissionRegion | nu
   }
   if (title < 0) return null;
 
-  const options: PromptOption[] = rows.map((r, i) => ({ label: r.label, keys: pointerWalk(pointed, i), keyLabel: r.key }));
+  const options: PromptOption[] = rows.flatMap((r, i) =>
+    ANSWER.test(r.label) ? [{ label: r.label, keys: pointerWalk(pointed, i), keyLabel: r.key }] : [],
+  );
   const region = texts.slice(title, hint + 1);
   return {
     startLine: title,
