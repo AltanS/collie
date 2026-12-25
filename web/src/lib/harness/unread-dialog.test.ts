@@ -265,6 +265,13 @@ const CARD_FIXTURES = {
       // README: `/login` after a refused code (2.1.325), `OAuth error: … Press Enter to retry. Esc to
       // cancel`. No input box and no grammar; the card's Escape is the way back.
       "claude--v2325-login-bad-code--w61.txt",
+      // README: the same after a refused code on 2.1.357 (issue 961), `Press Enter to retry` over `esc to cancel`,
+      // and the spinner row over that footer while it checks the code. On the first run Escape goes on
+      // without a login, as its own row says.
+      "claude--v2357-login-bad-code--w40.txt",
+      "claude--v2357-login-bad-code--w61.txt",
+      "claude--v2357-login-finishing--w61.txt",
+      "claude--v2357-first-run-bad-code--w61.txt",
       // README: the first run's third-party list (2.1.325), `Using 3rd-party platforms`, no question and
       // a `Foundry:` row under its options, so the method card declines. The card shows the screen;
       // Esc does nothing on the first run, so its way out is the digit on the Keys tray.
@@ -416,6 +423,10 @@ const CARD_FIXTURES = {
       "omp--v18-4-switch-nomatch.txt",
       "omp--v18-4-switch-quick-roles.txt",
       "omp--v18-4-switch-task.txt",
+      // omp 19.7.0's declined `/switch` states keep the Escape card (the 80-col clipped picker has no `⎋ close`).
+      "omp--v19-7-0-switch-nomatch--w160.txt",
+      "omp--v19-7-0-switch-quick-roles--w160.txt",
+      "omp--v19-7-0-switch-task--w160.txt",
     ],
     notModals: [],
   },

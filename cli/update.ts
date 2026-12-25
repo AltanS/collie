@@ -45,7 +45,7 @@ import { readReleaseTag, stampPackageJson, stampToml } from "../scripts/release-
 import { STAGING_LOG_LINES, STAGING_LOG_PREFIX, stagingLogPath } from "../bridge/staging-log.ts";
 import { manifestVersionFrom, readBuildInfo, versionCore } from "../bridge/version.ts";
 import { type BuildDeps, cmdBuild } from "./build.ts";
-import { foreignOtherAgent, logFilePath, systemdUserSession } from "./lifecycle.ts";
+import { driveForeignUnit, foreignOtherAgent, foreignUnit, logFilePath, reloadUnits, systemdUserSession } from "./lifecycle.ts";
 import {
   binaryLayout,
   type BinaryLayout,
@@ -74,7 +74,7 @@ import {
 } from "./install-lock.ts";
 import { resolveStateDir } from "../bridge/config.ts";
 import { installLockInstance, installLockSentence, installRootOf as installRootOfCode } from "../bridge/install-lock-file.ts";
-import { serviceBinary, serviceRunsInstall, serviceStopped, type SiblingBridge, staleSiblingLines, unitStateWord } from "./sibling-bridges.ts";
+import { serviceBinary, serviceRunsInstall, serviceStopped, type SiblingBridge, staleSiblingLines, unitElsewhere, unitElsewhereWords, unitStateWord } from "./sibling-bridges.ts";
 import { bridgeRunsBehind, installedFilesVersion } from "./bridge-behind.ts";
 import { instanceCommand } from "../bridge/instance-command.ts";
 import type { RestartVerdict } from "./snapshot-read.ts";
@@ -1379,9 +1379,15 @@ export async function cmdApplyUpdate(deps: UpdateDeps, args: readonly string[] =
     deps.io.err(`       \`${herdrActionCommand("update", deps.ctx.instance)}\`.`);
     return built;
   }
-  // Another manager's agent runs this instance (ADR 0196): the files are new, the restart is the
-  // person's. The parent says so and writes the record; this child only finishes the file work.
-  if (foreignOtherAgent(deps) !== null) {
+  // A service that is not Collie's to restart ({@link ownManager}): the files are new, the restart is
+  // the person's. The parent writes the record; this child finishes the file work. For a unit it also
+  // says so: a parent of 1.33.3 or older knows nothing of the rule and reports a failed health wait, and
+  // these lines, printed above that, are the only place the person reads why.
+  const manager = ownManager(deps, collieBinary(deps.ctx.root, deps.host));
+  if (manager !== null) {
+    if (manager.kind === "unit") {
+      for (const line of ownManagerLines({ manager, runs: "the build it ran before", onDisk: installedVersion(deps) ?? "the new files" })) deps.io.out(line);
+    }
     refreshRegistry(deps);
     nudgeHooks(deps, collieBinary(deps.ctx.root, deps.host));
     syncSkill(deps, collieBinary(deps.ctx.root, deps.host));
@@ -1688,29 +1694,71 @@ function beat(deps: UpdateDeps, installRoot: string = installRootOfCode(deps.ctx
   beatInstallLock(installLockDeps(deps), installLockAt(deps, installRoot));
 }
 
-/**
- * The words of a run whose new build is on disk while this instance's bridge runs under a launchd agent
- * Collie does not manage (ADR 0196, `foreignOtherAgent`): the sentence the heal says when nothing was
- * restarted, and one line that hands the restart to the person's own manager.
- */
-function foreignAgentLines(a: { readonly label: string; readonly runs: string; readonly onDisk: string }): readonly [string, string] {
-  return [
-    `note: this instance's bridge still runs ${a.runs}, and its service is the launchd agent ${a.label}, which Collie does not manage, so nothing was restarted.`,
-    `Restart the instance through your own manager (Home Manager, nix-darwin or launchctl) to run ${a.onDisk}.`,
-  ];
+/** Why the restart after an update is not Collie's to make, and what the person does instead. */
+interface OwnManager {
+  /** A launchd agent, or a systemd unit: the in-place child says the lines itself for a unit. */
+  readonly kind: "agent" | "unit";
+  /** Follows "this instance's bridge still runs <x>, and ". */
+  readonly why: string;
+  readonly next: (onDisk: string) => string;
 }
 
 /**
- * End an update whose files moved while another manager's agent runs this instance (ADR 0196). It ends
+ * The service of this instance when a restart from here would not put the new files into service, or
+ * null when the update restarts it as usual. `published` is the binary this update puts in place.
+ *
+ *  - macOS: another manager's agent under the other label (ADR 0196, `foreignOtherAgent`).
+ *  - Linux: another manager's unit that starts another binary, or fixes another `COLLIE_PLUGIN_ROOT`
+ *    (ADR 0211, `unitElsewhere`). Such a unit that starts `published` is restarted, and health checked,
+ *    like Collie's own. The units are read again first, so the question is about the file as it is now,
+ *    which is what the restart runs.
+ */
+function ownManager(deps: UpdateDeps, published: string): OwnManager | null {
+  const label = foreignOtherAgent(deps);
+  if (label !== null) {
+    return {
+      kind: "agent",
+      why: `its service is the launchd agent ${label}, which Collie does not manage`,
+      next: (onDisk) => `Restart the instance through your own manager (Home Manager, nix-darwin or launchctl) to run ${onDisk}.`,
+    };
+  }
+  if (foreignUnit(deps) === null) return null;
+  reloadUnits(deps);
+  const unit = unitElsewhere(deps, published);
+  if (unit === null) return null;
+  const steps = [
+    ...(unit.binary === null ? [] : [`point the unit's ExecStart at ${published}`]),
+    ...(unit.root === null ? [] : ["remove its COLLIE_PLUGIN_ROOT"]),
+    ...(unit.folder === null ? [] : ["remove its WorkingDirectory"]),
+  ];
+  return {
+    kind: "unit",
+    why: `its unit ${unit.unit} (${unit.file}), which Collie does not manage, ${unitElsewhereWords(unit)}`,
+    next: (onDisk) =>
+      `To run ${onDisk}, ${steps.join(" and ")} where you declare it, then run: systemctl --user daemon-reload && systemctl --user restart ${unit.unit}`,
+  };
+}
+
+/**
+ * The words of a run whose new build is on disk while this instance's service is another manager's
+ * ({@link ownManager}): the sentence the heal says when nothing was restarted, and one line that hands
+ * the restart to the person.
+ */
+function ownManagerLines(a: { readonly manager: OwnManager; readonly runs: string; readonly onDisk: string }): readonly [string, string] {
+  return [`note: this instance's bridge still runs ${a.runs}, and ${a.manager.why}, so nothing was restarted.`, a.manager.next(a.onDisk)];
+}
+
+/**
+ * End an update whose files moved while the restart is another manager's ({@link ownManager}). It ends
  * as the heal ends when nothing may be restarted: the record goes `idle` with the reason (the phone's
  * route and a crew leg read it), the two lines go out, and the verb ends on "nothing to take". No wait
  * for the new version: nothing here restarted the bridge, so it would only time out.
  */
 function leftToOwnManager(
   deps: UpdateDeps,
-  a: { readonly label: string; readonly runs: string; readonly from: string | null; readonly onDisk: string; readonly runId: string | null },
+  a: { readonly manager: OwnManager; readonly runs: string; readonly from: string | null; readonly onDisk: string; readonly runId: string | null },
 ): number {
-  const [sentence, next] = foreignAgentLines(a);
+  const [sentence, next] = ownManagerLines(a);
   const reason = `${sentence.replace(/^note: /, "")} ${next}`;
   try {
     const now = deps.now();
@@ -1719,8 +1767,10 @@ function leftToOwnManager(
   } catch {
     /* a record nobody could write is a record the phone reads as absent; the files still moved */
   }
-  deps.io.out(sentence);
-  deps.io.out(next);
+  if (a.manager.kind === "agent") {
+    deps.io.out(sentence);
+    deps.io.out(next);
+  }
   return nothingTaken(deps);
 }
 
@@ -1806,6 +1856,17 @@ export function clockTime(ms: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/** Record a run refused before anything changed: `idle` with the reason, so the phone reads why. */
+function recordRefusal(deps: UpdateDeps, runId: string | null, from: string | null, reason: string): void {
+  try {
+    const now = deps.now();
+    const begun = reduce(idleRun(now), { kind: "begin", from, to: null, pid: deps.pid, runId }, now);
+    writeRun(deps.files, deps.ctx.stateDir, reduce(begun, { kind: "abort", reason }, now));
+  } catch {
+    /* a record nobody could write is a record the phone reads as absent; the refusal still stands */
+  }
+}
+
 /**
  * Refuse an in-place update that runs inside this instance's own service, before anything moves.
  * `null` means the way is clear.
@@ -1829,13 +1890,7 @@ function refuseInsideOwnUnit(deps: UpdateDeps, runId: string | null, from: strin
   const unit = unitName(deps.ctx.instance);
   if (!insideOwnUnit(deps.files.read("/proc/self/cgroup"), unit)) return null;
   const reason = `the update cannot run from inside ${unit}.service: its restart would stop the update with the service`;
-  try {
-    const now = deps.now();
-    const begun = reduce(idleRun(now), { kind: "begin", from, to: null, pid: deps.pid, runId }, now);
-    writeRun(deps.files, deps.ctx.stateDir, reduce(begun, { kind: "abort", reason }, now));
-  } catch {
-    /* a record nobody could write is a record the phone reads as absent; the refusal still stands */
-  }
+  recordRefusal(deps, runId, from, reason);
   deps.io.err(`error: ${reason}.`);
   deps.io.err("       Nothing was changed. Run `collie update` in a shell on this machine.");
   return EXIT.FAIL;
@@ -2001,10 +2056,12 @@ async function settleRunningBridge(
     deps.io.out(`note: this instance's bridge still runs ${runs}. Restart it onto ${onDisk}: ${ownRestartCommand(deps)}`);
     return nothingTaken(deps);
   }
-  // Another manager's agent runs this instance (ADR 0196): the restart is the person's, as below.
-  const foreign = foreignOtherAgent(deps);
-  if (foreign !== null) {
-    const [sentence, next] = foreignAgentLines({ label: foreign, runs, onDisk });
+  // A service that is not Collie's to restart: the restart is the person's, as below. A clone that has not
+  // staged a version yet has no `current`: its files are the clone's own.
+  const staged = layout !== null && currentVersionDir(deps, layout) !== null;
+  const manager = ownManager(deps, collieBinary(staged ? layout.currentLink : deps.ctx.root, deps.host));
+  if (manager !== null) {
+    const [sentence, next] = ownManagerLines({ manager, runs, onDisk });
     endRecordRefused(deps, `${sentence.replace(/^note: /, "")} ${next}`, null);
     deps.io.out(sentence);
     deps.io.out(next);
@@ -2013,7 +2070,9 @@ async function settleRunningBridge(
   // ONLY ITS OWN INSTALL'S SERVICE. A binary of another install asked (PATH found it first): a restart
   // from here would put this instance's service onto that binary's install. Restart nothing, and name
   // the line that restarts the service with the install it runs.
-  const runsHere = serviceRunsInstall(deps, deps.ctx, installRoot);
+  // Another manager's unit was judged above, by what systemd runs: past `ownManager` it is this install's,
+  // or a wrapper nobody can read, and then the restart and its health wait answer.
+  const runsHere = foreignUnit(deps) !== null || serviceRunsInstall(deps, deps.ctx, installRoot);
   // `null` is no definition at all (a bridge started by hand, the unsupervised tier, a task file not
   // written yet): no restart either, and the phone reads the same line in the run's record.
   if (runsHere !== true) {
@@ -2129,6 +2188,36 @@ async function restartOntoFiles(
 }
 
 /**
+ * The newest release whose own `restart` takes over a unit another manager owns (ADR 0211): it deletes the
+ * link and writes its own unit, or stops the bridge and fails on a file it cannot write.
+ */
+const LAST_TO_TAKE_UNITS_OVER = "1.33.3";
+
+/** Would an in-place move to `version` hand another manager's unit to a build that takes it over? */
+function takesUnitOver(deps: UpdateDeps, version: string): boolean {
+  return compareSemver(versionCore(version), LAST_TO_TAKE_UNITS_OVER) <= 0 && foreignUnit(deps) !== null;
+}
+
+/**
+ * Refuse `--to-tag` to a build from before ADR 0211 in a checkout that updates in place, while another
+ * manager owns the unit. The build and the restart run in the TARGET's own code there, so nothing here
+ * could keep it off the unit. The staged runner needs no such stop: it restarts from this build.
+ */
+function refuseUnitTakeover(deps: UpdateDeps, args: readonly string[], from: string | null): number | null {
+  // With or without the `v`, as `planToTag` takes it.
+  const version = wantsToTag(args)?.trim().replace(/^v/, "") ?? "";
+  const tag = `v${version}`;
+  if (parsePrereleaseTag(tag) === null || !takesUnitOver(deps, version)) return null;
+  const unit = unitName(deps.ctx.instance);
+  const reason = `${tag} would replace the unit ${unit}, which Collie does not manage, or leave the bridge stopped`;
+  recordRefusal(deps, wantsRunId(args), from, reason);
+  deps.io.err(`error: ${reason}.`);
+  deps.io.err(`       Nothing was changed. To go back by hand, in ${deps.ctx.root}: git fetch origin tag ${tag} && git checkout --detach ${tag} &&`);
+  deps.io.err(`       bash scripts/collie-ctl.sh build && systemctl --user restart ${unit}`);
+  return EXIT.FAIL;
+}
+
+/**
  * END AN IN-PLACE UPDATE WHOSE BRIDGE DID NOT COME UP, AS FAILED. The checkout and the build are the
  * new version, the service was restarted, and the bridge did not answer health with it. An in-place
  * checkout has no previous version on disk to flip back to (ADR 0143, rule 2), so nothing rolls back
@@ -2144,7 +2233,8 @@ function failInPlace(
   const to = versionCore(a.to);
   // Only a release version names a tag to go back to: a manifest that read as no version (an
   // unversioned checkout pinned to the newest tag) has none, and `--to-tag vnot-a-version` is no way back.
-  const from = a.from !== null && parsePrereleaseTag(`v${a.from}`) !== null ? a.from : null;
+  // A build that `--to-tag` refuses under another manager's unit is none either ({@link refuseUnitTakeover}).
+  const from = a.from !== null && parsePrereleaseTag(`v${a.from}`) !== null && !takesUnitOver(deps, a.from) ? a.from : null;
   const recovery = from === null ? ownRestartCommand(deps) : ownCommand(deps, `update --to-tag v${from}${a.down ? "" : " --downgrade"}`);
   const reason = `the bridge did not come up on ${to} after the update: ${a.last}`;
   try {
@@ -2176,6 +2266,8 @@ async function updateInPlace(deps: UpdateDeps, args: readonly string[]): Promise
   // Before the fetch, so a refusal leaves the checkout exactly where it is. See {@link refuseInsideOwnUnit}.
   const inside = refuseInsideOwnUnit(deps, wantsRunId(args), from);
   if (inside !== null) return inside;
+  const takeover = refuseUnitTakeover(deps, args, from);
+  if (takeover !== null) return takeover;
   // The run's real start, for the record written at the end of it. Everything below this line is
   // the run: the fetch, the advance, the build, the restart.
   const startedAt = deps.now();
@@ -2213,10 +2305,11 @@ async function updateInPlace(deps: UpdateDeps, args: readonly string[]): Promise
   );
   if (!r.found || (r.code !== 0 && r.code !== APPLY_UNHEALTHY)) return EXIT.FAIL;
   const runId = wantsRunId(args);
-  // Another manager's agent runs this instance (ADR 0196): no wait for a bridge nothing restarted.
-  const foreign = foreignOtherAgent(deps);
-  if (foreign !== null && advanced.to !== null) {
-    const left = leftToOwnManager(deps, { label: foreign, runs: from ?? "the build it ran before", from, onDisk: advanced.to, runId });
+  // A service that is not Collie's to restart: no wait for a bridge nothing restarted. Not after a child
+  // that did restart it and saw it fail (a wrapper shows what it starts only while it runs).
+  const manager = r.code === APPLY_UNHEALTHY ? null : ownManager(deps, collieBinary(deps.ctx.root, deps.host));
+  if (manager !== null && advanced.to !== null) {
+    const left = leftToOwnManager(deps, { manager, runs: from ?? "the build it ran before", from, onDisk: advanced.to, runId });
     closeWithMajor(deps, advanced.higher);
     return left;
   }
@@ -2984,6 +3077,16 @@ function collectOldVersions(deps: UpdateDeps, layout: BinaryLayout, keepVersion:
   }
 }
 
+/** A terminal roll back's last lines: done, or only the files are back and the restart is the person's. */
+function sayRolledBack(deps: UpdateDeps, manager: OwnManager | null, version: string): void {
+  if (manager === null) {
+    deps.io.out(`✓ rolled back to ${version}`);
+    return;
+  }
+  deps.io.out(`✓ the files are back on ${version}`);
+  for (const line of ownManagerLines({ manager, runs: "the build it ran before", onDisk: version })) deps.io.out(line);
+}
+
 /**
  * `collie update --rollback` — no network, no manifest, no tags. The version list on disk IS the
  * record; nothing is written to a state file.
@@ -3002,19 +3105,21 @@ async function rollbackBinary(deps: UpdateDeps): Promise<number> {
   }
   deps.io.out(`rolling back ${at} → ${target}…`);
   if (!flipCurrent(deps, layout, target)) return EXIT.FAIL;
-  const restarted = await deps.restart();
+  // Another manager's unit that starts another binary: the files go back, the restart is the person's.
+  const manager = ownManager(deps, collieBinary(layout.currentLink, deps.host));
+  const restarted = manager === null ? await deps.restart() : EXIT.OK;
   const smoked: SmokeResult =
     restarted === EXIT.OK ? smoke(deps, layout.currentLink, target) : { ok: false, why: "the restart failed", tail: [] };
   if (!smoked.ok) {
     // Roll FORWARD again to where this started, and say so: a rollback that half-lands is worse than
     // one that never happened.
     flipCurrent(deps, layout, at);
-    await deps.restart();
+    if (manager === null) await deps.restart();
     deps.io.err(`error: ${target} did not come up (${smoked.why}) — rolled forward to ${at} again. Nothing was changed.`);
     for (const line of smoked.tail) deps.io.err(`       | ${line}`);
     return EXIT.FAIL;
   }
-  deps.io.out(`✓ rolled back to ${target}`);
+  sayRolledBack(deps, manager, target);
   noteRollback(deps, at);
   // The build rolled back to carries its own skill text, so the agents follow it down (ADR 0111).
   syncSkill(deps, collieBinary(layout.currentLink, deps.host), false);
@@ -3383,8 +3488,13 @@ export function pruneVersions(
  * root — pinning the supervisor to the version we just left, which would make the flip cosmetic. So
  * the new binary restarts the service, exactly as the hooks nudge asks the new binary about hooks:
  * the stable name is the one that was switched.
+ *
+ * A unit another manager owns (ADR 0211) is restarted from here: nothing writes it, so no root can be
+ * pinned, and a roll back may put a build in `current` whose own `restart` would still take the unit over.
  */
 function restartThroughCurrent(deps: UpdateDeps, layout: BinaryLayout): boolean {
+  const foreign = foreignUnit(deps);
+  if (foreign !== null) return driveForeignUnit(deps, foreign, "restart");
   // ITS OWN ROOT (#283): under this process's `COLLIE_PLUGIN_ROOT` the new binary would take the OLD
   // root for its own and write it back into the unit, which is the cosmetic flip this function exists
   // to prevent, arriving by the environment instead.
@@ -3658,7 +3768,9 @@ async function rollbackCheckout(deps: UpdateDeps, layout: BinaryLayout): Promise
     deps.io.err(`error: ${flip.reason} — nothing was changed.`);
     return EXIT.FAIL;
   }
-  if (!restartThroughCurrent(deps, layout)) {
+  // As in {@link rollbackBinary}: the restart may be another manager's to make.
+  const manager = ownManager(deps, collieBinary(layout.currentLink, deps.host));
+  if (manager === null && !restartThroughCurrent(deps, layout)) {
     // Roll FORWARD again: a rollback that half-lands is worse than one that never happened.
     flipToStaged(deps, layout, at);
     restartThroughCurrent(deps, layout);
@@ -3666,7 +3778,7 @@ async function rollbackCheckout(deps: UpdateDeps, layout: BinaryLayout): Promise
     return EXIT.FAIL;
   }
   refreshRegistry(deps, layout.currentLink);
-  deps.io.out(`✓ rolled back to ${target.version}`);
+  sayRolledBack(deps, manager, target.version);
   noteRollback(deps, at.version);
   syncSkill(deps, collieBinary(layout.currentLink, deps.host), false);
   return EXIT.OK;
@@ -4178,13 +4290,13 @@ async function driveRunner(deps: UpdateDeps, a: ApplyArgs, layout: BinaryLayout)
       ? flipCurrent(deps, layout, dir)
       : flipToStaged(deps, layout, { dir, version: dir.replace(/^v/, ""), complete: true }).ok;
 
-  // Another manager's agent runs this instance (ADR 0196): flip, then end as the heal ends when nothing
+  // A service that is not Collie's to restart: flip, then end as the heal ends when nothing
   // may be restarted. No restart, no health wait, so no roll back of a flip nothing tested; no prune,
   // because the old version is the one still running.
-  const foreign = foreignOtherAgent(deps);
-  if (foreign !== null && start.state === "staging" && flipTo(a.to)) {
+  const manager = ownManager(deps, collieBinary(layout.currentLink, deps.host));
+  if (manager !== null && start.state === "staging" && flipTo(a.to)) {
     const onDiskVersion = a.version === "" ? a.to.replace(/^v/, "") : a.version;
-    const [sentence, next] = foreignAgentLines({ label: foreign, runs: a.from ?? "the build it ran before", onDisk: onDiskVersion });
+    const [sentence, next] = ownManagerLines({ manager, runs: a.from ?? "the build it ran before", onDisk: onDiskVersion });
     try {
       writeRun(deps.files, stateDir, reduce(start, { kind: "abort", reason: `${sentence.replace(/^note: /, "")} ${next}` }, deps.now()));
     } catch {

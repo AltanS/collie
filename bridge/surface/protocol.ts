@@ -320,7 +320,7 @@ import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
 import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
-import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
+import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInPending, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
 import { liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
 import type { AboveNotice } from "../../web/src/lib/surface/notice.ts";
 import type { CommandListRows, FooterRow, OtherScreenRow, Profile, ProfileMatch, QueuedRow, SteerWitness } from "../../web/src/lib/surface/profile.ts";
@@ -2898,10 +2898,10 @@ function isImageFile(path: string): boolean {
 
 /**
  * Whether a text goes as ONE paste, and what the box then shows of it; null for the write per line.
- * Only where the profile measured it (`paste.block`), only for a message of more than one line or of
- * more than {@link WHOLE_PASTE_MIN_CHARS} on one line (a dictation is often one long line), or for a
- * lone upload path of any length ({@link uploadAlone}), and never
- * for a text that starts with a reserved lead: a slash command, a shell line or a file mention keeps
+ * Only where the profile measured it (`paste.block`), only for a message of more than one line, of
+ * more than {@link WHOLE_PASTE_MIN_CHARS} on one line (a dictation is often one long line), holding
+ * a character named in `paste.blockChars`, or for a lone upload path of any length ({@link uploadAlone}),
+ * and never for a text that starts with a reserved lead: a slash command, a shell line or a file mention keeps
  * the write it has always had, so the harness reads the lead as typed. With the profile's image
  * token, the pieces that are Collie's own uploads (the shape the web adapter's `liftedPaste` reads)
  * and still a file on this disk come off the paste the way the harness takes them (lab, Claude Code
@@ -2918,7 +2918,8 @@ export function wholePaste(match: ProfileMatch | null, lines: readonly string[],
   const alone = uploadAlone(match, lines, imageFile);
   if (alone !== null) return alone;
   const text = lines.join("\n");
-  if (lines.length === 1 && text.length <= WHOLE_PASTE_MIN_CHARS) return null;
+  const hasBlockChar = paste.blockChars !== undefined && [...paste.blockChars].some((ch) => text.includes(ch));
+  if (lines.length === 1 && text.length <= WHOLE_PASTE_MIN_CHARS && !hasBlockChar) return null;
   if (reservedLead(lines[0] ?? "", match.profile.reservedLeads) !== null) return null;
   const counted: Pick<WholePaste, "foldsLines"> = paste.foldLines === "lines" ? { foldsLines: true } : {};
   if (paste.image === undefined) return { images: 0, image: null, lines, literal: lines, ...counted };
@@ -7741,9 +7742,10 @@ export class SendProtocol {
         rejected.words = said[said.length - 1]!;
         return "fail";
       }
-      // The field still up (it may hold the code while the agent checks it). A box with no field, the
-      // agent's own composer back (pi), is the field gone as surely as no box.
-      if (snap.frame?.secret !== undefined) {
+      // The field still up (it may hold the code while the agent checks it), or gone with the agent's own
+      // word that it still checks (`idle.signInPending`, a spinner two reads may catch on one glyph). A box
+      // with no field, the agent's own composer back (pi), is the field gone as surely as no box.
+      if (snap.frame?.secret !== undefined || (idle !== undefined && signInPending(snap.texts, idle))) {
         fieldGone = null;
         return "wait";
       }
@@ -8119,6 +8121,9 @@ function draftRefusal(state: RunState, s0: Snap): Ended {
 /** The most characters (code points) of a draft an offer carries ({@link draftShown}). */
 export const DRAFT_TEXT_MAX = 2000;
 
+/** A prompt row in shell mode: a bare `!` stands where the prompt mark was (Claude Code, Cursor). */
+const SHELL_MARK = /^\s*!(?=\s|$)/u;
+
 /**
  * The draft as the offer shows it (ADR 0166): the box's own text in this read, as Add to it would go after
  * it and Replace would delete it. The frame's read already leaves out the prompt mark, the border, a
@@ -8127,13 +8132,18 @@ export const DRAFT_TEXT_MAX = 2000;
  * characters at most, so the start of the draft shows. Null where the read does not hold the whole text
  * (a box at its scroll height shows only a slice), on a sign-in field (its content is never sent), and on
  * an empty box. The route masks it like every other text it sends (`maskedAnswer`).
+ *
+ * A box in shell mode keeps its `!` ({@link SHELL_MARK}). There the mark says what Enter does: the phone
+ * submits a draft that holds the very text of a send (web/src/lib/same-draft.ts), and a message must not
+ * match a shell command it only looks like (2026-12-23).
  */
 function draftShown(snap: Snap, probe: string): { readonly text: string; readonly cut: boolean } | null {
   const { frame } = snap;
   if (frame === null || frame.placeholder || frame.scrolled === true) return null;
   if (frame.secret !== undefined || snap.surface.field === "secret") return null;
-  const text = boxText(frame).split(probe).join("").trim();
-  if (text.length === 0) return null;
+  const words = boxText(frame).split(probe).join("").trim();
+  if (words.length === 0) return null;
+  const text = SHELL_MARK.test(snap.texts[frame.interior.prompt] ?? "") && !words.startsWith("!") ? `! ${words}` : words;
   const points = [...text];
   if (points.length <= DRAFT_TEXT_MAX) return { text, cut: false };
   return { text: points.slice(0, DRAFT_TEXT_MAX).join(""), cut: true };

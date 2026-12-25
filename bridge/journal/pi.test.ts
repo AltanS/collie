@@ -1307,6 +1307,23 @@ describe("PiTranscriptSource — a pane that names no session finds it by its fo
       await rm(f.base, { recursive: true, force: true });
     });
 
+    test("falls back to hints.agent for pi/omp when foreground argv is a Windows shim, empty, or a tool child (#942)", async () => {
+      const { f, mine, src } = await twoLogs();
+      const nodeShim = [{ argv: ["C:\\Program Files\\nodejs\\node.exe", "C:\\Users\\dev\\AppData\\Roaming\\npm\\node_modules\\@mariozechner\\pi-coding-agent\\dist\\cli.js"] }];
+      expect(await src.discoverSession(cwd, { agent: "pi", processes: nodeShim, labels: { "pi.session_file": mine }, shared: true })).toEqual({ kind: "id", value: OLD });
+      expect(await src.discoverSession(cwd, { agent: "pi", processes: [{ argv: [] }], labels: { "pi.session_file": mine }, shared: true })).toEqual({ kind: "id", value: OLD });
+      expect(await src.discoverSession(cwd, { agent: "pi", labels: { "pi.session_file": mine }, shared: true })).toEqual({ kind: "id", value: OLD });
+      expect(await src.discoverSession(cwd, { agent: "pi", processes: [{ argv: ["pwsh.exe"] }], labels: { "pi.session_file": mine }, shared: true })).toEqual({ kind: "id", value: OLD });
+      // `hints.agent` still scopes to its own harness key and never crosses pi <-> omp.
+      expect(await src.discoverSession(cwd, { agent: "pi", processes: nodeShim, labels: { "omp.session_file": mine }, shared: true })).toBeNull();
+      expect(await src.discoverSession(cwd, { agent: "omp", processes: [{ argv: [] }], labels: { "pi.session_file": mine }, shared: true })).toBeNull();
+      expect(await src.discoverSession(cwd, { agent: "omp", processes: [{ argv: [] }], labels: { "omp.session_file": mine }, shared: true })).toEqual({ kind: "id", value: OLD });
+      // When foreground argv names a different known harness, foreground wins and stale labels are never read.
+      expect(await src.discoverSession(cwd, { agent: "pi", processes: [{ argv: ["claude"] }], labels: { "pi.session_file": mine }, shared: true })).toBeNull();
+      expect(await src.discoverSession(cwd, { agent: "pi", processes: [{ argv: ["omp"] }], labels: { "pi.session_file": mine }, shared: true })).toBeNull();
+      await rm(f.base, { recursive: true, force: true });
+    });
+
     test("a path outside the roots, in another folder, through a symlink, or not a session id is ignored", async () => {
       const { f, mine, src } = await twoLogs();
       const ask = (value: string) => src.discoverSession(cwd, withLabels({ "omp.session_file": value }));
@@ -1408,6 +1425,9 @@ describe("PiTranscriptSource — a pane that names no session finds it by its fo
     expect(piSessionFolderNames("/home/dev", places)).toEqual(["--home-dev--", "-"]);
     expect(piSessionFolderNames("/tmp/lab", places)).toEqual(["--tmp-lab--", "-tmp-lab"]);
     expect(piSessionFolderNames("/tmp", places)).toEqual(["--tmp--", "-tmp"]);
+    expect(piSessionFolderNames("C:\\data\\dev", places)).toEqual(["--C--data-dev--"]);
+    expect(piSessionFolderNames("C:\\data\\dev\\", places)).toEqual(["--C--data-dev--"]);
+    expect(piSessionFolderNames("\\\\?\\C:\\data\\dev", places)).toEqual(["--C--data-dev--"]);
   });
 });
 

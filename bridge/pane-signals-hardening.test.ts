@@ -52,7 +52,7 @@ describe("flood control", () => {
   test("a pane's port list keeps at most 64 rows, the lowest port numbers", async () => {
     const { send, inner, paneOf } = rig();
     inner.snap = panes("p");
-    const ports = Array.from({ length: 200 }, (_, i) => ({ port: 10_000 - i, address: "127.0.0.1" }));
+    const ports = Array.from({ length: 200 }, (_, i) => ({ port: 10_000 - i, address: "192.168.1.4" }));
     send("p", { kind: "ports", status: "ok", ports });
     const shown = (await paneOf("p"))?.ports ?? [];
     expect(shown).toHaveLength(PANE_PORTS_MAX);
@@ -115,7 +115,7 @@ describe("nothing hangs and nothing throws out of an event", () => {
     inner.readPorts = (paneId): Promise<MuxOutcome<MuxPortList>> => {
       asks.push(paneId);
       if (paneId === "slow") return new Promise(() => undefined);
-      return Promise.resolve(muxOk({ status: "ok" as const, ports: [{ port: 3000, address: "127.0.0.1" }] }));
+      return Promise.resolve(muxOk({ status: "ok" as const, ports: [{ port: 3000, address: "192.168.1.4" }] }));
     };
     inner.snap = panes("slow", "fast");
     await adapter.snapshot();
@@ -137,8 +137,8 @@ describe("nothing hangs and nothing throws out of an event", () => {
     inner.readPorts = () => new Promise((resolve) => (answer = (list) => resolve(muxOk(list))));
     inner.snap = panes("p");
     await adapter.snapshot();
-    send("p", { kind: "ports", status: "ok", ports: [{ port: 4000, address: "127.0.0.1" }] });
-    answer({ status: "ok", ports: [{ port: 3000, address: "127.0.0.1" }] });
+    send("p", { kind: "ports", status: "ok", ports: [{ port: 4000, address: "192.168.1.4" }] });
+    answer({ status: "ok", ports: [{ port: 3000, address: "192.168.1.4" }] });
     await settle();
     expect((await paneOf("p"))?.ports).toEqual([{ port: 4000 }]);
   });

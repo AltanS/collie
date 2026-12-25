@@ -741,6 +741,43 @@ nix profile remove collie
 That drops the store path from your profile and nothing else. Your own files stay, as listed under
 [Uninstall](#uninstall).
 
+##### Your own systemd unit
+
+On Linux you can declare the service yourself, for example in Home Manager or in a dotfiles repository.
+Collie treats a `~/.config/systemd/user/collie.service` that is a symlink, or a file you cannot write,
+as yours. `collie start`, `stop`, `restart` and an update then only ask systemd to start, stop or
+restart it. They never write, enable, disable or remove the file. A named instance has its own unit,
+`collie-<name>.service`, and the same rule.
+
+```ini
+[Service]
+ExecStart=%h/collie/bin/collie _exec-bridge
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+```
+
+- **`ExecStart`** names the file that an update replaces. In a checkout that updates in place that is
+  `<checkout>/bin/collie`. In a release install it is `<install>/current/bin/collie`. A clone that is on
+  a branch starts with `<clone>/bin/collie`, and its first update tells you to change that to
+  `<clone>/current/bin/collie`.
+- **Leave out `COLLIE_PLUGIN_ROOT` and `WorkingDirectory`** when you copy the unit that Collie wrote. In a
+  release install they name a folder with a version number. The first keeps the bridge on that version,
+  and the second stops it once a later update has removed that folder.
+- **Keep the port and the other settings in `.env`** ([Configure Collie](configure.md)), so that the
+  `collie` command and the bridge read the same values.
+
+`collie update --check` says whether an update can restart your unit. When the unit starts another copy
+of Collie, the update puts the new files in place, leaves the bridge running and says what to change.
+`collie stop` does not disable the unit, so it can start again at the next login, and `collie uninstall`
+keeps the file. Do both where you declare the unit.
+
+Collie 1.33.3 and older replaced such a link with a file of its own. To get your unit back, delete
+`~/.config/systemd/user/collie.service`, apply your own setup again, then run `collie restart`. To hand
+the unit to Collie instead, remove your declaration and the link, then run `collie start`.
+
 ##### Home Manager agents on macOS
 
 ```bash

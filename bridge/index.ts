@@ -2105,6 +2105,7 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
     // The tailnet addresses decide whether a bind is reachable; the link's name is only the PROVEN one.
     tailnet: { addresses: tailnetOf(cfg.tailscaleHosts).addresses },
     linkName: () => linkHost.current(),
+    linkFamilies: () => linkHost.families(),
     ownPid: process.pid,
     // A bell marks the pane unseen in the ledger (ADR 0206); it never moves `activeAt`, so no push.
     onBell: (paneId) => activity.noteBell(name, paneId),

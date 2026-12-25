@@ -108,7 +108,7 @@ describe("GET /api/accounts", () => {
       newFolder: "~/.claude-{slug}",
       binary: "claude",
       reachesRunningSessions: true,
-      signInHosts: ["claude.com", "platform.claude.com"],
+      signInHosts: ["claude.com", "platform.claude.com", "claude.ai"],
     });
     expect(body.harnesses[1]?.kinds).toEqual(["own"]);
     // Codex: a sign-in is not proven to reach running sessions, and it lists no host.

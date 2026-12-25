@@ -62,6 +62,8 @@ class SignInPane {
     private readonly after: string,
     /** Reads after Enter that still show the field as it was at the submit: the agent checking the code. */
     private readonly lag = 0,
+    /** The rows under the field move down as it wraps (2.1.357), and the first run's hint row changes with text in it. */
+    private readonly grows = false,
   ) {
     this.rows = "fixture" in screen ? pane(screen.fixture).split("\n") : [...screen.rows];
     this.at = this.rows.findIndex((row) => field.test(row.replace(SGR, "")));
@@ -78,6 +80,10 @@ class SignInPane {
     if (this.closed) return this.after;
     // A field that wraps (Claude Code's first-run field) draws over the rows under it.
     const drawn = this.draw(this.box).split("\n");
+    if (this.grows) {
+      const under = this.rows.slice(this.at + 1).map((row) => (this.box !== "" && row.replace(SGR, "") === " esc to go back" ? " esc to clear" : row));
+      return [...this.rows.slice(0, this.at), ...drawn, ...under].join("\n");
+    }
     return this.rows.map((text, i) => (i >= this.at && i < this.at + drawn.length ? drawn[i - this.at]! : text)).join("\n");
   }
 
@@ -527,4 +533,85 @@ describe("secret path: a code typed in the normal box on a code screen keeps no 
     expect(blind).toEqual([]);
     expect(ring.of(answer.id).some((entry) => entry.rows.some((row) => row.includes(CODE.slice(-5))))).toBe(false);
   });
+});
+
+// ── Claude Code 2.1.353 to 2.1.357 (issue 961) ─────────────────────────────────────────────────────
+// The label on a row of its own, the prompt `>` under it, a long code wrapped under the prompt with the
+// footer pushed down. After Enter the field gives way to `✶ Finishing sign-in…` before the answer. Lab
+// captures of 2026-12-23 (`claude--v2357-*`), the field redrawn from what the rig typed.
+
+/** 2.1.357's field: the mask of a whole code, wrapped at `cols` characters, `indent` columns in. */
+function wrappedField(indent: number, cols: number): DrawField {
+  return (typed) => {
+    const chars = [...typed];
+    const clear = Math.min(6, chars.length);
+    const mask = [...("*".repeat(chars.length - clear) + chars.slice(chars.length - clear).join(""))];
+    const rows: string[] = [];
+    for (let at = 0; at < mask.length; at += cols) rows.push(mask.slice(at, at + cols).join(""));
+    // The last row shows at most its own characters clear (the 40-column capture: three rows of 33, then `345`).
+    const shown = rows.map((row, i) => (i === rows.length - 1 ? row : "*".repeat(row.length)));
+    const lead = " ".repeat(indent);
+    return [`${lead}> ${shown[0] ?? ""}`.trimEnd(), ...shown.slice(1).map((row) => `${lead}  ${row}`)].join("\n");
+  };
+}
+
+const V2357 = [
+  ["/login at 61 columns", "claude--v2357-login-url--w61.txt", 2, 54, "claude--v2357-login-finishing--w61.txt", "claude--v2357-login-bad-code--w61.txt"],
+  ["/login at 40 columns", "claude--v2357-login-url--w40.txt", 2, 33, "claude--v2357-login-finishing--w61.txt", "claude--v2357-login-bad-code--w40.txt"],
+  ["the first run at 61 columns", "claude--v2357-first-run-url--w61.txt", 1, 57, "claude--v2357-first-run-finishing--w61.txt", "claude--v2357-first-run-bad-code--w61.txt"],
+] as const;
+
+/** The screens a pane shows after Enter, one per read, the last one standing. */
+function then(field: SignInPane, screens: readonly string[]): void {
+  let read = 0;
+  Object.defineProperty(field, "after", { get: () => screens[Math.min(read++, screens.length - 1)] });
+}
+
+describe("Claude Code 2.1.357's sign-in field, the prompt under its label (issue 961)", () => {
+  for (const [what, fixture, indent, cols, finishing, bad] of V2357) {
+    const fieldRow = new RegExp(`^ {${String(indent)}}>`, "u");
+    const make = (): SignInPane => new SignInPane({ fixture }, fieldRow, wrappedField(indent, cols), LOGIN_OK, 0, true);
+
+    for (const [size, code] of [["a short code", SHORT], ["a code that wraps", CODE]] as const) {
+      test(`${what}: ${size} is typed, checked by its mask, submitted, and kept nowhere`, async () => {
+        const field = make();
+        // The spinner stands on one glyph for many reads: no evidence yet.
+        then(field, [...Array.from({ length: 5 }, () => pane(finishing)), LOGIN_OK]);
+        const { send, ring, store, holds, blind } = rig(field, "claude", "2.1.357", true);
+        const view = await send("", { mode: "prepare" });
+        expect(view.surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty", field: "secret" });
+        const answer = await send(code, { secret: true });
+        expect(answer.receipt?.outcome).toBe("sent");
+        expect(answer.receipt?.keys.at(-1)).toBe("Enter");
+        expect(field.submitted).toEqual([code]);
+        expect(store.get(answer.id)?.line).toBeUndefined();
+        expect(requestFiles()).not.toContain(code);
+        expect(ring.of(answer.id).some((entry) => entry.rows.some((row) => row.includes(code.slice(-6))))).toBe(false);
+        expect(holds?.waiting("main", "%1")).toHaveLength(0);
+        expect(blind).toEqual([]);
+      });
+    }
+
+    test(`${what}: a code from a phone that does not name the field is sent and kept nowhere`, async () => {
+      const field = make();
+      const { send, store } = rig(field, "claude", "2.1.357");
+      const answer = await send(SHORT);
+      expect(answer.receipt?.outcome).toBe("sent");
+      expect(store.get(answer.id)?.line).toBeUndefined();
+      expect(requestFiles()).not.toContain(SHORT);
+    });
+
+    test(`${what}: a refused code ends code_rejected after the spinner, never sent`, async () => {
+      const field = make();
+      then(field, [...Array.from({ length: 5 }, () => pane(finishing)), pane(bad)]);
+      const { send, store } = rig(field, "claude", "2.1.357");
+      const answer = await send(CODE, { secret: true });
+      expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "code_rejected" });
+      expect(answer.receipt?.detail).toBe(
+        "OAuth error: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt. Sign in again to get a new code.",
+      );
+      expect(requestFiles()).not.toContain(CODE);
+      expect(store.get(answer.id)?.line).toBeUndefined();
+    });
+  }
 });

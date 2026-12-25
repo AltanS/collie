@@ -6,6 +6,7 @@ import {
   filesToPrune,
   imageExtFromBytes,
   looksLikeText,
+  publishedTextTypes,
   sweepUploads,
   uploadExt,
   uploadTooLarge,
@@ -147,8 +148,35 @@ describe("uploadExt", () => {
     expect(uploadExt("secrets.env", TEXT_BYTES)).toBeNull();
   });
 
+  test("a PDF is accepted by its name plus its %PDF- signature, binary content and all", () => {
+    const pdf = Uint8Array.of(0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a, 0x00, 0x01, 0x7f);
+    expect(uploadExt("report.pdf", pdf)).toBe("pdf");
+    expect(uploadExt("REPORT.PDF", pdf)).toBe("pdf");
+    expect(uploadExt("report.txt", pdf)).toBeNull();
+  });
+
+  test("a file named .pdf without the signature is refused, even as an operator's extra type", () => {
+    expect(uploadExt("setup.pdf", Uint8Array.of(0x4d, 0x5a, 0x90, 0x00))).toBeNull();
+    expect(uploadExt("notes.pdf", TEXT_BYTES)).toBeNull();
+    expect(uploadExt("notes.pdf", TEXT_BYTES, ["pdf"])).toBeNull();
+    expect(uploadExt("empty.pdf", new Uint8Array())).toBeNull();
+    expect(uploadExt("short.pdf", Uint8Array.of(0x25, 0x50, 0x44, 0x46))).toBeNull();
+  });
+
+  test("image bytes still beat a .pdf name, matching text extensions", () => {
+    expect(uploadExt("scan.pdf", PNG_BYTES)).toBe("png");
+  });
+
   test("SVG is refused — script-bearing markup, not a raster image or a declared text type", () => {
     expect(uploadExt("logo.svg", new TextEncoder().encode("<svg></svg>"))).toBeNull();
+  });
+
+  test("publishedTextTypes deduplicates overlapping extra extensions such as COLLIE_UPLOAD_EXTRA_TYPES=pdf", () => {
+    const types = publishedTextTypes(["pdf", "md", "rb", "pdf"]);
+    expect(types.filter((ext) => ext === "pdf")).toEqual(["pdf"]);
+    expect(types.filter((ext) => ext === "md")).toEqual(["md"]);
+    expect(types).toContain("rb");
+    expect(new Set(types).size).toBe(types.length);
   });
 });
 

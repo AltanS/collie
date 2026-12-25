@@ -53,7 +53,7 @@ describe("the sweep: which Claude screens on disk lift a sign-in card", () => {
 
   // The other reader that lifts a `box-text` card in the Claude adapter: the `/login` and first-run sign-in panel
   // over its field (sign-in-card.ts), a different drawing from the box above the input box. Its captures are
-  // the login and first-run screens of Claude Code 2.1.325.
+  // the login and first-run screens of Claude Code 2.1.325 and 2.1.357.
   const LOGIN_PANELS = [
     "panes/claude--v2325-first-run-console-url--w61.txt",
     "panes/claude--v2325-first-run-url--w120.txt",
@@ -74,6 +74,18 @@ describe("the sweep: which Claude screens on disk lift a sign-in card", () => {
     "panes/claude--v2325-login-url-in-session--w220.txt",
     "panes/claude--v2325-login-url-typed--w120.txt",
     "panes/claude--v2325-login-url-typed--w61.txt",
+    "panes/claude--v2357-first-run-url--w120.txt",
+    "panes/claude--v2357-first-run-url--w40.txt",
+    "panes/claude--v2357-first-run-url--w61.txt",
+    "panes/claude--v2357-first-run-url-pasted--w61.txt",
+    "panes/claude--v2357-first-run-url-typed--w61.txt",
+    "panes/claude--v2357-login-console-url--w61.txt",
+    "panes/claude--v2357-login-url--w120.txt",
+    "panes/claude--v2357-login-url--w40.txt",
+    "panes/claude--v2357-login-url--w61.txt",
+    "panes/claude--v2357-login-url-pasted--w40.txt",
+    "panes/claude--v2357-login-url-pasted--w61.txt",
+    "panes/claude--v2357-login-url-typed--w61.txt",
   ];
 
   const screenOf = (name: string): StyledLine[] => rowsOf(readFileSync(join(FIXTURES, name), "utf8"));
@@ -83,7 +95,7 @@ describe("the sweep: which Claude screens on disk lift a sign-in card", () => {
   });
 
   it("lifts a card of any reader from the sign-in captures and the login panels and from no other Claude screen", () => {
-    expect(LOGIN_PANELS).toHaveLength(19);
+    expect(LOGIN_PANELS).toHaveLength(31);
     const lifting = NAMES.filter((name) => kinds(claudeBuildBlocks(screenOf(name))).includes("box-text"));
     expect(lifting).toEqual([...SIGN_IN_BOXES, ...LOGIN_PANELS]);
   });

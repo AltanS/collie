@@ -68,7 +68,7 @@ const CLAUDE: AccountHarness = {
   newFolder: "~/.claude-{slug}",
   binary: "claude",
   reachesRunningSessions: true,
-  signInHosts: ["claude.com", "platform.claude.com"],
+  signInHosts: ["claude.com", "platform.claude.com", "claude.ai"],
 };
 const CODEX: AccountHarness = { id: "codex", label: "Codex", select: "CODEX_HOME", kinds: ["own"], newFolder: "~/.codex-{slug}", binary: "codex" };
 /** Two profiles of one agent signed in with one login, the second spelled in another letter case. */

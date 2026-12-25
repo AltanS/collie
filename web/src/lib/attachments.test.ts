@@ -112,6 +112,13 @@ describe("rejectAttachment", () => {
     expect(rejectAttachment(file, limits)).toBeNull();
   });
 
+  it("accepts a PDF with application/pdf or empty MIME when pdf is published in textTypes", () => {
+    const withPdf = { ...limits, textTypes: ["md", "pdf"] };
+    expect(rejectAttachment(new File(["%PDF-1.7"], "report.pdf", { type: "application/pdf" }), withPdf)).toBeNull();
+    expect(rejectAttachment(new File(["%PDF-1.7"], "REPORT.PDF", { type: "" }), withPdf)).toBeNull();
+    expect(attachmentKind(new File(["%PDF-1.7"], "report.pdf", { type: "application/pdf" }), withPdf)).toBe("file");
+  });
+
   it("refuses app.rb as badType when the limits don't list rb", () => {
     const file = new File(["x"], "app.rb", { type: "text/x-ruby" });
     expect(rejectAttachment(file, limits)).toBe("badType");

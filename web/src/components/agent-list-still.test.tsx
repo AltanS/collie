@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentList } from "./agent-list";
 import { STILL_QUIET_MS } from "@/hooks/use-still-list";
 import { __resetDashFilter } from "@/lib/dash-filter";
-import type { AgentStatus, AgentView, TabView } from "@/lib/types";
+import type { AgentStatus, AgentView, ServerSummary, SessionSummary, TabView } from "@/lib/types";
 
 // THE DASHBOARD'S LIST, HELD STILL UNDER A FINGER (hitbox proposal 2), through the real AgentList: a pane that
 // arrives or leaves waits while a finger is down, a status changes in place, and the summary line is never held.
@@ -121,5 +121,94 @@ describe("AgentList held still under a finger", () => {
     const { rerender } = render(<AgentList agents={[a]} onOpen={vi.fn()} />);
     rerender(<AgentList agents={[agent("w0:p0", "idle", "newcomer"), a]} onOpen={vi.fn()} />);
     expect(rows()).toHaveLength(2);
+  });
+
+  it("widened multi-session list keeps its order under a finger when a middle session disappears", () => {
+    const sess = (name: string, isPrimary = false): SessionSummary => ({
+      name,
+      isPrimary,
+      reachable: true,
+      agents: 1,
+      working: 0,
+      blocked: 0,
+    });
+    const inSession = (session: string, name: string): AgentView => ({
+      ...agent("w1:p1", "idle", name),
+      session,
+      workspaceId: "w1",
+      workspaceLabel: `${session}-ws`,
+      workspaceNumber: 1,
+      tabId: "w1:t1",
+    });
+    const a = inSession("main", "alpha");
+    const b = inSession("aux", "beta");
+    const c = inSession("work", "gamma");
+    const allSessions = [sess("main", true), sess("aux"), sess("work")];
+    const names = () => rows().map((r) => ["alpha", "beta", "gamma"].find((n) => r.includes(n)));
+
+    const { rerender, container } = render(
+      <AgentList agents={[a, b, c]} sessions={allSessions} onOpen={vi.fn()} />,
+    );
+    expect(names()).toEqual(["alpha", "beta", "gamma"]);
+
+    touch("touchstart", container.querySelector("section")!, 1);
+    // Next poll removes the middle session `aux` and its pane.
+    rerender(<AgentList agents={[a, c]} sessions={[sess("main", true), sess("work")]} onOpen={vi.fn()} />);
+    expect(names()).toEqual(["alpha", "beta", "gamma"]);
+
+    touch("touchend", container.querySelector("section")!, 1);
+    act(() => vi.advanceTimersByTime(STILL_QUIET_MS));
+    expect(names()).toEqual(["alpha", "gamma"]);
+  });
+
+  it("holds server topologySession frozen under a finger so mid-touch topology arrival does not re-rank rows", () => {
+    const server = (topologySession?: string): ServerSummary => {
+      const base: ServerSummary = {
+        id: "peer-1",
+        name: "peer",
+        isLead: false,
+        reachable: true,
+        protocol: "ok",
+        lastSeenAt: 1000,
+      };
+      return topologySession === undefined ? base : { ...base, topologySession };
+    };
+    const inTab = (id: string, tabId: string, name: string): AgentView => ({
+      ...agent(id, "idle", name),
+      host: "peer-1",
+      session: "secondary",
+      workspaceId: "w1",
+      workspaceLabel: "work",
+      workspaceNumber: 1,
+      tabId,
+    });
+    const t2First: TabView[] = [
+      { host: "peer-1", tabId: "w1:t2", workspaceId: "w1", number: 2, label: "tab 2", focused: false, paneCount: 1 },
+      { host: "peer-1", tabId: "w1:t1", workspaceId: "w1", number: 1, label: "tab 1", focused: false, paneCount: 1 },
+    ];
+    const sessions: SessionSummary[] = [
+      { host: "peer-1", name: "default", isPrimary: true, reachable: true, agents: 0, working: 0, blocked: 0 },
+      { host: "peer-1", name: "secondary", isPrimary: false, reachable: true, agents: 2, working: 0, blocked: 0 },
+    ];
+    const a = inTab("w1:p1", "w1:t1", "alpha");
+    const b = inTab("w1:p2", "w1:t2", "beta");
+    const names = () => rows().map((r) => ["alpha", "beta"].find((n) => r.includes(n)));
+
+    // Before secondary topology arrives, `servers` has no `topologySession`, so primary `tabs` do not re-order `secondary`.
+    const { rerender, container } = render(
+      <AgentList agents={[a, b]} tabs={t2First} servers={[server()]} sessions={sessions} onOpen={vi.fn()} />,
+    );
+    expect(names()).toEqual(["alpha", "beta"]);
+
+    // While a finger is down, `topologySession: "secondary"` arrives: rows must stay put until after lift + quiet window.
+    touch("touchstart", container.querySelector("section")!, 1);
+    rerender(
+      <AgentList agents={[a, b]} tabs={t2First} servers={[server("secondary")]} sessions={sessions} onOpen={vi.fn()} />,
+    );
+    expect(names()).toEqual(["alpha", "beta"]);
+
+    touch("touchend", container.querySelector("section")!, 1);
+    act(() => vi.advanceTimersByTime(STILL_QUIET_MS));
+    expect(names()).toEqual(["beta", "alpha"]);
   });
 });

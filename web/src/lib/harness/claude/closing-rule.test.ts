@@ -48,6 +48,10 @@ const PAIRS: [string, string | null, string][] = [
  */
 const OTHER_HARNESS = new Map<string, string>([
   [
+    "pi--v1100-opentui-inline-model-selector--w120.txt",
+    "pi's /model selector under pi-open-tui with inlineFooter: true (issue 957): the extension draws no footer under it, so pi's closing rule is the last row",
+  ],
+  [
     "pi--v130-powerline-model-selector--w120.txt",
     "pi's /model selector under pi-powerline-footer (issue 544): the extension draws no footer under it, so pi's closing rule is the last row",
   ],

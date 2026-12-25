@@ -886,6 +886,11 @@ export interface ServerSummary {
    * (lib/machines.ts). Absent on an older member: such a row is a machine of its own.
    */
   readonly host?: string;
+  /**
+   * The non-primary session whose own `workspaces` and `tabs` this merged snapshot carries for this
+   * machine. Absent means the machine's primary session (or a lead older than the field).
+   */
+  readonly topologySession?: string;
   /** Epoch ms, stamped by the LEAD on receipt — never the peer's clock (§10.2). `0` = never answered. */
   lastSeenAt: number;
 }
@@ -2825,7 +2830,7 @@ export interface UploadCapability {
   maxBytes: number;
   /** Image extensions accepted, bare and lowercase. The bridge sniffs these from the bytes. */
   imageTypes: string[];
-  /** Text extensions accepted, bare and lowercase. The bridge takes these from the name. */
+  /** Text and PDF extensions accepted, bare and lowercase — taken from the name, then checked against the bytes (carried in `textTypes` for wire compatibility; not all entries are UTF-8 text). */
   textTypes: string[];
 }
 

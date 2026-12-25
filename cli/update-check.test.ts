@@ -771,6 +771,41 @@ describe("preflight — the service check", () => {
     expect(check.verdict).toBe("amber");
   });
 
+  test("a unit another manager owns is green when it starts what the update puts in place (ADR 0211)", async () => {
+    const h = harness({ files: { [UNIT]: `[Service]\nExecStart=${ROOT}/bin/collie _exec-bridge\n` } });
+    h.files.entryTypes.set(UNIT, "symlink");
+    const check = serviceCheck(h.deps, `${ROOT}/bin/collie`);
+    expect(check).toEqual({ id: "service", verdict: "green", reason: "collie is active. Collie does not manage its unit file, and the update can restart it" });
+  });
+
+  test("such a unit that starts another binary is amber: the update leaves the restart to the person", async () => {
+    const h = harness({ files: { [UNIT]: "[Service]\nExecStart=/nix/store/abc/bin/collie _exec-bridge\n" } });
+    h.files.entryTypes.set(UNIT, "symlink");
+    const check = byId(await preflight(h.deps), "service");
+    expect(check.verdict).toBe("amber");
+    expect(check.reason).toContain("starts /nix/store/abc/bin/collie. An update puts the new version at");
+    expect(check.reason).toContain("restarts nothing");
+  });
+
+  test("the same unit in the failed state still says that nothing is restarted", async () => {
+    const h = harness({ files: { [UNIT]: "[Service]\nExecStart=/nix/store/abc/bin/collie _exec-bridge\n" }, answers: [["systemctl --user is-active", { code: 3, stdout: "failed\n" }]] });
+    h.files.entryTypes.set(UNIT, "symlink");
+    const check = serviceCheck(h.deps, `${ROOT}/bin/collie`);
+    expect(check.verdict).toBe("amber");
+    expect(check.reason).toContain("collie is failed, and Collie does not manage its unit file, which starts /nix/store/abc/bin/collie.");
+  });
+
+  test("such a unit whose link target is gone is red, and does not name `collie start`", async () => {
+    const h = harness();
+    h.files.entries.delete(UNIT);
+    h.files.entryTypes.set(UNIT, "symlink");
+    const deps: UpdateCheckDeps = { ...h.deps, files: { ...h.files, exists: (p) => p !== UNIT && h.files.exists(p) } };
+    const check = serviceCheck(deps);
+    expect(check.verdict).toBe("red");
+    expect(check.reason).toContain(`${UNIT} is a link to a file that is gone`);
+    expect(check.remedy).toBeUndefined();
+  });
+
   test("on macOS the LaunchAgent is what is asked about", async () => {
     const h = harness({ answers: [["systemctl --user show-environment", { code: 1 }]] });
     const deps: UpdateCheckDeps = { ...h.deps, host: hostFor("darwin") };

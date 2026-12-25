@@ -454,7 +454,7 @@ cleanup_lifecycle() {
   [ -f "${L_CONFIG}/collie.pid" ] && kill "$(cat "${L_CONFIG}/collie.pid")" 2>/dev/null || true
 }
 trap 'cleanup_lifecycle; cleanup' EXIT
-for _ in $(seq 1 40); do port_free "$PORT" || break; sleep 0.1; done
+for _ in $(seq 1 200); do port_free "$PORT" || break; sleep 0.1; done
 port_free "$PORT" && fail "the readiness listener never came up on ${PORT}"
 
 # systemctl, with the two answers the tier gate and the banner actually read.

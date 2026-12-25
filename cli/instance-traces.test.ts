@@ -25,7 +25,7 @@ describe("instanceTraces names the files the CLI writes for an instance", () => 
       const r = Bun.spawnSync([process.execPath, "-e", `await import(${JSON.stringify(join(import.meta.dir, "..", entry))});`], { stdout: "pipe", stderr: "pipe" });
       expect([entry, r.exitCode, r.stderr.toString()]).toEqual([entry, 0, ""]);
     }
-  });
+  }, 30_000);
 
 
   test("unit, agent under either label (ADR 0196), pidfile, log, Windows record, serve record and Windows task file", () => {

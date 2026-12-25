@@ -1,6 +1,6 @@
 {
   "name": "collie-web",
-  "version": "1.33.0",
+  "version": "1.33.3",
   "private": true,
   "license": "MIT",
   "type": "module",

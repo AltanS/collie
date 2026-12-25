@@ -227,6 +227,20 @@ const LETTERED_HEADS = [...loadProfiles().values()].flatMap((profile) =>
   (profile.idle.notices ?? []).filter((notice) => notice.letters === true).map((notice) => new RegExp(notice.head, "u")),
 );
 
+/**
+ * The head as one line, for each way a narrow pane may have wrapped it: the first row, then that row
+ * joined with each next row in turn, up to three rows (surface/notice.ts joins a wrapped head the same).
+ */
+function headReadings(rows: readonly string[]): string[] {
+  const readings: string[] = [];
+  let text = "";
+  for (const row of rows.slice(0, 3)) {
+    text = text === "" ? row.trimEnd() : `${text} ${row.trim()}`;
+    readings.push(text);
+  }
+  return readings;
+}
+
 /** A keyed item as a row prints it: a letter or a digit after a space, the row's start or a separator glyph, then a colon or a parenthesis. */
 const PRINTED_KEY = /(?:^|[\s|│·•])([A-Za-z0-9])[:)]/gu;
 
@@ -244,7 +258,7 @@ function printedNoticeKeys(rows: readonly string[], title: string): string[] {
     keys.unshift(found);
   }
   if (keys.length === rows.length - 1) {
-    const head = rows[0]!.trim().replace(/^\S+\s+/u, "");
+    const head = rows[0]!.trim().replace(/^[^\p{L}\p{N}\s]+\s+/u, "");
     keys.unshift(keyed(head.startsWith(title) ? head.slice(title.length) : head));
   }
   return keys.flat();
@@ -1159,8 +1173,8 @@ export function describeAdapterConformance(
           for (const block of adapter.buildBlocks(loadLines(name))) {
             if (block.kind !== "menu" || block.menu.liveBox === undefined) continue;
             const printed = printedNoticeKeys(block.lines.map(lineText), block.menu.title);
-            const head = lineText(block.lines[0]!).trimEnd();
-            const lettered = LETTERED_HEADS.some((pattern) => pattern.test(head));
+            const heads = headReadings(block.lines.map(lineText));
+            const lettered = LETTERED_HEADS.some((pattern) => heads.some((head) => pattern.test(head)));
             const kind = lettered ? /^[A-Za-z]$/u : /^\d$/u;
             expect(printed.every((key) => kind.test(key)), `${name}: a key row with a ${lettered ? "digit key under a letters head" : "letter key"} lifted a card`).toBe(true);
             expect(block.menu.actions.map((a) => a.keys)).toEqual(printed.map((key) => [key]));

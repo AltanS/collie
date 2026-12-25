@@ -442,8 +442,12 @@ export function parseEvent(line: string): RexEvent | null {
 
 /** The longest notification text read at all, in UTF-16 units. Rex itself drops an OSC 9 past about 2 KiB. */
 export const SIGNAL_TEXT_MAX = 8192;
-/** The most ports one list may hold; a longer list is cut. A real terminal holds a handful. */
-export const PORT_LIST_MAX = 64;
+/**
+ * Raw port-entry flood bound read from one Rex payload. Kept well above `PANE_PORTS_MAX` (64)
+ * so loopback-only sockets dropped later by `PaneSignalStore` (ADR 0209) do not crowd out
+ * exposed ports that sit behind them in Rex's list.
+ */
+export const PORT_LIST_MAX = 512;
 
 /**
  * Probed: `9;4;7;5`, an OSC 9;4 with a state rex does not know, arrives as a NOTIFICATION with an empty

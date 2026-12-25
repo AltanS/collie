@@ -2,7 +2,8 @@ import { binaryName, type Host } from "../bridge/host.ts";
 import { compareSemver } from "../bridge/update.ts";
 import { versionCore } from "../bridge/version.ts";
 import { type CliContext, type CommandAudience, commandSeamsOf, type InstanceFolder, instanceFolders, restartCommandOf } from "./context.ts";
-import { supervisionTier } from "./lifecycle.ts";
+import { type ForeignUnit, foreignUnit, supervisionTier } from "./lifecycle.ts";
+import { isCollieBinaryPath, type LinkReader } from "./link.ts";
 import type { SnapshotRead } from "./history.ts";
 import { type CrewRuntimeMarker, crewRuntimePath, parseMarker } from "../bridge/crew/staleness.ts";
 import { linuxStartMs } from "../bridge/journal/process-start.ts";
@@ -10,7 +11,7 @@ import { bridgeRunsBehind } from "./bridge-behind.ts";
 import { runningVersionOf } from "./snapshot-read.ts";
 import type { Exec, Files } from "./sys.ts";
 import { parseTaskXml, windowsPathKey } from "./task-scheduler.ts";
-import { agentFileInUse, taskFilePath, unitFilePath, unitName } from "./unit.ts";
+import { agentFileInUse, collieBinary, taskFilePath, unitFilePath, unitName } from "./unit.ts";
 
 // THE OTHER INSTANCES OF ONE INSTALL. Two instances can run out of one checkout (`collie` and
 // `collie-next`): they share `bin/collie` and `web/dist`, and an update started on one swaps those
@@ -203,7 +204,9 @@ export function serviceBinary(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" |
   const tier = supervisionTier(deps.exec, deps.host, deps.ctx.env);
   if (tier === "systemd") {
     const unit = deps.files.read(unitFilePath(deps.ctx.home, who.instance)) ?? "";
-    return /^ExecStart=(\S+)/m.exec(unit)?.[1] ?? null;
+    // Collie writes an absolute path. A unit written by a person or by Home Manager often says `%h`,
+    // systemd's word for the home folder of the user the manager runs for.
+    return /^ExecStart=(\S+)/m.exec(unit)?.[1]?.replace(/^%h(?=\/)/, () => deps.ctx.home) ?? null;
   }
   if (tier === "launchd") {
     const plist = definitionFile(deps, who);
@@ -216,6 +219,99 @@ export function serviceBinary(deps: Pick<SiblingDeps, "ctx" | "files" | "exec" |
     return xml === null ? null : (parseTaskXml(xml, deps.host)?.program ?? null);
   }
   return null;
+}
+
+/** A unit of another manager under which the binary an update puts in place would not come up. */
+export interface UnitElsewhere extends ForeignUnit {
+  /** The binary it starts when that is another one, else null: then only `root` is in the way. */
+  readonly binary: string | null;
+  /** The `COLLIE_PLUGIN_ROOT` it sets when that is another install or a fixed version, else null. */
+  readonly root: string | null;
+  /**
+   * The `WorkingDirectory` it sets when that is one of this install's version folders, else null. The
+   * unit starts there today, and not any more once a later update has pruned that version.
+   */
+  readonly folder: string | null;
+}
+
+/** What is in the way, after "Collie does not manage it, and it ": for the update's lines and the preflight. */
+export function unitElsewhereWords(unit: Pick<UnitElsewhere, "binary" | "root" | "folder">): string {
+  return [
+    ...(unit.binary === null ? [] : [`starts ${unit.binary}`]),
+    ...(unit.root === null ? [] : [`sets COLLIE_PLUGIN_ROOT to ${unit.root}`]),
+    ...(unit.folder === null ? [] : [`sets WorkingDirectory to ${unit.folder}`]),
+  ].join(" and ");
+}
+
+/**
+ * What systemd runs for a unit another manager owns, asked of systemd: a drop-in file, quotes, a prefix
+ * and `%h` are all resolved there. The file is read when systemd does not know the unit, or holds the
+ * text from before an edit (`NeedDaemonReload`): a restart from here reloads first and runs the new one.
+ *
+ * `binary` is the `collie` binary `ExecStart` names. When it names something else, a wrapper (`env`,
+ * `sh -c`, a script), it is the one the unit's running process names in `argv[0]`, which shows what a
+ * wrapper that ends in `exec` reaches. The process is never asked over an `ExecStart` that names a
+ * `collie`: it may have been started from the text before an edit. Null when neither names one.
+ */
+function declaredStart(
+  deps: Pick<SiblingDeps, "files" | "exec" | "host"> & { readonly ctx: SiblingDeps["ctx"] & Pick<CliContext, "instance"> },
+  foreign: ForeignUnit,
+): Pick<UnitElsewhere, "binary" | "root" | "folder"> {
+  const r = deps.exec.capture("systemctl", ["--user", "show", foreign.unit, "-p", "ExecStart", "-p", "Environment", "-p", "WorkingDirectory", "-p", "MainPID", "-p", "NeedDaemonReload"], SERVICE_STATE_TIMEOUT_MS);
+  const shown = r.found && r.code === 0 && !/^NeedDaemonReload=yes$/m.test(r.stdout) ? r.stdout : "";
+  const named = /^ExecStart=\{ path=(.*?) ; argv\[\]=/m.exec(shown)?.[1] ?? serviceBinary(deps, deps.ctx);
+  const pid = /^MainPID=([1-9]\d*)$/m.exec(shown)?.[1];
+  const runs = pid === undefined ? "" : ((deps.files.read(`/proc/${pid}/cmdline`) ?? "").split("\u0000")[0] ?? "");
+  const isCollie = (file: string | null): file is string => file !== null && deps.host.path.isAbsolute(file) && isCollieBinaryPath(file, deps.host);
+  const environment = /^Environment=(.*)$/m.exec(shown)?.[1] ?? "";
+  const root = /(?:^| )(?:"COLLIE_PLUGIN_ROOT=([^"]*)"|COLLIE_PLUGIN_ROOT=(\S*))/.exec(environment);
+  return {
+    binary: [named, runs].find(isCollie) ?? null,
+    // Set and empty is not set: the bridge reads it that way too (`resolvePluginRoot`).
+    root: root?.[1] || root?.[2] || null,
+    // A leading `!` is systemd's sign for "may be missing" (`-` in the file), and then it stops no start.
+    folder: /^WorkingDirectory=(\/.*)$/m.exec(shown)?.[1] ?? null,
+  };
+}
+
+/**
+ * This instance's unit when another manager owns it ({@link foreignUnit}) AND a restart of it would not
+ * bring up `published`, the binary this install's update puts in place: it starts another binary, or it
+ * sets `COLLIE_PLUGIN_ROOT` to another folder, which is where a bridge reads its version and its web
+ * files from, or it runs in a version folder that a later update removes. Collie's own unit is written
+ * again on every restart, so the question never comes up there. `null` too when the unit names no
+ * `collie` binary ({@link declaredStart}): the restart and its health wait answer.
+ *
+ * The unit may reach `published` by another spelling: through the name `collie link` publishes (one link
+ * is followed), or through a linked folder above the install. `current` itself is never followed, so a
+ * unit pinned to `versions/<v>` is elsewhere also while `current` still names that version.
+ */
+export function unitElsewhere(
+  deps: Pick<SiblingDeps, "files" | "exec" | "host"> & { readonly ctx: SiblingDeps["ctx"] & Pick<CliContext, "instance">; readonly link: LinkReader },
+  published: string,
+): UnitElsewhere | null {
+  const foreign = foreignUnit(deps);
+  if (foreign === null) return null;
+  const { path } = deps.host;
+  const { binary, root, folder } = declaredStart(deps, foreign);
+  const followed = (file: string): string => {
+    const name = deps.link.probe(file);
+    return name.kind === "symlink" ? path.resolve(path.dirname(file), name.target) : file;
+  };
+  const real = (dir: string): string => deps.files.realpath(dir) ?? dir;
+  const place = (file: string): string => {
+    const install = path.dirname(path.dirname(file));
+    const at = path.basename(install) === "current" ? path.join(real(path.dirname(install)), "current") : real(install);
+    return path.join(at, path.basename(path.dirname(file)), path.basename(file));
+  };
+  const target = place(published);
+  const starts = binary === null || place(followed(binary)) === target;
+  const rooted = root === null || place(collieBinary(root, deps.host)) === target;
+  // `<install>/versions/<v>`, where `published` is `<install>/current/bin/collie`.
+  const current = path.dirname(path.dirname(published));
+  const lasts = folder === null || path.basename(current) !== "current" || real(path.dirname(folder)) !== real(path.join(path.dirname(current), "versions"));
+  if (starts && rooted && lasts) return null;
+  return { ...foreign, binary: starts ? null : binary, root: rooted ? null : root, folder: lasts ? null : folder };
 }
 
 /**

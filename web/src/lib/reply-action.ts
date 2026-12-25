@@ -86,6 +86,18 @@ export function modeFor(text: string): SendMode {
   return isCommand(text) ? "command" : "send";
 }
 
+/**
+ * The rows hash of a `submit` of this very text whose answer never came, or null. That submit may have gone out, so
+ * the next plain send of the text repeats it under its own id, and the bridge answers from its receipt. A plain send
+ * is another intent and would type the words again (2026-12-23). The fields are the ones {@link sendText} joins.
+ */
+export function unansweredSubmit(held: IntentId | null, text: string): string | null {
+  if (held === null) return null;
+  const [mode, rowsHash = "", cap, override, resendOf, when, view, ...rest] = held.key.split("\u0000");
+  if (mode !== "submit" || rowsHash === "" || [cap, override, resendOf, when, view].some((field) => field !== "")) return null;
+  return rest.join("\u0000") === text ? rowsHash : null;
+}
+
 /** One Send Protocol request for a text, and what its answer means. Never throws. */
 export async function sendText(args: ReplyArgs): Promise<ReplyOutcome> {
   // The backstop behind every disabled Send: a UI that slipped through (a stale render, a handler held

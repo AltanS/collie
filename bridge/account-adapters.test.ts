@@ -137,7 +137,7 @@ describe("Change login: what the adapter says about a sign-in", () => {
   });
 
   test("the sign-in hosts are bare host names: no scheme, no path, no port, no wildcard", () => {
-    expect(accountAdapter("claude")?.signInHosts).toEqual(["claude.com", "platform.claude.com"]);
+    expect(accountAdapter("claude")?.signInHosts).toEqual(["claude.com", "platform.claude.com", "claude.ai"]);
     for (const id of ACCOUNT_HARNESSES) {
       for (const host of accountAdapter(id)?.signInHosts ?? []) expect(host, `${id}: ${host}`).toMatch(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/u);
     }

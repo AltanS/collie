@@ -342,26 +342,29 @@ function SheetLayer({
     if (open) backdropArmed.current = false;
   }, [open]);
 
+  // Read through a ref so callers passing inline arrows never re-run the Escape or drag-to-dismiss effects
+  // on every render (see the drag-to-dismiss comment below).
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+
   // Escape closes the top layer only: a sheet opened from a sheet (Start without prompts? over the New dialog)
-  // is closed alone, and the one under it stays.
+  // is closed alone, and the one under it stays. Registered in `useLayoutEffect` so `layerStack` and the
+  // keydown listener are live the moment the dialog mounts in the DOM, never waiting on a passive-effect flush.
   const layer = React.useRef({});
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!open) return;
     const me = layer.current;
     layerStack.push(me);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && layerStack[layerStack.length - 1] === me) onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKey);
     return () => {
+      window.removeEventListener("keydown", onKey);
       const at = layerStack.lastIndexOf(me);
       if (at !== -1) layerStack.splice(at, 1);
     };
   }, [open]);
-  React.useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && layerStack[layerStack.length - 1] === layer.current) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
   // A FORM DIALOG'S TOP EDGE STAYS WHERE THE PERSON FIRST MET IT. It opens centred and re-centres while its content
   // arrives; from the first release of a press, or a key, inside it, the top is held and a change of its height (another variant
   // of the form) grows or shrinks it downward, so the field under the pointer does not move. `offsetTop`, not the
@@ -415,14 +418,12 @@ function SheetLayer({
   // scrolling; only a pull that begins at the top engages the dismiss. A move a child claimed with
   // preventDefault, or one with two fingers down, lets the pull go (see onMove).
   //
-  // `onClose` IS READ THROUGH A REF, NOT A DEPENDENCY. A caller may pass a fresh function on every
+  // `onClose` IS READ THROUGH `onCloseRef` ABOVE, NOT A DEPENDENCY. A caller may pass a fresh function on every
   // render (the switcher passes `closeDrawer`, an inline arrow), and with `onClose` in the deps every
   // re-render of the caller re-ran this effect, whose `setDragY(0)` snapped a sheet held mid-drag
   // back to the top. The pane polls every 1.5s while an agent works, so a slow drag flickered back to
   // 0 on each poll and jumped under the finger again on the next move (2026-11-06). The reset below
   // belongs to a new open only.
-  const onCloseRef = React.useRef(onClose);
-  onCloseRef.current = onClose;
   React.useEffect(() => {
     const panel = panelRef.current;
     // A dialog takes no pull: no listener, so no touch (a touchscreen laptop, a tablet held sideways)

@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 // Upload limits. Herdr's socket only carries text/keys, so we can't paste a file into the terminal
 // — instead we save it to a host file and the client references its path in the message (the agent
-// reads images and text files by path). See `uploadPane()` in bridge/server.ts.
+// reads images, text files, and documents by path). See `uploadPane()` in bridge/server.ts.
 //
 // The limit lives HERE, next to the sweep, rather than in server.ts, because two independent places
 // enforce it: the handler that writes the file, and the lead's upload forward, which rejects an
@@ -73,7 +73,7 @@ const SIGNATURES: { ext: string; bytes: number[]; at: number }[] = [
   { ext: "webp", at: 8, bytes: [0x57, 0x45, 0x42, 0x50] },
 ];
 
-function matchesAt(head: Uint8Array, at: number, bytes: number[]): boolean {
+function matchesAt(head: Uint8Array, at: number, bytes: readonly number[]): boolean {
   if (head.length < at + bytes.length) return false;
   return bytes.every((b, i) => head[at + i] === b);
 }
@@ -109,6 +109,29 @@ export const TEXT_EXTS: readonly string[] = [
   "xml", "html", "htm", "css", "js", "jsx", "mjs", "cjs", "ts", "tsx", "py", "go", "rs",
   "sh", "bash", "sql", "diff", "patch",
 ];
+
+/**
+ * The document formats Collie takes: binary like an image, so the text veto cannot judge them, and
+ * accepted only when the name AND the signature agree. Published among `/api/config`'s `textTypes`
+ * for wire compatibility with older clients (consumers must not assume `textTypes` entries are
+ * UTF-8 plain text). `<stateDir>/uploads/` is never served over HTTP; agents read files by path.
+ */
+const DOC_SIGNATURES = {
+  pdf: [0x25, 0x50, 0x44, 0x46, 0x2d], // "%PDF-"
+} as const satisfies Record<string, readonly number[]>;
+export const DOC_EXTS: readonly string[] = Object.keys(DOC_SIGNATURES);
+
+/** Deduplicated list published as `/api/config`'s `upload.textTypes`. */
+export function publishedTextTypes(extraExts: readonly string[] = []): string[] {
+  return [...new Set([...TEXT_EXTS, ...DOC_EXTS, ...extraExts])];
+}
+
+function docSignatureOf(ext: string): readonly number[] | undefined {
+  for (const [key, sig] of Object.entries(DOC_SIGNATURES)) {
+    if (key === ext) return sig;
+  }
+  return undefined;
+}
 
 /**
  * How many leading bytes {@link looksLikeText} reads. A binary that survives four kilobytes without
@@ -149,7 +172,8 @@ export function extFromName(name: string): string | null {
 /**
  * THE WHOLE ACCEPT DECISION, in one pure function: the extension to save this upload under, or null
  * to refuse it. Bytes first (an image is what its signature says, whatever it is called), then the
- * name against the text allow-list with the bytes as a veto.
+ * name: a declared document format must also carry its signature, and a text type has the bytes as
+ * a veto.
  *
  * `extraExts` is the operator's own additions, already normalised by `bridge/config.ts`. They join
  * the TEXT half only — an install cannot teach Collie a new *binary* format this way, because there
@@ -164,6 +188,8 @@ export function uploadExt(
   if (image !== null) return image;
   const claimed = extFromName(name);
   if (claimed === null) return null;
+  const docSig = docSignatureOf(claimed);
+  if (docSig !== undefined) return matchesAt(head, 0, docSig) ? claimed : null;
   if (!TEXT_EXTS.includes(claimed) && !extraExts.includes(claimed)) return null;
   return looksLikeText(head) ? claimed : null;
 }

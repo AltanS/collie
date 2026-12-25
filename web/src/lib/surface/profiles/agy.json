@@ -158,7 +158,8 @@
     "bracketed": true,
     "block": true,
     "foldLines": "lines",
-    "blockNote": "Lab 2026-12-13, agy 1.5.30 over tmux (bracketed paste, zero model turns): one bracketed paste folds to `[Pasted text #N +M lines]` past the line threshold (16+ lines at 120x40, 15+ at 80x22), with M the line count (`lines`, not breaks: 16 lines -> +16, 28 lines -> +28, 16 lines with a 1,100-char line -> +16), or to `[Pasted text #N C chars]` when any line passes 1,000 characters under the line threshold, with C the total character length including newlines (1 line 1,001 chars -> 1001 chars; 2 lines 1,024+10 -> 1035 chars). Pastes under both thresholds land literally; when wrapped past the box viewport (20 rows at 120x40, 11 at 80x22) the prompt row reads `> ↑ N more lines` with the visible tail below it (`idle.frame.scroll.promptMarker`)."
+    "blockChars": "\u201c\u2018",
+    "blockNote": "Lab 2026-12-13, agy 1.5.30 over tmux (bracketed paste, zero model turns): one bracketed paste folds to `[Pasted text #N +M lines]` past the line threshold (16+ lines at 120x40, 15+ at 80x22), with M the line count (`lines`, not breaks: 16 lines -> +16, 28 lines -> +28, 16 lines with a 1,100-char line -> +16), or to `[Pasted text #N C chars]` when any line passes 1,000 characters under the line threshold, with C the total character length including newlines (1 line 1,001 chars -> 1001 chars; 2 lines 1,024+10 -> 1035 chars). Pastes under both thresholds land literally; when wrapped past the box viewport (20 rows at 120x40, 11 at 80x22) the prompt row reads `> ↑ N more lines` with the visible tail below it (`idle.frame.scroll.promptMarker`). `blockChars` sends single-line messages containing curly left quotes (“ U+201C, ‘ U+2018) as a bracketed paste because agy 1.6.1 binds them as Alt+[ (Agent View) and Alt+] when typed (#954)."
   },
   "hooks": {},
   "mention": {

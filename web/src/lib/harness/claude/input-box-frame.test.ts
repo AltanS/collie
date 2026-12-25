@@ -56,7 +56,7 @@ function claimedByADialog(lines: StyledLine[]): boolean {
   );
 }
 
-/** Claude Code 2.1.325's sign-in field, `/login` and the first run, empty, typed and pasted (fixtures README). */
+/** Claude Code's sign-in field (2.1.325 and 2.1.357), `/login` and the first run, empty, typed and pasted (fixtures README). */
 const SIGN_IN = [
   "claude--v2325-login-console-url--w61.txt",
   "claude--v2325-login-console-url-pasted--w61.txt",
@@ -81,6 +81,19 @@ const SIGN_IN = [
   "claude--v2325-first-run-url-pasted--w61.txt",
   "claude--v2325-first-run-url-typed--w40.txt",
   "claude--v2325-first-run-url-typed--w61.txt",
+  // Claude Code 2.1.357 (issue 961): the prompt on a row of its own under the label, a footer on both screens.
+  "claude--v2357-first-run-url--w120.txt",
+  "claude--v2357-first-run-url--w40.txt",
+  "claude--v2357-first-run-url--w61.txt",
+  "claude--v2357-first-run-url-pasted--w61.txt",
+  "claude--v2357-first-run-url-typed--w61.txt",
+  "claude--v2357-login-console-url--w61.txt",
+  "claude--v2357-login-url--w120.txt",
+  "claude--v2357-login-url--w40.txt",
+  "claude--v2357-login-url--w61.txt",
+  "claude--v2357-login-url-pasted--w40.txt",
+  "claude--v2357-login-url-pasted--w61.txt",
+  "claude--v2357-login-url-typed--w61.txt",
 ];
 
 describe("parity with the old walk on the real corpus", () => {
@@ -224,6 +237,9 @@ describe("parity with the old walk on the real corpus", () => {
     "claude--v2303-titled-edge-working--w160.txt",
     // The survey's transcript question, 2.1.306 (captured 2026-10-21): the box stands under it.
     "claude--v2306-transcript-survey--w153.txt",
+    // The two survey questions on a narrow pane (2.1.332 at 54 columns, 2.1.353 at 69): the box stands under them.
+    "claude--v2332-survey-cut-gap-row--w54.txt",
+    "claude--v2353-transcript-survey-wrapped-head--w69.txt",
     "claude--v2307-auth-refresh-before-output--w61.txt",
     "claude--v2307-auth-refresh-output--w61.txt",
     "claude--v2309-auth-refresh-locked--w120.txt",

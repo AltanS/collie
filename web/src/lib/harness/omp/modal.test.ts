@@ -20,12 +20,12 @@ const fixtureLines = (name: string): StyledLine[] =>
   splitLines(parseAnsi(readFileSync(join(PANES_DIR, name), "utf8")));
 const linesOf = (rows: string[]): StyledLine[] => splitLines(parseAnsi(rows.join("\n")));
 
-// The model picker on a 74-column pane: omp clips the footer to `… @ quick roles …`, so the way out is
-// gone from the screen. The gate cannot see it, the same honest gap as `/tree`.
-const CLIPPED = ["omp--v18-4-switch-clipped.txt"];
+// The model picker on narrow panes (74 cols in 18.4, 80 cols in 19.7.0): omp clips the footer before
+// `⎋ close`, so the way out is gone from the screen. The gate cannot see it, the same honest gap as `/tree`.
+const CLIPPED = ["omp--v18-4-switch-clipped.txt", "omp--v19-7-0-switch-clipped--w80.txt"];
 // The rest of the picker's captures, read off the directory (see MODALS_WITH_A_WAY_OUT).
 const SWITCH_WITH_A_WAY_OUT = ALL.filter(
-  (f) => f.startsWith("omp--v18-4-switch") && !CLIPPED.includes(f),
+  (f) => (f.startsWith("omp--v18-4-switch") || /^omp--v19-7-0-(?:nerd-)?switch/.test(f)) && !CLIPPED.includes(f),
 );
 
 // Every omp modal capture whose footer names a way out, in all three footer dialects: the glyph
@@ -242,6 +242,12 @@ describe("the footer spellings", () => {
     // The model picker: one task-mode toggle may follow the way out, in either of its two modes.
     "↑/↓ models · ⏎ use for this session · type to search · @ quick roles · ⎋ close · Alt+P task model",
     "↑/↓ models · ⏎ use for Task subagents · type to search · ⎋ close · Alt+P session model",
+    // omp 19.7.0's longer session footer (full at 160 cols, trailing task-mode toggle clipped at 111–128 cols).
+    "↑/↓ models · ⏎ use for this session · ⇥ provider · ←/→ thinking · type to search · @ quick roles · ⎋ close · Alt+P task model",
+    "↑/↓ models · ⏎ use for this session · ⇥ provider · ←/→ thinking · type to search · @ quick roles · ⎋ close · Alt+P …",
+    "↑/↓ models · ⏎ use for this session · ⇥ provider · ←/→ thinking · type to search · @ quick roles · ⎋ close · A…",
+    "↑/↓ models · ⏎ use for this session · ⇥ provider · ←/→ thinking · type to search · @ quick roles · ⎋ close…",
+    "↑/↓ models · \u{F0311} use for this session · \u{F0312} provider · ←/→ thinking · type to search · @ quick roles · \u{F12B7} close · Alt+P …",
   ])("%s ⇒ true", (inner) => {
     expect(ompModalOnScreen(boxed(inner))).toBe(true);
   });
@@ -252,6 +258,10 @@ describe("the footer spellings", () => {
     "Enter select · ↑/↓ move · ⎋ to cancel",
     "Enter select · ↑/↓ move · Escape cancel",
     "Enter select · ↑/↓ move · Esc dismiss",
+    // Spurious whitespace gaps before an ellipsis are not a clipped ` · Alt+P task model` tail.
+    "Enter select · ⎋ close  …",
+    "Enter select  Esc close  …",
+    "Enter select · ⎋ close  · Alt+P …",
     // The way out is the LAST segment: one mid-list is not a footer's closing hint.
     "Esc cancel · Enter select · ↑/↓ move",
     // A way out with nothing beside it is a sentence, not a hint list.
@@ -261,6 +271,14 @@ describe("the footer spellings", () => {
     "Enter select · ⎋ close · ↑/↓ move",
     "Enter select · ⎋ close · Alt+P another model",
     "Enter select · ⎋ close · alt+p Task Model",
+    // Clipped before `⎋ close`, or with an unknown tail after `⎋ close`, or bare `⎋ close · Alt+P …`.
+    "↑/↓ models · ⏎ use for this session · ⇥ provider · ←/→ thinking · type to s…",
+    "↑/↓ models · ⏎ use for this session · ⇥ provider · ←/→ thinking · type to search · @ quick role…",
+    "↑/↓ models · ⏎ use for this session · ⇥ provider · ←/→ thinking · type to search · @ quick roles · ⎋ clos…",
+    "Enter select · ⎋ close · Alt+P another…",
+    "Enter select · ⎋ close · foo…",
+    "Enter select · ⎋ cancel · Alt+P …",
+    "⎋ close · Alt+P …",
     // A toggle beside a bare way out is still a way out with nothing else beside it.
     "⎋ close · Alt+P task model",
   ])("%s ⇒ false", (inner) => {

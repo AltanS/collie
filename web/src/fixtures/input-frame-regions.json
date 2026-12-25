@@ -3335,6 +3335,22 @@
   }
  },
  {
+  "fixture": "claude--v2332-survey-cut-gap-row--w54.txt",
+  "frame": {
+   "top": 5,
+   "prompt": 6,
+   "bottom": 7,
+   "label": "#313 demo thread",
+   "text": "stop the log",
+   "placeholder": true,
+   "status": {
+    "first": 8,
+    "last": 10
+   },
+   "footer": null
+  }
+ },
+ {
   "fixture": "claude--v2336-multiselect-review--w139.txt",
   "frame": null
  },
@@ -3391,6 +3407,210 @@
     "first": 34,
     "last": 38
    },
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2353-transcript-survey-wrapped-head--w69.txt",
+  "frame": {
+   "top": 8,
+   "prompt": 9,
+   "bottom": 10,
+   "label": "#233 demo session",
+   "text": "clear the cache.",
+   "placeholder": true,
+   "status": {
+    "first": 11,
+    "last": 14
+   },
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-first-run-bad-code--w61.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2357-first-run-finishing--w61.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2357-first-run-methods--w61.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2357-first-run-url--w120.txt",
+  "frame": {
+   "top": 15,
+   "prompt": 22,
+   "bottom": 24,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-first-run-url--w40.txt",
+  "frame": {
+   "top": 0,
+   "prompt": 9,
+   "bottom": 11,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-first-run-url--w61.txt",
+  "frame": {
+   "top": 15,
+   "prompt": 24,
+   "bottom": 26,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-first-run-url-pasted--w61.txt",
+  "frame": {
+   "top": 15,
+   "prompt": 24,
+   "bottom": 27,
+   "label": null,
+   "text": "********************************************************* ***************************************012345",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-first-run-url-typed--w61.txt",
+  "frame": {
+   "top": 15,
+   "prompt": 24,
+   "bottom": 26,
+   "label": null,
+   "text": "***************ESTATE",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-login-bad-code--w40.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2357-login-bad-code--w61.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2357-login-console-methods--w61.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2357-login-console-url--w61.txt",
+  "frame": {
+   "top": 13,
+   "prompt": 23,
+   "bottom": 25,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-login-finishing--w61.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2357-login-methods--w61.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2357-login-url--w120.txt",
+  "frame": {
+   "top": 11,
+   "prompt": 19,
+   "bottom": 21,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-login-url--w40.txt",
+  "frame": {
+   "top": 18,
+   "prompt": 28,
+   "bottom": 30,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-login-url--w61.txt",
+  "frame": {
+   "top": 13,
+   "prompt": 23,
+   "bottom": 25,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-login-url-pasted--w40.txt",
+  "frame": {
+   "top": 18,
+   "prompt": 28,
+   "bottom": 33,
+   "label": null,
+   "text": "********************************* ********************************* ********************************* 345",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-login-url-pasted--w61.txt",
+  "frame": {
+   "top": 13,
+   "prompt": 23,
+   "bottom": 26,
+   "label": null,
+   "text": "****************************************************** ******************************************012345",
+   "placeholder": false,
+   "status": null,
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2357-login-url-typed--w61.txt",
+  "frame": {
+   "top": 13,
+   "prompt": 23,
+   "bottom": 25,
+   "label": null,
+   "text": "***************ESTATE",
+   "placeholder": false,
+   "status": null,
    "footer": null
   }
  },

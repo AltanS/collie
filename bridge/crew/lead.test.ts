@@ -2180,15 +2180,19 @@ describe("CrewLead — a member's non-primary session shows its own spaces and t
     // The first poll after the switch is served the old way: the lead never dials inside a poll.
     const first = h.lead.merge(localBody(), personalPlan);
     expect(memberSpaces(first)).toEqual(["Work"]);
+    expect(first.servers?.find((s) => s.id === "laptop")?.topologySession).toBeUndefined();
     expect(first.agents.map((p) => p.workspaceLabel)).toEqual(["Personal"]);
     await h.lead.sweep();
     expect(h.views).toEqual([SWEEP_VIEW, SWEEP_VIEW, { session: "personal", widen: false }]);
     const merged = h.lead.merge(localBody(), personalPlan);
     expect(memberSpaces(merged)).toEqual(["Personal"]);
     expect(memberTabs(merged)).toEqual(["personal tab"]);
+    expect(merged.servers?.find((s) => s.id === "laptop")?.topologySession).toBe("personal");
     expect(merged.agents.map((p) => [p.paneId, p.workspaceLabel, p.host])).toEqual([["w1:p1", "Personal", "laptop"]]);
     // A request about the primary still gets the primary's lists, from the same cache.
-    expect(memberSpaces(h.lead.merge(localBody(), NARROW_PLAN))).toEqual(["Work"]);
+    const primary = h.lead.merge(localBody(), NARROW_PLAN);
+    expect(memberSpaces(primary)).toEqual(["Work"]);
+    expect(primary.servers?.find((s) => s.id === "laptop")?.topologySession).toBeUndefined();
   });
 
   test("the widened view of the non-primary session takes that session's lists too", async () => {

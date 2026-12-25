@@ -104,10 +104,10 @@ export function ColumnControls({
       )}
       <Button
         variant="ghost"
-        size="lg"
+        size="icon-lg"
         data-slot="column-remove"
         {...shortcutTarget("remove_from_view")}
-        className="size-11 shrink-0 px-0 text-muted-foreground"
+        className="text-muted-foreground"
         aria-label={t("wide.removeFromView")}
         // Says what the button does NOT do: the pane stays alive and stays in the sidebar.
         title={t("wide.removeFromView.hint")}

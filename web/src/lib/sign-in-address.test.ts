@@ -13,7 +13,7 @@ import { adapterFor } from "./harness/registry";
 import { addressOfCard, MAX_ADDRESS_CHARS, openableAddress, signInAddress } from "./sign-in-address";
 
 const PANES = join(import.meta.dirname, "..", "fixtures", "panes");
-const CLAUDE_HOSTS = ["claude.com", "platform.claude.com"];
+const CLAUDE_HOSTS = ["claude.com", "platform.claude.com", "claude.ai"];
 
 function cardOf(name: string): BoxTextModel {
   const harness = name.split("--")[0]!;
@@ -78,6 +78,19 @@ describe("the address of a wrapped sign-in card", () => {
     // Whole: the last parameter of the address, after every wrapped row, is in it.
     expect(text).toMatch(/&state=X+$/u);
     expect(signInAddress(card, CLAUDE_HOSTS)).toEqual({ kind: "open", href: new URL(text!).href, text });
+  });
+
+  // Claude Code 2.1.357 (issue 961) prints a short address, one id after `authorize?` (masked as `X`), and a
+  // subscription's is on `claude.ai`.
+  it.each([
+    ["claude--v2357-login-url--w40.txt", "https://claude.ai/oauth/authorize?", 45],
+    ["claude--v2357-login-url--w61.txt", "https://claude.ai/oauth/authorize?", 45],
+    ["claude--v2357-login-url--w120.txt", "https://claude.ai/oauth/authorize?", 45],
+    ["claude--v2357-first-run-url--w40.txt", "https://claude.ai/oauth/authorize?", 45],
+    ["claude--v2357-login-console-url--w61.txt", "https://platform.claude.com/oauth/authorize?", 44],
+  ])("%s: the short address of 2.1.357 comes back whole and opens", (name, head, id) => {
+    const text = `${head}${"X".repeat(id)}`;
+    expect(signInAddress(cardOf(name), CLAUDE_HOSTS)).toEqual({ kind: "open", href: text, text });
   });
 
   it("an address on a host the adapter does not list is text to copy", () => {

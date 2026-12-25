@@ -555,11 +555,21 @@ export async function cmdWalkyAsks(deps: HillDeps, args: readonly string[]): Pro
 
 /**
  * Whether `status` or `cancel` names an ask rather than a message: its id's prefix, `ak_`, or the old `dc_` of
- * a card from before ADR 0179, which the ask verbs then refuse with {@link oldIdLine}.
+ * a card from before ADR 0179, which the ask verbs then refuse with {@link oldIdLine}. Skips `--because`'s value
+ * so `walky cancel --because "<reason>" ak_...` still finds the ask id and a reason that looks like an id does not
+ * hijack a message cancel.
  */
 export function namesAnAsk(args: readonly string[]): boolean {
-  const id = args.find((arg) => !arg.startsWith("-"));
-  return id !== undefined && HILL_ID_RE.test(id);
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--because") {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) continue;
+    return HILL_ID_RE.test(arg);
+  }
+  return false;
 }
 
 /** `--because`'s value, the 1 to 5 ids, and the flags of `cancel` for an ask. */

@@ -12,7 +12,8 @@
 //            or Enterprise
 //         2. Anthropic Console account · API usage …
 //
-//       Esc to cancel                                    the whole footer
+//       Esc to cancel                                    the whole footer (`esc to cancel` since 2.1.353,
+//                                                        issue 961)
 //
 // Older builds opened this picker under the `▔` modal edge, and the generic menu grammar (menu.ts)
 // lifted it with Up, Down and Cancel. 2.1.325 draws a `─` rule instead, so nothing claimed it and the
@@ -57,7 +58,8 @@ import { isBlank, isHorizontalRule, lineText } from "./markers";
 import { coreRegionSignature, parseOptionRow, regionSignature, trailingMenuRows } from "./prompt-select";
 
 const TITLE = "Login";
-const FOOTER = "Esc to cancel";
+/** The whole footer: `Esc to cancel` through 2.1.325, in small letters on 2.1.353 to 2.1.357 (issue 961). */
+const FOOTER = /^esc to cancel$/iu;
 /** How far above the footer the rule may sit: the first list is 16 rows tall at 61 columns. */
 const RULE_WINDOW = 30;
 /** A question ends the way Claude's own do. */
@@ -105,7 +107,7 @@ function optionsOf(texts: string[], menu: readonly { index: number; n: number; l
 
 /** The `/login` shape: a rule, `Login`, the list, `Esc to cancel` as the last row. */
 function loginModal(texts: string[], fi: number): LoginMethodsRegion | null {
-  if (texts[fi]!.trim() !== FOOTER) return null;
+  if (!FOOTER.test(texts[fi]!.trim())) return null;
   // The rule: the nearest rule row above the footer, as wide as every row under it.
   let top = fi - 1;
   while (top >= 0 && fi - top <= RULE_WINDOW && !isHorizontalRule(texts[top]!)) top--;

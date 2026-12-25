@@ -12,6 +12,7 @@ import { requireProfile } from "./profile";
 const IDLE = requireProfile("claude").idle;
 const NOTICES = IDLE.notices ?? [];
 const GAPS = IDLE.noticeGaps ?? [];
+const GAP_ITEMS = IDLE.noticeGapItems ?? [];
 const RULE = "─".repeat(60);
 const HEAD = "✦ Heads up · With GitHub triggers, anyone who files an issue can put text in front of a session";
 const KEYS = "  1: Learn more   2: Knew this already   0: Dismiss";
@@ -41,7 +42,7 @@ const SEEN = [
 function noticeOf(rows: ReturnType<typeof plainRows>) {
   const frame = findInputFrame(rows, IDLE);
   expect(frame).not.toBeNull();
-  return readAboveNotice(rows.map(rowText), frame!.top, NOTICES, GAPS);
+  return readAboveNotice(rows.map(rowText), frame!.top, NOTICES, GAPS, GAP_ITEMS);
 }
 
 function screen(over: readonly string[]): ReturnType<typeof plainRows> {
@@ -230,8 +231,8 @@ describe("readAboveNotice", () => {
     const lettered = [{ head: "^● Can Anthropic look", letters: true as const }];
     const rows = plainRows(["● done", "", "● Can Anthropic look   1: Yes   2: No", RULE, "❯ ", RULE, "  model · ctx 3%"]);
     const frame = findInputFrame(rows, IDLE);
-    expect(readAboveNotice(rows.map(rowText), frame!.top, lettered, GAPS)).toBeNull();
-    expect(readAboveNotice(rows.map(rowText), frame!.top, [{ head: "^● Can Anthropic look" }], GAPS)?.keys.map((k) => k.key)).toEqual(["1", "2"]);
+    expect(readAboveNotice(rows.map(rowText), frame!.top, lettered, GAPS, GAP_ITEMS)).toBeNull();
+    expect(readAboveNotice(rows.map(rowText), frame!.top, [{ head: "^● Can Anthropic look" }], GAPS, GAP_ITEMS)?.keys.map((k) => k.key)).toEqual(["1", "2"]);
   });
 
   it("does not read the survey's head when the agent's prose quotes it with other rows under it", () => {
@@ -266,7 +267,7 @@ describe("readAboveNotice", () => {
 
   it("reads nothing with no notice shapes", () => {
     const rows = fixtureRows("claude--v2302-heads-up-above-box--w142.txt");
-    expect(readAboveNotice(rows.map(rowText), findInputFrame(rows, IDLE)!.top, [], GAPS)).toBeNull();
+    expect(readAboveNotice(rows.map(rowText), findInputFrame(rows, IDLE)!.top, [], GAPS, GAP_ITEMS)).toBeNull();
   });
 });
 
@@ -372,6 +373,15 @@ describe("a row the profile names between the notice and the box (idle.noticeGap
     "  100% until auto-compact",
     "  27% until auto",
     "  27% until auto-comp…",
+    `${" ".repeat(61)}◎ /loop active (9m) · ✔ Update installed · /restart to apply`,
+    `${" ".repeat(80)}◎ /loop active (9m)`,
+    `${" ".repeat(80)}◎ /loop active (1h 30m)`,
+    `${" ".repeat(80)}◎ /loop active (3h06m)`,
+    `${" ".repeat(80)}◎ /loop active (<1m)`,
+    `${" ".repeat(80)}◎ /loop (9m)`,
+    `${" ".repeat(80)}◎ /rc connecting…`,
+    `${" ".repeat(40)}◎ /loop active (9m) · new task? /clear to save 292.5k tokens · ✔ Update installed · /restart to apply`,
+    `${" ".repeat(40)}new task? /clear to save 292.5k tokens · ◎ /loop active (9m)`,
   ]) {
     it(`the claude profile's gap matches ${JSON.stringify(line)}`, () => {
       expect(gapMatches(line)).toBe(true);
@@ -392,9 +402,118 @@ describe("a row the profile names between the notice and the box (idle.noticeGap
     "  4% until auto-compact · run the build",
     "  4% until the build",
     "  until auto-compact",
+    "  ◎ /loop",
+    "  ◎ loop active (9m)",
+    "  ● ◎ /loop active (9m)",
+    "  ◎ /loop active (y/n)",
+    "  ◎ /loop active (9m) · run the build",
+    "  ◎ /loop active (9m) · Enter to select",
+    "  ◎ /loop active (9m) · 1: Yes   2: No",
+    "  ◎ /loop 1: Yes   2: No",
+    "  ◎ /loop Esc to cancel",
   ]) {
     it(`the claude profile's gap does not match ${JSON.stringify(line)}`, () => {
       expect(gapMatches(line)).toBe(false);
+    });
+  }
+});
+
+// Issue #927 (Claude Code 2.1.346, herdr, 123x40): the panelized `you-should-know` notice under `[-]`
+// draws with two leading spaces and NO `✦` (`  Heads up · ...`), and a right-aligned `◎ /<cmd> <status>
+// (<dur>) · ✔ Update installed · /restart to apply` status pill sits in the gap row above the titled top
+// edge. Both broke `readAboveNotice`, leaving the key row as a `single-key` cue and refusing sends.
+describe("Claude Code 2.1.346 glyphless Heads up notice and ◎ status pill (issue 927)", () => {
+  const WIDE_RULE = "─".repeat(123);
+  const TITLED_EDGE = `${"─".repeat(113)} session ─`;
+  const HIDE = `${" ".repeat(119)}[-]`;
+  const PILL_UPDATE = `${" ".repeat(61)}◎ /loop active (9m) · ✔ Update installed · /restart to apply`;
+  const PILL_ALONE = `${" ".repeat(102)}◎ /loop active (9m)`;
+  const HEAD_NO_GLYPH = "  Heads up · One of the scripts checks nightly backups and can run on its own whenever an agent opens the";
+  const CONT = "  workspace at midnight.";
+
+  const screen927 = (gapRow: string) =>
+    plainRows([
+      "● done",
+      "",
+      HIDE,
+      HEAD_NO_GLYPH,
+      CONT,
+      KEYS,
+      gapRow,
+      TITLED_EDGE,
+      "❯",
+      WIDE_RULE,
+      "  model · ctx 3%",
+    ]);
+
+  it("reads the 2.1.346 notice over the ◎ + update pill and keeps 'Heads up ·' intact", () => {
+    const rows = screen927(PILL_UPDATE);
+    const notice = noticeOf(rows);
+    expect(notice).not.toBeNull();
+    expect(notice!.text).toBe(
+      "Heads up · One of the scripts checks nightly backups and can run on its own whenever an agent opens the workspace at midnight.",
+    );
+    expect(notice!.keys).toEqual([
+      { key: "1", label: "Learn more" },
+      { key: "2", label: "Knew this already" },
+      { key: "0", label: "Dismiss" },
+    ]);
+    expect(notice!.first).toBe(3);
+    expect(notice!.last).toBe(5);
+    expect(notice!.end).toBe(6);
+    expect(notice!.body).toBeNull();
+  });
+
+  it("reads the 2.1.346 notice over a standalone ◎ pill, and reads 'You should know ·' without ✦", () => {
+    expect(noticeOf(screen927(PILL_ALONE))?.text).toMatch(/^Heads up · /u);
+    const ysk = noticeOf(screen([HIDE, "  You should know · Something new", KEYS, PILL_ALONE]));
+    expect(ysk?.text).toBe("You should know · Something new");
+    expect(ysk?.keys.map((k) => k.key)).toEqual(["1", "2", "0"]);
+    expect(noticeOf(screen(["  Heads up ·", "  on your main PC.", KEYS]))?.text).toBe("Heads up · on your main PC.");
+  });
+
+  it("reads an explanation body under a glyphless Heads up head", () => {
+    const notice = noticeOf(
+      screen([
+        HIDE,
+        "  Heads up · One of the notes says admin access was never removed.",
+        "",
+        "  Admin access may still be active",
+        "  - Check the organization owners",
+        "",
+        "  1: Understood   2: Chat in main session   0: Dismiss",
+        PILL_UPDATE,
+      ]),
+    );
+    expect(notice?.text).toBe("Heads up · One of the notes says admin access was never removed.");
+    expect(notice?.body).toEqual({ first: 5, last: 6 });
+    expect(notice?.keys.map((k) => k.key)).toEqual(["1", "2", "0"]);
+  });
+
+  it("reads the rating survey and glyphless Dismissed row over a standalone or combined ◎ status pill", () => {
+    const survey = ["● How is Claude doing this session? (optional)", "  1: Bad    2: Fine   3: Good   0: Dismiss"];
+    const dismissed = "  Dismissed.   1: That was helpful   2: Not relevant   0: Skip";
+    for (const gap of [PILL_ALONE, PILL_UPDATE]) {
+      expect(noticeOf(screen([...survey, gap]))?.keys.map((k) => k.key), gap.trim()).toEqual(["1", "2", "3", "0"]);
+      const d = noticeOf(screen([HIDE, dismissed, gap]));
+      expect(d?.text, gap.trim()).toBe("Dismissed.");
+      expect(d?.keys.map((k) => k.key), gap.trim()).toEqual(["1", "2", "0"]);
+    }
+  });
+
+  const failClosed927: [string, string[]][] = [
+    ["a column-0 Heads up head with no ✦ and no two-space indent", ["Heads up · Something new", KEYS]],
+    ["a one-space-indented Heads up head", [" Heads up · Something new", KEYS]],
+    ["a three-space-indented Heads up head", ["   Heads up · Something new", KEYS]],
+    ["a two-space line without the middot separator", ["  Heads up: Something new", KEYS]],
+    ["agent prose quoting Heads up", ["● The notice said: Heads up · Something new", KEYS]],
+    ["a real single-key prompt under [-] with no notice head", [HIDE, "  1: Yes   2: No"]],
+    ["a real single-key prompt with an unrecognised ◎ tail", [HEAD_NO_GLYPH, KEYS, "  ◎ /loop active (9m) · run the build"]],
+    ["a real single-key prompt under a ◎ row that holds a key hint", [HEAD_NO_GLYPH, KEYS, "  ◎ /loop active (9m) · Enter to select"]],
+  ];
+  for (const [name, over] of failClosed927) {
+    it(`fails closed on ${name}`, () => {
+      expect(noticeOf(screen(over))).toBeNull();
     });
   }
 });

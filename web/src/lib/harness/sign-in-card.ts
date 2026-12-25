@@ -7,7 +7,9 @@
 //
 // The field itself is the composer's: the frame the profile finds is the input box, so the card never
 // shows the prompt row or anything under it. That keeps what was typed (pi shows it as typed) out of
-// the card. The card is a `box-text`: it prints no key and owns no keyboard (dialog-contract.ts), so
+// the card. A label on a row of its own over the prompt row that the profile names as the field's
+// (`idle.signInRows`, Claude Code's `Paste code here if prompted` since 2.1.353) is the composer's too. The
+// card is a `box-text`: it prints no key and owns no keyboard (dialog-contract.ts), so
 // the composer and the Send Protocol read the screen exactly as they do without it.
 //
 // Harness-neutral: every shape comes from the profile's layout (`idle.frameAlternates`), and the rows
@@ -20,6 +22,7 @@
 import { lineText, type StyledLine } from "../blocks";
 import { findLinks } from "../links";
 import { findInputFrame, type IdleProfile } from "../surface/frame";
+import { signInShown } from "../surface/secret-field";
 import { joinBrokenUrls } from "./box-url-join";
 import type { BoxTextModel, BoxTextRun } from "./box-text-model";
 
@@ -69,7 +72,9 @@ function tidied(lines: readonly string[]): string[] {
 export function detectSignInCard(lines: StyledLine[], idle: IdleProfile): SignInCardRegion | null {
   const frame = findInputFrame(lines, idle);
   if (frame?.secret === undefined) return null;
-  const rows = lines.slice(frame.top + 1, frame.interior.prompt).map((line) => unbordered(lineText(line)));
+  const texts = lines.slice(frame.top + 1, frame.interior.prompt).map(lineText);
+  const label = texts.at(-1);
+  const rows = (label !== undefined && signInShown([label], idle) ? texts.slice(0, -1) : texts).map(unbordered);
   const indent = Math.min(...rows.filter((row) => row.trim() !== "").map(indentOf));
   const cut = rows.map((row) => (row.trim() === "" ? "" : row.slice(Number.isFinite(indent) ? indent : 0)));
   const width = Math.max(0, ...cut.map((row) => row.length));

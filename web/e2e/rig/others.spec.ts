@@ -530,6 +530,11 @@ async function waitSwitchCardReady(
   return phoneSynced && visible;
 }
 
+/** omp 18.x labels rows as `provider/id`; omp 19.x labels rows as `<name> · <provider>`. */
+function isSwitchModelLabel(label: string): boolean {
+  return /^\S+\/\S+$/.test(label) || / · \S/.test(label);
+}
+
 /**
  * Scenario 1 for omp: tap the harness bar's Model shortcut (which sends `/switch`), verify the
  * lifted `Switch Model` card (`omp/switch.ts`), tap another model to prove the walk-verify-commit
@@ -577,16 +582,19 @@ async function pickerBySwitchCard(
       return { verdict: open1.openTaps === 1 && log.every((l) => l.worked) ? "not reached" : "fail", taps: log.length, minTaps: 2, note: notes.join("; "), taps_log: log, captures: trail.captures };
     }
 
-    const ready1 = await waitSwitchCardReady(rig, recorder, pane, card, (labels) => labels.some((label) => label.includes("/")));
+    const isStartLabel = (label: string): boolean =>
+      label === startModel || label.startsWith(`${startModel}:`) || (label.includes(" · ") && footerPattern.test(label));
+    const startPattern = new RegExp(`^(?:${escapeRegExp(startModel)}(?:\\s|$)|.*${footerPattern.source}.* · )`);
+
+    const ready1 = await waitSwitchCardReady(rig, recorder, pane, card, (labels) => labels.some(isSwitchModelLabel));
     if (!ready1) {
       trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
       return { verdict: "fail", taps: log.length, minTaps: 4, note: `${notes.join("; ")}; Switch Model card did not lift on the phone`, taps_log: log, captures: trail.captures };
     }
-    const startPattern = new RegExp(`^${escapeRegExp(startModel)}(?:\\s|$)`);
     const currentHidden = (await card.getByRole("button", { name: startPattern }).count()) === 0;
     notes.push(currentHidden ? `current model (${startModel}) hidden from card as designed` : `current model (${startModel}) was unexpectedly offered on card`);
 
-    const modelButtons = card.getByRole("button", { name: /^\S+\/\S+/ });
+    const modelButtons = card.getByRole("button");
     const count = await modelButtons.count();
     let other: Locator | null = null;
     let otherId = "";
@@ -596,8 +604,8 @@ async function pickerBySwitchCard(
         (await candidate.innerText().catch(() => ""))
           .split("\n")
           .map((line) => line.trim())
-          .find((line) => /^\S+\/\S+$/.test(line)) ?? "";
-      if (id !== "" && id !== startModel && !id.startsWith(`${startModel}:`)) {
+          .find(isSwitchModelLabel) ?? "";
+      if (id !== "" && !isStartLabel(id)) {
         other = candidate;
         otherId = id;
         break;
@@ -621,7 +629,7 @@ async function pickerBySwitchCard(
       trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
       return { verdict: "fail", taps: log.length, minTaps: 4, note: `${notes.join("; ")}; Switch Model picker did not reopen`, taps_log: log, captures: trail.captures };
     }
-    const ready2 = await waitSwitchCardReady(rig, recorder, pane, card, (labels) => labels.some((label) => label.includes("/")));
+    const ready2 = await waitSwitchCardReady(rig, recorder, pane, card, (labels) => labels.some(isSwitchModelLabel));
     if (!ready2) {
       trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
       return { verdict: "fail", taps: log.length, minTaps: 4, note: `${notes.join("; ")}; Switch Model card did not lift on reopen`, taps_log: log, captures: trail.captures };
@@ -635,7 +643,7 @@ async function pickerBySwitchCard(
       await rig.keys(pane, [...query]);
       await rig.until(() => rig.tail(pane, SWITCH_TAIL_ROWS), (text) => text.includes(`> ${query}`), 8000);
       const searchedCard = page.getByRole("group", { name: new RegExp(`^Switch Model[\\s\\S]*> ${escapeRegExp(query)}`) });
-      const searchedReady = await waitSwitchCardReady(rig, recorder, pane, searchedCard, (labels) => labels.includes(startModel));
+      const searchedReady = await waitSwitchCardReady(rig, recorder, pane, searchedCard, (labels) => labels.some(isStartLabel));
       if (!searchedReady) {
         trail.captures.push(await capture(page, "omp-1-picker"), await captureScreen(rig, pane, "omp-1-picker"));
         return { verdict: "fail", taps: log.length, minTaps: 4, note: `${notes.join("; ")}; ${startModel} did not appear in Switch Model card after filtering "${query}"`, taps_log: log, captures: trail.captures };

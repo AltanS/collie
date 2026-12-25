@@ -178,8 +178,9 @@ export const ACCOUNT_ADAPTERS = {
     // changed, so a `/login` that ends well in any process of the folder reaches every session of it.
     // The bridge never opens or stats that file; the agent does.
     reachesRunningSessions: true,
-    // The two addresses `/login` prints (lab of 2026-11-15, claude--v2325-login-url and -console-url).
-    signInHosts: ["claude.com", "platform.claude.com"],
+    // The addresses `/login` prints: the first two on 2.1.325 (lab of 2026-11-15, claude--v2325-login-url
+    // and -console-url), `claude.ai` for a subscription since 2.1.353 (issue 961, claude--v2357-login-url).
+    signInHosts: ["claude.com", "platform.claude.com", "claude.ai"],
     // `.claude.json` is the state file: `<dir>/.claude.json` with the variable set, `~/.claude.json`
     // without. A shared account that never started holds links only, so it has none.
     status: { args: ["auth", "status"], needs: [".claude.json"], needsAtHome: [".claude.json"], parse: parseClaudeAuthStatus },
