@@ -372,6 +372,41 @@ describe("a returned subagent report draws as a note where it was delivered", ()
     expect(reducer.push(row).added).toHaveLength(0);
   });
 
+  const handbackRow = (uuid: string, report: string) =>
+    JSON.stringify({
+      type: "user",
+      uuid,
+      timestamp: "2026-12-23T09:00:05.000Z",
+      isMeta: true,
+      promptSource: "system",
+      turnOrigin: "peer",
+      origin: { kind: "peer", from: AGENT_ID, senderTaskId: AGENT_ID, handback: true, handbackReportText: report, name: "general-purpose" },
+      message: { role: "user", content: `Another Claude session sent a message:\n${handbackPrompt(report)}` },
+    });
+  const cardOf = (rows: string[]) => {
+    const part = parseClaudeTranscript(rows.join("\n"))[0]!.parts[0]!;
+    if (part.kind !== "tool") throw new Error("expected tool part");
+    return part.result;
+  };
+  const pointerRow = (uuid: string, toolUseId: string) =>
+    userRow(uuid, notification({ toolUseId, result: pointer }), { reportPointer: { note: pointer, flagged: false } });
+
+  test("the card shows the report a hand-back carries, whichever of the hand-back and its pointer arrives first", () => {
+    expect(cardOf([...launch("toolu_launch"), handbackRow("turn-3", "LAB-A3"), pointerRow("turn-4", "toolu_launch")])).toEqual({ text: "LAB-A3" });
+    expect(cardOf([...launch("toolu_launch"), pointerRow("turn-3", "toolu_launch"), handbackRow("turn-4", "LAB-A3")])).toEqual({ text: "LAB-A3" });
+    const origin = { kind: "peer", from: AGENT_ID, handback: true, handbackReportText: "LAB-MID" };
+    expect(cardOf([...launch("toolu_launch"), peerAttachment("att-hb", handbackPrompt("LAB-MID"), origin)])).toEqual({ text: "LAB-MID" });
+  });
+
+  test("after SendMessage the card ends on the newest return, a hand-back or a report", () => {
+    expect(
+      cardOf([...launch("toolu_launch"), handbackRow("turn-3", "LAB-R1"), pointerRow("turn-4", "toolu_launch"), handbackRow("turn-5", "LAB-R2"), pointerRow("turn-6", "toolu_sendmessage")]),
+    ).toEqual({ text: "LAB-R2" });
+    expect(
+      cardOf([...launch("toolu_launch"), userRow("turn-3", notification({ toolUseId: "toolu_launch", result: "LAB-R1" })), handbackRow("turn-4", "LAB-R2"), pointerRow("turn-5", "toolu_sendmessage")]),
+    ).toEqual({ text: "LAB-R2" });
+  });
+
   test("a failed notification with no summary and no result still marks the card failed, and draws nothing", () => {
     const silent = ["<task-notification>", `<task-id>${AGENT_ID}</task-id>`, "<tool-use-id>toolu_launch</tool-use-id>", "<status>failed</status>", "</task-notification>"].join("\n");
     const entries = parseClaudeTranscript([...launch("toolu_launch"), userRow("turn-3", silent)].join("\n"));
@@ -379,6 +414,13 @@ describe("a returned subagent report draws as a note where it was delivered", ()
     const part = entries[0]!.parts[0]!;
     if (part.kind !== "tool") throw new Error("expected tool part");
     expect(part.result?.isError).toBe(true);
+  });
+
+  test("a hand-back with no handbackReportText fills the card from its body", () => {
+    const origin = { kind: "peer", from: AGENT_ID, handback: true, body: "[Subagent hand-back] The report follows:\n  LAB-BODY" };
+    expect(cardOf([...launch("toolu_launch"), peerAttachment("att-hb", handbackPrompt("LAB-BODY"), origin)])).toEqual({
+      text: "[Subagent hand-back] The report follows:\n  LAB-BODY",
+    });
   });
 
   // Recorded 2026-12-23 on Claude Code 2.1.357 in Code Mode, in a throwaway config: REPL wrote the Agent and

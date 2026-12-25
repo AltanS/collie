@@ -1072,9 +1072,12 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // At the READ, not in the branch that declined: `CLAUDE_KNOWN.rows` holds every name below and
     // the counter drops those, so a type nobody has listed is the one thing that lands in the tally.
     unknown.row(type);
-    const foldTaskNotification = (raw: string): Reduction | null => {
+    const foldTaskNotification = (raw: string, pointer = false): Reduction | null => {
       const clean = stripAnsi(raw);
       if (!isEnvelope("task-notification", clean)) return null;
+      // A notification that only points at a hand-back leaves the card alone: the hand-back put the
+      // report there, or will (`foldHandback`), and the pointer may come first.
+      if (pointer) return NO_CHANGE;
       const toolUseId = inner("tool-use-id", clean);
       const taskId = inner("task-id", clean);
       const taskTarget =
@@ -1093,6 +1096,18 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
       changed.add(taskTarget.uuid);
       return reduction(entries, changed);
     };
+    // A subagent's hand-back carries its report: the card of the call that started it shows it, matched by
+    // the agent id (`origin.from`), as a notification is by its `<task-id>`. The newest return wins.
+    const foldHandback = (origin: JsonObject): void => {
+      const target = typeof origin.from === "string" ? asyncTasks.get(origin.from) : undefined;
+      const report = typeof origin.handbackReportText === "string" ? origin.handbackReportText : origin.body;
+      if (target === undefined || typeof report !== "string") return;
+      const next = toolResult(stripAnsi(report), false);
+      const prev = target.part.result;
+      if (prev !== undefined && prev.text === next.text && prev.isError === next.isError) return;
+      target.part.result = next;
+      changed.add(target.uuid);
+    };
     // A note on a row Claude Code wrote to the model, not to the person: a subagent's return.
     const drawNote = (from: RawRow, ts: string, text: string): Reduction => {
       entries.push({ uuid: typeof from.uuid === "string" ? from.uuid : "", ts, role: "note", parts: [{ kind: "text", ...clamp(text, MAX_TEXT_CHARS) }] });
@@ -1103,7 +1118,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     if (type === "queue-operation") {
       queue.apply(row);
       if (typeof row.content === "string") {
-        const folded = foldTaskNotification(row.content);
+        const folded = foldTaskNotification(row.content, subagentReturn(row.content, undefined)?.kind === "pointer");
         if (folded !== null) return folded;
       }
       return NO_CHANGE;
@@ -1127,12 +1142,13 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
         // same hand-back draws when it arrives as a `user` row. Other sessions' messages stay off screen.
         const handback = handbackOrigin(attachmentField(row, "origin"));
         if (handback !== null) {
-          if (hidden || !firstDraw(command.key)) return NO_CHANGE;
+          foldHandback(handback);
+          if (hidden || !firstDraw(command.key)) return reduction(entries, changed);
           return drawNote(row, at, stripAnsi(command.text));
         }
         // A subagent's return taken mid-turn is still the input the reply answers: a note, once.
         const returned = subagentReturn(command.text, attachmentField(row, "reportPointer"));
-        const folded = foldTaskNotification(command.text);
+        const folded = foldTaskNotification(command.text, returned?.kind === "pointer");
         if (returned?.kind !== "report" || hidden || !firstDraw(command.key)) return folded ?? NO_CHANGE;
         return drawNote(row, at, returned.text);
       }
@@ -1204,13 +1220,15 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     const parts: TranscriptPart[] = [];
     // Set by a `user` row that is not the operator's speech: a prompt Claude sent on its own (the
     // only meta row left here), or string content that turns out to be injected plumbing.
+    const handback = type === "user" ? handbackOrigin(row.origin) : null;
+    if (handback !== null) foldHandback(handback);
     let roleOverride: "note" | undefined = row.isMeta === true ? "note" : undefined;
 
     if (typeof content === "string") {
       // A subagent's return draws as a note on the row that delivered it, beside the fold onto its card;
       // one that only points at a hand-back draws nothing, since the hand-back is the note.
       const returned = subagentReturn(content, row.reportPointer);
-      const folded = foldTaskNotification(content);
+      const folded = foldTaskNotification(content, returned?.kind === "pointer");
       if (returned?.kind === "report") {
         roleOverride = "note";
         parts.push({ kind: "text", ...clamp(returned.text, MAX_TEXT_CHARS) });
