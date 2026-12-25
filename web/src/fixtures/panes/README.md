@@ -4690,3 +4690,42 @@ Two field screens a phone could not read, saved with `herdr pane read --source v
 | --- | --- | --- |
 | `claude--v2353-transcript-survey-wrapped-head--w69.txt` | 2.1.353 on Linux, 69 columns: the transcript question's head wrapped onto two rows, the update row under the keys | a `y`/`n`/`d` card over a live, empty box |
 | `claude--v2332-survey-cut-gap-row--w54.txt` | 2.1.332 on macOS, 54 columns: the rating survey (`⏺`) over `new task? /clear to… · ✔ Update installed · resta…` | a `1`/`2`/`3`/`0` card over a live, empty box |
+
+## A select dialog drawn over the live input box (captured 2026-12-16, Claude Code 2.1.348, Herdr)
+
+In auto mode Claude Code 2.1.348 asks `Teach auto mode about your environment?` (`1. Yes`, `2. Not now`,
+`3. Don't show again`, footer `enter to confirm · esc to cancel`) ABOVE its input box, and the box stays on
+screen under it. The dialog holds the keys: a typed letter does not reach the box, Down moves the pointer, and
+Esc answers `Not now`, after which the held message is sent (measured in the same lab). Every Claude grammar
+read the box as "no dialog here", so the phone showed no buttons; `harness/claude/dialog-over-box.ts` reads it.
+Captured from a throwaway Herdr session (`herdr --session` with its own `XDG_CONFIG_HOME`) running `claude`
+with `--setting-sources project`, `--permission-mode auto`, a copied config whose `autoModeEnvSetup` count
+makes the prompt show, and no plugins. Read with `herdr pane read --source visible --format ansi --raw`. One
+length-preserving edit: the lab folder became `/tmp/claude-lab/over-box-v2348----------/work` in the reply and
+`/tmp/claude-lab/obx-v2348----/work` in the banner. Nothing else was changed.
+
+| Fixture | State / what's in it |
+|---|---|
+| `claude--v2348-dialog-over-box--w57.txt` | The dialog over the box at 57 columns, the mode row alone under the box |
+| `claude--v2348-dialog-over-box-statusline--w119.txt` | The same at 119 columns, under a four-row statusline (a lab script's rows) and the mode row |
+| `claude--v2348-dialog-over-box-statusline-moved--w119.txt` | The same after one Down: `❯ 2. Not now` |
+
+### After `Yes` on the offer (captured 2026-12-18, Claude Code 2.1.351, Herdr)
+
+The same throwaway session, a pane of 94 columns and 89 rows unless named, the setup run with both optional
+reads off (`Shell history: NOT GATHERED`, `Other git repos: NOT GATHERED`) over the lab folder, with
+`Bash` and `Bash(*)` seeded in the lab's `permissions.allow` so the last two screens appear. Each screen covers
+the box and prints the keys of the row its pointer is on: `space to toggle` on a toggle or checkbox row,
+`enter to continue` / `enter to confirm` on the button row. A Space toggled the row in the lab, as the
+`-toggled` captures show. The same length-preserving edit of the lab folder as above. The proposal review
+saved to the lab's own config folder; the checklist was left with Esc, nothing removed.
+
+| Fixture | State / what's in it |
+|---|---|
+| `claude--v2351-auto-mode-setup-form--w94.txt` | The setup form, pointer on `Also scan shell history  on`: Toggle (Space), Cancel |
+| `claude--v2351-auto-mode-setup-form-toggled--w94.txt` | The same after one Space: `off` |
+| `claude--v2351-auto-mode-setup-pick--w94.txt` | `Pick which to remove`, pointer on `[ ] Bash`: Toggle (Space), Skip |
+| `claude--v2351-auto-mode-setup-pick-toggled--w94.txt` | The same after one Space: `[✔] Bash` |
+| `claude--v2351-auto-mode-setup-review--w94.txt` | `Review proposed auto-mode setup`, the whole proposal on screen: Confirm, Cancel |
+| `claude--v2351-auto-mode-setup-review-cut--w54.txt` | The same on a pane of 54 columns and 38 rows: Claude prints `↑ 19 more lines` and the title and the allow carve-outs scroll away. No menu lifts (the generic menu finds no top), which is what ADR 0151 rule 7 asks of a Confirm over rules out of sight; the unread-dialog card offers Esc |
+| `claude--v2351-dialog-over-box-six-rows-under--w94.txt` | The offer over the box with a five-row statusline and the mode row under it: no card can bind, so the unread-dialog card offers Esc |

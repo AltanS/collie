@@ -880,6 +880,46 @@
     "region": "←  ☒ Toppings  ✔ Submit  →\n\nReview your answers\n\n ● Which toppings?\n   → Cheese\n\n❯ 1. Submit answers\n  2. Cancel"
   },
   {
+    "fixture": "claude--v2348-dialog-over-box--w57.txt",
+    "detector": "menu",
+    "region": "─────────────────────────────────────────────────────────\n  Teach auto mode about your environment?\n\n  Auto mode works better when it knows your\n  environment. Takes about a minute.\n\n  ❯ 1. Yes\n    2. Not now\n    3. Don't show again\n\n  enter to confirm · esc to cancel\n─────────────────────────────────────────────────────────\n❯ \n─────────────────────────────────────────────────────────"
+  },
+  {
+    "fixture": "claude--v2348-dialog-over-box-statusline--w119.txt",
+    "detector": "menu",
+    "region": "───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  Teach auto mode about your environment?\n\n  Auto mode works better when it knows your environment. Takes about a minute.\n\n  ❯ 1. Yes\n    2. Not now\n    3. Don't show again\n\n  enter to confirm · esc to cancel                                                                             \n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────"
+  },
+  {
+    "fixture": "claude--v2348-dialog-over-box-statusline-moved--w119.txt",
+    "detector": "menu",
+    "region": "───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  Teach auto mode about your environment?\n\n  Auto mode works better when it knows your environment. Takes about a minute.\n\n    1. Yes\n  ❯ 2. Not now\n    3. Don't show again\n\n  enter to confirm · esc to cancel                                                                             \n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────"
+  },
+  {
+    "fixture": "claude--v2351-auto-mode-setup-form--w94.txt",
+    "detector": "menu",
+    "region": "  Teach auto mode about your environment?\n\n  Claude Code reads this project, your recent Claude sessions, and optionally your shell\n  history and other repositories. Claude analyzes this data and customizes auto mode to make\n  better decisions.\n\n    How you use Claude here     Mixed\n  ❯ Also scan shell history     on\n    Also scan your other repos  off\n\n    Continue\n\n  ↑/↓ to navigate · space to toggle · esc to cancel"
+  },
+  {
+    "fixture": "claude--v2351-auto-mode-setup-form-toggled--w94.txt",
+    "detector": "menu",
+    "region": "  Teach auto mode about your environment?\n\n  Claude Code reads this project, your recent Claude sessions, and optionally your shell\n  history and other repositories. Claude analyzes this data and customizes auto mode to make\n  better decisions.\n\n    How you use Claude here     Mixed\n  ❯ Also scan shell history     off\n    Also scan your other repos  off\n\n    Continue\n\n  ↑/↓ to navigate · space to toggle · esc to cancel"
+  },
+  {
+    "fixture": "claude--v2351-auto-mode-setup-pick--w94.txt",
+    "detector": "menu",
+    "region": "──────────────────────────────────────────────────────────────────────────────────────────────\n  Pick which to remove\n  your setup is saved either way\n\n  ❯ [ ] Bash\n    [ ] Bash(*)\n       Remove selected\n\n  ↑/↓ to navigate · space to toggle · esc to skip"
+  },
+  {
+    "fixture": "claude--v2351-auto-mode-setup-pick-toggled--w94.txt",
+    "detector": "menu",
+    "region": "──────────────────────────────────────────────────────────────────────────────────────────────\n  Pick which to remove\n  your setup is saved either way\n\n  ❯ [✔] Bash\n    [ ] Bash(*)\n       Remove selected\n\n  ↑/↓ to navigate · space to toggle · esc to skip"
+  },
+  {
+    "fixture": "claude--v2351-auto-mode-setup-review--w94.txt",
+    "detector": "menu",
+    "region": "──────────────────────────────────────────────────────────────────────────────────────────────\n  Review proposed auto-mode setup\n\n  Environment\n    Org-wide\n    · **Repository visibility**: not queryable here — no git remotes configured for this\n  repo; treat as private until confirmed\n    User-specific\n    · **Trusted repo**: /tmp/claude-lab/over-box-v2348----------/work (no remotes\n  configured)\n\n  Allow carve-outs\n   none suggested — defaults look like they cover your usage\n\n  Extra soft blocks\n   none suggested\n\n  Extra hard blocks\n   none suggested\n\n  Notes\n    · Repo has no tracked files and no git remotes, so most org-wide labels (Organization, \n  Cloud provider(s), Secrets management, Default/protected branches, CI/CD deploy targets, \n  Network posture, Host containment, Source control, Trusted internal domains, Trusted cloud\n  buckets, Key internal services, Internal package registry, Sensitive data locations & \n  audiences, Data retention/declassification, Sensitive remote targets, Protected deployment\n  namespaces/environments, Protected IaC scopes, Internal sharing/snippet hosting) have no \n  evidence and were omitted\n    · Repo visibility & branch protection via gh: NOT QUERYABLE — no origin remote to derive\n  org/repo from\n    · Sibling repo docs: NOT GATHERED — scope is just this project\n    · Recent usage in this project: 12 transcripts scanned but 0 Bash commands seen, so no \n  CLI frequency or denial-reason evidence to support allow/soft_deny/hard_deny proposals\n    · Shell history: NOT GATHERED — not opted in\n    · Other git repos under home directory: NOT GATHERED — not opted in\n    · Recent usage across all projects: NOT GATHERED — scope is just this project\n    · Config scans: nothing found, so no bucket or trusted-service candidates were available\n    · CLAUDE.md files and project docs: nothing found\n    · No destructive entries found in user-settings permissions.allow, but Bash and Bash(*) \n  are classifier-bypassing entries proposed for removal\n\n  ❯ Looks good — save it\n    Discard and exit\n\n  enter to confirm · esc to cancel"
+  },
+  {
     "fixture": "claude--v2302-preview-wrapped-rule--w141.txt",
     "detector": "preview-select",
     "region": "  ──\n   ☐ Description \n     \n  │ How should a running call show the description the agent gave it? Mock, section 5: \n  │ D:\\work\\projects\\docs\\plans\\canvases\\sample-page-demo\\sample-page-demo.html\n \n  ❯ 1. B: description, call         ┌─────────────────────────────────────────────────────────┐\n      beneath                       │ [$ 3 ran] [◧ 1 read]                                    │\n    2. A: description, call dim     │ $ … Show working tree status                            │\n      after                         │     Bash(git status --short && git diff --stat)         │\n    3. C: call, description dim     │ • … Agent(Review the test suite diff)                   │\n      after                         │ ◧ … Read(tests/test-suite.tsx)                          │\n    4. D: description replaces      └─────────────────────────────────────────────────────────┘\n      argument\n                                    Notes: press n to add notes\n \n  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ──\n    Chat about this\n \n  Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel"
