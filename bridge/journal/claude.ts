@@ -269,6 +269,45 @@ export function classifyUserText(
 }
 
 /**
+ * The two sentences a `task-notification` opens its `<result>` with when the report is not in it: the
+ * subagent handed it back through SubagentHandback, which the session shows as a message of its own,
+ * or it will once its own background work ends. Claude Code 2.1.352 marks the first with a
+ * `reportPointer` field on the delivered row; these starts are the fallback for the versions before it
+ * (2.1.277 to 2.1.351 wrote 997 such rows with no field, measured 2026-12-23 over 784 local sessions).
+ * Only the START is read: a report that merely mentions SubagentHandback is still a report.
+ */
+const HANDBACK_POINTER_STARTS = [
+  "This agent's report was delivered to you as a message from",
+  "This agent has not reported yet:",
+] as const;
+
+/**
+ * What a subagent's `task-notification` brings the session, read at the row that delivers it:
+ * - `report`: the summary line and the result, the input the next reply answers. It draws as a note.
+ * - `pointer`: the report came, or will come, by SubagentHandback, which draws as a note of its own;
+ *   the notification leaves both the chat and the card alone.
+ * - `silent`: nothing to show (no summary, no result). The card still folds, as before.
+ */
+type SubagentReturn = { readonly kind: "report"; readonly text: string } | { readonly kind: "pointer" } | { readonly kind: "silent" };
+
+/**
+ * The {@link SubagentReturn} of a notification, or null when it is not a subagent's (a background
+ * shell task keeps its old handling). `reportPointer` is the delivered row's own field: at the top of
+ * a `user` row, inside an attachment's object.
+ */
+function subagentReturn(raw: string, reportPointer: JsonValue | undefined): SubagentReturn | null {
+  const text = stripAnsi(raw);
+  if (!isEnvelope("task-notification", text)) return null;
+  const taskId = inner("task-id", text);
+  if (taskId === null || !isAgentId(taskId)) return null;
+  if (asRecord(reportPointer) !== null) return { kind: "pointer" };
+  const result = (inner("result", text) ?? "").trim();
+  if (HANDBACK_POINTER_STARTS.some((start) => result.startsWith(start))) return { kind: "pointer" };
+  const report = [(inner("summary", text) ?? "").trim(), result].filter((piece) => piece !== "").join("\n\n");
+  return report === "" ? { kind: "silent" } : { kind: "report", text: report };
+}
+
+/**
  * The string a `system` / `local_command` row carries, when it is a slash command or that command's
  * output, else null. Only these two envelopes are read: any other `system` row stays bookkeeping.
  * The string goes through {@link classifyUserText}, exactly as the same envelope on a `user` row does.
@@ -626,6 +665,17 @@ interface QueuedCommand {
   readonly key: string | null;
 }
 
+/** The `origin` of a subagent's SubagentHandback (`kind: "peer"`, `handback: true`), or null. */
+function handbackOrigin(origin: JsonValue | undefined): JsonObject | null {
+  const record = asRecord(origin);
+  return record !== null && record.kind === "peer" && record.handback === true ? record : null;
+}
+
+/** A field of an attachment row's own object (`row.attachment.<name>`), or undefined. */
+function attachmentField(row: JsonObject, name: string): JsonValue | undefined {
+  return asRecord(row.attachment)?.[name];
+}
+
 /**
  * The message a `queued_command` attachment row carries, or null for every other attachment.
  *
@@ -981,6 +1031,18 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
   // The deliveries already drawn as a message, newest last. A `queued_command` attachment draws once,
   // however often the same row is read (a tail that overlaps, a log copied into a fork).
   const absorbedDrawn = new Set<string>();
+  // Whether a delivery with this identity draws now: false when it already drew. No identity draws
+  // every time, as before.
+  const firstDraw = (key: string | null): boolean => {
+    if (key === null) return true;
+    if (absorbedDrawn.has(key)) return false;
+    absorbedDrawn.add(key);
+    if (absorbedDrawn.size > QUEUE_SLOTS_MAX) {
+      const oldest = absorbedDrawn.values().next();
+      if (!oldest.done) absorbedDrawn.delete(oldest.value);
+    }
+    return true;
+  };
 
   // A nested `function` rather than a method on the returned object: the body below is the old loop
   // body at the indentation it always had, so this refactor is readable as the move it is.
@@ -1010,9 +1072,12 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // At the READ, not in the branch that declined: `CLAUDE_KNOWN.rows` holds every name below and
     // the counter drops those, so a type nobody has listed is the one thing that lands in the tally.
     unknown.row(type);
-    const foldTaskNotification = (raw: string): Reduction | null => {
+    const foldTaskNotification = (raw: string, pointer = false): Reduction | null => {
       const clean = stripAnsi(raw);
       if (!isEnvelope("task-notification", clean)) return null;
+      // A notification that only points at a hand-back leaves the card alone: the hand-back put the
+      // report there, or will (`foldHandback`), and the pointer may come first.
+      if (pointer) return NO_CHANGE;
       const toolUseId = inner("tool-use-id", clean);
       const taskId = inner("task-id", clean);
       const taskTarget =
@@ -1031,12 +1096,29 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
       changed.add(taskTarget.uuid);
       return reduction(entries, changed);
     };
+    // A subagent's hand-back carries its report: the card of the call that started it shows it, matched by
+    // the agent id (`origin.from`), as a notification is by its `<task-id>`. The newest return wins.
+    const foldHandback = (origin: JsonObject): void => {
+      const target = typeof origin.from === "string" ? asyncTasks.get(origin.from) : undefined;
+      const report = typeof origin.handbackReportText === "string" ? origin.handbackReportText : origin.body;
+      if (target === undefined || typeof report !== "string") return;
+      const next = toolResult(stripAnsi(report), false);
+      const prev = target.part.result;
+      if (prev !== undefined && prev.text === next.text && prev.isError === next.isError) return;
+      target.part.result = next;
+      changed.add(target.uuid);
+    };
+    // A note on a row Claude Code wrote to the model, not to the person: a subagent's return.
+    const drawNote = (from: RawRow, ts: string, text: string): Reduction => {
+      entries.push({ uuid: typeof from.uuid === "string" ? from.uuid : "", ts, role: "note", parts: [{ kind: "text", ...clamp(text, MAX_TEXT_CHARS) }] });
+      return reduction(entries, changed);
+    };
     // The one bookkeeping row that is READ rather than merely counted, and it makes no turn: what the
     // operator has typed and the agent has not started on. See {@link createQueueTracker}.
     if (type === "queue-operation") {
       queue.apply(row);
       if (typeof row.content === "string") {
-        const folded = foldTaskNotification(row.content);
+        const folded = foldTaskNotification(row.content, subagentReturn(row.content, undefined)?.kind === "pointer");
         if (folded !== null) return folded;
       }
       return NO_CHANGE;
@@ -1054,18 +1136,25 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
       if (command === null) return NO_CHANGE;
       queue.delivered(command.text);
       if (!command.drawn) {
-        return foldTaskNotification(command.text) ?? NO_CHANGE;
+        const at = command.timestamp ?? (typeof row.timestamp === "string" ? row.timestamp : "");
+        const hidden = row.isSidechain === true && !opts.includeSidechains;
+        // A subagent's hand-back taken mid-turn: the report the next reply answers, drawn as the note the
+        // same hand-back draws when it arrives as a `user` row. Other sessions' messages stay off screen.
+        const handback = handbackOrigin(attachmentField(row, "origin"));
+        if (handback !== null) {
+          foldHandback(handback);
+          if (hidden || !firstDraw(command.key)) return reduction(entries, changed);
+          return drawNote(row, at, stripAnsi(command.text));
+        }
+        // A subagent's return taken mid-turn is still the input the reply answers: a note, once.
+        const returned = subagentReturn(command.text, attachmentField(row, "reportPointer"));
+        const folded = foldTaskNotification(command.text, returned?.kind === "pointer");
+        if (returned?.kind !== "report" || hidden || !firstDraw(command.key)) return folded ?? NO_CHANGE;
+        return drawNote(row, at, returned.text);
       }
       // ONE message, ONE row. The identity is Claude Code's own `delivery_id`, then `source_uuid`; the
       // row's `uuid` also keys the turn on the wire, so a replay would only replace it in place.
-      if (command.key !== null) {
-        if (absorbedDrawn.has(command.key)) return NO_CHANGE;
-        absorbedDrawn.add(command.key);
-        if (absorbedDrawn.size > QUEUE_SLOTS_MAX) {
-          const oldest = absorbedDrawn.values().next();
-          if (!oldest.done) absorbedDrawn.delete(oldest.value);
-        }
-      }
+      if (!firstDraw(command.key)) return NO_CHANGE;
       absorbed = command;
     }
     // EVERYTHING ELSE IS BOOKKEEPING, and it is a long list. Measured over 462 real session files on
@@ -1131,17 +1220,29 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     const parts: TranscriptPart[] = [];
     // Set by a `user` row that is not the operator's speech: a prompt Claude sent on its own (the
     // only meta row left here), or string content that turns out to be injected plumbing.
+    const handback = type === "user" ? handbackOrigin(row.origin) : null;
+    if (handback !== null) foldHandback(handback);
     let roleOverride: "note" | undefined = row.isMeta === true ? "note" : undefined;
 
     if (typeof content === "string") {
-      const folded = foldTaskNotification(content);
-      if (folded !== null) return folded;
-      // A string content is the HUMAN-turn carrier — but Claude Code also routes injected plumbing
-      // through it, so classify before believing it (see classifyUserText).
-      const classified = classifyUserText(content);
-      if (classified === null) return NO_CHANGE;
-      if (classified.role === "note") roleOverride = "note";
-      parts.push({ kind: "text", ...clamp(classified.text, MAX_TEXT_CHARS) });
+      // A subagent's return draws as a note on the row that delivered it, beside the fold onto its card;
+      // one that only points at a hand-back draws nothing, since the hand-back is the note.
+      const returned = subagentReturn(content, row.reportPointer);
+      const folded = foldTaskNotification(content, returned?.kind === "pointer");
+      if (returned?.kind === "report") {
+        roleOverride = "note";
+        parts.push({ kind: "text", ...clamp(returned.text, MAX_TEXT_CHARS) });
+      } else if (returned !== null) {
+        return folded ?? NO_CHANGE;
+      } else {
+        if (folded !== null) return folded;
+        // A string content is the HUMAN-turn carrier — but Claude Code also routes injected plumbing
+        // through it, so classify before believing it (see classifyUserText).
+        const classified = classifyUserText(content);
+        if (classified === null) return NO_CHANGE;
+        if (classified.role === "note") roleOverride = "note";
+        parts.push({ kind: "text", ...clamp(classified.text, MAX_TEXT_CHARS) });
+      }
     } else if (Array.isArray(content)) {
       for (const b of content) {
         // A `continue` over the BLOCK, not the row: the other blocks of this turn still count.

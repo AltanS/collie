@@ -506,3 +506,25 @@ describe("mcode: a reducer reads a torn stream the way the parser reads a whole 
     expectEquivalent(createMcodeReducer, parseMcodeTranscript, text);
   });
 });
+
+describe("claude: subagent returns read the same torn or whole", () => {
+  const row = (o: Record<string, JsonValue>) => JSON.stringify(o);
+  const agent = "af52a45b4a25847ac";
+  const notification = (result: string) =>
+    `<task-notification>\n<task-id>${agent}</task-id>\n<tool-use-id>toolu_sub</tool-use-id>\n<status>completed</status>\n<summary>Agent "Lab" finished</summary>\n<result>${result}</result>\n</task-notification>`;
+  const pointer = `This agent's report was delivered to you as a message from "${agent}" (its SubagentHandback call). Read it there; it is not repeated here.`;
+  const text = [
+    row({ type: "assistant", uuid: "a1", timestamp: "2026-12-23T09:00:00.000Z", message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_sub", name: "Agent", input: { description: "Lab" } }] } }),
+    row({ type: "user", uuid: "u1", timestamp: "2026-12-23T09:00:01.000Z", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_sub", content: "" }] }, toolUseResult: { isAsync: true, status: "async_launched", agentId: agent } }),
+    // A report a notification carries: a note, and the card.
+    row({ type: "user", uuid: "u2", timestamp: "2026-12-23T09:00:02.000Z", message: { role: "user", content: notification("LAB-R1") } }),
+    // A hand-back taken mid-turn, then the pointer that follows it: one note, the card on the hand-back.
+    row({ type: "attachment", uuid: "t1", timestamp: "2026-12-23T09:00:03.000Z", attachment: { type: "queued_command", prompt: `<agent-message from="${agent}">\nLAB-R2\n</agent-message>`, commandMode: "prompt", origin: { kind: "peer", from: agent, handback: true, handbackReportText: "LAB-R2" }, delivery_id: "d1" } }),
+    row({ type: "user", uuid: "u3", timestamp: "2026-12-23T09:00:04.000Z", reportPointer: { note: pointer, flagged: false }, message: { role: "user", content: notification(pointer) } }),
+    ...RUBBISH,
+  ].join("\n");
+
+  test("the three readings agree", () => {
+    expectEquivalent(() => createClaudeReducer(), parseClaudeTranscript, text);
+  });
+});
