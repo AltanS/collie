@@ -6,6 +6,11 @@ import { menuKeyFor, parseKeyHintFooter, readKeyHintFooter } from "./menu-hints"
 // rather than in a harness's own test file precisely because a second adapter will lean on them.
 
 describe("menuKeyFor", () => {
+  it("maps a printed space to Herdr's Space: a form's toggle row and a checklist print \"space to toggle\"", () => {
+    expect(menuKeyFor("space")).toBe("Space");
+    expect(menuKeyFor("Space")).toBe("Space");
+  });
+
   it("maps the footer's key vocabulary onto Herdr keys", () => {
     expect(menuKeyFor("Enter")).toBe("Enter");
     expect(menuKeyFor("enter")).toBe("Enter");

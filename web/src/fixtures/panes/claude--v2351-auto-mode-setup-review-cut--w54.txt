@@ -1,0 +1,37 @@
+  [0m[1mExtra hard blocks[0m
+  [0m[38;2;168;168;168m none suggested[0m
+
+  [0m[1mNotes[0m
+  [0m[38;2;168;168;168m  · No CLAUDE.md or project docs found[0m
+  [0m[38;2;168;168;168m  · Repo has no tracked files and no git remotes —[0m
+  [0m[38;2;168;168;168mmost context labels have no evidence [0m
+  [0m[38;2;168;168;168m(Organization, Cloud provider(s), Internal sharing[0m
+  [0m[38;2;168;168;168m/ snippet hosting, Secrets management, Default / [0m
+  [0m[38;2;168;168;168mprotected branches, CI/CD deploy targets, Network [0m
+  [0m[38;2;168;168;168mposture, Host containment, Source control, Trusted[0m
+  [0m[38;2;168;168;168minternal domains, Trusted cloud buckets, Key [0m
+  [0m[38;2;168;168;168minternal services, Internal package registry, [0m
+  [0m[38;2;168;168;168mSensitive data locations & audiences, Data [0m
+  [0m[38;2;168;168;168mretention / declassification, Sensitive remote [0m
+  [0m[38;2;168;168;168mtargets, Protected deployment namespaces / [0m
+  [0m[38;2;168;168;168menvironments, Protected IaC scopes, Primary use of[0m
+  [0m[38;2;168;168;168mClaude Code, Org-specific CLIs)[0m
+  [0m[38;2;168;168;168m  · Repo visibility & branch protection via gh: [0m
+  [0m[38;2;168;168;168mnot queryable here (no derivable owner/repo from [0m
+  [0m[38;2;168;168;168morigin remote)[0m
+  [0m[38;2;168;168;168m  · Sibling repo docs: NOT GATHERED (scope limited[0m
+  [0m[38;2;168;168;168mto this project)[0m
+  [0m[38;2;168;168;168m  · Shell history: NOT GATHERED (not opted in)[0m
+  [0m[38;2;168;168;168m  · Other git repos under home directory: NOT [0m
+  [0m[38;2;168;168;168mGATHERED (not opted in)[0m
+  [0m[38;2;168;168;168m  · Recent usage across all projects: NOT GATHERED[0m
+  [0m[38;2;168;168;168m(scope limited to this project)[0m
+  [0m[38;2;168;168;168m  · Config scans: nothing found[0m
+  [0m[38;2;168;168;168m  · Transcripts scanned: 10 but 0 Bash commands [0m
+  [0m[38;2;168;168;168mseen — no usage signal to support [0m
+  [0m[38;2;168;168;168mallow/soft_deny/hard_deny carve-outs[0m
+  
+  [0m[38;2;177;185;249m❯[0m [0m[38;2;177;185;249mLooks good — save it[0m
+    Discard and exit
+[0m[38;2;255;193;7m ↑ 19 more lines [0m
+  [0m[38;2;168;168;168menter to confirm · esc to cancel[0m

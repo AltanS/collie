@@ -361,7 +361,11 @@ export const claudeAdapter: HarnessAdapter = {
   // under a starting or exiting Claude shows none of these.
   // The first-run theme step names no key at all; its own words, named in the profile
   // (`idle.dialogRows`), say a dialog holds the keys, so the composer never types into it.
-  modalOnScreen: (lines) => tailNamesAKey(lines) || dialogRowShown(lines, CLAUDE_IDLE),
+  // A select dialog drawn over the live box names its keys above the box, and the rows under the box may
+  // push its footer out of the last rows tailNamesAKey reads: it holds the keys all the same
+  // (dialog-over-box.ts), so the card offers its way out where no menu card lifts.
+  modalOnScreen: (lines) =>
+    tailNamesAKey(lines) || dialogRowShown(lines, CLAUDE_IDLE) || dialogOverBoxShown(dropClosingRule(dropTaskChecklist(lines))),
   dialogDetectors: CLAUDE_DIALOG_DETECTORS,
   // Long sends never appear in the box as themselves — Claude collapses them into `[Pasted text #N
   // +M lines]` — so the reply guard's literal match can't verify them and the send stalls. These two

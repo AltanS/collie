@@ -4709,3 +4709,23 @@ length-preserving edit: the lab folder became `/tmp/claude-lab/over-box-v2348---
 | `claude--v2348-dialog-over-box--w57.txt` | The dialog over the box at 57 columns, the mode row alone under the box |
 | `claude--v2348-dialog-over-box-statusline--w119.txt` | The same at 119 columns, under a four-row statusline (a lab script's rows) and the mode row |
 | `claude--v2348-dialog-over-box-statusline-moved--w119.txt` | The same after one Down: `❯ 2. Not now` |
+
+### After `Yes` on the offer (captured 2026-12-18, Claude Code 2.1.351, Herdr)
+
+The same throwaway session, a pane of 94 columns and 89 rows unless named, the setup run with both optional
+reads off (`Shell history: NOT GATHERED`, `Other git repos: NOT GATHERED`) over the lab folder, with
+`Bash` and `Bash(*)` seeded in the lab's `permissions.allow` so the last two screens appear. Each screen covers
+the box and prints the keys of the row its pointer is on: `space to toggle` on a toggle or checkbox row,
+`enter to continue` / `enter to confirm` on the button row. A Space toggled the row in the lab, as the
+`-toggled` captures show. The same length-preserving edit of the lab folder as above. The proposal review
+saved to the lab's own config folder; the checklist was left with Esc, nothing removed.
+
+| Fixture | State / what's in it |
+|---|---|
+| `claude--v2351-auto-mode-setup-form--w94.txt` | The setup form, pointer on `Also scan shell history  on`: Toggle (Space), Cancel |
+| `claude--v2351-auto-mode-setup-form-toggled--w94.txt` | The same after one Space: `off` |
+| `claude--v2351-auto-mode-setup-pick--w94.txt` | `Pick which to remove`, pointer on `[ ] Bash`: Toggle (Space), Skip |
+| `claude--v2351-auto-mode-setup-pick-toggled--w94.txt` | The same after one Space: `[✔] Bash` |
+| `claude--v2351-auto-mode-setup-review--w94.txt` | `Review proposed auto-mode setup`, the whole proposal on screen: Confirm, Cancel |
+| `claude--v2351-auto-mode-setup-review-cut--w54.txt` | The same on a pane of 54 columns and 38 rows: Claude prints `↑ 19 more lines` and the title and the allow carve-outs scroll away, so no menu lifts and the unread-dialog card offers Esc (ADR 0151 rule 7) |
+| `claude--v2351-dialog-over-box-six-rows-under--w94.txt` | The offer over the box with a five-row statusline and the mode row under it: no card can bind, so the unread-dialog card offers Esc |

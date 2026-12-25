@@ -51,7 +51,7 @@ export const MENU_RIGHT_KEYS = ["Right"];
  * The whitelist is deliberately small (CLAUDE.md / HERDR_API.md — the grammar is `+`-joined, and
  * PageUp/Home/End/Delete are rejected upstream, so they are never emitted):
  *
- *   enter · esc/escape · tab · shift+tab · a bare lowercase letter · ↑ ↓ ← → · ctrl+<letter>
+ *   enter · esc/escape · tab · shift+tab · space · a bare lowercase letter · ↑ ↓ ← → · ctrl+<letter>
  *
  * NOT digits: see the header and .adr/0009. A digit token would be a valid Herdr key, which is
  * exactly why the ban has to live here rather than being left to the key validator.
@@ -63,6 +63,8 @@ export function menuKeyFor(token: string): string | null {
   if (lower === "esc" || lower === "escape") return "Escape";
   if (lower === "tab") return "Tab";
   if (lower === "shift+tab") return "shift+tab";
+  // Claude Code's forms and checklists print "space to toggle" on the row the pointer is on (2.1.351).
+  if (lower === "space") return "Space";
   if (raw === "↑") return "Up";
   if (raw === "↓") return "Down";
   if (raw === "←") return "Left";

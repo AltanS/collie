@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseAnsi } from "../../ansi";
 import { splitLines, type StyledLine } from "../../blocks";
+import { buildBlocks } from "../index";
 import { claudeAdapter, claudeBuildBlocks } from "./index";
 
 // A select dialog Claude Code draws ABOVE its input box while the box stays on screen: the
@@ -118,5 +119,19 @@ describe("what lifts no card over the box", () => {
   it("six rows or more under the box, where the bridge could not bind a tap", () => {
     const more = STATUSLINE.replace(/\n*$/, "") + "\n● Wrote the file\n  ⎿  done\n";
     expect(menusOf(more)).toHaveLength(0);
+  });
+});
+
+describe("a dialog over the box with too many rows under the box for a card", () => {
+  // Claude Code 2.1.351 with a five-row statusline and the mode row: six rows under the box, past the bridge's
+  // window, so no card lifts. The dialog still holds the keys, so the phone offers its way out instead of nothing.
+  const SIX_UNDER = raw("claude--v2351-dialog-over-box-six-rows-under--w94.txt");
+
+  it("lifts no card, keeps the composer off, and gets the unread-dialog card with Esc", () => {
+    expect(menusOf(SIX_UNDER)).toHaveLength(0);
+    expect(ready(SIX_UNDER)).toBe(false);
+    expect(claudeAdapter.modalOnScreen!(lines(SIX_UNDER))).toBe(true);
+    const card = buildBlocks(lines(SIX_UNDER), { agent: "claude" }).find((b) => b.kind === "unread-dialog");
+    expect(card?.kind === "unread-dialog" ? card.cancel?.key : undefined).toBe("Escape");
   });
 });

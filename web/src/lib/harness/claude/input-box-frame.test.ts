@@ -271,6 +271,7 @@ describe("parity with the old walk on the real corpus", () => {
     "claude--v2348-dialog-over-box--w57.txt",
     "claude--v2348-dialog-over-box-statusline--w119.txt",
     "claude--v2348-dialog-over-box-statusline-moved--w119.txt",
+    "claude--v2351-dialog-over-box-six-rows-under--w94.txt",
     // Claude Code 2.1.333's agents panel (lab 2026-12-01, issue 885): under the box with no, an empty or a slow
     // statusline, and a fresh box before a slow statusline prints. An agent's own view opened from the panel has a
     // box of its own (issue 879); with the focus in that box or on the panel's `❯ ◯ main` row this walk finds none.

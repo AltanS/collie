@@ -139,6 +139,7 @@ const ANCHORED_DIALOG_MISSES = [
   // lifts it and it never reads free.
   "claude--v2348-dialog-over-box-statusline--w119.txt",
   "claude--v2348-dialog-over-box-statusline-moved--w119.txt",
+  "claude--v2351-dialog-over-box-six-rows-under--w94.txt",
 ];
 
 /** The one shell screen the anchored reading fires on: a dev server's key list ("press r + enter to restart") that waits for a key. */

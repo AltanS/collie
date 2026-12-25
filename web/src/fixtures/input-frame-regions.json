@@ -3411,6 +3411,46 @@
   }
  },
  {
+  "fixture": "claude--v2351-auto-mode-setup-form--w94.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-form-toggled--w94.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-pick--w94.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-pick-toggled--w94.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-review--w94.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-review-cut--w54.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-dialog-over-box-six-rows-under--w94.txt",
+  "frame": {
+   "top": 79,
+   "prompt": 80,
+   "bottom": 81,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 82,
+    "last": 87
+   },
+   "footer": null
+  }
+ },
+ {
   "fixture": "claude--v2353-transcript-survey-wrapped-head--w69.txt",
   "frame": {
    "top": 8,
