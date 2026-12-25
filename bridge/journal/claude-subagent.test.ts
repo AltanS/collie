@@ -118,7 +118,8 @@ describe("async_launched subagent lifecycle in createClaudeReducer", () => {
         ].join("\n"),
       ),
     );
-    expect(r3.added).toHaveLength(0);
+    // The card takes the report, and the row that delivered it draws it as a note too.
+    expect(r3.added.map((entry) => entry.role)).toEqual(["note"]);
     expect([...r3.changed]).toEqual(["turn-1"]);
     expect(part.result).toEqual({ text: "Missing route in solo-baseline.test.ts:48." });
   });
@@ -148,7 +149,9 @@ describe("async_launched subagent lifecycle in createClaudeReducer", () => {
         ),
       ].join("\n"),
     );
-    expect(entries).toHaveLength(1);
+    // A stopped subagent is a return too: the card fails, and the note says so where it arrived.
+    expect(entries.map((entry) => entry.role)).toEqual(["assistant", "note"]);
+    expect(entries[1]!.parts).toEqual([{ kind: "text", text: 'Agent "Verify bundle" was stopped' }]);
     const part = entries[0]!.parts[0]!;
     if (part.kind !== "tool") throw new Error("expected tool part");
     expect(part.result).toEqual({
@@ -201,7 +204,8 @@ describe("async_launched subagent lifecycle in createClaudeReducer", () => {
         }),
       ].join("\n"),
     );
-    expect(entries).toHaveLength(1);
+    // The queue rows fold the card only; the attachment that delivered the report draws it as a note.
+    expect(entries.map((entry) => [entry.uuid, entry.role])).toEqual([["turn-1", "assistant"], ["att-1", "note"]]);
     const part = entries[0]!.parts[0]!;
     if (part.kind !== "tool") throw new Error("expected tool part");
     expect(part.result).toEqual({
@@ -231,6 +235,146 @@ describe("async_launched subagent lifecycle in createClaudeReducer", () => {
       agentId: AGENT_ID,
     });
     expect(part.result).toEqual({ text: "Synchronous final report." });
+  });
+});
+
+// A report a subagent returns is the input the next reply answers, so the chat shows it where the model read it:
+// a `note` at the notification's delivery row (Code Mode, and any session where the subagent has no
+// SubagentHandback). A notification that only points at a hand-back shows nothing of its own.
+describe("a returned subagent report draws as a note where it was delivered", () => {
+  const launch = (toolUseId: string) => [
+    assistantToolUse("turn-1", toolUseId, { subagent_type: "general-purpose", description: "Lab review" }),
+    userToolResult("turn-2", toolUseId, "", { isAsync: true, status: "async_launched", agentId: AGENT_ID }),
+  ];
+  const notification = (fields: { toolUseId?: string; status?: string; summary?: string; result?: string }) =>
+    [
+      "<task-notification>",
+      `<task-id>${AGENT_ID}</task-id>`,
+      ...(fields.toolUseId === undefined ? [] : [`<tool-use-id>${fields.toolUseId}</tool-use-id>`]),
+      `<status>${fields.status ?? "completed"}</status>`,
+      `<summary>${fields.summary ?? 'Agent "Lab review" finished'}</summary>`,
+      ...(fields.result === undefined ? [] : [`<result>${fields.result}</result>`]),
+      "</task-notification>",
+    ].join("\n");
+
+  test("a Code Mode report delivered on a user row adds one note: the summary, then the report", () => {
+    const reducer = createClaudeReducer();
+    for (const row of launch("repl_launch")) reducer.push(row);
+    const r = reducer.push(userNotification("turn-3", notification({ toolUseId: "repl_launch", result: "LAB-R1" })));
+    expect(r.added).toHaveLength(1);
+    expect(r.added[0]!.uuid).toBe("turn-3");
+    expect(r.added[0]!.role).toBe("note");
+    expect(r.added[0]!.parts).toEqual([{ kind: "text", text: 'Agent "Lab review" finished\n\nLAB-R1' }]);
+    expect([...r.changed]).toEqual(["turn-1"]);
+  });
+
+  const attachment = (uuid: string, prompt: string, extra: JsonObject = {}) =>
+    JSON.stringify({
+      type: "attachment",
+      uuid,
+      timestamp: "2026-12-23T08:59:40.000Z",
+      attachment: {
+        type: "queued_command",
+        prompt,
+        commandMode: "task-notification",
+        origin: { kind: "task-notification", producer: "session-task" },
+        delivery_id: `delivery-${uuid}`,
+        ...extra,
+      },
+    });
+
+  test("a report delivered mid-turn as a queued_command attachment adds one note, and a re-read adds none", () => {
+    const reducer = createClaudeReducer();
+    for (const row of launch("toolu_launch")) reducer.push(row);
+    const row = attachment("att-1", notification({ toolUseId: "toolu_launch", result: "LAB-PONG-B" }));
+    const first = reducer.push(row);
+    expect(first.added.map((entry) => [entry.uuid, entry.role])).toEqual([["att-1", "note"]]);
+    expect(first.added[0]!.parts).toEqual([{ kind: "text", text: 'Agent "Lab review" finished\n\nLAB-PONG-B' }]);
+    expect(reducer.push(row).added).toHaveLength(0);
+  });
+
+  const pointer = `This agent's report was delivered to you as a message from "${AGENT_ID}" (its SubagentHandback call). Read it there; it is not repeated here.`;
+  const userRow = (uuid: string, xml: string, extra: JsonObject = {}) =>
+    JSON.stringify({ type: "user", uuid, timestamp: "2026-12-23T09:00:00.000Z", message: { role: "user", content: xml }, ...extra });
+  const notesOf = (rows: string[]) => parseClaudeTranscript(rows.join("\n")).filter((entry) => entry.role === "note");
+
+  test("a notification that only points at a hand-back draws nothing, by its reportPointer field or by its opening sentence", () => {
+    const field = { reportPointer: { note: pointer, flagged: false } };
+    expect(notesOf([...launch("toolu_launch"), userRow("turn-3", notification({ toolUseId: "toolu_launch", result: pointer }), field)])).toEqual([]);
+    expect(notesOf([...launch("toolu_launch"), attachment("att-1", notification({ toolUseId: "toolu_launch", result: pointer }), field)])).toEqual([]);
+    // Before 2.1.352 the row carries no field, and the sentence it opens with is all there is.
+    expect(notesOf([...launch("toolu_launch"), userRow("turn-3", notification({ toolUseId: "toolu_launch", result: pointer }))])).toEqual([]);
+    const waiting = "This agent has not reported yet: it is waiting on its own background work and will deliver its report through SubagentHandback when that finishes.";
+    expect(notesOf([...launch("toolu_launch"), userRow("turn-3", notification({ toolUseId: "toolu_launch", result: waiting }))])).toEqual([]);
+  });
+
+  test("a report that mentions SubagentHandback, or says no report came, is still drawn", () => {
+    const mentions = "Code Mode subagents can also use SubagentHandback (lab, 2026-12-23).";
+    expect(notesOf([...launch("repl_launch"), userRow("turn-3", notification({ toolUseId: "repl_launch", result: mentions }))]).map((n) => n.parts)).toEqual([
+      [{ kind: "text", text: `Agent "Lab review" finished\n\n${mentions}` }],
+    ]);
+    const noReport = "The subagent ended without delivering a report through SubagentHandback, so no report was delivered.";
+    expect(notesOf([...launch("repl_launch"), userRow("turn-3", notification({ toolUseId: "repl_launch", result: noReport }))])).toHaveLength(1);
+  });
+
+  test("with no card to fold onto, the report still draws as one note and a pointer as none", () => {
+    const report = notesOf([userRow("turn-3", notification({ toolUseId: "repl_gone", result: "LAB-R1" }))]);
+    expect(report.map((n) => n.parts)).toEqual([[{ kind: "text", text: 'Agent "Lab review" finished\n\nLAB-R1' }]]);
+    expect(notesOf([userRow("turn-3", notification({ toolUseId: "repl_gone", result: pointer }))])).toEqual([]);
+  });
+
+  test("a queue-operation only folds the card: the note waits for the delivery row", () => {
+    const enqueue = JSON.stringify({ type: "queue-operation", operation: "enqueue", content: notification({ toolUseId: "toolu_launch", result: "LAB-R1" }) });
+    expect(notesOf([...launch("toolu_launch"), enqueue])).toEqual([]);
+  });
+
+  test("a background shell task's notification keeps its one-line note", () => {
+    const shell = ["<task-notification>", "<task-id>bvygn6mjn</task-id>", "<status>completed</status>", '<summary>Background command "sleep 40" completed (exit code 0)</summary>', "</task-notification>"].join("\n");
+    expect(notesOf([userRow("turn-3", shell)]).map((n) => n.parts)).toEqual([[{ kind: "text", text: 'Background command "sleep 40" completed (exit code 0)' }]]);
+  });
+
+  test("a subagent sent on with SendMessage draws a note for each return, and the card ends on the newest report", () => {
+    const entries = parseClaudeTranscript(
+      [
+        ...launch("toolu_launch"),
+        userRow("turn-3", notification({ toolUseId: "toolu_launch", result: "LAB-R1" })),
+        // Resumed by SendMessage: the same agent id, and the next notification names the SendMessage call.
+        userRow("turn-4", notification({ toolUseId: "toolu_sendmessage", result: "LAB-R2" })),
+      ].join("\n"),
+    );
+    expect(entries.filter((e) => e.role === "note").map((e) => e.parts[0])).toEqual([
+      { kind: "text", text: 'Agent "Lab review" finished\n\nLAB-R1' },
+      { kind: "text", text: 'Agent "Lab review" finished\n\nLAB-R2' },
+    ]);
+    const card = entries[0]!.parts[0]!;
+    if (card.kind !== "tool") throw new Error("expected tool part");
+    expect(card.result).toEqual({ text: "LAB-R2" });
+  });
+
+  test("a failed notification with no summary and no result still marks the card failed, and draws nothing", () => {
+    const silent = ["<task-notification>", `<task-id>${AGENT_ID}</task-id>`, "<tool-use-id>toolu_launch</tool-use-id>", "<status>failed</status>", "</task-notification>"].join("\n");
+    const entries = parseClaudeTranscript([...launch("toolu_launch"), userRow("turn-3", silent)].join("\n"));
+    expect(entries.filter((entry) => entry.role === "note")).toEqual([]);
+    const part = entries[0]!.parts[0]!;
+    if (part.kind !== "tool") throw new Error("expected tool part");
+    expect(part.result?.isError).toBe(true);
+  });
+
+  // Recorded 2026-12-23 on Claude Code 2.1.357 in Code Mode, in a throwaway config: REPL wrote the Agent and
+  // SendMessage calls as virtual rows, and each return arrived as a notification naming the call that ran it.
+  // Only paths are rewritten.
+  const CODE_MODE_RESUME = [{"type":"assistant","isVirtual":true,"uuid":"ec281353-22b2-472a-84d6-04d8c92b72e8","timestamp":"2026-12-23T08:59:16.281Z","version":"2.1.357","isSidechain":false,"message":{"role":"assistant","model":"<synthetic>","content":[{"type":"tool_use","id":"repl_ad4246fd-9fad-4728-8860-761f2ba85656","name":"Agent","input":{"subagent_type":"general-purpose","model":"haiku","run_in_background":true,"description":"lab r1","prompt":"Reply with exactly LAB-R1 and nothing else."}}]}},{"type":"user","isVirtual":true,"uuid":"837d15cf-7459-4a83-8292-6202e714cd90","timestamp":"2026-12-23T08:59:16.281Z","version":"2.1.357","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"repl_ad4246fd-9fad-4728-8860-761f2ba85656","content":"","is_error":false}]},"toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"a9d2fb361f98188d5","description":"lab r1","resolvedModel":"claude-haiku-5-5","prompt":"Reply with exactly LAB-R1.","outputFile":"/tmp/claude/tasks/agent.output","canReadOutputFile":true,"canContinueAgent":true}},{"type":"user","uuid":"01e90dcb-8244-4f1e-b0b5-4d58531fd76a","timestamp":"2026-12-23T08:59:19.949Z","version":"2.1.357","isSidechain":false,"promptSource":"system","turnOrigin":"task_notification","origin":{"kind":"task-notification","producer":"session-task","runId":"0mxzwijkx-e56cf268"},"message":{"role":"user","content":"<task-notification>\n<task-id>a9d2fb361f98188d5</task-id>\n<tool-use-id>repl_ad4246fd-9fad-4728-8860-761f2ba85656</tool-use-id>\n<output-file>/tmp/claude/tasks/agent.output</output-file>\n<status>completed</status>\n<summary>Agent \"lab r1\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>LAB-R1</result>\n<usage><subagent_tokens>14564</subagent_tokens><tool_uses>0</tool_uses><duration_ms>2952</duration_ms></usage>\n</task-notification>"}},{"type":"assistant","isVirtual":true,"uuid":"37ad8bb2-73df-41b6-8672-9991f443a6cd","timestamp":"2026-12-23T08:59:21.585Z","version":"2.1.357","isSidechain":false,"message":{"role":"assistant","model":"<synthetic>","content":[{"type":"tool_use","id":"repl_3e44586f-cc56-47f0-a719-37313c68bd3c","name":"SendMessage","input":{"to":"a9d2fb361f98188d5","message":"Now reply with exactly LAB-R2 and nothing else."}}]}},{"type":"user","isVirtual":true,"uuid":"0cd11ce4-1fd7-462b-82df-4afd369fd515","timestamp":"2026-12-23T08:59:21.585Z","version":"2.1.357","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"repl_3e44586f-cc56-47f0-a719-37313c68bd3c","content":"","is_error":false}]},"toolUseResult":{"success":true,"message":"Resuming agent a9d2fb3","resumedAgentId":"a9d2fb361f98188d5","revivedAgentId":"a9d2fb361f98188d5","pin":{"id":"a9d2fb361f98188d5","name":"a9d2fb361f98188d5","ref":"a9606a"}}},{"type":"user","uuid":"5fef6449-a344-441a-815b-fc5c569949e9","timestamp":"2026-12-23T08:59:23.697Z","version":"2.1.357","isSidechain":false,"promptSource":"system","turnOrigin":"task_notification","origin":{"kind":"task-notification","producer":"session-task","runId":"0mxzwinol-4d37a228"},"message":{"role":"user","content":"<task-notification>\n<task-id>a9d2fb361f98188d5</task-id>\n<tool-use-id>repl_3e44586f-cc56-47f0-a719-37313c68bd3c</tool-use-id>\n<output-file>/tmp/claude/tasks/agent.output</output-file>\n<status>completed</status>\n<summary>Agent \"lab r1\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>LAB-R2</result>\n<usage><subagent_tokens>14687</subagent_tokens><tool_uses>0</tool_uses><duration_ms>6377</duration_ms></usage>\n</task-notification>"}}];
+
+  test("a recorded Code Mode run and its SendMessage resume draw a note for each return, the card on the newest", () => {
+    const reducer = createClaudeReducer();
+    const added = CODE_MODE_RESUME.flatMap((row) => reducer.push(JSON.stringify(row)).added);
+    expect(added.filter((entry) => entry.role === "note").map((entry) => entry.parts[0])).toEqual([
+      { kind: "text", text: 'Agent "lab r1" finished\n\nLAB-R1' },
+      { kind: "text", text: 'Agent "lab r1" finished\n\nLAB-R2' },
+    ]);
+    const card = added.find((entry) => entry.parts.some((part) => part.kind === "tool" && part.name === "Agent"))!.parts[0]!;
+    if (card.kind !== "tool") throw new Error("expected tool part");
+    expect(card.result).toEqual({ text: "LAB-R2" });
   });
 });
 
