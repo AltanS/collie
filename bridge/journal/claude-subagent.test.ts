@@ -351,6 +351,27 @@ describe("a returned subagent report draws as a note where it was delivered", ()
     expect(card.result).toEqual({ text: "LAB-R2" });
   });
 
+  const handbackPrompt = (report: string) =>
+    `<agent-message from="${AGENT_ID}">\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to. The report follows:\n  ${report}\n</agent-message>`;
+  const peerAttachment = (uuid: string, prompt: string, origin: JsonObject) =>
+    JSON.stringify({
+      type: "attachment",
+      uuid,
+      timestamp: "2026-12-23T09:00:10.000Z",
+      attachment: { type: "queued_command", prompt, commandMode: "prompt", isMeta: true, origin, delivery_id: `delivery-${uuid}`, source_uuid: `source-${uuid}` },
+    });
+
+  test("a hand-back taken mid-turn as a queued_command attachment draws as one note, and a re-read adds none", () => {
+    const reducer = createClaudeReducer();
+    for (const row of launch("toolu_launch")) reducer.push(row);
+    const origin = { kind: "peer", from: AGENT_ID, senderTaskId: AGENT_ID, handback: true, handbackReportText: "LAB-A3", name: "general-purpose" };
+    const row = peerAttachment("att-hb", handbackPrompt("LAB-A3"), origin);
+    const first = reducer.push(row);
+    expect(first.added.map((entry) => [entry.uuid, entry.role])).toEqual([["att-hb", "note"]]);
+    expect(first.added[0]!.parts).toEqual([{ kind: "text", text: handbackPrompt("LAB-A3") }]);
+    expect(reducer.push(row).added).toHaveLength(0);
+  });
+
   test("a failed notification with no summary and no result still marks the card failed, and draws nothing", () => {
     const silent = ["<task-notification>", `<task-id>${AGENT_ID}</task-id>`, "<tool-use-id>toolu_launch</tool-use-id>", "<status>failed</status>", "</task-notification>"].join("\n");
     const entries = parseClaudeTranscript([...launch("toolu_launch"), userRow("turn-3", silent)].join("\n"));
@@ -375,6 +396,11 @@ describe("a returned subagent report draws as a note where it was delivered", ()
     const card = added.find((entry) => entry.parts.some((part) => part.kind === "tool" && part.name === "Agent"))!.parts[0]!;
     if (card.kind !== "tool") throw new Error("expected tool part");
     expect(card.result).toEqual({ text: "LAB-R2" });
+  });
+
+  test("another session's message taken mid-turn still stays off screen", () => {
+    const peer = peerAttachment("att-peer", `<agent-message from="${AGENT_ID}">\nping\n</agent-message>`, { kind: "peer", from: AGENT_ID });
+    expect(notesOf([...launch("toolu_launch"), peer])).toEqual([]);
   });
 });
 

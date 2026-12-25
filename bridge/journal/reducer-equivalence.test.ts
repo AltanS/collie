@@ -518,7 +518,8 @@ describe("claude: subagent returns read the same torn or whole", () => {
     row({ type: "user", uuid: "u1", timestamp: "2026-12-23T09:00:01.000Z", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_sub", content: "" }] }, toolUseResult: { isAsync: true, status: "async_launched", agentId: agent } }),
     // A report a notification carries: a note, and the card.
     row({ type: "user", uuid: "u2", timestamp: "2026-12-23T09:00:02.000Z", message: { role: "user", content: notification("LAB-R1") } }),
-    // A notification that only points at a hand-back: no note.
+    // A hand-back taken mid-turn, then the pointer that follows it: one note, the card on the hand-back.
+    row({ type: "attachment", uuid: "t1", timestamp: "2026-12-23T09:00:03.000Z", attachment: { type: "queued_command", prompt: `<agent-message from="${agent}">\nLAB-R2\n</agent-message>`, commandMode: "prompt", origin: { kind: "peer", from: agent, handback: true, handbackReportText: "LAB-R2" }, delivery_id: "d1" } }),
     row({ type: "user", uuid: "u3", timestamp: "2026-12-23T09:00:04.000Z", reportPointer: { note: pointer, flagged: false }, message: { role: "user", content: notification(pointer) } }),
     ...RUBBISH,
   ].join("\n");

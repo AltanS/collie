@@ -665,6 +665,12 @@ interface QueuedCommand {
   readonly key: string | null;
 }
 
+/** The `origin` of a subagent's SubagentHandback (`kind: "peer"`, `handback: true`), or null. */
+function handbackOrigin(origin: JsonValue | undefined): JsonObject | null {
+  const record = asRecord(origin);
+  return record !== null && record.kind === "peer" && record.handback === true ? record : null;
+}
+
 /** A field of an attachment row's own object (`row.attachment.<name>`), or undefined. */
 function attachmentField(row: JsonObject, name: string): JsonValue | undefined {
   return asRecord(row.attachment)?.[name];
@@ -1117,6 +1123,13 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
       if (!command.drawn) {
         const at = command.timestamp ?? (typeof row.timestamp === "string" ? row.timestamp : "");
         const hidden = row.isSidechain === true && !opts.includeSidechains;
+        // A subagent's hand-back taken mid-turn: the report the next reply answers, drawn as the note the
+        // same hand-back draws when it arrives as a `user` row. Other sessions' messages stay off screen.
+        const handback = handbackOrigin(attachmentField(row, "origin"));
+        if (handback !== null) {
+          if (hidden || !firstDraw(command.key)) return NO_CHANGE;
+          return drawNote(row, at, stripAnsi(command.text));
+        }
         // A subagent's return taken mid-turn is still the input the reply answers: a note, once.
         const returned = subagentReturn(command.text, attachmentField(row, "reportPointer"));
         const folded = foldTaskNotification(command.text);
