@@ -36,8 +36,9 @@ const PANES_DIR = join(import.meta.dirname, "..", "..", "fixtures", "panes");
 // (ADR 0109), and lifts its card.
 const NEUTRAL = new Set([
   // Claude Code 2.1.351's auto mode setup: the offer over a box with six rows under it, past the bridge's window,
-  // and the proposal review with its top cut off a short pane (ADR 0151 rule 7). Both lift no card on purpose;
-  // the unread-dialog card offers Esc (unread-dialog.test.ts).
+  // and the proposal review with its top cut off a short pane, where no top is found and a Confirm over rules out of
+  // sight is what ADR 0151 rule 7 forbids. Neither lifts a card; the unread-dialog card offers Esc
+  // (unread-dialog.test.ts).
   "claude--v2351-dialog-over-box-six-rows-under--w94.txt",
   "claude--v2351-auto-mode-setup-review-cut--w54.txt",
   // herdr-core captures (M78 spec 04), plain text: an empty box, a draft, two paragraphs and a running

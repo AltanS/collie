@@ -66,9 +66,11 @@ describe("the proposal review", () => {
     ]);
   });
 
-  it("offers only the way out when Claude cut the proposal's top off the pane (ADR 0151 rule 7)", () => {
-    // A short pane: Claude prints "↑ 19 more lines" and the title and the allow carve-outs scroll away.
-    // Confirm would save rules the person cannot see, so no menu lifts; the unread-dialog card offers Esc.
+  it("offers only the way out when Claude cut the proposal's top off the pane", () => {
+    // A short pane: Claude prints "↑ 19 more lines" and the title and the allow carve-outs scroll away. No menu
+    // lifts today because the generic menu finds no top for the region, and that is the outcome ADR 0151 rule 7
+    // asks for: a Confirm here would save rules the person cannot see. This case pins it, so a reader change that
+    // starts lifting this screen goes red here. The unread-dialog card offers Esc.
     const blocks = buildBlocks(lines("claude--v2351-auto-mode-setup-review-cut--w54.txt"), { agent: "claude" });
     expect(blocks.some((b) => b.kind === "menu")).toBe(false);
     const card = blocks.find((b) => b.kind === "unread-dialog");

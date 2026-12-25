@@ -247,8 +247,9 @@ const CARD_FIXTURES = {
   claude: {
     modals: [
       // README: Claude Code 2.1.351's auto mode setup offer over a box with six rows under it, where no card can
-      // bind, and its proposal review with the top cut off a short pane, where Confirm would save rules out of
-      // sight (ADR 0151 rule 7). The dialog holds the keys; the card's Escape is the way out.
+      // bind, and its proposal review with the top cut off a short pane, where the generic menu finds no top and a
+      // Confirm would save rules out of sight (ADR 0151 rule 7). The dialog holds the keys; the card's Escape is the
+      // way out.
       "claude--v2351-dialog-over-box-six-rows-under--w94.txt",
       "claude--v2351-auto-mode-setup-review-cut--w54.txt",
       // corpus: a modal carrying its own typeable box; the locator's refusal is the safe read

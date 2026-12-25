@@ -4727,5 +4727,5 @@ saved to the lab's own config folder; the checklist was left with Esc, nothing r
 | `claude--v2351-auto-mode-setup-pick--w94.txt` | `Pick which to remove`, pointer on `[ ] Bash`: Toggle (Space), Skip |
 | `claude--v2351-auto-mode-setup-pick-toggled--w94.txt` | The same after one Space: `[✔] Bash` |
 | `claude--v2351-auto-mode-setup-review--w94.txt` | `Review proposed auto-mode setup`, the whole proposal on screen: Confirm, Cancel |
-| `claude--v2351-auto-mode-setup-review-cut--w54.txt` | The same on a pane of 54 columns and 38 rows: Claude prints `↑ 19 more lines` and the title and the allow carve-outs scroll away, so no menu lifts and the unread-dialog card offers Esc (ADR 0151 rule 7) |
+| `claude--v2351-auto-mode-setup-review-cut--w54.txt` | The same on a pane of 54 columns and 38 rows: Claude prints `↑ 19 more lines` and the title and the allow carve-outs scroll away. No menu lifts (the generic menu finds no top), which is what ADR 0151 rule 7 asks of a Confirm over rules out of sight; the unread-dialog card offers Esc |
 | `claude--v2351-dialog-over-box-six-rows-under--w94.txt` | The offer over the box with a five-row statusline and the mode row under it: no card can bind, so the unread-dialog card offers Esc |
