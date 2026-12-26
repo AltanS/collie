@@ -154,6 +154,8 @@ interface PaneState {
   /** The cancel of the fresh read an edge asked for, while it waits. */
   reread: (() => void) | null;
   lastLegacy: boolean;
+  /** The newest screen as parsed, kept for the next poll that brings the same text (see `observePane`). */
+  parsed: { readonly text: string; readonly harness: string | undefined; readonly rows: ReturnType<typeof readRows>; readonly blocks: Block[]; readonly legacyFree: boolean } | null;
   /** The read last counted and logged: its revision and a hash of its text (see `observePane`). */
   countedRead: string | null;
   /** The revision of the newest good read, carried by an unreachable one. */
@@ -437,6 +439,7 @@ export class SurfaceShadow {
         lastLegacy: false,
         countedRead: null,
         lastRevision: 0,
+        parsed: null,
         read: null,
         // Counted under the profile's id, so each name a multiplexer reports for a harness files under one row.
         harness: profile?.id ?? harness,
@@ -476,10 +479,15 @@ export class SurfaceShadow {
     } else {
       readKey = `${String(grid.value.revision)}:${shortHash(grid.value.text)}`;
       state.lastRevision = grid.value.revision;
-      const rows = readRows(grid.value.text);
-      const blocks = readerBlocks(rows, harness);
+      // A poll that brings the same text reads the same rows: parse a still screen once, not every poll.
+      if (state.parsed === null || state.parsed.text !== grid.value.text || state.parsed.harness !== harness) {
+        const rows = readRows(grid.value.text);
+        const blocks = readerBlocks(rows, harness);
+        state.parsed = { text: grid.value.text, harness, rows, blocks, legacyFree: this.options.compare === false ? false : legacyFree(rows, blocks, harness) };
+      }
+      const { rows, blocks } = state.parsed;
       this.push(state, { seq: ++state.seq, source: "screen", at, revision: grid.value.revision, rows, ask: this.askOf(agent.paneId, blocks, grid.value.revision, profile) });
-      state.lastLegacy = this.options.compare === false ? false : legacyFree(rows, blocks, harness);
+      state.lastLegacy = state.parsed.legacyFree;
     }
 
     const askBefore = askIdOf(state.read);

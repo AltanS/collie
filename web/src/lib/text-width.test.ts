@@ -182,3 +182,26 @@ describe("WIDE_RANGES / COMBINING_RANGES — table integrity", () => {
     assertSortedAndNonOverlapping(EMOJI_TEXT_DEFAULT_RANGES);
   });
 });
+
+describe("displayWidth's fast path", () => {
+  // The full path, as displayWidth ran it before the fast path: every cluster's own width.
+  const full = (text: string): number => widePieces(text).reduce((n, p) => n + (p.wide ? 2 : widthOfNarrow(p.text)), 0);
+  const widthOfNarrow = (text: string): number =>
+    [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].filter(
+      (s) => !COMBINING_RANGES.some(([a, b]) => s.segment.codePointAt(0)! >= a && s.segment.codePointAt(0)! <= b),
+    ).length;
+
+  it("agrees with the cluster walk on every BMP code unit, alone and beside each kind of neighbour", () => {
+    const neighbours = ["", "a", "─", "\u0301", "\ufe0f", "\u200d", "中", "é"];
+    const wrong: string[] = [];
+    for (let cp = 0; cp <= 0xffff; cp++) {
+      if (cp >= 0xd800 && cp <= 0xdfff) continue;
+      const ch = String.fromCharCode(cp);
+      for (const n of cp < 0x3000 ? neighbours : [""]) {
+        if (displayWidth(ch + n) !== full(ch + n)) wrong.push(`${cp.toString(16)}+${n}`);
+        if (displayWidth(n + ch) !== full(n + ch)) wrong.push(`${n}+${cp.toString(16)}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  }, 180_000);
+});

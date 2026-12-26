@@ -32,6 +32,8 @@ const MIN_ROWS = 3;
 /** The display columns of a row that hold a separator glyph. */
 function separatorColumns(text: string): Set<number> {
   const out = new Set<number>();
+  // Most rows hold no separator at all, and one such row settles the screen: no need to segment it.
+  if (!text.includes("│") && !text.includes("┃")) return out;
   const segmenter = graphemeSegmenter();
   const clusters = segmenter === null ? Array.from(text) : Array.from(segmenter.segment(text), (s) => s.segment);
   let column = 0;
