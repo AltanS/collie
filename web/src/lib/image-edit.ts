@@ -518,10 +518,11 @@ function usableDataUrl(value: string | undefined): string | null {
   return trimmed;
 }
 
-function canvasDataUrl(canvas: HTMLCanvasElement | undefined): string | null {
+function canvasDataUrl(canvas: HTMLCanvasElement | undefined, mime: string | undefined): string | null {
   if (canvas === undefined || canvas.width === 0 || canvas.height === 0) return null;
   try {
-    return usableDataUrl(canvas.toDataURL("image/png"));
+    // A photo goes back out as the JPEG it was: a 12 MP PNG is past the bridge's size cap.
+    return usableDataUrl(mime === "image/jpeg" || mime === "image/jpg" ? canvas.toDataURL("image/jpeg", 0.92) : canvas.toDataURL("image/png"));
   } catch {
     return null;
   }
@@ -550,7 +551,7 @@ function bytesFromDataUrl(dataUrl: string): { mime: string; bytes: Uint8Array } 
  * written; callers keep it for the cancel path.
  */
 export function savedImageToFile(saved: SavedImagePayload, originalName: string): File | null {
-  const dataUrl = usableDataUrl(saved.imageBase64) ?? canvasDataUrl(saved.imageCanvas);
+  const dataUrl = usableDataUrl(saved.imageBase64) ?? canvasDataUrl(saved.imageCanvas, saved.mimeType);
   if (dataUrl === null) return null;
   const parsed = bytesFromDataUrl(dataUrl);
   if (parsed === null) return null;
