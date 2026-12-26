@@ -13,8 +13,8 @@ describe("the lock", () => {
     const started = Date.now();
     const answer = await r.send("hung read");
     expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "bound" });
-    // 1200 ms less the 120 ms gap the fake clock skipped; far under the request's 7600 ms.
-    expect(Date.now() - started).toBeLessThan(2500);
+    // 4000 ms less the 120 ms gap the fake clock skipped; far under the request's 10400 ms.
+    expect(Date.now() - started).toBeLessThan(6000);
     expect(r.pane.calls).toEqual([]);
   });
 });
