@@ -656,6 +656,26 @@ describe("the beacon status map", () => {
   });
 });
 
+describe("the sweep asks only for the listed panes' beacons", () => {
+  test("a closed pane's file is read once, a listed pane's at every snapshot", async () => {
+    const adapter = new StubAdapter();
+    const listed = (await adapter.snapshot()).panes[0]!.paneId;
+    const reader = fakeBeaconReader([beacon([marker(listed)], "working", 11), beacon([marker("%closed")], "working", 12)]);
+    const reads = new Map<string, number>();
+    const directory = {
+      list: () => reader.directory.list(),
+      read: (name: string) => {
+        reads.set(name, (reads.get(name) ?? 0) + 1);
+        return reader.directory.read(name);
+      },
+    };
+    const decorated = withAgentBeacons(adapter, { ...reader, directory }, deps(true));
+    for (let i = 0; i < 3; i++) await decorated.snapshot();
+    expect((await paneOf(decorated, listed)).status).toBe("working");
+    expect([...reads.values()].toSorted((a, b) => a - b)).toEqual([1, 4]);
+  });
+});
+
 describe("no pane takes an identity it cannot prove", () => {
   test("a beacon from another scope is not this pane's, however well the id matches", async () => {
     const decorated = decorate(new StubAdapter(), [beacon([marker("%1", "/somebody/else")], "working", 1)]);
