@@ -309,6 +309,17 @@ describe("native canvas editor geometry and history", () => {
 });
 
 describe("savedImageToFile", () => {
+  it.each(["image/jpeg", "image/jpg"])("sends an edited %s photo back out as a JPEG, not as a PNG many times its size", (mimeType) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 4;
+    canvas.height = 4;
+    const toDataURL = vi.spyOn(canvas, "toDataURL").mockImplementation((type) => `data:${type ?? "image/png"};base64,${btoa("bytes")}`);
+    const file = savedImageToFile({ imageCanvas: canvas, mimeType }, "IMG_0001.JPG");
+    expect(toDataURL).toHaveBeenCalledWith("image/jpeg", 0.92);
+    expect(file?.type).toBe("image/jpeg");
+    expect(file?.name).toBe("IMG_0001.jpg");
+  });
+
   const png = `data:image/png;base64,${btoa("png-bytes")}`;
 
   it("builds a new File from imageBase64 and does not require imageCanvas", () => {

@@ -48,7 +48,8 @@ export interface ImageEditorProps {
    *  plain preview, where Attach is the one-tap answer. */
   startInEdit?: boolean;
   /** Called with the ORIGINAL `file` (same object, no re-encode) from Attach, and from "Use this
-   *  image" when nothing was changed. Called with a new PNG only when a crop or a mark was made. */
+   *  image" when nothing was changed. Called with a new file only when a crop or a mark was made: a JPEG
+   *  for a JPEG, a PNG for anything else. */
   onConfirm: (file: File) => void;
   onCancel: () => void;
   /** The editor cannot run. The parent must not upload. */
@@ -482,7 +483,7 @@ export function ImageEditor({ file, startInEdit = false, onConfirm, onCancel, on
         onRejectRef.current();
         return;
       }
-      const next = savedImageToFile({ imageCanvas: exported }, file.name);
+      const next = savedImageToFile({ imageCanvas: exported, mimeType: file.type }, file.name);
       if (next === null || next.size === 0) {
         onRejectRef.current();
         return;
