@@ -1220,6 +1220,14 @@ function tickMarked(row: string): string {
   return row.replace(/[\u2800-\u28ff]/gu, "*").replace(/\d+/gu, "0");
 }
 
+/** The snow Claude Code 2.1.354 lets fall over a fresh chat: one-dot braille, `*` and `✻`, each alone or side by side. */
+const SNOW = /(?<=^|\s)[\u2801\u2802\u2804\u2808\u2810\u2820\u2840\u2880*✻]+(?=\s|$)|\/snow to turn off/gu;
+
+/** A row above the box with the snow taken off it, so a flake that fell a row is no moved screen. */
+export function snowless(row: string): string {
+  return row.replace(SNOW, (run) => " ".repeat(run.length)).trimEnd();
+}
+
 function mark(snap: Snap | null): ReadMark | null {
   return snap === null ? null : { revision: snap.revision, hash: snap.hash };
 }
@@ -1888,7 +1896,7 @@ function transcriptAbove(snap: Snap, frame: Frame): string[] {
   const band = frame.volatile.above === null ? frame.top : frame.volatile.above.first;
   const end = snap.ownList?.side === "above" ? Math.min(band, snap.ownList.first) : band;
   // A profile whose rows above may tick in place (`idle.volatile.above.ticks`): a counter that moved is no moved screen.
-  const rows = snap.texts.slice(0, end).map((t) => (snap.ticks ? tickMarked(t) : t).trimEnd());
+  const rows = snap.texts.slice(0, end).map((t) => { const row = snowless(t); return snap.ticks ? tickMarked(row) : row; });
   while (rows.length > 0 && rows[rows.length - 1]!.length === 0) rows.pop();
   return rows;
 }
@@ -1960,7 +1968,7 @@ function turnOutsideUnchanged(before: Snap, after: Snap): boolean {
 
 /** The non-blank rows above a frame's top edge, as the compares see them (a spinner row steadied). */
 function bandAbove(snap: Snap, frame: Frame): string[] {
-  return snap.plain.slice(0, frame.top).filter((row) => row.trim().length > 0);
+  return snap.plain.slice(0, frame.top).map(snowless).filter((row) => row.trim().length > 0);
 }
 
 /**
