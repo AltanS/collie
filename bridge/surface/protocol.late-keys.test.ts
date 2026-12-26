@@ -51,6 +51,10 @@ class BusyClaudePane {
   keysSeen: string[] = [];
   /** The agent draws nothing it is sent before this time on the clock. */
   busyUntil = 0;
+  /** The status row of a running turn stands over the box. */
+  running = false;
+  /** The agent goes quiet for this long when the first Backspace arrives, before it draws it. */
+  busyAfterBackspaceMs = 0;
   private readonly head: string[];
   private readonly rule: string;
   private readonly modeRow: string;
@@ -83,7 +87,7 @@ class BusyClaudePane {
   }
 
   private render(): string {
-    return [...this.head, this.rule, `❯ ${this.box}`, this.rule, this.mode(), ...this.footer].join("\n");
+    return [...this.head, ...(this.running ? ["✻ Wibbling… (4s · ↓ 304 tokens · esc to interrupt)", ""] : []), this.rule, `❯ ${this.box}`, this.rule, this.mode(), ...this.footer].join("\n");
   }
 
   /** Once the agent is free, it draws what waited in the terminal, in order. */
@@ -126,6 +130,10 @@ class BusyClaudePane {
   writeKeys = (paneId: string, keys: readonly string[]): Promise<MuxAck> => {
     void paneId;
     for (const key of keys) {
+      if (key === "Backspace" && this.busyAfterBackspaceMs > 0) {
+        this.busyUntil = this.clock.now + this.busyAfterBackspaceMs;
+        this.busyAfterBackspaceMs = 0;
+      }
       this.keysSeen.push(key);
       this.buffered.push({ key });
     }
@@ -232,6 +240,39 @@ describe("Claude Code 2.1.314 under its agents footer, a box that shows keys lat
     expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "probe_failed" });
     expect(answer.cause).toBe("stale_screen");
     expect(answer.receipt?.detail).toContain(STALE_SCREEN);
+    expect(pane.submitted).toEqual([]);
+  });
+
+  // A busy machine, not a busy agent: the bridge's own reads come back late, in a running turn too.
+  for (const lateMs of [1_000, 2_500]) {
+    test(`in a running turn, a probe drawn ${String(lateMs)} ms late still sends on the first tap`, async () => {
+      const { pane, clock, send } = rig("");
+      pane.running = true;
+      expect((await send("", { mode: "prepare" })).surface).toMatchObject({ turn: "running", composer: "empty" });
+      pane.busyUntil = clock.now + lateMs;
+      const answer = await send("wait, not that file");
+      expect(answer.receipt).toMatchObject({ outcome: "sent", keys: ["probe", "Backspace", "Enter"] });
+      expect(pane.submitted).toEqual(["wait, not that file"]);
+      expect(pane.box).toBe("");
+    });
+  }
+
+  test("a Backspace drawn 2.5 s late still sends, and only the message is submitted", async () => {
+    const { pane, clock, send } = rig("");
+    pane.running = true;
+    pane.busyAfterBackspaceMs = 2_500;
+    const answer = await send("hello there");
+    void clock;
+    expect(answer.receipt).toMatchObject({ outcome: "sent", keys: ["probe", "Backspace", "Enter"] });
+    expect(pane.submitted).toEqual(["hello there"]);
+  });
+
+  test("a probe that never shows in a running turn is refused, with nothing but the probe typed", async () => {
+    const { pane, clock, send } = rig("");
+    pane.running = true;
+    pane.busyUntil = clock.now + 30_000;
+    const answer = await send("hello there");
+    expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "probe_failed", keys: ["probe"] });
     expect(pane.submitted).toEqual([]);
   });
 });

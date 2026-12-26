@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadProfiles, type Profile } from "../../web/src/lib/surface/profile.ts";
 import { type SendAnswer } from "../../web/src/lib/surface/send.ts";
-import { BOUNDS, LATE_PROBE, SendProtocol } from "./protocol.ts";
+import { BOUNDS, LATE_PROBE, LATE_READS, SendProtocol } from "./protocol.ts";
 import { sendReceiptsRoute } from "../server.ts";
 import { LaunchWindow } from "../launch-window.ts";
 import { DIALOG, FakePane, OmpPane, PROBE, type Rig, nextId, omp, rig, surfaceFixture, useScratchDir } from "./protocol.rig.ts";
@@ -369,13 +369,13 @@ describe("the late-probe window: a probe drawn late on an idle pane (M80 spec 09
     expect(answer.receipt?.gapsMs.probe).toBe(160);
   });
 
-  test("a running turn keeps today's path: no probe window, the probe refuses inside its own bound", async () => {
+  test("a running turn reads on in closer reads, and refuses once they end", async () => {
     const { pane, send } = omp();
     pane.inTurn = true;
     pane.swallow = true;
     const answer = await send("look at the tests too");
     expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "probe_failed" });
-    expect(answer.receipt?.gapsMs.probe).toBeLessThanOrEqual(BOUNDS.probe.ms);
+    expect(answer.receipt?.gapsMs.probe).toBeLessThanOrEqual(BOUNDS.probe.ms + LATE_READS.ms);
   });
 
   test("omp's first redraw after its start is slow: a pane that echoes nothing for 1.5 s, then echoes, opens /model on the first tap (slow echo)", async () => {
