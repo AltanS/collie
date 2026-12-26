@@ -168,3 +168,26 @@ describe("HistoryRoute — find inside tool output", () => {
     expect(container.querySelector("pre mark")).toHaveTextContent("SECRET_TOKEN");
   });
 });
+
+describe("HistoryRoute: a jump from the bottom of the list", () => {
+  it("stops the list from following its newest turn, or the turns it grew by pull the reader back down", async () => {
+    const turns = Array.from({ length: 300 }, (_, i) => said(`m${i}`, i % 100 === 0 ? "user" : "assistant", `turn ${i}`));
+    const user = userEvent.setup();
+    render(<RouterProvider router={makeRouter(() => ({ ...emptyHistory(), total: 300, entries: turns }))} />);
+    await screen.findByText("turn 299");
+    expect(screen.queryByRole("button", { name: "Scroll to latest" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next message you sent" }));
+    expect(screen.getByText("turn 0")).toBeInTheDocument();
+    // The list offers the way back only while it is not following the newest turn.
+    expect(screen.getByRole("button", { name: "Scroll to latest" })).toBeInTheDocument();
+  });
+
+  it("keeps following when the message is already drawn, so no way back is offered at the bottom", async () => {
+    const turns = Array.from({ length: 300 }, (_, i) => said(`m${i}`, i === 280 || i === 299 ? "user" : "assistant", `turn ${i}`));
+    const user = userEvent.setup();
+    render(<RouterProvider router={makeRouter(() => ({ ...emptyHistory(), total: 300, entries: turns }))} />);
+    await screen.findByText("turn 299");
+    await user.click(screen.getByRole("button", { name: "Previous message you sent" }));
+    expect(screen.queryByRole("button", { name: "Scroll to latest" })).not.toBeInTheDocument();
+  });
+});
