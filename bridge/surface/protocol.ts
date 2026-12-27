@@ -186,7 +186,8 @@
 // for LATE_PROBE before it refuses. A character that shows in that window is a live probe, and the send
 // goes on from there (Backspace, the text, Enter); one that still shows nowhere ends `probe_failed` as
 // before, and `gapsMs.probe` carries the whole wait. A free, responsive pane never waits for it: the
-// window opens only after the probe's reads saw nothing. A running turn keeps its own rules (queue, hold).
+// window opens only after the probe's reads saw nothing. A running turn on a harness that takes a message
+// during it gets the same time in closer reads (LATE_READS), and so does the Backspace after the probe.
 // One rule for every harness: omp 18.6.1 right after its start under load (the browser leg's model
 // picker, M80 spec 08) refused the same way, its box idle and empty, the probe read twice in 242 ms.
 // A probe that shows in the window but changed more than the box gets one second chance (2026-11-01,
@@ -363,7 +364,9 @@ import { PROBE_MARKER, probeCharOf, probeResidue } from "./probe-marker.ts";
 
 /** The step bounds, written as (max reads, max ms). */
 export const BOUNDS = {
-  s0: { reads: 2, ms: 1200 },
+  // 4000 ms, not 1200: S0 writes nothing, so a slow one costs only the wait, and a pane whose reads take 0.5 s
+  // each held every message for good ("bound"), idle agent or not. Measured S0 on a loaded machine: p90 1126 ms, max 1656.
+  s0: { reads: 2, ms: 4000 },
   probe: { reads: 3, ms: 900 },
   s1: { reads: 6, ms: 2500 },
   s2: { reads: 6, ms: 3000 },
@@ -381,6 +384,15 @@ export const BOUNDS = {
  * request's bound grows by it.
  */
 export const LATE_PROBE = { reads: 2, ms: 3200, firstGapMs: 1000 } as const;
+
+/**
+ * The same patience for a pane whose turn runs, and for the Backspace that takes the probe out. On a machine
+ * with more work than cores the bridge's own read comes back late, whatever the agent does: a send refused at
+ * 971 ms against the 900 ms bound met an agent that drew its keys in 216 ms at most (a machine at load 100,
+ * 2026-12-25). These reads run only where the send would else be refused, start close together so a free
+ * machine waits little, and end inside the same 3200 ms.
+ */
+export const LATE_READS = { reads: 4, ms: LATE_PROBE.ms, firstGapMs: 200 } as const;
 
 /** The session lock's bound: the sum of the step bounds a send can take (the notice wait stands in for S1 and S2). A request past it ends `unknown`. */
 export const LOCK_BOUND_MS = BOUNDS.s0.ms + BOUNDS.probe.ms + BOUNDS.s1.ms + BOUNDS.s2.ms;
@@ -634,6 +646,8 @@ const CLEAR_BATCH = 256;
 const CLEAR_READ_MS = CLEAR_BOUND.ms / CLEAR_BOUND.reads;
 /** Reads a clear keeps beyond one per batch: the read that sees the box empty, and one late redraw. */
 const CLEAR_SPARE_READS = 2;
+/** The looks a clear adds once its keys are out, for a machine too busy to redraw the box at once: 3 s. */
+const CLEAR_SETTLE = { reads: 15, gapMs: 200 } as const;
 /** The longest draft one request empties: 64 batches, about 33 s. A longer one is refused before any key. */
 const CLEAR_MAX_CHARS = 16_384;
 /** The detail of a Replace or Discard refused on a box that hides the head of a draft Collie cannot measure. */
@@ -6254,7 +6268,7 @@ export class SendProtocol {
       // The suggestion comes back in the colour it went in, on a styled read.
       return strict ? box === draft && inkOf(snap) === inkOf(s0) : box === draft || box === "";
     };
-    const back = await this.poll(state, "probe", { reads: BOUNDS.probe.reads, ms: BOUNDS.probe.ms }, (snap) => (given(snap) ? "pass" : "wait"));
+    const back = await this.pollLate(state, BOUNDS.probe, (snap) => (given(snap) ? "pass" : "wait"));
     if (back.verdict !== "pass" || back.snap === null) throw failed("Backspace did not give the box back as it was.", back.snap);
     return { landing: ghost ? "ghost" : "live", snap: back.snap };
   }
@@ -7013,7 +7027,7 @@ export class SendProtocol {
   }
 
   /**
-   * S0: two reads in separate mux calls inside S0's bound (2 reads, 1200 ms); the box (or the bottom
+   * S0: two reads in separate mux calls inside S0's bound (2 reads, 4000 ms); the box (or the bottom
    * window, with no frame) must be identical. Nothing is written before S0 passes, so a slow S0 is a
    * refusal (`bound`), never an unknown.
    */
@@ -7133,6 +7147,15 @@ export class SendProtocol {
       if (verdict !== "wait" && verdict !== "again") return { snap, verdict, reads };
     }
     return { snap: last, verdict: "wait", reads };
+  }
+
+  /** A probe step's poll that reads on for {@link LATE_READS} before it gives up. */
+  private async pollLate(state: RunState, bound: { readonly reads: number; readonly ms: number }, test: (snap: Snap) => Verdict): Promise<{ snap: Snap | null; verdict: Verdict; reads: number }> {
+    const first = await this.poll(state, "probe", bound, test);
+    if (first.verdict !== "wait") return first;
+    this.stretch(state, LATE_READS.ms);
+    const late = await this.poll(state, "probe", LATE_READS, test);
+    return { snap: late.snap ?? first.snap, verdict: late.verdict, reads: first.reads + late.reads };
   }
 
   /**
@@ -7282,8 +7305,9 @@ export class SendProtocol {
     let shownLate = false;
     if (!again && this.lateWindowOpens(state, s0, typed, probe)) {
       // The late-probe window (the header): a busy agent draws a typed key seconds late (#623).
-      this.stretch(state, LATE_PROBE.ms);
-      const late = struckEnd(await this.poll(state, "probe", LATE_PROBE, shows));
+      const window = s0.surface.turn === "idle" && typed.snap !== null ? LATE_PROBE : LATE_READS;
+      this.stretch(state, window.ms);
+      const late = struckEnd(await this.poll(state, "probe", window, shows));
       typed = { snap: late.snap ?? typed.snap, verdict: late.verdict, reads: typed.reads + late.reads };
       shownLate = late.verdict !== "wait";
     }
@@ -7323,13 +7347,14 @@ export class SendProtocol {
     const backMs = Math.max(PROBE_BACK_FLOOR_MS, remainingMs, spent);
     const extraMs = Math.max(0, backMs - remainingMs);
     if (extraMs > 0) this.stretch(state, extraMs);
-    const back = await this.poll(state, "probe", { reads: backReads, ms: backMs }, (snap) => {
+    const gone = (snap: Snap): Verdict => {
       if (s0.frame !== null) {
         if (snap.frame === null) return "wait";
         return boxText(snap.frame) === boxText(s0.frame) ? "pass" : "wait";
       }
       return snap.plain.join("\n") === s0.plain.join("\n") ? "pass" : "wait";
-    });
+    };
+    const back = await this.pollLate(state, { reads: backReads, ms: backMs }, gone);
     if (back.verdict !== "pass") {
       // The decision stands (refused, nothing sent); only the words follow what the reads prove.
       const unproven = state.starting || back.snap === null || (s0.frame !== null && back.snap.frame === null);
@@ -7361,13 +7386,16 @@ export class SendProtocol {
   }
 
   /**
-   * Whether the late-probe window opens ({@link LATE_PROBE}, the header): the probe's reads saw the
-   * screen and no character on it, and the pane's turn read idle at S0. A running turn, a queued or
-   * streamed send, and a probe that showed somewhere (it failed, or went elsewhere) keep today's path.
+   * Whether the late window opens ({@link LATE_PROBE}, the header; {@link LATE_READS}): the probe's reads
+   * saw no character on the screen, or none of them came back in time. In a running turn it opens for a
+   * harness that takes a message during one. A probe that showed somewhere (it failed, or went elsewhere)
+   * keeps its path.
    */
   private lateWindowOpens(state: RunState, s0: Snap, typed: { readonly snap: Snap | null; readonly verdict: Verdict }, probe: string): boolean {
-    if (typed.verdict !== "wait" || typed.snap === null) return false;
-    if (s0.surface.turn !== "idle" || state.queued || state.streamed) return false;
+    if (typed.verdict !== "wait") return false;
+    const inTurn = s0.surface.turn !== "idle" || state.queued || state.streamed;
+    if (inTurn && !queuesInTurn(state.match)) return false;
+    if (typed.snap === null) return true;
     return countIn(typed.snap.texts, probe) === countIn(s0.texts, probe);
   }
 
@@ -7997,8 +8025,8 @@ export class SendProtocol {
     const clearAll = state.match?.profile.keys.clearAll;
     let allPressed = false;
     let unchanged = 0;
-    const reads = Math.max(CLEAR_BOUND.reads, Math.ceil(budget / CLEAR_BATCH) + CLEAR_SPARE_READS) + (clearAll === undefined ? 0 : CLEAR_ALL_READS);
-    const ms = reads * CLEAR_READ_MS;
+    const reads = Math.max(CLEAR_BOUND.reads, Math.ceil(budget / CLEAR_BATCH) + CLEAR_SPARE_READS) + (clearAll === undefined ? 0 : CLEAR_ALL_READS) + CLEAR_SETTLE.reads;
+    const ms = (reads - CLEAR_SETTLE.reads) * CLEAR_READ_MS + CLEAR_SETTLE.reads * CLEAR_SETTLE.gapMs;
     this.stretch(state, ms - CLEAR_BOUND.ms);
     const until = Math.min(this.now() + ms, state.deadline);
     let snap = from;
@@ -8007,9 +8035,18 @@ export class SendProtocol {
     // The text the clear started on, and whether a suggestion that showed once it went was probed (issue 854).
     const cleared = boxText(from.frame);
     let suggestionProbed = false;
+    let waits = 0;
     for (let read = 0; read < reads; read++) {
       if (this.now() > until) throw late();
-      if (snap.frame === null || snap.cueStrength !== "none") throw gone();
+      // Halfway through a batch the box can show the start of its draft under the harness's own list of matching
+      // commands ("/re" over `❯ /recap`), which reads as a menu, or no box at all for one redraw. The keys that
+      // finish the clear are already on their way, so this looks again and presses nothing.
+      if (snap.frame === null || snap.cueStrength !== "none") {
+        if (pressedAt === null || waits >= CLEAR_SETTLE.reads) throw gone();
+        waits += 1;
+        snap = (await this.clearLook(state, until, CLEAR_SETTLE.gapMs, late)) ?? snap;
+        continue;
+      }
       let text = boxText(snap.frame);
       // A box whose draft went shows the harness's suggestion again where it may wear any style (omp, issue
       // 854): text that is no start of the text being cleared, after a batch. One probe proves it, once;
@@ -8036,8 +8073,9 @@ export class SendProtocol {
         // A box that shows its whole draft is pressed for what it shows; one at its scroll height for
         // what is left of the length counted before the first key.
         const want = snap.frame.scrolled === true ? budget : Math.min(budget, left + clearKey.slack);
-        if (want <= 0 && (clearAll === undefined || allPressed)) break;
         if (want <= 0) {
+          // The whole length went out, and a busy machine may show the box halfway through it: the reads that are
+          // left decide, not this one.
           // Backspace has no key left (its length plus slack went out) and the box still shows text: the
           // stroke key may follow once a few more reads show the box as it is, so a late redraw is no cause.
           pressedAt = text;
@@ -8048,19 +8086,23 @@ export class SendProtocol {
           pressedAt = text;
         }
       }
-      await this.sleep(FIRST_GAP_MS);
-      let next: Snap | null;
-      try {
-        next = await this.read(state, "clear", until);
-      } catch (err) {
-        if (err instanceof StepLate) throw late();
-        throw err;
-      }
+      const next = await this.clearLook(state, until, budget <= 0 && read > 0 ? CLEAR_SETTLE.gapMs : FIRST_GAP_MS, late);
       if (next === null) throw new Ended("unknown", "no_evidence", { detail: "The pane could not be read while it was being emptied." });
       snap = next;
     }
     if (snap.frame !== null && boxText(snap.frame).length === 0) return snap;
     throw late();
+  }
+
+  /** The next look of a clear, `gapMs` from now; null when the pane could not be read. */
+  private async clearLook(state: RunState, until: number, gapMs: number, late: () => Ended): Promise<Snap | null> {
+    await this.sleep(gapMs);
+    try {
+      return await this.read(state, "clear", until);
+    } catch (err) {
+      if (err instanceof StepLate) throw late();
+      throw err;
+    }
   }
 
   /**

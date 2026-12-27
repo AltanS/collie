@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { muxRefused } from "../mux/types.ts";
 import { profileFor } from "../../web/src/lib/surface/profile.ts";
 import { type SendAnswer } from "../../web/src/lib/surface/send.ts";
-import { BOUNDS, LATE_PROBE, boxMatches, commandBoxMatches, uploadAlone, wholePaste, LOCK_BOUND_MS, locateText, probeLanding, SendProtocol, SessionLocks } from "./protocol.ts";
+import { BOUNDS, LATE_PROBE, LATE_READS, boxMatches, commandBoxMatches, uploadAlone, wholePaste, LOCK_BOUND_MS, locateText, probeLanding, SendProtocol, SessionLocks } from "./protocol.ts";
 import { RequestStore } from "./requests.ts";
 import { OFFERED, DIALOG, FRAMELESS, FakePane, HerdrCodexPane, PROBE, type Rig, dir, neverEscape, rig, useScratchDir } from "./protocol.rig.ts";
 
@@ -229,7 +229,7 @@ describe("the probe", () => {
       expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "probe_failed", keys: ["probe", "Backspace"] });
       expect(answer.receipt?.gapsMs.probeWrite).toBe(600);
       expect(answer.receipt?.gapsMs.probe).toBeGreaterThan(0);
-      expect(answer.receipt?.gapsMs.probe).toBeLessThanOrEqual(BOUNDS.probe.ms);
+      expect(answer.receipt?.gapsMs.probe).toBeLessThanOrEqual(BOUNDS.probe.ms + LATE_READS.ms);
     });
   });
 });
@@ -430,13 +430,13 @@ describe("the offers as new requests", () => {
     let reads = 0;
     r.pane.beforeRead = () => {
       reads++;
-      // Every read is slow; two of them fit S0's 1200 ms, the clear's reads would not.
+      // Every read is slow; two of them fit S0's bound.
       r.clock.now += 400;
     };
     const answer = await r.send("new words", { mode: "replace", rowsHash: OFFERED });
     console.log("DEBUG", JSON.stringify(answer.receipt));
     expect(answer.receipt?.outcome).toBe("sent");
-    expect(answer.receipt?.gapsMs.s0).toBeLessThanOrEqual(1200);
+    expect(answer.receipt?.gapsMs.s0).toBeLessThanOrEqual(BOUNDS.s0.ms);
     expect(answer.receipt?.gapsMs.clear).toBeGreaterThan(0);
     expect(reads).toBeGreaterThan(2);
   });
@@ -455,6 +455,39 @@ describe("the offers as new requests", () => {
     expect(answer.receipt).toMatchObject({ outcome: "unknown", reason: "no_evidence" });
     expect(r.pane.calls).toEqual(["type:⌁"]);
     neverEscape(r.pane);
+  });
+
+  // 2026-12-25, a loaded machine: the read after the clear's keys met the box halfway through them.
+  test.each([
+    ["a command half gone under the harness's own command list", "/reload-plugins", "/re", ["❯ /recap      Generate a one-line session recap now", "  /rename     Rename the current conversation", "  /resume     Resume a previous session"]],
+    ["a draft with a few letters left", "old draft", "old", null],
+  ])("replace: %s is waited out with no more keys than the draft needs, then the text is sent", async (_what, draft, half, popup) => {
+    const { pane, send } = rig();
+    pane.box = draft;
+    const base = pane.writeKeys;
+    let left = -1;
+    let batches = 0;
+    pane.writeKeys = (paneId, keys) => {
+      const ack = base(paneId, keys);
+      if (keys.length > 2) {
+        batches++;
+        left = 6;
+        pane.box = half;
+        pane.popup = popup;
+      }
+      return ack;
+    };
+    pane.beforeRead = () => {
+      if (left > 0 && --left === 0) {
+        pane.box = "";
+        pane.popup = null;
+      }
+    };
+    const answer = await send("new words", { mode: "replace", rowsHash: OFFERED });
+    expect(answer.receipt?.outcome).toBe("sent");
+    expect(pane.transcript.at(-1)).toBe("> new words");
+    expect(batches).toBe(1);
+    neverEscape(pane);
   });
 
   test("submit after typed_not_submitted: Enter on the text that is there", async () => {
@@ -615,11 +648,11 @@ describe("the lock", () => {
     expect((await r.send("the next one")).receipt).toMatchObject({ outcome: "refused", reason: "draft_present" });
   });
 
-  test("S0 past its own bound (2 reads, 1200 ms) is refused bound before anything is written", async () => {
+  test("S0 past its own bound (2 reads, 4000 ms) is refused bound before anything is written", async () => {
     const r = rig();
-    // Two reads of 900 ms each: 900 + 120 + 900 = 1920 ms, past S0's 1200 ms though far inside the request's bound.
+    // Two reads of 2400 ms each: 2400 + 120 + 2400 = 4920 ms, past S0's 4000 ms though far inside the request's bound.
     r.pane.beforeRead = () => {
-      r.clock.now += 900;
+      r.clock.now += 2400;
     };
     const answer = await r.send("slow screen");
     expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "bound", keys: [], s0: null });
@@ -632,7 +665,7 @@ describe("the lock", () => {
   test("S0 does not start its second read when the gap alone would cross the bound", async () => {
     const r = rig();
     r.pane.beforeRead = () => {
-      r.clock.now += 1100;
+      r.clock.now += 3900;
     };
     const answer = await r.send("slow screen");
     expect(answer.receipt).toMatchObject({ outcome: "refused", reason: "bound" });

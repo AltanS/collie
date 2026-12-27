@@ -815,11 +815,11 @@ describe("issue 594: a pi pane with a ticking widget, a tall footer and a versio
       if (what.startsWith("type:Reply") || what.startsWith("paste:Reply")) written = true;
     };
     r.pane.beforeRead = async () => {
-      // The first read after the write comes back 8 s late: S1 passes on it, and the bound is gone before the submit key.
+      // The first read after the write comes back 11 s late: S1 passes on it, and the bound is gone before the submit key.
       await Promise.resolve();
       if (written && !late) {
         late = true;
-        r.clock.now += 8_000;
+        r.clock.now += 11_000;
       }
     };
     const answer = await r.send("Reply with exactly OK-10");
