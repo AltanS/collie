@@ -295,12 +295,18 @@ const FIRST_RUN_THEME_ENTER =
 // key is printed when it goes out; the leg reads each screen alone. Not one of a to h.
 const ASK_FORM_ENTER =
   "the 2.1.339 ask form's footer names Enter only with the pointer on the field or Submit, and the Submit walk's Enter goes out only there (harness/claude/multi-select.ts); not one of a to h";
+// Claude Code 2.1.358 prints `←/→ to switch` only while the pointer is off the answer field. Collie sends a step
+// key only then too: `submitWizardKeys` refuses while the field has the focus.
+const ASK_TABS_SWITCH =
+  "the ask form's footer names ←/→ only with the pointer off the field, and no step key goes out while it is on it (lib/wizard-action.ts); not one of a to h";
 const UNPRINTED_KEY_FINDINGS = {
   "claude--v2325-first-run-theme--w40.txt": FIRST_RUN_THEME_ENTER,
   "claude--v2325-first-run-theme--w61.txt": FIRST_RUN_THEME_ENTER,
   "claude--v2325-first-run-theme-moved--w61.txt": FIRST_RUN_THEME_ENTER,
   "claude--v2-1-339-select-multi-open--w120.txt": ASK_FORM_ENTER,
   "claude--v2-1-339-select-multi-toggled--w120.txt": ASK_FORM_ENTER,
+  "claude--v2358-ask-tabs-multi-option--w56.txt": ASK_FORM_ENTER,
+  "claude--v2358-ask-tabs-field-typed--w56.txt": ASK_TABS_SWITCH,
 } satisfies Readonly<Record<string, string>>;
 
 describeAdapterConformance(claudeAdapter, {

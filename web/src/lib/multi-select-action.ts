@@ -297,9 +297,11 @@ async function runAdvanceMacro(args: GuardArgs): Promise<ActionResult> {
 const LEAVE_FIELD_MAX_READS = 6;
 
 /**
- * Aim a digit or a step key off the free-text field: while the pointer stands on it (`field`), a
- * digit is typed into it and Left/Right move its cursor. With the pointer anywhere else this returns
- * the arguments untouched and reads nothing. On the field it runs: entry guard → ONE Up, bound to the
+ * Aim a digit or a step key off the free-text field and, on a digit-toggled form, off the advance row:
+ * while the pointer stands on the field (`field`), a digit is typed into it and Left/Right move its
+ * cursor; on the advance row a digit does nothing and Left moves onto the field (Claude Code 2.1.358).
+ * With the pointer anywhere else this returns the arguments untouched and reads nothing. From the
+ * advance row it first goes Up onto the field, then leaves that. On either it runs: entry guard → ONE Up, bound to the
  * entry region (an arrow is never typed into the field) → fresh reads until the pointer is seen off
  * it. It hands back that read's model, and the caller sends its key through its OWN entry guard
  * against it. That guard's commit comparison fails on a screen where the field has focus again, so a
@@ -308,7 +310,9 @@ const LEAVE_FIELD_MAX_READS = 6;
 async function offField(
   args: GuardArgs,
 ): Promise<{ ok: true; args: GuardArgs } | { ok: false; result: ActionResult }> {
-  if (args.multi.phase !== "checkbox" || args.multi.pointer !== "field") return { ok: true, args };
+  if (args.multi.phase !== "checkbox") return { ok: true, args };
+  const from = args.multi.pointer;
+  if (from !== "field" && !(from === "advance" && args.multi.toggle === "digit")) return { ok: true, args };
   const guarded = await guardDialog(target(args));
   if (!guarded.ok) return guarded;
   const sent = await sendBoundKeys(args, ["Up"], guarded.region);
@@ -323,7 +327,7 @@ async function offField(
     if (!multiSelectIdentity(m, args.multi) || m.phase !== "checkbox") {
       return { ok: false, result: { status: "changed" } };
     }
-    if (m.pointer !== "field" && m.pointer !== null) return { ok: true, args: { ...args, multi: m } };
+    if (m.pointer !== from && m.pointer !== null) return offField({ ...args, multi: m });
   }
   // Never saw the pointer leave the field: refresh rather than type a digit into it.
   return { ok: false, result: { status: "changed" } };

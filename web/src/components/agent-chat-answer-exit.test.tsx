@@ -39,6 +39,8 @@ const PERMISSION = readFileSync(join(PANES_DIR, "claude--permission-bash.txt"), 
 /** The same pane with the dialog gone: the transcript only. */
 const ROWS = PERMISSION.split("\r\n");
 const NO_DIALOG = ROWS.slice(0, ROWS.findIndex((row) => row.includes("Bash command")) - 1).join("\r\n");
+/** A session at rest: the input box and nothing over it. */
+const IDLE = readFileSync(join(PANES_DIR, "claude--fresh-idle.txt"), "utf8");
 /** The same dialog for another command: the next dialog, never the one an exit was raised for. */
 const OTHER = PERMISSION.replaceAll("mkfifo fixture-fifo", "touch other-file");
 
@@ -66,6 +68,8 @@ interface World {
   readonly start?: string;
   /** A hook-held request the pane carries (M56 spec 12). */
   readonly hold?: HoldNote;
+  /** The bridge's read, held whatever the screen shows: a quiet pane is read again only after 12 s. */
+  readonly heldAsk?: Ask;
 }
 
 function mount(world: World) {
@@ -99,6 +103,7 @@ function mount(world: World) {
     const agent: AgentView = { ...fixtureAgents[0]!, sendProtocol: true, surface: surfaceOf(text) };
     if (scope !== undefined) agent.host = scope.host;
     if (world.hold !== undefined) agent.hold = world.hold;
+    if (world.heldAsk !== undefined) agent.surface = { revision: 0, turn: "idle", modal: { ask: world.heldAsk }, composer: "unknown" };
     return (
       <>
         <StatusLine />
@@ -258,5 +263,20 @@ describe("AgentChat: the hook hold card's dead end opens the exit (M102 spec 10)
     expect(within(exit).getAllByText(/hello\.txt/).length).toBeGreaterThan(0);
     expect(await screen.findByText(t("chat.hold.answerFailed"))).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Keys" })).toHaveAttribute("aria-expanded", "true"));
+  });
+});
+
+describe("AgentChat: a dialog no card shows, dismissed at the desk", () => {
+  it("the notice, the exit and the answer slot go with the screen, though the bridge still holds the ask", async () => {
+    const user = userEvent.setup();
+    const world = mount({ start: NO_DIALOG, heldAsk: ASK });
+    await user.type(await screen.findByRole("textbox"), "carry on");
+    await user.click(screen.getByRole("button", { name: "Answer the dialog" }));
+    expect(await screen.findAllByText(t("answerExit.unseen"))).toHaveLength(2);
+    world.push(IDLE);
+    await waitFor(() => expect(screen.queryAllByText(t("answerExit.unseen"))).toHaveLength(0));
+    expect(screen.queryByRole("button", { name: "Answer the dialog" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toHaveValue("carry on");
   });
 });

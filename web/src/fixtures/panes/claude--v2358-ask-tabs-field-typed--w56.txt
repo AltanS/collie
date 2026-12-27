@@ -1,0 +1,14 @@
+────────────────────────────────────────────────────────
+  [1mAsk  [0mPhone app ✔   Toppings ✔  [1;7m Notes place [0m
+   Close chat   Submit
+
+  Where should the notes go?
+    [38;2;122;111;176m1. [39mA file
+       [38;2;122;111;176mPlain text on disk.[39m
+[38;2;122;111;176m    2. [39mA page
+       [38;2;122;111;176mShown in the browser.[39m
+  [38;2;34;225;255m❯[38;2;122;111;176m 3. [39mDrawer_in_the_kitchen_next_to_the_old_blue_rad
+       io_and_more
+
+  [38;2;122;111;176menter to submit · ctrl+g to edit in Vim · esc to[39m
+[38;2;122;111;176m  cancel[39m

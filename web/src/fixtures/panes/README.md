@@ -4625,6 +4625,30 @@ was changed: no user, host or path name is on either screen.
 | `claude--v2-1-339-select-one--w120.txt` | Herdr: the ask form as it opens, `❯` on `1. Apple`, each option with a description equal to its label, `Enter to select` footer |
 | `claude--v2-1-339-core-select-one--w200.txt` | herdr-core: the same question on the core's 200-column screen, plain text, the prompt on one row |
 
+## The ask form of several questions (captured 2026-12-26, Claude Code 2.1.358, 428 and 56 columns)
+
+From 2.1.354 on, an AskUserQuestion call of several questions names them as tabs in the ask form's title,
+`Ask  Phone ✔   Colour   Notes   Close   Submit`, with no `☐`/`☒` chip and no `←`/`→`: ` ✔` marks an answered
+tab, reverse video the one on screen, and a narrow pane wraps the tabs and the footer. The last numbered row
+is the answer field. The review step lists `<header>:  <answer>` rows and draws a footer. A digit alone
+answers a pick-one step, a single question's too, and answers the review. On a pick-many step's `Next` row a
+digit does nothing and Left moves onto the field. Captured from a throwaway session (428 columns: `herdr pane
+read --format ansi`; 56: `tmux capture-pane -e -p`), cut to the rows from the dialog's top rule down, with
+`\n` line ends. Nothing else was changed.
+
+| Fixture | State / what's in it |
+|---|---|
+| `claude--v2358-ask-tabs-open--w428.txt` | Four questions as they open, the question on two rows behind `│` |
+| `claude--v2358-ask-tabs-revisit--w428.txt` | The first question again after an answer: `Phone ✔`, `❯ 2. Not tried yet ✔` |
+| `claude--v2358-ask-tabs-open--w56.txt` | Four questions at 56 columns: the tabs on two rows, the footer short of its first hint |
+| `claude--v2358-ask-tabs-field-typed--w56.txt` | `❯` on the answer field, its typed text and the `enter to submit` footer each on two rows |
+| `claude--v2358-ask-tabs-multi-option--w56.txt` | A pick-many step, two options and the field ticked, `❯` on an option |
+| `claude--v2358-ask-tabs-multi-field--w56.txt` | The same with `❯` on the field |
+| `claude--v2358-ask-tabs-multi-advance--w56.txt` | The same with `❯` on `Next` |
+| `claude--v2358-ask-tabs-review--w56.txt` | The review: a `Note:` row, a wrapped answer, `Close chat:   Not answered` |
+| `claude--v2358-ask-tabs-review-unanswered--w428.txt` | The review of a named session: the dialog's closing rule carries the name |
+| `claude--v2358-ask-single-field--w428.txt` | One question (`Ask · Fruit`), `❯` on the field holding `Kiwi`, the `enter to submit` footer |
+
 ## Claude Code 2.1.348 light-theme empty-box hint (issue 937, 2026-12-16, Herdr ANSI, 100 columns)
 
 On Claude Code 2.1.348 with `"theme": "light"` (or `"auto"` resolving to light), `herdr pane read --format ansi` shows the empty-box hint with no faint attribute (`ESC[2m`), only foreground colour `ESC[38;2;95;95;95m` (`❯ ESC[0m ESC[38;2;95;95;95m Try "refactor <filepath>" ESC[0m`), where dark mode draws `ESC[2m`. Both files live in `web/src/fixtures/surface/`, built from the reported Herdr ANSI prompt row and Claude Code's light-theme rule (`rgb(138,138,138)`) and footer (`rgb(102,102,102)`) colours with neutral banner text (`~/project`). Pinned by `web/src/lib/surface/claude-light-placeholder.test.ts` and `bridge/surface/protocol.claude-light-hint.test.ts`.

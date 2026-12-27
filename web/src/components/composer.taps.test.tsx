@@ -255,6 +255,20 @@ describe("composer taps: the answer slot with no card for its dialog opens the e
     expect(recordedSends()).toEqual([]);
   });
 
+  it.each<[string, boolean, RegExp]>([
+    ["with a card", true, /dialog is waiting\. Answer it first/i],
+    ["with no card", false, /dialog is waiting that no card shows/i],
+  ])("the notice stands while the dialog is up %s, and goes with it", async (_name, dialogCard, words) => {
+    const user = userEvent.setup();
+    const m = mount({ surface: ASK, onAnswerDialog: () => false, dialogCard, onAnswerUnseen: vi.fn() });
+    await user.click(screen.getByRole("button", { name: "Compact" }));
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    m.update({ surface: ASK });
+    expect(screen.getByText(words)).toBeInTheDocument();
+    m.update({ surface: FREE });
+    await waitFor(() => expect(screen.queryByText(words)).toBeNull());
+  });
+
   it("no tap vanishes: a quick reply into the answer slot with no card asks for the exit and types nothing", async () => {
     const user = userEvent.setup();
     const onAnswerUnseen = vi.fn();

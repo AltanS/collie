@@ -16,12 +16,23 @@
 // marked only by a background highlight, not by a distinct glyph.
 
 import type { StyledLine } from "../../blocks";
-import { classifyFooter, selectFooterStart, isBlank, isRuleRow, lineText, questionRowText } from "./markers";
+import {
+  askFormFooter,
+  askFormTitle,
+  classifyFooter,
+  selectFooterStart,
+  isBlank,
+  isRuleRow,
+  lineText,
+  questionRowText,
+  type AskTitle,
+} from "./markers";
 import {
   checkboxState,
   coreRegionSignature,
   freeTextRowIndex,
   isFreeTextLabel,
+  maxFooterGap,
   OPTION_SCAN_WINDOW,
   parseOptionRow,
   trailingMenuRows,
@@ -122,11 +133,28 @@ export function parseStepperLine(line: StyledLine): ParsedStepper | null {
   return { chips, submitCurrent };
 }
 
+/**
+ * The question chips of the ask form's tabs (2.1.354 and later, see `askFormTitle`), or null on the
+ * single question's title. The tab on screen is the one the row's highlighted run covers; when that is
+ * `Submit`, or the read has no styling, no chip is current.
+ */
+export function askFormChips(lines: StyledLine[], title: AskTitle): WizardStepChip[] | null {
+  if (title.tabs === null) return null;
+  const lit = (row: number, column: number): boolean => {
+    let at = 0;
+    for (const s of lines[row]!.segments) {
+      if (column < at + s.text.length) return s.bg !== undefined;
+      at += s.text.length;
+    }
+    return false;
+  };
+  return title.tabs.map((t) => ({ label: t.label, answered: t.answered, current: lit(t.row, t.column) }));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Detection
 // ---------------------------------------------------------------------------------------------
 
-const MAX_FOOTER_GAP = 3;
 // How far above its anchor the stepper is looked for. The review step lists every answered question
 // (2–3 lines each) between the stepper and the submit rows, and a question step's question wraps to
 // as many rows as it needs at a narrow width (nine at 54 columns, Claude Code 2.1.302), so both
@@ -148,8 +176,9 @@ interface OptionRow {
 
 /**
  * Detect a multi-question wizard at the tail of `lines`: either a question step (select footer +
- * stepper header) or the Submit review step (which has NO footer — anchored on its
- * "1. Submit answers / 2. Cancel" tail rows instead). Returns null when the tail is anything else;
+ * stepper header) or the Submit review step (anchored on its "1. Submit answers / 2. Cancel" rows:
+ * the ask form draws a select footer under them, the older form none). The review is asked first,
+ * because under that footer its two rows read as a question's options. Returns null when the tail is anything else;
  * single-question dialogs never have the stepper, so they fall through to prompt-select untouched.
  * Pure; the caller owns pane access.
  */
@@ -160,7 +189,7 @@ export function detectWizardRegion(lines: StyledLine[]): WizardRegion | null {
   while (fi >= 0 && isBlank(texts[fi]!)) fi--;
   if (fi < 0) return null;
 
-  return detectQuestionPhase(lines, texts, fi) ?? detectReviewPhase(lines, texts, fi);
+  return detectReviewPhase(lines, texts, fi) ?? detectQuestionPhase(lines, texts, fi);
 }
 
 /** Just the model (or null) — the race guard's re-derivation entry point. */
@@ -202,20 +231,20 @@ function detectQuestionPhase(
   // mirror + keys pad. (The multi-select grammar only claims the single-question checkbox form.)
   if (menu.some((row) => checkboxState(row.label) !== null)) return null;
   const firstOpt = menu[0]!.index;
-  if (footerAt - menu[menu.length - 1]!.index > MAX_FOOTER_GAP) return null;
+  if (footerAt - menu[menu.length - 1]!.index > maxFooterGap(texts, firstOpt)) return null;
 
   // The stepper header above the first option — THE wizard discriminator. The stop at a horizontal
   // rule (the dialog's top border) is what keeps the scan out of scrollback; the floor only bounds
   // the walk, and sits far enough up for a question that wrapped onto many rows.
   const found = findStepper(lines, texts, firstOpt - 1, firstOpt - REVIEW_SCAN_WINDOW);
   if (!found) return null;
-  const { stepper, index: stepperIdx } = found;
+  const { steps, index: stepperIdx, bodyAt } = found;
 
   // The question: every non-blank line between the stepper and the first option, joined (long
   // questions wrap), without the `│` gutter Claude paints down a question of more than one row.
   // There is always at least one.
   const questionLines: string[] = [];
-  for (let i = stepperIdx + 1; i < firstOpt; i++) {
+  for (let i = bodyAt; i < firstOpt; i++) {
     if (!isBlank(texts[i]!)) questionLines.push(questionRowText(texts[i]!));
   }
 
@@ -227,7 +256,7 @@ function detectQuestionPhase(
 
   const model: Extract<WizardModel, { phase: "question" }> = {
     phase: "question",
-    steps: stepper.chips,
+    steps,
     question,
     options,
     coreSignature: coreRegionSignature(texts, stepperIdx, fi, fieldLines),
@@ -325,16 +354,22 @@ function fieldPointer(texts: string[], menu: readonly OptionRow[], fieldAt: numb
   return pointed < fieldAt ? "above" : "below";
 }
 
-/** The Submit review step. NO footer exists here (verified): the buffer tail is the
+/** The Submit review step. Up to 2.1.353 NO footer exists here (verified): the buffer tail is the
  *  "❯ 1. Submit answers / 2. Cancel" pair and the stepper (Submit chip highlighted) sits at the top
  *  of the region. Up to 2.1.326 "Ready to submit your answers?" stood just above the Submit row;
- *  2.1.330 and later print no such line, so the prompt is read when present and never required. */
+ *  2.1.330 and later print no such line, so the prompt is read when present and never required.
+ *  The ask form (2.1.354 and later) draws a select footer under the pair, no heading and no `⚠`, and
+ *  one `<header>:  <answer>` row per question in place of the `●` / `→` rows. */
 function detectReviewPhase(lines: StyledLine[], texts: string[], fi: number): WizardRegion | null {
-  // Tail anchor: the last non-blank line is exactly the Cancel row, the row above it the Submit
-  // row. Literal labels — Claude Code generates them (not user content).
-  const cancel = parseOptionRow(texts[fi]!);
+  // Tail anchor: the last non-blank line above the ask form's footer, when it has one, is exactly the
+  // Cancel row, the row above it the Submit row. Literal labels — Claude Code generates them (not user
+  // content).
+  let ci = (askFormFooter(texts)?.startLine ?? fi + 1) - 1;
+  while (ci >= 0 && isBlank(texts[ci]!)) ci--;
+  if (ci < 0) return null;
+  const cancel = parseOptionRow(texts[ci]!);
   if (!cancel || cancel.n !== 2 || cancel.label !== "Cancel") return null;
-  let si = fi - 1;
+  let si = ci - 1;
   while (si >= 0 && isBlank(texts[si]!)) si--;
   if (si < 0) return null;
   const submit = parseOptionRow(texts[si]!);
@@ -350,7 +385,15 @@ function detectReviewPhase(lines: StyledLine[], texts: string[], fi: number): Wi
   }
   const found = findStepper(lines, texts, bodyEnd - 1, bodyEnd - REVIEW_SCAN_WINDOW);
   if (!found) return null;
-  const { stepper, index: stepperIdx } = found;
+  const { steps, index: stepperIdx, bodyAt } = found;
+  const signature = texts.slice(stepperIdx, fi + 1).join("\n");
+  if (askFormTitle(texts, si)?.tabs) {
+    const incomplete = steps.some((s) => !s.answered);
+    return {
+      model: { phase: "review", steps, answers: askFormAnswers(texts, steps, bodyAt, bodyEnd), incomplete, signature },
+      startLine: stepperIdx,
+    };
+  }
 
   // The echoed answers between the stepper and the prompt (or the Submit row, when there is none): "● <question>" rows each followed by a
   // "→ <answer>" row; other non-blank lines continue whichever field is open (wrapped text). Each row
@@ -364,7 +407,7 @@ function detectReviewPhase(lines: StyledLine[], texts: string[], fi: number): Wi
     if (open && open.answer !== null) answers.push({ question: open.question, answer: open.answer });
     open = null;
   };
-  for (let i = stepperIdx + 1; i < bodyEnd; i++) {
+  for (let i = bodyAt; i < bodyEnd; i++) {
     const t = questionRowText(texts[i]!);
     if (t.length === 0 || /^review your answers$/i.test(t)) continue;
     if (t.startsWith("⚠")) {
@@ -387,27 +430,53 @@ function detectReviewPhase(lines: StyledLine[], texts: string[], fi: number): Wi
   return {
     model: {
       phase: "review",
-      steps: stepper.chips,
+      steps,
       answers,
       incomplete,
-      signature: texts.slice(stepperIdx, fi + 1).join("\n"),
+      signature,
     },
     startLine: stepperIdx,
   };
 }
 
-/** Scan upward from `start` down to `floor` for a parseable stepper header, stopping at a
- *  horizontal rule (the dialog border — the stepper always sits below it). */
+/**
+ * The ask form review's `<header>:  <answer>` rows in [`from` … `end`), one per question in tab order.
+ * Rows under one continue its answer, except a `Note: …` row (words typed into the field of a question
+ * answered with an option), which is set off with a `·`. An unanswered question's `Not answered` is
+ * left out, as the older form does; its chip and `incomplete` say it.
+ */
+function askFormAnswers(texts: string[], steps: WizardStepChip[], from: number, end: number): WizardAnswer[] {
+  const rows: WizardAnswer[] = [];
+  for (let i = from; i < end; i++) {
+    const t = texts[i]!.trim();
+    if (t === "") continue;
+    const next = steps[rows.length];
+    if (next !== undefined && t.startsWith(`${next.label}:`)) {
+      rows.push({ question: next.label, answer: t.slice(next.label.length + 1).trim() });
+      continue;
+    }
+    const open = rows.at(-1);
+    if (open !== undefined) open.answer += t.startsWith("Note: ") ? ` · ${t}` : ` ${t}`;
+  }
+  return rows.filter((_, k) => steps[k]!.answered);
+}
+
+/** The step row above `start`: the ask form's tabs under the dialog's top rule, or a parseable stepper
+ *  header found scanning upward to `floor`, stopping at a horizontal rule (the dialog border — the
+ *  stepper always sits below it). `bodyAt` is the first row under it. */
 function findStepper(
   lines: StyledLine[],
   texts: string[],
   start: number,
   floor: number,
-): { stepper: ParsedStepper; index: number } | null {
+): { steps: WizardStepChip[]; index: number; bodyAt: number } | null {
+  const title = askFormTitle(texts, start + 1);
+  const tabs = title && askFormChips(lines, title);
+  if (tabs) return { steps: tabs, index: title.from, bodyAt: title.to + 1 };
   for (let i = start; i >= 0 && i >= floor; i--) {
     if (isRuleRow(texts, i)) return null;
     const stepper = parseStepperLine(lines[i]!);
-    if (stepper) return { stepper, index: i };
+    if (stepper) return { steps: stepper.chips, index: i, bodyAt: i + 1 };
   }
   return null;
 }

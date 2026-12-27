@@ -1,0 +1,13 @@
+────────────────────────────────────────────────────────
+  [1mAsk [7m Phone app [0m  Toppings   Notes place
+   Close chat   Submit
+
+  [2m│ [0mThe new build is on the phone now. Did you close
+  [2m│ [0mCollie fully and open it again?
+  [38;2;34;225;255m❯ [38;2;122;111;176m1. [38;2;34;225;255mReopened, looks good[39m
+[38;2;34;225;255m       [38;2;122;111;176mThe fix is confirmed on your phone.[39m
+    [38;2;122;111;176m2. [39mNot tried yet
+       [38;2;122;111;176mI name it as the one step left for you.[39m
+    [38;2;122;111;176m3. Type something else[39m
+
+  [38;2;122;111;176m←/→ to switch · enter to select · esc to cancel[39m

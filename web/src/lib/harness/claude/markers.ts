@@ -250,6 +250,65 @@ export function isMultiStepHeader(text: string): boolean {
 // plain read keeps the words only. Tested on the trimmed row.
 export const ASK_FORM_HEADER = /^Ask · \S/;
 
+// THE ASK FORM OF SEVERAL QUESTIONS (Claude Code 2.1.354 to 2.1.358, claude--v2358-ask-*.txt). The row
+// under the top rule names the questions as tabs in plain words: `Ask  Phone ✔   Colour   Submit`. An
+// answered tab ends in ` ✔`; the tab on screen is reverse video. No `☐`/`☒` chip and no `←`/`→` is
+// drawn, and at a narrow width the tabs wrap onto further rows, up to the first blank row.
+const ASK_TABS_ROW = /^\s*Ask {2,}\S/;
+// Tabs stand at least two columns apart; a label holds single spaces only.
+const ASK_TAB = /\S+(?: \S+)*/g;
+const ASK_TAB_ANSWERED = / ✔$/;
+
+/** One question tab of the ask form's title: its label, its ` ✔`, and where it is drawn. */
+export interface AskTab {
+  label: string;
+  answered: boolean;
+  row: number;
+  column: number;
+}
+
+/** The ask form's title rows [`from` … `to`]. `tabs` are the question tabs, without the closing
+ *  `Submit`; null on the single question's `Ask · <header>` row. */
+export interface AskTitle {
+  from: number;
+  to: number;
+  tabs: AskTab[] | null;
+}
+
+/**
+ * The ask form's title above `row`: the first non-blank rows under the nearest rule above it, in
+ * either form. Null when that rule or that title is not there, so neither form is ever read off the
+ * transcript.
+ */
+export function askFormTitle(texts: readonly string[], row: number): AskTitle | null {
+  let from = row - 1;
+  while (from >= 0 && !isRuleRow(texts, from)) from--;
+  if (from < 0) return null;
+  from++;
+  while (from < row && isBlank(texts[from]!)) from++;
+  if (from >= row) return null;
+  if (ASK_FORM_HEADER.test(texts[from]!.trim())) return { from, to: from, tabs: null };
+  if (!ASK_TABS_ROW.test(texts[from]!)) return null;
+  let to = from;
+  while (to + 1 < row && !isBlank(texts[to + 1]!)) to++;
+  const cells: AskTab[] = [];
+  for (let i = from; i <= to; i++) {
+    for (const m of texts[i]!.matchAll(ASK_TAB)) {
+      cells.push({ label: m[0].replace(ASK_TAB_ANSWERED, ""), answered: ASK_TAB_ANSWERED.test(m[0]), row: i, column: m.index });
+    }
+  }
+  // `Ask`, two questions or more, `Submit`.
+  if (cells.length < 4 || cells.at(-1)!.label !== "Submit") return null;
+  return { from, to, tabs: cells.slice(1, -1) };
+}
+
+/** The ask form's key-hint footer at the tail of `texts`, whole however a narrow pane wrapped it, or
+ *  null when the screen does not end in an ask form. */
+export function askFormFooter(texts: string[]): { text: string; startLine: number; endLine: number } | null {
+  const footer = readKeyHintFooter(texts);
+  return footer !== null && askFormTitle(texts, footer.startLine) !== null ? footer : null;
+}
+
 // The dialog families are part of the NEUTRAL prompt-select contract (harness/prompt-model.ts) —
 // each family pins a keystroke recipe the renderer and the guard rely on. Re-exported here because
 // `classifyFooter`, the Claude-specific act of reading a footer, is what produces one.
@@ -446,6 +505,8 @@ export function wrappedSelectFooter(texts: string[]): { startLine: number; lastR
  * bind the same rows.
  */
 export function selectFooterStart(texts: string[], fi: number): number {
+  const ask = askFormFooter(texts);
+  if (ask !== null) return ask.startLine;
   if (/\benter to select\b/i.test(texts[fi]!)) return fi;
   return wrappedSelectFooter(texts)?.startLine ?? fi;
 }
@@ -484,6 +545,10 @@ export function classifyFooter(text: string, texts: string[]): PromptFamily | nu
   // columns: `Enter to select · ↑/↓ to navigate · Esc` over `to cancel`). The caller hands over the
   // LAST row, which then names nothing on its own.
   if (wrappedSelectFooter(texts)?.lastRow === text) return "select";
+  // The ask form's footer while `❯` is on its answer field: `enter to submit` in place of `enter to
+  // select` (2.1.358). Ordinary words, so only under the ask form's own title.
+  const ask = askFormFooter(texts);
+  if (ask !== null && texts[ask.endLine] === text && /\benter to submit\b/i.test(ask.text)) return "select";
   if (/\benter to confirm\b/.test(t)) {
     return namesTrustDialog(texts) ? "trust" : null;
   }
