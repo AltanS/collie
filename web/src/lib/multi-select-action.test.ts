@@ -1178,3 +1178,26 @@ describe("the ask form of Claude Code 2.1.339 — the real screens", () => {
     ]);
   });
 });
+
+// Claude Code 2.1.358, the same form as a step (claude--v2358-ask-tabs-multi-*--w56.txt): on `Next` a digit does
+// nothing, and Left moves onto the field instead of a step back (measured), so the pointer goes Up first.
+describe("the ask form's advance row — leave it before any digit or step key", () => {
+  const PANES_DIR = join(import.meta.dirname, "..", "fixtures", "panes");
+  const step = (state: string) => readFileSync(join(PANES_DIR, `claude--v2358-ask-tabs-multi-${state}--w56.txt`), "utf8");
+
+  it.each<[string, MultiSelectIntent, string]>([
+    ["a tick", { kind: "toggle", n: 2 }, "2"],
+    ["a step back", { kind: "nav", keys: ["Left"] }, "Left"],
+  ])("%s: Up onto the field, Up onto the option, then its key", async (_name, intent, key) => {
+    const m = model(step("advance"));
+    script(
+      step("advance"), // entry guard
+      step("field"), // read: on the field
+      step("field"), // the second Up's own guard
+      step("option"),
+    );
+    const res = await submitMultiSelectIntent({ ...base, multi: m, intent });
+    expect(res).toEqual({ status: "sent" });
+    expect(keysSent()).toEqual([["Up"], ["Up"], [key]]);
+  });
+});

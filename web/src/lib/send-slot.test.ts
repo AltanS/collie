@@ -47,6 +47,15 @@ describe("paneSurface", () => {
     expect(paneSurface(undefined, true, undefined)).toEqual({ surface: UNREAD_SURFACE, unreachableNote: undefined });
   });
 
+  // The bridge polls a quiet pane every 12 s, so its read can hold an ask whose screen is already gone.
+  it.each<[string, Surface, boolean, SendSlot]>([
+    ["an ask, the box on the phone's rows", ask("question"), true, "manual"],
+    ["an ask, no box on the phone's rows", ask("question"), false, "answer"],
+    ["no ask, the box on the phone's rows", at({}), true, "send"],
+  ])("%s gives its slot", (_name, read, boxOnScreen, slot) => {
+    expect(sendSlot(paneSurface(read, true, undefined, boxOnScreen).surface, NONE)).toBe(slot);
+  });
+
   it("a machine the lead cannot reach makes the box unreachable, in the machine's words", () => {
     const out = paneSurface(at({}), true, "workshop is not answering");
     expect(out.surface.composer).toBe("unreachable");
