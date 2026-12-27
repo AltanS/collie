@@ -22,6 +22,7 @@ import { findInputFrame } from "../web/src/lib/surface/frame.ts";
 import { requireProfile } from "../web/src/lib/surface/profile.ts";
 import { detectQuestion as detectMuseQuestion } from "../web/src/lib/harness/muse/question.ts";
 import { detectCheckbox as detectMuseCheckbox } from "../web/src/lib/harness/muse/checkbox.ts";
+import { detectPiPermission } from "../web/src/lib/harness/pi/permission.ts";
 import { DEFAULT_TAIL_LINES, MAX_TAIL_LINES, tailLinesFor } from "../web/src/lib/tail-lines.ts";
 
 describe("normalizePromptRegion", () => {
@@ -795,4 +796,69 @@ describe("verifyPromptParts", () => {
     expect(verifyPromptParts(read, [parts[0]!, " "])).toEqual({ ok: false, reason: "empty" });
     expect(verifyPromptParts(read, [...parts, ...parts, "x"])).toEqual({ ok: false, reason: "empty" });
   });
+});
+
+// pi-permission-system 53 over a painted footer and an activity panel: nine non-blank rows under the
+// dialog, so every write binds only because the model declares its window (#956).
+describe("pi's permission dialog over a tall footer", () => {
+  const ANSWERS = ["y", "s", "n", "r"];
+  const OPTION_ROWS = [
+    "(y) Yes",
+    '(s) Yes, allow bash "rm *" for this session',
+    "(n) No",
+    "(r) No, provide reason",
+    "(e) Edit pattern",
+    "(p) Save as a rule…",
+  ];
+  const paint = (text: string) => `\x1b[38;2;244;244;245m${text}\x1b[0m`;
+  const screen = (pointed: string, command = "rm -rf build", elapsed = "1m57s"): string =>
+    [
+      "",
+      "Permission Required",
+      "tool    : bash",
+      `command : ${command}`,
+      "",
+      ...OPTION_ROWS.map((row) => `${row.startsWith(`(${pointed})`) ? "▶" : " "} ${row}`),
+      "",
+      "↑/↓ move · enter confirm · esc deny · press a letter, then again to confirm",
+      paint("🤖 demo-model • 📁 demo-app • 🌿 main"),
+      paint("● trusted"),
+      "",
+      paint(`● TASK-1 Run nightly check · ${elapsed}`),
+      ...[1, 2, 3, 4, 5].map((n) => paint(`○ shell-${String(n)} spilled · sleep 60`)),
+      paint("↓ 2 more"),
+    ].join("\n");
+  const modelOn = (read: string) => detectPiPermission(splitLines(parseAnsi(read)))!.model;
+  const bind = (read: string, model: ReturnType<typeof modelOn>) =>
+    verifyPromptBinding(read, model.signature, undefined, undefined, model.bindTail);
+
+  // Pointer on (s), so the four answers cover all three plans: Up, the pointed row, and Down.
+  const read = screen("s");
+  const model = modelOn(read);
+
+  test("declares a window, and without it the bridge refuses the tap", () => {
+    expect(model.bindTail).toBe(11);
+    expect(verifyPromptBinding(read, model.signature)).toEqual({ ok: false, reason: "not_in_tail" });
+  });
+
+  for (const [index, key] of ANSWERS.entries()) {
+    test(`the (${key}) button binds its walk and its Enter, and refuses a changed screen`, () => {
+      expect(model.options[index]!.keyLabel).toBe(key);
+      // The first write: the arrows, or Enter alone on the pointed row.
+      expect(bind(read, model)).toEqual({ ok: true });
+      // After the walk the pointer is on the tapped row, and Enter binds to that read, the panel ticking.
+      const landed = modelOn(screen(key));
+      expect(landed.options[index]!.keys).toEqual(["Enter"]);
+      expect(bind(screen(key, "rm -rf build", "1m58s"), landed)).toEqual({ ok: true });
+
+      // Another request replaced the dialog, or a key at the desk moved the pointer.
+      const moved = key === "n" ? "y" : "n";
+      for (const changed of [screen(key, "rm -rf dist"), screen(moved)]) {
+        expect(bind(changed, landed)).toEqual({ ok: false, reason: "not_found" });
+      }
+      // The dialog was answered, and its copy is now above newer output.
+      const answered = `${screen(key)}\n● Ran the command\n  done`;
+      expect(bind(answered, landed)).toEqual({ ok: false, reason: "not_in_tail" });
+    });
+  }
 });
