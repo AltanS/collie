@@ -45,6 +45,11 @@ need a rule to be read right.
 - `commandList.inEdgeRun` says the list stands in the box's own edge run, right over the top edge. The interior walk ends at the list's lowest entry.
 - A list in that run that is not the typed command's own reads as holding Enter, like a dialog over the box.
 
+## Rows above the box
+
+- `idle.volatile.above.ticks: true` says a counter, a clock or a spinner may repaint in place there. The Send Protocol reads every digit run and braille glyph above the box as a fixed mark.
+- `idle.volatile.above.snow: true` says snow may fall there (Claude Code over a fresh chat). The Send Protocol reads lone one-dot braille, `*` and `✻` marks, and the `/snow to turn off` hint, as blank. Set it only for a harness that draws snow: on another one those marks are a spinner or a bullet.
+
 ## Rows under the box
 
 - `idle.frame.bottomWraps` says how many more rows the status row that is the bottom edge may wrap onto on a narrow pane (Codex: 1). When the row over the lowest edge-shaped row has the edge's shape too, and the upper row is full where the lower one goes on, the box is tried one row up. The rows under the edge are then status rows. A run of edge-shaped rows past the bound, or an upper row with room for the lower row's first word, finds no box. The edges walk only, with a bottom edge that is not a blank row; at most 2.

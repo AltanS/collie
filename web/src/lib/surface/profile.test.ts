@@ -332,6 +332,12 @@ describe("the codex profile (M56 spec 13)", () => {
     expect(ticking.toSorted()).toEqual(["omp", "pi"]);
   });
 
+  it("claude: snow may fall over the box; no other profile says so (PR 975)", () => {
+    const profiles = loadProfiles();
+    const snowing = [...profiles.values()].filter((profile) => profile.idle.volatile.above.snow === true).map((profile) => profile.id);
+    expect(snowing).toEqual(["claude"]);
+  });
+
   it("codex: the rows above may lose text, and the hint rows under the box are named (lab, 0.163.0)", () => {
     const codex = parseProfile(rawCodex());
     expect(codex.idle.volatile.above.losesText).toBe(true);
@@ -410,6 +416,7 @@ describe("the codex profile (M56 spec 13)", () => {
     ["codex: a running row that is no expression", ["idle", "runningRows", 0], "[unclosed", "idle.runningRows[0]"],
     ["codex: losesText that is not true", ["idle", "volatile", "above", "losesText"], false, "idle.volatile.above.losesText"],
     ["codex: ticks that is not true", ["idle", "volatile", "above", "ticks"], false, "idle.volatile.above.ticks"],
+    ["codex: snow that is not true", ["idle", "volatile", "above", "snow"], false, "idle.volatile.above.snow"],
     ["codex: a hint row that is no expression", ["idle", "volatile", "below", "hints", 0], "[unclosed", "idle.volatile.below.hints[0]"],
     ["codex: hint rows that are no list", ["idle", "volatile", "below", "hints"], "? for shortcuts", "idle.volatile.below.hints"],
     ["codex: no command that runs in a turn", ["keys", "commandsRunInTurn"], [], "keys.commandsRunInTurn"],

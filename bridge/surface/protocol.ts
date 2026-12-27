@@ -1050,6 +1050,8 @@ interface Snap {
   readonly frame: Frame | null;
   /** The profile's `idle.volatile.above.ticks`: the rows above the box are read through {@link tickMarked}. */
   readonly ticks: boolean;
+  /** The profile's `idle.volatile.above.snow`: the rows above the box are read through {@link snowless}. */
+  readonly snow: boolean;
   readonly surface: Surface;
   readonly cueStrength: "none" | "weak" | "strong";
   /** The cues of the framed read behind {@link cueStrength}, for a refusal's example. */
@@ -1232,6 +1234,24 @@ export function steadyRow(row: string, signs: readonly RegExp[] = []): string {
  */
 function tickMarked(row: string): string {
   return row.replace(/[\u2800-\u28ff]/gu, "*").replace(/\d+/gu, "0");
+}
+
+/**
+ * The snow a harness lets fall over a fresh chat, and the hint that turns it off: one-dot braille, `*`
+ * and `✻`, each alone or side by side (Claude Code 2.1.354). Read only where the profile says so
+ * (`idle.volatile.above.snow`): on another harness the same marks are a spinner or a bullet.
+ */
+const SNOW = /(?<=^|\s)[\u2801\u2802\u2804\u2808\u2810\u2820\u2840\u2880*✻]+(?=\s|$)|\/snow to turn off/gu;
+
+/** A row above the box with the snow taken off it, so a flake that fell a row is no moved screen. */
+export function snowless(row: string): string {
+  return row.replace(SNOW, (run) => " ".repeat(run.length)).trimEnd();
+}
+
+/** A row above the box as the transcript compares read it: the snow off, then its ticks as fixed marks, each only where the profile says so. */
+function aboveRow(row: string, reading: Pick<Snap, "ticks" | "snow">): string {
+  const still = reading.snow ? snowless(row) : row;
+  return reading.ticks ? tickMarked(still) : still;
 }
 
 function mark(snap: Snap | null): ReadMark | null {
@@ -1901,8 +1921,9 @@ function otherScreenOf(texts: readonly string[], frame: Frame | null, screens: r
 function transcriptAbove(snap: Snap, frame: Frame): string[] {
   const band = frame.volatile.above === null ? frame.top : frame.volatile.above.first;
   const end = snap.ownList?.side === "above" ? Math.min(band, snap.ownList.first) : band;
-  // A profile whose rows above may tick in place (`idle.volatile.above.ticks`): a counter that moved is no moved screen.
-  const rows = snap.texts.slice(0, end).map((t) => (snap.ticks ? tickMarked(t) : t).trimEnd());
+  // A profile whose rows above may tick in place or carry falling snow (`idle.volatile.above.ticks`, `snow`):
+  // a counter or a flake that moved is no moved screen.
+  const rows = snap.texts.slice(0, end).map((t) => aboveRow(t, snap).trimEnd());
   while (rows.length > 0 && rows[rows.length - 1]!.length === 0) rows.pop();
   return rows;
 }
@@ -1972,9 +1993,19 @@ function turnOutsideUnchanged(before: Snap, after: Snap): boolean {
   return belowKept(before, after);
 }
 
-/** The non-blank rows above a frame's top edge, as the compares see them (a spinner row steadied). */
+/**
+ * The non-blank rows above row `end`, as the scroll compares see them: a spinner row steadied, the snow
+ * off where the profile names it. Both sides of a compare come from here, so an answer's own `✻` or `*`
+ * reads the same on each.
+ */
+function steadyAbove(snap: Snap, end: number): string[] {
+  const rows = snap.plain.slice(0, end);
+  return (snap.snow ? rows.map(snowless) : rows).filter((row) => row.trim().length > 0);
+}
+
+/** The non-blank rows above a frame's top edge ({@link steadyAbove}). */
 function bandAbove(snap: Snap, frame: Frame): string[] {
-  return snap.plain.slice(0, frame.top).filter((row) => row.trim().length > 0);
+  return steadyAbove(snap, frame.top);
 }
 
 /**
@@ -2014,7 +2045,7 @@ function aboveScrolled(before: Snap, after: Snap): boolean {
 function bottomHeld(before: Snap, now: readonly string[]): boolean {
   if (before.frame === null) return false;
   const end = before.frame.volatile.above === null ? before.frame.top : before.frame.volatile.above.first;
-  const settled = before.plain.slice(0, end).filter((row) => row.trim().length > 0);
+  const settled = steadyAbove(before, end);
   const band = bandAbove(before, before.frame);
   const pair = settled.length >= 2 ? settled.slice(-2) : band.slice(-2);
   const first = pair[0];
@@ -6947,13 +6978,13 @@ export class SendProtocol {
     const plainRaw = rows.map(plainOf);
     const signs = (idle?.runningRows ?? []).map((source) => new RegExp(source, "u"));
     const plain = plainRaw.map((row) => steadyRow(row, signs));
-    const ticks = idle?.volatile.above.ticks === true;
-    // The rows a person checks, with the rows above the box read as the compares read them: a counter
-    // that ticked over the box between the look and the tap is no screen the person did not see.
+    const above = { ticks: idle?.volatile.above.ticks === true, snow: idle?.volatile.above.snow === true };
+    // The rows a person checks, with the rows above the box read as the compares read them: a counter that
+    // ticked or a flake that fell over the box between the look and the tap is no screen the person did not see.
     // The chrome rows under the box (an agents panel whose timers tick each second) are no screen the person
     // must see again either; they exist only on a framed read whose walk accepted them (chromeRows).
     const chrome = chromeRows(frame, idle?.volatile.below.footerRows);
-    const checked = (ticks && frame !== null ? plain.map((row, i) => (i < frame.top ? tickMarked(row) : row)) : plain).map((row, i) => (chrome.has(i) ? "" : row));
+    const checked = (frame === null ? plain : plain.map((row, i) => (i < frame.top ? aboveRow(row, above) : row))).map((row, i) => (chrome.has(i) ? "" : row));
     const win = bottomWindow(texts);
     this.deps.ring.push({ requestId: state.record.id, step, at: this.now(), rows: ringRows(texts, frame) });
     const framed = readCuesFor(rows, frame, idle);
@@ -6984,7 +7015,7 @@ export class SendProtocol {
       plain,
       plainRaw,
       frame,
-      ticks,
+      ...above,
       surface,
       cueStrength: framed.strength,
       cuesUnderBox: frame !== null && framed.cues.length > 0 && framed.cues.every((cue) => cue.row > frame.bottom),

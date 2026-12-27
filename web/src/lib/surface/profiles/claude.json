@@ -106,7 +106,11 @@
       "anyTextNote": "M78 spec 06, 2026-10-30: after a turn the empty box shows a faint prompt suggestion in free words (`cat hello.txt to verify`, `fix it`, `save it to docs/terminal-history.md`). No text, prefix or pattern names it; on herdr-core the faint attribute is gone and the suggestion read as a draft, so a send was refused draft_present. On a read with no styling the Send Protocol proves such a box by its probe: a suggestion is not in the input, so the probe character lands at the start of the box. Fixtures claude--done, claude--ghost-suggestion and the claude-lab--statusline-* set, stripped of SGR."
     },
     "volatile": {
-      "above": { "maxRows": 6 },
+      "above": {
+        "maxRows": 6,
+        "snow": true,
+        "snowNote": "PR 975, a field report on Claude Code 2.1.354, not a capture: over a fresh chat Claude lets snow fall (lone one-dot braille, `*` and `✻` marks, with a `/snow to turn off` hint), so the rows above the box differ on every read and a slash command was typed and never submitted. The Send Protocol reads those marks above the box as blank. An answer draws the same marks (`✻ Sautéed for 9s`, a `* ` bullet), so both sides of every compare are read the same way."
+      },
       "below": {
         "maxRows": 8,
         "footerMaxRows": 8,
