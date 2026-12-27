@@ -4568,6 +4568,22 @@ address in its banner became one at `example.org`. All three versions are above 
 | `agy--v1-5-24-at-start--w120.txt` | `popup` | `@README.md` alone, pasted: the same list opens at the start of the box |
 | `agy--v1-5-24-at-start-space--w120.txt` | `draft` | The same after one space: the list is gone |
 
+## agy 1.6.1 mode hint in ANSI colour 8 (issue 950, contributor's read, Herdr)
+
+agy paints the empty box's mode hint in ANSI colour 8 with no faint attribute, and typed text in the default
+foreground. The two files are in `../surface/`, not in this folder. They are the box, its rules and the footer
+with their colours, under an **uncoloured banner**: real agy paints the banner's logo, so read nothing from the
+banner rows.
+
+A later probe of agy 1.6.4 over a PTY (no account, no model turn, 2026-12-27) agrees: the hint is `ESC[90m`,
+which parses as the same `var(--ansi-8)`, and a folded paste (`[Pasted text #1 +60 lines]`,
+`[Pasted text #1 3000 chars]`) is in the default foreground.
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `agy--v1-6-1-accept-edits-idle--w120.txt` | `empty` | The hint `Accept-edits mode: file edits auto-approved (shift+tab to cycle)` in colour 8 |
+| `agy--v1-6-1-accept-edits-draft--w120.txt` | `draft` | `fix the failing tests` typed, in the default foreground |
+
 ## The review step with no ready prompt (captured 2026-12-04, Claude Code 2.1.336, Herdr, 139 columns)
 
 Claude Code 2.1.336 no longer prints `Ready to submit your answers?` above `❯ 1. Submit answers` /
