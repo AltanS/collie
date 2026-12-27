@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **Devin CLI panes show their badge and live status on herdr-core.** Panes running Devin CLI no longer fall through as plain shells; they now appear as Devin agents with their working, done, or blocked status and status message. Sends stay unprofiled until a Devin input profile is added, and Collie's Claude hooks stay silent when Devin runs hooks imported from `~/.claude/settings.json`. Nothing to turn on; panes appear automatically on `herdr-core`. Thanks @pypeaday (#969).
+
 ### Fixed
 
 - **Collie no longer replaces a systemd service that you or another tool declare.** On Linux, Home Manager or a dotfiles tool can own the service file that runs Collie. Until now `collie start`, `collie restart` and every update, also one from the phone, deleted that tool's link and wrote Collie's own file there, so your declared settings were lost. When the file was read-only instead, the bridge stopped and did not come back. Collie now only asks systemd to start, stop or restart such a service. If the service starts another copy of Collie than the one an update replaces, the update leaves the bridge running and says what to change. Is there a folder `current` in your install? Then make sure that your unit starts `current/bin/collie` before you take this update, because the updater of 1.33.3 still replaces a unit that starts another file. Did Collie replace your link already? Delete `~/.config/systemd/user/collie.service`, apply your own setup again, then run `collie restart`. `docs/install.md` → *Your own systemd unit* has an example. Nothing to turn on.
@@ -35,6 +39,13 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Edited JPEG photos stay JPEGs when you attach them.** Cropping or marking a phone photo no longer turns it into a PNG that exceeds the 10 MB upload limit. Nothing to turn on. Thanks @GGGODLIN (#971).
 - **The first jump in History lands on its message.** In a long conversation, the first tap on Next message you sent no longer snaps back to the bottom. Nothing to turn on. Thanks @GGGODLIN (#972).
 - **A model's own tag stays in the pane's model label.** Names such as `openrouter:deepseek/deepseek-r1:free` and `ollama:qwen3-coder:30b` now show `deepseek-r1:free` and `qwen3-coder:30b` instead of only the tag. Nothing to turn on. Thanks @xfurqan0 (#967).
+
+- **Claude Code 2.1.358's question dialogs show their cards again.** Multi-question tabs, pick-many choices, typed answers, and the review screen all lift as interactive cards on the phone, and stale "dialog is waiting" notices clear once the input box returns without dropping hook-held permissions. Nothing to turn on. Thanks @rezzminator (#978).
+- **Claude Code's falling snow no longer holds back slash commands.** Moving snowflakes above the box on a fresh chat no longer trigger a changed-screen stop, scoped strictly to Claude Code's input profile while keeping normal turn summaries working. Nothing to turn on. Thanks @rezzminator (#975).
+- **Pi's permission dialog shows as a card again with pi-permission-system 53.** Collie reads the dialog with its Edit pattern and Save as a rule rows, keeps buttons for the four Yes/No answers, and binds taller footers up to 10 non-blank rows so taps go through. Nothing to turn on. Thanks @paxcalpt (#956).
+- **Empty Antigravity boxes in accept-edits, plan, and best-of-n modes read as empty.** Indexed ANSI ghost hints no longer look like unsent drafts, while pasted text tokens stay recognised as drafts. Nothing to turn on. Thanks @kingsgold (#950).
+- **Claude Code's auto-mode setup dialogs can be answered from the phone.** Select dialogs drawn above the live input box now lift as menus with Toggle support where the footer advertises Space, and cut reviews offer an Escape card. Nothing to turn on. Thanks @OowhitecatoO (#947).
+- **Subagent reports show in Chat where Claude received them, and Agent cards keep the real report.** Outside auto mode and in Code Mode, returned subagent reports draw as System notes where they land (including mid-turn hand-backs), and Agent cards show the report text while never dropping a failed status. Nothing to turn on. Thanks @OowhitecatoO (#968).
 
 ## [1.33.3] - 2026-12-23
 
