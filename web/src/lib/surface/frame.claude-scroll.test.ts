@@ -44,6 +44,26 @@ describe("Claude Code 2.1.331 box scrolled past its height (`─── ↑ 5 mor
     expect(read.surface).toMatchObject({ turn: "idle", modal: "none", composer: "draft" });
   });
 
+  const scrolled = ["─── ↑ 5 more ───────────────────────────", "  Keep the old column order.", RULE];
+  const answer = ["  1. Keep the old column order?", "  2. Skip empty rows?", "", "✻ Cogitated for 18s · done 11:32", ""];
+
+  it.each([
+    { list: "numbered", lines: answer },
+    { list: "bulleted", lines: answer.map((line) => line.replace(/^  [12]\./, "  -")) },
+  ])("keeps a scrolled draft under a $list answer", ({ lines }) => {
+    const read = surfaceOf([...lines, ...scrolled, "  ⏵⏵ auto mode on (shift+tab to cycle)"]);
+    expect(read.frame?.scrolled).toBe(true);
+    expect(read.cues?.strength).toBe("none");
+    expect(read.surface).toMatchObject({ turn: "idle", modal: "none", composer: "draft" });
+  });
+
+  it("a numbered answer does not hide numbered options under a scrolled box", () => {
+    const lines = [...answer, ...scrolled, "  1. Yes", "  2. No"];
+    expect(findInputFrame(screen(lines), IDLE)?.scrolled).toBe(true);
+    expect(inputFrameOf(screen(lines), IDLE)).toBeNull();
+    expect(surfaceOf(lines).surface.composer).toBe("unknown");
+  });
+
   it("a `↑ N more` row and a rule in the transcript over a dialog are no box", () => {
     const lines = [
       "> an earlier question",
