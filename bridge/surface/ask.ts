@@ -22,6 +22,7 @@ import { randomUUID } from "node:crypto";
 import type { MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
 import { DIALOG_CONTRACT, dialogModelOf } from "../../web/src/lib/harness/dialog-contract.ts";
 import { commitKeysFor, echoNames, splitWalk } from "../../web/src/lib/harness/prompt-model.ts";
+import { shownRows } from "../../web/src/lib/harness/prompt-model.ts";
 import { readRows } from "../../web/src/lib/surface/split.ts";
 import type { AskReason, AskReceipt, AskReply, Answer, AskOutcome } from "../../web/src/lib/surface/ask.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
@@ -70,10 +71,11 @@ const BOOK_SIZE = 512;
 /**
  * The binding an ask id is minted for: the pane generation, the content hash and the dialog block's
  * literal text, from its top edge to the footer. Never the rows above the dialog. A dialog with no
- * edge binds to its hash alone, and the answer refuses every tap on it (see `steps`).
+ * edge binds to its hash alone, and the answer refuses every tap on it (see `steps`). A side
+ * panel that opens or closes beside the dialog leaves the id as it is (`shownRows`).
  */
 export function askBinding(generation: string, dialog: LiftedDialog): string {
-  return shortHash(`${generation}\n${dialog.hash}\n${dialog.region ?? ""}`);
+  return shortHash(`${generation}\n${dialog.hash}\n${shownRows(dialog.region ?? "")}`);
 }
 
 /**

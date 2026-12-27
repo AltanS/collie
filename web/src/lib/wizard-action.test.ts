@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fetchPane, sendKeys, sendReply } from "./api";
 import { parseAnsi } from "./ansi";
 import { splitLines, type WizardModel } from "./blocks";
+import { buildBlocks } from "./harness";
 import { detectWizard } from "./harness/claude/wizard";
 import { submitWizardAnswer, submitWizardKeys } from "./wizard-action";
 
@@ -143,6 +144,37 @@ describe("submitWizardAnswer — one rule per test", () => {
     expect(await answer(tapped)).toEqual({ status: "changed", why: "walk: text" });
     expect(keys()).toEqual([["Down"]]);
     expect(mockSendReply).not.toHaveBeenCalled();
+  });
+});
+
+describe("submitWizardKeys beside a side panel", () => {
+  const SPLIT = join(import.meta.dirname, "..", "fixtures", "split");
+  const open = readFileSync(join(SPLIT, "claude--v2358-ask-tabs-review-beside-panel--w286.txt"), "utf8");
+  const closed = readFileSync(join(SPLIT, "claude--v2358-ask-tabs-review-panel-closed--w286.txt"), "utf8");
+  const modelOf = (text: string): WizardModel => {
+    const card = buildBlocks(splitLines(parseAnsi(text)), { agent: "claude" }).at(-1)!;
+    if (card.kind !== "wizard") throw new Error("the capture did not lift");
+    return card.wizard;
+  };
+  const submit = (tapped: string) =>
+    submitWizardKeys({ paneId: "w1:p1", requestedLines: 600, detectedRevision: 5, agent: "claude", wizard: modelOf(tapped), keys: ["1"] });
+
+  it.each([
+    ["open", open, open],
+    ["closed since the card was drawn", open, closed],
+    ["opened since the card was drawn", closed, open],
+  ])("the panel %s: the answer goes out, bound to rows without the panel", async (_, tapped, fresh) => {
+    screens(fresh);
+    expect(await submit(tapped)).toEqual({ status: "sent" });
+    expect(keys()).toEqual([["1"]]);
+    expect(mockSendKeys.mock.calls[0]![3]).toBe(modelOf(fresh).signature);
+    expect(mockSendKeys.mock.calls[0]![3]).not.toContain("│");
+  });
+
+  it("another answer on the review refuses the tap", async () => {
+    screens(closed.replace("Pear  ", "Plum  "));
+    expect(await submit(open)).toEqual({ status: "changed" });
+    expect(mockSendKeys).not.toHaveBeenCalled();
   });
 });
 

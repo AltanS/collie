@@ -14,7 +14,7 @@ import type { Block, StyledLine } from "../blocks";
 import { buildBlocks } from "../harness/index";
 import { adapterFor } from "../harness/registry";
 import { blockOwnsKeyboard, dialogModelOf, DIALOG_CONTRACT, type DialogKind } from "../harness/dialog-contract";
-import type { PromptModel } from "../harness/prompt-model";
+import { shownRows, type PromptModel } from "../harness/prompt-model";
 import { shortHash, type Ask, type AskKind, type AskOption } from "./surface";
 
 /** The blocks the phone would build for this screen: the agent's adapter, or one raw block. */
@@ -152,7 +152,7 @@ export function liftDialog(blocks: readonly Block[]): LiftedDialog | null {
     if (!blockOwnsKeyboard(block)) continue;
     const found = lifted(block);
     if (found === null) continue;
-    const hash = shortHash([found.kind, ...found.labels.map(hashView), hashView(found.hashText)].join("\n"));
+    const hash = shortHash([found.kind, ...found.labels.map(hashView), shownRows(hashView(found.hashText))].join("\n"));
     return { ...found, hash, block };
   }
   return null;

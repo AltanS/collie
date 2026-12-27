@@ -1,0 +1,53 @@
+
+[0m[38;2;255;61;220m ▐[0m[38;2;255;61;220m[48;2;35;3;30m▛███▛█[0m   [0m[1mClaude Code[0m [0m[38;2;122;111;176mv2.1.358[0m
+[0m[38;2;255;61;220m▝▜[0m[38;2;255;61;220m[48;2;35;3;30m█████[0m[38;2;255;61;220m█▀[0m  [0m[38;2;122;111;176mHaiku 5.5 · Claude Plans[0m
+[0m[38;2;255;61;220m ▝▝   ▝▝ [0m  [0m[38;2;122;111;176m~/work/demo-app[0m                                                                                                                                                                                                 
+  
+
+[0m[38;2;122;111;176m[48;2;34;22;52m❯ [0m[38;2;255;158;214m[48;2;34;22;52mThis is a display test, nothing else. Step 1: call the tool mcp__demo-note__demo_note_record twice with invented harmless test values (kind demo note, one undo step, names "Test one" and "Test two"). Step 2: call AskUserQuestion once with FOUR questions, each with two short [0m[48;2;34;22;52m         [0m
+[0m[48;2;34;22;52m  [0m[38;2;255;158;214m[48;2;34;22;52mparagraphs of question text separated by a blank line and 2 to 3 options with one-sentence descriptions: 1 "How does the screen look?" options Looks good, Not tried yet, Still bad. 2 "Add a version bar?" options No, Yes. 3 "Push now?" options Not now, Push now. 4 "Close this chat?" [0m[48;2;34;22;52m [0m
+[0m[48;2;34;22;52m  [0m[38;2;255;158;214m[48;2;34;22;52moptions Exit, Keep open. Step 3: print each answer on its own line as "ANSWER n: label" and stop.[0m[48;2;34;22;52m                                                                                                                                                                                           [0m
+                                                                                                                                                                                                                           
+  [0m[38;2;122;111;176mThought for [0m[1m[38;2;122;111;176m5s[0m            
+[0m[38;2;0;255;163m● [0m[38;2;122;111;176mRecorded a note · [0m[1mTest one[0m                     
+[0m[38;2;122;111;176m  ⎿  invented test value one, no real change made[0m
+[0m[38;2;0;255;163m● [0m[38;2;122;111;176mRecorded a note · [0m[1mTest two[0m
+[0m[38;2;122;111;176m  ⎿  invented test value two, no real change made[0m
+     
+  [0m[38;2;122;111;176mThought for [0m[1m[38;2;122;111;176m2s[0m
+                                                                                                                
+[0m[38;2;122;111;176m●[0m Answered Claude's questions:                                                                                                                                                                                           
+[0m[38;2;122;111;176m  ⎿  · How does the screen look? Please rate how the display came out so the test can be judged. → Looks good[0m                                                                                                              
+     [0m[38;2;122;111;176m· Add a version bar? A version bar would show the build version at the top of the screen. → Only a thin one              [0m                                                                                          
+     [0m[38;2;122;111;176m· Push now? Pushing sends the commits to the remote, which other people and machines can then see. → Not now                  [0m                                                                                      
+     [0m[38;2;122;111;176m· Close this chat? Exiting ends this chat session, while keeping it open leaves it running for later use. → Keep open  [0m                                           
+ 
+  [0m[38;2;122;111;176mThought for [0m[1m[38;2;122;111;176m1s [0m          
+
+[0m[38;2;255;158;214m● [0mANSWER 1: Looks good                                                                                                                                                             
+  ANSWER 2: Only a thin one
+  ANSWER 3: Not now                                                                                                                         
+  ANSWER 4: Keep open
+
+  Answer 2 was not one of the two options I offered. You typed it yourself.
+
+[0m[38;2;122;111;176m✻[0m [0m[38;2;122;111;176mBrewed for 15s · done 11:50 PM[0m
+
+[0m[38;2;122;111;176m[48;2;34;22;52m❯ [0m[38;2;255;158;214m[48;2;34;22;52mDisplay test two, same rules: only call tools, never edit. Step 1: call the tool mcp__demo-note__demo_note_record twice with other invented harmless test values (names Test three and Test four). Step 2: call AskUserQuestion once with THREE questions: 1 (header Fruit) Which fruit? [0m[48;2;34;22;52m   [0m
+[0m[48;2;34;22;52m  [0m[38;2;255;158;214m[48;2;34;22;52moptions Apple, Pear, with one-sentence descriptions and a second paragraph in the question text; 2 (header Colours) MULTI-SELECT Which colours? options Red, Green, Blue; 3 (header Size) Which size? options Small, Large. Step 3: print each answer as ANSWER n: label and stop.[0m[48;2;34;22;52m          [0m
+[0m[38;2;0;255;163m● [0m[38;2;122;111;176mRecorded a note · [0m[1mTest three[0m
+[0m[38;2;122;111;176m  ⎿  invented test value three, no real change made[0m                                                                                                                                                                        
+[0m[38;2;0;255;163m● [0m[38;2;122;111;176mRecorded a note · [0m[1mTest four[0m 
+[0m[38;2;122;111;176m  ⎿  invented test value four, no real change made[0m                                                                                                                                                                         
+  
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [0m[1mAsk[0m  Fruit ✔   Colours ✔   Size ✔  [0m[1m[7m Submit [0m
+ 
+  [0m[1mFruit:[0m    Pear                                            
+  [0m[1mColours:[0m  Green, Blue, Teal                                                                                                                                                                                             
+  [0m[1mSize:[0m     Large
+                                                                                                                                                                                                                           
+  [0m[38;2;34;225;255m❯[0m [0m[38;2;122;111;176m1. [0m[38;2;34;225;255mSubmit answers[0m                                                                                                                                                                                                      
+    [0m[38;2;122;111;176m2. [0mCancel             
+                                                                                                                                                                                                                           
+  [0m[38;2;122;111;176m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel[0m         

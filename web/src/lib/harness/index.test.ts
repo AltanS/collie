@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { parseAnsi } from "../ansi";
 import { lineText, splitLines, type Block, type StyledLine } from "../blocks";
+import { displayWidth } from "../text-width";
+import { dialogModelOf, DIALOG_CONTRACT, type DialogKind } from "./dialog-contract";
 import { buildBlocks } from "./index";
 
 const ESC = String.fromCharCode(27);
@@ -117,4 +121,92 @@ describe("buildBlocks native display pass", () => {
       expect(block.lines[0]!.segments[1]).not.toHaveProperty("lightDarkFg", true);
     }
   });
+});
+
+// A Claude Code plugin's side panel beside an open dialog covers every row of the screen, the dialog's
+// too. The captures in fixtures/split are such screens (Claude Code 2.1.358, 286 columns, the panel's
+// `│` at column 219, a throwaway session, 2026-12-26).
+describe("a dialog beside a side panel", () => {
+  const FIXTURES = join(import.meta.dirname, "..", "..", "fixtures");
+  const beside = (name: string) => readFileSync(join(FIXTURES, "split", `claude--v2358-ask-tabs-${name}--w286.txt`), "utf8");
+  const claude = (raw: string) => buildBlocks(linesOf(raw), { agent: "claude" });
+  const PAINT = `${ESC}[48;2;63;5;53m`;
+  const OFF = `${ESC}[0m`;
+
+  /** The capture with the panel painted from `column` on, on every row, rules cut short as Claude draws them. */
+  function framed(raw: string, column: number): string {
+    return raw
+      .split(/\r?\n/)
+      .map((row, i) => {
+        const over = displayWidth(lineText(linesOf(row)[0]!)) - column;
+        const kept = over > 0 ? row.replace(/─{30,}/u, (rule) => "─".repeat(rule.length - over)) : row;
+        const width = displayWidth(lineText(linesOf(kept)[0]!));
+        return `${kept}${OFF}${" ".repeat(Math.max(0, column - width))}${ESC}[2m${PAINT}│${OFF}${PAINT} changed line ${i}${" ".repeat(12)}${OFF}`;
+      })
+      .join("\n");
+  }
+
+  it("lifts four questions in one call as the stepped card, with no cell of the panel", () => {
+    const [above, card, ...rest] = claude(beside("beside-panel"));
+    expect(rest).toEqual([]);
+    expect(card!.kind).toBe("wizard");
+    if (card!.kind !== "wizard" || card!.wizard.phase !== "question") throw new Error("no question step");
+    const { steps, question, options, field } = card!.wizard;
+    expect(steps.map((s) => s.label)).toEqual(["Screen", "Version bar", "Push", "Close chat"]);
+    expect(question).toBe("How does the screen look?  This is a display test, so pick whatever matches what you see on your side.");
+    expect(options.map((o) => [o.label, o.description])).toEqual([
+      ["Looks good", "The layout and text render as expected on this screen."],
+      ["Not tried yet", "The screen has not been opened on your side yet."],
+      ["Still bad", "Something on the screen still renders wrong or unreadable."],
+    ]);
+    expect(field?.key).toBe("4");
+    // The card's own rows hold the question's left bar and no other; the mirror above it keeps every column.
+    expect(card!.lines.map(lineText).filter((row) => row.lastIndexOf("│") > 2)).toEqual([]);
+    expect(above!.lines.filter((row) => !lineText(row).includes("│"))).toHaveLength(0);
+  });
+
+  it("lifts a pick-many step and the review", () => {
+    const multi = claude(beside("multi-beside-panel")).at(-1)!;
+    expect(multi.kind === "multi-select" && multi.multi.phase === "checkbox" && multi.multi.options.map((o) => [o.label, o.checked])).toEqual([
+      ["Red", false],
+      ["Green", true],
+      ["Blue", true],
+    ]);
+    const review = claude(beside("review-beside-panel")).at(-1)!;
+    expect(review.kind === "wizard" && review.wizard.phase === "review" && review.wizard.answers).toEqual([
+      { question: "Fruit", answer: "Pear" },
+      { question: "Colours", answer: "Green, Blue, Teal" },
+      { question: "Size", answer: "Large" },
+    ]);
+  });
+
+  it.each<[string, DialogKind]>([
+    ["claude--permission-bash", "prompt-select"],
+    ["claude--permission-edit", "prompt-select"],
+    ["claude--plan-approval", "prompt-select"],
+    ["claude--plan-approval--three-row", "prompt-select"],
+    ["claude--v2358-ask-single-field--w428", "prompt-select"],
+    ["claude--v2358-ask-tabs-open--w56", "wizard"],
+    ["claude--v2358-ask-tabs-field-typed--w56", "wizard"],
+    ["claude--v2358-ask-tabs-review--w56", "wizard"],
+    ["claude--v2358-ask-tabs-multi-field--w56", "multi-select"],
+  ])("%s is the same dialog with the panel open, closed and at another width", (name, kind) => {
+    const alone = readFileSync(join(FIXTURES, "panes", `${name}.txt`), "utf8");
+    // As wide as the words need: past that only a rule is cut shorter.
+    const words = Math.max(48, ...alone.split(/\r?\n/).map((row) => displayWidth(lineText(linesOf(row)[0]!).replace(/─{30,}/gu, "").trimEnd())));
+    const screens = [alone, framed(alone, words + 2), framed(alone, words + 30)];
+    expectOneDialog(kind, screens);
+  });
+
+  /** Every screen lifts a dialog of `kind`, and a tap on any of them passes on any other. */
+  function expectOneDialog<K extends DialogKind>(kind: K, screens: string[]): void {
+    const contract = DIALOG_CONTRACT[kind];
+    const models = screens.flatMap((raw) => dialogModelOf(claude(raw).at(-1)!, kind) ?? []);
+    expect(models).toHaveLength(screens.length);
+    for (const model of models) {
+      expect(JSON.stringify(model)).not.toContain("changed line");
+      expect(contract.commits(models[0]!, model)).toBe(true);
+      expect(contract.identity(model, models[0]!)).toBe(true);
+    }
+  }
 });

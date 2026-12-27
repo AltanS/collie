@@ -336,7 +336,7 @@ export function promptsEqual(a: PromptModel, b: PromptModel): boolean {
  * hold reaches only the rows above the question.
  */
 function sameDialogRows(a: PromptModel, b: PromptModel): boolean {
-  if (a.bindRegion !== undefined && b.bindRegion !== undefined) return a.askRegion === b.askRegion;
+  if (a.bindRegion !== undefined && b.bindRegion !== undefined) return sameRows(a.askRegion, b.askRegion);
   return a.bindRegion === b.bindRegion && sameUnframedRows(a.askRegion, b.askRegion) && sameUnframedRows(a.signature, b.signature);
 }
 
@@ -345,7 +345,7 @@ function sameDialogRows(a: PromptModel, b: PromptModel): boolean {
 function sameUnframedRows(a: string | null | undefined, b: string | null | undefined): boolean {
   if (a === b) return true;
   if (a === null || a === undefined || b === null || b === undefined) return false;
-  return tickSteadySignature(a) === tickSteadySignature(b);
+  return tickSteadySignature(shownRows(a)) === tickSteadySignature(shownRows(b));
 }
 
 /**
@@ -402,6 +402,27 @@ function clip(text: string, max = 120): string {
   return text.length <= max ? text : `${text.slice(0, max)}...`;
 }
 
+/** A rule drawn across the chat. Twenty: the least the rest of the code calls a rule (lib/blocks.ts). */
+const LONG_RULE = /([─━═▔▁])\1{19,}/gu;
+
+/**
+ * Rows of a screen without what only the room beside them decides, so a dialog reads the same when a side
+ * panel opens, closes or changes width next to it: the length of a rule drawn across the chat, and the
+ * blanks at the rows' ends, which a terminal leaves where the panel was erased. The words, their order
+ * and their indents stay. To compare dialogs only: what a write is bound to stays the screen's own rows.
+ */
+export function shownRows(text: string): string {
+  return text.split("\n").map((row) => row.trimEnd().replace(LONG_RULE, "$1")).join("\n");
+}
+
+/** Whether two runs of rows show the same: equal by {@link shownRows}. Absent equals
+ *  only absent, and `null` (no edge) only `null`. */
+export function sameRows(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (a === b) return true;
+  if (a === null || a === undefined || b === null || b === undefined) return false;
+  return shownRows(a) === shownRows(b);
+}
+
 /** The first line where two multi-line signatures differ, with both lines. */
 function firstLineDiff(a: string, b: string): string {
   const aLines = a.split("\n");
@@ -430,8 +451,8 @@ function firstLineDiff(a: string, b: string): string {
 export function identityDiff(a: PromptModel, b: PromptModel): string | null {
   if (a.family !== b.family) return `family: ${a.family} vs ${b.family}`;
   if (a.question !== b.question) return "question";
-  if (a.coreSignature !== b.coreSignature) {
-    return `coreSignature ${firstLineDiff(a.coreSignature, b.coreSignature)}`;
+  if (!sameRows(a.coreSignature, b.coreSignature)) {
+    return `coreSignature ${firstLineDiff(shownRows(a.coreSignature), shownRows(b.coreSignature))}`;
   }
   // The row's key and purpose, not its state: a feedback row that appeared, vanished,
   // renumbered, or changed purpose is a different dialog, and the flow's remaining

@@ -13,6 +13,7 @@
 // without a cycle. The identity comparators at the bottom are part of the same contract: the race
 // guard compares any adapter's dialog through them (harness/dialog-contract.ts wires kind → comparator).
 
+import { sameRows } from "./prompt-model";
 import type { WizardStepChip } from "./wizard-model";
 
 /** The per-question note, parsed off the `Notes:` line + the footer's focus marker. */
@@ -102,7 +103,7 @@ export function previewsEqual(a: PreviewSelectModel, b: PreviewSelectModel): boo
  *  load-bearing check — a same-SHAPED successor (identical question+labels, different subject) has a
  *  different signature, so it can never pass as the dialog the user tapped. */
 export function previewCoreEqual(a: PreviewSelectModel, b: PreviewSelectModel): boolean {
-  if (a.coreSignature !== b.coreSignature) return false;
+  if (!sameRows(a.coreSignature, b.coreSignature)) return false;
   if (a.question !== b.question) return false;
   if ((a.steps === null) !== (b.steps === null)) return false;
   if (

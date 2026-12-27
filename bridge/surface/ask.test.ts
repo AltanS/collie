@@ -15,6 +15,7 @@ import type { Answer, AskReply } from "../../web/src/lib/surface/ask.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
 import { loadProfiles, profileFor, resetProfileLog } from "../../web/src/lib/surface/profile.ts";
+import { readRows } from "../../web/src/lib/surface/split.ts";
 import { askOf, type Ask } from "../../web/src/lib/surface/surface.ts";
 import type { AgentView } from "../types.ts";
 import { ASK_LIFETIME_MS, AskAnswerer, AskBook, askBinding, NO_EDGE_DETAIL, planFor, planKeysFor, sameDialog, UNCONFIRMED_COMMIT_DETAIL, UNCONFIRMED_WALK_DETAIL } from "./ask.ts";
@@ -365,6 +366,28 @@ describe("the ask binding covers the dialog block only", () => {
     expect(before.region).toContain("Do you want to proceed?");
     expect(before.region!.trimEnd().split("\n").at(-1)).toContain("Esc to cancel");
     expect(before.region).not.toContain("Waiting");
+  });
+
+  test("a side panel that opens, closes or changes width beside the dialog leaves the binding and the hash unchanged", () => {
+    const SPLIT = join(FIXTURES, "..", "split");
+    const review = (name: string) => readFileSync(join(SPLIT, `claude--v2358-ask-tabs-review-${name}--w286.txt`), "utf8");
+    // The permission's top rule runs across the chat, so the panel shortens it and the closed panel leaves blanks.
+    const besidePanel = (column: number) =>
+      BASH.split(/\r?\n/)
+        .map((row) => row.replace(/─{100,}/gu, "─".repeat(column)))
+        .map((row) => `${row}\u001b[0m${" ".repeat(Math.max(0, column - Bun.stringWidth(row)))}\u001b[48;2;63;5;53m│ panel   \u001b[0m`)
+        .join("\n");
+    const blanksLeft = BASH.split(/\r?\n/).map((row) => `${row}   `).join("\n");
+    for (const [one, others] of [
+      [review("beside-panel"), [review("panel-closed")]],
+      [BASH, [besidePanel(130), besidePanel(170), blanksLeft]],
+    ] as const) {
+      // Read as the bridge reads (`readRows`) and as the phone does (`cutSidePanel` in buildBlocks).
+      const lifts = [one, ...others].flatMap((screen) => [liftOf(screen), liftDialog(readerBlocks(readRows(screen), HARNESS))!]);
+      expect(lifts.map((lift) => lift.region === null)).toEqual(lifts.map(() => false));
+      expect(new Set(lifts.map((lift) => lift.hash)).size).toBe(1);
+      expect(new Set(lifts.map((lift) => askBinding(GEN, lift))).size).toBe(1);
+    }
   });
 
   test("a changed option label changes the binding", () => {

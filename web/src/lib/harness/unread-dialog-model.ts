@@ -11,8 +11,9 @@
 // phrase, which is the whole point: the bug this exists for was a classifier answering a question
 // about a dialog from one line of text.
 //
-// Types + the pure comparators — no detection, no harness conventions. This module imports nothing,
-// so `lib/blocks.ts` can re-export it without a cycle.
+// Types + the pure comparators — no detection, no harness conventions. This module imports only the
+// row comparator of its sibling prompt model, so `lib/blocks.ts` can re-export it without a cycle.
+import { sameRows } from "./prompt-model";
 
 /** How many non-blank tail rows the signature is taken over. Enough to catch a modal repainting
  *  under the operator's thumb, few enough that a scrolling transcript above it is not part of the
@@ -70,5 +71,5 @@ export function unreadDialogsEqual(a: UnreadDialogModel, b: UnreadDialogModel): 
  *  give. The two names exist because the dialog contract asks for both; collapsing them to one field
  *  would hide that this kind answered the question rather than skipped it. */
 export function unreadDialogsSameIdentity(a: UnreadDialogModel, b: UnreadDialogModel): boolean {
-  return a.key === b.key && a.agent === b.agent && a.signature === b.signature;
+  return a.key === b.key && a.agent === b.agent && sameRows(a.signature, b.signature);
 }

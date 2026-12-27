@@ -9,7 +9,9 @@ import {
   verifyPromptBinding,
   verifyPromptParts,
 } from "./prompt-binding.ts";
+import { cutSidePanel } from "../web/src/lib/side-panel.ts";
 import {
+  canonicalStyledLines,
   decodeStyledRegion,
   encodeStyledRegion,
   STYLED_FORMAT,
@@ -17,7 +19,7 @@ import {
 } from "../web/src/lib/styled-region.ts";
 import { cropRawColumns, type ColumnRange } from "../web/src/lib/column-range.ts";
 import { parseAnsi } from "../web/src/lib/ansi.ts";
-import { splitLines } from "../web/src/lib/blocks.ts";
+import { lineText, splitLines } from "../web/src/lib/blocks.ts";
 import { findInputFrame } from "../web/src/lib/surface/frame.ts";
 import { requireProfile } from "../web/src/lib/surface/profile.ts";
 import { detectQuestion as detectMuseQuestion } from "../web/src/lib/harness/muse/question.ts";
@@ -794,5 +796,62 @@ describe("verifyPromptParts", () => {
     expect(verifyPromptParts(read, [parts[1]!])).toEqual({ ok: false, reason: "empty" });
     expect(verifyPromptParts(read, [parts[0]!, " "])).toEqual({ ok: false, reason: "empty" });
     expect(verifyPromptParts(read, [...parts, ...parts, "x"])).toEqual({ ok: false, reason: "empty" });
+  });
+});
+
+// The phone reads a dialog with any side panel cut off (web/src/lib/side-panel.ts), so the bridge cuts
+// its own read by the same rule before it compares. Captures of one review step, with the panel and just
+// after it closed.
+describe("a side panel beside the region", () => {
+  const SPLIT = join(import.meta.dir, "..", "web", "src", "fixtures", "split");
+  const open = readFileSync(join(SPLIT, "claude--v2358-ask-tabs-review-beside-panel--w286.txt"), "utf8");
+  const closed = readFileSync(join(SPLIT, "claude--v2358-ask-tabs-review-panel-closed--w286.txt"), "utf8");
+  const REGION = [
+    "  Ask  Fruit ✔   Colours ✔   Size ✔   Submit",
+    "",
+    "  Fruit:    Pear",
+    "  Colours:  Green, Blue, Teal",
+    "  Size:     Large",
+    "",
+    "  ❯ 1. Submit answers",
+    "    2. Cancel",
+    "",
+    "  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
+  ];
+  const styled = (raw: string) => {
+    const rows = cutSidePanel(splitLines(parseAnsi(raw)));
+    const top = rows.findIndex((row) => lineText(row).startsWith("  Ask  "));
+    return encodeStyledRegion(canonicalStyledLines(rows.slice(top)));
+  };
+
+  test.each([
+    ["open", open, true],
+    ["open, CRLF rows as Herdr sends them", open.replaceAll("\n", "\r\n"), true],
+    ["with other words in it", open.replaceAll("invented", "ticking!"), true],
+    ["closed", closed, true],
+    ["open beside another answer", open.replace("Pear  ", "Plum  "), false],
+  ] as const)("the panel %s", (_, screen, passes) => {
+    const byText = verifyExpectedPrompt(screen, REGION.join("\n"));
+    const byStyle = verifyPromptBinding(screen, REGION.join("\n"), styled(open));
+    if (passes) {
+      expect(byText).toEqual({ ok: true });
+      expect(byStyle).toEqual({ ok: true, styled: "checked" });
+    } else {
+      expect(byText).toEqual({ ok: false, reason: "not_found" });
+      expect(byStyle).toEqual({ ok: false, reason: "not_found" });
+    }
+  });
+
+  test("a region that names the panel's cells is not on the read", () => {
+    expect(verifyExpectedPrompt(open, "[ mark all 4 ]")).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  test("a list binding is checked on the cut read too", () => {
+    const sentence = "⚠ Claude Code will automatically deny this request in 1:20, to avoid blocking progress on an unattended session";
+    const bar = (row: string) => `${row.padEnd(130)}\u001b[48;2;63;5;53m│ panel   \u001b[0m`;
+    const parts = ["Bash command\n  touch a", "Do you want to proceed?\n❯ 1. Yes\n  2. No"];
+    const read = [parts[0]!, sentence, parts[1]!].join("\n").split("\n").map(bar).join("\n");
+    expect(verifyPromptParts(read, parts)).toEqual({ ok: true });
+    expect(verifyPromptParts(read.replace("touch a", "touch b"), parts)).toEqual({ ok: false, reason: "not_found" });
   });
 });

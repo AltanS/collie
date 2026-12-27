@@ -6,6 +6,7 @@
 // (and any future agent's) run; every non-adapter agent keeps the pure raw mirror.
 
 import { lineText, type Block, type StyledLine } from "../blocks";
+import { cutSidePanel, uncutRows } from "../side-panel";
 import { adapterFor, hasBlockGrammar } from "./registry";
 import { unreadDialogSignature, type DetectorVerdict } from "./unread-dialog-model";
 import type { DialogDetector, HarnessAdapter } from "./types";
@@ -28,11 +29,15 @@ import {
  * trim is the exception: it removes visible bytes by design, so it stays gated on Muse,
  * whose gutter shape it was measured against. Dialog blocks are never touched: only raw
  * blocks reach the mirror.
+ *
+ * The adapter reads the rows with any side panel cut off (side-panel.ts), so a dialog beside the panel
+ * lifts as it does without one. The raw blocks get their rows back whole: the mirror is not cut.
  */
 export function buildBlocks(
-  lines: StyledLine[],
+  screen: StyledLine[],
   ctx?: { agent?: string; grammars?: boolean; nativeMirror?: boolean },
 ): Block[] {
+  const lines = cutSidePanel(screen);
   // `grammars: false` is the raw-terminal pref: no adapter runs, so no chrome is stripped and no
   // dialog is lifted, but a native-mirror agent still keeps its display passes below.
   const adapter = ctx?.grammars === false ? undefined : adapterFor(ctx?.agent);
@@ -42,7 +47,9 @@ export function buildBlocks(
   // un-marked mirror — the card renders the region itself, and a native-mirror agent's region has to
   // arrive the way the mirror would have drawn it. With `grammars: false` there is no adapter, so the
   // raw-terminal pref still switches the card off for free.
-  return withUnreadDialog(adapter, lines, decorateNativeMirror(blocks, ctx));
+  const built = withUnreadDialog(adapter, lines, decorateNativeMirror(blocks, ctx));
+  if (lines === screen) return built;
+  return built.map((block) => (block.kind === "raw" ? Object.assign({}, block, { lines: uncutRows(block.lines) }) : block));
 }
 
 /** The native display passes (.adr/0047), unchanged: bright-foreground marks for the light native
