@@ -48,7 +48,7 @@ import { modeFor, sendText, unansweredSubmit } from "@/lib/reply-action";
 import { viewRefusalKey, type ViewRequestNote } from "@/lib/agent-view/reader";
 import { fieldLocked, sendSlot, unreachable, type SendSlot } from "@/lib/send-slot";
 import { wayOut } from "@/lib/way-out";
-import type { Surface } from "@/lib/surface/surface";
+import { askOf, type Surface } from "@/lib/surface/surface";
 import { parseAnsi } from "@/lib/ansi";
 import { splitLines, type StyledLine } from "@/lib/blocks";
 import { detectNoEchoPrompt } from "@/lib/no-echo";
@@ -1284,6 +1284,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (key !== null && !offers) setHiddenRefusalKey((hidden) => (hidden === key ? null : hidden));
   }
   const hideRefusal = () => setHiddenRefusalKey(shownRefusalKey);
+  // A notice about a dialog goes when that dialog does. Only a later send used to clear it, so "A dialog
+  // is waiting" stood over an idle box after the dialog was answered or dismissed.
+  const askOnScreen = askOf(shownSurface.modal) !== null;
+  const askWasOnScreen = useRef(askOnScreen);
+  useEffect(() => {
+    const ended = askWasOnScreen.current && !askOnScreen;
+    askWasOnScreen.current = askOnScreen;
+    if (ended && (sendRefusal?.toCard === true || sendRefusal?.ofDialog === true)) setSendRefusal(null);
+  });
   // STOP (M68 spec 02): one fresh request id per second tap, the bridge's receipt told in the notice a send's
   // refusal uses. The bridge presses the profile's interrupt key as this person's tap, so nothing is typed
   // and no draft is touched; a refusal says why nothing was pressed. A thrown error that says nothing about
@@ -2270,10 +2279,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     // live screen and the person's Keys pad, rather than send the person to look for a card.
     if (!dialogCard && onAnswerUnseen !== undefined) {
       onAnswerUnseen();
-      setSendRefusal(phoneRefusal(translate("answerExit.unseen")));
+      setSendRefusal({ ...phoneRefusal(translate("answerExit.unseen")), ofDialog: true });
       return;
     }
-    setSendRefusal({ ...phoneRefusal(translate("composer.tap.noCard")), screen: true });
+    setSendRefusal({ ...phoneRefusal(translate("composer.tap.noCard")), screen: true, ofDialog: true });
   }
   /**
    * The code field's own send (M102 spec 06): the one path a text for a sign-in field takes. True when the
@@ -2353,7 +2362,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       // With no card for that dialog, "Answer it first" has nowhere to go: the pane opens the exit, the
       // screen and the Keys pad, and the words say so (M102 spec 10, diagnosis B). Nothing is typed.
       const unseen = !dialogCard && onAnswerUnseen !== undefined;
-      const refusal = unseen ? phoneRefusal(translate("answerExit.unseen")) : phoneRefusal(translate("composer.status.dialogWaiting"), true);
+      const refusal = unseen ? { ...phoneRefusal(translate("answerExit.unseen")), ofDialog: true } : phoneRefusal(translate("composer.status.dialogWaiting"), true);
       if (unseen) onAnswerUnseen();
       setSendRefusal(refusal);
       tell("failed", refusal.sentence);

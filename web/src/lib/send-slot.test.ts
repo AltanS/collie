@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { fieldLocked, paneSurface, sendSlot, UNREAD_SURFACE, unreachable, type ComposerFacts, type SendSlot } from "./send-slot";
-import type { Surface } from "./surface/surface";
+import type { AskChannel, Surface } from "./surface/surface";
 
 const NONE: ComposerFacts = { gone: false, readOnly: false, offline: false };
 const at = (over: Partial<Surface>): Surface => ({ revision: 7, turn: "idle", modal: "none", composer: "empty", ...over });
-const ask = (kind: "menu" | "permission" | "question"): Surface =>
-  at({ modal: { ask: { id: "a", kind, options: [{ id: "1", label: "Yes" }], channel: "keys", hash: "h" } }, composer: "unknown" });
+const ask = (kind: "menu" | "permission" | "question", channel: AskChannel = "keys"): Surface =>
+  at({ modal: { ask: { id: "a", kind, options: [{ id: "1", label: "Yes" }], channel, hash: "h" } }, composer: "unknown" });
 
 // The Send slot is a pure function of the Surface and three facts (M56 spec 06). One row per Surface
 // row of the M56 README's composer table, then the facts, which outrank every row.
@@ -45,6 +45,30 @@ describe("paneSurface", () => {
   it("passes the bridge's read through on a marked pane, and reads a pane not read yet as no-match", () => {
     expect(paneSurface(ask("menu"), true, undefined)).toEqual({ surface: ask("menu"), unreachableNote: undefined });
     expect(paneSurface(undefined, true, undefined)).toEqual({ surface: UNREAD_SURFACE, unreachableNote: undefined });
+  });
+
+  // The bridge polls a quiet pane every 12 s, so its read can hold an ask whose screen is already gone.
+  it.each<[string, Surface, boolean, SendSlot]>([
+    ["an ask, the box on the phone's rows", ask("question"), true, "manual"],
+    ["an ask, no box on the phone's rows", ask("question"), false, "answer"],
+    ["no ask, the box on the phone's rows", at({}), true, "send"],
+  ])("%s gives its slot", (_name, read, boxOnScreen, slot) => {
+    expect(sendSlot(paneSurface(read, true, undefined, boxOnScreen).surface, NONE)).toBe(slot);
+  });
+
+  // A hook holds its ask while the input box stands on the screen (a background subagent's permission), and a
+  // program session's ask has no screen at all: the box in view ends neither.
+  it.each<[AskChannel, SendSlot]>([
+    ["keys", "manual"],
+    ["hook", "answer"],
+    ["program", "answer"],
+  ])("a %s ask with the box on the phone's rows and no dialog gives %s", (channel, slot) => {
+    for (const turn of ["idle", "running"] as const) {
+      const read: Surface = { ...ask("permission", channel), turn };
+      const { surface } = paneSurface(read, true, undefined, true);
+      expect(sendSlot(surface, NONE)).toBe(channel === "keys" && turn === "running" ? "running" : slot);
+      if (channel !== "keys") expect(surface).toEqual(read);
+    }
   });
 
   it("a machine the lead cannot reach makes the box unreachable, in the machine's words", () => {

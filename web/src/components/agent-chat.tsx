@@ -1156,9 +1156,13 @@ export function AgentChat({
   const cardFits = useMemo(() => dockFits(blocks), [blocks]);
   // The composer's Surface (M56 spec 06): the bridge's read, with the facts the phone knows before
   // any read folded in as `composer: unreachable` (lib/send-slot.ts, `paneSurface`).
+  const boxOnScreen = useMemo(
+    () => !dialogPresent && adapterFor(agent?.agent)?.composerReady?.(screenLines) === true,
+    [dialogPresent, agent?.agent, screenLines],
+  );
   const { surface: composerSurface, unreachableNote } = useMemo(
-    () => paneSurface(agent?.surface, agent?.sendProtocol === true, hostBlock),
-    [agent?.surface, agent?.sendProtocol, hostBlock],
+    () => paneSurface(agent?.surface, agent?.sendProtocol === true, hostBlock, boxOnScreen),
+    [agent?.surface, agent?.sendProtocol, hostBlock, boxOnScreen],
   );
   // THE UNREAD CARD A REFUSAL OPENS (M102 spec 03): a send refused on a screen Collie cannot read opens the unread
   // card with no declared key, on the screen as it is. Never over a card a grammar lifted: a read permission prompt

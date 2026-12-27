@@ -852,3 +852,32 @@ describe("detectMultiSelect — the ask form (Claude Code 2.1.339)", () => {
     expect(detectMultiSelect(edited("open", "Space to toggle", "Tab to switch"))).toBeNull();
   });
 });
+
+// The same form as one step of several questions (claude--v2358-ask-tabs-multi-*.txt): tabs in the title, `Next`
+// as the last row, and a footer that a 56-column pane wraps.
+describe("detectMultiSelect — the ask form as a step (Claude Code 2.1.358)", () => {
+  it.each([
+    ["option", "option", { focused: false, pointer: "above" }],
+    ["field", "field", { focused: true, pointer: "on" }],
+    ["advance", "advance", { focused: false, pointer: "below" }],
+  ])("the pointer on the %s: the tabs, the ticks, the field and Next", (state, pointer, field) => {
+    const model = detectMultiSelect(fixtureLines(`claude--v2358-ask-tabs-multi-${state}--w56.txt`));
+    if (model?.phase !== "checkbox") throw new Error("expected the checkbox phase");
+    expect(model.steps).toEqual([
+      { label: "Phone app", answered: true, current: false },
+      { label: "Toppings", answered: true, current: true },
+      { label: "Notes place", answered: false, current: false },
+      { label: "Close chat", answered: false, current: false },
+    ]);
+    expect(model.question).toBe("Which toppings?");
+    expect(model.options).toEqual([
+      { n: 1, label: "Ham", description: "Meat", checked: true },
+      { n: 2, label: "Corn", description: "Sweet", checked: false },
+      { n: 3, label: "Olives", description: "Salty", checked: true },
+    ]);
+    expect(model.field).toMatchObject({ n: 4, text: "2", checked: true, ...field });
+    expect(model.advanceLabel).toBe("Next");
+    expect(model.escape).toBeNull();
+    expect(model.pointer).toBe(pointer);
+  });
+});

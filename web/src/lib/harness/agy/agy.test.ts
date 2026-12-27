@@ -85,6 +85,12 @@ const KNOWN_FOREIGN_CLAIMS = new Set([
   // under a footer, the banner with the Codex name trimmed from the fixture. The same reasoning as above.
   "codex--v0172-picker-model-top.txt",
   "codex--v0172-picker-permissions.txt",
+  // Claude Code 2.1.358's AskUserQuestion (2026-12-26), cut to the dialog, which names Claude nowhere: numbered
+  // rows with the pointer under a footer. The same reasoning as above.
+  "claude--v2358-ask-single-field--w428.txt",
+  "claude--v2358-ask-tabs-open--w428.txt",
+  "claude--v2358-ask-tabs-open--w56.txt",
+  "claude--v2358-ask-tabs-revisit--w428.txt",
 ]);
 
 const ownFixtures = allAgyFixtures.filter((f) => !NEUTRAL.has(f));

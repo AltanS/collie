@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parseAnsi } from "../../ansi";
 import { splitLines, type StyledLine } from "../../blocks";
 import { buildBlocks } from "..";
+import { dropClosingRule } from "./closing-rule";
 import { dropTaskChecklist } from "./task-checklist";
 import { detectWizard, detectWizardRegion } from "./wizard";
 import { detectPromptSelect } from "./prompt-select";
@@ -557,6 +558,96 @@ describe("detectWizard — the answer field", () => {
   });
 });
 
+// Claude Code 2.1.358 (claude--v2358-ask-tabs-*.txt): the questions are tabs in plain words with no `☐` chip,
+// an answered one ends in ` ✔`, and the footer names the switch. Until this reader knew the row, the phone read
+// one question off it and answered two, or drew no card at all.
+describe("detectWizard — the ask form's tabs (Claude Code 2.1.358)", () => {
+  const read = (name: string) => detectWizard(dropClosingRule(fixtureLines(`claude--v2358-ask-tabs-${name}.txt`)));
+  const chips = (answered: string, current: string | null, ...labels: string[]) =>
+    labels.map((label, i) => ({ label, answered: answered[i] === "x", current: label === current }));
+  const WIDE = ["Phone", "Colour", "Notes", "Close"];
+  const NARROW = ["Phone app", "Toppings", "Notes place", "Close chat"];
+
+  it.each([
+    {
+      name: "open--w428",
+      steps: chips("----", "Phone", ...WIDE),
+      question:
+        /^The new build is on the phone now\. Did you close Collie fully and open it again, and does the chat read well from .* without any bars or gaps between the lines/,
+      options: [["Reopened, looks good", ["1"], false], ["Not tried yet", ["2"], false], ["Reopened, still bad", ["3"], false]],
+      field: { key: "4", text: "", focused: false, pointer: "above" },
+    },
+    {
+      name: "revisit--w428",
+      steps: chips("x---", "Phone", ...WIDE),
+      question: /^The new build is on the phone now\. Did you close/,
+      options: [["Reopened, looks good", ["1"], false], ["Not tried yet", ["2"], true], ["Reopened, still bad", ["3"], false]],
+      field: { key: "4", text: "", focused: false, pointer: "above" },
+    },
+    {
+      name: "open--w56",
+      steps: chips("----", "Phone app", ...NARROW),
+      question: /^The new build is on the phone now\. Did you close Collie fully and open it again\?$/,
+      options: [["Reopened, looks good", ["1"], false], ["Not tried yet", ["2"], false]],
+      field: { key: "3", text: "", focused: false, pointer: "above" },
+    },
+    {
+      name: "field-typed--w56",
+      steps: chips("xx--", "Notes place", ...NARROW),
+      question: /^Where should the notes go\?$/,
+      options: [["A file", ["1"], false], ["A page", ["2"], false]],
+      field: { key: "3", text: "Drawer_in_the_kitchen_next_to_the_old_blue_rad io_and_more", focused: true, pointer: "on" },
+    },
+  ])("$name: the tabs, the question, its options and its field", ({ name, steps, question, options, field }) => {
+    const model = read(name);
+    if (model?.phase !== "question") throw new Error("expected question phase");
+    expect(model.steps).toEqual(steps);
+    expect(model.question).toMatch(question);
+    expect(model.options.map((o) => [o.label, o.keys, o.chosen])).toEqual(options);
+    expect(model.field).toMatchObject(field);
+  });
+
+  it("the review lists each answer with its note, and leaves the unanswered question out", () => {
+    expect(read("review--w56")).toMatchObject({
+      phase: "review",
+      incomplete: true,
+      steps: chips("xxx-", null, ...NARROW),
+      answers: [
+        { question: "Phone app", answer: "Reopened, looks good · Note: kiwi" },
+        { question: "Toppings", answer: "Olives, Ham, 2Drawer" },
+        { question: "Notes place", answer: "Drawer_in_the_kitchen_next_to_the_old_ blue_radio_and_more" },
+      ],
+    });
+    expect(read("review-unanswered--w428")).toMatchObject({
+      phase: "review",
+      incomplete: true,
+      steps: chips("xx-", null, "Fruit", "Toppings", "Size"),
+      answers: [
+        { question: "Fruit", answer: "Apple" },
+        { question: "Toppings", answer: "Corn, Basil11" },
+      ],
+    });
+  });
+
+  it("moving onto the field keeps the step's identity, though the footer changes with the pointer", () => {
+    const rows = fixtureText("claude--v2358-ask-tabs-open--w428.txt");
+    const onField = rows
+      .replace("❯", " ")
+      .replace(/ {2}(\S*)4\. Type something else/, "❯ $14. Type something else")
+      .replace("←/→ to switch · enter to select", "enter to submit · ctrl+g to edit in Vim");
+    const [before, after] = [rows, onField].map((text) => detectWizard(splitLines(parseAnsi(text))));
+    expect(after).toMatchObject({ phase: "question", field: { focused: true, pointer: "on" } });
+    expect(wizardsSameIdentity(before!, after!)).toBe(true);
+  });
+
+  it("the same rows with no `Ask`, no `Submit` or no rule above are no tabs", () => {
+    const text = fixtureText("claude--v2358-ask-tabs-open--w56.txt");
+    const without = (from: string | RegExp) => detectWizard(splitLines(parseAnsi(text.replace(from, "x"))));
+    expect(detectWizard(splitLines(parseAnsi(text)))).not.toBeNull();
+    for (const from of ["Ask", "Submit", /─{20,}/]) expect(without(from), String(from)).toBeNull();
+  });
+});
+
 describe("wizardsSameIdentity — the answer recipe's mid-flight comparator", () => {
   const model = (name: string) => {
     const found = detectWizard(fixtureLines(name));
@@ -589,7 +680,7 @@ describe("wizardsSameIdentity — the answer recipe's mid-flight comparator", ()
     const oc = region.model;
     expect(oc.coreSignature).toBeUndefined();
     expect(wizardsSameIdentity(oc, { ...oc })).toBe(true);
-    const moved = { ...oc, signature: `${oc.signature} ` };
+    const moved = { ...oc, signature: `${oc.signature} moved` };
     expect(wizardsEqual(oc, moved)).toBe(false);
     expect(wizardsSameIdentity(oc, moved)).toBe(false);
   });

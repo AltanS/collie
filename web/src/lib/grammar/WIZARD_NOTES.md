@@ -142,3 +142,14 @@ Why incremental wins here:
 
 Plus T2's `claude--select-multi.txt` (a mid-flight question phase) and `claude--select-menu.txt`
 (single-question — must keep detecting as prompt-select, never as wizard).
+
+## The ask form (Claude Code 2.1.354 and later)
+
+The stepper of `☐`/`☒` chips is gone: the row under the top rule reads `Ask  Phone ✔   Colour   Submit`
+(`claude--v2358-ask-tabs-*.txt`, described in `fixtures/panes/README.md`). The keys measured on 2.1.358:
+
+- A digit alone selects and advances, as before. A pick-one question asked alone takes it the same way, so an
+  `Enter` after it would answer whatever comes next.
+- The review takes `1` (submit) and `2` (cancel).
+- On a pick-many step a digit toggles while `❯` is on an option, types while it is on the field, and does
+  nothing on `Next`, where Left moves onto the field.

@@ -1,0 +1,14 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [0m[1mAsk [0m[1m[7m Phone   [0mColour   Notes   Close   Submit
+
+  [0m[2m│ [0mThe new build is on the phone now.
+  [0m[2m│ [0mDid you close Collie fully and open it again, and does the chat read well from the top to the bottom of the screen without any bars or gaps between the lines of the reply?
+  [0m[38;2;34;225;255m❯ [0m[38;2;122;111;176m1. [0m[38;2;34;225;255mReopened, looks good[0m
+       [0m[38;2;122;111;176mThe fix is confirmed on your phone.[0m
+    [0m[38;2;122;111;176m2. [0mNot tried yet
+       [0m[38;2;122;111;176mI name it in the report as the one step left for you.[0m
+    [0m[38;2;122;111;176m3. [0mReopened, still bad
+       [0m[38;2;122;111;176mThis chat stays open and I look for the cause; please send a fresh screenshot of the whole screen so I can compare it with the one from before.[0m
+    [0m[38;2;122;111;176m4. Type something else[0m
+
+  [0m[38;2;122;111;176m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel[0m

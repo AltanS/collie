@@ -43,6 +43,13 @@ describe("the ask form of a pick-one question (Claude Code 2.1.339)", () => {
     expect(plain).toEqual(styled);
   });
 
+  it("2.1.358 with the pointer on a typed answer: still the question, the typed row no option, a digit alone answers", () => {
+    const region = detectPromptSelectRegion(linesOf(raw("claude--v2358-ask-single-field--w428.txt")))!;
+    expect(region.model.family).toBe("select");
+    expect(region.model.question).toBe("Which fruit? Pick the one you like best.");
+    expect(region.model.options.map((o) => [o.label, o.keys])).toEqual([["Apple", ["1"]], ["Pear", ["2"]]]);
+  });
+
   // The rule stays narrow: under a stray rule, only the ask form's own short row opens a dialog on a plain read.
   const plainDialog = (title: string): StyledLine[] =>
     linesOf(["● Some earlier output", "─".repeat(40), `  ${title}`, "", "  Which fruit do you like?", "  ❯ 1. Apple", "    2. Banana", "", "  ↑/↓ to navigate · Enter to select · Esc to cancel"].join("\n"));

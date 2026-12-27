@@ -47,6 +47,8 @@ export interface SendRefusal {
   readonly atRevision?: number;
   /** A Stop's receipt, not a refused send (M102 spec 11): it stands under the password notice and in Type mode. */
   readonly isReceipt?: boolean;
+  /** The notice is about a dialog on the screen and names no card: it goes with the dialog, like one with `toCard`. */
+  readonly ofDialog?: boolean;
 }
 
 /** The words of each step that draws its own button (M102 spec 02). */

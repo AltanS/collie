@@ -95,9 +95,24 @@ export interface PaneSurface {
  * not mark the pane for the Send Protocol (sending text is off there, or a crew member older than the
  * protocol). A marked pane with no read yet is {@link UNREAD_SURFACE}: the two-tap Send stays open,
  * and the bridge reads the screen at the tap either way.
+ *
+ * `boxOnScreen`: the phone's own newest rows show the input box and no dialog. The pane's rows and the
+ * bridge's read reach the phone on two clocks, and the bridge polls a quiet pane only every
+ * `COLLIE_POLL_IDLE_MS` (12 s), so an ask that was answered or dismissed stayed on the Surface after
+ * its screen was gone. The rows win: the ask is dropped and the slot is the manual Send. Should the ask
+ * be the newer of the two, the bridge's own read at the tap still refuses the text.
+ *
+ * Only a `keys` ask was read off the screen, so only that one goes with it. A hook holds its ask, and a
+ * program session answers its own, with the input box in view the whole time (a background subagent's
+ * permission, `HoldBook.claim`): the rows say nothing about those, and the ask stays until the bridge
+ * ends it.
  */
-export function paneSurface(read: Surface | undefined, marked: boolean, hostBlock: string | undefined): PaneSurface {
-  const surface = read ?? UNREAD_SURFACE;
+export function paneSurface(read: Surface | undefined, marked: boolean, hostBlock: string | undefined, boxOnScreen = false): PaneSurface {
+  const known = read ?? UNREAD_SURFACE;
+  const screenAskGone = boxOnScreen && known.field === undefined && askOf(known.modal)?.channel === "keys";
+  const surface: Surface = screenAskGone
+    ? { revision: known.revision, turn: known.turn, modal: "unknown", composer: "unknown", reason: "stale" }
+    : known;
   if (hostBlock !== undefined) return { surface: unreachable(surface), unreachableNote: hostBlock };
   if (!marked) return { surface: unreachable(surface), unreachableNote: t("composer.placeholder.sendOff") };
   return { surface, unreachableNote: undefined };

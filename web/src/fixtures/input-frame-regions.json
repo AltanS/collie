@@ -3567,6 +3567,46 @@
   }
  },
  {
+  "fixture": "claude--v2358-ask-single-field--w428.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2358-ask-tabs-field-typed--w56.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2358-ask-tabs-multi-advance--w56.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2358-ask-tabs-multi-field--w56.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2358-ask-tabs-multi-option--w56.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2358-ask-tabs-open--w428.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2358-ask-tabs-open--w56.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2358-ask-tabs-review--w56.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2358-ask-tabs-review-unanswered--w428.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2358-ask-tabs-revisit--w428.txt",
+  "frame": null
+ },
+ {
   "fixture": "claude--wizard-multiselect-checked.txt",
   "frame": null
  },

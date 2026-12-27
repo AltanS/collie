@@ -1,0 +1,15 @@
+────────────────────────────────────────────────────────
+  [1mAsk  [0mPhone app ✔   Toppings ✔   Notes place ✔
+   Close chat  [1;7m Submit [0m
+
+  [1mPhone app:    [0mReopened, looks good
+                Note: kiwi
+  [1mToppings:     [0mOlives, Ham, 2Drawer
+  [1mNotes place:  [0mDrawer_in_the_kitchen_next_to_the_old_
+                blue_radio_and_more
+  [1mClose chat:   [0m[38;2;122;111;176mNot answered[39m
+
+  [38;2;34;225;255m❯ [38;2;122;111;176m1. [38;2;34;225;255mSubmit answers[39m
+[38;2;34;225;255m    [38;2;122;111;176m2. [39mCancel
+
+  [38;2;122;111;176m←/→ to switch · enter to select · esc to cancel[39m

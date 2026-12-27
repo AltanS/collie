@@ -39,6 +39,8 @@ const PAIRS: [string, string | null, string][] = [
   ["claude-lab--menu-config-panel-named-v2296--w40.txt", "claude-lab--menu-config-panel-v2296--w40.txt", "menu"],
   ["claude-lab--menu-resume-picker-named-v2296--w82.txt", "claude-lab--menu-resume-picker-v2296--w82.txt", "prompt-select"],
   ["claude-lab--menu-resume-picker-named-v2296--w40.txt", null, "prompt-select"],
+  ["claude--v2358-ask-single-field--w428.txt", null, "prompt-select"],
+  ["claude--v2358-ask-tabs-review-unanswered--w428.txt", null, "wizard"],
 ];
 
 /**

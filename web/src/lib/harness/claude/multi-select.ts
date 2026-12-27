@@ -25,7 +25,8 @@
 import type { StyledLine } from "../../blocks";
 import type { AnswerFieldPointer } from "../prompt-model";
 import {
-  ASK_FORM_HEADER,
+  askFormFooter,
+  askFormTitle,
   classifyFooter,
   selectFooterStart,
   isBlank,
@@ -33,9 +34,10 @@ import {
   lineText,
   questionRowText,
   ruleTop,
+  type AskTitle,
 } from "./markers";
-import { checkboxState, isFreeTextLabel, OPTION_SCAN_WINDOW, parseOptionRow, trailingMenuRows } from "./prompt-select";
-import { parseStepperLine } from "./wizard";
+import { checkboxState, isFreeTextLabel, maxFooterGap, OPTION_SCAN_WINDOW, parseOptionRow, trailingMenuRows } from "./prompt-select";
+import { askFormChips, parseStepperLine } from "./wizard";
 import type { WizardStepChip } from "../wizard-model";
 import type {
   MultiPointer,
@@ -57,7 +59,6 @@ export interface MultiSelectRegion {
   startLine: number;
 }
 
-const MAX_FOOTER_GAP = 3;
 // How far above its anchor the stepper is looked for: above the "Ready…" prompt on the review screen,
 // or above the Submit row where Claude Code prints no prompt (the answers and warning sit between), and above the first option on the checkbox screen, whose
 // question wraps to as many rows as it needs at a narrow width. The dialog's top rule, not this
@@ -75,13 +76,14 @@ const CHAT_ESCAPE = /^chat about this\b/i;
 const ADVANCE_ROW = /^❯?\s*(Submit|Next)$/;
 const READY_PROMPT = /^ready to submit your answers\?/i;
 
-// The ASK FORM, Claude Code 2.1.339's single-question checkbox screen
-// (claude--v2-1-339-select-multi-*--w120.txt). It has no stepper: the row under the dialog's top rule
-// is `Ask · <header>` (ASK_FORM_HEADER, markers.ts). It has no rule under the advance row and no
+// The ASK FORM, Claude Code 2.1.339's checkbox screen (claude--v2-1-339-select-multi-*--w120.txt). It
+// has no stepper: the row under the dialog's top rule is `Ask · <header>`, or the tabs of several
+// questions from 2.1.354 on (`askFormTitle`, markers.ts). It has no rule under the advance row and no
 // `Chat about this` escape: `Submit` is the last row above the footer. Its footer names no
 // `Enter to select`: it reads `↑/↓ to navigate · Space to toggle · Esc to cancel` while `❯` is on an
 // option, and `… Enter to confirm …` while it is on the answer field or on Submit. A digit still
-// toggles its row whatever the pointer (measured on 2.1.339), so the choreography stays `digit`. Both
+// toggles its row whatever the pointer (measured on 2.1.339; on 2.1.358 not from the advance row, which
+// lib/multi-select-action.ts leaves first), so the choreography stays `digit`. Both
 // footer phrases are ordinary words, so this form is claimed only with its header, its checkbox rows
 // and its Submit row all in place.
 const ASK_FORM_FOOTER = /\b(?:space to toggle|enter to confirm)\b/i;
@@ -134,31 +136,6 @@ function findCheckboxStepper(
   return null;
 }
 
-/** The ask form's `Ask · <header>` row above the first option at `firstOpt`: the first non-blank row
- *  under the dialog's top rule, which must be found within the scan window. Its line index, or -1. */
-function findAskHeader(texts: string[], firstOpt: number): number {
-  const floor = firstOpt - REVIEW_SCAN_WINDOW;
-  let rule = -1;
-  for (let i = firstOpt - 1; i >= 0 && i >= floor; i--) {
-    if (isRuleRow(texts, i)) {
-      rule = i;
-      break;
-    }
-  }
-  if (rule < 0) return -1;
-  for (let i = rule + 1; i < firstOpt; i++) {
-    if (isBlank(texts[i]!)) continue;
-    return ASK_FORM_HEADER.test(texts[i]!.trim()) ? i : -1;
-  }
-  return -1;
-}
-
-/** findAskHeader in findCheckboxStepper's shape: a standalone question, so no steps. */
-function askFormAnchor(texts: string[], firstOpt: number): { index: number; steps: WizardStepChip[] | null } | null {
-  const index = findAskHeader(texts, firstOpt);
-  return index < 0 ? null : { index, steps: null };
-}
-
 /** Scan upward from `start` down to `floor` for the single-question stepper, stopping at a horizontal
  *  rule (the dialog border — the stepper always sits below it). Returns its line index, or -1. */
 function findSingleStepper(
@@ -183,9 +160,17 @@ function findSingleStepper(
  *  and re-wrapping the field (its text is compared separately, through `field`). Pure of the buffer's
  *  absolute offset, so the frozen model and a fresh re-derivation of the SAME dialog produce
  *  byte-equal strings. */
-function coreSignature(texts: string[], from: number, to: number, fieldLines: ReadonlySet<number>): string {
-  const out: string[] = [];
-  for (let i = from; i <= to; i++) {
+function coreSignature(
+  texts: string[],
+  from: number,
+  to: number,
+  fieldLines: ReadonlySet<number>,
+  askTitle: AskTitle | null = null,
+): string {
+  // The ask form's tabs count by their labels alone: a tick adds ` ✔` to its tab, which can re-wrap them.
+  const tabs = askTitle?.tabs ?? null;
+  const out: string[] = tabs === null ? [] : tabs.map((t) => t.label);
+  for (let i = tabs === null || askTitle === null ? from : askTitle.to + 1; i <= to; i++) {
     if (fieldLines.has(i)) {
       if (!fieldLines.has(i - 1)) out.push(FIELD_TOKEN);
       continue;
@@ -309,10 +294,11 @@ function detectCheckboxPhase(
   // Two layouts, told apart by the footer: the select footer of the stepper form (up to 2.1.337), or
   // the ask form's own footer (2.1.339, see the ASK FORM above).
   const askForm = classifyFooter(texts[fi]!, texts) !== "select";
-  if (askForm && !ASK_FORM_FOOTER.test(texts[fi]!)) return null;
+  const askFooter = askForm ? askFormFooter(texts) : null;
+  if (askForm && (askFooter === null || !ASK_FORM_FOOTER.test(askFooter.text))) return null;
   // The footer's first row: a footer a narrow pane wrapped onto two rows starts above `fi`, and the
   // option rows are measured to that row (`fi` stays on the last row for the pointer read).
-  const footerAt = askForm ? fi : selectFooterStart(texts, fi);
+  const footerAt = askFooter?.startLine ?? selectFooterStart(texts, fi);
 
   // Numbered rows near the footer — the trailing 1,2,…,m run (the checkbox options + the numbered
   // "Chat about this" escape); a numbered body above it drops out (same hazard as prompt-select).
@@ -327,7 +313,7 @@ function detectCheckboxPhase(
   if (menu.length < 2) return null;
   if (menu.length > 9) return null; // a row ≥10 needs the unsendable digit "10"
   const firstOpt = menu[0]!.index;
-  if (footerAt - menu[menu.length - 1]!.index > MAX_FOOTER_GAP) return null;
+  if (footerAt - menu[menu.length - 1]!.index > maxFooterGap(texts, firstOpt)) return null;
 
   // The screen MUST carry the navigable advance row, and we locate it by POSITION, not by scanning
   // for the first line that reads "Submit"/"Next". Claude Code draws it in exactly one place: last
@@ -366,9 +352,10 @@ function detectCheckboxPhase(
   if (!advanceMatch) return null;
   const advanceLabel = advanceMatch[1]!;
 
-  // The anchor above the question: the stepper, or the ask form's `Ask · <header>` row (no steps).
-  const stepper = askForm
-    ? askFormAnchor(texts, firstOpt)
+  // The anchor above the question: the stepper, or the ask form's title (`Ask · <header>` has no steps).
+  const askTitle = askForm ? askFormTitle(texts, firstOpt) : null;
+  const stepper = askTitle
+    ? { index: askTitle.from, steps: askFormChips(lines, askTitle) }
     : findCheckboxStepper(lines, texts, firstOpt - 1, firstOpt - REVIEW_SCAN_WINDOW);
   if (!stepper) return null;
   const stepperIdx = stepper.index;
@@ -389,7 +376,7 @@ function detectCheckboxPhase(
   // The question: every non-blank line between the stepper and the first option, joined, without the
   // `│` gutter Claude paints down a question of more than one row.
   const questionLines: string[] = [];
-  for (let i = stepperIdx + 1; i < firstOpt; i++) {
+  for (let i = (askTitle?.to ?? stepperIdx) + 1; i < firstOpt; i++) {
     if (!isBlank(texts[i]!)) questionLines.push(questionRowText(texts[i]!));
   }
   if (questionLines.length === 0) return null;
@@ -441,7 +428,7 @@ function detectCheckboxPhase(
     // free-text/Submit/chat rows, absent on the checkbox rows). Since the Submit macro walks the
     // pointer down the dialog, a footer-inclusive signature would mutate mid-macro and read as
     // drift, aborting the submit. The footer is chrome anyway — classifyFooter gates detection.
-    signature: coreSignature(texts, stepperIdx, menu[menu.length - 1]!.index, fieldLines),
+    signature: coreSignature(texts, stepperIdx, menu[menu.length - 1]!.index, fieldLines, askTitle),
     regionSignature: texts.slice(stepperIdx, menu[menu.length - 1]!.index + 1).join("\n"),
   };
   if (field !== null) model.field = field;
