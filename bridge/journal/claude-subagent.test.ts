@@ -407,6 +407,84 @@ describe("a returned subagent report draws as a note where it was delivered", ()
     ).toEqual({ text: "LAB-R2" });
   });
 
+  // The pointer names no report, but it is still the word on how the subagent ended.
+  const pointerXml = (status: string, toolUseId = "toolu_launch") => notification({ toolUseId, status, result: pointer });
+  const queueRow = (operation: string, xml: string) => JSON.stringify({ type: "queue-operation", operation, content: xml });
+  const waitingText = "This agent has not reported yet: it is waiting on its own background work and will deliver its report through SubagentHandback when that finishes.";
+
+  test("a delivered pointer with no hand-back row ends the card on the pointer's own words", () => {
+    const reducer = createClaudeReducer();
+    const card = launch("toolu_launch").flatMap((row) => reducer.push(row).added)[0]!;
+    const r = reducer.push(pointerRow("turn-3", "toolu_launch"));
+    expect(r.added).toEqual([]);
+    expect([...r.changed]).toEqual(["turn-1"]);
+    expect(card.parts[0]).toMatchObject({ kind: "tool", result: { text: pointer } });
+    // The same pointer read again changes nothing, and the real hand-back takes its place.
+    expect([...reducer.push(pointerRow("turn-3", "toolu_launch")).changed]).toEqual([]);
+    expect([...reducer.push(handbackRow("turn-4", "LAB-LATE")).changed]).toEqual(["turn-1"]);
+    expect(card.parts[0]).toMatchObject({ kind: "tool", result: { text: "LAB-LATE" } });
+  });
+
+  test("a pointer that says the subagent failed or was killed marks the card failed, on every row that carries it", () => {
+    for (const status of ["failed", "killed", "stopped"]) {
+      const failed = { text: pointer, isError: true };
+      expect(cardOf([...launch("toolu_launch"), userRow("turn-3", pointerXml(status))])).toEqual(failed);
+      expect(cardOf([...launch("toolu_launch"), attachment("att-1", pointerXml(status))])).toEqual(failed);
+      expect(cardOf([...launch("toolu_launch"), queueRow("enqueue", pointerXml(status))])).toEqual(failed);
+    }
+  });
+
+  test("a failed pointer and its hand-back leave the report and the failure, whichever arrives first", () => {
+    const failed = { text: "LAB-HALF", isError: true };
+    const xml = pointerXml("failed");
+    const reducer = createClaudeReducer();
+    for (const row of [...launch("toolu_launch"), handbackRow("turn-3", "LAB-HALF")]) reducer.push(row);
+    expect([...reducer.push(userRow("turn-4", xml)).changed]).toEqual(["turn-1"]);
+    expect(cardOf([...launch("toolu_launch"), handbackRow("turn-3", "LAB-HALF"), userRow("turn-4", xml)])).toEqual(failed);
+    expect(cardOf([...launch("toolu_launch"), userRow("turn-3", xml), handbackRow("turn-4", "LAB-HALF")])).toEqual(failed);
+    // Queued first, handed back in between, then delivered: one pointer, read three times.
+    expect(
+      cardOf([...launch("toolu_launch"), queueRow("enqueue", xml), handbackRow("turn-3", "LAB-HALF"), queueRow("remove", xml), attachment("att-1", xml)]),
+    ).toEqual(failed);
+    // A hand-back row read twice does not wash the failure off.
+    expect(
+      cardOf([...launch("toolu_launch"), handbackRow("turn-3", "LAB-HALF"), userRow("turn-4", xml), handbackRow("turn-3", "LAB-HALF")]),
+    ).toEqual(failed);
+  });
+
+  test("after a failure, a resumed subagent that completes clears it, whichever of its two rows arrives first", () => {
+    const failedRun = [...launch("toolu_launch"), handbackRow("turn-3", "LAB-R1"), userRow("turn-4", pointerXml("failed"))];
+    expect(cardOf([...failedRun, handbackRow("turn-5", "LAB-R2"), pointerRow("turn-6", "toolu_sendmessage")])).toEqual({ text: "LAB-R2" });
+    expect(cardOf([...failedRun, pointerRow("turn-5", "toolu_sendmessage"), handbackRow("turn-6", "LAB-R2")])).toEqual({ text: "LAB-R2" });
+    // And a resumed one that fails is failed in both orders too.
+    const doneRun = [...launch("toolu_launch"), handbackRow("turn-3", "LAB-R1"), pointerRow("turn-4", "toolu_launch")];
+    const again = pointerXml("failed", "toolu_sendmessage");
+    expect(cardOf([...doneRun, handbackRow("turn-5", "LAB-R2"), userRow("turn-6", again)])).toEqual({ text: "LAB-R2", isError: true });
+    expect(cardOf([...doneRun, userRow("turn-5", again), handbackRow("turn-6", "LAB-R2")])).toEqual({ text: "LAB-R2", isError: true });
+  });
+
+  test("a hand-back with the same words as an earlier report is still the hand-back a pointer leaves alone", () => {
+    expect(
+      cardOf([...launch("toolu_launch"), userRow("turn-3", notification({ toolUseId: "toolu_launch", result: "Done." })), handbackRow("turn-4", "Done."), pointerRow("turn-5", "toolu_sendmessage")]),
+    ).toEqual({ text: "Done." });
+  });
+
+  test("a pointer that says no report came yet leaves the card running until the hand-back", () => {
+    const waiting = userRow("turn-3", notification({ toolUseId: "toolu_launch", result: waitingText }));
+    const reducer = createClaudeReducer();
+    const card = launch("toolu_launch").flatMap((row) => reducer.push(row).added)[0]!;
+    expect(reducer.push(waiting)).toEqual({ added: [], changed: [] });
+    expect(card.parts[0]).not.toHaveProperty("result");
+    // With the `reportPointer` field on the row, the sentence still decides.
+    expect(cardOf([...launch("toolu_launch"), userRow("turn-3", notification({ toolUseId: "toolu_launch", result: waitingText }), { reportPointer: { note: waitingText } })])).toBeUndefined();
+    expect(cardOf([...launch("toolu_launch"), waiting, handbackRow("turn-4", "LAB-A3"), pointerRow("turn-5", "toolu_launch")])).toEqual({ text: "LAB-A3" });
+  });
+
+  test("a subagent killed while it waited is failed, and says so in its summary", () => {
+    const killed = notification({ toolUseId: "toolu_launch", status: "killed", summary: 'Agent "Lab review" was stopped', result: waitingText });
+    expect(cardOf([...launch("toolu_launch"), userRow("turn-3", killed)])).toEqual({ text: 'Agent "Lab review" was stopped', isError: true });
+  });
+
   test("a failed notification with no summary and no result still marks the card failed, and draws nothing", () => {
     const silent = ["<task-notification>", `<task-id>${AGENT_ID}</task-id>`, "<tool-use-id>toolu_launch</tool-use-id>", "<status>failed</status>", "</task-notification>"].join("\n");
     const entries = parseClaudeTranscript([...launch("toolu_launch"), userRow("turn-3", silent)].join("\n"));

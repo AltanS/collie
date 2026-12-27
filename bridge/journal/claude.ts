@@ -276,19 +276,22 @@ export function classifyUserText(
  * (2.1.277 to 2.1.351 wrote 997 such rows with no field, measured 2026-12-23 over 784 local sessions).
  * Only the START is read: a report that merely mentions SubagentHandback is still a report.
  */
-const HANDBACK_POINTER_STARTS = [
-  "This agent's report was delivered to you as a message from",
-  "This agent has not reported yet:",
-] as const;
+const DELIVERED_POINTER_START = "This agent's report was delivered to you as a message from";
+const WAITING_POINTER_START = "This agent has not reported yet:";
+
+/** The statuses that end a subagent without a report. A waiting pointer with any other one is still at work. */
+const FAILED_STATUSES: ReadonlySet<string> = new Set(["failed", "killed", "stopped"]);
 
 /**
  * What a subagent's `task-notification` brings the session, read at the row that delivers it:
  * - `report`: the summary line and the result, the input the next reply answers. It draws as a note.
- * - `pointer`: the report came, or will come, by SubagentHandback, which draws as a note of its own;
- *   the notification leaves both the chat and the card alone.
+ * - `pointer`: the report came by SubagentHandback, which draws as a note of its own, so the
+ *   notification draws nothing. It still says how the subagent ended, which the card shows.
+ * - `waiting`: the report will come by SubagentHandback, once the subagent's own background work ends.
+ *   It draws nothing, and the card stays running unless the status says the subagent ended.
  * - `silent`: nothing to show (no summary, no result). The card still folds, as before.
  */
-type SubagentReturn = { readonly kind: "report"; readonly text: string } | { readonly kind: "pointer" } | { readonly kind: "silent" };
+type SubagentReturn = { readonly kind: "report"; readonly text: string } | { readonly kind: "pointer" | "waiting" | "silent" };
 
 /**
  * The {@link SubagentReturn} of a notification, or null when it is not a subagent's (a background
@@ -300,9 +303,10 @@ function subagentReturn(raw: string, reportPointer: JsonValue | undefined): Suba
   if (!isEnvelope("task-notification", text)) return null;
   const taskId = inner("task-id", text);
   if (taskId === null || !isAgentId(taskId)) return null;
-  if (asRecord(reportPointer) !== null) return { kind: "pointer" };
   const result = (inner("result", text) ?? "").trim();
-  if (HANDBACK_POINTER_STARTS.some((start) => result.startsWith(start))) return { kind: "pointer" };
+  // The sentence before the field: a waiting pointer that ever carries the field is still waiting.
+  if (result.startsWith(WAITING_POINTER_START)) return { kind: "waiting" };
+  if (asRecord(reportPointer) !== null || result.startsWith(DELIVERED_POINTER_START)) return { kind: "pointer" };
   const report = [(inner("summary", text) ?? "").trim(), result].filter((piece) => piece !== "").join("\n\n");
   return report === "" ? { kind: "silent" } : { kind: "report", text: report };
 }
@@ -407,6 +411,12 @@ function toolResult(text: string, isError: boolean, image: ResultImage = { notes
   if (image.url !== undefined) result.imageUrl = image.url;
   if (isError && REFUSED.test(text)) result.denied = true;
   return result;
+}
+
+/** The same result with its error flag set or absent, the text untouched. */
+function withError(result: ToolResult, isError: boolean): ToolResult {
+  const { isError: _was, ...rest } = result;
+  return isError ? { ...rest, isError } : rest;
 }
 
 /** Whether a joined multi-select answer holds `label` as one whole item, quoted or not. */
@@ -1023,6 +1033,11 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
   // `async_launched` Agent calls awaiting their `<task-notification>`, keyed by both `tool_use_id`
   // and `agentId` so a completion or a resumed notification folds its report back onto the card.
   const asyncTasks = new Map<string, PendingTool>();
+  // Where a card's result came from, held beside it because the wire has no field for it. A hand-back and
+  // its pointer arrive in either order, and the pointer is read up to three times (enqueue, remove,
+  // delivery), so each gives the card one thing: the hand-back its text, the newest pointer its status.
+  const handbackResults = new WeakSet<ToolResult>(); // the text is a hand-back's report
+  const pointerFailures = new WeakSet<ToolResult>(); // the failure is a pointer's
   // What this reducer met and had no branch for, asked for once per session by the canary.
   const unknown = createUnknownCounter(CLAUDE_KNOWN);
   // The message queue, which is state and not a turn — one per generation, thrown away with the
@@ -1072,12 +1087,18 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // At the READ, not in the branch that declined: `CLAUDE_KNOWN.rows` holds every name below and
     // the counter drops those, so a type nobody has listed is the one thing that lands in the tally.
     unknown.row(type);
-    const foldTaskNotification = (raw: string, pointer = false): Reduction | null => {
+    // Put a result on a card, and name the turn it is in when that changed what the card shows. Returns
+    // the result the card holds, which is the old one when the new one says the same.
+    const settle = (target: PendingTool, next: ToolResult): ToolResult => {
+      const prev = target.part.result;
+      if (prev !== undefined && prev.text === next.text && prev.isError === next.isError) return prev;
+      target.part.result = next;
+      changed.add(target.uuid);
+      return next;
+    };
+    const foldTaskNotification = (raw: string, returned: SubagentReturn | null): Reduction | null => {
       const clean = stripAnsi(raw);
       if (!isEnvelope("task-notification", clean)) return null;
-      // A notification that only points at a hand-back leaves the card alone: the hand-back put the
-      // report there, or will (`foldHandback`), and the pointer may come first.
-      if (pointer) return NO_CHANGE;
       const toolUseId = inner("tool-use-id", clean);
       const taskId = inner("task-id", clean);
       const taskTarget =
@@ -1085,28 +1106,38 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
         (taskId !== null ? asyncTasks.get(taskId) : undefined);
       if (taskTarget === undefined) return null;
       const status = inner("status", clean);
-      const report = inner("result", clean) ?? inner("summary", clean) ?? "";
+      const summary = inner("summary", clean);
+      const waiting = returned?.kind === "waiting";
+      // Still at work: no result, so the card stays running until the hand-back.
+      if (waiting && (status === null || !FAILED_STATUSES.has(status))) return NO_CHANGE;
+      // A subagent that ended while waiting has no report to point at, so its summary says what happened.
+      const report = (waiting ? null : inner("result", clean)) ?? summary ?? "";
       const isError = status !== null && status !== "completed";
-      const next = toolResult(report, isError);
-      const prev = taskTarget.part.result;
-      if (prev !== undefined && prev.text === next.text && prev.isError === next.isError) {
-        return NO_CHANGE;
+      if (returned?.kind !== "pointer" && !waiting) {
+        settle(taskTarget, toolResult(report, isError));
+        return reduction(entries, changed);
       }
-      taskTarget.part.result = next;
-      changed.add(taskTarget.uuid);
+      // A pointer never replaces a report the hand-back put here, only its status. With no hand-back on
+      // the card, the pointer's own words stand in until one comes (`foldHandback`), or for good.
+      const prev = taskTarget.part.result;
+      const handedBack = prev !== undefined && handbackResults.has(prev);
+      const held = settle(taskTarget, handedBack ? withError(prev, isError) : toolResult(report, isError));
+      if (handedBack) handbackResults.add(held);
+      if (isError) pointerFailures.add(held);
       return reduction(entries, changed);
     };
     // A subagent's hand-back carries its report: the card of the call that started it shows it, matched by
-    // the agent id (`origin.from`), as a notification is by its `<task-id>`. The newest return wins.
+    // the agent id (`origin.from`), as a notification is by its `<task-id>`. The newest return wins. A
+    // failure a pointer reported stays: that pointer may have come first, and only the next one clears it.
     const foldHandback = (origin: JsonObject): void => {
       const target = typeof origin.from === "string" ? asyncTasks.get(origin.from) : undefined;
       const report = typeof origin.handbackReportText === "string" ? origin.handbackReportText : origin.body;
       if (target === undefined || typeof report !== "string") return;
-      const next = toolResult(stripAnsi(report), false);
       const prev = target.part.result;
-      if (prev !== undefined && prev.text === next.text && prev.isError === next.isError) return;
-      target.part.result = next;
-      changed.add(target.uuid);
+      const failed = prev !== undefined && pointerFailures.has(prev);
+      const held = settle(target, withError(toolResult(stripAnsi(report), false), failed));
+      handbackResults.add(held);
+      if (failed) pointerFailures.add(held);
     };
     // A note on a row Claude Code wrote to the model, not to the person: a subagent's return.
     const drawNote = (from: RawRow, ts: string, text: string): Reduction => {
@@ -1118,7 +1149,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     if (type === "queue-operation") {
       queue.apply(row);
       if (typeof row.content === "string") {
-        const folded = foldTaskNotification(row.content, subagentReturn(row.content, undefined)?.kind === "pointer");
+        const folded = foldTaskNotification(row.content, subagentReturn(row.content, undefined));
         if (folded !== null) return folded;
       }
       return NO_CHANGE;
@@ -1148,7 +1179,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
         }
         // A subagent's return taken mid-turn is still the input the reply answers: a note, once.
         const returned = subagentReturn(command.text, attachmentField(row, "reportPointer"));
-        const folded = foldTaskNotification(command.text, returned?.kind === "pointer");
+        const folded = foldTaskNotification(command.text, returned);
         if (returned?.kind !== "report" || hidden || !firstDraw(command.key)) return folded ?? NO_CHANGE;
         return drawNote(row, at, returned.text);
       }
@@ -1228,7 +1259,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
       // A subagent's return draws as a note on the row that delivered it, beside the fold onto its card;
       // one that only points at a hand-back draws nothing, since the hand-back is the note.
       const returned = subagentReturn(content, row.reportPointer);
-      const folded = foldTaskNotification(content, returned?.kind === "pointer");
+      const folded = foldTaskNotification(content, returned);
       if (returned?.kind === "report") {
         roleOverride = "note";
         parts.push({ kind: "text", ...clamp(returned.text, MAX_TEXT_CHARS) });

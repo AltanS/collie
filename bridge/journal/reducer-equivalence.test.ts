@@ -57,39 +57,72 @@ function randomChunks(text: string, seed: number, max = 24): string[] {
   return out;
 }
 
-/** Everything a reducer added over a whole text, fed one complete row at a time. */
-function byRow(make: () => RowReducer, text: string): TranscriptEntry[] {
-  const reducer = make();
-  const out: TranscriptEntry[] = [];
-  for (const line of text.split("\n")) for (const e of reducer.push(line).added) out.push(e);
-  return out;
-}
-
-/** Everything a reducer added over the same bytes arriving as torn chunks. */
-function byChunks(make: () => RowReducer, text: string, seed: number): TranscriptEntry[] {
-  const reducer = make();
-  const feeder = createLineFeeder();
-  const out: TranscriptEntry[] = [];
-  for (const chunk of randomChunks(text, seed)) {
-    for (const line of feeder.push(chunk)) for (const e of reducer.push(line).added) out.push(e);
-  }
-  // A reader at the end of its input flushes; a reader tailing a live file does not (see LineFeeder).
-  for (const line of feeder.flush()) for (const e of reducer.push(line).added) out.push(e);
-  return out;
+/** What a caller that follows a reducer ends up with. */
+interface Followed {
+  /** The entries themselves, which the reducer mutates in place. */
+  readonly live: TranscriptEntry[];
+  /** Copies, taken when an entry is added and taken again ONLY when `changed` names it. */
+  readonly drawn: TranscriptEntry[];
+  /** Every `changed` list that was not empty, in order. */
+  readonly changes: string[][];
 }
 
 /**
- * The three readings agree. Called per adapter with that adapter's own corpus.
+ * Follow a reducer over `lines` the way a live screen does.
+ *
+ * `added` alone cannot show a change nobody reported: the entry is mutated in place, so a caller that
+ * holds the object sees the new part either way. A copy sees it only when `changed` names the turn.
+ */
+function follow(reducer: RowReducer, lines: Iterable<string>): Followed {
+  const live: TranscriptEntry[] = [];
+  const drawn: TranscriptEntry[] = [];
+  const changes: string[][] = [];
+  for (const line of lines) {
+    const { added, changed } = reducer.push(line);
+    for (const uuid of changed) {
+      // A turn emitted EARLIER (reduce.ts § Reduction), whose content really is different now.
+      const at = live.findIndex((e) => e.uuid === uuid);
+      expect(at, `changed names ${uuid}, which no earlier row added`).not.toBe(-1);
+      expect(drawn[at], `changed names ${uuid}, which did not change`).not.toEqual(live[at]!);
+      drawn[at] = structuredClone(live[at]!);
+    }
+    for (const e of added) {
+      live.push(e);
+      drawn.push(structuredClone(e));
+    }
+    // At THIS row, not only at the end: a later report of the same turn would hide a missed one.
+    expect(drawn, `a turn changed and was not named, at ${line.slice(0, 200)}`).toEqual(live);
+    if (changed.length > 0) changes.push([...changed]);
+  }
+  return { live, drawn, changes };
+}
+
+/** The complete rows a line feeder gives back for the same bytes arriving as torn chunks. */
+function* tornLines(text: string, seed: number): Generator<string> {
+  const feeder = createLineFeeder();
+  for (const chunk of randomChunks(text, seed)) yield* feeder.push(chunk);
+  // A reader at the end of its input flushes; a reader tailing a live file does not (see LineFeeder).
+  yield* feeder.flush();
+}
+
+/**
+ * The three readings agree, on what was added AND on what was changed. Called per adapter with that
+ * adapter's own corpus.
  *
  * `toEqual` over the whole entry list is deliberate: a reducer that dropped a tool result, attached
  * it to the wrong call, or lost a part's enrichment would still produce the right NUMBER of turns.
+ * The whole-file parser reports no changes, so `changed` is held by the copies in {@link follow}.
  */
 function expectEquivalent(make: () => RowReducer, parse: (text: string) => TranscriptEntry[], text: string): void {
   const whole = parse(text);
   expect(whole.length).toBeGreaterThan(0); // a corpus that parses to nothing proves nothing
-  expect(byRow(make, text)).toEqual(whole);
+  const byRow = follow(make(), text.split("\n"));
+  expect(byRow.live).toEqual(whole);
+  expect(byRow.drawn).toEqual(whole);
   for (const seed of [1, 7, 4_242, 98_765, 0xc0_ffee]) {
-    expect(byChunks(make, text, seed), `seed ${seed}`).toEqual(whole);
+    const byChunks = follow(make(), tornLines(text, seed));
+    expect(byChunks.drawn, `seed ${seed}`).toEqual(whole);
+    expect(byChunks.changes, `seed ${seed}`).toEqual(byRow.changes);
   }
 }
 
@@ -510,8 +543,8 @@ describe("mcode: a reducer reads a torn stream the way the parser reads a whole 
 describe("claude: subagent returns read the same torn or whole", () => {
   const row = (o: Record<string, JsonValue>) => JSON.stringify(o);
   const agent = "af52a45b4a25847ac";
-  const notification = (result: string) =>
-    `<task-notification>\n<task-id>${agent}</task-id>\n<tool-use-id>toolu_sub</tool-use-id>\n<status>completed</status>\n<summary>Agent "Lab" finished</summary>\n<result>${result}</result>\n</task-notification>`;
+  const notification = (result: string, status = "completed") =>
+    `<task-notification>\n<task-id>${agent}</task-id>\n<tool-use-id>toolu_sub</tool-use-id>\n<status>${status}</status>\n<summary>Agent "Lab" finished</summary>\n<result>${result}</result>\n</task-notification>`;
   const pointer = `This agent's report was delivered to you as a message from "${agent}" (its SubagentHandback call). Read it there; it is not repeated here.`;
   const text = [
     row({ type: "assistant", uuid: "a1", timestamp: "2026-12-23T09:00:00.000Z", message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_sub", name: "Agent", input: { description: "Lab" } }] } }),
@@ -524,7 +557,28 @@ describe("claude: subagent returns read the same torn or whole", () => {
     ...RUBBISH,
   ].join("\n");
 
+  const waiting = "This agent has not reported yet: it is waiting on its own background work and will deliver its report through SubagentHandback when that finishes.";
+  const launch = text.split("\n").slice(0, 2);
+  const queued = (operation: string, content: string) => row({ type: "queue-operation", operation, content });
+  const delivered = (uuid: string, content: string) => row({ type: "user", uuid, timestamp: "2026-12-23T09:00:05.000Z", message: { role: "user", content } });
+  const handback = text.split("\n")[3]!;
+  const failed = notification(pointer, "failed");
+  // How a pointer settles the card, in each order it can meet its hand-back.
+  const POINTER_CASES = {
+    "a delivered pointer with no hand-back": [delivered("p1", notification(pointer))],
+    "a failed pointer with no hand-back": [delivered("p1", failed)],
+    "a hand-back, then a failed pointer": [handback, delivered("p1", failed)],
+    "a failed pointer queued before its hand-back and delivered after it": [queued("enqueue", failed), handback, queued("remove", failed), delivered("p1", failed)],
+    "a waiting pointer, then the hand-back and its pointer": [delivered("p1", notification(waiting)), handback, delivered("p2", notification(pointer))],
+  } satisfies Record<string, string[]>;
+
   test("the three readings agree", () => {
     expectEquivalent(() => createClaudeReducer(), parseClaudeTranscript, text);
   });
+
+  for (const [name, rows] of Object.entries(POINTER_CASES)) {
+    test(`the three readings agree: ${name}`, () => {
+      expectEquivalent(() => createClaudeReducer(), parseClaudeTranscript, [...launch, ...rows, ...RUBBISH].join("\n"));
+    });
+  }
 });
