@@ -413,6 +413,9 @@ Behavior details for Claude configuration changes:
   if no hook edges come.
 - **Linux, macOS, and Windows.** Agent liveness checks work on Linux (`/proc`), macOS (`/bin/ps`),
   and Windows (kernel32 process start times). Only `statusLine` wrapping is disabled on Windows.
+- **Another agent that runs these hooks is not shown as Claude.** Devin CLI imports the hooks in
+  `~/.claude/settings.json` by default. When another agent Collie knows runs one, the beacon and the
+  permission hook do nothing. In tmux and zellij its pane then stays a shell.
 - **Beacons are multiplexer-specific.** They record pane and session identifiers for the active
   backend. Switching `COLLIE_MUX` invalidates existing beacons. Old beacons remain on disk until
   cleared, visible under `collie doctor`'s `beacons` count.

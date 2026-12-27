@@ -19,7 +19,7 @@ import {
   type HoldSkipReason,
 } from "../web/src/lib/surface/hold.ts";
 import { loadProfiles } from "../web/src/lib/surface/profile.ts";
-import { BEACON_HARNESS, edgeStateDirs, privateDir, readEnvMarkers, readPidStartTime, type EdgeTargetDeps, type PidProbeDeps } from "./beacon.ts";
+import { BEACON_HARNESS, edgeStateDirs, isOtherAgent, privateDir, readEnvMarkers, readPidStartTime, type EdgeTargetDeps, type PidProbeDeps } from "./beacon.ts";
 import type { CliContext } from "./context.ts";
 import { EXIT } from "./io.ts";
 import type { Files } from "./sys.ts";
@@ -40,6 +40,8 @@ import type { Files } from "./sys.ts";
 //    bridge one skip line with the reason and no text, and holds nothing (M102 spec 14).
 //  - Each socket gets 200 ms to accept. The hold ends at the profile's limit plus a short grace,
 //    below the hook timeout the install writes.
+//  - An agent that imported Claude Code's hooks (Devin CLI) gets no hold and no skip line: its request is
+//    not Claude's (cli/beacon.ts `isOtherAgent`, issue 969).
 //  - It never decides alone. The decision is only ever what a bridge sends for a person's tap.
 //  - No token and no secret. The socket is a file in the bridge's own state directory, mode 0600.
 
@@ -84,6 +86,8 @@ export interface HoldDeps {
   readStdin(): Promise<string>;
   /** The agent's pid: `process.ppid` in production. */
   readonly agentPid: number;
+  /** That process's name, as `beacon emit` reads it (cli/beacon.ts `isOtherAgent`). Absent or null: unknown. */
+  readonly agentComm?: string | null;
   /** The owner uid the registry folder must have; undefined skips the check (Windows, tests). */
   readonly uid?: number;
   /** How the agent's start time is read: the beacon's own probe (cli/beacon.ts, M80 spec 11). Production leaves it. */
@@ -192,6 +196,7 @@ function firstDecision(deps: HoldDeps, sockets: readonly HoldSocket[], limitMs: 
 export async function cmdBeaconHold(deps: HoldDeps): Promise<number> {
   let sockets: HoldSocket[] = [];
   try {
+    if (isOtherAgent(deps.agentComm)) return EXIT.OK;
     const hold = loadProfiles().get(BEACON_HARNESS)?.hold;
     if (hold === undefined) return EXIT.OK;
     const payload = parseJsonObject(await deps.readStdin());

@@ -1,4 +1,4 @@
-import { agentPidOf, type BeaconEmitDeps, readProcessArgs, readProcessInfo, runBeaconEmit } from "./beacon.ts";
+import { agentProcessOf, type BeaconEmitDeps, readProcessArgs, readProcessInfo, runBeaconEmit } from "./beacon.ts";
 import { CODEX_NOTIFY_HARNESS, runCodexNotify } from "./codex-notify.ts";
 import { type CodexHookDeps, runCodexHook } from "./codex-hook.ts";
 import { loadContext } from "./context.ts";
@@ -26,15 +26,17 @@ export const HOOK_CONTEXT = { followSlip: true } as const;
  * There is no `Io` in this set, and that is the point — a hook's stdout is injected into the
  * conversation, so the verb has no way to print even by accident. The context's own stderr notes are
  * dropped for the same reason. `process.ppid` is the `claude` process where `sh` execs the command
- * (bash, macOS), and a short-lived dash where it does not, so the pid goes through `agentPidOf`
+ * (bash, macOS), and a short-lived dash where it does not, so the pid goes through `agentProcessOf`
  * (probed 2026-08-20, amended for issue 689 — see `cli/beacon.ts`).
  */
 export function beaconDeps(): BeaconEmitDeps {
+  const agent = agentProcessOf(process.ppid, readProcessInfo);
   return {
     ctx: loadContext(() => {}, HOOK_CONTEXT),
     files: realFiles,
     readStdin: () => Bun.stdin.text(),
-    agentPid: agentPidOf(process.ppid, readProcessInfo),
+    agentPid: agent.pid,
+    agentComm: agent.comm,
     uid: process.getuid?.(),
   };
 }
@@ -68,11 +70,13 @@ export function statusLineDeps(): StatusLineDeps {
 }
 
 export function holdDeps(): HoldDeps {
+  const agent = agentProcessOf(process.ppid, readProcessInfo);
   return {
     ctx: loadContext(() => {}, HOOK_CONTEXT),
     files: realFiles,
     readStdin: () => Bun.stdin.text(),
-    agentPid: agentPidOf(process.ppid, readProcessInfo),
+    agentPid: agent.pid,
+    agentComm: agent.comm,
     uid: process.getuid?.(),
     connect: netConnect,
     print: async (text) => {
