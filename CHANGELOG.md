@@ -27,6 +27,15 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 - **Collie no longer replaces a systemd service that you or another tool declare.** On Linux, Home Manager or a dotfiles tool can own the service file that runs Collie. Until now `collie start`, `collie restart` and every update, also one from the phone, deleted that tool's link and wrote Collie's own file there, so your declared settings were lost. When the file was read-only instead, the bridge stopped and did not come back. Collie now only asks systemd to start, stop or restart such a service. If the service starts another copy of Collie than the one an update replaces, the update leaves the bridge running and says what to change. Is there a folder `current` in your install? Then make sure that your unit starts `current/bin/collie` before you take this update, because the updater of 1.33.3 still replaces a unit that starts another file. Did Collie replace your link already? Delete `~/.config/systemd/user/collie.service`, apply your own setup again, then run `collie restart`. `docs/install.md` → *Your own systemd unit* has an example. Nothing to turn on.
 
+- **A send slower than 10 seconds keeps its connection.** The bridge no longer drops a slow send while the phone still waits for its answer. Nothing to turn on. Thanks @rezzminator (#976).
+- **Messages to a busy agent go out on an overloaded machine.** Collie waits longer for its own slow screen reads before refusing a send, and Replace waits for an input box that is still emptying. Nothing to turn on. Thanks @rezzminator (#973).
+- **The bridge uses much less CPU with many panes open.** A pane whose screen has not changed is parsed once instead of on every poll. Nothing to turn on. Thanks @rezzminator (#974).
+- **A long Claude Code message under a numbered answer is sent again.** Once the prompt scrolled out of view, Collie mistook the numbered list above it for a menu and typed the text without pressing Enter. Nothing to turn on. Thanks @mvanhorn (#980, fixes #979).
+- **Collie skips leftover state files from closed panes.** On a machine that has opened many panes, each closed pane's state file is read once instead of on every sweep. Nothing to turn on. Thanks @GGGODLIN (#970).
+- **Edited JPEG photos stay JPEGs when you attach them.** Cropping or marking a phone photo no longer turns it into a PNG that exceeds the 10 MB upload limit. Nothing to turn on. Thanks @GGGODLIN (#971).
+- **The first jump in History lands on its message.** In a long conversation, the first tap on Next message you sent no longer snaps back to the bottom. Nothing to turn on. Thanks @GGGODLIN (#972).
+- **A model's own tag stays in the pane's model label.** Names such as `openrouter:deepseek/deepseek-r1:free` and `ollama:qwen3-coder:30b` now show `deepseek-r1:free` and `qwen3-coder:30b` instead of only the tag. Nothing to turn on. Thanks @xfurqan0 (#967).
+
 ## [1.33.3] - 2026-12-23
 
 ### Fixed
