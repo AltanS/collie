@@ -235,10 +235,30 @@ function isEmojiPresentation(cluster: string, cp: number): boolean {
   return inRanges(cp, EMOJI_TEXT_DEFAULT_RANGES) || cluster.codePointAt(cluster.length - 1) === KEYCAP;
 }
 
+/**
+ * Whether every code unit is one of the plain one-column characters a terminal screen is nearly all made
+ * of: Latin letters, punctuation, arrows, box drawing and block elements. Each is a cluster of its own and
+ * none is wide or combining, so the width is the length and no segmenter runs. Any other unit (a mark, a
+ * joiner, a variation selector, a surrogate, a control) answers false and takes the full path below. The
+ * ranges are pinned against that path for every pair of their edges in text-width.test.ts.
+ */
+function allNarrow(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 0x20 && c <= 0x7e) continue;
+    if (c >= 0x2500 && c <= 0x25fc) continue;
+    if (c >= 0xa0 && c <= 0x2ff && c !== 0xad) continue;
+    if ((c >= 0x2010 && c <= 0x2027) || (c >= 0x2190 && c <= 0x21ff)) continue;
+    return false;
+  }
+  return true;
+}
+
 /** East-Asian-aware display width: W/F code points count 2 columns, combining marks 0, else 1.
  *  Iterates grapheme clusters (feature-detected `Intl.Segmenter`, code points otherwise); a
  *  cluster's width is its base code point's width. Ambiguous (A) glyphs count 1. */
 export function displayWidth(text: string): number {
+  if (allNarrow(text)) return text.length;
   let width = 0;
   for (const cluster of clusters(text)) width += clusterWidth(cluster);
   return width;
