@@ -3631,6 +3631,10 @@ export function startServer(opts: {
     // Runtime cap on any request body — a chunked/lying client is cut off here even if its
     // Content-Length is absent or false. The upload handler still does its own precise check.
     maxRequestBodySize: requestBodyCap(cfg),
+    // Above the page's own longest wait for an answer (MUTATION_TIMEOUT_MS, 20 s, web/src/lib/api.ts). Bun's
+    // default of 10 s cut a slow send's connection while the send still ran, and the phone read a lost
+    // connection where there was only a busy machine.
+    idleTimeout: 30,
     // When TLS is present the handshake itself is the first factor: an unpinned or absent client
     // certificate never reaches `fetch` at all, so nothing below has to defend against it.
     tls: listenerTls,
