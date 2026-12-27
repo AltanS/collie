@@ -185,6 +185,7 @@ export function HistoryRoute() {
     anchor.current = null;
   }, [shown]);
 
+  const leaveTail = useRef(false);
   /**
    * Send the reader to a turn by index, rendering far enough back to reach it first. React needs a
    * paint before the element exists, so the scroll runs in an effect keyed on the cursor.
@@ -192,11 +193,13 @@ export function HistoryRoute() {
   const jumpTo = useCallback(
     (index: number | null) => {
       if (index === null) return;
-      const needed = entries.length - index + 10; // a little context above the target
-      setRenderCount((c) => Math.max(c, Math.min(needed, entries.length)));
+      const needed = Math.min(entries.length - index + 10, entries.length); // a little context above the target
+      // The list grows for this jump, and a list that follows its newest turn answers that by going back down.
+      if (needed > renderCount) leaveTail.current = true;
+      setRenderCount((c) => Math.max(c, needed));
       setCursor(index);
     },
-    [entries.length],
+    [entries.length, renderCount],
   );
 
   useEffect(() => {
@@ -204,7 +207,11 @@ export function HistoryRoute() {
     const uuid = entries[cursor]?.uuid;
     if (!uuid) return;
     const el = listRef.current?.getScrollElement();
-    el?.querySelector(`[data-turn="${CSS.escape(uuid)}"]`)?.scrollIntoView({ block: "center" });
+    const node = el?.querySelector<HTMLElement>(`[data-turn="${CSS.escape(uuid)}"]`);
+    if (!node) return;
+    if (leaveTail.current) listRef.current?.scrollToChild(node, true);
+    leaveTail.current = false;
+    node.scrollIntoView({ block: "center" });
   }, [cursor, entries, shown]);
 
   // A new query invalidates the previous position, so the first Next starts from the top of the thread.
