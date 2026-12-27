@@ -260,11 +260,14 @@ describe("ImageEditor sheet shell and native canvas tools", () => {
     expect(toDataURL).not.toHaveBeenCalled();
   });
 
-  it("Edit then a crop hands back a PNG export, once", () => {
-    const png = `data:image/png;base64,${btoa("cropped")}`;
-    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(png);
+  // A PNG of a phone's photo is past the upload limit, so a photo has to stay the JPEG it was.
+  it.each([
+    ["shot.jpg", "image/jpeg"],
+    ["shot.png", "image/png"],
+  ])("Edit then a crop of %s hands back one new file, still %s", (name, type) => {
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation((asked) => `data:${asked ?? "image/png"};base64,${btoa("cropped")}`);
     const onConfirm = vi.fn<(file: File) => void>();
-    const picked = new File(["raw"], "shot.jpg", { type: "image/jpeg" });
+    const picked = new File(["raw"], name, { type });
     render(<ImageEditor file={picked} onConfirm={onConfirm} onCancel={vi.fn()} onFail={vi.fn()} onReject={vi.fn()} />);
     const dialog = screen.getByRole("dialog", { name: "Edit image" });
     loadEditorImage(dialog, 200, 100);
@@ -279,7 +282,8 @@ describe("ImageEditor sheet shell and native canvas tools", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
     const out = onConfirm.mock.calls[0]?.[0];
     expect(out).not.toBe(picked);
-    expect(out?.type).toBe("image/png");
+    expect(out?.type).toBe(type);
+    expect(out?.name).toBe(name);
   });
 
   it("Cancel on the preview calls onCancel and never onConfirm", () => {
