@@ -127,6 +127,25 @@ describe("agy mode hints across styles and truncations", () => {
     }
   });
 
+  // agy 1.6.4 on a 40-column pane cuts the hint short of every listed prefix, so only the colour marks it.
+  it("reads a hint cut shorter than any prefix as composer empty by its colour alone", () => {
+    const screen = readScreen(agyScreen(`${ESC}[94m>${ESC}[39m ${ESC}[90mAccept-edits mode: file edits auto...${ESC}[39m`, true), "agy", AGY);
+    expect(screen.surface).toMatchObject({ turn: "idle", modal: "none", composer: "empty" });
+    expect(screen.frame?.anchorsHit).toContain("placeholder-fg");
+    expect(screen.frame?.anchorsHit).not.toContain("placeholder-text");
+  });
+
+  // The bytes agy 1.6.4 wrote over a PTY for a folded paste: the token has no colour of its own, so it
+  // must never read as the colour-8 hint and leave the box "empty" over an unsent paste.
+  it("reads a folded paste token in the default fg as composer draft, never as the hint", () => {
+    for (const token of ["[Pasted text #1 +5 lines]", "[Pasted text #1 +60 lines]", "[Pasted text #1 3000 chars]"]) {
+      const screen = readScreen(agyScreen(`${ESC}[94m>${ESC}[39m ${token}`, true), "agy", AGY);
+      expect(screen.surface, token).toMatchObject({ turn: "idle", modal: "none", composer: "draft" });
+      expect(screen.frame?.placeholder, token).toBe(false);
+      expect(screen.frame?.interior.text, token).toBe(token);
+    }
+  });
+
   it("keeps real typed drafts in default fg or mixed runs as composer draft", () => {
     const plainDraft = readScreen(agyScreen(`${ESC}[0m${ESC}[38;5;12m>${ESC}[0m fix the failing tests`, true), "agy", AGY);
     expect(plainDraft.surface).toMatchObject({ turn: "idle", modal: "none", composer: "draft" });
