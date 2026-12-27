@@ -3742,10 +3742,11 @@ export function AgentChat({
 
               OUTSIDE the bottom region's zen `Collapse`, on purpose. The card is the pane's own
               dialog, not Collie's chrome, and zen hides only chrome; inside that row a dialog would
-              vanish with the belt. Nothing comes between it and the chrome block while it shows:
-              the statusline strip and the agents footer both need a live input box at the tail, and
-              every card means there is none (the completion popup's box has a popup under it, not
-              a statusline run). */}
+              vanish with the belt. Nothing comes between a dialog card and the chrome block: the
+              statusline strip and the agents footer both need an input box at the tail, most dialogs
+              leave none, and for a dialog drawn OVER a box that stays on screen (#947) both stand
+              down on `dialogPresent` below. A notice card over a live box owns no keyboard, so it
+              keeps them. */}
           {/* A hook-held permission (M56 spec 12): the request a subagent holds with no dialog on the
               screen, or the outcome note of a held request (Sent, answered at the desk, voided). It
               sits where the docked card sits, and answers through the same ask route, no key sent. */}
@@ -3890,8 +3891,11 @@ export function AgentChat({
                   `Collapse`, which DESIGN.md §1 names as the only sanctioned way an in-flow surface
                   arrives or leaves — a bare conditional here is the §2 fault at its full height, the
                   mirror teleporting 50px twice per message. `Collapse` also UNMOUNTS at the end of the
-                  exit, so nothing is left focusable behind a row that is not on screen. */}
-              <Collapse open={!composing && statusLineShown && statusLines.length > 0}>
+                  exit, so nothing is left focusable behind a row that is not on screen.
+
+                  Stands down for a dialog card too (`dialogPresent`): on a phone these rows take the
+                  height the docked card needs to show its last button. */}
+              <Collapse open={!dialogPresent && !composing && statusLineShown && statusLines.length > 0}>
                 {statusLineShown && statusLines.length > 0 && (
                 <div
                   className={cn(
@@ -3931,8 +3935,9 @@ export function AgentChat({
 
               {/* Background agents, under the statusline as the TUI drew them. Its own element and its
                   own budget, one row until tapped (agents-footer.tsx). Stands down with the strip
-                  while the keyboard is up, through `Collapse` for the same DESIGN.md reason. */}
-              <Collapse open={!composing && statusLineShown && agentsFooter.length > 0}>
+                  while the keyboard is up or a dialog card shows, through `Collapse` for the same
+                  DESIGN.md reason. */}
+              <Collapse open={!dialogPresent && !composing && statusLineShown && agentsFooter.length > 0}>
                 {statusLineShown && agentsFooter.length > 0 && <AgentsFooter rows={agentsFooter} face={mirrorFace} />}
               </Collapse>
 
