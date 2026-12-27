@@ -266,6 +266,12 @@ describe("parity with the old walk on the real corpus", () => {
     "claude--v2323-rc-on-slash-list--w100.txt",
     // A draft taller than the box (2.1.331): the `↑ 5 more` edge stands where the `❯` row would be.
     "claude--v2331-draft-scrolled-up--w59.txt",
+    // A select dialog drawn over the live box (2.1.348's auto mode setup prompt): the box stays on screen under
+    // it. The dialog holds the keys, which harness/claude/dialog-over-box.ts reads; the box is still a box.
+    "claude--v2348-dialog-over-box--w57.txt",
+    "claude--v2348-dialog-over-box-statusline--w119.txt",
+    "claude--v2348-dialog-over-box-statusline-moved--w119.txt",
+    "claude--v2351-dialog-over-box-six-rows-under--w94.txt",
     // Claude Code 2.1.333's agents panel (lab 2026-12-01, issue 885): under the box with no, an empty or a slow
     // statusline, and a fresh box before a slow statusline prints. An agent's own view opened from the panel has a
     // box of its own (issue 879); with the focus in that box or on the panel's `❯ ◯ main` row this walk finds none.

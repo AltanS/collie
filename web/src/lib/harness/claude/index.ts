@@ -19,6 +19,7 @@ import { detectResumePickerRegion } from "./resume";
 import { detectSwitchModelRegion } from "./switch-model";
 import { detectMarketplacesRegion } from "./marketplaces";
 import { detectMenuRegion } from "./menu";
+import { detectDialogOverBox, dialogOverBoxShown } from "./dialog-over-box";
 import { detectAutocompleteRegion } from "./autocomplete";
 import { detectAbovePromptNotice } from "./above-prompt-notice";
 import { detectAuthBox } from "./auth-box";
@@ -213,6 +214,17 @@ export function claudeBuildBlocks(input: StyledLine[]): Block[] {
     return blocks;
   }
 
+  // A select DIALOG drawn over the live box (dialog-over-box.ts): the box is still on screen, so the
+  // generic menu above declines it, but the dialog holds the keys. The rows under it stay as they are.
+  const overBox = detectDialogOverBox(lines);
+  if (overBox) {
+    const before = trimTrailingBlank(lines.slice(0, overBox.startLine));
+    const blocks: Block[] = [];
+    if (before.length > 0) blocks.push({ kind: "raw", lines: before });
+    blocks.push({ kind: "menu", menu: overBox.model, lines: lines.slice(overBox.startLine, overBox.endLine + 1) });
+    return blocks;
+  }
+
   // A NOTICE above the live box (above-prompt-notice.ts): a card on a screen whose input box keeps the
   // keyboard. Every grammar above needs the box gone or a footer that names keys, so none claims it;
   // the transcript above the notice stays raw, and the box is stripped as on any idle screen.
@@ -296,6 +308,7 @@ const CLAUDE_DIALOG_DETECTORS: readonly DialogDetector[] = [
   { name: "login-methods", detect: onPrepared(detectLoginMethodsRegion) },
   { name: "sign-in", detect: onPrepared((lines) => detectSignInCard(lines, CLAUDE_IDLE)) },
   { name: "menu", detect: onPrepared(detectMenuRegion) },
+  { name: "dialog-over-box", detect: onPrepared(detectDialogOverBox) },
   { name: "above-prompt-notice", detect: onPrepared(detectAbovePromptNotice) },
   { name: "auth-box", detect: onPrepared(detectAuthBox) },
   { name: "autocomplete", detect: onPrepared((lines) => (inputBoxTail(lines) === "autocomplete" ? detectAutocompleteRegion(lines) : null)) },
@@ -331,7 +344,12 @@ export const claudeAdapter: HarnessAdapter = {
   extractInputDraft,
   // The reply path's pre-flight: Claude's input box is exactly what `hasInputBox` finds, and its
   // absence is exactly the condition under which typing lands in a modal instead (#34's shape).
-  composerReady: (lines) => hasInputBox(dropClosingRule(dropTaskChecklist(lines))),
+  // A select dialog drawn over the box (dialog-over-box.ts) holds the keys while the box stays on
+  // screen, so the box is found and still not what a key reaches.
+  composerReady: (lines) => {
+    const prepared = dropClosingRule(dropTaskChecklist(lines));
+    return hasInputBox(prepared) && !dialogOverBoxShown(prepared);
+  },
   // The way OUT of a Claude modal, for the unread-dialog card (.adr/0053). Every Claude footer that
   // names one names `Esc to cancel` — the `/model` picker, the rewind screen, the config screens and
   // the `/effort` slider all print it, and `claude/markers.ts` treats the phrase as background chrome
@@ -343,7 +361,11 @@ export const claudeAdapter: HarnessAdapter = {
   // under a starting or exiting Claude shows none of these.
   // The first-run theme step names no key at all; its own words, named in the profile
   // (`idle.dialogRows`), say a dialog holds the keys, so the composer never types into it.
-  modalOnScreen: (lines) => tailNamesAKey(lines) || dialogRowShown(lines, CLAUDE_IDLE),
+  // A select dialog drawn over the live box names its keys above the box, and the rows under the box may
+  // push its footer out of the last rows tailNamesAKey reads: it holds the keys all the same
+  // (dialog-over-box.ts), so the card offers its way out where no menu card lifts.
+  modalOnScreen: (lines) =>
+    tailNamesAKey(lines) || dialogRowShown(lines, CLAUDE_IDLE) || dialogOverBoxShown(dropClosingRule(dropTaskChecklist(lines))),
   dialogDetectors: CLAUDE_DIALOG_DETECTORS,
   // Long sends never appear in the box as themselves — Claude collapses them into `[Pasted text #N
   // +M lines]` — so the reply guard's literal match can't verify them and the send stalls. These two

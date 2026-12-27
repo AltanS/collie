@@ -1580,6 +1580,56 @@
    "version": "2.1.336",
    "state": "dialog"
   },
+  "claude--v2348-dialog-over-box--w57.txt": {
+   "harness": "claude",
+   "version": "2.1.348",
+   "state": "dialog"
+  },
+  "claude--v2348-dialog-over-box-statusline--w119.txt": {
+   "harness": "claude",
+   "version": "2.1.348",
+   "state": "dialog"
+  },
+  "claude--v2348-dialog-over-box-statusline-moved--w119.txt": {
+   "harness": "claude",
+   "version": "2.1.348",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-form--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-form-toggled--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-pick--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-pick-toggled--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-dialog-over-box-six-rows-under--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-review--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-review-cut--w54.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
   "claude--v2302-preview-wrapped-rule--w141.txt": {
    "harness": "claude",
    "version": "2.1.302",

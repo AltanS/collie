@@ -1,0 +1,88 @@
+[0m[38;2;215;119;87m ▐[0m[38;2;215;119;87m[48;2;0;0;0m▛███▛█   [0m[1mClaude Code [0m[38;2;168;168;168mv2.1.352[0m
+[0m[38;2;215;119;87m▝▜[0m[38;2;215;119;87m[48;2;0;0;0m█████[0m[38;2;215;119;87m█▀  [0m[38;2;168;168;168mHaiku 5.5 · Claude subscription[0m
+[0m[38;2;215;119;87m ▝▝   ▝▝   [0m[38;2;168;168;168m/tmp/claude-lab/obx-v2348----/work[0m
+
+
+[0m[38;2;168;168;168m[48;2;50;50;50m❯ [0m[38;2;255;255;255m[48;2;50;50;50msay hi[0m[48;2;50;50;50m                                                                                      [0m
+
+[0m[38;2;255;255;255m● [0mHi! What can I help you with today? I'm in [0m[38;2;177;185;249m/tmp/claude-lab/over-box-v2348----------/work[0m,
+  which isn't a git repository yet.
+
+[0m[38;2;168;168;168m✻ Sautéed for 1s · done 12:58 PM[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[0m[38;2;177;185;249m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔[0m
+  [0m[1m[38;2;177;185;249mTeach auto mode about your environment?[0m
+
+  Claude Code reads this project, your recent Claude sessions, and optionally your shell
+  history and other repositories. Claude analyzes this data and customizes auto mode to make
+  better decisions.
+
+    How you use Claude here     Mixed
+  [0m[38;2;177;185;249m❯[0m [0m[38;2;177;185;249mAlso scan shell history[0m     [0m[38;2;177;185;249moff[0m
+    Also scan your other repos  off
+
+    Continue
+
+  [0m[38;2;168;168;168m↑/↓ to navigate · space to toggle · esc to cancel[0m

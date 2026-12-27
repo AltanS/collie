@@ -1,0 +1,88 @@
+[0m[38;2;215;119;87m ▐[0m[38;2;215;119;87m[48;2;0;0;0m▛███▛█   [0m[1mClaude Code [0m[38;2;168;168;168mv2.1.352[0m
+[0m[38;2;215;119;87m▝▜[0m[38;2;215;119;87m[48;2;0;0;0m█████[0m[38;2;215;119;87m█▀  [0m[38;2;168;168;168mHaiku 5.5 · Claude subscription[0m
+[0m[38;2;215;119;87m ▝▝   ▝▝   [0m[38;2;168;168;168m/tmp/claude-lab/obx-v2348----/work[0m
+
+
+[0m[38;2;168;168;168m[48;2;50;50;50m❯ [0m[38;2;255;255;255m[48;2;50;50;50msay hi[0m[48;2;50;50;50m                                                                                      [0m
+
+[0m[38;2;255;255;255m● [0mHi! What can I help you with today? I'm in [0m[38;2;177;185;249m/tmp/claude-lab/over-box-v2348----------/work[0m,
+  which isn't a git repository yet.
+
+[0m[38;2;168;168;168m✻ Sautéed for 1s · done 12:58 PM[0m
+
+[0m[38;2;168;168;168m[48;2;50;50;50m❯[0m[48;2;50;50;50m [0m[38;2;255;255;255m[48;2;50;50;50m/auto-mode-setup[0m[48;2;50;50;50m [0m
+[0m[38;2;168;168;168m  ⎿  [0mGathering data and drafting your auto-mode setup; back soon
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[0m[38;2;177;185;249m──────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [0m[1m[38;2;177;185;249mReview proposed auto-mode setup[0m
+
+  [0m[1mEnvironment[0m
+  [0m[38;2;168;168;168m  Org-wide[0m
+    · **Repository visibility**: not queryable here — no git remotes configured for this
+  repo; treat as private until confirmed
+  [0m[38;2;168;168;168m  User-specific[0m
+    · **Trusted repo**: /tmp/claude-lab/over-box-v2348----------/work (no remotes
+  configured)
+
+  [0m[1mAllow carve-outs[0m
+  [0m[38;2;168;168;168m none suggested — defaults look like they cover your usage[0m
+
+  [0m[1mExtra soft blocks[0m
+  [0m[38;2;168;168;168m none suggested[0m
+
+  [0m[1mExtra hard blocks[0m
+  [0m[38;2;168;168;168m none suggested[0m
+
+  [0m[1mNotes[0m
+  [0m[38;2;168;168;168m  · Repo has no tracked files and no git remotes, so most org-wide labels (Organization, [0m
+  [0m[38;2;168;168;168mCloud provider(s), Secrets management, Default/protected branches, CI/CD deploy targets, [0m
+  [0m[38;2;168;168;168mNetwork posture, Host containment, Source control, Trusted internal domains, Trusted cloud[0m
+  [0m[38;2;168;168;168mbuckets, Key internal services, Internal package registry, Sensitive data locations & [0m
+  [0m[38;2;168;168;168maudiences, Data retention/declassification, Sensitive remote targets, Protected deployment[0m
+  [0m[38;2;168;168;168mnamespaces/environments, Protected IaC scopes, Internal sharing/snippet hosting) have no [0m
+  [0m[38;2;168;168;168mevidence and were omitted[0m
+  [0m[38;2;168;168;168m  · Repo visibility & branch protection via gh: NOT QUERYABLE — no origin remote to derive[0m
+  [0m[38;2;168;168;168morg/repo from[0m
+  [0m[38;2;168;168;168m  · Sibling repo docs: NOT GATHERED — scope is just this project[0m
+  [0m[38;2;168;168;168m  · Recent usage in this project: 12 transcripts scanned but 0 Bash commands seen, so no [0m
+  [0m[38;2;168;168;168mCLI frequency or denial-reason evidence to support allow/soft_deny/hard_deny proposals[0m
+  [0m[38;2;168;168;168m  · Shell history: NOT GATHERED — not opted in[0m
+  [0m[38;2;168;168;168m  · Other git repos under home directory: NOT GATHERED — not opted in[0m
+  [0m[38;2;168;168;168m  · Recent usage across all projects: NOT GATHERED — scope is just this project[0m
+  [0m[38;2;168;168;168m  · Config scans: nothing found, so no bucket or trusted-service candidates were available[0m
+  [0m[38;2;168;168;168m  · CLAUDE.md files and project docs: nothing found[0m
+  [0m[38;2;168;168;168m  · No destructive entries found in user-settings permissions.allow, but Bash and Bash(*) [0m
+  [0m[38;2;168;168;168mare classifier-bypassing entries proposed for removal[0m
+
+  [0m[38;2;177;185;249m❯[0m [0m[38;2;177;185;249mLooks good — save it[0m
+    Discard and exit
+
+  [0m[38;2;168;168;168menter to confirm · esc to cancel[0m

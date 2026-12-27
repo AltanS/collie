@@ -3363,6 +3363,94 @@
   "frame": null
  },
  {
+  "fixture": "claude--v2348-dialog-over-box--w57.txt",
+  "frame": {
+   "top": 33,
+   "prompt": 34,
+   "bottom": 35,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 36,
+    "last": 36
+   },
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2348-dialog-over-box-statusline--w119.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 34,
+    "last": 38
+   },
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2348-dialog-over-box-statusline-moved--w119.txt",
+  "frame": {
+   "top": 31,
+   "prompt": 32,
+   "bottom": 33,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 34,
+    "last": 38
+   },
+   "footer": null
+  }
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-form--w94.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-form-toggled--w94.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-pick--w94.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-pick-toggled--w94.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-review--w94.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-auto-mode-setup-review-cut--w54.txt",
+  "frame": null
+ },
+ {
+  "fixture": "claude--v2351-dialog-over-box-six-rows-under--w94.txt",
+  "frame": {
+   "top": 79,
+   "prompt": 80,
+   "bottom": 81,
+   "label": null,
+   "text": "",
+   "placeholder": false,
+   "status": {
+    "first": 82,
+    "last": 87
+   },
+   "footer": null
+  }
+ },
+ {
   "fixture": "claude--v2353-transcript-survey-wrapped-head--w69.txt",
   "frame": {
    "top": 8,

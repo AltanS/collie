@@ -134,6 +134,12 @@ const ANCHORED_DIALOG_MISSES = [
   // above the still-visible framed editor, past the tail anchor. Under the pi profile, overlayRows
   // marks it unreadable and it never reads free.
   "pi--v1100-opentui-settings-overlay--w120.txt",
+  // Claude Code 2.1.348's select dialog drawn over its live box, with a five-row statusline under the box: the box
+  // and the statusline sit between the footer and the tail. Under the claude profile the dialog-over-box reader
+  // lifts it and it never reads free.
+  "claude--v2348-dialog-over-box-statusline--w119.txt",
+  "claude--v2348-dialog-over-box-statusline-moved--w119.txt",
+  "claude--v2351-dialog-over-box-six-rows-under--w94.txt",
 ];
 
 /** The one shell screen the anchored reading fires on: a dev server's key list ("press r + enter to restart") that waits for a key. */

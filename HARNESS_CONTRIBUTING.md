@@ -173,6 +173,10 @@ What your adapter must satisfy (all pinned by `describeAdapterConformance`):
    `revision` is a stub, so it is the entire race guard (the generic one — see the next section).
 4. Menu detection runs **last**, after every specific grammar you have, and must decline a screen with
    a live input box; your `composerReady` must answer `false` while the modal is up.
+   The one exception is a select dialog drawn ABOVE a box that stays on screen while the dialog holds
+   the keys (Claude Code 2.1.348's auto mode setup offer, `harness/claude/dialog-over-box.ts`): it
+   lifts only under a title a capture shows, its region binds through the box's bottom edge
+   (`MenuModel.overBox`), and `composerReady` answers `false` for that layout whatever its title.
 5. **When the screen prints the WHOLE scale the arrows move along, put it in
    `nav.leftRight.values`** — the values in the order the screen printed them on one row, with
    `label` one of them. The card then renders one tappable chip per value and sends a tap as the
