@@ -752,6 +752,13 @@ export interface Profile {
          * or a new row, still moves the screen. Optional.
          */
         readonly ticks?: true;
+        /**
+         * Snow may fall over the rows above the box (Claude Code over a fresh chat): lone one-dot
+         * braille, `*` and `✻` marks, and the hint that turns it off. The Send Protocol then reads
+         * those marks above the box as blank; a row that changes any other character, or a new row
+         * of text, still moves the screen. Optional.
+         */
+        readonly snow?: true;
       };
       readonly below: {
         readonly maxRows: number;
@@ -1484,15 +1491,17 @@ function parseVersions(value: JsonValue | undefined, path: string): [VersionRang
  * problem throws a {@link ProfileError} that names the field path.
  */
 
-/** `idle.volatile.above`: its row count, and `losesText` and `ticks` only when the profile sets them (each may only be true). */
+/** `idle.volatile.above`: its row count, and `losesText`, `ticks` and `snow` only when the profile sets them (each may only be true). */
 function volatileAbove(node: JsonObject): Profile["idle"]["volatile"]["above"] {
   const maxRows = whole(field(node, "maxRows", "idle.volatile.above"), "idle.volatile.above.maxRows", 0);
   if (node.losesText !== undefined && node.losesText !== true) fail("idle.volatile.above.losesText", "must be true when present");
   if (node.ticks !== undefined && node.ticks !== true) fail("idle.volatile.above.ticks", "must be true when present");
-  if (node.losesText === true && node.ticks === true) return { maxRows, losesText: true, ticks: true };
-  if (node.losesText === true) return { maxRows, losesText: true };
-  if (node.ticks === true) return { maxRows, ticks: true };
-  return { maxRows };
+  if (node.snow !== undefined && node.snow !== true) fail("idle.volatile.above.snow", "must be true when present");
+  let above: Profile["idle"]["volatile"]["above"] = { maxRows };
+  if (node.losesText === true) above = { ...above, losesText: true };
+  if (node.ticks === true) above = { ...above, ticks: true };
+  if (node.snow === true) above = { ...above, snow: true };
+  return above;
 }
 
 /** `idle.volatile.below.footerRows`: each row a unique name and a pattern that cannot match a blank row. */
