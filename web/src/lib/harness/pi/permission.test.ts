@@ -71,7 +71,7 @@ describe("pi-permission-system's dialog", () => {
   });
 
   it("reads pi-permission-system 53's six options over a painted footer and Fabric's panel", () => {
-    // Field case 2026-12-18 (PS-5): Edit pattern and Save as a rule… under the four answers, the pointer
+    // Field case 2026-12-18: Edit pattern and Save as a rule… under the four answers, the pointer
     // moved to (s), a two-row painted footer, then a blank row and Fabric's activity panel.
     const paint = (text: string) => `\x1b[38;2;244;244;245m${text}\x1b[0m`;
     const screen = [
@@ -84,10 +84,10 @@ describe("pi-permission-system's dialog", () => {
       "  (p) Save as a rule…",
       "",
       DIALOG.at(-2)!,
-      paint("🤖 claude-bridge/opus-5-5 • 🧠 medium • 📁 pi-stack • 🌿 main"),
+      paint("🤖 claude-bridge/opus-5-5 • 🧠 medium • 📁 demo-app • 🌿 main"),
       paint("● 🐴 ponytail: ⚡ FULL • trusted | ▸Claude 5h 2% · staging: 1"),
       "",
-      paint("● PS-5 Run night audit (batch) · 1m57s"),
+      paint("● TASK-1 Run nightly check (a) · 1m57s"),
       ...[1, 2, 3, 4, 5].map((n) => paint(`○ shell-${n} spilled · 9h22m · sleep 60`)),
       paint("↓ 2 more"),
     ];
@@ -100,6 +100,16 @@ describe("pi-permission-system's dialog", () => {
     ]);
     const other = screen.map((t) => (t === "  (p) Save as a rule…" ? "  (p) Something new" : t));
     expect(detectPiPermission(rows(other))).toBeNull();
+  });
+
+  it("declares a tail window for a tall footer, and draws no card past the bridge's widest one", () => {
+    const paint = (i: number) => `\x1b[38;2;244;244;245mstatus ${i}\x1b[0m`;
+    const under = (count: number) =>
+      detectPiPermission(rows([...DIALOG.slice(0, -1), ...Array.from({ length: count }, (_, i) => paint(i))]));
+    expect(under(5)!.model.bindTail).toBeUndefined();
+    expect(under(6)!.model.bindTail).toBe(8);
+    expect(under(10)!.model.bindTail).toBe(12);
+    expect(under(11)).toBeNull();
   });
 
   it("reads the subagent title", () => {
