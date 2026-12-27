@@ -41,7 +41,8 @@ export function isLocalAddress(address: string): boolean {
 /**
  * The Collie harness name for each program name the core has been seen to report in `status.app`,
  * where it is not already a Collie name. Claude Code reports `claude-code` (probed on the live
- * core). A name that IS a Collie harness name maps to itself without an entry.
+ * core). A name that IS a Collie harness name maps to itself without an entry, a name-only one too
+ * (`devin`, `MUX_NAME_ONLY_AGENT_NAMES`): the Devin CLI reports `devin` and runs as `devin` (issue 969).
  */
 const AGENT_BY_APP = new Map<string, string>([
   ["claude-code", "claude"],

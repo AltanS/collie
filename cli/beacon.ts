@@ -8,6 +8,7 @@ import { HOOK_TARGET_FILE, HOOK_TARGETS_MAX, hookTargetsDir, parseHookTarget, ty
 import { AGENT_SESSION_ID, edgeModelOf, edgeSourceOf } from "../bridge/beacon/parse.ts";
 import { procStatPath, readStartTimeWith, startTimeProbe, type StartTimeCommand } from "../bridge/beacon/liveness.ts";
 import { HOST } from "../bridge/host.ts";
+import { MUX_AGENT_NAMES } from "../bridge/mux/agents.ts";
 import { win32ProcessInfo, win32StartTime } from "../bridge/win32-process.ts";
 import {
   BEACON_SCHEMA_VERSION,
@@ -220,6 +221,8 @@ export interface BeaconEmitDeps {
   readStdin(): Promise<string>;
   /** The agent's pid — `agentPidOf(process.ppid, …)` in production (see the header's probe note). */
   readonly agentPid: number;
+  /** That process's name, from the same climb ({@link agentProcessOf}). Absent or null: unknown, and the hook runs. */
+  readonly agentComm?: string | null;
   /** Injected so a test can pin the heartbeat; production leaves it. */
   readonly now?: () => number;
   /** This process's uid: a spool or registry folder another user owns is not written into. Absent off POSIX. */
@@ -274,25 +277,61 @@ export const SHELL_COMMS: ReadonlySet<string> = new Set(["sh", "dash", "bash", "
 /** How many shells {@link agentPidOf} climbs past. `sh -c` under a wrapper is two at most; the third is slack. */
 const SHELL_HOPS_MAX = 3;
 
+/** What the climb found: the agent's pid, and its name when it was read. */
+export interface AgentProcess {
+  readonly pid: number;
+  readonly comm: string | null;
+}
+
 /**
- * The agent's pid for a hook that started as `start` (`process.ppid`).
+ * The agent's process for a hook that started as `start` (`process.ppid`).
  *
  * bash and the macOS `sh` exec the hook's last command, so `start` is the agent. dash forks it and
  * waits, so `start` is a shell that dies with the hook, and every beacon recorded against it reads
  * expired (issue 689). While the process at the current pid is a shell this climbs to its parent, at
  * most {@link SHELL_HOPS_MAX} times and never to pid 1 or below: a process whose parent is 0 or 1
  * stays where it is. The first non-shell pid is the answer. A process that cannot be read keeps the
- * pid already reached, so every failure ends at today's behaviour.
+ * pid already reached with no name, so every failure ends at today's behaviour.
  */
-export function agentPidOf(start: number, read: (pid: number) => ProcessInfo | null): number {
+export function agentProcessOf(start: number, read: (pid: number) => ProcessInfo | null): AgentProcess {
   let pid = start;
   for (let hop = 0; hop < SHELL_HOPS_MAX; hop += 1) {
     const info = read(pid);
-    if (info === null || !SHELL_COMMS.has(info.comm)) return pid;
-    if (info.ppid <= 1) return pid;
+    if (info === null) return { pid, comm: null };
+    if (!SHELL_COMMS.has(info.comm) || info.ppid <= 1) return { pid, comm: info.comm };
     pid = info.ppid;
   }
-  return pid;
+  return { pid, comm: null };
+}
+
+/** The pid of {@link agentProcessOf} alone. */
+export function agentPidOf(start: number, read: (pid: number) => ProcessInfo | null): number {
+  return agentProcessOf(start, read).pid;
+}
+
+/** A Nix wrapper's name for the program it wraps: `.devin-wrapped` runs `devin`. */
+const NIX_WRAPPED = /^\.(.+)-wrapped_*$/u;
+
+/**
+ * Whether the process that ran this Claude hook is an agent Collie knows under ANOTHER name.
+ *
+ * Other agents import Claude Code's settings and run its hooks as their own: the Devin CLI reads the
+ * hooks of `~/.claude/settings.json` unless told not to (docs.devin.ai, "Configuration Import", read
+ * 2026-12-27). Everything these verbs write says `harness: "claude"`, so there the pane would read as
+ * Claude (issue 969). Such a run writes nothing and holds nothing.
+ *
+ * IT JUDGES ONE PROCESS, THE ONE THAT RAN THE HOOK (past its shells), AND NEVER A FURTHER ANCESTOR. A
+ * real Claude often runs under another agent, which started it in a shell; a walk to the top would mute
+ * its hooks. And it names the others, never Claude: a name it does not know (`node`, a wrapper, a
+ * version number), or one that could not be read, runs the hook as before.
+ */
+export function isOtherAgent(comm: string | null | undefined): boolean {
+  if (comm === null || comm === undefined) return false;
+  const lower = comm.toLowerCase();
+  const name = NIX_WRAPPED.exec(lower)?.[1] ?? lower;
+  if (name === BEACON_HARNESS) return false;
+  // A pane name (`devin`), or the binary behind one (`cursor-agent`, `kiro-cli`).
+  return MUX_AGENT_NAMES.includes(name) || [...loadProfiles().values()].some((profile) => profile.identity.binary === name);
 }
 
 /**
@@ -584,6 +623,8 @@ export async function cmdBeaconEmit(deps: BeaconEmitDeps): Promise<number> {
     const markers = readEnvMarkers(deps.ctx.env);
     // Not in a multiplexer Collie can join a beacon to: nothing to say, and nothing read.
     if (markers.length === 0) return EXIT.OK;
+    // Another agent that imported Claude Code's hooks: this pane is not Claude's to name.
+    if (isOtherAgent(deps.agentComm)) return EXIT.OK;
 
     const payload = asObject(JSON.parse(await deps.readStdin()));
     if (payload === null) return EXIT.OK;

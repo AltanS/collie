@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { AGENT_ALIASES, KNOWN_HARNESS_NAMES } from "../journal/registry.ts";
 import { registeredAgents } from "../../web/src/lib/harness/registry.ts";
-import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
-import { isMuxAgentName, MUX_AGENT_NAMES, MUX_PROFILE_ONLY_AGENT_NAMES, MUX_SCREENLESS_AGENT_NAMES } from "./agents.ts";
+import { findProfile, loadProfiles } from "../../web/src/lib/surface/profile.ts";
+import { isMuxAgentName, MUX_AGENT_NAMES, MUX_NAME_ONLY_AGENT_NAMES, MUX_PROFILE_ONLY_AGENT_NAMES, MUX_SCREENLESS_AGENT_NAMES } from "./agents.ts";
 import { agentNameProblems } from "./conformance.ts";
 import type { MuxPane } from "./types.ts";
 
@@ -12,9 +12,9 @@ import type { MuxPane } from "./types.ts";
 // crew-level-contract.test.ts does: the list must be exactly what the two readers answer to.
 
 describe("the contract's agent names are the names Collie's readers answer to", () => {
-  test("the list is the screen readers, the journal readers, the journal's aliases and the profile-only names", () => {
+  test("the list is the screen readers, the journal readers, the journal's aliases, the profile-only names and the name-only names", () => {
     const readers = new Set([...registeredAgents(), ...KNOWN_HARNESS_NAMES, ...Object.keys(AGENT_ALIASES)]);
-    expect([...MUX_AGENT_NAMES]).toEqual([...readers, ...MUX_PROFILE_ONLY_AGENT_NAMES].toSorted());
+    expect([...MUX_AGENT_NAMES]).toEqual([...readers, ...MUX_PROFILE_ONLY_AGENT_NAMES, ...MUX_NAME_ONLY_AGENT_NAMES].toSorted());
   });
 
   test("a profile-only name has an input profile and no reader", () => {
@@ -23,6 +23,22 @@ describe("the contract's agent names are the names Collie's readers answer to", 
       expect(loadProfiles().has(name)).toBe(true);
       expect(readers.has(name)).toBe(false);
     }
+  });
+
+  test("a name-only name has no reader and no profile, by its id or its binary: a send to it stays blind", () => {
+    const readers = new Set([...registeredAgents(), ...KNOWN_HARNESS_NAMES, ...Object.keys(AGENT_ALIASES)]);
+    const profiled = new Set([...loadProfiles().values()].flatMap((profile) => [profile.id, profile.identity.binary]));
+    for (const name of MUX_NAME_ONLY_AGENT_NAMES) {
+      expect(readers.has(name)).toBe(false);
+      expect(profiled.has(name)).toBe(false);
+      expect(findProfile(loadProfiles(), name) ?? null).toBeNull();
+    }
+  });
+
+  test("every name with no reader is in exactly one of the two lists that say why", () => {
+    const readers = new Set([...registeredAgents(), ...KNOWN_HARNESS_NAMES, ...Object.keys(AGENT_ALIASES)]);
+    const unread = MUX_AGENT_NAMES.filter((name) => !readers.has(name));
+    expect(unread).toEqual([...MUX_PROFILE_ONLY_AGENT_NAMES, ...MUX_NAME_ONLY_AGENT_NAMES].toSorted());
   });
 
   test("shell and every harness name pass; a multiplexer's own id does not", () => {

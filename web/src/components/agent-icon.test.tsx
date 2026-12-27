@@ -96,6 +96,12 @@ describe("AgentIcon", () => {
     expect(el.querySelector("svg")).toBeNull(); // fallback is text, not a brand mark
   });
 
+  // The Devin CLI is a name Collie knows and draws no logo for (issue 969).
+  it("draws Devin as the initials tile", () => {
+    render(<AgentIcon agent="devin" />);
+    expect(screen.getByRole("img", { name: "devin icon" })).toHaveTextContent("DE");
+  });
+
   it("renders a fallback (no crash) for null / undefined agents", () => {
     const { rerender } = render(<AgentIcon agent={null} />);
     expect(screen.getByRole("img")).toBeInTheDocument();

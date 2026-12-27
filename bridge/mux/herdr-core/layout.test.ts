@@ -244,6 +244,7 @@ describe("status and app words", () => {
     ["codex", "codex"],
     ["pi", "pi"],
     ["cursor-agent", "cursor"],
+    ["devin", "devin"],
     ["gemini-cli", null],
     ["", null],
   ])("app %s is harness %s", (app, harness) => {
