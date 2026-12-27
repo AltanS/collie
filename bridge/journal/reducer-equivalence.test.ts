@@ -562,12 +562,14 @@ describe("claude: subagent returns read the same torn or whole", () => {
   const queued = (operation: string, content: string) => row({ type: "queue-operation", operation, content });
   const delivered = (uuid: string, content: string) => row({ type: "user", uuid, timestamp: "2026-12-23T09:00:05.000Z", message: { role: "user", content } });
   const handback = text.split("\n")[3]!;
+  const flagged = handback.replace('"handback":true', '"handback":true,"flagged":true,"handbackNote":"SECURITY WARNING: lab"');
   const failed = notification(pointer, "failed");
   // How a pointer settles the card, in each order it can meet its hand-back.
   const POINTER_CASES = {
     "a delivered pointer with no hand-back": [delivered("p1", notification(pointer))],
     "a failed pointer with no hand-back": [delivered("p1", failed)],
     "a hand-back, then a failed pointer": [handback, delivered("p1", failed)],
+    "a flagged hand-back, then its pointer": [flagged, delivered("p1", notification(pointer))],
     "a failed pointer queued before its hand-back and delivered after it": [queued("enqueue", failed), handback, queued("remove", failed), delivered("p1", failed)],
     "a waiting pointer, then the hand-back and its pointer": [delivered("p1", notification(waiting)), handback, delivered("p2", notification(pointer))],
   } satisfies Record<string, string[]>;

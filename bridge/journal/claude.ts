@@ -681,6 +681,21 @@ function handbackOrigin(origin: JsonValue | undefined): JsonObject | null {
   return record !== null && record.kind === "peer" && record.handback === true ? record : null;
 }
 
+/**
+ * What a hand-back puts on the card, or null when it carries no text: the report alone, or for a `flagged`
+ * one the report under Claude Code's security warning. Its own field notes (read in 2.1.358) say `flagged`
+ * marks a report auto mode's review blocked or could not judge, delivered under the warning `handbackNote`
+ * carries, and ask to show both. `body` holds the same warning over the framed report, so it stands in
+ * when the note is missing.
+ */
+function handbackText(origin: JsonObject): string | null {
+  const report = typeof origin.handbackReportText === "string" ? origin.handbackReportText : null;
+  const body = typeof origin.body === "string" ? origin.body : null;
+  if (origin.flagged !== true || report === null) return report ?? body;
+  const note = typeof origin.handbackNote === "string" ? origin.handbackNote.trim() : "";
+  return note === "" ? (body ?? report) : `${note}\n\n${report}`;
+}
+
 /** A field of an attachment row's own object (`row.attachment.<name>`), or undefined. */
 function attachmentField(row: JsonObject, name: string): JsonValue | undefined {
   return asRecord(row.attachment)?.[name];
@@ -1131,8 +1146,8 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // failure a pointer reported stays: that pointer may have come first, and only the next one clears it.
     const foldHandback = (origin: JsonObject): void => {
       const target = typeof origin.from === "string" ? asyncTasks.get(origin.from) : undefined;
-      const report = typeof origin.handbackReportText === "string" ? origin.handbackReportText : origin.body;
-      if (target === undefined || typeof report !== "string") return;
+      const report = handbackText(origin);
+      if (target === undefined || report === null) return;
       const prev = target.part.result;
       const failed = prev !== undefined && pointerFailures.has(prev);
       const held = settle(target, withError(toolResult(stripAnsi(report), false), failed));
