@@ -358,7 +358,10 @@ export function withAgentBeacons(
       if (!deps.hooksInstalled()) return snapshot;
       const scope = await deps.matcher.scope();
       if (scope === null) return snapshot;
-      const readings = await readBeacons(reader);
+      const { namespace } = deps.matcher;
+      const readings = await readBeacons(reader, (markers) =>
+        markers.some((marker) => marker.namespace === namespace && snapshot.panes.some((pane) => deps.matcher.matches(pane, marker, scope))),
+      );
       if (readings.length === 0) return snapshot;
       return { ...snapshot, panes: snapshot.panes.map((pane) => decoratePane(pane, readings, deps.matcher, scope, mode)) };
     },

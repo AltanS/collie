@@ -311,3 +311,41 @@ describe("foreign and future files", () => {
     });
   });
 });
+
+// Nothing deletes the beacon of a pane that closed, so the directory only grows. A file name is the
+// digest of the markers inside, so whose a file is needs one read, and only a listed pane's file more.
+describe("a beacon no listed pane asks about", () => {
+  function counted(...documents: ReturnType<typeof beacon>[]) {
+    const files: Record<string, string> = {};
+    for (const document of documents) files[beaconFileName(beaconKey(document.markers))] = JSON.stringify(document);
+    const reads: string[] = [];
+    const probed: number[] = [];
+    const directory: BeaconDirectory = {
+      list: () => Promise.resolve(Object.keys(files)),
+      read: (name) => (reads.push(name), Promise.resolve(files[name] ?? null)),
+    };
+    const probe: BeaconLiveness = { startTimeOf: (pid) => (probed.push(pid), Promise.resolve(LIVE_PID_START)) };
+    const forPanes = (...panes: string[]) =>
+      readBeacons({ directory, liveness: probe, now: () => NOW }, (markers) => markers.some((m) => panes.includes(m.pane)));
+    return { files, reads, probed, forPanes };
+  }
+  const CLOSED = beacon({ markers: [{ ...TMUX_MARKER, pane: "%9" }], pid: 77 });
+
+  test("is read once and never probed, while a listed pane's is read at every sweep", async () => {
+    const { reads, probed, forPanes } = counted(beacon(), CLOSED);
+    const live = beaconFileName(beaconKey([TMUX_MARKER]));
+    const closed = beaconFileName(beaconKey(CLOSED.markers));
+    for (let i = 0; i < 3; i++) expect((await forPanes("%7")).length).toBe(1);
+    expect(reads.filter((name) => name === live).length).toBe(3);
+    expect(reads.filter((name) => name === closed).length).toBe(1);
+    expect(probed).toEqual([LIVE_PID, LIVE_PID, LIVE_PID]);
+  });
+
+  test("is read again, as it now stands, once its pane is listed", async () => {
+    const { files, forPanes } = counted(CLOSED);
+    expect(await forPanes("%7")).toEqual([]);
+    files[beaconFileName(beaconKey(CLOSED.markers))] = JSON.stringify({ ...CLOSED, status: "idle" });
+    const back = (await forPanes("%9"))[0];
+    expect(back?.liveness === "live" ? back.status : null).toBe("idle");
+  });
+});
