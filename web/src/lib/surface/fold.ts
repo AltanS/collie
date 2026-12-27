@@ -271,15 +271,22 @@ function composerOf(frame: Frame | null, blocked: boolean): SurfaceComposer {
 
 /**
  * The input frame of a screen read ({@link findInputFrame}), with one more rule for a box scrolled past
- * its prompt row ({@link pastPrompt}): it stands only where the screen read without it shows no dialog
- * cue. Its anchors are an edge with a label and a plain rule, which a transcript row (an echo of such a
+ * its prompt row ({@link pastPrompt}): a numbered answer above it alone is no dialog, but any other
+ * cue rules it out. Its anchors are an edge with a label and a plain rule, which a transcript row (an echo of such a
  * box) and a rule may also draw over a dialog; there the screen reads as it does with no box at all, so
  * a dialog under it is never read as "no dialog". A box with its prompt row in view is taken as before.
  */
 export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile): Frame | null {
   const found = findInputFrame(rows, idle);
   if (found === null || !pastPrompt(found)) return found;
-  return readCuesFor(rows, null, idle).strength === "none" ? found : null;
+  const { strength, cues } = readCuesFor(rows, null, idle);
+  if (strength === "none") return found;
+  if (strength !== "weak" || cues.length !== 1 || cues[0]?.kind !== "numbered-list" || cues[0].row >= found.top) return null;
+  // The cue names only the first item. Check that the answer makes a list on its own and
+  // that it did not mask a second list of options under the box.
+  const above = readCuesFor(rows.slice(0, found.top), null, idle);
+  if (!above.cues.some((cue) => cue.kind === "numbered-list")) return null;
+  return readCuesFor(rows.slice(found.top), null, idle).strength === "none" ? found : null;
 }
 
 /** The Surface of one screen read, before time is applied. */
