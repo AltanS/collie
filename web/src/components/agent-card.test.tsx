@@ -57,6 +57,18 @@ describe("AgentCard's two lines", () => {
     expect(line2(container)).toHaveTextContent(/^webapp\s*›\s*review$/);
   });
 
+  // An agent Collie knows by name only, as herdr-core reports the Devin CLI (issue 969): its word, its
+  // initials tile and its state, with no logo and no reader behind them.
+  it("draws a Devin pane with its name, its tile and its state", () => {
+    const devin = agent({ agent: "devin", status: "done", lastActiveAt: 200, lastSeenAt: 100, tabLabel: undefined, programStatus: { state: "done", app: "devin", msg: "Devin finished" } });
+    const { container } = render(<AgentCard agent={devin} onClick={() => {}} />);
+
+    const top = line1(container)!;
+    expect(top).toHaveTextContent("devin");
+    expect(within(top).getByRole("img", { name: "devin icon" })).toHaveTextContent("DE");
+    expect(within(container).getByText("done")).toBeInTheDocument();
+  });
+
   it("still shows the place beneath a pane that has neither a tab nor a name", () => {
     const { container } = render(<AgentCard agent={agent()} onClick={() => {}} />);
 
