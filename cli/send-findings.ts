@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { MUX_NAME_ONLY_AGENT_NAMES } from "../bridge/mux/agents.ts";
 import type { DoctorRowSource } from "../bridge/report.ts";
 import { parseHeldEntry, type HeldEntry } from "../bridge/surface/holds.ts";
 import { parseSendRecord, type SendRecord } from "../bridge/surface/requests.ts";
@@ -47,12 +48,14 @@ export const SENDS_LOST_WARN_RATE = 0.3;
 /** The group of a receipt with an empty harness, as the `surface-*` rows name it. */
 const NO_HARNESS = "-";
 /**
- * The `-` group is informational only: its `sends--`, `holds--` and `screen--` rows always print `ok`
- * with their counts, and no warn or error rule reads it. A receipt with no harness comes from a shell
- * pane, and a shell has no agent to confirm a submit, so its outcomes (mostly `unknown`) say nothing
- * about whether sends reach a harness.
+ * The `-` group and a name-only agent are informational only: their `sends-*`, `holds-*` and
+ * `screen-*` rows always print `ok` with their counts, and no warn or error rule reads them. A
+ * receipt with no harness comes from a shell pane, and a name-only agent has no input profile;
+ * neither has an agent grammar to confirm a submit, so their outcomes (mostly `unknown`) say
+ * nothing about whether sends reach a harness.
  */
-const informational = (harness: string): boolean => harness === NO_HARNESS;
+const informational = (harness: string): boolean =>
+  harness === NO_HARNESS || MUX_NAME_ONLY_AGENT_NAMES.includes(harness);
 /** Outcomes that are the person's own choice: the send never asked the harness for anything. */
 const NOT_RECEIVED: ReadonlySet<SendOutcome> = new Set(["discarded", "cancelled"]);
 const SUCCEEDED: ReadonlySet<SendOutcome> = new Set(["sent", "effective", "steered"]);

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MUX_NAME_ONLY_AGENT_NAMES } from "../bridge/mux/agents.ts";
 import { HOLD_COMMAND_MS, HOLD_MS, HoldStore, parseHeldEntry, type HeldEntry } from "../bridge/surface/holds.ts";
 import { RequestStore, type RequestPhase } from "../bridge/surface/requests.ts";
 import { troubleStep } from "../web/src/lib/report/trouble.ts";
@@ -213,6 +214,16 @@ describe("sends rows (M71 spec 01)", () => {
     expect(claude.status).toBe("error");
   });
 
+  test("a name-only agent is informational too: blind sends say nothing about reaching it", () => {
+    for (const harness of MUX_NAME_ONLY_AGENT_NAMES) {
+      const row = rows(filesOf(times(12, { outcome: "unknown", reason: "no_evidence", harness }))).get(harness)!;
+      expect(row.check).toBe(`sends-${harness}`);
+      expect(row.status).toBe("ok");
+      expect(row.remedy).toBeNull();
+      expect(row.counts).toEqual({ unknown: 12 });
+    }
+  });
+
   test("every harness with a profile gets a row, one with no receipts says no sends and is ok", () => {
     const all = sendFindings({ ctx: { stateDir: STATE }, files: fakeFiles(filesOf([{ outcome: "sent", harness: "zed" }, { outcome: "sent", harness: "" }])), now: () => NOW });
     expect(all.map((f) => f.harness)).toEqual([...loadProfiles().keys(), "-", "zed"]);
@@ -334,12 +345,14 @@ describe("holds rows (M71 spec 02)", () => {
     expect(row!.holds.map((hold) => hold.cause)).toEqual([...HELD_CAUSES, null]);
   });
 
-  test("a hold with no harness is listed but never warns, however old", () => {
-    const [row] = holdRows(heldFiles([{ harness: "", ago: 60, cause: "not_free" }]));
-    expect(row!.check).toBe("holds--");
-    expect(row!.status).toBe("ok");
-    expect(row!.remedy).toBeNull();
-    expect(row!.holds).toHaveLength(1);
+  test("a hold with no harness or a name-only agent is listed but never warns, however old", () => {
+    for (const harness of ["", ...MUX_NAME_ONLY_AGENT_NAMES]) {
+      const [row] = holdRows(heldFiles([{ harness, ago: 60, cause: "not_free" }]));
+      expect(row!.check).toBe(harness === "" ? "holds--" : `holds-${harness}`);
+      expect(row!.status).toBe("ok");
+      expect(row!.remedy).toBeNull();
+      expect(row!.holds).toHaveLength(1);
+    }
   });
 
   test("a version that could not be read, and a command, say so; oldest first", () => {
@@ -483,12 +496,15 @@ describe("screen rows (M71 spec 02)", () => {
     expect(other.status).toBe("warn");
   });
 
-  test("the no-harness group never warns, even with a run of probe failures", () => {
-    const shell = screenRows(filesOf(times(5, { ...stale, harness: "" }))).get("-")!;
-    expect(shell.check).toBe("screen--");
-    expect(shell.status).toBe("ok");
-    expect(shell.detail).toBe("stale screen 5 · probe failed 0 · longest run 5");
-    expect(shell.remedy).toBeNull();
+  test("the no-harness and name-only groups never warn, even with a run of probe failures", () => {
+    for (const harness of ["", ...MUX_NAME_ONLY_AGENT_NAMES]) {
+      const group = harness === "" ? "-" : harness;
+      const row = screenRows(filesOf(times(5, { ...stale, harness }))).get(group)!;
+      expect(row.check).toBe(group === "-" ? "screen--" : `screen-${group}`);
+      expect(row.status).toBe("ok");
+      expect(row.detail).toBe("stale screen 5 · probe failed 0 · longest run 5");
+      expect(row.remedy).toBeNull();
+    }
   });
 
   test("the window is spec 01's: a stale refusal older than 7 days is not counted", () => {

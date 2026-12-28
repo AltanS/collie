@@ -115,6 +115,8 @@ describe("the herdr-core snapshot mapping", () => {
         terminal({ address: "t7", status: { state: "idle", app: "codex", kind: "" }, foreground: { name: "omp", cwd: "/x" } }),
         terminal({ address: "t8", status: { state: "idle", app: "some-other-tool", kind: "" }, foreground: { name: "omp", cwd: "/x" } }),
         terminal({ address: "t9", status: { state: "idle", app: "", kind: "" }, foreground: { name: "omp", cwd: "/x" } }),
+        terminal({ address: "t10", status: { state: "working", app: "devin", kind: "" }, foreground: { name: "devin", cwd: "/x" } }),
+        terminal({ address: "t11", status: null, foreground: { name: "devin", cwd: "/x" } }),
       ],
       null,
       "/home/dev",
@@ -130,6 +132,8 @@ describe("the herdr-core snapshot mapping", () => {
       ["t7", "codex", "idle", "omp"],
       ["t8", "shell", "unknown", "omp"],
       ["t9", "omp", "unknown", "omp"],
+      ["t10", "devin", "working", "devin"],
+      ["t11", "devin", "unknown", "devin"],
     ]);
   });
 
@@ -244,10 +248,12 @@ describe("status and app words", () => {
     ["codex", "codex"],
     ["pi", "pi"],
     ["cursor-agent", "cursor"],
+    ["devin", "devin"],
+    ["Devin", "devin"],
     ["gemini-cli", null],
     ["", null],
-  ])("app %s is harness %s", (app, harness) => {
-    expect(agentForApp(app)).toBe(harness);
+  ])("app %s is agent %s", (app, agent) => {
+    expect(agentForApp(app)).toBe(agent);
   });
 });
 

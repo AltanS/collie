@@ -76,8 +76,9 @@ Each has burned this codebase before on some other axis:
 3. **Are the semantics the contract's?** `styling:"strip"` really strips; a read echoes the pane it
    was asked for; `revision` moves when the pane's content does; a two-key batch arrives as two keys
    in order; a call aimed at a pane that has gone away answers **`gone`**, not `unreachable`. A
-   pane's agent name is `shell` or a Collie harness name ([`agents.ts`](./bridge/mux/agents.ts)),
-   never your multiplexer's own id for the harness: `claude-code` reaches no screen reader.
+   pane's agent name is `shell` or an accepted Collie agent name ([`agents.ts`](./bridge/mux/agents.ts)),
+   never your multiplexer's own id for the harness: `claude-code` reaches no screen reader. A name-only
+   agent is the deliberate exception that carries identity and status before any reader exists.
 4. **Does it degrade rather than lie?** A constant `revision` silently disables the race guard. A key
    listed in `unsupportedKeys` that gets sent anyway is worse than no list. `agentDetection`
    declared over a world of bare shells proves nothing.

@@ -544,9 +544,10 @@ const snapshotIsWellFormed: MuxReadCheck = {
  * The agent-name rule over one snapshot's panes (agents.ts). Exported so the rule is tested on its
  * own, with a name no registered adapter reports.
  *
- * The agent name keys the harness and journal registries, and both look it up exactly. An empty or
- * upper-cased name misses both, and so does a multiplexer's own id for a harness (`claude-code`),
- * so each is a contract violation rather than a cosmetic slip.
+ * A reader-backed agent name keys the harness and journal registries, and both look it up exactly.
+ * An empty or upper-cased name can reach neither, and neither can a multiplexer's own id for a
+ * harness (`claude-code`), so each is a contract violation rather than a cosmetic slip. Name-only
+ * agents are accepted explicitly in agents.ts; anything else Collie does not know must read as a shell.
  */
 export function agentNameProblems(panes: readonly MuxPane[]): string[] {
   const problems: string[] = [];
@@ -556,7 +557,7 @@ export function agentNameProblems(panes: readonly MuxPane[]): string[] {
       problems.push(`pane "${pane.paneId}" reports agent "${pane.agent}", which is not lower-cased`);
     } else if (!isMuxAgentName(pane.agent)) {
       problems.push(
-        `pane "${pane.paneId}" reports agent "${pane.agent}", which is not a Collie harness name, so no screen reader or journal reader finds it (agents.ts)`,
+        `pane "${pane.paneId}" reports agent "${pane.agent}", which is not an accepted Collie agent name (agents.ts)`,
       );
     }
   }

@@ -131,7 +131,8 @@ with no other send between them. In `--json` both carry `harness`, and a holds r
 Receipts with no agent program, which come from a plain shell pane, make a separate `-` group
 (`sends--`, `holds--`, `screen--`). Those rows only show counts and always print `ok`. A shell has no
 agent to confirm that a send was submitted, so its outcomes say nothing about whether sends reach an
-agent program.
+agent program. An agent Collie recognizes only by name has no input profile yet, so Collie cannot
+confirm a submit there either; its rows are informational for the same reason.
 
 
 ## See what this instance knows

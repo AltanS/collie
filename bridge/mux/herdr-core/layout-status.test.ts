@@ -55,10 +55,17 @@ describe("the herdr-core status record", () => {
     expect(working.programStatus).toEqual({ state: "working", app: "codex", progress: 40, title: "atask" });
   });
 
+  test("a Devin report names the pane and keeps the program's own words", () => {
+    const pane = paneOf(terminal({ status: { state: "done", app: "devin", kind: "", msg: "Devin finished" } }));
+    expect(pane.agent).toBe("devin");
+    expect(pane.status).toBe("done");
+    expect(pane.programStatus).toEqual({ state: "done", app: "devin", msg: "Devin finished" });
+  });
+
   test("a pane named from its process, a shell and a status the core cleared carry no record", () => {
     expect(paneOf(terminal({ status: null, foreground: { name: "claude", cwd: "/home/dev" } })).programStatus).toBeUndefined();
     expect(paneOf(terminal({ status: null })).programStatus).toBeUndefined();
-    // A report of a program Collie has no harness for names a shell, which carries no record.
+    // A report of a program Collie does not know names a shell, which carries no record.
     expect(paneOf(terminal({ status: { state: "error", app: "some-other-tool", kind: "", msg: "x" } })).programStatus).toBeUndefined();
   });
 });
