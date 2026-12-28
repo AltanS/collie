@@ -1,7 +1,7 @@
 import { isAbsolute } from "node:path";
 import { meaningfulTabLabel, meaningfulTerminalTitle } from "../../activity.ts";
 import type { AgentStatus, BlockedBy } from "../../types.ts";
-import { MUX_AGENT_NAMES, MUX_SHELL_AGENT } from "../agents.ts";
+import { isMuxTerminalAgentName, MUX_AGENT_NAMES, MUX_SHELL_AGENT } from "../agents.ts";
 import { cleanProgramStatus, type ProgramStatus } from "../program-status.ts";
 import type { MuxPane, MuxSnapshot, MuxSpace, MuxTab } from "../types.ts";
 import type { WireForeground, WireLayout, WireStatus, WireTerminal } from "./client.ts";
@@ -39,10 +39,10 @@ export function isLocalAddress(address: string): boolean {
 }
 
 /**
- * The Collie harness name for each program name the core has been seen to report in `status.app`,
- * where it is not already a Collie name. Claude Code reports `claude-code` (probed on the live
- * core). A name that IS a Collie harness name maps to itself without an entry, a name-only one too
- * (`devin`, `MUX_NAME_ONLY_AGENT_NAMES`): the Devin CLI reports `devin` and runs as `devin` (issue 969).
+ * The Collie harness name for each program alias the core has been seen to report in `status.app`.
+ * Claude Code reports `claude-code` (probed on the live core). A name that is already accepted,
+ * harness-backed or name-only (`MUX_NAME_ONLY_AGENT_NAMES`), maps to itself in {@link agentForApp}
+ * without an entry here.
  */
 const AGENT_BY_APP = new Map<string, string>([
   ["claude-code", "claude"],
@@ -55,13 +55,13 @@ for (const name of AGENT_BY_APP.values()) {
   if (!MUX_AGENT_NAMES.includes(name)) throw new Error(`herdr-core adapter maps to ${name}, which is not a Collie harness`);
 }
 
-/** The Collie harness name for a reported app, or `null` when Collie has no such harness. */
+/** The Collie agent name for a reported app, or `null` when Collie does not know the program. */
 export function agentForApp(app: string): string | null {
   const key = app.trim().toLowerCase();
   if (key === "") return null;
   const mapped = AGENT_BY_APP.get(key);
   if (mapped !== undefined) return mapped;
-  return MUX_AGENT_NAMES.includes(key) ? key : null;
+  return isMuxTerminalAgentName(key) ? key : null;
 }
 
 /**
@@ -101,12 +101,12 @@ type MutablePaneAgent = { -readonly [K in keyof PaneAgent]: PaneAgent[K] };
 /**
  * The pane's agent and status. The program's own OSC 7501 report wins. A program that sends none
  * (omp 18.6.1), or whose report names no app, is named from the foreground process, through the same table as a report: a shell,
- * or any process Collie has no harness for, stays a shell. A name taken from the process carries no
+ * or any process Collie does not know, stays a shell. A name taken from the process carries no
  * status, because only a report says what the program is doing.
  */
 function agentOf(status: WireStatus | null, foreground: WireForeground | null): PaneAgent {
   if (status !== null && status.app.trim() !== "") {
-    // A program that names itself decides, even when Collie has no harness for the name.
+    // A program that names itself decides when Collie knows the name; any other report reads as a shell.
     const reported = agentForApp(status.app);
     if (reported === null) return { agent: MUX_SHELL_AGENT, status: "unknown" };
     const found: MutablePaneAgent = { agent: reported, status: agentStatus(status.state) };

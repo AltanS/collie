@@ -202,8 +202,8 @@ function createRefusal<T>(err: T): MuxRefusalOutcome {
  * The Collie harness name for each tuios harness id, where Collie has that harness.
  *
  * tuios names harnesses after their manifests (`claude-code`); Collie's screen readers and journal
- * readers key on the short name (`claude`). The contract requires a Collie harness name or `shell`
- * (../agents.ts), so a harness missing here reads as a shell rather than passing its tuios id on.
+ * readers key on the short name (`claude`). The contract requires an accepted Collie agent name or
+ * `shell` (../agents.ts), so a harness missing here reads as a shell rather than passing its tuios id on.
  */
 const AGENT_BY_TUIOS_HARNESS = new Map<string, string>([
   ["claude-code", "claude"],

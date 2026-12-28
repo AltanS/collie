@@ -94,7 +94,7 @@ const HERDR_CORE_CAPABILITIES = declareCapabilities({
   notes: {
     paneGrid: "herdr-core hands out the screen as plain text, so the mirror shows no colour.",
     agentDetection:
-      "herdr-core names the agent in a terminal from the agent's own status report. A program that sends no report is named from the process in the foreground, through the same table (omp sends none), and then has no status. A shell, or a process Collie has no harness for, reads as a shell.",
+      "herdr-core names the agent in a terminal from the agent's own status report. A program that sends no report is named from the process in the foreground, through the same table (omp sends none), and then has no status. A shell, or a process Collie does not know, reads as a shell.",
     agentSessionRef:
       "herdr-core keeps an agent's status but not its conversation id. The agent's own hook supplies it: install the hooks with `collie hooks install claude`, and for Codex `collie hooks install codex --native`. A `<harness>.session_file` terminal label is read as a discovery hint (ADR 0024), not reported as a ref.",
     sendKeys:

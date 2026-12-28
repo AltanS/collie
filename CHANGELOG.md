@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **`collie doctor` no longer warns on blind sends to Devin panes.** Name-only agents have no input profile yet, so Collie cannot confirm whether a send landed, and `collie doctor` now keeps their send, hold and screen rows informational like a shell's. Nothing to turn on. Thanks @pypeaday (#982).
+
 ## [1.34.0] - 2026-12-28
 
 ### Added

@@ -8,7 +8,7 @@ import { HOOK_TARGET_FILE, HOOK_TARGETS_MAX, hookTargetsDir, parseHookTarget, ty
 import { AGENT_SESSION_ID, edgeModelOf, edgeSourceOf } from "../bridge/beacon/parse.ts";
 import { procStatPath, readStartTimeWith, startTimeProbe, type StartTimeCommand } from "../bridge/beacon/liveness.ts";
 import { HOST } from "../bridge/host.ts";
-import { MUX_AGENT_NAMES } from "../bridge/mux/agents.ts";
+import { isMuxTerminalAgentName } from "../bridge/mux/agents.ts";
 import { win32ProcessInfo, win32StartTime } from "../bridge/win32-process.ts";
 import {
   BEACON_SCHEMA_VERSION,
@@ -331,7 +331,7 @@ export function isOtherAgent(comm: string | null | undefined): boolean {
   const name = NIX_WRAPPED.exec(lower)?.[1] ?? lower;
   if (name === BEACON_HARNESS) return false;
   // A pane name (`devin`), or the binary behind one (`cursor-agent`, `kiro-cli`).
-  return MUX_AGENT_NAMES.includes(name) || [...loadProfiles().values()].some((profile) => profile.identity.binary === name);
+  return isMuxTerminalAgentName(name) || [...loadProfiles().values()].some((profile) => profile.identity.binary === name);
 }
 
 /**
