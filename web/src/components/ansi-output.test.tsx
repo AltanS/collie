@@ -1120,3 +1120,16 @@ describe("terminal mirror file paths", () => {
     expect(asked).toEqual([["src/a.ts", "lib/gone.ts"]]);
   });
 });
+
+describe("a side panel beside the conversation", () => {
+  const captured = readFileSync(join(import.meta.dirname, "..", "fixtures", "split", "claude--v2358-ask-tabs-beside-panel--w286.txt"), "utf8");
+
+  it("is off the wrapped mirror, and whole with Wrap off, where the columns are kept", () => {
+    const { container, rerender } = render(<AnsiOutput text={captured} agent="claude" />);
+    expect(container.textContent).toContain("Recorded a note · Test two");
+    expect(container.textContent).not.toMatch(/│|2 new notes/);
+    rerender(<AnsiOutput text={captured} agent="claude" wrap={false} />);
+    expect(container.textContent).toContain("Recorded a note · Test two");
+    expect(container.textContent).toContain("│2 new notes");
+  });
+});

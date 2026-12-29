@@ -3,10 +3,11 @@ import { join } from "node:path";
 
 import { postAskAnswer } from "./api";
 import { parseAnsi } from "./ansi";
-import { splitLines } from "./blocks";
-import { answerAsk, cardHashOf } from "./dialog-ask";
-import { readerBlocks } from "./surface/lift";
+import { lineText, splitLines } from "./blocks";
+import { answerAsk, cardHashesOf } from "./dialog-ask";
+import { liftDialog, readerBlocks } from "./surface/lift";
 import type { Ask } from "./surface/surface";
+import { displayWidth } from "./text-width";
 
 vi.mock("./liveness", async (importOriginal) => ({ ...(await importOriginal<typeof import("./liveness")>()), isLive: () => true }));
 vi.mock("./api", async (importOriginal) => ({ ...(await importOriginal<typeof import("./api")>()), postAskAnswer: vi.fn() }));
@@ -25,7 +26,7 @@ describe("answerAsk with the card's hash (`seen`)", () => {
 
   it("the held ask has the card's hash: one post under it, no fresh read", async () => {
     const fresh = vi.fn();
-    expect(await answerAsk({ paneId: "w1:p1", ask: HELD, tap: TAP, seen: HELD.hash, fresh })).toEqual({ status: "sent" });
+    expect(await answerAsk({ paneId: "w1:p1", ask: HELD, tap: TAP, seen: [HELD.hash], fresh })).toEqual({ status: "sent" });
     expect(fresh).not.toHaveBeenCalled();
     expect(post).toHaveBeenCalledWith(HELD.id, { pane: "w1:p1", hash: HELD.hash, optionId: "2", origin: "person_tap" }, undefined);
   });
@@ -33,14 +34,14 @@ describe("answerAsk with the card's hash (`seen`)", () => {
   it("the held ask is another state: the fresh ask with the card's hash is the one posted", async () => {
     const newer = menuAsk("ask-fresh000000000", "bbbbbbbbbbbbbb");
     const fresh = vi.fn(async () => newer);
-    expect(await answerAsk({ paneId: "w1:p1", ask: HELD, tap: TAP, seen: newer.hash, fresh })).toEqual({ status: "sent" });
+    expect(await answerAsk({ paneId: "w1:p1", ask: HELD, tap: TAP, seen: [newer.hash], fresh })).toEqual({ status: "sent" });
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledWith(newer.id, { pane: "w1:p1", hash: newer.hash, optionId: "2", origin: "person_tap" }, undefined);
   });
 
   it("the fresh ask is not the card's dialog either: nothing is posted, and the fresh ask comes back", async () => {
     const other = menuAsk("ask-other000000000", "cccccccccccccc");
-    const result = await answerAsk({ paneId: "w1:p1", ask: HELD, tap: TAP, seen: "bbbbbbbbbbbbbb", fresh: async () => other });
+    const result = await answerAsk({ paneId: "w1:p1", ask: HELD, tap: TAP, seen: ["bbbbbbbbbbbbbb"], fresh: async () => other });
     expect(result).toEqual({ status: "changed", ask: other, why: "card" });
     expect(post).not.toHaveBeenCalled();
   });
@@ -75,14 +76,60 @@ describe("a tap for a hold that ended while the screen dialog is open", () => {
   });
 });
 
-describe("cardHashOf", () => {
+describe("cardHashesOf", () => {
   const picker = readFileSync(join(import.meta.dirname, "..", "fixtures", "panes", "claude--menu-model-picker.txt"), "utf8");
   const blocks = readerBlocks(splitLines(parseAnsi(picker)), "claude");
   const menu = blocks.find((b) => b.kind === "menu");
 
   it("is the lifted hash for the card's own model, and null for any other model", () => {
     if (menu?.kind !== "menu") throw new Error("the fixture lifts no menu");
-    expect(cardHashOf(blocks, menu.menu)).toMatch(/^[0-9a-f]{14}$/);
-    expect(cardHashOf(blocks, { ...menu.menu })).toBeNull();
+    // The hash this capture had before side panels were cut off a screen.
+    expect(cardHashesOf(blocks, menu.menu)?.[0]).toBe("0b6c111b809338");
+    expect(cardHashesOf(blocks, { ...menu.menu })).toBeNull();
+  });
+});
+
+// A menu's footer key commits the highlighted row, so its tap carries the hashes of the card's own dialog.
+// The bridge and the phone may read the screen on two sides of a panel opening or closing.
+describe("a menu tap while a side panel opens or closes", () => {
+  const post = vi.mocked(postAskAnswer);
+  const picker = readFileSync(join(import.meta.dirname, "..", "fixtures", "panes", "claude--menu-effort-slider--w80.txt"), "utf8");
+  const beside = (raw: string) =>
+    raw
+      .split(/\r?\n/)
+      .map((row) => {
+        const width = displayWidth(splitLines(parseAnsi(row)).map(lineText).join(""));
+        return `${row}\u001b[0m${" ".repeat(Math.max(0, 230 - width))}\u001b[48;2;63;5;53m│ panel   \u001b[0m`;
+      })
+      .join("\n");
+  const read = (raw: string) => {
+    const blocks = readerBlocks(splitLines(parseAnsi(raw)), "claude");
+    const menu = blocks.find((b) => b.kind === "menu");
+    if (menu?.kind !== "menu") throw new Error("no menu lifted");
+    return { hash: liftDialog(blocks)!.hash, seen: cardHashesOf(blocks, menu.menu) };
+  };
+  const other = picker.replace("Faster", "Slower");
+
+  it.each([
+    ["opened since the bridge's read", beside(picker), picker, 1],
+    ["closed since the bridge's read", picker, beside(picker), 0],
+    ["still open", beside(picker), beside(picker), 0],
+    ["open beside another list", other, beside(picker), 1],
+  ])("the panel %s", async (_, card, bridge, freshReads) => {
+    expect(other).not.toBe(picker);
+    post.mockReset();
+    post.mockResolvedValue({ outcome: "sent", reason: null, ask: null, surface: null, detail: null, replayed: false });
+    const ask: Ask = { id: "ask-menu0000000001", kind: "menu", options: [{ id: "1", label: "Set as default" }], channel: "keys", hash: read(bridge).hash };
+    const reads: string[] = [];
+    // The bridge's next read sees what the phone sees now, and its ask then carries that screen's hash.
+    const fresh = () => {
+      reads.push("fresh");
+      return Promise.resolve(card === other ? ask : { ...ask, hash: read(card).hash });
+    };
+    const tap = { card: "menu", index: 0, label: "Set as default" } as const;
+    const reply = await answerAsk({ paneId: "w1:p1", ask, tap, seen: read(card).seen, fresh });
+    expect(reply.status).toBe(card === other ? "changed" : "sent");
+    expect(reads).toHaveLength(freshReads);
+    expect(post).toHaveBeenCalledTimes(card === other ? 0 : 1);
   });
 });

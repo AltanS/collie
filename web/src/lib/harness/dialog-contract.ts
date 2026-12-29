@@ -28,7 +28,7 @@ import type { ColumnRange } from "../column-range";
 import { menusEqual, menusSameIdentity, type MenuModel } from "./menu-model";
 import { multiSelectEquals, multiSelectIdentity, type MultiSelectModel } from "./multi-select-model";
 import { previewCoreEqual, previewsEqual, type PreviewSelectModel } from "./preview-model";
-import { promptsEqual, promptsSameIdentity, type PromptModel } from "./prompt-model";
+import { promptsEqual, promptsSameIdentity, readBesidePanel, type PromptModel } from "./prompt-model";
 import {
   unreadDialogsEqual,
   unreadDialogsSameIdentity,
@@ -127,6 +127,26 @@ function dialogPayload(block: Block): DialogModels[DialogKind] | null {
       return block.cancel;
     default:
       return null;
+  }
+}
+
+/** The block with its dialog model marked as read beside a side panel; a block with no model as it is. */
+export function blockBesidePanel(block: Block): Block {
+  switch (block.kind) {
+    case "prompt-select":
+      return { ...block, prompt: readBesidePanel(block.prompt) };
+    case "wizard":
+      return { ...block, wizard: readBesidePanel(block.wizard) };
+    case "preview-select":
+      return { ...block, preview: readBesidePanel(block.preview) };
+    case "multi-select":
+      return { ...block, multi: readBesidePanel(block.multi) };
+    case "menu":
+      return { ...block, menu: readBesidePanel(block.menu) };
+    case "unread-dialog":
+      return { ...block, cancel: readBesidePanel(block.cancel) };
+    default:
+      return block;
   }
 }
 

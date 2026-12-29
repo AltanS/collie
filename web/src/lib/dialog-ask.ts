@@ -15,8 +15,8 @@
 // rides the Surface (the snapshot, filled by the bridge's own poll). After an arrow the mirror shows
 // the moved highlight first, and the Surface can lag by seconds. A menu's footer key commits the
 // highlighted row, so its tap carries `seen`, the hash of the dialog lifted from the very blocks the
-// card was drawn from, and the answer goes out only under an ask with that hash: the held one, or
-// the ask of one fresh read of the screen. Never under another (the /model picker, 2026-10-17).
+// card was drawn from (`cardHashesOf`), and the answer goes out only under an ask with that hash:
+// the held one, or the ask of one fresh read of the screen. Never under another (the /model picker, 2026-10-17).
 
 import type { Block } from "./blocks";
 import { postAskAnswer, postSend } from "./api";
@@ -58,24 +58,25 @@ export interface AskTapArgs {
   /** Set by the hold card of a hook-held permission (M56 spec 12), and by nothing else. */
   readonly via?: "hold-card";
   /**
-   * The hash of the dialog the tapped card was drawn from (`cardHashOf`). Set, the answer goes out
-   * only under an ask with this hash: `ask` when it has it, else the ask of one fresh read of the
+   * The hashes of the dialog the tapped card was drawn from (`cardHashesOf`). Set, the answer goes out
+   * only under an ask with one of them: `ask` when it has it, else the ask of one fresh read of the
    * screen when that one has it, else nothing is posted (`changed`). Null: the card's dialog did not
    * lift, so nothing is posted. Absent: the tap takes `ask` as it is.
    */
-  readonly seen?: string | null;
+  readonly seen?: readonly string[] | null;
   /** Test seam: the ask of one fresh read of the pane. Defaults to {@link freshAsk}. */
   readonly fresh?: (paneId: string, scope: Scope | undefined) => Promise<Ask | null>;
 }
 
 /**
- * The hash an ask for this card would carry: the dialog lifted from the blocks the card dock drew, as
- * the bridge lifts a read (lib/surface/lift.ts). Null when the lifted dialog is not the card's model.
+ * The hashes an ask for this card may carry: the dialog's own, and the one an ask carries once a side panel
+ * stood beside it (`shownHash`), for a panel the bridge saw and this card did not. Taken from the dialog
+ * lifted from the blocks the card dock drew, as the bridge lifts a read (lib/surface/lift.ts). Null when the lifted dialog is not the card's model.
  */
-export function cardHashOf(blocks: readonly Block[], model: DialogModels[DialogKind]): string | null {
+export function cardHashesOf(blocks: readonly Block[], model: DialogModels[DialogKind]): readonly string[] | null {
   const lifted = liftDialog(blocks);
   if (lifted === null) return null;
-  return dialogModelOf(lifted.block, lifted.blockKind) === model ? lifted.hash : null;
+  return dialogModelOf(lifted.block, lifted.blockKind) === model ? [lifted.hash, lifted.shownHash] : null;
 }
 
 /**
@@ -95,11 +96,11 @@ export async function freshAsk(paneId: string, scope: Scope | undefined): Promis
 export async function answerAsk(args: AskTapArgs): Promise<AskTapResult> {
   if (!isLive(args.paneId, args.scope)) return { status: "error", error: t("composer.send.reconnect") };
   let ask = args.ask;
-  if (args.seen !== undefined && args.seen !== ask.hash) {
+  if (args.seen !== undefined && args.seen?.includes(ask.hash) !== true) {
     // The card and the held ask name two states of the screen. One fresh read decides: its ask is
     // used only when it is the card's dialog, so nothing commits a row the card did not show.
     const fresh = args.seen === null ? null : await (args.fresh ?? freshAsk)(args.paneId, args.scope);
-    if (fresh === null || fresh.hash !== args.seen) return { status: "changed", ask: fresh, why: "card" };
+    if (fresh === null || args.seen?.includes(fresh.hash) !== true) return { status: "changed", ask: fresh, why: "card" };
     ask = fresh;
   }
   const optionId = askOptionFor(ask, args.tap);

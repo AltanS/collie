@@ -63,6 +63,10 @@ export interface StyledLine {
   segments: AnsiSegment[];
   /** Shared structural-clipping marker: keep this terminal-width row on one visual row only while wrapping. */
   noWrap?: true;
+  /** The column a side panel was cut off this row at (side-panel.ts). */
+  cutAt?: number;
+  /** The row as the terminal showed it, on a row a side panel was cut off (side-panel.ts `uncutRows`). */
+  uncut?: StyledLine;
 }
 
 /** A run of raw terminal output. Renders as verbatim styled text (the T1 mirror). */
@@ -335,7 +339,7 @@ function muteRanges(segments: AnsiSegment[], ranges: readonly TextRange[]): Ansi
 // glyph cannot be both edges.
 const FRAME_ROW = new RegExp(`^\\s*[${FRAME_EDGE_GLYPH_CLASS}].*[${FRAME_EDGE_GLYPH_CLASS}]\\s*$`);
 
-function styledLine(segments: AnsiSegment[]): StyledLine {
+export function styledLine(segments: AnsiSegment[]): StyledLine {
   const text = segments.map((segment) => segment.text).join("");
   const labelled = labelledRuleRow(text);
   if (PURE_HORIZONTAL_BORDER.test(text.trim()) || labelled || FRAME_ROW.test(text)) {

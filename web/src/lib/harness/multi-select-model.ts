@@ -12,7 +12,7 @@
 // models, so `lib/blocks.ts` can re-export it without a cycle. The identity comparators at the bottom
 // are part of the same contract (harness/dialog-contract.ts wires kind → comparator).
 
-import { sameKeys, sameOptionalKeys, type AnswerFieldPointer } from "./prompt-model";
+import { sameKeys, sameOptionalKeys, sameRows, type AnswerFieldPointer, type BesidePanel } from "./prompt-model";
 import type { WizardAnswer, WizardStepChip } from "./wizard-model";
 
 /**
@@ -115,6 +115,7 @@ export type MultiSelectReviewSubmit =
 export type MultiSelectModel =
   | {
       phase: "checkbox";
+      besidePanel?: BesidePanel["besidePanel"];
       question: string;
       options: MultiSelectOption[];
       escape: MultiSelectEscape | null;
@@ -176,6 +177,7 @@ export type MultiSelectModel =
     }
   | ({
       phase: "review";
+      besidePanel?: BesidePanel["besidePanel"];
       incomplete: boolean;
       /**
        * Which action row the pointer sits on — `null` when no pointer glyph is visible (torn
@@ -306,7 +308,7 @@ function sameAnswers(a: WizardAnswer[] | undefined, b: WizardAnswer[] | undefine
  */
 export function multiSelectEquals(a: MultiSelectModel, b: MultiSelectModel): boolean {
   if (a.phase !== b.phase) return false;
-  if (a.signature !== b.signature) return false;
+  if (!sameRows<MultiSelectModel>(a, b, (m) => m.signature)) return false;
   if (a.phase === "checkbox" && b.phase === "checkbox") {
     // The answer field's text and tick are visible state: a toggle or a Submit tapped against a field
     // someone changed at the desk since the render must refuse. So is whether the pointer is on it.
@@ -335,7 +337,7 @@ export function multiSelectEquals(a: MultiSelectModel, b: MultiSelectModel): boo
  */
 export function multiSelectIdentity(a: MultiSelectModel, b: MultiSelectModel): boolean {
   if (a.phase !== b.phase) return false;
-  if (a.signature !== b.signature) return false;
+  if (!sameRows<MultiSelectModel>(a, b, (m) => m.signature)) return false;
   if (a.phase === "checkbox" && b.phase === "checkbox") {
     // The answer field only by presence and digit: the answer recipe types, clears and ticks it, so
     // its text and tick would read its own keystrokes as drift.

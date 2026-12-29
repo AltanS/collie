@@ -11,6 +11,7 @@ import {
   type Block,
   type StyledLine,
 } from "@/lib/blocks";
+import { uncutRows } from "@/lib/side-panel";
 import { tableRuns, type TableRun } from "@/lib/table-run";
 import {
   alignImagesFromEnd,
@@ -377,7 +378,9 @@ export const AnsiOutput = memo(function AnsiOutput({
     // Hide the replaced reply by the raw row coordinates first, then tidy for display, so Find and
     // the links read one and the same text.
     const prepareDisplay = adapterFor(agent)?.prepareDisplay;
-    if (!prepareDisplay || !grammars || !wrap) return visible;
+    // With Wrap off the <pre> pans over every column, a side panel's too (lib/side-panel.ts).
+    if (!wrap) return visible.map((block) => ({ kind: block.kind, lines: uncutRows(block.lines) }));
+    if (!prepareDisplay || !grammars) return visible;
     return visible.map((block) => ({ kind: block.kind, lines: prepareDisplay(block.lines) }));
   }, [blocks, hideLeadingLines, agent, grammars, wrap]);
   // The table runs of each raw block, by block index. Only while wrapping: with Wrap off the whole

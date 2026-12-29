@@ -226,6 +226,8 @@ What your adapter must satisfy (all pinned by `describeAdapterConformance`):
    compares. Oh My Pi's side panel is the one case today (`pi/panel.ts`, `pi/index.ts`), and the
    conformance suite checks that the bridge's own verifier finds such a region in its raw capture.
    An older bridge ignores the field and compares whole rows, which refuses the tap.
+   A panel with a background on every cell needs none of this: `web/src/lib/side-panel.ts` cuts it off
+   before any grammar runs, on both sides.
    **`coreSignature` must blank everything the pointer's own move changes**: the glyph, and
    any text that follows the pointer, such as a detail row under the list, a description of the
    highlighted row or a "(n/m)" position counter. Text that follows the pointer makes the verify step

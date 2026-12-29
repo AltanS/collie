@@ -4,6 +4,8 @@
 import { decodeStyledRegion, STYLED_FORMAT, styledRegionLines } from "../web/src/lib/styled-region.ts";
 // The column range of a bound region (`expected_columns`) is cut by one function shared the same way.
 import { cropRawColumns, type ColumnRange } from "../web/src/lib/column-range.ts";
+// A side panel painted beside the conversation is cut off by the one rule the phone reads its cards with.
+import { cutSidePanelText } from "../web/src/lib/side-panel.ts";
 // The task checklist Claude Code 2.1.299 draws under a dialog is recognised by the one function the
 // phone uses to take it off before its grammars run.
 import { trailingTaskChecklistStart } from "../web/src/lib/task-checklist.ts";
@@ -158,11 +160,23 @@ function matchText(
   return aboveFooter.ok ? aboveFooter : match;
 }
 
+/**
+ * The text of a read a region is compared with: any side panel cut off, as the phone cut it before it
+ * read the region (web/src/lib/side-panel.ts), then cut to the phone's column range when it named one.
+ * The panel is no part of the dialog, so one that opened, closed or changed between the phone's read and
+ * this one does not refuse the tap.
+ */
+function comparedText(readText: string, columns?: ColumnRange): string {
+  const text = cutSidePanelText(readText);
+  return columns === undefined ? text : cropRawColumns(text, columns);
+}
+
 export function verifyExpectedPrompt(
-  freshText: string,
+  readText: string,
   expected: string,
   tailLines = DEFAULT_PROMPT_TAIL_LINES,
 ): PromptBindingResult {
+  const freshText = comparedText(readText);
   const match = matchText(freshText, normalizePromptRegion(freshText), expected, tailLines);
   return match.ok ? { ok: true } : { ok: false, reason: match.reason };
 }
@@ -177,7 +191,8 @@ export function verifyExpectedPrompt(
  * beside a question, does not refuse the tap, and a change inside it does. The cut is applied to the
  * whole read, not only to the matched rows: the bridge does not know which rows match until it has
  * compared them. Rows the cut leaves empty drop out of both projections alike, so the tail bound
- * counts the rows that carry text inside the range. Without a range the read is compared whole.
+ * counts the rows that carry text inside the range. Without a range the read is compared whole, but for
+ * a side panel (`comparedText`).
  *
  * The text check is `verifyExpectedPrompt`'s: the last contiguous match of the normalized expected
  * lines, ending inside the last `tailLines`. The style check does not search. The two projections
@@ -203,7 +218,7 @@ export function verifyPromptBinding(
   columns?: ColumnRange,
   tailLines = DEFAULT_PROMPT_TAIL_LINES,
 ): PromptBindingVerdict {
-  const freshText = columns === undefined ? readText : cropRawColumns(readText, columns);
+  const freshText = comparedText(readText, columns);
   const freshLines = normalizePromptRegion(freshText);
   const match = matchText(freshText, freshLines, expected, tailLines);
   if (!match.ok) return { ok: false, reason: match.reason };
@@ -251,13 +266,14 @@ export const MAX_PART_GAP_ROWS = 4;
  * unchecked.
  */
 export function verifyPromptParts(
-  freshText: string,
+  readText: string,
   parts: readonly string[],
   tailLines = DEFAULT_PROMPT_TAIL_LINES,
 ): PromptBindingResult {
   if (parts.length < 2 || parts.length > MAX_PROMPT_PARTS) return { ok: false, reason: "empty" };
   const expected = parts.map(normalizePromptRegion);
   if (expected.some((lines) => lines.length === 0)) return { ok: false, reason: "empty" };
+  const freshText = comparedText(readText);
   const freshLines = normalizePromptRegion(freshText);
   const last = matchText(freshText, freshLines, parts.at(-1)!, tailLines);
   if (!last.ok) return { ok: false, reason: last.reason };
@@ -302,7 +318,7 @@ export function composerBelowShadow(
   columns?: ColumnRange,
   tailLines = DEFAULT_PROMPT_TAIL_LINES,
 ): BindingShadow | undefined {
-  const freshText = columns === undefined ? readText : cropRawColumns(readText, columns);
+  const freshText = comparedText(readText, columns);
   const match = matchText(freshText, normalizePromptRegion(freshText), expected, tailLines);
   if (!match.ok) return undefined;
   const matchEnd = match.start + normalizePromptRegion(expected).length - 1;

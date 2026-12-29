@@ -120,7 +120,7 @@ export interface PromptFeedback {
 }
 
 /** A recognised single-choice dialog: the question, its selectable options, and the family. */
-export interface PromptModel {
+export interface PromptModel extends BesidePanel {
   question: string;
   options: PromptOption[];
   family: PromptFamily;
@@ -336,16 +336,18 @@ export function promptsEqual(a: PromptModel, b: PromptModel): boolean {
  * hold reaches only the rows above the question.
  */
 function sameDialogRows(a: PromptModel, b: PromptModel): boolean {
-  if (a.bindRegion !== undefined && b.bindRegion !== undefined) return a.askRegion === b.askRegion;
-  return a.bindRegion === b.bindRegion && sameUnframedRows(a.askRegion, b.askRegion) && sameUnframedRows(a.signature, b.signature);
+  if (a.bindRegion !== undefined && b.bindRegion !== undefined) return sameRows(a, b, (m) => m.askRegion);
+  return a.bindRegion === b.bindRegion && sameUnframedRows(a, b, (m) => m.askRegion) && sameUnframedRows(a, b, (m) => m.signature);
 }
 
 /** Two optional runs of rows of an unframed dialog: equal as they are, or equal with their running
  *  rows held still. Absent equals only absent, and `null` (no edge) only `null`. */
-function sameUnframedRows(a: string | null | undefined, b: string | null | undefined): boolean {
-  if (a === b) return true;
-  if (a === null || a === undefined || b === null || b === undefined) return false;
-  return tickSteadySignature(a) === tickSteadySignature(b);
+function sameUnframedRows(a: PromptModel, b: PromptModel, pick: (m: PromptModel) => string | null | undefined): boolean {
+  if (pick(a) === pick(b)) return true;
+  return sameRows(a, b, (m) => {
+    const rows = pick(m);
+    return rows === undefined || rows === null ? rows : tickSteadySignature(rows);
+  });
 }
 
 /**
@@ -402,6 +404,45 @@ function clip(text: string, max = 120): string {
   return text.length <= max ? text : `${text.slice(0, max)}...`;
 }
 
+/** What every dialog model may say about the screen it was read from. */
+export interface BesidePanel {
+  /** A side panel was cut off that screen (lib/side-panel.ts). Set by the readers' shared pass
+   *  ({@link readBesidePanel}), never by a grammar. Absent on every other screen. */
+  readonly besidePanel?: true;
+}
+
+/** The model marked as read beside a side panel. */
+export function readBesidePanel<M>(model: M): M {
+  return { ...model, besidePanel: true };
+}
+
+/** A row that is nothing but a rule drawn across the chat. Twenty: the least the rest of the code calls a
+ *  rule (lib/blocks.ts). A run inside a row with other text is that text, and stays. */
+const RULE_ROW = /^(\s*)([─━═▔▁])\2{19,}$/u;
+
+/**
+ * Rows of a screen without what only the room beside them decides, so a dialog reads the same when a side
+ * panel opens, closes or changes width next to it: the length of a row that is only a rule, and the
+ * blanks at the rows' ends, which a terminal leaves where the panel was erased. The words, their order
+ * and their indents stay. To compare dialogs only: what a write is bound to stays the screen's own rows.
+ */
+export function shownRows(text: string): string {
+  // The NUL keeps a shortened rule apart from any row a screen can show.
+  return text.split("\n").map((row) => row.trimEnd().replace(RULE_ROW, "$1$2\u0000")).join("\n");
+}
+
+/**
+ * Whether the rows `pick` names are the same on two readings of a dialog: byte for byte, or, when a side
+ * panel stood beside either of them, by {@link shownRows}. Two screens without a panel never get the second
+ * reading. Absent equals only absent, and `null` (no edge) only `null`.
+ */
+export function sameRows<M extends BesidePanel>(a: M, b: M, pick: (m: M) => string | null | undefined): boolean {
+  const [x, y] = [pick(a), pick(b)];
+  if (x === y) return true;
+  if (x === undefined || x === null || y === undefined || y === null) return false;
+  return (a.besidePanel === true || b.besidePanel === true) && shownRows(x) === shownRows(y);
+}
+
 /** The first line where two multi-line signatures differ, with both lines. */
 function firstLineDiff(a: string, b: string): string {
   const aLines = a.split("\n");
@@ -430,7 +471,7 @@ function firstLineDiff(a: string, b: string): string {
 export function identityDiff(a: PromptModel, b: PromptModel): string | null {
   if (a.family !== b.family) return `family: ${a.family} vs ${b.family}`;
   if (a.question !== b.question) return "question";
-  if (a.coreSignature !== b.coreSignature) {
+  if (!sameRows(a, b, (m) => m.coreSignature)) {
     return `coreSignature ${firstLineDiff(a.coreSignature, b.coreSignature)}`;
   }
   // The row's key and purpose, not its state: a feedback row that appeared, vanished,

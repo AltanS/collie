@@ -175,7 +175,7 @@ describe("agy 1.5.26: the subagent alert's card", () => {
 
 // Live 2026-12-09: Approve did nothing on an alert whose tool call held `PGPASSWORD=…`. The phone reads the
 // pane masked (bridge/redact.ts) and its menu tap goes out only under the hash of the dialog it lifted from
-// those rows (lib/dialog-ask.ts `cardHashOf`); the bridge hashed the unmasked rows, so the two never met
+// those rows (lib/dialog-ask.ts `cardHashesOf`); the bridge hashed the unmasked rows, so the two never met
 // and every tap ended "the dialog changed" with nothing sent.
 describe("agy 1.5.26: an alert whose call shows a secret", () => {
   const SECRET = APPROVAL.replace(/ls \/tmp\)/u, 'PGPASSWORD=password psql -h 127.0.0.1 -c "select 1")');
@@ -195,7 +195,7 @@ describe("agy 1.5.26: an alert whose call shows a secret", () => {
     const blocks = buildBlocks(rows, { agent: HARNESS });
     const card = blocks.find((block) => block.kind === "menu");
     if (card === undefined || card.kind !== "menu") throw new Error("the masked rows lifted no menu card");
-    // The phone's card hash (lib/dialog-ask.ts `cardHashOf`): the dialog lifted from the same blocks, when it is the card's.
+    // The phone's card hash (lib/dialog-ask.ts `cardHashesOf`): the dialog lifted from the same blocks, when it is the card's.
     const lifted = liftDialog(blocks)!;
     expect(lifted.block).toBe(card);
     expect(lifted.hash).toBe(ask.hash);

@@ -72,9 +72,10 @@ import { splitLines } from "@/lib/blocks";
 import { adapterFor, buildBlocks, rendersNativeMirror } from "@/lib/harness";
 import { waitingQuestionNote } from "@/lib/question-waiting";
 import { blockOwnsKeyboard } from "@/lib/harness/dialog-contract";
+import { cutSidePanel } from "@/lib/side-panel";
 import { paneSurface } from "@/lib/send-slot";
 import { readsUnread } from "@/lib/send-protocol";
-import { answerAsk, cardHashOf, type AskTapResult } from "@/lib/dialog-ask";
+import { answerAsk, cardHashesOf, type AskTapResult } from "@/lib/dialog-ask";
 import { askExitKey, cardExitKey, dialogExitKey, EXIT_SENTENCE, exitOfAsk, exitOfGuard, holdExitKey, type AnswerExitWhy } from "@/lib/answer-exit";
 import { holdAskOfNote, screenCardMayAnswer } from "@/lib/surface/hold";
 import { readRows } from "@/lib/surface/split";
@@ -1135,20 +1136,22 @@ export function AgentChat({
   // (.adr/0047), so the agent stays and `grammars` is what turns its adapter off. The override
   // travels as `nativeMirror`, and buildBlocks resolves the pair itself.
   const mirrorAgent = grammarsOn || rendersNativeMirror(agent?.agent) ? agent?.agent : undefined;
+  // The screen's rows with any side panel cut off (lib/side-panel.ts), for the blocks and for the rows
+  // drawn whole below. Each cut row carries its uncut one, which the mirror takes with Wrap off.
+  const screenLines = useMemo(() => cutSidePanel(splitLines(parseAnsi(display))), [display]);
   const blocks = useMemo(
     () =>
-      buildBlocks(splitLines(parseAnsi(display)), {
+      buildBlocks(screenLines, {
         agent: mirrorAgent,
         grammars: grammarsOn,
         nativeMirror: mirrorOverride,
       }),
-    [display, mirrorAgent, grammarsOn, mirrorOverride],
+    [screenLines, mirrorAgent, grammarsOn, mirrorOverride],
   );
   // Whether a card the mirror drew owns the keyboard. It no longer reaches the composer (M56 spec 06:
   // the composer reads the Surface only); it still keeps the queued-keys card and the dialog taps
   // from writing an unbound key into a dialog (below).
   const dialogPresent = useMemo(() => blocks.some(blockOwnsKeyboard), [blocks]);
-  const screenLines = useMemo(() => splitLines(parseAnsi(display)), [display]);
   // Hard stop 6b: a screen that asks for a secret gets no "Send past this screen" on the card.
   const unreadSecret = useMemo(() => detectNoEchoPrompt(screenLines) !== null, [screenLines]);
   // The docked card fits the dock (a permission card with subject rows, card-dock.tsx): the reading
@@ -1494,8 +1497,8 @@ export function AgentChat({
   const footerRows = useMemo(() => {
     if (footerLifted) return statusLineShown ? statusLines.map(rowText) : NO_ROWS;
     if (chatShown) return NO_ROWS; // Chat draws no raw footer, so there is nothing to parse
-    return splitLines(parseAnsi(display)).slice(-RAW_FOOTER_ROWS).map(rowText);
-  }, [footerLifted, statusLineShown, statusLines, display, chatShown]);
+    return screenLines.slice(-RAW_FOOTER_ROWS).map(rowText);
+  }, [footerLifted, statusLineShown, statusLines, screenLines, chatShown]);
   const modelOnScreen = useModelOnScreen(
     `${paneId}|${modelWords ?? ""}`,
     footerLifted ? !zen && statusLineShown : !chatShown,
@@ -2103,7 +2106,7 @@ export function AgentChat({
           // drawn from the mirror and the ask from the Surface, so after an arrow the card can be
           // newer (or, under a frozen mirror, older) than the ask: the answer carries the card's own
           // hash and goes out only under an ask with it (lib/dialog-ask.ts).
-          const seen = cardHashOf(blocks, menu);
+          const seen = cardHashesOf(blocks, menu);
           await settleAskTap(paneAsk.id, await answerAsk({ paneId, scope, ask: paneAsk, tap, seen }), dialogExitKey("menu", menu));
           return;
         }

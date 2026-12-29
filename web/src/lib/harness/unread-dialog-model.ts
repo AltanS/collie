@@ -11,8 +11,10 @@
 // phrase, which is the whole point: the bug this exists for was a classifier answering a question
 // about a dialog from one line of text.
 //
-// Types + the pure comparators — no detection, no harness conventions. This module imports nothing,
-// so `lib/blocks.ts` can re-export it without a cycle.
+// Types + the pure comparators — no detection, no harness conventions. This module imports only the
+// row comparator of its sibling prompt model, so `lib/blocks.ts` can re-export it without a cycle.
+
+import { sameRows, type BesidePanel } from "./prompt-model";
 
 /** How many non-blank tail rows the signature is taken over. Enough to catch a modal repainting
  *  under the operator's thumb, few enough that a scrolling transcript above it is not part of the
@@ -31,7 +33,7 @@ export interface DetectorVerdict {
 }
 
 /** A screen no grammar read, plus the one key its harness declared as the way out of a modal. */
-export interface UnreadDialogModel {
+export interface UnreadDialogModel extends BesidePanel {
   /** The adapter's declared `cancelKey`, verbatim — a Herdr key token ("Escape", "ctrl+c"). */
   key: string;
   /** The agent whose adapter declared it (its registry key), for provenance in the guard and tests. */
@@ -70,5 +72,5 @@ export function unreadDialogsEqual(a: UnreadDialogModel, b: UnreadDialogModel): 
  *  give. The two names exist because the dialog contract asks for both; collapsing them to one field
  *  would hide that this kind answered the question rather than skipped it. */
 export function unreadDialogsSameIdentity(a: UnreadDialogModel, b: UnreadDialogModel): boolean {
-  return a.key === b.key && a.agent === b.agent && a.signature === b.signature;
+  return a.key === b.key && a.agent === b.agent && sameRows(a, b, (m) => m.signature);
 }

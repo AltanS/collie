@@ -14,6 +14,8 @@ import { parseAnsi } from "../ansi";
 import { splitLines, type StyledLine } from "../blocks";
 import type { ColumnRange } from "../column-range";
 import type { Scope } from "../scope";
+import { cutSidePanel, hasCutPanel } from "../side-panel";
+import { readBesidePanel } from "./prompt-model";
 
 /**
  * The canonical result of a guarded action. `sent` = the keystrokes went through; `changed` = the
@@ -65,7 +67,8 @@ type TailOf<M> = (model: M) => number | undefined;
 /** The region as ordered literal parts, when the model's own rows hold a row it redraws by itself. */
 type PartsOf<M> = (model: M) => readonly string[] | undefined;
 
-/** One fresh read + re-derivation. Returns the model (null = no dialog on screen). */
+/** One fresh read + re-derivation, on the rows the cards are built from: any side panel cut off and
+ *  the model marked, as `buildBlocks` does. Returns the model (null = no dialog on screen). */
 export async function readModel<M>(
   paneId: string,
   requestedLines: number,
@@ -73,7 +76,9 @@ export async function readModel<M>(
   detect: Detect<M>,
 ): Promise<{ revision: number; model: M | null }> {
   const fresh = await fetchPane(paneId, requestedLines, scope);
-  return { revision: fresh.revision, model: detect(splitLines(parseAnsi(fresh.text))) };
+  const lines = cutSidePanel(splitLines(parseAnsi(fresh.text)));
+  const model = detect(lines);
+  return { revision: fresh.revision, model: model !== null && hasCutPanel(lines) ? readBesidePanel(model) : model };
 }
 
 /**

@@ -6,6 +6,7 @@ import { isPlainClick, useFileLinks, type FileLinkOpener, type FileLinkTarget } 
 import { MIRROR_INVERT, MIRROR_SPACE, styleFor } from "@/components/mirror-space";
 import { renderCells, renderWideCells } from "@/components/painted-cells";
 import { findFilePaths } from "@/lib/file-paths";
+import { cutSidePanel, uncutRows } from "@/lib/side-panel";
 import { cn } from "@/lib/utils";
 
 // A path the agent printed is a link here too (ADR 0088), found per ROW on the row's plain text,
@@ -124,6 +125,8 @@ export function RawMirror({
   ref?: Ref<HTMLPreElement>;
 }) {
   const open = useFileLinks();
+  // A side panel stands beside the text only where the columns are kept. Row for row, so `rowTone` still counts the caller's rows.
+  const rows = useMemo(() => (wrap ? cutSidePanel(lines) : uncutRows(lines)), [lines, wrap]);
   const box = useRef<HTMLPreElement>(null);
   // The caller's ref still reaches the <pre>; ours reads it for the scroll.
   useImperativeHandle(ref, () => box.current!, []);
@@ -146,7 +149,7 @@ export function RawMirror({
         className,
       )}
     >
-      {lines.map((line, li) => {
+      {rows.map((line, li) => {
         const tone = rowTone?.(li);
         return (
           <span key={li} data-tone={tone} className={tone === "warning" ? "text-status-working" : undefined}>
