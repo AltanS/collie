@@ -395,6 +395,8 @@ export const fr: Dictionary = {
   "settings.fonts.system": "Police système par défaut",
   "settings.display.wrap.label": "Retour à la ligne",
   "settings.display.wrap.hint": "Désactivé, fait défiler tout le volet en conservant les colonnes. Plus nécessaire pour un tableau : un tableau défile de lui-même avec le retour à la ligne activé.",
+  "settings.display.wrap.fullScreen":
+    "Non appliqué à ce volet : un programme dessine tout l'écran, ses lignes restent donc entières et défilent horizontalement.",
   "settings.display.tapToType.label": "Toucher pour écrire",
   "settings.display.tapToType.hint": "Activé, toucher n'importe où sur le miroir ouvre le clavier. Désactivé, le miroir se comporte comme un document : toucher sélectionne le texte et seule la zone de saisie ouvre le clavier.",
   "settings.display.fullReply.hint": "Le terminal d'un agent ne conserve pas d'historique de défilement, une réponse longue perd donc son début. Activé, cette réponse s'affiche en entier depuis le journal de l'agent, à la place des lignes qu'elle occupe.",

@@ -19,7 +19,7 @@ const PREFS: DisplayPrefs = {
   stretchText: false,
 };
 
-function draw(paneView?: Partial<PaneViewControl>) {
+function draw(paneView?: Partial<PaneViewControl>, fullScreen?: boolean) {
   const onChange = vi.fn();
   const setShowToolCalls = vi.fn();
   const stepChatFontSize = vi.fn();
@@ -35,6 +35,7 @@ function draw(paneView?: Partial<PaneViewControl>) {
       setMirrorNative={vi.fn()}
       setExpandClippedReply={vi.fn()}
       setStretchText={vi.fn()}
+      fullScreen={fullScreen}
       paneView={
         paneView && {
           chosen: "terminal",
@@ -59,6 +60,15 @@ describe("DisplayPrefsContent", () => {
     draw();
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByLabelText("Wrap lines")).toBeInTheDocument();
+  });
+
+  it.each([
+    [true, "Not applied to this pane: a program draws the whole screen, so its lines stay whole and pan sideways."],
+    [false, "Off pans the whole pane, column-faithful. You no longer need it for a table. A table pans by itself while Wrap is on."],
+  ])("with a full-screen program %s, the Wrap row says what this pane does and the switch keeps the setting", (fullScreen, hint) => {
+    draw(undefined, fullScreen);
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Wrap lines" })).toBeChecked();
   });
 
   it("puts text size first, above the switches", () => {

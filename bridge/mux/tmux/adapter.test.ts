@@ -607,3 +607,56 @@ describe("a tab moved in tmux itself (ADR 0202)", () => {
     expect(await tabsOf(adapter, spaceId)).toEqual([a, b, c]);
   });
 });
+
+// A FULL-SCREEN PROGRAM (#977). tmux says so itself: `alternate_on`. Zero history does not, because
+// `less` over a used shell keeps that shell's history behind the alternate screen (probed on 3.8).
+describe("a pane on the alternate screen", () => {
+  async function first(): Promise<{ fake: FakeTmux; mux: TmuxMux; paneId: string }> {
+    const fake = new FakeTmux();
+    const mux = new TmuxMux(fake);
+    return { fake, mux, paneId: (await mux.snapshot()).panes[0]!.paneId };
+  }
+
+  const LESS = Array.from({ length: 24 }, (_, i) => `less row ${String(i)}`);
+
+  test("is fullScreen while the program runs, and carries no fact before or after it", async () => {
+    const { fake, mux, paneId } = await first();
+    const read = async () => {
+      const pane = (await mux.snapshot()).panes.find((candidate) => candidate.paneId === paneId)!;
+      return [Object.hasOwn(pane, "fullScreen"), pane.fullScreen, pane.readableLines];
+    };
+    // A used shell: 30 rows of history behind a 24-row viewport.
+    expect(await read()).toEqual([false, undefined, 54]);
+    fake.enterAlternateScreen(paneId, LESS);
+    // The shell's history is still counted by tmux, and none of it belongs to the program's screen.
+    expect(await read()).toEqual([true, true, 24]);
+    fake.leaveAlternateScreen(paneId);
+    expect(await read()).toEqual([false, undefined, 54]);
+  });
+
+  test("the other panes of the server say nothing", async () => {
+    const { fake, mux, paneId } = await first();
+    fake.enterAlternateScreen(paneId, LESS);
+    expect((await mux.snapshot()).panes.filter((pane) => pane.fullScreen === true).map((pane) => pane.paneId)).toEqual([paneId]);
+  });
+
+  test.each([
+    ["recent", 400, 24, "less row 0", false],
+    ["viewport", 400, 24, "less row 0", false],
+    ["recent", 10, 10, "less row 14", true],
+  ] as const)("a %s read of %d lines is the program's screen alone", async (scope, lines, rows, top, truncated) => {
+    const { fake, mux, paneId } = await first();
+    fake.enterAlternateScreen(paneId, LESS);
+    const read = await mux.readGrid(paneId, { scope, lines, styling: "strip" });
+    if (!read.ok) throw new Error(read.reason);
+    const text = read.value.text.split("\n");
+    expect([text.length, text[0], text.at(-1), read.value.truncated]).toEqual([rows, top, "less row 23", truncated]);
+  });
+
+  test("a recent read of a shell still reaches its history", async () => {
+    const { mux, paneId } = await first();
+    const read = await mux.readGrid(paneId, { scope: "recent", lines: 400, styling: "strip" });
+    if (!read.ok) throw new Error(read.reason);
+    expect(read.value.text.split("\n")[0]).toBe(`scrollback line 0 of ${paneId}`);
+  });
+});

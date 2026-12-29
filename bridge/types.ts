@@ -261,6 +261,12 @@ export interface AgentView {
    */
   readableLines?: number;
   /**
+   * `true` when a program draws this pane's whole screen (`MuxPane.fullScreen`, bridge/mux/types.ts). An
+   * adapter may infer it rather than read it, as Herdr's does.
+   * Absent when the multiplexer cannot tell, so absent is never "no".
+   */
+  fullScreen?: true;
+  /**
    * The pane's tab label, denormalised from `tab.list` exactly as `workspaceLabel` already is — so
    * every client surface (card, sidebar, palette, space view) gets it without joining `tabs[]`.
    * Absent when the label carries no information: an unlabelled tab is named positionally by Herdr

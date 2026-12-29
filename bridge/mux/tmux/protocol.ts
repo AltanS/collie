@@ -104,6 +104,8 @@ export interface TmuxPaneRecord {
   readonly height: number;
   /** Lines tmux has kept behind this pane's viewport. With `height`, the bound on a `recent` read. */
   readonly historySize: number;
+  /** `alternate_on`: a program (vim, less, an agent's own screen) draws on the alternate screen. */
+  readonly alternate: boolean;
   /** tmux's default `pane_title`. A title equal to it is tmux's, not the operator's. */
   readonly host: string;
   readonly cwd: string;
@@ -178,6 +180,7 @@ const PANE_FORMAT = [
   "#{window_active}",
   "#{pane_height}",
   "#{history_size}",
+  "#{alternate_on}",
   "#{host}",
   "#{pane_current_path}",
   "#{pane_current_command}",
@@ -296,8 +299,8 @@ export function parseListing(stdout: string): TmuxListing {
     if (!line.startsWith(PANE_TAG + SEP)) continue;
     // `pane_current_command` sits BEFORE the title, because `fields` folds any excess back into the
     // last field and the title is the one value that can carry the separator.
-    const [, id, windowId, sessionId, dead, active, windowActive, height, history, host, cwd, command, title] =
-      fields(line, 13);
+    const [, id, windowId, sessionId, dead, active, windowActive, height, history, alternate, host, cwd, command, title] =
+      fields(line, 14);
     if (id === undefined || id.length === 0 || windowId === undefined || sessionId === undefined) continue;
     panes.push({
       id,
@@ -308,6 +311,7 @@ export function parseListing(stdout: string): TmuxListing {
       windowActive: flag(windowActive),
       height: num(height),
       historySize: num(history),
+      alternate: flag(alternate),
       host: host ?? "",
       cwd: cwd ?? "",
       currentCommand: command ?? "",

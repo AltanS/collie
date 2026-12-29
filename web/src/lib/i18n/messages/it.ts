@@ -397,6 +397,8 @@ export const it: Dictionary = {
   "settings.fonts.system": "Predefinito di sistema",
   "settings.display.wrap.label": "A capo automatico",
   "settings.display.wrap.hint": "Disattivato scorre l'intero riquadro per colonne. Non serve più per le tabelle: scorrono da sole con l'opzione attiva.",
+  "settings.display.wrap.fullScreen":
+    "Non applicato a questo riquadro: un programma disegna l'intero schermo, quindi le righe restano intere e scorrono in orizzontale.",
   "settings.display.tapToType.label": "Tocca per scrivere",
   "settings.display.tapToType.hint": "Attivo: toccare il mirror ovunque apre la tastiera. Disattivo: tocca il testo senza aprire la tastiera, che si apre solo dal compositore.",
   "settings.display.fullReply.hint": "Il terminale dell'agente non ha cronologia, quindi una risposta lunga perde l'inizio. Attivo: mostra la risposta per intero dal registro dell'agente.",

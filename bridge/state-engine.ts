@@ -393,6 +393,7 @@ function toView(pane: MuxPane, kind: "agent" | "shell"): AgentView {
   // reads as a shell, and its transcript is still readable. Server-side only, like the ref itself.
   if (pane.sessionAgent) view.sessionAgent = pane.sessionAgent;
   if (pane.readableLines !== undefined) view.readableLines = pane.readableLines;
+  if (pane.fullScreen) view.fullScreen = true;
   // A finished sentence for the operator, composed server-side and carried through untouched. It is
   // presentation: nothing in this engine reads it, and it never reaches `agent` or `status` above.
   if (pane.hint) view.hint = pane.hint;

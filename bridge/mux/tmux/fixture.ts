@@ -81,6 +81,8 @@ interface FakePane {
   history: string[];
   /** Lines on screen now. */
   viewport: string[];
+  /** The shell's own screen while a program draws on the alternate one, `null` on the normal screen. */
+  behind: string[] | null;
 }
 
 /**
@@ -320,6 +322,22 @@ export class FakeTmux implements TmuxExec {
     const pane = this.panes.find((candidate) => candidate.id === paneId);
     if (pane !== undefined) pane.viewport.push(`changed at ${String(pane.viewport.length)}`);
     await Promise.resolve();
+  }
+
+  /** A program takes the alternate screen. The shell's history stays, and tmux still counts and captures it (probed on 3.8). */
+  enterAlternateScreen(paneId: string, rows: string[]): void {
+    const pane = this.panes.find((candidate) => candidate.id === paneId);
+    if (pane === undefined) return;
+    pane.behind = pane.viewport;
+    pane.viewport = rows;
+  }
+
+  /** The program ends and the shell's own screen comes back. */
+  leaveAlternateScreen(paneId: string): void {
+    const pane = this.panes.find((candidate) => candidate.id === paneId);
+    if (pane === undefined || pane.behind === null) return;
+    pane.viewport = pane.behind;
+    pane.behind = null;
   }
 
   /**
@@ -771,6 +789,7 @@ export class FakeTmux implements TmuxExec {
       ["window_active", window?.active === true ? "1" : "0"],
       ["pane_height", String(pane.height)],
       ["history_size", String(pane.history.length)],
+      ["alternate_on", pane.behind === null ? "0" : "1"],
       ["host", HOST],
       ["pane_current_path", pane.cwd],
       ["pane_current_command", pane.command],
@@ -821,6 +840,7 @@ export class FakeTmux implements TmuxExec {
       title: HOST,
       history: Array.from({ length: 30 }, (_, i) => `scrollback line ${String(i)} of ${id}`),
       viewport: [`$ shell in ${cwd}`, `pane ${id} on screen`],
+      behind: null,
     };
     this.panes.push(pane);
     return pane;

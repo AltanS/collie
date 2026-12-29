@@ -393,6 +393,8 @@ export const tr: Dictionary = {
   "settings.fonts.system": "Sistem varsayılanı",
   "settings.display.wrap.label": "Satırları kaydır",
   "settings.display.wrap.hint": "Kapalıyken tüm bölmeyi sütunlara sadık şekilde kaydırır. Artık tablolar için buna ihtiyacınız yok: Satırları kaydır açıkken tablo kendi kendine kayar.",
+  "settings.display.wrap.fullScreen":
+    "Bu bölmeye uygulanmaz: bir program tüm ekranı çiziyor, bu yüzden satırlar bölünmez ve yatay kayar.",
   "settings.display.tapToType.label": "Yazmak için dokunun",
   "settings.display.tapToType.hint": "Açıkken, yansımada herhangi bir yere dokunmak klavyeyi açar. Kapalıyken, yansıma bir belge gibi davranır: dokunuşlar metne denk gelir ve yalnızca düzenleyici klavyeyi açar.",
   "settings.display.fullReply.hint": "Bir ajan terminali kaydırma geçmişi tutmaz, bu nedenle uzun bir yanıtın başı kaybolur. Açıkken, bu yanıt kapladığı satırların yerine ajanın kendi günlüğünden tam olarak gösterilir.",

@@ -12,6 +12,11 @@ interface UseAutoScrollOptions {
    * is no size change the observers below see, so a change re-pins a list that is following the tail.
    */
   reserve?: number;
+  /**
+   * False for content whose start is its top (a full-screen program, #977): the list opens at the top,
+   * nothing pins it, and it never reports the reader as away from the live output. True, the default, follows the tail.
+   */
+  follow?: boolean;
   /** Fires when the at-bottom state changes — lets a parent follow live output or freeze it. */
   onAtBottomChange?: (atBottom: boolean) => void;
 }
@@ -21,10 +26,11 @@ interface UseAutoScrollOptions {
 export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
   options: UseAutoScrollOptions = {},
 ) {
-  const { offset = 24, dep, reserve = 0, onAtBottomChange } = options;
+  const { offset = 24, dep, reserve = 0, follow = true, onAtBottomChange } = options;
   const scrollRef = useRef<T>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
   const autoScroll = useRef(true);
+  const followed = useRef(true);
   // Container height as it was at the PREVIOUS scroll event (0 = never measured). Written only
   // here and at mount — never by the ResizeObserver, on purpose: see `onScroll`.
   const heightAtLastScroll = useRef(0);
@@ -37,18 +43,18 @@ export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
   const pinToBottom = useCallback(() => {
     const el = scrollRef.current;
     // A finger holds a yes in this list (lib/hold-flag.ts): the card stays where the finger is.
-    if (!el || !autoScroll.current || aHoldIsActive()) return;
+    if (!el || !follow || !autoScroll.current || aHoldIsActive()) return;
     el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
-  }, []);
+  }, [follow]);
 
   const scrollToBottom = useCallback(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el || !follow) return;
     autoScroll.current = true;
     el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
     setIsAtBottom(true);
     onAtBottomChange?.(true);
-  }, [onAtBottomChange]);
+  }, [follow, onAtBottomChange]);
 
   /** Move to a child for reading and stop following; arrived content never overrides backscroll. */
   const scrollToChild = useCallback(
@@ -63,12 +69,14 @@ export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
         top: el.scrollTop + child.getBoundingClientRect().top - el.getBoundingClientRect().top - pad,
         behavior: "auto",
       });
+      // A list that does not follow has no tail to be away from, so a move in it reports nothing.
+      if (!follow) return true;
       autoScroll.current = false;
       setIsAtBottom(false);
       onAtBottomChange?.(false);
       return true;
     },
-    [onAtBottomChange],
+    [follow, onAtBottomChange],
   );
 
   const onScroll = useCallback(() => {
@@ -87,6 +95,7 @@ export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
     const height = el.clientHeight;
     const grewOrShrank = heightAtLastScroll.current !== 0 && height !== heightAtLastScroll.current;
     heightAtLastScroll.current = height;
+    if (!follow) return;
     if (grewOrShrank && autoScroll.current) {
       // Keep the follow intent and put the tail back under the new bottom edge.
       pinToBottom();
@@ -96,7 +105,7 @@ export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
     autoScroll.current = bottom;
     setIsAtBottom(bottom);
     onAtBottomChange?.(bottom);
-  }, [atBottom, onAtBottomChange, pinToBottom]);
+  }, [atBottom, follow, onAtBottomChange, pinToBottom]);
 
   // Seed the height record once, so the FIRST scroll after a viewport resize is already
   // recognisable as layout. A container that has never been laid out reports 0, which stays the
@@ -105,6 +114,18 @@ export function useAutoScroll<T extends HTMLElement = HTMLDivElement>(
     const el = scrollRef.current;
     if (el) heightAtLastScroll.current = el.clientHeight;
   }, []);
+
+  // A program took the screen: show its top row. The follow intent is set again here, so the pin below puts
+  // the list back at the tail when the program ends.
+  useLayoutEffect(() => {
+    if (followed.current === follow) return;
+    followed.current = follow;
+    if (follow) return;
+    autoScroll.current = true;
+    setIsAtBottom(true);
+    onAtBottomChange?.(true);
+    scrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [follow, onAtBottomChange]);
 
   // Re-pin before paint when new content arrives — opening a pane / switching tabs must land on
   // the live tail without a flash of the oldest scrollback. Yields if the user has scrolled away.

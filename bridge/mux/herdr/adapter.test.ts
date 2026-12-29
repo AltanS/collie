@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { MuxSpace } from "../types.ts";
 import { HerdrMux, SCROLL_STATE_MEMO_MS } from "./adapter.ts";
-import { HerdrNoReply, HerdrTimeout, type CreatedShell, type PaneRead, type WirePane, type WireSnapshot, type WireWorkspace } from "./client.ts";
+import { HerdrNoReply, HerdrTimeout, type CreatedShell, type PaneRead, type WirePane, type WireProcessInfo, type WireSnapshot, type WireWorkspace } from "./client.ts";
 import { FakeHerdr } from "./fixture.ts";
 
 // THE SPACE'S FOLDER, across the two Herdr shapes (ADR 0032, ADR 0126).
@@ -584,5 +584,123 @@ describe("a pane's place in a tree of agents, off its collie_ tokens", () => {
     const { panes } = await new HerdrMux(new TaggedHerdr(tokens), () => []).snapshot();
     expect(panes.length).toBeGreaterThan(0);
     for (const pane of panes) expect("tree" in pane).toBe(false);
+  });
+});
+
+// A FULL-SCREEN PROGRAM (#977). Herdr has no field for the alternate screen (api schema of 0.9.5), so
+// the adapter reads it off three facts that hold together, and says nothing when one is missing.
+describe("fullScreen: a program that draws the whole screen", () => {
+  const ROWS = 40;
+  const SHELL = 500;
+  const PROGRAM = 900;
+  const drawn = (rows: number): string => Array.from({ length: rows }, (_, i) => `row ${String(i)}`).join("\n");
+
+  /** One herd of one pane, whose scroll, processes and screen the test sets. */
+  class OnePane extends FakeHerdr {
+    scroll: WirePane["scroll"] = { offset_from_bottom: 0, max_offset_from_bottom: 0, viewport_rows: ROWS };
+    agent: string | undefined = undefined;
+    info: Partial<WireProcessInfo> | Error = { shell_pid: SHELL, foreground_process_group_id: PROGRAM };
+    screen: string | Error = drawn(ROWS);
+    present = true;
+    asked = 0;
+    paneIds: string[] = [];
+    override async sessionSnapshot(): Promise<WireSnapshot> {
+      const real = await super.sessionSnapshot();
+      const pane: WirePane = { ...real.panes.at(-1)!, scroll: this.scroll };
+      delete pane.agent;
+      if (this.agent !== undefined) pane.agent = this.agent;
+      return { ...real, panes: this.present ? [pane] : [] };
+    }
+    override async processInfo(paneId: string): Promise<WireProcessInfo> {
+      this.asked += 1;
+      if (this.info instanceof Error) throw this.info;
+      return { pane_id: paneId, ...this.info };
+    }
+    override async readPane(paneId: string): Promise<PaneRead> {
+      if (this.screen instanceof Error) throw this.screen;
+      return { pane_id: paneId, text: this.screen, truncated: false, revision: 1 };
+    }
+  }
+
+  const says = async (mux: HerdrMux): Promise<true | "absent"> => (await mux.snapshot()).panes[0]!.fullScreen ?? "absent";
+
+  const scrolled = (max: number, rows = ROWS): WirePane["scroll"] => ({ offset_from_bottom: 0, max_offset_from_bottom: max, viewport_rows: rows });
+
+  test.each<[string, Partial<Pick<OnePane, "scroll" | "agent" | "info" | "screen">>, true | "absent"]>([
+    ["a program that fills the screen", {}, true],
+    ["two rows blank at the foot", { screen: drawn(38) }, true],
+    ["three rows blank at the foot", { screen: drawn(37) }, "absent"],
+    ["blank rows that carry only colour", { screen: `${drawn(10)}${"\n\u001b[44m   \u001b[0m".repeat(30)}` }, "absent"],
+    ["an empty screen", { screen: "" }, "absent"],
+    ["an empty screen two rows high", { screen: "", scroll: scrolled(0, 2) }, "absent"],
+    ["one row of scrollback", { scroll: scrolled(1) }, "absent"],
+    ["the shell itself in front, its screen full", { info: { shell_pid: SHELL, foreground_process_group_id: SHELL } }, "absent"],
+    ["an agent pane", { agent: "claude" }, "absent"],
+    ["a Herdr that reports no scroll", { scroll: undefined }, "absent"],
+    ["no process group in the answer", { info: { shell_pid: SHELL } }, "absent"],
+    ["a null process group", { info: { shell_pid: SHELL, foreground_process_group_id: null } }, "absent"],
+    ["no shell pid in the answer", { info: { foreground_process_group_id: PROGRAM } }, "absent"],
+    ["one line on a screen three rows high", { screen: drawn(1), scroll: scrolled(0, 3) }, "absent"],
+    ["a screen three rows high, drawn whole", { screen: drawn(3), scroll: scrolled(0, 3) }, true],
+    ["a process read that fails", { info: new Error("herdr pane.process_info: timeout") }, "absent"],
+    ["a screen read that fails", { screen: new Error("herdr pane.read: timeout") }, "absent"],
+  ])("%s", async (_label, facts, expected) => {
+    const fake = Object.assign(new OnePane(), facts);
+    const mux = new HerdrMux(fake, () => []);
+    expect(await says(mux)).toBe(expected);
+  });
+
+  test("the same program keeps the fact while it redraws, another one has to earn it", async () => {
+    const fake = new OnePane();
+    const mux = new HerdrMux(fake, () => []);
+    expect(await says(mux)).toBe(true);
+    // A picker filters its list down to a few rows: still the same program on the same screen.
+    fake.screen = drawn(4);
+    expect(await says(mux)).toBe(true);
+    fake.info = { shell_pid: SHELL, foreground_process_group_id: PROGRAM + 1 };
+    expect(await says(mux)).toBe("absent");
+    // And the first program's fact does not come back with its number.
+    fake.info = { shell_pid: SHELL, foreground_process_group_id: PROGRAM };
+    expect(await says(mux)).toBe("absent");
+  });
+
+  test.each<[string, (fake: OnePane) => void, (fake: OnePane) => void]>([
+    ["scrollback appears", (f) => (f.scroll = scrolled(3)), (f) => (f.scroll = scrolled(0))],
+    ["the shell is back in front", (f) => (f.info = { shell_pid: SHELL, foreground_process_group_id: SHELL }), (f) => (f.info = { shell_pid: SHELL, foreground_process_group_id: PROGRAM })],
+    ["the pane is gone", (f) => (f.present = false), (f) => (f.present = true)],
+  ])("the fact is forgotten once %s", async (_label, end, back) => {
+    const fake = new OnePane();
+    const mux = new HerdrMux(fake, () => []);
+    expect(await says(mux)).toBe(true);
+    end(fake);
+    await mux.snapshot();
+    back(fake);
+    fake.screen = drawn(4);
+    expect(await says(mux)).toBe("absent");
+  });
+
+  test("a Herdr without pane.process_info is asked once", async () => {
+    const fake = Object.assign(new OnePane(), { info: new Error("herdr pane.process_info: unknown variant `pane.process_info`") });
+    const mux = new HerdrMux(fake, () => []);
+    expect([await says(mux), await says(mux), fake.asked]).toEqual(["absent", "absent", 1]);
+  });
+
+  test.each<[string, Partial<WireProcessInfo> | Error]>([
+    ["a process read that fails", new Error("herdr pane.process_info: timeout")],
+    ["an answer without the process group", { shell_pid: SHELL }],
+  ])("a program already known keeps the fact through %s", async (_label, info) => {
+    const fake = new OnePane();
+    const mux = new HerdrMux(fake, () => []);
+    expect(await says(mux)).toBe(true);
+    fake.info = info;
+    expect([await says(mux), fake.asked]).toEqual([true, 2]);
+  });
+
+  test("a failed read is asked again", async () => {
+    const fake: OnePane = Object.assign(new OnePane(), { info: new Error("herdr pane.process_info: timeout") });
+    const mux = new HerdrMux(fake, () => []);
+    expect(await says(mux)).toBe("absent");
+    fake.info = { shell_pid: SHELL, foreground_process_group_id: PROGRAM };
+    expect(await says(mux)).toBe(true);
   });
 });

@@ -353,6 +353,14 @@ export interface MuxPane extends MuxIdentity {
    */
   readonly readableLines?: number;
   /**
+   * `true` when a program draws this pane's WHOLE screen (vim, less, a picker): its rows are laid out
+   * for the pane's width, and its start is the top row, not the last one. Present only when the
+   * multiplexer says so, or an adapter can tell it from facts it states beside the rule. ABSENT means
+   * "cannot tell" as well as "no", and is never filled in: zero scrollback alone is also a fresh or a
+   * cleared shell. An agent pane may carry it; what the phone does with it is the phone's rule.
+   */
+  readonly fullScreen?: true;
+  /**
    * The command name the multiplexer says is in this pane's foreground right now — tmux's
    * `pane_current_command`, zellij's `terminal_command`. Absent when the multiplexer reports none.
    *

@@ -151,7 +151,7 @@ describe("parseListing", () => {
   const listing = [
     ["S", "$0", "2", "1787171890", "/home/dev/collie", "collie"].join(SEP),
     ["W", "@0", "$0", "0", "1", "2", "0", "agents"].join(SEP),
-    ["P", "%0", "@0", "$0", "0", "1", "1", "24", "30", "lodge", "/home/dev", "claude", "a title"].join(SEP),
+    ["P", "%0", "@0", "$0", "0", "1", "1", "24", "30", "0", "lodge", "/home/dev", "claude", "a title"].join(SEP),
   ].join("\n");
 
   test("the three tagged sections parse into three lists", () => {
@@ -170,8 +170,20 @@ describe("parseListing", () => {
     expect(parsed.panes.at(0)?.currentCommand).toBe("claude");
   });
 
+  test.each([
+    ["1", true],
+    ["0", false],
+    ["", false],
+  ])("alternate_on %j reads as alternate %j", (printed, alternate) => {
+    const line = ["P", "%1", "@0", "$0", "0", "0", "0", "24", "30", printed, "host", "/tmp", "vim", "t"].join(SEP);
+    const pane = parseListing(line).panes.at(0);
+    expect(pane?.alternate).toBe(alternate);
+    expect(pane?.historySize).toBe(30);
+    expect(pane?.title).toBe("t");
+  });
+
   test("a free-text field carrying the separator folds into itself rather than shifting the record", () => {
-    const withSeparator = ["P", "%1", "@0", "$0", "0", "0", "0", "24", "0", "host", "/tmp", "bash", `odd${SEP}title`].join(SEP);
+    const withSeparator = ["P", "%1", "@0", "$0", "0", "0", "0", "24", "0", "0", "host", "/tmp", "bash", `odd${SEP}title`].join(SEP);
     const pane = parseListing(withSeparator).panes.at(0);
     expect(pane?.cwd).toBe("/tmp");
     expect(pane?.title).toBe(`odd${SEP}title`);
@@ -196,7 +208,7 @@ describe("parseListing", () => {
   test("only the separator is un-escaped — a title that spells it is left alone", () => {
     // On an escaping tmux a real backslash arrives doubled, so `\\037` is the operator's text and
     // not a separator. Un-escaping the vis alphabet wholesale would rewrite it on a guess.
-    const line = ["P", "%2", "@0", "$0", "0", "0", "0", "24", "0", "host", "/tmp", "bash", "spells \\\\037 here"]
+    const line = ["P", "%2", "@0", "$0", "0", "0", "0", "24", "0", "0", "host", "/tmp", "bash", "spells \\\\037 here"]
       .join(SEP)
       .replaceAll(SEP, "\\037");
     expect(parseListing(line).panes.at(0)?.title).toBe("spells \\\\037 here");
@@ -204,7 +216,7 @@ describe("parseListing", () => {
 
   test("a line that carries the raw byte is never rewritten by the escape reader", () => {
     // This tmux is not escaping anything, so a literal `\037` in a title is text the operator typed.
-    const line = ["P", "%3", "@0", "$0", "0", "0", "0", "24", "0", "host", "/tmp", "bash", "literal \\037 text"].join(SEP);
+    const line = ["P", "%3", "@0", "$0", "0", "0", "0", "24", "0", "0", "host", "/tmp", "bash", "literal \\037 text"].join(SEP);
     expect(parseListing(line).panes.at(0)?.title).toBe("literal \\037 text");
   });
 

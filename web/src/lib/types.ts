@@ -157,6 +157,11 @@ export interface AgentView {
    */
   readableLines?: number;
   /**
+   * `true` when a program draws this pane's whole screen (vim, less, a picker). Absent when the bridge
+   * cannot tell, and from an older one. Read it through `isFullScreen` (lib/full-screen.ts).
+   */
+  fullScreen?: true;
+  /**
    * The pane's tab label, denormalised bridge-side alongside `workspaceLabel`. Absent when it says
    * nothing: Herdr names an unlabelled tab positionally ("1"), which would render as `project › 1`
    * (see `meaningfulTabLabel` in bridge/activity.ts, and `isUnnamedTab` in lib/pane-name.ts, which

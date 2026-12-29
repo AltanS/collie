@@ -418,6 +418,8 @@ export const zhTW: Dictionary = {
   "settings.display.wrap.label": "自動換行",
   "settings.display.wrap.hint":
     "關閉後整個窗格依原始欄寬呈現，透過水平平移查看。表格不需關閉此項：啟用自動換行時，表格會獨立平移。",
+  "settings.display.wrap.fullScreen":
+    "不適用於此窗格：有程式正在繪製整個畫面，因此各行保持完整，透過水平平移查看。",
   "settings.display.tapToType.label": "點擊喚出鍵盤",
   "settings.display.tapToType.hint":
     "啟用後點擊鏡像任意位置都會彈出鍵盤。關閉後鏡像以文件模式互動，僅點擊輸入框時喚出鍵盤。",
