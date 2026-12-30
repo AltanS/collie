@@ -355,15 +355,15 @@ function readLoneQuestion(o: JsonObject): ToolQuestion[] | undefined {
  * A malformed entry is dropped rather than thrown on, because this is a value off somebody else's
  * disk, and a list with nothing valid left is not a question at all.
  */
-function readQuestions(o: JsonObject): ToolQuestion[] | undefined {
+export function readQuestions(o: JsonObject, maxQuestions = MAX_QUESTIONS, maxOptions = MAX_OPTIONS): ToolQuestion[] | undefined {
   if (!Array.isArray(o.questions) || o.questions.length === 0) return undefined;
   const questions: ToolQuestion[] = [];
-  for (const q of o.questions.slice(0, MAX_QUESTIONS)) {
+  for (const q of o.questions.slice(0, maxQuestions)) {
     if (!isRecord(q) || !Array.isArray(q.options)) continue;
     const question = text(q.question, MAX_QUESTION_CHARS);
     if (question === undefined) continue;
     const options: ToolQuestion["options"][number][] = [];
-    for (const opt of q.options.slice(0, MAX_OPTIONS)) {
+    for (const opt of q.options.slice(0, maxOptions)) {
       const label = text(isRecord(opt) ? opt.label : opt, MAX_LABEL_CHARS);
       if (label === undefined) continue;
       const entry: ToolQuestion["options"][number] = { label };
