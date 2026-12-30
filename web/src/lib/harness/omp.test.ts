@@ -107,6 +107,18 @@ const SWITCH_LIFTED = SWITCH_COHORT.filter((name) => !DECLINED_SWITCH.includes(n
 const SIGN_IN = new Set(["omp--v18-6-1-login-url--w61.txt", "omp--v18-6-1-login-url-typed--w61.txt"]);
 
 const LIFTED = new Set([
+  // omp 19.9.0: approvals with keycap footers, the four-option plan review, `/switch` with `⌥P`.
+  "omp--v19-9-0-approval-pbash--w114.txt",
+  "omp--v19-9-0-approval-pbash-footer-rows--w114.txt",
+  "omp--v19-9-0-approval-pedit--w114.txt",
+  "omp--v19-9-0-approval-pedit-footer-rows--w114.txt",
+  "omp--v19-9-0-approval-planmode-footer-rows--w114.txt",
+  "omp--v19-9-0-approval-pwrite--w114.txt",
+  "omp--v19-9-0-approval-pwrite-footer-rows--w114.txt",
+  "omp--v19-9-0-plan-review--w114.txt",
+  "omp--v19-9-0-plan-review-footer-rows--w114.txt",
+  "omp--v19-9-0-switch-wide2--w170.txt",
+  "omp--v19-9-0-w-switch--w170.txt",
   "omp--menu-resume-moved.txt",
   "omp--menu-resume.txt",
   "omp--v18-4-resume-all-projects.txt",
@@ -894,6 +906,17 @@ describe("the omp corpus", () => {
     "omp--v19-7-0-switch-task--w160.txt",
     "omp--v19-7-0-switch-thinking-off--w160.txt",
     "omp--v19-7-0-switch-thinking-on--w160.txt",
+    "omp--v19-9-0-approval-pbash--w114.txt",
+    "omp--v19-9-0-approval-pbash-footer-rows--w114.txt",
+    "omp--v19-9-0-approval-pedit--w114.txt",
+    "omp--v19-9-0-approval-pedit-footer-rows--w114.txt",
+    "omp--v19-9-0-approval-planmode-footer-rows--w114.txt",
+    "omp--v19-9-0-approval-pwrite--w114.txt",
+    "omp--v19-9-0-approval-pwrite-footer-rows--w114.txt",
+    "omp--v19-9-0-plan-review--w114.txt",
+    "omp--v19-9-0-plan-review-footer-rows--w114.txt",
+    "omp--v19-9-0-switch-wide2--w170.txt",
+    "omp--v19-9-0-w-switch--w170.txt",
     "omp--working.txt",
   ];
 

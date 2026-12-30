@@ -16,7 +16,7 @@
 // added 2026-11-07 against omp 18.16.0; its header carries its own corpus and choreography), and the
 // rest of this paragraph is about the first four. `ompBuildBlocks` lifts the `/resume` session
 // picker (resume.ts, .adr/0076), Ask single-select questions and batch review (ask.ts,
-// .adr/0077), the `bash` and `write` tool-approval dialog (approval.ts, .adr/0078) and the compact
+// .adr/0077), the tool-approval dialog (approval.ts, .adr/0078) and the compact
 // session-only model picker that `/switch` and Alt+P open (switch.ts, .adr/0079) as `prompt-select`
 // lists, and returns one `raw` block for every other screen. Each lift carries the Tier-2 bar on its
 // own (HARNESS_CONTRIBUTING.md): a dated corpus (`omp--menu-resume*.txt` and `omp--select-menu*.txt`,
@@ -134,7 +134,7 @@ import {
 import { answerEditorDraft, answerEditorPrompt, locateAnswerEditor } from "./answer-editor";
 import { decorateOmpDisplay, prepareOmpDisplay } from "./display";
 import { ompModalOnScreen } from "./modal";
-import { detectApprovalRegion } from "./approval";
+import { detectApprovalRegion, dividedApprovalOnScreen } from "./approval";
 import { detectAskSelectRegion } from "./ask";
 import { askFormHasKeys, detectAskFormEcho, detectAskFormPromptRegion, detectAskFormRegion, detectAskReviewRegion } from "./ask-form";
 import { detectResumePickerRegion } from "./resume";
@@ -273,7 +273,10 @@ export const ompAdapter: HarnessAdapter = {
   // condition under which typing would land in a modal instead. The `ask` answer editor is an input,
   // so it answers `true` here and never draws the unread-dialog card below.
   // omp 19's Ask form with the keys (ask-form.ts) draws the empty composer under it, so it is ruled out first.
-  composerReady: (lines) => !askFormHasKeys(lines) && (hasComposer(lines) || locateAnswerEditor(lines) !== null),
+  composerReady: (lines) =>
+    !askFormHasKeys(lines) &&
+    !dividedApprovalOnScreen(lines) &&
+    (hasComposer(lines) || locateAnswerEditor(lines) !== null),
   // The way OUT of an omp modal, for the unread-dialog card (.adr/0053, .adr/0076): omp's own footers
   // print it as `⎋ cancel` / `⎋ close` / `⎋ to close` (omp 18.4, `omp--v18-4-menu-model.txt`,
   // `omp--v18-4-menu-settings.txt`, `omp--v18-4-resume.txt`) and as `Esc cancel` / `Esc close` /
