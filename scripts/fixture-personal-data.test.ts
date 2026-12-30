@@ -105,6 +105,7 @@ export const CLIPPED_FOLDERS = {
   "omp-suggestion-rig": "the scratch rig folder of the omp suggestion captures, cut to `…uggestion-rig/`",
   projects: "a common project folder",
   sandbox: "the neutral sandbox folder of a demo path, cut to `…box/`",
+  "spring-season": "the invented garden folder of the omp 19.9.0 captures, cut to `…ing-season/` or `…ng-season/`",
   src: "a source folder",
   tmp: "the temporary folder",
   work: "a common work folder",
