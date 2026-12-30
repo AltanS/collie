@@ -316,7 +316,7 @@ import type { PopupRead } from "../../web/src/lib/surface/popup.ts";
 import { ANCHOR_ROWS, menuSign, type MenuBox, type MenuSign } from "../../web/src/lib/surface/menu-sign.ts";
 import type { ForegroundAsk, PaneForeground } from "../pane-binary.ts";
 import type { PaneLockFiles } from "./pane-lock.ts";
-import { commandListAnyText, commandListAt, isRunningRow, noticeOver, ownCommandList, popupAt, readCues, readCuesFor, runningSign, withoutCommandList, withoutPopup, withoutPromptEchoes, type CommandListRead, type Cue } from "../../web/src/lib/surface/cues.ts";
+import { commandListAnyText, commandListAt, isRunningRow, noticeOver, ownCommandList, popupAt, readCues, readCuesFor, runningSign, typedIdle, withoutCommandList, withoutPopup, withoutPromptEchoes, type CommandListRead, type Cue } from "../../web/src/lib/surface/cues.ts";
 import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
 import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
@@ -3471,6 +3471,8 @@ interface RunState {
    * Discard's own check) compared those rows with the end of the text (boxHolds). The receipt says so.
    */
   tailOnly: boolean;
+  /** All the box should hold once the text is written: a draft it is added to, then the text. Set at S1. */
+  typedText?: string;
   /** S0 read a running turn on a harness that queues, or S2 saw the harness's queued row with the text: the receipt says `queued`. */
   queued: boolean;
   /**
@@ -6964,7 +6966,11 @@ export class SendProtocol {
       return null;
     }
     const rows = readRows(grid.value.text);
-    const idle = state.match?.profile.idle ?? null;
+    const own = state.match?.profile.idle ?? null;
+    // Once the text is written, a box it made look like a dialog is still known by the text and the row S0 read under it.
+    const s0 = step === "s1" || step === "s2" ? state.marks.s0 : null;
+    const edge = s0?.frame == null ? null : s0.texts[s0.frame.bottom]!;
+    const idle = own !== null && edge !== null ? (typedIdle(rows, own, state.typedText ?? state.request.text, edge) ?? own) : own;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
     const frame = idle === null ? null : inputFrameOf(rows, idle);
     const blocks = readerBlocks(rows, harness);
@@ -7536,6 +7542,7 @@ export class SendProtocol {
   private async awaitTyped(state: RunState, s0: Snap, landing: Landing | null, prefix: string, lines: readonly string[]): Promise<Snap> {
     const collapse = collapseOf(state.match);
     const { command, manual } = state;
+    state.typedText = prefix + lines.join("\n");
     let why: SendReason = "mismatch";
     // The other screen that owns the box, when a read showed one (typedBoxVerdict): the detail names it.
     let otherScreen: string | null = null;

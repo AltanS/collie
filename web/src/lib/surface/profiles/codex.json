@@ -27,6 +27,7 @@
         "pattern": "^[›»](?: (?!\\d{1,2}\\. )(?<draft>.*))?$",
         "column": 0
       },
+      "typedPrompt": "^[›»](?: (?<draft>.*))?$",
       "bottom": {
         "pattern": "^ {2}(?:(?![←?] )\\S(?:.*\\S)? · \\S.*|[Tt]ab to queue message\\s{2,}\\d+% context left)$",
         "column": 2

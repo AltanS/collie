@@ -477,6 +477,15 @@ export interface FrameLayout {
    */
   readonly bottomWraps?: number;
   /**
+   * The edges walk only: the prompt row of a box whose text the reader knows, because Collie typed it.
+   * `prompt` may refuse a row a dialog draws too (Codex: `\u203a 1. ` is a pointed option as well as a draft
+   * that starts with a number). This pattern takes that row, and the box then stands only when it holds
+   * exactly the known text ({@link knownText}, cues.ts `typedIdle`). Optional: with none, no such read.
+   */
+  readonly typedPrompt?: string;
+  /** Never in a profile file: the text, white space out, of the one box a `typedIdle` read may find. */
+  readonly knownText?: string;
+  /**
    * How the walk finds the box. `edges` (the default) walks up from the bottom edge: rows that are
    * no edge are the wrapped draft, the first edge row is the prompt row, the top edge is over it.
    * `interior` walks up from the bottom edge (or from the last row, with no bottom anchor) to the
@@ -1879,13 +1888,18 @@ function parseFrame(frameNode: JsonObject): FrameLayout {
     }
     const edgeBottom = anchor(field(frameNode, "bottom", "idle.frame"), "idle.frame.bottom", null, true);
     if (edgeBottom.open === true) fail("idle.frame.bottom.open", "belongs to the interior walk");
-    if (frameNode.bottomWraps === undefined) return { ...base, bottom: edgeBottom };
+    const typedPrompt = frameNode.typedPrompt === undefined ? undefined : pattern(frameNode.typedPrompt, "idle.frame.typedPrompt").source;
+    // Without the group the prompt row's own text would drop out of the compare with the typed text.
+    if (typedPrompt?.includes("(?<draft>") === false) fail("idle.frame.typedPrompt", "must hold the named group draft");
+    const edges = typedPrompt === undefined ? base : { ...base, typedPrompt };
+    if (frameNode.bottomWraps === undefined) return { ...edges, bottom: edgeBottom };
     const bottomWraps = whole(frameNode.bottomWraps, "idle.frame.bottomWraps", 1);
     if (bottomWraps > MAX_BOTTOM_WRAPS) fail("idle.frame.bottomWraps", `must be at most ${String(MAX_BOTTOM_WRAPS)}`);
     if (edgeBottom.blank === true) fail("idle.frame.bottomWraps", "needs a bottom edge that is not a blank row");
-    return { ...base, bottom: edgeBottom, bottomWraps };
+    return { ...edges, bottom: edgeBottom, bottomWraps };
   }
   if (frameNode.bottomWraps !== undefined) fail("idle.frame.bottomWraps", "belongs to the edges walk");
+  if (frameNode.typedPrompt !== undefined) fail("idle.frame.typedPrompt", "belongs to the edges walk");
   const interior = { ...base, bottom: anchor(field(frameNode, "bottom", "idle.frame"), "idle.frame.bottom", null, true), walk };
   if (maxWidgetRows !== undefined) {
     if (interior.bottom.open !== true) fail("idle.frame.maxWidgetRows", "belongs to an open box");
