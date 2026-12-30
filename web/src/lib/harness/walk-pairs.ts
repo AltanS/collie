@@ -31,7 +31,7 @@
 // captures with the bridge's own verifier (ADR 0080 point 7).
 //
 // The group key is the agent, the family and the dialog's own title (the caption, else the first
-// question line, cut at the first `:` or ` (`). It needs no per-fixture bookkeeping, it is stable
+// question line, cut at the first `:`, ` (` or omp's ` · N of M answered` count). It needs no per-fixture bookkeeping, it is stable
 // across widths and presets of one grammar, and a new grammar lands in a new group by itself.
 
 import type { PromptModel } from "./prompt-model";
@@ -42,7 +42,7 @@ export type WalkPair = readonly [agent: string, a: string, b: string];
 /** The grammar group of a walked `prompt-select` model: `agent | family | title`. */
 export function walkGroupKey(agent: string, model: PromptModel): string {
   const raw = (model.caption ?? "").trim() || (model.question.split("\n")[0] ?? "").trim();
-  const title = raw.split(/:| \(/)[0]!.trim();
+  const title = raw.split(/:| \(| · \d+ of \d+ answered/)[0]!.trim();
   return `${agent} | ${model.family} | ${title}`;
 }
 
@@ -66,6 +66,9 @@ export const WALK_PAIRS: readonly WalkPair[] = [
   // omp 19.1.1's Ask form (#866), in the live lab of 2026-11-30: one Down from the first option, with the model's `◉` default and with none.
   ["omp", "omp--v19-1-1-ask-default--w120.txt", "omp--v19-1-1-ask-default-moved--w120.txt"],
   ["omp", "omp--v19-1-1-ask-nodefault--w120.txt", "omp--v19-1-1-ask-nodefault-moved--w120.txt"],
+  // omp 19.9.0's Ask form of several questions (#866), in the live lab of 2026-12-30: the pointer on the
+  // second question's first option, whose label takes two rows, and one Down from it.
+  ["omp", "omp--v19-9-0-ask-mix-second--w88.txt", "omp--v19-9-0-ask-mix-second-moved--w88.txt"],
   // omp 18.16.0's plan review (omp/plan-review.ts): one `Down`, and a two-`Down` walk under the slider.
   ["omp", "omp--v18-16-0-plan-review--w80.txt", "omp--v18-16-0-plan-review-moved--w80.txt"],
   ["omp", "omp--v18-16-0-plan-review-slider--w140.txt", "omp--v18-16-0-plan-review-slider-moved--w140.txt"],

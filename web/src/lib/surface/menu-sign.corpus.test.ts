@@ -117,7 +117,7 @@ const SHELL_DIR = join(import.meta.dirname, "..", "..", "fixtures", "shell-scree
 const SHELLS = readdirSync(SHELL_DIR).map((file) => ({ name: file, texts: readFileSync(join(SHELL_DIR, file), "utf8").replace(/\n$/u, "").split("\n") }));
 const ANCHORED = { anchor: ANCHOR_ROWS };
 
-/** The dialog fixtures the anchored reading misses, measured 2026-11-17: an agent draws more than K rows that are no menu part under them (a palette or a picker over a tall status). On the blind road each of them shows a profile's rows, which reads the whole window. */
+/** The dialog fixtures the anchored reading misses, measured 2026-12-30: an agent draws more than K rows that are no menu part under them (a palette or a picker over a tall status). On the blind road each of them shows a profile's rows, which reads the whole window. */
 const ANCHORED_DIALOG_MISSES = [
   "oc--agents-picker.txt",
   "oc--command-palette-query.txt",
@@ -125,7 +125,6 @@ const ANCHORED_DIALOG_MISSES = [
   "oc--update-available.txt",
   "oc--v226-command-palette.txt",
   "oc--v226-models-picker.txt",
-  "oc--v1195-slash-comp.txt",
   // omp 19's Ask form of several questions (issue 866): its options sit above the folded questions and
   // the Submit row, out of the tail the reading anchors on. Under the omp profile they never read free.
   "omp--v19-1-1-ask-multi--w89.txt",
@@ -134,11 +133,9 @@ const ANCHORED_DIALOG_MISSES = [
   // above the still-visible framed editor, past the tail anchor. Under the pi profile, overlayRows
   // marks it unreadable and it never reads free.
   "pi--v1100-opentui-settings-overlay--w120.txt",
-  // Claude Code 2.1.348's select dialog drawn over its live box, with a five-row statusline under the box: the box
+  // Claude Code 2.1.351's select dialog drawn over its live box, with a six-row statusline under the box: the box
   // and the statusline sit between the footer and the tail. Under the claude profile the dialog-over-box reader
   // lifts it and it never reads free.
-  "claude--v2348-dialog-over-box-statusline--w119.txt",
-  "claude--v2348-dialog-over-box-statusline-moved--w119.txt",
   "claude--v2351-dialog-over-box-six-rows-under--w94.txt",
 ];
 

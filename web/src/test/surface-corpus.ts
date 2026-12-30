@@ -53,6 +53,26 @@ export const CUES_BLIND = new Map<string, string>([
     "omp--v19-1-1-ask-single--w89.txt",
     "omp 19's Ask form under the Nerd Font preset prints no footer and draws its pointer and radios as private-use glyphs, so no cue reaches it; the Surface reads it unknown, never free",
   ],
+  [
+    "omp--v19-9-0-ask-check-review--w88.txt",
+    "omp 19.9's review page of the Ask form prints no key, only `❯ Submit` under the folded questions, so the cues read it weak; the Surface reads it unknown, never free",
+  ],
+  [
+    "omp--v19-9-0-ask-check-review-empty--w88.txt",
+    "omp 19.9's review page of the Ask form prints no key, only `❯ Submit` under the folded questions, so the cues read it weak; the Surface reads it unknown, never free",
+  ],
+  [
+    "omp--v19-9-0-ask-mix-review--w62.txt",
+    "omp 19.9's review page of the Ask form prints no key, only `❯ Submit` under the folded questions, so the cues read it weak; the Surface reads it unknown, never free",
+  ],
+  [
+    "omp--v19-9-0-ask-mix-review-incomplete--w88.txt",
+    "omp 19.9's review page of the Ask form prints no key, only `❯ Submit` under the folded questions, so the cues read it weak; the Surface reads it unknown, never free",
+  ],
+  [
+    "omp--v19-9-0-ask-several-review--w88.txt",
+    "omp 19.9's review page of the Ask form prints no key, only `❯ Submit` under the folded questions, so the cues read it weak; the Surface reads it unknown, never free",
+  ],
 ]);
 
 export type FixtureState = "idle" | "draft" | "running" | "popup" | "dialog" | "screen" | "other";

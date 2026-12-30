@@ -16,7 +16,10 @@
 //  - choice rows: two rows or more that hold only Yes, No, Allow, Deny, Cancel, Always and the like;
 //  - a `(y/n)` or `[Y/n]` form, or a row of single-key items (`a approve | s request changes`);
 //  - a hint row that names a key for a menu verb ("Enter to confirm", "Esc to cancel", "↑/↓ to
-//    navigate"), or two key hints of any verb on the window ("enter resume   esc exit").
+//    navigate"), or two key hints of any verb on the window ("enter resume   esc exit");
+//  - a row where the left and the right arrow each name their own answer ("← Skip · → Do");
+//  - a button at the foot of a panel: a choice word alone over the panel's bottom edge, a blank row over it.
+//    A form whose options hold no pointer on the window (a text field, a long list) shows only that.
 //
 // The window: with no input box found, the last {@link MENU_WINDOW_ROWS} rows of the screen. With a box
 // the reader found, its rows are read as blank (a draft that quotes these words is the person's text,
@@ -40,10 +43,10 @@ export const ABOVE_BOX_ROWS = 1;
 /**
  * The anchored reading's K (see {@link anchored}): the most rows that are not a part of a menu that may
  * stand under a sign. The smallest K that keeps 98 % of the dialog fixtures with no box (menu-sign.corpus.test.ts,
- * measured 2026-11-17: K 3 reads 97.9 %, K 4 99.0 %); an agent draws its status, its box and a
+ * measured 2026-12-30: K 4 reads 97.6 %, K 5 98.8 %); an agent draws its status, its box and a
  * task list under a dialog. Old output above a shell prompt is caught by the prompt row, not by K.
  */
-export const ANCHOR_ROWS = 4;
+export const ANCHOR_ROWS = 5;
 
 /** Every kind of sign, the list a stored receipt's `menuSign.kind` is checked against. */
 export const MENU_SIGN_KINDS = ["pointer", "pointed-list", "numbered", "choices", "yes-no", "single-key", "hint", "position", "dismiss", "commands", "search"] as const;
@@ -97,6 +100,10 @@ const SEARCH = /\btype to (?:search|filter)\b|^\s*(?:search|filter)(?:\s+\w+)?:\
 const COMMAND_ENTRY = new RegExp(`^(\\s*)(?:[${POINTERS}]\\s*)?/[\\w:.-]+\\s{2,}\\S`, "u");
 /** A row that holds only a slash query: "/", "/res", "❯ /usage". */
 const COMMAND_QUERY = new RegExp(`^\\s*(?:[${POINTERS}]\\s*)?/[\\w:.-]*\\s*$`, "u");
+/** A row where the left and the right arrow each name an answer of their own: "← Skip · → Do". A row that names both in one item ("←/→ turns") moves, it does not answer. */
+const ARROW_ANSWERS = /^\s*←\s*[\p{L}\d][^←→]*?(?:\s{2,}|\s*[|│·]\s*)→\s*[\p{L}\d]/u;
+/** The bottom edge of a panel, corner to corner. */
+const PANEL_FOOT = /^\s*[╰└┗][─━═]{8,}[╯┘┛]\s*$/u;
 /** A row of choice words side by side: `Skip  Confirm`, `Yes | No`. */
 const ITEMS = /\s{2,}|\s*[|│·]\s*/u;
 /** A mark in front of an option's text, after the pointer: a tick or a radio. */
@@ -168,7 +175,7 @@ export interface MenuSignOptions {
 export function menuSign(texts: readonly string[], box: MenuBox | null = null, options: MenuSignOptions = {}): MenuSign | null {
   const rows = menuWindow(texts, box);
   const anchor = box === null ? options.anchor : undefined;
-  for (const found of candidates(rows)) {
+  for (const found of candidates(rows, texts)) {
     if (anchor === undefined || anchored(rows, found, anchor)) return { kind: found.kind, row: found.row };
   }
   return null;
@@ -184,8 +191,8 @@ function one(kind: MenuSignKind, row: number): Candidate {
   return { kind, row, last: row };
 }
 
-/** Every sign on the window, in the order the plain reading takes the first of. */
-function* candidates(rows: ReadonlyMap<number, string>): Generator<Candidate> {
+/** Every sign on the window, in the order the plain reading takes the first of; `texts` keep the borders the window's rows lost. */
+function* candidates(rows: ReadonlyMap<number, string>, texts: readonly string[]): Generator<Candidate> {
   const order = [...rows.keys()];
   const width = Math.max(0, ...[...rows.values()].map((text) => text.length));
   const numbered: { i: number; n: number }[] = [];
@@ -198,6 +205,7 @@ function* candidates(rows: ReadonlyMap<number, string>): Generator<Candidate> {
     if (isBlank(text)) continue;
     if (YES_NO_FORM.test(text)) yield one("yes-no", i);
     if (MENU_HINT.test(text)) yield one("hint", i);
+    if (ARROW_ANSWERS.test(text)) yield one("hint", i);
     if (isSingleKeyRow(text)) yield one("single-key", i);
     if (POSITION.test(text)) yield one("position", i);
     if (DISMISS_HEADER.test(text) && /\p{L}{2}/u.test(text.replace(/(?:esc|escape)\s*$/iu, ""))) yield one("dismiss", i);
@@ -219,7 +227,10 @@ function* candidates(rows: ReadonlyMap<number, string>): Generator<Candidate> {
     }
     const n = numberOf(body);
     if (n !== null) numbered.push({ i, n });
-    if (isChoice(body)) choices.push(i);
+    if (isChoice(body)) {
+      choices.push(i);
+      if (PANEL_FOOT.test(texts[i + 1] ?? "") && isBlank(rows.get(i - 1) ?? "-")) yield one("choices", i);
+    }
   }
   if (hints >= 2) yield { kind: "hint", row: hintRows[0]!, last: hintRows.at(-1)! };
   for (const a of numbered) {
@@ -280,7 +291,7 @@ function isMenuPart(text: string): boolean {
  * starts (a tick or a radio after the pointer passed over), or one such row with a rule over and under
  * the list; under a radio list each sibling may carry its own radio. A long prompt echoed behind the same glyph wraps into rows that line up the same way: a
  * pointer row that fills the window's width, in a list with no wide gap inside any row (a menu's
- * description column has one), is a wrapped paragraph. A row that continues a tree (`⎿`) is no option.
+ * description column has one), is a wrapped paragraph, unless it and a sibling each start with a tick or a radio. A row that continues a tree (`⎿`) is no option.
  */
 function pointedList(rows: ReadonlyMap<number, string>, at: number, pointer: RegExpExecArray, width: number): number[] | null {
   const mark = MARK_LEAD.exec(pointer[4]!);
@@ -300,7 +311,8 @@ function pointedList(rows: ReadonlyMap<number, string>, at: number, pointer: Reg
   const siblings = list.length - 1;
   if (siblings === 0) return null;
   const paragraph = rows.get(at)!.length >= width - 4 && width >= 40 && list.every((j) => !/\S\s{2,}\S/u.test(rows.get(j)!.trim()));
-  if (paragraph) return null;
+  const marked = mark !== null && list.some((j) => j !== at && MARK_LEAD.test(rows.get(j)!.trimStart()));
+  if (paragraph && !marked) return null;
   if (siblings >= 2) return list;
   const top = Math.min(...list);
   const bottom = Math.max(...list);

@@ -13,6 +13,8 @@
 //     swallows digits entirely, so toggle is digit-jump + verified Enter and review submit/cancel is
 //     a verified pointer walk + a freshly-bound Enter (the irreversible keystroke carries a fresh
 //     region, prompt-feedback style, so a pointer move in the final gap 409s instead of misfiring).
+//   - WALK mode (omp 19's Ask form, toggle only): the rows take no digit. The arrows walk the pointer onto
+//     the row in one write, a fresh read shows it there, and `Space` bound to that read flips it.
 //   - KEYS mode (a harness that declares its plans on the model, opencode's `question` tool): a
 //     checkbox with no advance row carries `advanceKeys`, and a review with no action rows carries
 //     `submit: "keys"` plus `submitKeys`/`cancelKeys` (and optionally `backKeys`). Each is sent ONCE
@@ -44,7 +46,7 @@ import {
   sendBoundKeys,
   type DialogTarget,
 } from "./dialog-guard";
-import { multiSelectIdentity } from "./harness/multi-select-model";
+import { canAdvance, multiSelectIdentity } from "./harness/multi-select-model";
 import { defaultSleep, type ActionResult, type Sleep } from "./harness/guard";
 import { t } from "./i18n";
 import { paneScopeKey, type Scope } from "./scope";
@@ -133,6 +135,7 @@ async function dispatchIntent(
     if (args.multi.phase !== "checkbox") return { status: "changed" };
     // No advance row to walk onto: the harness declared the advance as keys, so it is one guarded
     // write bound to the entry region, and the pointer is never moved.
+    if (!canAdvance(args.multi)) return { status: "changed" };
     if (args.multi.advanceKeys) return guardedKey(args, args.multi.advanceKeys);
     return runAdvanceMacro(args);
   }
@@ -147,7 +150,7 @@ async function dispatchIntent(
     const aimed = await offField(args);
     if (!aimed.ok) return aimed.result;
     // The recipe of the tapped model: identity compares `toggle`, so the aimed one has the same.
-    if (args.multi.toggle === "pointer") return runToggleMacro(aimed.args, intent.n);
+    if (args.multi.toggle !== "digit") return runToggleMacro(aimed.args, intent.n);
     return guardedKey(aimed.args, [String(intent.n)]);
   }
   if (intent.kind === "nav") {
@@ -428,6 +431,11 @@ async function parkAboveField(args: GuardArgs, proof: MultiSelectModel, ours: st
 // redraw that swallows the jump — a small fixed bound, not the advance macro's row-counted one.
 const TOGGLE_MACRO_MAX_STEPS = 6;
 
+/** The arrows from row `from` to row `to`. */
+function arrowsTo(from: number, to: number): string[] {
+  return Array.from({ length: Math.abs(to - from) }, () => (to > from ? "Down" : "Up"));
+}
+
 // Two action rows: any walk longer than this is a wedged pane, not a slow redraw.
 const REVIEW_MACRO_MAX_STEPS = 8;
 
@@ -438,6 +446,9 @@ const REVIEW_MACRO_MAX_STEPS = 8;
  * successor dialog, a vanished dialog) aborts BEFORE any Enter. The flip itself is reversible and
  * re-renders on the next poll, so the Enter rides the macro's first-write binding like the advance
  * macro's (unlike the review macro's irreversible submit, which re-binds fresh below).
+ *
+ * In walk mode the jump is the arrows from the pointed row, sent ONCE (a second walk on a redraw that has
+ * not caught up would overshoot), and the key is `Space`, bound to the read that shows the pointer on `n`.
  */
 async function runToggleMacro(args: GuardArgs, n: number): Promise<ActionResult> {
   if (args.multi.phase !== "checkbox") return { status: "changed" };
@@ -446,19 +457,25 @@ async function runToggleMacro(args: GuardArgs, n: number): Promise<ActionResult>
 
   const sleep = args.sleep ?? defaultSleep;
   const sendMacroStep = bindFirstWriter(args, guarded.region);
+  const walks = args.multi.toggle === "walk";
+  let walked = false;
 
   for (let step = 0; step < TOGGLE_MACRO_MAX_STEPS; step++) {
     const m = await readMacroDialog(args, sleep);
     if (!m) continue;
     // Drift guard: identity (mode included) + still the checkbox phase — abort before any key.
     if (!multiSelectIdentity(m, args.multi) || m.phase !== "checkbox") return { status: "changed" };
+    if (walks && m.pointerRow === n) return sendBoundKeys(args, ["Space"], m.regionSignature);
     if (m.pointerRow === n) {
       // Verified on the tapped row: toggle it. A digit already sitting on its row no-ops above,
       // so reaching here on the first iteration just means no jump was needed.
       return (await sendMacroStep(["Enter"])) ?? { status: "sent" };
     }
     // Jump the pointer onto row n (a no-op when already there — verified, never assumed).
-    const sent = await sendMacroStep([String(n)]);
+    if (walks && m.pointerRow === null) return { status: "changed" };
+    const jump = walks ? arrowsTo(m.pointerRow!, n) : [String(n)];
+    const sent = walked ? null : await sendMacroStep(jump);
+    walked = walks;
     if (sent) return sent;
     await sleep(NAV_SETTLE_MS);
   }
