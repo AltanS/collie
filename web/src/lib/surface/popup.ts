@@ -22,6 +22,17 @@ export interface PopupRead {
   readonly pointed: number;
   /** The box was empty: the rows are left from a text that is gone. */
   readonly stale: boolean;
+  /**
+   * Over a layout's footer rows ({@link PopupFooter}): how many of the popup's last rows may be footer rows
+   * instead, since they have both shapes. Absent when none does.
+   */
+  readonly loose?: number;
+}
+
+/** The rows that always stand under an open box (`idle.frame.under`), at most `maxRows` of them. */
+export interface PopupFooter {
+  readonly pattern: RegExp;
+  readonly maxRows: number;
 }
 
 interface CompiledRule {
@@ -46,23 +57,34 @@ function compiled(popups: PopupRows): readonly CompiledRule[] {
  * row matches that rule's rows, there are at most `maxRows` of them, and the pointer is on exactly one. Null
  * when a row is anything else, so a dialog drawn under the box is never mistaken for a popup. An empty text
  * opens only the rules that name `staleWhenEmpty`. Null on a profile with no popups.
+ *
+ * With `footer`, the last rows may be that footer's: the popup ends over the rows that only the footer
+ * matches, and `loose` counts the rows over them that have both shapes.
  */
-export function popupUnder(texts: readonly string[], bottom: number, text: string, popups: PopupRows | undefined): PopupRead | null {
+export function popupUnder(texts: readonly string[], bottom: number, text: string, popups: PopupRows | undefined, footer?: PopupFooter): PopupRead | null {
   if (popups === undefined) return null;
   let end = texts.length - 1;
   while (end > bottom && texts[end]!.trim().length === 0) end--;
   const first = bottom + 1;
-  if (end < first || end - first + 1 > popups.maxRows) return null;
+  // The first row that may be the footer's.
+  let tail = end + 1;
+  const footerRows = footer?.maxRows ?? 0;
+  while (tail > first && end + 1 - tail < footerRows && footer?.pattern.test(texts[tail - 1]!.trimEnd()) === true) tail--;
+  if (end < first || tail - first > popups.maxRows) return null;
   const empty = text.trim().length === 0;
   for (const { rule, text: opens, rows } of compiled(popups)) {
     if (empty ? rule.staleWhenEmpty !== true : !opens.test(text.trimEnd())) continue;
     let pointed = -1;
     let entry: string | undefined;
     let all = true;
+    let last = end;
     for (let i = first; i <= end && all; i++) {
       const row = rows.exec(texts[i]!.trimEnd());
       if (row === null) {
-        all = false;
+        // A row only the footer matches ends the popup; the rows under it are the footer's as well.
+        if (i < tail) all = false;
+        last = i - 1;
+        break;
       } else if (row.groups?.pointer !== undefined) {
         if (pointed >= 0) all = false;
         pointed = i;
@@ -71,7 +93,10 @@ export function popupUnder(texts: readonly string[], bottom: number, text: strin
     }
     // A popup that completes the last word is closed when that word already is the pointed entry.
     if (all && rule.closedWhenTyped === true && entry !== undefined && text.trimEnd().endsWith(`/${entry}`)) continue;
-    if (all && pointed >= 0) return { name: rule.name, first, last: end, pointed, stale: empty };
+    if (!all || pointed < 0) continue;
+    const loose = last + 1 - Math.max(tail, pointed + 1);
+    const read: PopupRead = { name: rule.name, first, last, pointed, stale: empty };
+    return loose > 0 ? { ...read, loose } : read;
   }
   return null;
 }

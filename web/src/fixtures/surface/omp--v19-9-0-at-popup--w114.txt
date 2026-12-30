@@ -1,0 +1,45 @@
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22mlab:say all done.[0m[48;2;15;18;22m                                                                                               [0m
+[0m[48;2;15;18;22m                                                                                                                 [0m
+
+ The tomato beds are ready for planting.
+ [0m[38;2;0;180;255m⏱[0m [0m[38;2;141;148;163m43ms · 120 tok this turn[0m
+
+[0m[48;2;15;18;22m                                                                                                                 [0m
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22mlab:say all done.[0m[48;2;15;18;22m                                                                                               [0m
+[0m[48;2;15;18;22m                                                                                                                 [0m
+
+ The tomato beds are ready for planting.
+ [0m[38;2;0;180;255m⏱[0m [0m[38;2;141;148;163m32ms · 120 tok this turn[0m
+
+[0m[48;2;15;18;22m                                                                                                                 [0m
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22mlab:say all done.[0m[48;2;15;18;22m                                                                                               [0m
+[0m[48;2;15;18;22m                                                                                                                 [0m
+
+ The tomato beds are ready for planting.
+ [0m[38;2;0;180;255m⏱[0m [0m[38;2;141;148;163m51ms · 120 tok this turn[0m
+
+[0m[48;2;15;18;22m                                                                                                                 [0m
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22mlab:say first line.                                                                                             [0m
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22msecond line.                                                                                                    [0m
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22mthird line.[0m[48;2;15;18;22m                                                                                                     [0m
+[0m[48;2;15;18;22m                                                                                                                 [0m
+
+ The tomato beds are ready for planting.
+ [0m[38;2;0;180;255m⏱[0m [0m[38;2;141;148;163m49ms · 120 tok this turn[0m
+
+[0m[48;2;15;18;22m                                                                                                                 [0m
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22mlab:say Water every tomato bed and basil row before noon today. Water every tomato bed and basil row before     [0m
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22mnoon today. Water every tomato bed and basil row before noon today. Water every tomato bed and basil row before [0m
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22mnoon today. Water every tomato bed and basil row before noon today. Water every tomato bed and basil row before [0m
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22mnoon today. Water every tomato bed and basil row before noon today. Water every tomato bed and basil row before [0m
+[0m[48;2;15;18;22m [0m[38;2;229;229;231m[48;2;15;18;22mnoon today.[0m[48;2;15;18;22m                                                                                                     [0m
+[0m[48;2;15;18;22m                                                                                                                 [0m
+
+ The tomato beds are ready for planting.
+ [0m[38;2;0;180;255m⏱[0m [0m[38;2;141;148;163m35ms · 120 tok this turn[0m
+
+                                                                                                   [0m[2m[3mGarden planner[0m
+[0m[48;2;15;18;22m [0m[38;2;141;148;163m[48;2;15;18;22mπ[0m[48;2;15;18;22m [0m[38;2;42;48;56m[48;2;15;18;22m>[0m[48;2;15;18;22m [0m[38;2;239;69;128m[48;2;15;18;22m⬢ Lab Stub[0m[48;2;15;18;22m [0m[38;2;42;48;56m[48;2;15;18;22m>[0m[48;2;15;18;22m [0m[38;2;232;236;244m[48;2;15;18;22m🗑 …rojects/examples/outdoor/garden-planner[0m[48;2;15;18;22m [0m[38;2;42;48;56m[48;2;15;18;22m>[0m[48;2;15;18;22m [0m[38;2;255;179;71m[48;2;15;18;22m⑂ main [0m[38;2;156;163;176m[48;2;15;18;22m?3[0m[48;2;15;18;22m [0m[38;2;15;18;22m▶[0m[38;2;239;69;128m─0.1%[0m[38;2;42;48;56m────────────────────[0m[38;2;156;163;176m╎[0m[38;2;42;48;56m───[0m[38;2;179;90;121m┃[0m[38;2;42;48;56m────[0m[38;2;179;90;121m200K[0m[38;2;42;48;56m─[0m
+[0m[38;2;239;69;128m╰─ [0m[38;2;229;229;231mlab:say please read @notes.txt[0m
+[0m[38;2;31;37;45m──[0m[38;2;141;148;163m · Files  ✦ Models  ≡ Chat  ⎇ Git  ⌁ Integrations  ⇢ SSH  🔒 Secrets [0m[38;2;31;37;45m──────────────────────────────────────────[0m
+[0m[38;2;0;180;255m❯ [0m[38;2;255;179;71m·[0m [0m[38;2;0;180;255mnotes.txt                                                                                            [0m  [0m[38;2;0;180;255mdirty[0m

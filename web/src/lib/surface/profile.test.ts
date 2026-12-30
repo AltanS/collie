@@ -293,7 +293,7 @@ describe("the codex profile (M56 spec 13)", () => {
     const omp = read("omp");
     expect(omp.list).toMatchObject({ lead: "/", sides: ["under"] });
     // An extension's status row (`ctx.ui.setStatus`) is one plain row per key, flush left, under the list.
-    expect(omp.list.footer).toEqual({ pattern: "^ ?\\S", maxRows: 13 });
+    expect(omp.list.footer).toEqual({ pattern: "^(?: ?\\S| {2}\\S.* │ \\S)", maxRows: 13 });
     // omp 18.6.1 draws an icon column, omp 18.8 too, older omp none; a scrollbar cell ends the row.
     expect(omp.pointer(`❯ ⬢  model         Model: none selected${" ".repeat(60)}█`)).toBe("model");
     expect(omp.entry(`  🏃 prewalk       Arm or restart a one-shot model handoff${" ".repeat(40)}█`)).toBe("prewalk");
@@ -944,8 +944,8 @@ describe("the frame schema of the interior walk (M56 spec 14)", () => {
     const raw = parseJsonObject(readFileSync(join(PROFILES_DIR, "omp.json"), "utf8"))!;
     expect(failure(change(raw, ["idle", "frameAlternates", 2, "bottom", "pattern"], "[unclosed")).path).toBe("idle.frameAlternates[2].bottom.pattern");
     expect(failure(change(raw, ["idle", "frameAlternates"], "no list")).path).toBe("idle.frameAlternates");
-    // Six box shapes and the `/login` sign-in field.
-    expect(parseProfile(raw).idle.frameAlternates).toHaveLength(7);
+    // Seven box shapes and the `/login` sign-in field.
+    expect(parseProfile(raw).idle.frameAlternates).toHaveLength(8);
   });
 
   it("omp 18.11 (issue 497): the chips of every symbol preset collapse, the Nerd Font pointer points, and a skill is listed under its namespace", () => {

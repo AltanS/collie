@@ -1627,6 +1627,29 @@ function suggestionTailView(ghost: ProvenGhost | null, typed: string, snap: Snap
 }
 
 /**
+ * A read without the harness's inline word completion (`idle.inlineHint`: omp draws the rest of a word
+ * after the cursor) in a theme whose colour the profile does not name. The box's last run is cut when it
+ * is letters only, in another colour than the text it hangs on with no attribute, and what stands before
+ * it ends in exactly what Collie typed. Letters typed at the desk wear the text's colour and stay.
+ */
+function completionTailView(match: PaneProfileMatch | null, typed: string, snap: Snap): Snap {
+  const { frame } = snap;
+  const want = wsFree(typed);
+  if (match?.profile.idle.inlineHint === undefined || frame === null || frame.placeholder || want.length === 0) return snap;
+  const runs = (snap.rows[frame.interior.last]?.segments ?? []).filter((run) => run.text.length > 0);
+  while (runs.length > 0 && runs.at(-1)!.text.trim() === "") runs.pop();
+  const tail = runs.at(-1);
+  const before = runs.at(-2);
+  if (tail?.fg === undefined || before === undefined || before.fg === tail.fg || !/\S$/u.test(before.text)) return snap;
+  if (tail.bold || tail.dim || tail.italic || tail.underline || tail.strike || tail.inverse) return snap;
+  const word = tail.text.trimEnd();
+  if (!/^\p{L}+$/u.test(word) || !frame.interior.text.endsWith(word)) return snap;
+  const text = frame.interior.text.slice(0, -word.length);
+  if (!wsFree(text).endsWith(want)) return snap;
+  return { ...snap, frame: { ...frame, interior: { ...frame.interior, text } } };
+}
+
+/**
  * A read as the run knows a sign-in field (`idle.frame.secret`): a field that hides or scrolls what is
  * typed shows the run's own text only in its drawn form (a mask, the end of a long text). Where the
  * field shows exactly that form ({@link fieldShows}), the box reads as holding the text, so every
@@ -1757,14 +1780,36 @@ function cuesInsideFrame(snap: Snap, frame: Frame): boolean {
  * rows that a hint row of `before` gives by losing words only ({@link excusedBelow}), when the profile
  * says its hint rows may lose text (`idle.volatile.below.losesText`), plus the last rows that went to a
  * taller box ({@link rowsGivenToBox}), when the profile says its rows under the box may go that way
- * (`idle.volatile.below.losesRows`). Every compare of the rows under the box against S0 reads this one
+ * (`idle.volatile.below.losesRows`), plus the footer rows a popup over them was read with
+ * ({@link footerInPopup}). Every compare of the rows under the box against S0 reads this one
  * count, so the rule holds at the probe, its second read, S1, the turn's compares and a held send's next
  * try alike.
  */
 function belowCount(before: Snap, after: Snap): number {
   const excused = after.belowLosesText ? excusedBelow(before.belowRows.hints, after.belowRows.counted) : 0;
   const given = after.belowLosesRows ? rowsGivenToBox(before, after) : 0;
-  return after.below - excused + given;
+  const count = after.below - excused + given;
+  return count + footerInPopup(before, after, count);
+}
+
+/** The first visible character of a row; undefined on a blank or missing one. */
+function firstGlyph(row: string | undefined): string | undefined {
+  return [...(row ?? "").trim()][0];
+}
+
+/**
+ * How many rows the count of `after` misses against `before` because a popup took them: over the footer
+ * rows a layout names, a popup's last rows may be footer rows (`PopupRead.loose`), and one read cannot say.
+ * The other read can: the rows are the footer's when they make its count and each starts with the glyph of
+ * the other read's row in its place. Negative when `before` is the read with the popup; 0 when nothing is proven.
+ */
+function footerInPopup(before: Snap, after: Snap, count: number): number {
+  const missing = before.below - count;
+  const [short, long] = missing > 0 ? [after, before] : [before, after];
+  const n = Math.abs(missing);
+  if (short.popup === null || n > (short.popup.loose ?? 0)) return 0;
+  const rows = short.texts.slice(short.popup.last + 1 - n, short.popup.last + 1);
+  return rows.every((row, i) => firstGlyph(row) === firstGlyph(long.belowRows.counted[i])) ? missing : 0;
 }
 
 /**
@@ -7050,8 +7095,10 @@ export class SendProtocol {
       looseHash: shortHash(checked.slice(frame === null ? win.first : Math.max(win.first, Math.min(frame.top, win.end)), win.end).map(looseRow).join("\n")),
       clockHash: shortHash(clockRows(checked.slice(win.first, win.end), frame, win.first).join("\n")),
     };
-    this.noteIssued(read.rowsHash, { loose: read.looseHash, clock: read.clockHash, draft: frame === null ? null : shortHash(boxText(frame)) });
-    const snap = secretView(state.request.text, suggestionTailView(state.ghost, state.request.text, ghostView(state.ghost, read)));
+    const viewed = secretView(state.request.text, suggestionTailView(state.ghost, state.request.text, ghostView(state.ghost, read)));
+    const snap = completionTailView(state.match, state.request.text, viewed);
+    // The box as this read shows it: offerDraftSeen holds a later view against it.
+    this.noteIssued(read.rowsHash, { loose: read.looseHash, clock: read.clockHash, draft: snap.frame === null ? null : shortHash(boxText(snap.frame)) });
     state.previousRead = state.lastRead;
     state.lastRead = snap;
     return snap;

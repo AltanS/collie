@@ -8,6 +8,8 @@
 
 import type { AnsiSegment } from "../../ansi";
 import { isBlank, lineText, type StyledLine } from "../../blocks";
+import { isFlushRight } from "../../text-width";
+import omp from "../../surface/profiles/omp.json";
 
 // `lineText` / `isBlank` are properties of a StyledLine, not of any grammar, so they live in the
 // neutral core (lib/blocks.ts). Re-exported here so the omp grammars keep their single import site —
@@ -201,6 +203,17 @@ const PLACEHOLDER_MIN_PAD = 2;
 const PLAIN_KEY_HINT =
   /^ {2,}(?:←(?: ←)? to see [1-9]\d* running agents?|(?:⇧⇥|Shift\+Tab|\u{F0636} \u{F0312}) to change thinking effort)$/u;
 
+// omp's prompt suggestion (the theme's `dim` colour, no attribute) and its ask skip hint (the text's own
+// colour, right-aligned) fill an empty box too. Both are the profile's, so the bridge reads the same ones.
+const DIM_INKS: ReadonlySet<string> = new Set(omp.idle.placeholders.fg);
+const FLUSH_RIGHT = omp.idle.placeholders.flushRight.map((source) => new RegExp(source, "u"));
+
+/** Whether every visible run of the span is in one of omp's `dim` colours with no attribute, which typed text never wears. */
+function allDim(line: StyledLine, start: number, end: number): boolean {
+  const visible = spanParts(line, start, end).filter((part) => part.text.trim() !== "");
+  return visible.length > 0 && visible.every((part) => part.fg !== undefined && DIM_INKS.has(part.fg) && !part.bold && !part.italic && !part.underline);
+}
+
 /** Whether the draft span holds omp's empty-editor key hint rather than typed text. */
 export function draftPlaceholder(line: StyledLine, start: number, end: number, unstyled: boolean): boolean {
   if (end - start <= PLACEHOLDER_MIN_PAD) return false;
@@ -239,9 +252,11 @@ export function composerGhost(line: StyledLine): string {
 }
 
 /** The boxed composer's specialization of `draftPlaceholder`. */
-export function composerPlaceholder(line: StyledLine, unstyled: boolean): boolean {
+export function composerPlaceholder(line: StyledLine, unstyled: boolean, screen: readonly string[]): boolean {
+  // Right-aligned: a row that stops short of the screen's widest one is typed text.
+  if (isFlushRight(rstrip(lineText(line)), screen, FLUSH_RIGHT)) return true;
   const span = composerSpan(line);
-  return span !== null && draftPlaceholder(line, span.start, span.end, unstyled);
+  return span !== null && (allDim(line, span.start, span.end) || draftPlaceholder(line, span.start, span.end, unstyled));
 }
 
 // A wrapped draft's CONTINUATION row: the box's vertical sides with a two-space gutter inside each.

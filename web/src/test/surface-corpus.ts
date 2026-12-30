@@ -212,7 +212,7 @@ function lastNonBlank(rows: readonly StyledLine[]): number {
 }
 
 /** A row cut into rows of at most `cols` cells, as a terminal wraps output. */
-function hardWrap(row: StyledLine, cols: number): StyledLine[] {
+export function hardWrap(row: StyledLine, cols: number): StyledLine[] {
   const cells: StyledLine["segments"] = [];
   for (const segment of row.segments) for (const ch of segment.text) cells.push({ ...segment, text: ch });
   const out: StyledLine[] = [];
