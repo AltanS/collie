@@ -36,7 +36,7 @@ ADR 0080 (walk, read back, confirm) and ADR 0113 (the AskUserQuestion field) sta
    d. Antigravity's `/artifact` review sends Enter on a row and `Tab, Enter` for Submit.
    e. On a list the grammar declared `clampedEnds`, an edge row commits with one more arrow (rule 6).
    f. The unread-dialog card offers its adapter's declared cancel key, only on the adapter's own
-      modal evidence (omp: its key-hint footer, or omp 19's footerless Ask form holding the keys over its working row's escape keycap, `omp/modal.ts`, `omp/ask-form.ts`; ADR 0053, changed by 0142).
+      modal evidence (omp: its key-hint footer, or omp 19's footerless Ask form holding the keys over its working row's escape keycap, or the titled box of the `/resume` picker or the `/login` provider list at the tail, `omp/modal.ts`, `omp/ask-form.ts`; ADR 0053, changed by 0142).
    g. A field Collie types into is cleared with edit keys the screen does not print: AskUserQuestion's
       `ctrl+u ctrl+k` (ADR 0113) and the preview note's `ctrl+k` and Backspace sweep.
    h. A key recipe proven in a live lab, for a dialog that prints no key. It may be sent only when all four hold: (i) a live lab recorded what each key of the recipe does on that dialog, and the lab note is named; (ii) every key is followed by a read that must match the expected next state, as rule 5 does: each tap is one walk, one read back and one commit, and the next step is its own card, read off the screen again; (iii) no key of the recipe can submit another answer than the tapped one in any state the lab reached; (iv) a failed

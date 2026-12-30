@@ -162,6 +162,20 @@ const MODALS_WITH_A_WAY_OUT = [
   "omp--v19-1-1-ask-review--w120.txt",
   "omp--v19-2-0-ask-multi--w89.txt",
   "omp--v19-2-0-ask-single--w89.txt",
+  // omp 19.9.0 `/resume` and the `/login` provider list (18.6.1 draws the same one). The list prints no
+  // hint row and a 60-column `/resume` clips its own, so the box's title is the evidence (modal.ts).
+  "omp--v18-6-1-login-providers--w61.txt",
+  "omp--v19-9-0-menu-login--w114.txt",
+  "omp--v19-9-0-menu-login-footer-rows--w114.txt",
+  "omp--v19-9-0-menu-resume--w114.txt",
+  "omp--v19-9-0-menu-resume-footer-rows--w114.txt",
+  "omp--v19-9-0-resume-all-projects--w114.txt",
+  "omp--v19-9-0-resume-moved--w114.txt",
+  "omp--v19-9-0-resume-nomatch--w114.txt",
+  "omp--v19-9-0-resume-scrolled--w114.txt",
+  "omp--v19-9-0-resume-search--w114.txt",
+  "omp--v19-9-0-w-resume--w60.txt",
+  "omp--v19-9-0-w-resume--w90.txt",
 ];
 
 // The `/tree` picker is a modal that prints NO way out: omp clips its hint row and neither capture
@@ -343,6 +357,40 @@ describe("tail anchoring", () => {
   it("an empty screen and a screen with no rows ⇒ false", () => {
     expect(ompModalOnScreen([])).toBe(false);
     expect(ompModalOnScreen(linesOf(["", "   ", ""]))).toBe(false);
+  });
+});
+
+describe("the boxed pickers with no footer to read (omp 19.9.0)", () => {
+  const login = fixtureLines("omp--v19-9-0-menu-login--w114.txt");
+
+  it.each(["menu-login--w114", "menu-login-footer-rows--w114", "w-resume--w60"])("%s is a modal", (name) => {
+    expect(ompModalOnScreen(fixtureLines(`omp--v19-9-0-${name}.txt`))).toBe(true);
+  });
+
+  const title = (text: string) => linesOf([`╭─ ${text} ─────╮`, "│ ❯ Stencil │", "╰───────────╯"]);
+
+  it("reads the logout list by its title, and no other box", () => {
+    expect(ompModalOnScreen(title("Select provider to logout"))).toBe(true);
+    expect(ompModalOnScreen(title("Select provider to delete"))).toBe(false);
+  });
+
+  it("is false once a composer or prose sits under the box, or a row in it is unframed", () => {
+    expect(ompModalOnScreen([...login, ...fixtureLines("omp--fresh-idle.txt")])).toBe(false);
+    expect(ompModalOnScreen([...login, ...linesOf(["one", "two", "three"])])).toBe(false);
+    const box = title("Select provider to login");
+    expect(ompModalOnScreen([box[0]!, ...linesOf(["loose prose"]), ...box.slice(1)])).toBe(false);
+  });
+
+  it.each([
+    ["borderless", ["❯ draft", " π · ⬢ stub-1"]],
+    ["boxed", ["╭── π > ⬢ Auto ──╮", "╰─ draft"]],
+    ["ruled", ["────────────", "❯ draft"]],
+  ])("is false with a %s composer directly under the box", (_composer, rows) => {
+    expect(ompModalOnScreen([...login, ...linesOf(rows)])).toBe(false);
+  });
+
+  it("keeps the box over two indented footer rows", () => {
+    expect(ompModalOnScreen([...login, ...linesOf(["  ⬢ stub-1 │ garden", "  ▱▱▱ 0% │ 1m"])])).toBe(true);
   });
 });
 

@@ -414,6 +414,12 @@ const CARD_FIXTURES = {
       // omp 18.12.2's goal menu, which a bare `/goal` opens in a goal turn (lab, 2026-10-22).
       "omp--v18-12-2-goal-bare-menu--w119.txt",
       "omp--v18-4-resume-nomatch.txt",
+      // omp 19.9.0: the `/login` provider list prints no hints, a 60-column `/resume` clips them.
+      "omp--v18-6-1-login-providers--w61.txt",
+      "omp--v19-9-0-menu-login--w114.txt",
+      "omp--v19-9-0-menu-login-footer-rows--w114.txt",
+      "omp--v19-9-0-resume-nomatch--w114.txt",
+      "omp--v19-9-0-w-resume--w60.txt",
       // omp 18.17.0's `/usage` dashboard, a full-screen modal nothing lifts (lab, 2026-11-06).
       "omp--v18-17-0-usage-dashboard--w120.txt",
       // omp 19's Ask form with the keys (omp/ask-form.ts) where no card answers it: a form of several

@@ -107,6 +107,14 @@ const SWITCH_LIFTED = SWITCH_COHORT.filter((name) => !DECLINED_SWITCH.includes(n
 const SIGN_IN = new Set(["omp--v18-6-1-login-url--w61.txt", "omp--v18-6-1-login-url-typed--w61.txt"]);
 
 const LIFTED = new Set([
+  // omp 19.9.0 `/resume`, one row per session (omp/resume.ts).
+  "omp--v19-9-0-menu-resume--w114.txt",
+  "omp--v19-9-0-menu-resume-footer-rows--w114.txt",
+  "omp--v19-9-0-resume-all-projects--w114.txt",
+  "omp--v19-9-0-resume-moved--w114.txt",
+  "omp--v19-9-0-resume-scrolled--w114.txt",
+  "omp--v19-9-0-resume-search--w114.txt",
+  "omp--v19-9-0-w-resume--w90.txt",
   "omp--menu-resume-moved.txt",
   "omp--menu-resume.txt",
   "omp--v18-4-resume-all-projects.txt",
@@ -519,6 +527,11 @@ const DECLINED = new Set([
   ...BORDERLESS_FIELD_COMPOSERS,
   // omp 18.6.1 `/login` (2026-11-15): the provider list, a modal with no grammar. Its sign-in box is SIGN_IN.
   "omp--v18-6-1-login-providers--w61.txt",
+  // omp 19.9.0 `/login` provider list, and a `/resume` with no match or clipped hints: raw.
+  "omp--v19-9-0-menu-login--w114.txt",
+  "omp--v19-9-0-menu-login-footer-rows--w114.txt",
+  "omp--v19-9-0-resume-nomatch--w114.txt",
+  "omp--v19-9-0-w-resume--w60.txt",
   // omp 19's Ask form (issue 866, omp/ask-form.ts) where no card answers it: a form of several questions
   // and a review page with no answer stay raw under the Escape card; after Ctrl+C the keys are the
   // composer's; the box collapsed to its answer is the idle composer.
@@ -894,6 +907,17 @@ describe("the omp corpus", () => {
     "omp--v19-7-0-switch-task--w160.txt",
     "omp--v19-7-0-switch-thinking-off--w160.txt",
     "omp--v19-7-0-switch-thinking-on--w160.txt",
+    "omp--v19-9-0-menu-login--w114.txt",
+    "omp--v19-9-0-menu-login-footer-rows--w114.txt",
+    "omp--v19-9-0-menu-resume--w114.txt",
+    "omp--v19-9-0-menu-resume-footer-rows--w114.txt",
+    "omp--v19-9-0-resume-all-projects--w114.txt",
+    "omp--v19-9-0-resume-moved--w114.txt",
+    "omp--v19-9-0-resume-nomatch--w114.txt",
+    "omp--v19-9-0-resume-scrolled--w114.txt",
+    "omp--v19-9-0-resume-search--w114.txt",
+    "omp--v19-9-0-w-resume--w60.txt",
+    "omp--v19-9-0-w-resume--w90.txt",
     "omp--working.txt",
   ];
 
