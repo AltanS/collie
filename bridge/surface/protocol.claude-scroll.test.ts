@@ -189,3 +189,67 @@ describe("a send into a Claude box that scrolls while Collie types", () => {
     expect(pane.box).toBe(draft);
   });
 });
+
+// Claude Code 2.1.358 at 80 columns (live, 2026-12-29): after a two-row prompt, a long message was typed and never
+// submitted. The prompt's echo, `\u276f ` and its wrapped row, read as a list with a pointer once the box had scrolled.
+describe("a long send with the person's own rows on the screen", () => {
+  const ECHO = ["\u276f I am working on the release notes for the", "  project. Please just say ready now.", "", "\u25cf Ready.", ""];
+  const sent = async (above: readonly string[], text: string) => {
+    const pane = new ScrolledClaudePane("claude");
+    pane.transcript = [...above];
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000001", text, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    return { receipt, pane };
+  };
+
+  test("under the echo of a prompt that wrapped: Enter goes, sent", async () => {
+    const { receipt, pane } = await sent(ECHO, LONG);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.keysSeen.filter((key) => key === "Enter")).toHaveLength(1);
+  });
+
+  test("under a command's echo and its result: Enter goes, sent", async () => {
+    const { receipt } = await sent(["\u276f /compact", "  \u23bf  Compacted (ctrl+o to see full summary)", ""], LONG);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+  });
+
+  // Rows of real dialogs (claude--plan-approval, claude--v2283-fullscreen-plugin-marketplaces-pending), drawn over the
+  // box while the text goes in: right under the echo, where they look like more of it, and under a later answer.
+  test.each([
+    ["a plan's options under the echo", ECHO.slice(0, 2), ["   \u276f 1. Yes, and use auto mode", "     2. Yes, manually approve edits", "     3. Tell Claude what to change", "        shift+tab to approve with this feedback", "", "   ctrl+g to edit in nano"]],
+    ["a list with a plain pointer", ECHO, ["\u276f Allow", "  Deny", "", "  Enter to confirm \u00b7 Esc to cancel"]],
+    ["a list whose first row is an old message of mine", ["\u276f Allow", "", "\u25cf Ready.", ""], ["\u276f Allow", "  Deny"]],
+    ["a wrapped key row alone", ECHO, ["   \u25cf Update 1 marketplace", "", "   Enter to apply changes \u00b7 Esc to", "   cancel"]],
+  ])("%s came up while Collie typed: no Enter", async (_name, above, dialog) => {
+    const pane = new ScrolledClaudePane("claude");
+    pane.transcript = [...above];
+    // Once the whole text is in: the probe before it reads the box too.
+    pane.afterInput = (p) => {
+      if (p.box.length >= LONG.length) p.transcript = [...above, ...dialog];
+    };
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000002", text: LONG, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.box).toBe(LONG);
+    expect(pane.keysSeen).not.toContain("Enter");
+  });
+
+  const list = "Please do these in order, and stop at the first one that fails:\n1. Update the docs.\n2. Run the tests.\n3. Tell me the result.";
+
+  test("a dialog with a gap and more text under it, while Collie typed a list: no Enter", async () => {
+    const pane = new ScrolledClaudePane("claude");
+    pane.transcript = [...ECHO];
+    pane.afterInput = (p) => {
+      if (p.box.length >= list.length) p.transcript = [...ECHO, "\u276f Allow", "  Deny", "", "  Enter to confirm \u00b7 Esc to cancel", "", "", "", "one more row", "and another", "and a third"];
+    };
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000003", text: list, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.keysSeen).not.toContain("Enter");
+  });
+
+  test("a message that is a list of its own: Enter goes, sent", async () => {
+    const { receipt } = await sent(["\u25cf Ready.", ""], list);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+  });
+});
