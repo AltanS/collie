@@ -26,6 +26,10 @@ export const SURFACE_FIXTURES_DIR = join(FIXTURES_DIR, "surface");
  */
 export const CUES_BLIND = new Map<string, string>([
   [
+    "omp--v19-9-0-w-resume--w60.txt",
+    "omp's 19.9 `/resume` at 60 columns clips its hint row before `⎋ cancel`, so no cue reads a way out; omp's adapter knows the box by its title",
+  ],
+  [
     "oc--update-available.txt",
     "opencode's Update Available dialog stands over the splash: three blank rows set it apart from the tip and path rows, so the bottom cluster never reaches it",
   ],

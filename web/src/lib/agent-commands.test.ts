@@ -65,28 +65,28 @@ describe("commandsFor", () => {
     expect(cmds.find((c) => c.command === "/clear")?.dangerous).toBe(true);
   });
 
-  it("returns the omp catalog for 'omp'", () => {
+  it("returns the omp catalog for 'omp', as omp 19.9.0 lists it", () => {
     const cmds = commandsFor("omp");
-    expect(cmds.length).toBeGreaterThan(0);
-    expect(cmds.some((c) => c.command === "/plan-review")).toBe(true); // omp-specific command
-    // The corpus vouches for a command in three ways and the catalog reads all three, so a palette
-    // row is not the only thing that gets in: /shake and /compact are named by omp's own tip line,
-    // /switch appears in omp--v18-6-slash-model-list--w120.txt and opens omp--v18-4-switch.txt,
-    // and /model was typed to produce omp--menu-model.txt. What stays out is anything the corpus is
-    // silent on — /init is Claude's and appears in no omp capture, so it must not be typed at omp.
-    expect(cmds.some((c) => c.command === "/shake")).toBe(true); // omp's tip line names it
-    expect(cmds.find((c) => c.command === "/switch")).toMatchObject({ common: true, takesArg: false, dangerous: false });
-    expect(cmds.find((c) => c.command === "/model")).toMatchObject({ common: false, takesArg: false, dangerous: false });
-    expect(cmds.some((c) => c.command === "/init")).toBe(false); // vouched for by nothing in the corpus
+    const find = (command: string) => cmds.find((c) => c.command === command);
+    for (const command of ["/plan", "/goal", "/effort", "/usage", "/context", "/jobs", "/todo", "/mcp", "/login"]) {
+      expect(find(command), command).toBeDefined();
+    }
+    // `/drop` is gone in 19.9, where omp would send it to the model as chat; `/delete` replaces it.
+    expect(find("/drop")).toBeUndefined();
+    for (const command of ["/new", "/delete", "/clear", "/logout", "/exit", "/quit", "/restart"]) {
+      expect(find(command)?.dangerous, command).toBe(true);
+    }
+    expect(find("/switch")).toMatchObject({ common: true, takesArg: false, dangerous: false });
+    expect(find("/model")).toMatchObject({ common: false, takesArg: false, dangerous: false });
+    expect(find("/queue")).toMatchObject({ takesArg: true, argHint: "<message>" });
+    expect(new Set(cmds.map((c) => c.command)).size).toBe(cmds.length);
   });
 
   // omp is NOT pi: the two are different CLIs with different command sets, and `commandsFor`'s prefix
   // tolerance has to keep them apart in both directions or an omp user gets pi's palette.
   it("does not route omp to the Pi catalog, or pi to omp's", () => {
     expect(commandsFor("omp")).not.toBe(commandsFor("pi"));
-    // `/tree` is in both now — a capture proved omp has its own — so the discriminator is a command
-    // the omp corpus is silent on. `/hotkeys` is in pi's published catalog and in no omp capture.
-    expect(commandsFor("omp").some((c) => c.command === "/hotkeys")).toBe(false); // Pi-specific
+    expect(commandsFor("omp").some((c) => c.command === "/scoped-models")).toBe(false); // Pi-specific
     expect(commandsFor("pi").some((c) => c.command === "/plan-review")).toBe(false); // omp-specific
   });
 

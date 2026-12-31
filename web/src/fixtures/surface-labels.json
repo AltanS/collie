@@ -6265,6 +6265,61 @@
    "version": "18.11.1",
    "state": "idle"
   },
+  "omp--v19-9-0-menu-login--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-menu-login-footer-rows--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-menu-resume--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-menu-resume-footer-rows--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-resume-all-projects--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-resume-moved--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-resume-nomatch--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-resume-scrolled--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-resume-search--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-w-resume--w60.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-w-resume--w90.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
   "omp--working.txt": {
    "harness": "omp",
    "version": "unversioned",
