@@ -1,4 +1,5 @@
 import { readAgentLaunch } from "@/lib/agent-startup";
+import { clearAllDrafts, loadDraft } from "@/lib/drafts";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -1817,5 +1818,56 @@ describe("the New page: a durable program's starters", () => {
     await waitFor(() => expect(within(select).getAllByRole("option").map((o) => o.textContent)).toContain("Claude Code"));
     expect(screen.getByRole("combobox", { name: "Folder" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Shell" })).toBeInTheDocument();
+  });
+});
+
+// ── Web Share Target ────────────────────────────────────────────────────────────────────────────
+
+describe("the New page: Web Share Target", () => {
+  beforeEach(() => {
+    clearAllDrafts();
+  });
+
+  afterEach(() => {
+    clearAllDrafts();
+  });
+
+  it("shows shared title and url and seeds the new pane draft on Start", async () => {
+    serveItems();
+    const bodies: unknown[] = [];
+    serveLaunch(bodies);
+    const router = mount({
+      entries: ["/new?title=lusor-ai%2Fphone-cli&url=https%3A%2F%2Fgithub.com%2Flusor-ai%2Fphone-cli"],
+    });
+    const shared = await screen.findByTestId("new-page-shared");
+    expect(shared).toHaveTextContent("lusor-ai/phone-cli");
+    expect(shared).toHaveTextContent("https://github.com/lusor-ai/phone-cli");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/pane/w9%3Ap1"));
+    expect(bodies).toHaveLength(1);
+    expect(loadDraft(undefined, "w9:p1")).toBe("lusor-ai/phone-cli\nhttps://github.com/lusor-ai/phone-cli");
+  });
+
+  it("clears the shared draft when dismissed before Start", async () => {
+    serveItems();
+    serveLaunch([]);
+    const router = mount({
+      entries: ["/new?title=Repo&url=https%3A%2F%2Fgithub.com%2Fa%2Fb"],
+    });
+    expect(await screen.findByTestId("new-page-shared")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remove shared text" }));
+    await waitFor(() => expect(screen.queryByTestId("new-page-shared")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/pane/w9%3Ap1"));
+    expect(loadDraft(undefined, "w9:p1")).toBeNull();
+  });
+
+  it("renders no shared card when opened normally", async () => {
+    serveItems();
+    mount();
+    await agentSelect();
+    expect(screen.queryByTestId("new-page-shared")).toBeNull();
   });
 });

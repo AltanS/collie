@@ -9,6 +9,7 @@ import { stampTopology } from "@/lib/poll-intent";
 import { panePath, type NavExtras } from "@/lib/nav";
 import { mintRequestId } from "@/lib/worktree-name";
 import { createRequestId, holdCreateId, releaseCreateId, type CreateAction } from "@/lib/create-intent";
+import { saveDraft } from "@/lib/drafts";
 import { startupHarness } from "@/lib/agent-startup";
 import { useNav } from "@/hooks/use-nav";
 import {
@@ -70,6 +71,8 @@ export interface StartAsk {
    */
   beside?: { paneId: string; workspaceId: string };
   branch?: { cwd: string; name: string; base: WorktreeBaseChoice; folder: WorktreeFolderChoice };
+  /** Text to seed into the new pane's composer draft (never auto-sent), e.g. from a Web Share Target launch. */
+  draft?: string;
 }
 
 /**
@@ -157,7 +160,7 @@ export function useSpaceActions(canWrite?: () => boolean) {
     // the SAME scope, or the phone would open the new pane's id on the machine it was looking at —
     // where that id is a different terminal, which is the one mistake the host dimension exists to
     // prevent. Absent means the ambient scope, which is every caller that cannot re-address.
-    (res: CreateResponse, what: "tab" | "space", at?: Scope, harness?: string) => {
+    (res: CreateResponse, what: "tab" | "space", at?: Scope, harness?: string, draft?: string) => {
       if (!res.ok) {
         setStatus(describeApiError(res), "error");
         return;
@@ -186,6 +189,8 @@ export function useSpaceActions(canWrite?: () => boolean) {
       // `open`: a step DOWN from a dashboard or a space, SIDEWAYS from a pane (a new tab opened
       // from inside one), so the new pane's way up is the level the operator started from (ADR 0067).
       const scope = at ?? scopeRef.current;
+      // Seed the composer draft before navigating so both regular and durable composers restore it on mount.
+      if (draft !== undefined && draft.trim() !== "") saveDraft(scope, p.paneId, draft);
       const state: NavExtras = { freshPane: fresh };
       if (harness !== undefined) state.agentLaunch = { id: mintRequestId(), paneKey: paneScopeKey(scope, p.paneId), harness };
       nav.open(panePath(p.paneId, scope), state);
@@ -289,7 +294,7 @@ export function useSpaceActions(canWrite?: () => boolean) {
           if (ask.branch !== undefined) return { kind: "refused", message: t("apiError.launch.run_no_branch") };
           const res = await api.startRun(ask.what.line, { cwd: ask.cwd, requestId: ask.requestId, besidePaneId: ask.beside?.paneId }, scope);
           if (!res.ok) return { kind: "refused", message: describeApiError(res) };
-          open(res, ask.beside === undefined ? "space" : "tab", scope);
+          open(res, ask.beside === undefined ? "space" : "tab", scope, undefined, ask.draft);
           return { kind: "done" };
         }
         if (ask.branch !== undefined) {
@@ -306,7 +311,7 @@ export function useSpaceActions(canWrite?: () => boolean) {
             scope,
           );
           if (!res.ok) return { kind: "refused", message: describeApiError(res) };
-          open(res, "space", scope, res.launcherStarted ? startupHarness(ask.what, ask.rowHarness) : undefined);
+          open(res, "space", scope, res.launcherStarted ? startupHarness(ask.what, ask.rowHarness) : undefined, ask.draft);
           if (ask.what.kind !== "shell" && !res.launcherStarted) setStatus(t("branchOff.launcherFailed"), "error");
           return { kind: "done" };
         }
@@ -325,7 +330,7 @@ export function useSpaceActions(canWrite?: () => boolean) {
                 scope,
               );
         if (!res.ok) return { kind: "refused", message: describeApiError(res) };
-        open(res, beside === undefined ? "space" : "tab", scope, startupHarness(ask.what, ask.rowHarness));
+        open(res, beside === undefined ? "space" : "tab", scope, startupHarness(ask.what, ask.rowHarness), ask.draft);
         return { kind: "done", paneId: res.pane.paneId };
       } catch (e) {
         if (api.outcomeUnknown(e)) return { kind: "unknown" };

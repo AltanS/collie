@@ -67,6 +67,7 @@ import {
   pickOfKey,
   readAgain,
   readKind,
+  readSharedDraft,
   rememberAgain,
   rememberKind,
   startFingerprint,
@@ -138,6 +139,7 @@ export function NewPage({ search, frame = "page", onClose }: { search: string; f
   const nav = useNav();
   const data = useRootData();
   const at = useMemo(() => readNewAt(search), [search]);
+  const [sharedDraft, setSharedDraft] = useState<string | undefined>(() => readSharedDraft(search));
   const asked: Scope = { host: at.machine, session: at.session };
   const { start, creatingSpace } = useSpaceActions();
   // ── Which machine ─────────────────────────────────────────────────────────────────────────────
@@ -466,6 +468,7 @@ export function NewPage({ search, frame = "page", onClose }: { search: string; f
         legacyShell: legacy,
         beside: besidePane === undefined ? undefined : { paneId: besidePane.paneId, workspaceId: besidePane.workspaceId },
         branch: ask.branch ? { cwd: ask.cwd === "" ? "~" : ask.cwd, name: branchName.trim(), base, folder: folderChoice } : undefined,
+        draft: sharedDraft,
       },
       multiHost ? target : undefined,
     );
@@ -621,6 +624,22 @@ export function NewPage({ search, frame = "page", onClose }: { search: string; f
   // screen's dialog puts what and the worktree at the left, the folder at the right, the foot under both.
   const whatPart = (
     <>
+        <Collapse open={sharedDraft !== undefined}>
+          {sharedDraft !== undefined ? (
+            <Notice
+              tone="neutral"
+              variant="box"
+              icon={<Icon name="link" className="size-3.5" />}
+              onDismiss={() => setSharedDraft(undefined)}
+              dismissLabel={t("newPage.shared.clear")}
+            >
+              <div data-testid="new-page-shared" className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-[11px] font-medium text-muted-foreground">{t("newPage.shared.label")}</span>
+                <span className="whitespace-pre-wrap break-all font-mono text-xs font-normal text-foreground">{sharedDraft}</span>
+              </div>
+            </Notice>
+          ) : null}
+        </Collapse>
         {multiHost && from === undefined && besidePane === undefined && (
           <MachineSelect
             chosen={chosen}

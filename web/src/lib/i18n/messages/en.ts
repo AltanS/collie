@@ -1571,6 +1571,8 @@ export const en = {
   "newPage.summary.branch": "{what} in {folder}, new branch {branch} from {base}",
   "newPage.summary.branchMachine": "{what} in {folder} on {machine}, new branch {branch} from {base}",
   "newPage.start": "Start",
+  "newPage.shared.label": "Shared to new session",
+  "newPage.shared.clear": "Remove shared text",
   "newPage.starting": "Starting…",
   "newPage.retry": "Try again",
   "newPage.unknown": "Collie could not confirm the start. Look at the dashboard first. Try again sends the same request, so it never starts a second pane.",
@@ -4635,7 +4637,7 @@ export type Messages = typeof en;
  * already carries, so the list cannot outlive its translations. Never a way to skip translating a
  * key for good: a key stays here only between a feature and its translation pass.
  */
-export const PENDING_TRANSLATION = [] as const satisfies readonly MessageKey[];
+export const PENDING_TRANSLATION = ["newPage.shared.label", "newPage.shared.clear"] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */
 export type PendingKey = (typeof PENDING_TRANSLATION)[number];

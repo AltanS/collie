@@ -821,3 +821,43 @@ export function defaultHost(
   const firstWritable = servers.find((s) => writeRefusal(memberHealth(health, s)) === undefined);
   return firstWritable?.id ?? wanted ?? servers[0]?.id;
 }
+
+// ── Web Share Target ────────────────────────────────────────────────────────────────────────────
+
+/** The query keys Android's Web Share Target sends to `/new` (`manifest.webmanifest` `share_target`). */
+export const SHARE_TITLE_PARAM = "title";
+export const SHARE_TEXT_PARAM = "text";
+export const SHARE_URL_PARAM = "url";
+
+/**
+ * The text a Web Share Target launch hands to `/new`, read off its query string: `title` and the
+ * body (`text` and/or `url`) on two lines, with duplicates skipped because Android browsers often
+ * copy `url` into `text` or include `title` inside `text`. Returns `undefined` when nothing was
+ * shared. Plain text only — never rendered as HTML or auto-sent.
+ */
+export function readSharedDraft(search: string): string | undefined {
+  const q = new URLSearchParams(search);
+  const title = q.get(SHARE_TITLE_PARAM)?.trim() ?? "";
+  const text = q.get(SHARE_TEXT_PARAM)?.trim() ?? "";
+  const url = q.get(SHARE_URL_PARAM)?.trim() ?? "";
+
+  const body =
+    text !== "" && url !== ""
+      ? text.includes(url)
+        ? text
+        : `${text}\n${url}`
+      : url !== ""
+        ? url
+        : text;
+
+  const combined =
+    title !== "" && body !== ""
+      ? text !== "" && text !== url && text.includes(title) && !/^https?:\/\/\S+$/i.test(text)
+        ? body
+        : `${title}\n${body}`
+      : title !== ""
+        ? title
+        : body;
+
+  return combined === "" ? undefined : combined;
+}

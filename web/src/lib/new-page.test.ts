@@ -23,6 +23,7 @@ import {
   pickOfKey,
   readAgain,
   readKind,
+  readSharedDraft,
   rememberAgain,
   rememberKind,
   runLine,
@@ -719,5 +720,51 @@ describe("offerFor: starter rows", () => {
   it("the summary names no folder for a starter, with or without a machine", () => {
     expect(summaryKey({ what: "Code review", folder: "", noFolder: true })).toBe("starter");
     expect(summaryKey({ what: "Code review", folder: "", noFolder: true, machine: "workshop" })).toBe("starterMachine");
+  });
+});
+
+describe("readSharedDraft", () => {
+  it("returns undefined when nothing was shared or values are blank", () => {
+    expect(readSharedDraft("")).toBeUndefined();
+    expect(readSharedDraft("?machine=mini")).toBeUndefined();
+    expect(readSharedDraft("?title=%20%20&text=&url=%20")).toBeUndefined();
+  });
+
+  it("joins title and url on two lines", () => {
+    expect(
+      readSharedDraft("?title=lusor-ai%2Fphone-cli&url=https%3A%2F%2Fgithub.com%2Flusor-ai%2Fphone-cli"),
+    ).toBe("lusor-ai/phone-cli\nhttps://github.com/lusor-ai/phone-cli");
+  });
+
+  it("handles Android Chrome putting the URL in text instead of url", () => {
+    expect(
+      readSharedDraft("?title=lusor-ai%2Fphone-cli&text=https%3A%2F%2Fgithub.com%2Flusor-ai%2Fphone-cli"),
+    ).toBe("lusor-ai/phone-cli\nhttps://github.com/lusor-ai/phone-cli");
+  });
+
+  it("does not duplicate url when text already contains it", () => {
+    expect(
+      readSharedDraft(
+        "?title=Repo&text=Check+https%3A%2F%2Fgithub.com%2Fa%2Fb&url=https%3A%2F%2Fgithub.com%2Fa%2Fb",
+      ),
+    ).toBe("Repo\nCheck https://github.com/a/b");
+  });
+
+  it("joins distinct text and url on separate lines", () => {
+    expect(
+      readSharedDraft("?title=Repo&text=Worth+a+look&url=https%3A%2F%2Fgithub.com%2Fa%2Fb"),
+    ).toBe("Repo\nWorth a look\nhttps://github.com/a/b");
+  });
+
+  it("does not duplicate title when body already contains it", () => {
+    expect(
+      readSharedDraft("?title=phone-cli&text=phone-cli+https%3A%2F%2Fgithub.com%2Flusor-ai%2Fphone-cli"),
+    ).toBe("phone-cli https://github.com/lusor-ai/phone-cli");
+  });
+
+  it("handles url-only, text-only, and title-only shares", () => {
+    expect(readSharedDraft("?url=https%3A%2F%2Fexample.com")).toBe("https://example.com");
+    expect(readSharedDraft("?text=hello+world")).toBe("hello world");
+    expect(readSharedDraft("?title=Just+a+title")).toBe("Just a title");
   });
 });
