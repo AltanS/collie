@@ -989,6 +989,13 @@ export interface Profile {
      * at once. Never on an empty box. Never Escape.
      */
     readonly clearAll?: { readonly key: string };
+    /**
+     * The keys that take the cursor to the end of its line and from there over the line break, and do
+     * nothing at the end of the draft. Add to it and Replace press them once per row of the box when
+     * their probe landed inside the draft, to bring the cursor to its end. Optional: without them such a
+     * draft is refused. Never Escape.
+     */
+    readonly draftEnd?: readonly string[];
     readonly navigation: {
       readonly up: string;
       readonly down: string;
@@ -2134,6 +2141,11 @@ export function parseProfile(raw: JsonValue): Profile {
     const clearAll = { key: text(field(clearAllNode, "key", "keys.clearAll"), "keys.clearAll.key") };
     if (/^(?:escape|esc)$/i.test(clearAll.key)) fail("keys.clearAll.key", "must not be Escape");
     keys = { ...keys, clearAll };
+  }
+  if (keysNode.draftEnd !== undefined) {
+    const draftEnd = textList(keysNode.draftEnd, "keys.draftEnd", 1);
+    if (draftEnd.some((key) => /^(?:escape|esc)$/i.test(key))) fail("keys.draftEnd", "must not hold Escape");
+    keys = { ...keys, draftEnd };
   }
 
   const collapseNode = object(field(root, "collapse", ""), "collapse");

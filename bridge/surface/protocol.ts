@@ -165,7 +165,10 @@
 // Discard, and a returned card's Submit. The probe character must land in that box, after the draft;
 // then it goes again with one Backspace and the request goes on as before. When it lands elsewhere it
 // is taken back with one Backspace, and when it shows nowhere it is left alone. Either way the frame is
-// stale. Collie never asks the multiplexer to redraw it (ADR 0008: a pane's geometry is the operator's).
+// stale. A character that lands INSIDE the draft says that the cursor stands there (issue 985): an Add to it
+// or a Replace takes it back, brings the cursor to the draft's end with the profile's `keys.draftEnd`, and
+// probes once more; only that second probe, after the draft, lets the request go on. Collie never asks the
+// multiplexer to redraw a stale frame (ADR 0008: a pane's geometry is the operator's).
 // S0 reads once more after one S0 gap: a box that now reads empty, or shows other rows and takes a
 // second probe, carries the request on from that read with the send's own probe forced. The same rows
 // again, or a second probe that does not land, ends `probe_failed` with the cause `stale_screen` and
@@ -1504,6 +1507,21 @@ function probeBoxPasses(s0: Snap, snap: Snap, prefix: string, probe: string): bo
   if (modalAtBox(snap) || framedCueGrew(s0, snap)) return false;
   if (!belowKept(s0, snap)) return false;
   return wsFree(boxText(snap.frame)) === wsFree(prefix) + probe;
+}
+
+/**
+ * Whether the probe character landed INSIDE the draft (issue 985): the box holds exactly the draft with the
+ * one probe character in it and text after it, and nothing else moved (no modal, no cue, no other screen,
+ * the rows under the box kept their count). Never on a box at its scroll height, which shows only a slice
+ * of its draft.
+ */
+function landsInside(s0: Snap, snap: Snap, draft: string, probe: string): boolean {
+  if (s0.frame === null || snap.frame === null || snap.otherScreen !== null) return false;
+  if (s0.frame.scrolled === true || snap.frame.scrolled === true) return false;
+  if (modalAtBox(snap) || framedCueGrew(s0, snap) || !belowKept(s0, snap)) return false;
+  const [before, after, ...more] = boxText(snap.frame).split(probe);
+  if (before === undefined || after === undefined || more.length > 0) return false;
+  return wsFree(after).length > 0 && wsFree(before + after) === wsFree(draft);
 }
 
 /**
@@ -3528,6 +3546,8 @@ interface RunState {
   steered: boolean;
   /** The probe proved S0's draft a stale image and S0 read once more (the header): once per request. */
   reread: boolean;
+  /** The cursor of the person's draft was walked to its end once ({@link SendProtocol.caretToEnd}). */
+  caretMoved: boolean;
   /**
    * The box text a probe proved a placeholder on a read with no styling (the header, M78 spec 06): a
    * later read with no styling whose box shows exactly it reads as the empty box ({@link ghostView}).
@@ -4989,6 +5009,7 @@ export class SendProtocol {
       steer: false,
       steered: false,
       reread: false,
+      caretMoved: false,
       ghost: null,
       placeholderProbe: null,
       placeholderFailed: false,
@@ -6272,7 +6293,11 @@ export class SendProtocol {
       await this.takeBack(state, before, probe);
       return { landing: "away" };
     }
-    if (typed.verdict === "fail") throw await this.probeCleanup(state, s0, typed.snap, probe, "The probe character changed more than the box.");
+    if (typed.verdict === "fail") {
+      const moved = await this.caretToEnd(state, s0, typed.snap, draft, probe);
+      if (moved !== null) return this.draftProbe(state, moved, probe);
+      throw await this.probeCleanup(state, s0, typed.snap, probe, "The probe character changed more than the box.");
+    }
     try {
       await this.probeWrite(state, () => this.keysThroughGate(state, ["Backspace"], "refused"));
     } catch (err) {
@@ -6291,6 +6316,38 @@ export class SendProtocol {
     const back = await this.pollLate(state, BOUNDS.probe, (snap) => (given(snap) ? "pass" : "wait"));
     if (back.verdict !== "pass" || back.snap === null) throw failed("Backspace did not give the box back as it was.", back.snap);
     return { landing: ghost ? "ghost" : "live", snap: back.snap };
+  }
+
+  /**
+   * Add to it and Replace over a draft whose cursor stands inside it (issue 985): the probe landed there,
+   * and both the text and the Backspaces of the clear would land there too. One Backspace takes the probe
+   * out, and once the box reads as it was, the profile's own keys (`keys.draftEnd`) take the cursor to the
+   * end of its line and over the line break, once per row of the box: a draft has no more lines than that.
+   * At the end of the draft they do nothing.
+   *
+   * This proves nothing: the caller probes again from the read this returns, and that probe must land after
+   * the draft like any other. Null, with no key pressed, when the probe did not land inside the draft, for
+   * every other mode, on a profile with no such keys, and the second time: the refusal is then the same as
+   * before.
+   */
+  private async caretToEnd(state: RunState, s0: Snap, typed: Snap | null, draft: string, probe: string): Promise<Snap | null> {
+    const { mode } = state.request;
+    const { frame } = s0;
+    const draftEnd = state.match?.profile.keys.draftEnd;
+    if (state.caretMoved || typed === null || frame === null || draftEnd === undefined) return null;
+    if (mode !== "append" && mode !== "replace") return null;
+    if (!landsInside(s0, typed, draft, probe)) return null;
+    state.caretMoved = true;
+    // This Backspace's reads and the second probe with its own.
+    this.stretch(state, 3 * BOUNDS.probe.ms);
+    await this.probeWrite(state, () => this.keysThroughGate(state, ["Backspace"], "refused"));
+    const back = await this.pollLate(state, BOUNDS.probe, (snap) => (snap.frame !== null && !modalAtBox(snap) && boxText(snap.frame) === boxText(frame) ? "pass" : "wait"));
+    if (back.verdict !== "pass" || back.snap === null) {
+      throw new Ended("refused", "probe_failed", sawNote(back.snap, { detail: "Backspace did not give the box back as it was.", framed: true }));
+    }
+    const keys = Array.from({ length: frame.bottom - frame.top + 1 }, () => draftEnd).flat();
+    await this.probeWrite(state, () => this.keysThroughGate(state, keys, "refused"));
+    return back.snap;
   }
 
   /**
@@ -7343,6 +7400,8 @@ export class SendProtocol {
       throw new Ended("refused", "probe_failed", sawNote(typed.snap, { detail: deafDetail(state.match, probe), framed: true }));
     }
     if (typed.verdict !== "pass") {
+      const moved = typed.verdict === "fail" ? await this.caretToEnd(state, s0, typed.snap, prefix, probe) : null;
+      if (moved !== null) return this.probe(state, moved, prefix, again);
       const screen = boxOnly ? (typed.snap?.otherScreen ?? null) : null;
       const why =
         typed.verdict === "wait" ? "The probe character did not show in the box." : screen !== null ? probeOtherScreen(screen) : "The probe character changed more than the box.";
