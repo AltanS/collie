@@ -56,6 +56,7 @@
 // Pure functions over `StyledLine[]`. No I/O.
 
 import type { StyledLine } from "../../blocks";
+import { dividedApprovalOnScreen } from "./approval";
 import { askFormHasKeys } from "./ask-form";
 import { isBlank, lineText, rstrip } from "./markers";
 
@@ -70,10 +71,15 @@ const ESCAPE_SEGMENT = /^(?:⎋|esc|\u{F12B7})(?: (cancel|close)| to (close))$/i
 const CLOSE_SEGMENT = /^(?:⎋|esc|\u{F12B7}) close$/iu;
 
 /** The model picker's trailing task-mode toggle. Case-sensitive: OMP prints it one way. */
-const TASK_MODE_SEGMENT = /^[A-Za-z0-9+]+ (?:task|session) model$/;
+const TASK_MODE_SEGMENT = /^[A-Za-z0-9+⌥]+ (?:task|session) model$/;
 
 /** Trailing task-mode tails omp 19.x's `frameRow` clips with `…` on 111–128 column panes while keeping `⎋ close` intact. */
-const CLIPPABLE_TASK_TAILS = [" · Alt+P task model", " · Alt+P session model"] as const;
+const CLIPPABLE_TASK_TAILS = [
+  " · Alt+P task model",
+  " · Alt+P session model",
+  " · ⌥P task model",
+  " · ⌥P session model",
+] as const;
 
 /** Bound hint lists so long transcript lines cannot be read as modal controls. */
 const MAX_FOOTER_CHARS = 160;
@@ -197,6 +203,8 @@ export function ompModalOnScreen(lines: StyledLine[]): boolean {
   // working row and its escape keycap, is the evidence instead (ask-form.ts).
   if (askFormHasKeys(lines)) return true;
   if (titledPickerOnScreen(lines)) return true;
+  // The divided approval's footer ends on no way out, and the composer is drawn under its box.
+  if (dividedApprovalOnScreen(lines)) return true;
   let seen = 0;
   for (let i = lines.length - 1; i >= 0 && seen < FOOTER_WINDOW; i--) {
     const text = rstrip(lineText(lines[i]!));

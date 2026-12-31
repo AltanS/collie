@@ -404,6 +404,9 @@ describe("tableRuns — the whole pane corpus", () => {
       "omp--v18-rule-draft.txt 2..20",
       "omp--v18-rule-idle.txt 2..20",
       "omp--v18-rule-wrapped.txt 2..20",
+      // omp 19.9.0's plan review, the same two-pane box as 18.x's, without and with an extension that adds footer rows.
+      "omp--v19-9-0-plan-review--w114.txt 0..36",
+      "omp--v19-9-0-plan-review-footer-rows--w114.txt 0..36",
       "omp--working.txt 2..20",
       // pi 1.3.0's welcome splash on a fresh session (issue 594 captures), the same two-pane shape as
       // omp's: the logo and model on the left, Tips and Recent sessions on the right. The first key

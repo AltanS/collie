@@ -63,6 +63,8 @@ const MODALS_WITH_A_WAY_OUT = [
   "omp--v18-4-approval-write-long.txt",
   "omp--v18-4-approval-write-moved.txt",
   "omp--v18-4-approval-write.txt",
+  "omp--v19-9-0-plan-review--w114.txt",
+  "omp--v19-9-0-plan-review-footer-rows--w114.txt",
   // omp 18.6.1's `Allow tool: goal`, a dialog with no body, LIFTED (approval.ts, BODYLESS_TOOLS).
   "omp--v18-6-1-approval-goal--w120.txt",
   "omp--v18-4-ask-multi-checked.txt",
@@ -128,7 +130,7 @@ const MODALS_WITH_A_WAY_OUT = [
   "omp--v18-16-0-plan-review-slider-moved--w140.txt",
   // omp 18.18.0 under the `nerd` preset (2026-11-08): the batched Ask, its review (complete and unanswered),
   // the plan review and the picker. Every footer ends in the preset's own escape keycap and its verb. The
-  // divided approval is not here in any preset: its footer ends `type to deny and steer`.
+  // divided approval is counted by its shape, in every preset (the end of this list).
   "omp--v18-18-0-nerd-ask-batch--w250.txt",
   "omp--v18-18-0-nerd-ask-batch-q2--w250.txt",
   "omp--v18-18-0-nerd-ask-batch-saved--w250.txt",
@@ -176,6 +178,11 @@ const MODALS_WITH_A_WAY_OUT = [
   "omp--v19-9-0-resume-search--w114.txt",
   "omp--v19-9-0-w-resume--w60.txt",
   "omp--v19-9-0-w-resume--w90.txt",
+  // omp 19.9.0's `/switch` on macOS, its toggle printed `⌥P task model`.
+  "omp--v19-9-0-switch-wide2--w170.txt",
+  "omp--v19-9-0-w-switch--w170.txt",
+  // The divided approval (18.12.6 on): its footer ends on no way out, so it counts by its shape.
+  ...ALL.filter((f) => /^omp--v(?:18-12-6|18-18-0(?:-nerd)?|19-9-0)-approval-/.test(f)),
 ];
 
 // The `/tree` picker is a modal that prints NO way out: omp clips its hint row and neither capture
@@ -262,6 +269,10 @@ describe("the footer spellings", () => {
     "↑/↓ models · ⏎ use for this session · ⇥ provider · ←/→ thinking · type to search · @ quick roles · ⎋ close · A…",
     "↑/↓ models · ⏎ use for this session · ⇥ provider · ←/→ thinking · type to search · @ quick roles · ⎋ close…",
     "↑/↓ models · \u{F0311} use for this session · \u{F0312} provider · ←/→ thinking · type to search · @ quick roles · \u{F12B7} close · Alt+P …",
+    // omp 19.9.0 on macOS prints Alt as its keycap, whole or clipped.
+    "↑/↓ models · ⏎ use for this session · ⎋ close · ⌥P task model",
+    "↑/↓ models · ⏎ use for Task subagents · ⎋ close · ⌥P session model",
+    "↑/↓ models · ⏎ use for this session · type to search · ⎋ close · ⌥P …",
   ])("%s ⇒ true", (inner) => {
     expect(ompModalOnScreen(boxed(inner))).toBe(true);
   });
