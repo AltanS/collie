@@ -273,7 +273,7 @@ function printed(stream: string): string {
  */
 export function classifyUserText(
   raw: string,
-): { role: "user" | "note"; text: string } | null {
+): { role: "user" | "note"; text: string; truncated?: true } | null {
   const text = stripAnsi(raw);
 
   if (isEnvelope("system-reminder", text)) return null;
@@ -299,7 +299,12 @@ export function classifyUserText(
     const said = [output[1]!, output[2]!].map(printed).filter((stream) => stream !== "").join("\n");
     if (said === "") return null;
     // A note is drawn as Markdown, which would take a diff's `-` and `+` for bullets.
-    return { role: "note", text: said.includes("\n") ? fenced(said) : said };
+    // Clamp before fencing so a long multi-line output never loses its closing fence.
+    if (said.includes("\n")) {
+      const clamped = clamp(said, MAX_TEXT_CHARS);
+      return clamped.truncated ? { role: "note", text: fenced(clamped.text), truncated: true } : { role: "note", text: fenced(clamped.text) };
+    }
+    return { role: "note", text: said };
   }
 
   if (isEnvelope("task-notification", text)) {
@@ -370,9 +375,13 @@ function localCommandContent(row: RawRow): string | null {
  * back to a session that sat idle (2.1.34x). Its own tail, "(turn off recaps in /config)", is a hint for the
  * terminal and is cut. Null for any other row, and for an empty one.
  */
+const RECAP_HINT = "(turn off recaps in /config)";
+
 function awaySummary(row: RawRow): string | null {
   if (row.subtype !== "away_summary" || typeof row.content !== "string") return null;
-  const text = stripAnsi(row.content).replace(/\s*\(turn off recaps in \/config\)\s*$/, "").trim();
+  let text = stripAnsi(row.content).trimEnd();
+  if (text.endsWith(RECAP_HINT)) text = text.slice(0, -RECAP_HINT.length);
+  text = text.trim();
   return text === "" ? null : text;
 }
 
@@ -1288,7 +1297,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
       if (row.isSidechain === true && !opts.includeSidechains) return NO_CHANGE;
       const at = typeof row.timestamp === "string" ? row.timestamp : "";
       const id = typeof row.uuid === "string" ? row.uuid : "";
-      entries.push({ uuid: id, ts: at, role: "assistant", parts: [{ kind: "text", text: recap, recap: true }] });
+      entries.push({ uuid: id, ts: at, role: "assistant", parts: [{ kind: "text", ...clamp(recap, MAX_TEXT_CHARS), recap: true }] });
       return reduction(entries, changed);
     }
     const systemCommand = type === "system" ? localCommandContent(row) : null;
@@ -1342,7 +1351,14 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
         const classified = classifyUserText(content);
         if (classified === null) return NO_CHANGE;
         if (classified.role === "note") roleOverride = "note";
-        parts.push({ kind: "text", ...clamp(classified.text, MAX_TEXT_CHARS) });
+        // Pre-fenced bash output was already clamped inside classifyUserText so its closing fence stays intact.
+        parts.push(
+          classified.truncated
+            ? { kind: "text", text: classified.text, truncated: true }
+            : classified.role === "note" && classified.text.startsWith("```\n") && classified.text.endsWith("\n```")
+              ? { kind: "text", text: classified.text }
+              : { kind: "text", ...clamp(classified.text, MAX_TEXT_CHARS) },
+        );
       }
     } else if (Array.isArray(content)) {
       for (const b of content) {

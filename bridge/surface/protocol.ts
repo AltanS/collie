@@ -1519,6 +1519,7 @@ function landsInside(s0: Snap, snap: Snap, draft: string, probe: string): boolea
   if (s0.frame === null || snap.frame === null || snap.otherScreen !== null) return false;
   if (s0.frame.scrolled === true || snap.frame.scrolled === true) return false;
   if (modalAtBox(snap) || framedCueGrew(s0, snap) || !belowKept(s0, snap)) return false;
+  if (countIn(snap.texts, probe) !== countIn(s0.texts, probe) + 1) return false;
   const [before, after, ...more] = boxText(snap.frame).split(probe);
   if (before === undefined || after === undefined || more.length > 0) return false;
   return wsFree(after).length > 0 && wsFree(before + after) === wsFree(draft);
@@ -6392,13 +6393,37 @@ export class SendProtocol {
     state.caretMoved = true;
     // This Backspace's reads and the second probe with its own.
     this.stretch(state, 3 * BOUNDS.probe.ms);
-    await this.probeWrite(state, () => this.keysThroughGate(state, ["Backspace"], "refused"));
-    const back = await this.pollLate(state, BOUNDS.probe, (snap) => (snap.frame !== null && !modalAtBox(snap) && boxText(snap.frame) === boxText(frame) ? "pass" : "wait"));
-    if (back.verdict !== "pass" || back.snap === null) {
-      throw new Ended("refused", "probe_failed", sawNote(back.snap, { detail: "Backspace did not give the box back as it was.", framed: true }));
+    try {
+      await this.probeWrite(state, () => this.keysThroughGate(state, ["Backspace"], "refused"));
+    } catch (err) {
+      if (err instanceof Ended && err.outcome === "refused") {
+        throw new Ended(
+          "refused",
+          "probe_failed",
+          sawNote(typed, { detail: `Backspace after the probe was refused: ${err.extra.detail ?? err.message}. ${probeMayRemain(probe)}`, framed: true }),
+        );
+      }
+      throw err;
     }
-    const keys = Array.from({ length: frame.bottom - frame.top + 1 }, () => draftEnd).flat();
-    await this.probeWrite(state, () => this.keysThroughGate(state, keys, "refused"));
+    const back = await this.pollLate(state, BOUNDS.probe, (snap) =>
+      snap.frame !== null &&
+      snap.otherScreen === null &&
+      !modalAtBox(snap) &&
+      !framedCueGrew(s0, snap) &&
+      belowKept(s0, snap) &&
+      boxText(snap.frame) === boxText(frame)
+        ? "pass"
+        : "wait",
+    );
+    if (back.verdict !== "pass" || back.snap === null) {
+      throw new Ended("refused", "probe_failed", sawNote(back.snap, { detail: `Backspace did not give the box back as it was. ${probeMayRemain(probe)}`, framed: true }));
+    }
+    const rows = Math.max(1, frame.interior.last - frame.interior.prompt + 1);
+    const keys = Array.from({ length: rows }, () => draftEnd).flat();
+    for (let i = 0; i < keys.length; i += CLEAR_BATCH) {
+      const batch = keys.slice(i, i + CLEAR_BATCH);
+      await this.probeWrite(state, () => this.keysThroughGate(state, batch, "refused"));
+    }
     return back.snap;
   }
 
@@ -7066,8 +7091,9 @@ export class SendProtocol {
     // Once the text is typed, S0's rows and closing edge are known: only new rows or a key row can be a dialog's,
     // and a box the typed text made look like a dialog is still known by the text and S0's bottom edge.
     const s0 = step === "s1" || step === "s2" ? state.marks.s0 : null;
-    const stood = s0?.frame != null && s0.surface.modal === "none" ? s0.texts.slice(0, s0.frame.top) : undefined;
-    const edge = s0?.frame == null ? null : s0.texts[s0.frame.bottom]!;
+    const freeS0 = s0?.frame != null && s0.surface.modal === "none";
+    const stood = freeS0 ? s0.texts.slice(0, s0.frame!.top) : undefined;
+    const edge = freeS0 ? s0.texts[s0.frame!.bottom]! : null;
     const idle = own !== null && edge !== null ? (typedIdle(rows, own, state.typedText ?? state.request.text, edge) ?? own) : own;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
     const frame = idle === null ? null : inputFrameOf(rows, idle, stood);
@@ -7458,7 +7484,10 @@ export class SendProtocol {
     }
     if (typed.verdict !== "pass") {
       const moved = typed.verdict === "fail" ? await this.caretToEnd(state, s0, typed.snap, prefix, probe) : null;
-      if (moved !== null) return this.probe(state, moved, prefix, again);
+      if (moved !== null) {
+        if (boxOnly && !state.queued && !aboveUnchanged(s0, moved)) state.streamed = true;
+        return this.probe(state, moved, prefix, again);
+      }
       const screen = boxOnly ? (typed.snap?.otherScreen ?? null) : null;
       const why =
         typed.verdict === "wait" ? "The probe character did not show in the box." : screen !== null ? probeOtherScreen(screen) : "The probe character changed more than the box.";

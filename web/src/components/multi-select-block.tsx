@@ -147,6 +147,7 @@ function CheckboxRow({
   label,
   description,
   checked,
+  keyLabel,
   busy,
   disabled,
   typed,
@@ -156,6 +157,8 @@ function CheckboxRow({
   label: string;
   description?: string;
   checked: boolean;
+  /** The badge printed next to the checkbox (`n` for digit/pointer modes, `❯` or empty for walk mode). */
+  keyLabel?: string;
   busy: boolean;
   disabled: boolean;
   /** The row is the answer field holding someone's words: drawn in the content face. */
@@ -163,6 +166,7 @@ function CheckboxRow({
   onToggle: () => void;
 }) {
   const tone = busy ? "busy" : "default";
+  const badge = keyLabel ?? String(n);
   return (
     <button
       type="button"
@@ -182,7 +186,7 @@ function CheckboxRow({
       >
         {checked ? <Icon name="selected" className="size-3" /> : null}
       </span>
-      <KeyBadge tone={tone}>{n}</KeyBadge>
+      {badge !== "" ? <KeyBadge tone={tone}>{badge}</KeyBadge> : null}
       <span className="min-w-0 flex-1">
         <span className={cn("block text-sm font-medium leading-snug text-foreground", typed && "font-content")}>
           {label}
@@ -232,6 +236,7 @@ function CheckboxPhase({
             label={option.label}
             description={option.description}
             checked={option.checked}
+            keyLabel={multi.toggle === "walk" ? (multi.pointerRow === option.n ? "❯" : "") : undefined}
             busy={sending === `opt-${option.n}`}
             disabled={locked}
             typed={false}

@@ -6,6 +6,7 @@
 // read here. Shapes from omp 19.9.0's source; the older one-job `async-result` too.
 
 import type { JsonObject, JsonValue } from "../json.ts";
+import { MAX_RESULT_CHARS, stripAnsi } from "./text.ts";
 import { asRecord } from "./cache-probe.ts";
 
 /** One notice as a row: what it is, its gist, and the full text behind a tap. */
@@ -86,16 +87,23 @@ export function ompNotice(
     });
   } else if (type === "async-notify") {
     rows = rowsOf(d.reports).flatMap((report) => {
-      const id = word(report.id);
+      const id = stripAnsi(word(report.id));
       if (id === "" || !Array.isArray(report.lines)) return [];
-      const lines = report.lines.filter((line) => typeof line === "string");
-      const omitted = typeof report.omitted === "number" ? report.omitted : 0;
+      const lines = report.lines.filter((line) => typeof line === "string").map((line) => stripAnsi(line));
+      const omitted = typeof report.omitted === "number" && Number.isFinite(report.omitted) && report.omitted > 0 ? Math.trunc(report.omitted) : 0;
       const count = lines.length + omitted;
+      const trailer = omitted > 0 ? `… plus ${omitted} not shown` : "";
+      let body = lines.join("\n");
+      if (trailer !== "") {
+        const room = Math.max(0, MAX_RESULT_CHARS - trailer.length - 1);
+        if (body.length > room) body = body.slice(0, room).trimEnd();
+        body = body === "" ? trailer : `${body}\n${trailer}`;
+      }
       return [
         {
           name: report.type === "service" ? "Supervised process output" : "Background job output",
           summary: `${id} (${count} ${count === 1 ? "line" : "lines"})`,
-          text: [...lines, ...(omitted > 0 ? [`… plus ${omitted} not shown`] : [])].join("\n"),
+          text: body,
           failed: false,
         },
       ];
@@ -111,14 +119,14 @@ export function ompNotice(
       return [{ name: `Supervised process ${end}`, summary: exit === undefined ? id : `${id} (exit ${exit})`, text: own ?? text, failed: end === "failed" }];
     });
   } else if (type.startsWith("irc:")) {
-    const body = word(d.message) || word(d.body);
-    const from = word(d.fromLabel) || word(d.from) || "?";
-    const to = word(d.to) || "?";
+    const body = stripAnsi(word(d.message) || word(d.body));
+    const from = stripAnsi(word(d.fromLabel) || word(d.from)) || "?";
+    const to = stripAnsi(word(d.to)) || "?";
     const heads = new Map([
       ["irc:incoming", `IRC ← ${from}`],
       ["irc:autoreply", `IRC → ${to}`],
       ["irc:relay", `IRC ${from} → ${to}`],
-      ["irc:workpool", `Pool ${word(d.pool) || "?"} → ${to}`],
+      ["irc:workpool", `Pool ${stripAnsi(word(d.pool)) || "?"} → ${to}`],
     ]);
     const name = heads.get(type);
     if (name !== undefined && body !== "") rows = [{ name, summary: body, text: body, failed: false }];

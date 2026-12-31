@@ -1063,10 +1063,14 @@ export function AgentChat({
   const [findOpen, setFindOpen] = useState(false);
   // Older rows stay on screen until the operator is back at the tail.
   const [olderPinned, setOlderPinned] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   useEffect(() => {
     if (following) setOlderPinned(false);
   }, [following]);
-  const takingKeys = keyWait !== null && !findOpen && !olderPinned;
+  useEffect(() => {
+    if (following || findOpen || olderPinned) setKeyWait(null);
+  }, [following, findOpen, olderPinned]);
+  const takingKeys = keyWait !== null && !findOpen && !olderPinned && !loadingOlder;
   useEffect(() => {
     if (!following && !takingKeys) return;
     // Functional update that returns the previous object when nothing changed keeps React's
@@ -1670,7 +1674,6 @@ export function AgentChat({
   // Load older scrollback: raise the per-pane requested line count and refetch. The enlarged buffer
   // prepends older lines at the top, so we adopt it into the frozen display and re-anchor the scroll
   // position (measure height before, restore after) to keep the content you were reading in place.
-  const [loadingOlder, setLoadingOlder] = useState(false);
   const olderAnchor = useRef<{ height: number; top: number } | null>(null);
   const adoptTarget = useRef<number | null>(null); // the requestedLines a pending grow is waiting on
   const pendingRestore = useRef(false); // re-anchor scroll after the enlarged display paints
@@ -1686,7 +1689,6 @@ export function AgentChat({
     setLoadingOlder(true);
     setOlderHeld(null);
     setFollowing(false); // stay put in history rather than snapping to the tail
-    setOlderPinned(true);
     adoptTarget.current = grows ? growRequestedLines(paneId, scope) : getRequestedLines(paneId, scope);
     // The next read asks for the rows above the screen (`?purpose=older`); every other read is the
     // poll, which herdr-core answers from the screen alone.
@@ -1707,6 +1709,7 @@ export function AgentChat({
       olderAnchor.current = null; // nothing new arrived (buffer shorter than the window)
       return;
     }
+    setOlderPinned(true);
     pendingRestore.current = true;
     setShown({ text, revision, logicalText, truncated });
   }, [requestedLines, text, revision, logicalText, truncated, olderRead, olderNote, display]);
@@ -4165,7 +4168,9 @@ export function AgentChat({
                     onToggle: () => setDrawer(drawer === "display" ? null : "display"),
                   }}
                   onSent={onSent}
-                  onKeysSent={() => setKeyWait({ due: false })}
+                  onKeysSent={() => {
+                    if (!following && !findOpen && !olderPinned && !loadingOlder) setKeyWait({ due: false });
+                  }}
                   walkyLinked={deliverOffered}
                   onDeliverNow={deliverOffered ? onDeliverNow : undefined}
                   // The held mark above the box (M62 spec 03) opens the Messages sheet, from the top.

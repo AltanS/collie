@@ -75,8 +75,12 @@ export function popupUnder(texts: readonly string[], bottom: number, text: strin
   let tail = end + 1;
   const footerRows = footer?.maxRows ?? 0;
   while (tail > first && end + 1 - tail < footerRows && footer?.pattern.test(texts[tail - 1]!.trimEnd()) === true) tail--;
+  // When a layout names its own footer rows under the popup, at least one footer row must be present.
+  if (footer !== undefined && tail > end) return null;
   if (end < first || tail - first > popups.maxRows) return null;
   const empty = text.trim().length === 0;
+  const trimmed = text.trimEnd();
+  const compact = text.replace(/\s+/gu, "");
   for (const { rule, text: opens, rows } of compiled(popups)) {
     if (empty && rule.staleWhenEmpty !== true) continue;
     let pointed = -1;
@@ -97,10 +101,16 @@ export function popupUnder(texts: readonly string[], bottom: number, text: strin
       }
     }
     if (!all || pointed < 0) continue;
-    // The pointed entry is the text's last name. White space is ignored: a box wraps a long path mid-name and
-    // its text then holds a space there, which a rule's `text` would not match.
-    const named = rule.closedWhenTyped === true && entry !== undefined && text.replace(/\s+/gu, "").endsWith(`/${entry.replace(/\s+/gu, "")}`);
-    if (!empty && !named && !opens.test(text.trimEnd())) continue;
+    // The pointed entry is the text's last name. White space is ignored only inside a single-column entry
+    // (a box wraps a long path mid-name and puts a space in it); a two-column menu row (`foo   bar`) is never
+    // a single entry, and `opens` must still match the raw or unwrapped text so a slash command never bypasses it.
+    const named =
+      rule.closedWhenTyped === true &&
+      entry !== undefined &&
+      !/\s{2,}/u.test(entry) &&
+      compact.endsWith(`/${entry.replace(/\s+/gu, "")}`);
+    const opened = opens.test(trimmed) || (named && opens.test(compact));
+    if (!empty && !opened) continue;
     const loose = last + 1 - Math.max(tail, pointed + 1);
     // A popup that completes the last word lets the command key through once that word already is the pointed
     // entry, in a leading-slash text only; anywhere else the key applies the row and submits nothing.

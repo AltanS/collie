@@ -544,6 +544,7 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
   }
   // Deny is the footer's own `⎋ deny`, not a walk: the list wraps, and Escape denies from any row.
   options.push({ label: "Deny", keys: ["Escape"], keyLabel: "Esc" });
+  const rowsUnder = texts.slice(bottom + 1).filter((t) => !isBlank(t)).length;
   const model: PromptModel = {
     question: [title, ...shown].join("\n"),
     caption: title,
@@ -552,6 +553,9 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
     signature,
     coreSignature,
   };
+  // Four extension rows under the composer's band and empty prompt row put six non-blank rows
+  // below the panel's bottom border, past DEFAULT_PROMPT_TAIL_LINES (6).
+  if (rowsUnder >= 6) model.bindTail = Math.min(12, rowsUnder + 1);
   return { model, startLine: titleAt };
 }
 

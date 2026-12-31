@@ -86,6 +86,19 @@ describe("a shell command typed with `!`", () => {
     expect(text.replaceAll("\u200b", "")).toBe("```\n- a\n  ~~~~ here\n```\n+ b\n```");
   });
 
+  test("long multi-line output is clamped before fencing so its closing fence stays intact", () => {
+    const big = `${"line of diff\n".repeat(2500)}end`;
+    const entries = read(user(`<bash-stdout>${big}</bash-stdout><bash-stderr></bash-stderr>`));
+    expect(entries).toHaveLength(1);
+    const part = entries[0]!.parts[0]!;
+    expect(part.kind).toBe("text");
+    if (part.kind === "text") {
+      expect(part.truncated).toBe(true);
+      expect(part.text.startsWith("```\n")).toBe(true);
+      expect(part.text.endsWith("\n```")).toBe(true);
+    }
+  });
+
   test("a command that printed nothing leaves no blank turn", () => {
     expect(classifyUserText("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>")).toBeNull();
     expect(classifyUserText("<bash-input></bash-input>")).toBeNull();

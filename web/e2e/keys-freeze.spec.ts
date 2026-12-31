@@ -40,7 +40,7 @@ test("a key press while scrolled up shows the new screen and keeps the scroll po
   await expect(page.getByText("item 80")).toBeInViewport();
   await page.getByRole("button", { name: en["composer.controls.keys"], exact: true }).click();
 
-  const scroller = page.getByText("Package list").locator("xpath=ancestor::div[contains(@class,'overflow-y-auto')][1]");
+  const scroller = page.locator('[data-slot="message-list-scroll"]').filter({ hasText: "Package list" });
   await scroller.evaluate((el) => el.scrollTo({ top: 20 }));
   await expect(page.getByText("> item 03 (selected)")).toBeInViewport();
   const before = await scrollTopOf(scroller);

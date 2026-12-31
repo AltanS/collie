@@ -269,6 +269,7 @@ function ownMarkOf(a: MultiSelectCheckbox, b: MultiSelectCheckbox): "compare" | 
 function sameCheckboxCore(a: MultiSelectCheckbox, b: MultiSelectCheckbox): boolean {
   return (
     a.advanceLabel === b.advanceLabel &&
+    Boolean(a.advanceNeedsTick) === Boolean(b.advanceNeedsTick) &&
     sameOptionalKeys(a.advanceKeys, b.advanceKeys) &&
     a.question === b.question &&
     a.toggle === b.toggle &&

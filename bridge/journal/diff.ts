@@ -71,8 +71,8 @@ export function parseUnifiedDiff(patch: string): DiffFold {
   return { hunks: hunks.filter((h) => h.lines.length > 0), added, removed };
 }
 
-/** One side of a hunk header. A side with no line of its own is named by the line before it. */
-const side = (start: number, count: number): string => `${count === 0 ? start - 1 : start},${count}`;
+/** One side of a hunk header. A side with no line of its own is named by the line before it (never negative). */
+const side = (start: number, count: number): string => `${Math.max(0, count === 0 ? start - 1 : start)},${count}`;
 
 /** A row of a numbered diff: marker, line number, `|`, the line. */
 const NUMBERED = /^([+\- ])\s*(\d+)\|(.*)$/s;

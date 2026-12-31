@@ -55,9 +55,13 @@ function plain(raw: string): string {
     .trim();
 }
 
+/** Maximum HTML payload size read from a transcript `ask` call (256 KiB). */
+const MAX_FORM_HTML_CHARS = 256 * 1024;
+
 /** The words of a piece of markup, without its tags. */
 export function markupText(html: string): string {
-  return plain(html.replace(/<[a-z/!][^<>]*>?/gi, " "));
+  const capped = html.length > MAX_FORM_HTML_CHARS ? html.slice(0, MAX_FORM_HTML_CHARS) : html;
+  return plain(capped.replace(/<[a-z/!][^<>]*>?/gi, " "));
 }
 
 /** Inputs with nothing to pick or type on the phone. */
@@ -69,6 +73,7 @@ const SILENT = new Set(["hidden", "button", "submit", "reset", "image", "file"])
  * no options. Markup with no field in it gives an empty list.
  */
 export function formQuestions(html: string): JsonObject[] {
+  const source = html.length > MAX_FORM_HTML_CHARS ? html.slice(0, MAX_FORM_HTML_CHARS) : html;
   const fields: Field[] = [];
   const cards: Field[] = [];
   const groups = new Map<string, Field>();
@@ -238,7 +243,11 @@ export function formQuestions(html: string): JsonObject[] {
         text += chunk.text;
       },
     });
-  rewriter.transform(html);
+  try {
+    rewriter.transform(source);
+  } catch {
+    return [];
+  }
 
   const called = (control: Named): string => control.label || (control.id === null ? "" : (labelFor.get(control.id) ?? ""));
   return [...fields, ...cards].map((made): JsonObject => {

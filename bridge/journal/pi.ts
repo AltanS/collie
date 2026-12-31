@@ -383,7 +383,10 @@ function enrichCall(
         const slot = typeof index === "number" && Number.isInteger(index) && index >= 0 ? index : byText >= 0 ? byText : taken.has(at) ? -1 : at;
         taken.add(slot);
         const question = call.questions[slot];
-        if (question !== undefined) lists[slot] = answerLabels(entry?.answer).flatMap((label) => splitPicks(question, label));
+        if (question !== undefined) {
+          const rawAnswer = entry?.answer;
+          lists[slot] = typeof rawAnswer === "string" ? answerLabels(splitPicks(question, rawAnswer)) : answerLabels(rawAnswer);
+        }
       });
       if (lists.some((list) => list.length > 0)) call.answers = lists;
       return;
@@ -483,17 +486,27 @@ function enrichOmpEdit(call: Extract<ToolCall, { kind: "edit" }>, details: JsonO
   const own = `/${call.path}`;
   const long = own === "/" ? undefined : files.map((file) => field(file, "path")).find((path) => path?.endsWith(own));
   const root = long?.slice(0, 1 - own.length) ?? "";
+  let room = MAX_TEXT_CHARS;
   for (const file of files) {
     const path = field(file, "path");
     if (path === undefined) continue;
     if (call.path === "") call.path = path;
     const parsed = parseNumberedDiff(field(file, "diff") ?? "");
-    const first = parsed.hunks[0];
-    if (files.length > 1 && first !== undefined) first.header = `${root !== "" && path.startsWith(root) ? path.slice(root.length) : path} ${first.header}`;
-    hunks.push(...parsed.hunks);
     call.added += parsed.added;
     call.removed += parsed.removed;
     if (files.length === 1 && file.op === "create") call.created = true;
+    const first = parsed.hunks[0];
+    if (files.length > 1 && first !== undefined) first.header = `${root !== "" && path.startsWith(root) ? path.slice(root.length) : path} ${first.header}`;
+    for (const hunk of parsed.hunks) {
+      if (room <= 0) break;
+      const lines: string[] = [];
+      for (const line of hunk.lines) {
+        if (room <= 0) break;
+        lines.push(line.length > room ? line.slice(0, room) : line);
+        room -= line.length;
+      }
+      if (lines.length > 0) hunks.push({ header: hunk.header, lines });
+    }
   }
   if (hunks.length > 0) call.diff = hunks;
 }
@@ -567,7 +580,7 @@ function ompCall(name: string, args: JsonValue | undefined): { summary: string; 
     return { summary, call: classifyToolCall("bash", { command: code, description: title === undefined ? null : oneLine(title) }, summary) };
   }
   const edits = name === "edit" ? field(input, "input") : undefined;
-  const paths = [...(edits ?? "").matchAll(OMP_EDIT_FILE)].map((m) => (m[1] ?? m[2] ?? m[3] ?? "").trim());
+  const paths = [...new Set([...(edits ?? "").matchAll(OMP_EDIT_FILE)].map((m) => (m[1] ?? m[2] ?? m[3] ?? "").trim()).filter((p) => p !== ""))];
   if (paths[0] === undefined) return undefined;
   return { summary: oneLine(paths.join(", ")), call: { kind: "edit", path: paths[0], added: 0, removed: 0 } };
 }
@@ -1361,8 +1374,9 @@ export function createPiReducer(): RowReducer {
       const rows = typeof row.customType === "string" ? ompNotice(row.customType, row.details, text, asyncResultStatus) : undefined;
       if (rows !== undefined) {
         const parts = rows.map((r): TranscriptPart => {
-          const summary = oneLine(r.summary);
-          return { kind: "tool", name: r.name, summary, call: { kind: "other", name: r.name, summary }, result: toolResult(r.text, r.failed) };
+          const name = stripAnsi(r.name);
+          const summary = oneLine(stripAnsi(r.summary));
+          return { kind: "tool", name, summary, call: { kind: "other", name, summary }, result: toolResult(stripAnsi(r.text), r.failed) };
         });
         entries.push({ uuid, ts, role: "note", parts });
         return;

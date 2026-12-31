@@ -2183,7 +2183,7 @@ export function parseProfile(raw: JsonValue): Profile {
   }
   if (keysNode.draftEnd !== undefined) {
     const draftEnd = textList(keysNode.draftEnd, "keys.draftEnd", 1);
-    if (draftEnd.some((key) => /^(?:escape|esc)$/i.test(key))) fail("keys.draftEnd", "must not hold Escape");
+    if (draftEnd.some((key) => key.toLowerCase().split("+").some((token) => token === "escape" || token === "esc"))) fail("keys.draftEnd", "must not hold Escape");
     keys = { ...keys, draftEnd };
   }
 

@@ -834,7 +834,7 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
   }
   if (i < 0) return null;
   const promptMatch = anchored(texts[i]!, c.prompt);
-  if (promptMatch === null) return scrolledFrameAt(rows, texts, i, bottom, span, idle);
+  if (promptMatch === null) return known ? null : scrolledFrameAt(rows, texts, i, bottom, span, idle);
   const prompt = i;
   i--;
   let top: number;
