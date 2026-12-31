@@ -3025,6 +3025,11 @@
    "version": "3000.18.13",
    "state": "running"
   },
+  "devin--v30001813-core-workspace-trust--w200.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "dialog"
+  },
   "devin--v30001813-draft--w120.txt": {
    "harness": "devin",
    "version": "3000.18.13",

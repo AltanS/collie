@@ -1,7 +1,8 @@
 # Devin adapter notes
 
-Evidence: the `devin--v30001813-*` pane fixtures, captured on Devin CLI 3000.18.13 at 120 columns
-through tmux (ANSI) and herdr-core `terminal.read` (plain). The corpus README records the capture
+Evidence: the `devin--v30001813-*` pane fixtures, captured on Devin CLI 3000.18.13 through tmux
+(ANSI) and herdr-core `terminal.read` (plain). The original corpus is 120 columns wide; the later
+live-verification core workspace-trust read is 200 columns wide. The corpus README records the capture
 and scrubbing facts.
 
 Tier 1 deliberately reads but does not answer Devin's permission, session-lock and workspace-trust

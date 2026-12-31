@@ -49,7 +49,7 @@ describe("the devin adapter registration", () => {
   });
 
   it("reads every dialog fixture and no composer fixture as a dialog", () => {
-    expect(DIALOG_FIXTURES).toHaveLength(7);
+    expect(DIALOG_FIXTURES).toHaveLength(8);
     for (const name of DIALOG_FIXTURES) {
       expect(devinAdapter.buildBlocks(load(name)).some((block) => block.kind === "read-only-dialog"), name).toBe(true);
     }
@@ -154,10 +154,14 @@ describe("the named devin dialogs", () => {
     ["devin--v30001813-session-lock--w120.txt", "session-lock", "scratch-session is already in use", "PID 123456", " ▲ scratch-session is already in use"],
     ["devin--v30001813-core-session-lock--w120.txt", "session-lock", "scratch-session is already in use", "PID 123456", " ▲ scratch-session is already in use"],
     ["devin--v30001813-workspace-trust--w120.txt", "trust", "Do you trust the authors of this directory?", "/tmp/devin-tier1-capture-work", " ✱ Do you trust the authors of this directory?"],
+    ["devin--v30001813-core-workspace-trust--w200.txt", "trust", "Do you trust the authors of this directory?", "/tmp/devin-tier1-live-work", " ✱ Do you trust the authors of this directory?"],
   ])("lifts %s as a read-only %s dialog", (name, family, title, evidence, firstRow) => {
     const lines = load(name);
     const blocks = devinAdapter.buildBlocks(lines);
-    const expectedKinds = name === "devin--v30001813-core-session-lock--w120.txt" ? ["read-only-dialog"] : ["raw", "read-only-dialog"];
+    const expectedKinds =
+      name === "devin--v30001813-core-session-lock--w120.txt" || name === "devin--v30001813-core-workspace-trust--w200.txt"
+        ? ["read-only-dialog"]
+        : ["raw", "read-only-dialog"];
     expect(blocks.map((block) => block.kind)).toEqual(expectedKinds);
     const block = readOnlyBlock(lines);
     expect(block.readOnly).toMatchObject({ family, title });

@@ -4773,7 +4773,7 @@ saved to the lab's own config folder; the checklist was left with Esc, nothing r
 ## Devin CLI 3000.18.13 Tier-1 corpus (captured 2026-12-28, tmux ANSI plus herdr-core plain reads)
 
 Captured from a scratch Devin CLI 3000.18.13 session in an empty `/tmp/devin-tier1-capture-work`
-folder, at 120 columns. `devin --version` printed exactly `devin 3000.18.13 (ff4183aacc5a)`.
+folder, at 120 columns except where a row says otherwise. `devin --version` printed exactly `devin 3000.18.13 (ff4183aacc5a)`.
 The `--w120` files are ANSI viewport reads from an isolated tmux 3.8 server through a scratch Collie
 bridge, the same byte path as `scripts/capture-fixture.sh`; the `-core-`
 files are the matching unstyled `terminal.read` text from herdr-core 0.1.23 where that capture was
@@ -4793,8 +4793,9 @@ The composer rows pin Devin's `❭` prompt box and its two placeholders: idle `A
 features, fix bugs, or work on your code`, and working `Guide Devin while it works`. The three dialog
 families share a tail footer of the shape `↑↓ select · … · ↵ confirm · esc cancel` and a literal `┃`
 on the pointed row. The permission pair is the same dialog before and after one Down. The
-workspace-trust capture is extra evidence beyond the maintainer's requested minimum; no plain core
-twin was captured for it.
+workspace-trust capture is extra evidence beyond the maintainer's requested minimum. Its plain core
+twin came from the later live verification of this branch: a scratch herdr-core terminal at 200 columns,
+started in `/tmp/devin-tier1-live-work` on 2026-12-31, with trailing blank pane rows dropped.
 
 | Fixture | State | What it shows |
 | --- | --- | --- |
@@ -4811,3 +4812,4 @@ twin was captured for it.
 | `devin--v30001813-session-lock--w120.txt` | `dialog` | ANSI session-lock dialog, `scratch-session is already in use`, pointer on `1 Cancel` |
 | `devin--v30001813-core-session-lock--w120.txt` | `dialog` | The same lock dialog as a plain herdr-core read |
 | `devin--v30001813-workspace-trust--w120.txt` | `dialog` | ANSI workspace-trust dialog for the scratch directory, pointer on `1 Yes, trust` |
+| `devin--v30001813-core-workspace-trust--w200.txt` | `dialog` | Plain herdr-core workspace-trust dialog from the live branch verification, pointer on `1 Yes, trust` |
