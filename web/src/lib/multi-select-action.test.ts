@@ -54,9 +54,10 @@ import { join } from "node:path";
 
 import { fetchPane, sendKeys, sendReply } from "./api";
 import { parseAnsi } from "./ansi";
-import { splitLines, type MultiSelectModel } from "./blocks";
+import { lineText, splitLines, type MultiSelectModel } from "./blocks";
 import { detectMultiSelect } from "./harness/claude/multi-select";
 import { detectCheckbox } from "./harness/muse/checkbox";
+import { adapterFor } from "./harness/registry";
 import {
   multiSelectEquals,
   multiSelectIdentity,
@@ -1199,5 +1200,71 @@ describe("the ask form's advance row — leave it before any digit or step key",
     const res = await submitMultiSelectIntent({ ...base, multi: m, intent });
     expect(res).toEqual({ status: "sent" });
     expect(keysSent()).toEqual([["Up"], ["Up"], [key]]);
+  });
+});
+
+describe("walk mode (omp 19's Ask form): arrows once, a fresh read, then Space", () => {
+  const fixture = (name: string) => readFileSync(join(import.meta.dirname, "..", "fixtures", "panes", `omp--v19-9-0-ask-${name}.txt`), "utf8");
+  const CHECK = fixture("check--w114"); // the pointer on 1, nothing ticked
+  const TICKED = fixture("check-ticked--w88"); // the pointer on 2, 2 ticked
+  const SEVERAL = fixture("mix-first--w88");
+  const SEVERAL_TICKED = fixture("mix-ticked--w88");
+  const REVIEW = fixture("several-review--w88");
+  const ompBase = { ...base, agent: "omp" };
+  const ompModel = (text: string): MultiSelectModel => {
+    const block = adapterFor("omp")!.buildBlocks(splitLines(parseAnsi(text))).at(-1)!;
+    if (block.kind !== "multi-select") throw new Error(`no multi-select card: ${block.kind}`);
+    return block.multi;
+  };
+  /** The capture as plain rows, the pointer on row `n` of the question (1 = Tomatoes). */
+  const pointedAt = (text: string, n: number): string => {
+    const rows = splitLines(parseAnsi(text)).map(lineText);
+    const first = rows.findLastIndex((row) => /^│ [❯ ] [☐☑] Tomatoes/u.test(row));
+    return rows.map((row, i) => (i >= first && i < first + 4 ? `│ ${i === first + n - 1 ? "❯" : " "}${row.slice(3)}` : row)).join("\n");
+  };
+  const run = (text: string, intent: MultiSelectIntent) => submitMultiSelectIntent({ ...ompBase, multi: ompModel(text), intent });
+
+  it.each([
+    [pointedAt(CHECK, 1), 4, ["Down", "Down", "Down"]],
+    [pointedAt(CHECK, 1), 2, ["Down"]],
+    [pointedAt(CHECK, 4), 2, ["Up", "Up"]],
+  ])("walks to row %#, reads the pointer there, and binds Space to that read", async (from, n, arrows) => {
+    const landed = pointedAt(CHECK, n);
+    // The first read after the arrows still shows the old row: no second walk goes out.
+    script(from, from, from, landed);
+    expect(await run(from, { kind: "toggle", n })).toEqual({ status: "sent" });
+    expect(keysSent()).toEqual([arrows, ["Space"]]);
+    expect(regionsSent()).toEqual([ompModel(from).regionSignature, ompModel(landed).regionSignature]);
+  });
+
+  it("the pointed row needs no walk", async () => {
+    script(TICKED);
+    expect(await run(TICKED, { kind: "toggle", n: 2 })).toEqual({ status: "sent" });
+    expect(keysSent()).toEqual([["Space"]]);
+  });
+
+  it("no Space when the arrows never show, or a tick flips on the way", async () => {
+    const from = pointedAt(CHECK, 1);
+    for (const after of [from, pointedAt(CHECK, 2).replace("☐ Beans", "☑ Beans")]) {
+      mockSendKeys.mockClear();
+      script(from, from, after);
+      expect(await run(from, { kind: "toggle", n: 2 })).toEqual({ status: "changed" });
+      expect(keysSent()).toEqual([["Down"]]);
+    }
+  });
+
+  it.each<[string, string, MultiSelectIntent, string[][]]>([
+    ["a sole question with nothing ticked sends nothing", CHECK, { kind: "advance" }, []],
+    ["a sole question with a tick is submitted by Enter", TICKED, { kind: "advance" }, [["Enter"]]],
+    ["one of several goes on with Right, nothing ticked", SEVERAL, { kind: "advance" }, [["Right"]]],
+    ["one of several goes on with Right, with a tick", SEVERAL_TICKED, { kind: "advance" }, [["Right"]]],
+    ["the review page submits with Enter", REVIEW, { kind: "confirm" }, [["Enter"]]],
+    ["the review page goes back with Left", REVIEW, { kind: "back" }, [["Left"]]],
+    ["the review page hands the keys to the composer with Escape", REVIEW, { kind: "cancel" }, [["Escape"]]],
+  ])("%s", async (_, text, intent, keys) => {
+    script(text);
+    expect(await run(text, intent)).toEqual({ status: keys.length === 0 ? "changed" : "sent" });
+    expect(keysSent()).toEqual(keys);
+    expect(regionsSent()).toEqual(keys.map(() => ompModel(text).regionSignature));
   });
 });

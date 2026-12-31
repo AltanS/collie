@@ -227,3 +227,29 @@ describe("omp 18.18.0 plan review under the `nerd` preset", () => {
     expect(edit(at, from, to)).toBeNull();
   });
 });
+
+describe("omp 19.9.0 plan review: four options, Save in place of Refine and Save and quit", () => {
+  const NAMES = ["omp--v19-9-0-plan-review--w114.txt", "omp--v19-9-0-plan-review-footer-rows--w114.txt"];
+
+  it.each(NAMES)("%s: the four rows and Cancel", (name) => {
+    const model = detectPlanReview(load(name))!;
+    expect(model.family).toBe("plan");
+    expect(model.options.map((o) => [o.label, o.keys])).toEqual([
+      ["Approve and execute", ["Enter"]],
+      ["Approve and compact context", ["Down", "Enter"]],
+      ["Approve and keep context (~105 / 200k)", ["Down", "Down", "Enter"]],
+      ["Save", ["Down", "Down", "Down", "Enter"]],
+      ["Cancel", ["Escape"]],
+    ]);
+    expect(buildBlocks(load(name), { agent: "omp" }).map((b) => b.kind)).toEqual(["raw", "prompt-select"]);
+  });
+
+  it("declines a list mixed from the two versions, and keeps the 90 percent guard", () => {
+    const base = textsOf(NAMES[0]!);
+    const edit = (from: string, to: string) => detectPlanReview(fromTexts(base.map((t) => t.replace(from, to))));
+    expect(edit("", "")).not.toBeNull();
+    expect(edit("│   Save         ", "│   Save and quit")).toBeNull();
+    expect(edit("│   Save  ", "│   Refine")).toBeNull();
+    expect(edit("(~105 / 200k)", "(~180k / 200k)")).toBeNull();
+  });
+});

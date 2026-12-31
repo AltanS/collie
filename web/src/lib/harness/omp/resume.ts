@@ -1,6 +1,19 @@
 // The omp `/resume` SESSION PICKER grammar (.adr/0076), the one omp screen this adapter lifts.
 //
-// omp paints `/resume` in two layouts, and both are recognised.
+// omp paints `/resume` in three layouts, and all three are recognised.
+//
+// COMPACT (omp 19.9, `omp--v19-9-0-*resume*.txt`): the box and search row of 18.4, then ONE row per
+// session, nothing between them, with the age, size and model flush right,
+//
+//     │ ❯ Garden planner current ■ aborted             now  98.7KB  lab/stub-1 │
+//     │   Garden planner                                1m  66.4KB  lab/stub-1 │
+//
+// and under a session, at most one detail row three columns in (its folder in the all-projects view).
+// A list longer than the box shows a window of whole sessions with a scroll bar (`█`/`│`) before the
+// frame; the card lists that window, and a walk inside it does not scroll it. An unfolded fork family
+// indents its rows and declines, as does a row with no size (an imported session): taken for a detail
+// it would hide a session and shift every walk, so a detail row is a path, and one that ends like a
+// session row declines too.
 //
 // NEW, boxed (omp 18.4, `omp--v18-4-resume*.txt`): a rounded box that fills the pane,
 //
@@ -174,6 +187,17 @@ const BARE: Layout = {
   footer: (t) => /^ {2}\[(.*)\]$/.exec(t)?.[1] ?? null,
 };
 
+/** A compact session row's interior: pointer column, title with its badges, then age, size and, when
+ *  there is room, the model, flush against the frame (or the scroll bar in front of it). */
+const COMPACT_ROW =
+  /^│ ([❯ ]) (\S.*?) +(now|\d+(?:mo|[mhdwy]))  (\d+(?:\.\d+)?[KMG]?B)(?:  ([^\s█│]+))?([█│]?) │$/;
+/** The one row a compact session may carry under it, three columns in: its folder, a path. Anything else
+ *  there may be a session with no age or size. */
+const COMPACT_DETAIL = /^│ {3}((?:[/~…]|[A-Za-z]:\\).*?) *([█│]?) │$/;
+/** A would-be detail row that ends like a session row (an age with no size, or a size column) is not a
+ *  detail we can vouch for: it may be a session whose age this reader does not know. */
+const LIKE_A_SESSION = / (?:now|\d+(?:mo|[mhdwy]))(?:  .*)?$|  \d+(?:\.\d+)?[KMG]?B(?:  .*)?$/;
+
 interface Session {
   title: string;
   /** The meta row's segments, normalised to single ` · ` separators. */
@@ -185,6 +209,36 @@ interface Session {
    *  so `coreSignature` can blank that one token and nothing else on the row. */
   metaRow: number;
   age: string;
+}
+
+/**
+ * The compact list from row `at` down to the footer: contiguous sessions, each with at most one detail
+ * row, then blank rows only. Null for anything else, or when rows disagree on carrying a scroll bar.
+ */
+function readCompact(texts: string[], at: number, footerAt: number): Session[] | null {
+  const sessions: Session[] = [];
+  const bars = new Set<boolean>();
+  let detailed = false;
+  let i = at;
+  for (; i < footerAt && !BOXED.blank(texts[i]!); i++) {
+    const row = COMPACT_ROW.exec(texts[i]!);
+    if (row !== null) {
+      const [, pointer, title, age, size, model, bar] = row;
+      const meta = [age, size, model].filter((part) => part !== undefined).join(" · ");
+      sessions.push({ title: title!, meta, age: age!, pointed: pointer === POINTER, row: i, metaRow: i });
+      bars.add(bar !== "");
+      detailed = false;
+      continue;
+    }
+    const detail = COMPACT_DETAIL.exec(texts[i]!);
+    const session = sessions.at(-1);
+    if (detail === null || session === undefined || detailed || LIKE_A_SESSION.test(detail[1]!)) return null;
+    session.meta += ` · ${detail[1]}`;
+    bars.add(detail[2] !== "");
+    detailed = true;
+  }
+  for (; i < footerAt; i++) if (!BOXED.blank(texts[i]!)) return null;
+  return bars.size === 1 ? sessions : null;
 }
 
 /**
@@ -230,9 +284,16 @@ export function detectResumePickerRegion(lines: StyledLine[]): ResumePickerRegio
     cursor++;
   }
 
-  // 3. The sessions: blank-separated groups of rows, nothing else down to the footer. One unknown row
-  //    anywhere (a scroll counter, a notice) declines the whole screen.
-  const sessions: Session[] = [];
+  // 3. The sessions. A compact first row settles the layout (only the box has it); otherwise they are
+  //    blank-separated groups of rows. Either way one unknown row anywhere (a scroll counter, a notice)
+  //    declines the whole screen.
+  let sessions: Session[] = [];
+  if (layout === BOXED && COMPACT_ROW.test(texts[cursor] ?? "")) {
+    const compact = readCompact(texts, cursor, footerAt);
+    if (compact === null) return null;
+    sessions = compact;
+    cursor = footerAt;
+  }
   while (cursor < footerAt) {
     if (layout.blank(texts[cursor]!)) {
       cursor++;
@@ -387,6 +448,13 @@ const AGE_TOKEN = "<age>";
  * collapses to one space; the bare layout has no right border and no trailing padding.
  */
 function blankAge(row: string, age: string): string {
+  // A compact row ends `<pad><age>  <size>`: the pad depends on the age's length, and the title may
+  // itself hold the age's text, so the row is located by its own grammar.
+  const compact = COMPACT_ROW.exec(row);
+  if (compact !== null) {
+    const at = row.lastIndexOf(`${age}  ${compact[4]}`);
+    return `${row.slice(0, at).trimEnd()} ${AGE_TOKEN}${row.slice(at + age.length)}`;
+  }
   const at = row.indexOf(age);
   if (at < 0) return row;
   const blanked = row.slice(0, at) + AGE_TOKEN + row.slice(at + age.length);

@@ -17,7 +17,8 @@
 //     │ Plan mode - next step                                    │   the prompt title
 //     │ continue with  ◂  smol  ◀ default ▶  ▸                   │   the model-tier slider, only when
 //     │   ↳ Claude Haiku 5.5                                     │   two role models resolve
-//     │ ❯ Approve and execute                                    │   the five options, in this order
+//     │ ❯ Approve and execute                                    │   the five options, in this order (19.9.0: four,
+//     │                                                          │   with `Save` for the last two rows here)
 //     │   Approve and compact context                            │
 //     │   Approve and keep context (~20k / 100k)                 │
 //     │   Refine plan                                            │
@@ -47,7 +48,7 @@
 // from 90 percent up, so the rounding of those two numbers can never hide a disabled row. The last button
 // is the footer's way out in its own word, `Cancel`, sending `Escape`.
 //
-// WHAT THE CARD SHOWS. The five options under omp's own labels, then `Cancel`. The card starts at the
+// WHAT THE CARD SHOWS. The options under omp's own labels, then `Cancel`. The card starts at the
 // prompt title: the plan body above it stays in the raw mirror, because the plan is what the person
 // decides on. When the slider is up, its selected tier and that tier's model go into the question
 // (`continue with: default · Claude Haiku 5.5`): the approve rows run with it, and the card has no way to
@@ -67,7 +68,7 @@
 //     `omp--v18-16-0-plan-review-regions--w80.txt`), the annotation editor, the `submitting…` state, a
 //     footer omp clipped with `…` (`omp--v18-16-0-plan-review-slider-clipped--w80.txt`), a rebound key and
 //     the `ascii` preset all decline;
-//   * a plain divider above the footer, then exactly the five option rows in omp's order, each the pointer
+//   * a plain divider above the footer, then exactly the option rows of one of omp's lists (OPTION_LISTS), in order, each the pointer
 //     column (the same preset's pointer and a space, or two spaces) and the label; exactly one pointer; a
 //     row with any other text (a hovered row's band shifts its label by one space) declines;
 //   * above the options, the slider's track row and its optional `↳` detail row when the footer says
@@ -112,13 +113,13 @@ const SLIDER_DETAIL = /^│ {3}↳ (\S[\s\S]*?)\s*│$/;
 
 /** The keep-context row: omp prints the session's context against the window when it knows it. */
 const KEEP_CONTEXT = /^Approve and keep context(?: \(~(\d+(?:\.\d+)?[kmb]?) \/ (\d+(?:\.\d+)?[kmb]?)\))?$/;
-/** omp's five options, in the order `#handlePlanReview` builds them (18.16.0, 18.18.0). */
-const OPTION_LABELS: readonly RegExp[] = [
-  /^Approve and execute$/,
-  /^Approve and compact context$/,
-  KEEP_CONTEXT,
-  /^Refine plan$/,
-  /^Save and quit$/,
+/** The three approve rows every version opens with. */
+const APPROVE_LABELS: readonly RegExp[] = [/^Approve and execute$/, /^Approve and compact context$/, KEEP_CONTEXT];
+/** omp's option lists, whole and in the order `#handlePlanReview` builds them: five rows in 18.16.0 and
+ *  18.18.0, four in 19.9.0 (`omp--v19-9-0-plan-review--w114.txt`). A screen must match ONE of them. */
+const OPTION_LISTS: readonly (readonly RegExp[])[] = [
+  [...APPROVE_LABELS, /^Refine plan$/, /^Save and quit$/],
+  [...APPROVE_LABELS, /^Save$/],
 ];
 const KEEP_CONTEXT_AT = 2;
 /** omp disables the keep-context row above 95 percent; the grammar stops trusting the walk at 90. */
@@ -157,6 +158,29 @@ function readOptionRow(text: string, preset: OmpGlyphPreset): { pointed: boolean
   return /^\S/.test(label) ? { pointed, label } : null;
 }
 
+interface OptionRows {
+  firstOption: number;
+  labels: string[];
+  pointedAt: number;
+}
+
+/** The rows from `firstOption` down read as `list`, with exactly one pointer; else null. */
+function readOptionList(texts: string[], firstOption: number, list: readonly RegExp[], preset: OmpGlyphPreset): OptionRows | null {
+  if (firstOption < 0) return null;
+  let pointedAt = -1;
+  const labels: string[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const row = readOptionRow(texts[firstOption + i]!, preset);
+    if (row === null || !list[i]!.test(row.label)) return null;
+    if (row.pointed) {
+      if (pointedAt >= 0) return null;
+      pointedAt = i;
+    }
+    labels.push(row.label);
+  }
+  return pointedAt < 0 ? null : { firstOption, labels, pointedAt };
+}
+
 /** The tier the slider points at: omp wraps the active segment in the preset's `◀ … ▶`. */
 function sliderActive(track: string, preset: OmpGlyphPreset): string | null {
   const open = track.indexOf(`${preset.activeOpen} `);
@@ -176,7 +200,7 @@ function tokenCount(text: string): number {
 }
 
 /**
- * Detect omp's plan review at the tail of `lines`. Returns a `prompt-select` model of the five options
+ * Detect omp's plan review at the tail of `lines`. Returns a `prompt-select` model of its options
  * plus the footer's way out, and the index of the prompt title row; null when any piece of evidence is
  * missing.
  */
@@ -201,23 +225,14 @@ export function detectPlanReviewRegion(lines: StyledLine[]): PlanReviewRegion | 
   if (footer === null || preset === undefined) return null;
   if (!/^├─+┤$/.test(texts[end - 2] ?? "")) return null;
 
-  // 2. The five options, bottom up.
-  const firstOption = end - 2 - OPTION_LABELS.length;
-  if (firstOption < 0) return null;
-  let pointedAt = -1;
-  const labels: string[] = [];
-  for (let i = 0; i < OPTION_LABELS.length; i++) {
-    const row = readOptionRow(texts[firstOption + i]!, preset);
-    if (row === null) return null;
-    const label = row.label;
-    if (!OPTION_LABELS[i]!.test(label)) return null;
-    if (row.pointed) {
-      if (pointedAt >= 0) return null;
-      pointedAt = i;
-    }
-    labels.push(label);
+  // 2. The options, bottom up: one of omp's lists, whole.
+  let rows: OptionRows | null = null;
+  for (const list of OPTION_LISTS) {
+    rows = readOptionList(texts, end - 2 - list.length, list, preset);
+    if (rows !== null) break;
   }
-  if (pointedAt < 0) return null;
+  if (rows === null) return null;
+  const { firstOption, labels, pointedAt } = rows;
   const keep = KEEP_CONTEXT.exec(labels[KEEP_CONTEXT_AT]!);
   if (keep === null) return null;
   if (keep[1] !== undefined) {

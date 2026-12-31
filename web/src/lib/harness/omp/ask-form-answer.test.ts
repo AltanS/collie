@@ -155,14 +155,6 @@ describe("the review card", () => {
 });
 
 describe("what keeps today's reading", () => {
-  it("a multi-question form keeps the cannot-read card", () => {
-    for (const name of ["omp--v19-0-0-ask-multi--w120.txt", "omp--v19-1-1-ask-multi--w89.txt", "omp--v19-2-0-ask-multi--w89.txt"]) {
-      const lines = load(name);
-      expect(detectAskFormPromptRegion(lines), name).toBeNull();
-      expect(cardsOf(lines).map((b) => b.kind), name).toEqual(["unread-dialog"]);
-    }
-  });
-
   it("omp 18's dialogs are unchanged", () => {
     const older = readdirSync(PANES_DIR).filter((f) => f.startsWith("omp--") && !f.startsWith("omp--v19-") && f.endsWith(".txt"));
     expect(older.length).toBeGreaterThan(100);

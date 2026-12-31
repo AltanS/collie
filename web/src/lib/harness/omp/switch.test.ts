@@ -921,6 +921,8 @@ const LIFTED_V19 = [
   "omp--v19-7-0-switch-search-short-moved--w160.txt",
   "omp--v19-7-0-switch-thinking-off--w160.txt",
   "omp--v19-7-0-switch-thinking-on--w160.txt",
+  "omp--v19-9-0-switch-wide2--w170.txt",
+  "omp--v19-9-0-w-switch--w170.txt",
 ];
 
 describe("the grammar claims nothing else in the corpus", () => {

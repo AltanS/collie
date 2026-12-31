@@ -15,6 +15,7 @@ import { fetchPane, sendKeys } from "@/lib/api";
 import { parseAnsi } from "@/lib/ansi";
 import { splitLines, type MultiSelectModel } from "@/lib/blocks";
 import { detectMultiSelect } from "@/lib/harness/claude/multi-select";
+import { adapterFor } from "@/lib/harness/registry";
 import { submitMultiSelectIntent, type MultiSelectIntent } from "@/lib/multi-select-action";
 import { MultiSelectBlock } from "./multi-select-block";
 
@@ -68,6 +69,19 @@ describe("MultiSelectBlock — checkbox screen", () => {
     render(<MultiSelectBlock multi={model} onAction={vi.fn()} />);
     expect(screen.getByRole("button", { name: /^Submit$/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Chat about this/ })).toHaveTextContent(/ends the questions/);
+  });
+
+  it.each([
+    ["check--w114", true],
+    ["check-ticked--w88", false],
+  ])("a form whose Enter would answer for the person holds Submit until a tick: %s", (name, held) => {
+    const lines = splitLines(parseAnsi(fixtureText(`omp--v19-9-0-ask-${name}.txt`)));
+    const block = adapterFor("omp")!.buildBlocks(lines).at(-1)!;
+    if (block.kind !== "multi-select") throw new Error(`no multi-select card: ${block.kind}`);
+    render(<MultiSelectBlock multi={block.multi} onAction={vi.fn()} />);
+    const submit = screen.getByRole("button", { name: /^Submit$/ });
+    if (held) expect(submit).toBeDisabled();
+    else expect(submit).toBeEnabled();
   });
 
   it("routes the right intent for a toggle, Submit, and the escape", async () => {

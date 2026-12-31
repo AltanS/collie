@@ -414,14 +414,24 @@ const CARD_FIXTURES = {
       // omp 18.12.2's goal menu, which a bare `/goal` opens in a goal turn (lab, 2026-10-22).
       "omp--v18-12-2-goal-bare-menu--w119.txt",
       "omp--v18-4-resume-nomatch.txt",
+      // omp 19.9.0: the `/login` provider list prints no hints, a 60-column `/resume` clips them.
+      "omp--v18-6-1-login-providers--w61.txt",
+      "omp--v19-9-0-menu-login--w114.txt",
+      "omp--v19-9-0-menu-login-footer-rows--w114.txt",
+      "omp--v19-9-0-resume-nomatch--w114.txt",
+      "omp--v19-9-0-w-resume--w60.txt",
       // omp 18.17.0's `/usage` dashboard, a full-screen modal nothing lifts (lab, 2026-11-06).
       "omp--v18-17-0-usage-dashboard--w120.txt",
-      // omp 19's Ask form with the keys (omp/ask-form.ts) where no card answers it: a form of several
-      // questions, and the review page with no answer (Enter there sends none). A one-question form lifts.
-      "omp--v19-0-0-ask-multi--w120.txt",
+      // omp 19's Ask form with the keys (omp/ask-form.ts) where no card answers it: the review page with no
+      // answer (Enter there sends none), the pointer on `Other`, a text question and a deck of cards.
       "omp--v19-0-0-ask-review-empty--w120.txt",
-      "omp--v19-1-1-ask-multi--w89.txt",
-      "omp--v19-2-0-ask-multi--w89.txt",
+      "omp--v19-1-1-ask-review-up--w120.txt",
+      "omp--v19-9-0-ask-check-review-empty--w88.txt",
+      "omp--v19-9-0-ask-deck--w114.txt",
+      "omp--v19-9-0-ask-deck-footer--w114.txt",
+      "omp--v19-9-0-ask-check-other--w88.txt",
+      "omp--v19-9-0-ask-text--w114.txt",
+      "omp--v19-9-0-ask-text-footer--w114.txt",
       // omp 18.18.0's `nerd` review with every question unanswered: ask.ts reads only a complete review.
       "omp--v18-18-0-nerd-ask-review-unanswered--w250.txt",
       // omp 18.18.2's batch review with questions still unanswered: never lifted (lab, 2026-11-09).

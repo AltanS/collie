@@ -261,6 +261,7 @@ const PLAN_STATUS = {
   complete: "done",
   blocked: "blocked",
   dropped: "dropped",
+  abandoned: "dropped",
   cancelled: "dropped",
   canceled: "dropped",
 } satisfies Record<string, PlanStatus>;
@@ -300,7 +301,7 @@ export function answerLabels(v: JsonValue | undefined): string[] {
  * A task list as a plan reads it: an array of objects whose title is `title` (Gentle Shell),
  * `content` (Claude's TodoWrite) or `step` (Codex's update_plan). An unknown or missing status is
  * `pending`; an entry with no title is dropped rather than drawn as a blank row. Exported because pi
- * reads the same list off a result's `details.gentleTodo.tasks`, where the input does not hold it.
+ * reads the same list off a `todo` result's details, where the input does not hold it.
  */
 export function planTasks(value: JsonValue | undefined): PlanTask[] {
   if (!Array.isArray(value)) return [];

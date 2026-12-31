@@ -347,7 +347,9 @@ export function detectSwitchPickerRegion(lines: StyledLine[]): SwitchPickerRegio
   let end = texts.length - 1;
   while (end >= 0 && isBlank(texts[end]!)) end--;
   if (end < 0 || !BOTTOM.test(texts[end]!)) return null;
-  const footerText = BOXED.exec(texts[end - 1] ?? "")?.[1];
+  // omp 19.9.0 on macOS prints the trailing toggle's Alt as the keycap (`⌥P task model`, whole at 170
+  // columns); it is read as `Alt+P`, the spelling the presets and `readOmpHintList` know.
+  const footerText = BOXED.exec(texts[end - 1] ?? "")?.[1]?.replace(/ · ⌥(?=P|…$)/u, " · Alt+");
   // The footer decides both the symbol preset and the 18.x/19.x layout; every other glyph and row shape
   // is then read as that preset's own.
   const reader = footerText === undefined ? undefined : READERS.find((r) => matchesFooter(footerText, r.preset));

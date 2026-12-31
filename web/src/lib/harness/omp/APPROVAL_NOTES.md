@@ -201,7 +201,9 @@ and `modes/controllers/extension-ui-controller.ts` (`showCollabAwareApproval`). 
 |---|---|
 | Rows: title, one compact body row per detail, the choices, a `├─┤` divider, the footer | capture |
 | Choices `Approve`, `Approve bash for this session`, `Deny`; the middle one only when the call may be granted | capture, `requestApproval` (`session` is optional) |
-| Footer `↑/↓ choose · ⏎ select · Ctrl+⏎/Ctrl+Q approve · ⎋ deny · Ctrl+O details · type to deny and steer` | capture; the approve key and the keycaps follow the install |
+| Footer `↑/↓ choose · ⏎ select · Ctrl+⏎/Ctrl+Q approve · ⎋ deny · Ctrl+O details · type to deny and steer` | capture; the approve key and the keycaps follow the install. omp 19.9.0 on macOS prints `⌃` for `Ctrl+`; both are read, never mixed |
+| `write` (`Path: … · Content: …`) and `edit` (`File: …`) panels lift as summaries: the row is shown as omp drew it, and the `edit` card adds that the change is not shown | capture, omp 19.9.0 |
+| An extension may add up to four status rows under the input box, each with parts split by ` │ ` (with such rows the composer's band row may be blank); a row holding a shell prompt mark, or any other row, declines | capture, omp 19.9.0 |
 | The list wraps: `#moveChoice` is `(choice + delta + count) % count` | source only |
 | Enter approves, Escape denies, Down then Enter approves for the session | lab, raw keys on 18.12.6 |
 | Escape denies from any row (`matchesSelectCancel` runs before the arrows) | source only |
@@ -218,8 +220,8 @@ Not proven by the captures, and so not lifted or not probed:
 
 - **The pointer on the session row or on Deny.** Both are drawn from the source layout in the tests, never
   captured. The ask test moves the `❯` of the capture row by row.
-- **A `Reason:` row, a two-row list, a `write` panel, MCP tools and the `always-ask-cached` grants.** The
-  first two lift because the source lays them out the same way; the rest decline.
+- **A `Reason:` row, a two-row list, MCP tools and the `always-ask-cached` grants.** The first two lift
+  because the source lays them out the same way; the rest decline.
 - **A command the box clips.** Declined by its trailing `…`; no capture holds one. The same goes for a
   multi-line command, whose compact row ends in ` …`.
 - **The nerd preset, lifted since 2026-11-08 (omp 18.18.0, `omp--v18-18-0-nerd-approval-bash--w250.txt`).**
@@ -230,8 +232,10 @@ Not proven by the captures, and so not lifted or not probed:
 - **Ctrl+O details.** The desk key swaps the full prompt in, wrapped, and the footer's last hint reads
   `less` (source: `#footerHint`). The footer no longer matches, so the grammar declines, which is the safe
   answer.
-- **The unread-dialog card for the dialogs this grammar declines.** `ompModalOnScreen` does not know this
-  footer, so a declined 18.12.6 panel shows no Escape card. Raw keys from the Keys board still work.
+- **The unread-dialog card for the dialogs this grammar declines.** A declined panel still counts as a
+  modal by its divider and `⎋ deny` footer at the tail (`dividedApprovalOnScreen`): the composer is not
+  ready and the card offers Escape. A footer without `⎋ deny` (the draft's `⏎ deny and send`, source
+  only) is not read this way.
 
 ## omp 18.6.1: `Allow tool: goal`, a dialog with no body (2026-10-25)
 

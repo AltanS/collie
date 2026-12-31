@@ -1,6 +1,6 @@
 # 0151: A dialog becomes a card by its own words, and a tap sends what the screen printed
 
-- **Status:** Accepted (2026-11-16). Amended in scope by [ADR 0142](./0142-when-collie-is-not-sure-the-person-decides.md) (rule 2, 3f; not built yet). Amended 2026-11-26: rule 3h, a key recipe proven in a live lab (issue 866); 2026-11-30: 3h on omp 19.1.1
+- **Status:** Accepted (2026-11-16). Amended in scope by [ADR 0142](./0142-when-collie-is-not-sure-the-person-decides.md) (rule 2, 3f; not built yet). Amended 2026-11-26: rule 3h, a key recipe proven in a live lab (issue 866); 2026-11-30: 3h on omp 19.1.1; 2026-12-30: 3h and rule 8, checkboxes and several questions on omp 19.9.0
 - **Date:** 2026-11-16
 - **Supersedes:** ADR 0054, ADR 0055, ADR 0056, ADR 0058, ADR 0059, ADR 0061, ADR 0076, ADR 0077, ADR 0078, ADR 0079, ADR 0098, ADR 0108, ADR 0133
 - **Retires:** ADR 0072 (rule in `web/src/lib/table-run.ts`)
@@ -36,11 +36,11 @@ ADR 0080 (walk, read back, confirm) and ADR 0113 (the AskUserQuestion field) sta
    d. Antigravity's `/artifact` review sends Enter on a row and `Tab, Enter` for Submit.
    e. On a list the grammar declared `clampedEnds`, an edge row commits with one more arrow (rule 6).
    f. The unread-dialog card offers its adapter's declared cancel key, only on the adapter's own
-      modal evidence (omp: its key-hint footer, or omp 19's footerless Ask form holding the keys over its working row's escape keycap, `omp/modal.ts`, `omp/ask-form.ts`; ADR 0053, changed by 0142).
+      modal evidence (omp: its key-hint footer, or omp 19's footerless Ask form holding the keys over its working row's escape keycap, or the titled box of the `/resume` picker or the `/login` provider list at the tail, `omp/modal.ts`, `omp/ask-form.ts`; ADR 0053, changed by 0142).
    g. A field Collie types into is cleared with edit keys the screen does not print: AskUserQuestion's
       `ctrl+u ctrl+k` (ADR 0113) and the preview note's `ctrl+k` and Backspace sweep.
    h. A key recipe proven in a live lab, for a dialog that prints no key. It may be sent only when all four hold: (i) a live lab recorded what each key of the recipe does on that dialog, and the lab note is named; (ii) every key is followed by a read that must match the expected next state, as rule 5 does: each tap is one walk, one read back and one commit, and the next step is its own card, read off the screen again; (iii) no key of the recipe can submit another answer than the tapped one in any state the lab reached; (iv) a failed
-      check stops the recipe, sends nothing more and tells the person what the screen shows. The first case is omp 19's one-question, single-choice Ask form (`omp/ask-form.ts`, lab note `omp/ASK_NOTES.md`, "omp 19: the answer"). A tap on an option walks to it and sends Enter. On 19.1.1 that Enter submits a one-field form, and the box collapsed to `✔ <label>` must name the tapped option or the tap is not reported as answered (lab of 2026-11-30); on 19.0.0, and past `Other`, it opens the review page. Only a review page with the question marked, exactly one marked answer and the pointer on Submit is a card, and its Submit is Enter. A review with no answer, a form of several questions or with checkboxes keeps 3f's card.
+      check stops the recipe, sends nothing more and tells the person what the screen shows. The first case is omp 19's one-question, single-choice Ask form (`omp/ask-form.ts`, lab note `omp/ASK_NOTES.md`, "omp 19: the answer"). A tap on an option walks to it and sends Enter. On 19.1.1 that Enter submits a one-field form, and the box collapsed to `✔ <label>` must name the tapped option or the tap is not reported as answered (lab of 2026-11-30); on 19.0.0, and past `Other`, it opens the review page. Only a review page with the question marked, exactly one marked answer and the pointer on Submit is a card, and its Submit is Enter. A one-question review with no answer keeps 3f's card. Since 2026-12-30 (lab note "omp 19.9.0: checkboxes and several questions") a form of several questions is one card per screen, the open question or the review page, and a checkbox question is a multi-select card. A tap on a checkbox walks to the row and, after a read that shows the pointer there, sends Space. Submit of a sole checkbox question is Enter, which on omp first ticks the pointed row when nothing is ticked, so (iii) holds only because the card sends no Submit until a row is ticked. In a form of several, Right goes on and changes no answer, Left goes back from the review page, and only the review page submits, with Enter, showing every answer and every gap. A text question, a deck and the pointer on `Other` keep 3f's card.
 4. **A printed scale is chips.** When the screen prints the whole scale an `←/→` row moves along, each
    value is a chip, and a tap sends the footer's arrow, repeated by the distance. The scale is part of
    the menu's identity. Fewer than two values, or a value not among them, keeps the plain arrows.
@@ -56,7 +56,7 @@ ADR 0080 (walk, read back, confirm) and ADR 0113 (the AskUserQuestion field) sta
    The omp plan review declines while a row may be disabled, because the arrows would skip it.
 8. **A card types only into a field it modelled:** AskUserQuestion's answer, Claude's plan feedback
    row and the preview note. Search boxes, note keys and footer actions with no field on the model stay
-   on the Keys pad. A multi-select with no measured toggle recipe (omp, pi) stays raw.
+   on the Keys pad. A multi-select with no measured toggle recipe (pi, omp before 19) stays raw.
 9. **Every card tap is bound; a multi-select macro binds its first write.** The phone sends the
    region as `expected_prompt`, and the bridge refuses the keys unless that region ends in the last
    six non-blank rows of a fresh read. A grammar may widen that to twelve when it read every row
@@ -85,7 +85,7 @@ ADR 0080 (walk, read back, confirm) and ADR 0113 (the AskUserQuestion field) sta
   (`web/src/lib/prompt-action.ts`, `grammar/PLAN_FEEDBACK_NOTES.md`). d. `harness/agy/artifact.ts`.
   e. `commitKeysFor` (`harness/prompt-model.ts`), declared in `harness/omp/approval.ts`,
   `harness/kiro/workspace-trust.ts` and `harness/claude/first-run-theme.ts`. f. `cancelKey` in each adapter's `index.ts`. g. `clearField`
-  (`web/src/lib/answer-field.ts`); the note clear (`web/src/lib/preview-action.ts`). h. `detectAskFormPromptRegion` (`harness/omp/ask-form.ts`), matched by the cards' caption `Ask`.
+  (`web/src/lib/answer-field.ts`); the note clear (`web/src/lib/preview-action.ts`). h. `detectAskFormPromptRegion` and `detectAskFormMultiRegion` (`harness/omp/ask-form.ts`), matched by the box title, `Ask` or `Ask · N of M answered`; the checkbox walk is `toggle: "walk"` (`web/src/lib/multi-select-action.ts`).
 - Rule 4: `MenuLeftRight.values`, `menusSameIdentity` (`harness/menu-model.ts`); `menu-block.tsx`.
 - Rule 5: `pointerWalk`; `splitWalk`, `sameKeysModuloWalk`, `identityDiff` (`harness/prompt-model.ts`);
   `submitPromptOption`, `walkVerifyCommit` (`web/src/lib/prompt-action.ts`); `WALK_PAIRS` and the
@@ -95,7 +95,7 @@ ADR 0080 (walk, read back, confirm) and ADR 0113 (the AskUserQuestion field) sta
 - Rule 7: `hasHiddenCharacter`, `MAX_REGION_CHARS` = 32000 (`harness/bound-region.ts`); the skipped
   rows of `harness/omp/switch.ts`; `KEEP_CONTEXT_DECLINE_RATIO` = 0.9 (`harness/omp/plan-review.ts`).
 - Rule 8: `fillAnswerField` (`answer-field.ts`); `submitPromptFeedback` (`prompt-action.ts`); the note
-  flow (`preview-action.ts`); multi-select left raw in `harness/omp/ASK_NOTES.md` and `detectPiQuestion`.
+  flow (`preview-action.ts`); multi-select left raw for omp 18 in `harness/omp/ASK_NOTES.md` and in `detectPiQuestion`.
 - Rule 9: `DEFAULT_PROMPT_TAIL_LINES` = 6, `verifyPromptBinding` (`bridge/prompt-binding.ts`);
   `checkPromptBinding`, one read, text then style at the same place, `MAX_EXPECTED_PROMPT_CHARS` =
   32768 (`bridge/server.ts`); `tailLinesFor`, `MAX_TAIL_LINES` = 12 (`web/src/lib/tail-lines.ts`).
