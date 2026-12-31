@@ -310,7 +310,6 @@ import { isErrorBlocked, type AgentStatus, type BlockedBy } from "../types.ts";
 import { noEchoPromptIn } from "../../web/src/lib/no-echo.ts";
 import { everyImage, isUploadImagePath, liftPieces, liftTakenOnly, pastePieces } from "../../web/src/lib/upload-path.ts";
 import { BAD_HEAD, hasViewHead, VIEW_NO_PROFILE } from "../../web/src/lib/agent-view/wire.ts";
-import { readRows } from "../../web/src/lib/surface/split.ts";
 import { pointsAt, staleListUnder } from "../../web/src/lib/surface/command-list.ts";
 import type { PopupRead } from "../../web/src/lib/surface/popup.ts";
 import { ANCHOR_ROWS, menuSign, type MenuBox, type MenuSign } from "../../web/src/lib/surface/menu-sign.ts";
@@ -322,7 +321,7 @@ import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type Silhou
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
 import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInPending, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
-import { liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
+import { liftAsk, liftDialog, readerBlocks, screenRows } from "../../web/src/lib/surface/lift.ts";
 import type { AboveNotice } from "../../web/src/lib/surface/notice.ts";
 import type { CommandListRows, FooterRow, OtherScreenRow, Profile, ProfileMatch, QueuedRow, SteerWitness } from "../../web/src/lib/surface/profile.ts";
 import {
@@ -5615,7 +5614,7 @@ export class SendProtocol {
   async silhouetteNow(paneId: string, harness: string): Promise<SilhouetteAnswer | null> {
     const grid = await this.deps.mux.readGrid(paneId, { scope: "viewport", lines: SEND_READ_LINES, styling: "preserve" });
     if (!grid.ok) return null;
-    const rows = readRows(grid.value.text);
+    const rows = screenRows(grid.value.text, harness);
     const match = await this.deps.profile(harness, paneId).catch(() => null);
     const idle = match?.profile.idle ?? null;
     const frame = idle === null ? null : inputFrameOf(rows, idle);
@@ -6963,7 +6962,7 @@ export class SendProtocol {
       state.partialRead = true;
       return null;
     }
-    const rows = readRows(grid.value.text);
+    const rows = screenRows(grid.value.text, harness);
     const idle = state.match?.profile.idle ?? null;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
     const frame = idle === null ? null : inputFrameOf(rows, idle);

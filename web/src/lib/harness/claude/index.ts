@@ -38,6 +38,7 @@ import {
   namesAModalKey,
   inputBoxTail,
 } from "./chrome";
+import { cutBuddy } from "./buddy";
 import { dropClosingRule } from "./closing-rule";
 import { dropTaskChecklist } from "./task-checklist";
 import { collapsesAsPaste, isPastePlaceholderOnly, pasteCarriesSend } from "./paste";
@@ -342,6 +343,7 @@ export const claudeAdapter: HarnessAdapter = {
   extractStatusLines,
   extractAgentsFooter,
   extractInputDraft,
+  cutBesideBox: cutBuddy,
   // The reply path's pre-flight: Claude's input box is exactly what `hasInputBox` finds, and its
   // absence is exactly the condition under which typing lands in a modal instead (#34's shape).
   // A select dialog drawn over the box (dialog-over-box.ts) holds the keys while the box stays on

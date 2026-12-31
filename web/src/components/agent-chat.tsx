@@ -77,7 +77,7 @@ import { readsUnread } from "@/lib/send-protocol";
 import { answerAsk, cardHashOf, type AskTapResult } from "@/lib/dialog-ask";
 import { askExitKey, cardExitKey, dialogExitKey, EXIT_SENTENCE, exitOfAsk, exitOfGuard, holdExitKey, type AnswerExitWhy } from "@/lib/answer-exit";
 import { holdAskOfNote, screenCardMayAnswer } from "@/lib/surface/hold";
-import { readRows } from "@/lib/surface/split";
+import { screenRows } from "@/lib/surface/lift";
 import { askOptionFor } from "@/lib/ask-reply";
 import { apiErrorStatus, cancelHeldSend, cancelWalky, deliverWalky, dequeuePane, dropWalky, isApiErrorStatus, refreshNow, setWalkyOff } from "@/lib/api";
 import { dequeueMove } from "@/lib/dequeue-words";
@@ -1068,7 +1068,7 @@ export function AgentChat({
   // render hot path.
   const statusLines = useMemo(
     () =>
-      grammarsOn ? adapterFor(agent?.agent)?.extractStatusLines(readRows(display)) ?? [] : [],
+      grammarsOn ? adapterFor(agent?.agent)?.extractStatusLines(screenRows(display, agent?.agent)) ?? [] : [],
     [display, agent?.agent, grammarsOn],
   );
   // Settings → Chat and terminal: whether this device draws the lifted status line, and for
@@ -1084,7 +1084,7 @@ export function AgentChat({
   const agentsFooter = useMemo(
     () =>
       grammarsOn
-        ? adapterFor(agent?.agent)?.extractAgentsFooter?.(readRows(display)) ?? []
+        ? adapterFor(agent?.agent)?.extractAgentsFooter?.(screenRows(display, agent?.agent)) ?? []
         : [],
     [display, agent?.agent, grammarsOn],
   );
@@ -1093,7 +1093,7 @@ export function AgentChat({
   // ready editor, pi/ask.ts). Same parse source and adapter as the probes around it. Chat draws one
   // status line for it; the terminal view shows the banner itself, so nothing else reads this.
   const questionPending = useMemo(
-    () => grammarsOn && adapterFor(agent?.agent)?.questionPending?.(readRows(display)) === true,
+    () => grammarsOn && adapterFor(agent?.agent)?.questionPending?.(screenRows(display, agent?.agent)) === true,
     [display, agent?.agent, grammarsOn],
   );
 
@@ -1106,7 +1106,7 @@ export function AgentChat({
   const rawTerminalDraft = useMemo(
     () =>
       grammarsOn
-        ? adapterFor(agent?.agent)?.extractInputDraft(readRows(display)) ?? null
+        ? adapterFor(agent?.agent)?.extractInputDraft(screenRows(display, agent?.agent)) ?? null
         : null,
     [display, agent?.agent, grammarsOn],
   );

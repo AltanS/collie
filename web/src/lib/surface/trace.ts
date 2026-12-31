@@ -32,10 +32,9 @@
 
 import { asJsonBoolean, asJsonNumber, asJsonObject, asJsonString, parseJson, type JsonObject, type JsonValue } from "../json";
 import { type StyledLine } from "../blocks";
-import { readRows } from "./split";
 import { closingReceipt, edgeKindOf, invertEdge, tracePromptHash, type EdgeKind, type OpenReceipt } from "./edges";
 import { emptyFoldState, readFold, stepFold, SURFACE_SOURCES, type FoldContext, type FoldState, type SurfaceInput, type SurfaceSource } from "./fold";
-import { liftAsk, readerBlocks } from "./lift";
+import { liftAsk, readerBlocks, screenRows } from "./lift";
 import { loadProfiles } from "./profile";
 import { isFree, modalWord, type Surface } from "./surface";
 
@@ -234,9 +233,9 @@ export interface ReplayOptions {
 
 const TRACE_PANE = "trace";
 
-function rowsOf(read: { readonly text?: string; readonly fixture?: string; readonly styled?: readonly StyledLine[] }, fixture: (name: string) => string): StyledLine[] {
+function rowsOf(read: { readonly text?: string; readonly fixture?: string; readonly styled?: readonly StyledLine[] }, fixture: (name: string) => string, agent: string | undefined): StyledLine[] {
   if (read.styled !== undefined) return [...read.styled];
-  return readRows(read.text ?? fixture(read.fixture ?? ""));
+  return screenRows(read.text ?? fixture(read.fixture ?? ""), agent);
 }
 
 function check(expect: TraceExpect | undefined, surface: Surface, state: FoldState, receipts: Record<string, "open" | "effective">): string[] {
@@ -284,7 +283,7 @@ export function replayTrace(trace: Trace, options: ReplayOptions): TraceStepResu
     if ("read" in step) {
       // A liar sends a closing edge just before every read: it must not free a screen that is not.
       if (options.mode === "lying") edge("stop", step.at - 1);
-      const rows = rowsOf(step.read, options.fixture);
+      const rows = rowsOf(step.read, options.fixture, agent);
       const revision = index + 1;
       feed({ seq: ++seq, source: "screen", at: step.at, revision, rows, ask: liftAsk(readerBlocks(rows, agent), revision) });
     } else if ("edge" in step) {
