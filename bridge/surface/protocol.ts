@@ -320,6 +320,7 @@ import { commandListAnyText, commandListAt, isRunningRow, noticeOver, ownCommand
 import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
 import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
+import { snowless } from "../../web/src/lib/surface/snow.ts";
 import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
 import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInPending, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
 import { liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
@@ -1234,18 +1235,6 @@ export function steadyRow(row: string, signs: readonly RegExp[] = []): string {
  */
 function tickMarked(row: string): string {
   return row.replace(/[\u2800-\u28ff]/gu, "*").replace(/\d+/gu, "0");
-}
-
-/**
- * The snow a harness lets fall over a fresh chat, and the hint that turns it off: one-dot braille, `*`
- * and `✻`, each alone or side by side (Claude Code 2.1.354). Read only where the profile says so
- * (`idle.volatile.above.snow`): on another harness the same marks are a spinner or a bullet.
- */
-const SNOW = /(?<=^|\s)[\u2801\u2802\u2804\u2808\u2810\u2820\u2840\u2880*✻]+(?=\s|$)|\/snow to turn off/gu;
-
-/** A row above the box with the snow taken off it, so a flake that fell a row is no moved screen. */
-export function snowless(row: string): string {
-  return row.replace(SNOW, (run) => " ".repeat(run.length)).trimEnd();
 }
 
 /** A row above the box as the transcript compares read it: the snow off, then its ticks as fixed marks, each only where the profile says so. */
