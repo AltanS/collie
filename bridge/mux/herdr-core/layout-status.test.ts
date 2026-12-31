@@ -70,8 +70,8 @@ describe("the herdr-core status record", () => {
   });
 });
 
-// The Devin CLI (issue 969): a name with no reader and no profile (MUX_NAME_ONLY_AGENT_NAMES). The
-// terminal is the one the issue shows, as `terminal.list` answered it.
+// The Devin CLI (issue 969): a screen-read agent with no input profile. The terminal is the one
+// the issue shows, as `terminal.list` answered it.
 describe("a Devin CLI terminal", () => {
   const WIRE = {
     address: "t2",

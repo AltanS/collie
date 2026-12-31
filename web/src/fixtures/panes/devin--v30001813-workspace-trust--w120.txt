@@ -1,0 +1,11 @@
+bash-5.3$ devin
+
+ [1m[38;2;220;220;170m✱[0m Do you trust the authors of this directory?
+   [38;2;128;128;128mFor security, devin should not be run in directories with untrusted content.[39m
+
+ [38;2;220;220;170m/tmp/devin-tier1-capture-work
+
+[39m [38;2;168;168;168m┃[39m[48;2;30;30;30m [38;2;238;238;238m1[39m [1m[38;2;238;238;238mYes, trust[0m[48;2;30;30;30m
+[49m   [38;2;128;128;128m2[39m No, exit
+
+ [38;2;128;128;128m↑↓[39m [38;2;128;128;128mselect[39m [38;2;128;128;128m·[39m [38;2;128;128;128m↵[39m [38;2;128;128;128mconfirm[39m [38;2;128;128;128m·[39m [38;2;128;128;128mesc[39m [38;2;128;128;128mcancel[39m

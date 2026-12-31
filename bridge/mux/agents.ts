@@ -30,6 +30,7 @@ export const MUX_AGENT_NAMES: readonly string[] = [
   "claude",
   "codex",
   "cursor",
+  "devin",
   "dsh-tui",
   "grok",
   "hermes",
@@ -46,12 +47,11 @@ export const MUX_AGENT_NAMES: readonly string[] = [
  * Agent names the contract accepts before anything answers to them: no screen reader, no journal
  * reader, no input profile and no launch entry. The pane keeps the universal raw mirror, history
  * stays absent and sends stay blind; recognition only lets a multiplexer tell the operator which
- * program this is and carry the status that program reported. `devin` is the Devin CLI, which
- * herdr-core reports as `status.app: "devin"` (probed on herdr-core 0.1.23 with Devin
- * 3000.18.13, 2026-12-27). A name leaves this list when any reader or profile lands for it;
- * `agents.test.ts` holds that boundary.
+ * program this is and carry the status that program reported. The list is empty today: Devin,
+ * the first name to use the seam, left it when its Tier-1 screen reader landed. A name leaves this
+ * list when any reader or profile lands for it; `agents.test.ts` holds that boundary.
  */
-export const MUX_NAME_ONLY_AGENT_NAMES: readonly string[] = ["devin"];
+export const MUX_NAME_ONLY_AGENT_NAMES: readonly string[] = [];
 
 /** The agent name of a pane with no agent. */
 export const MUX_SHELL_AGENT = "shell";

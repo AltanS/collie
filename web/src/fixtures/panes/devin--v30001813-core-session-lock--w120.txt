@@ -1,0 +1,7 @@
+ ▲ scratch-session is already in use
+ devin (PID 123456) has this session open.
+
+ ┃ 1 Cancel
+   2 Force open
+
+ ↑↓ select · ↵ confirm · esc cancel

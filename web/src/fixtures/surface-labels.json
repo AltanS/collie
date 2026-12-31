@@ -2995,6 +2995,71 @@
    "version": "2026.10.16",
    "state": "idle"
   },
+  "devin--v30001813-core-draft--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "draft"
+  },
+  "devin--v30001813-core-idle--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "idle"
+  },
+  "devin--v30001813-core-permission-row1--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "dialog"
+  },
+  "devin--v30001813-core-permission-row2--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "dialog"
+  },
+  "devin--v30001813-core-session-lock--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "dialog"
+  },
+  "devin--v30001813-core-working--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "running"
+  },
+  "devin--v30001813-draft--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "draft"
+  },
+  "devin--v30001813-idle--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "idle"
+  },
+  "devin--v30001813-permission-row1--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "dialog"
+  },
+  "devin--v30001813-permission-row2--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "dialog"
+  },
+  "devin--v30001813-session-lock--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "dialog"
+  },
+  "devin--v30001813-working--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "running"
+  },
+  "devin--v30001813-workspace-trust--w120.txt": {
+   "harness": "devin",
+   "version": "3000.18.13",
+   "state": "dialog"
+  },
   "grok--ask-color-moved.txt": {
    "harness": "grok",
    "version": "unversioned",

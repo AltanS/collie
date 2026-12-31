@@ -1,0 +1,17 @@
+
+⠀⣴⣾⣶⡄⠀⠀⠀⠀
+⠀⠛⠿⠟⠻⣶⣾⣶⡄  Devin CLI
+⠀⣤⣶⣦⣴⠿⢿⠿⠃  v3000.18.13
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ Pro · 00% remaining (resets in 0d 00h)
+
+┃ collie devin draft probe^C
+
+┃ Run exactly this shell command and nothing else: sleep 20 && printf 'TIER1_PERMISSION_PROBE_DONE\n'             09:43
+
+⡆⠀ Thinking · 0s (esc twice to interrupt)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❭ Guide Devin while it works
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+SWE-2.1 Max                                                                                        ctrl+v to paste image

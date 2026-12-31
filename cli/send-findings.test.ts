@@ -2,11 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MUX_NAME_ONLY_AGENT_NAMES } from "../bridge/mux/agents.ts";
+import { MUX_AGENT_NAMES, MUX_NAME_ONLY_AGENT_NAMES } from "../bridge/mux/agents.ts";
 import { HOLD_COMMAND_MS, HOLD_MS, HoldStore, parseHeldEntry, type HeldEntry } from "../bridge/surface/holds.ts";
 import { RequestStore, type RequestPhase } from "../bridge/surface/requests.ts";
 import { troubleStep } from "../web/src/lib/report/trouble.ts";
-import { loadProfiles } from "../web/src/lib/surface/profile.ts";
+import { findProfile, loadProfiles } from "../web/src/lib/surface/profile.ts";
 import { HELD_CAUSES, STALE_SCREEN, type HeldCause, type HeldState, type SendMode, type SendOutcome, type SendReason, type SendReceipt } from "../web/src/lib/surface/send.ts";
 import {
   HELD_CAUSE_WORDS,
@@ -43,18 +43,22 @@ interface Send {
   readonly detail?: string;
   /** The Collie version the record carries; absent for a record an older Collie wrote. */
   readonly collie?: string;
+  /** Write the receipt as a blind send even when this harness has a profile today. */
+  readonly blind?: true;
 }
 
 function receiptOf(id: string, send: Send): SendReceipt {
+  const harness = send.harness ?? "codex";
+  const profiled = send.blind !== true && findProfile(loadProfiles(), harness) !== undefined;
   const receipt: SendReceipt = {
     requestId: id,
     session: "main",
     paneId: "%1",
     paneGeneration: "g1",
-    harness: send.harness ?? "codex",
+    harness,
     version: "0.156.1",
-    profileId: send.harness ?? "codex",
-    profileStatus: "verified",
+    profileId: profiled ? harness : null,
+    profileStatus: profiled ? "verified" : null,
     textHash: "0".repeat(64),
     textLength: 5,
     s0: null,
@@ -105,6 +109,11 @@ function rows(entries: Record<string, string>): Map<string, SendsFinding> {
 }
 
 const times = (n: number, send: Send): Send[] => Array.from({ length: n }, () => send);
+
+/** The shell group plus every accepted agent name no input profile answers to. */
+function blindHarnesses(): string[] {
+  return ["", ...MUX_AGENT_NAMES.filter((name) => findProfile(loadProfiles(), name) === undefined), ...MUX_NAME_ONLY_AGENT_NAMES];
+}
 
 describe("sends rows (M71 spec 01)", () => {
   test("the issue 594 shape, 0 sent and 18 unknown with no_evidence, is an error", () => {
@@ -214,14 +223,42 @@ describe("sends rows (M71 spec 01)", () => {
     expect(claude.status).toBe("error");
   });
 
-  test("a name-only agent is informational too: blind sends say nothing about reaching it", () => {
-    for (const harness of MUX_NAME_ONLY_AGENT_NAMES) {
+  test("the blind-send informational set is exactly the accepted agents with no input profile", () => {
+    expect(blindHarnesses()).toEqual(["", "devin", "dsh-tui", "openclaw"]);
+  });
+
+  test("a harness whose sends stay blind is informational too: unknown may have arrived", () => {
+    for (const harness of blindHarnesses().filter((name) => name !== "")) {
       const row = rows(filesOf(times(12, { outcome: "unknown", reason: "no_evidence", harness }))).get(harness)!;
       expect(row.check).toBe(`sends-${harness}`);
       expect(row.status).toBe("ok");
       expect(row.remedy).toBeNull();
       expect(row.counts).toEqual({ unknown: 12 });
     }
+  });
+
+  test("Devin stays informational with its screen reader but no input profile, because sends still take the blind road", () => {
+    // The reader feeds the phone's mirror; the send protocol does not use it to prove a submit. A
+    // blind Devin send normally ends `sent` when the key write is confirmed, and `unknown` means only
+    // that confirmation is absent — not that the text failed to arrive.
+    const row = rows(filesOf(times(12, { outcome: "unknown", reason: "no_evidence", harness: "devin" }))).get("devin")!;
+    expect(row.check).toBe("sends-devin");
+    expect(row.status).toBe("ok");
+  });
+
+  test("a profile alias is not informational: antigravity sends use the agy input profile", () => {
+    const row = rows(filesOf(times(12, { outcome: "unknown", reason: "no_evidence", harness: "antigravity" }))).get("antigravity")!;
+    expect(row.check).toBe("sends-antigravity");
+    expect(row.status).toBe("error");
+  });
+
+  test("blind unknown receipts from before a profile landed do not convict the now-profiled harness", () => {
+    const row = rows(filesOf(times(12, { outcome: "unknown", reason: "no_evidence", harness: "codex", blind: true }))).get("codex")!;
+    expect(row.check).toBe("sends-codex");
+    expect(row.status).toBe("ok");
+    expect(row.counts).toEqual({ unknown: 12 });
+    const mixed = rows(filesOf([...times(12, { outcome: "unknown", reason: "no_evidence", harness: "codex", blind: true }), ...times(3, { outcome: "refused", reason: "probe_failed", harness: "codex" })])).get("codex")!;
+    expect(mixed.status).toBe("warn");
   });
 
   test("every harness with a profile gets a row, one with no receipts says no sends and is ok", () => {
@@ -345,8 +382,8 @@ describe("holds rows (M71 spec 02)", () => {
     expect(row!.holds.map((hold) => hold.cause)).toEqual([...HELD_CAUSES, null]);
   });
 
-  test("a hold with no harness or a name-only agent is listed but never warns, however old", () => {
-    for (const harness of ["", ...MUX_NAME_ONLY_AGENT_NAMES]) {
+  test("a hold with no harness or a blind-send harness is listed but never warns, however old", () => {
+    for (const harness of blindHarnesses()) {
       const [row] = holdRows(heldFiles([{ harness, ago: 60, cause: "not_free" }]));
       expect(row!.check).toBe(harness === "" ? "holds--" : `holds-${harness}`);
       expect(row!.status).toBe("ok");
@@ -496,8 +533,8 @@ describe("screen rows (M71 spec 02)", () => {
     expect(other.status).toBe("warn");
   });
 
-  test("the no-harness and name-only groups never warn, even with a run of probe failures", () => {
-    for (const harness of ["", ...MUX_NAME_ONLY_AGENT_NAMES]) {
+  test("the no-harness and blind-send groups never warn, even with a run of probe failures", () => {
+    for (const harness of blindHarnesses()) {
       const group = harness === "" ? "-" : harness;
       const row = screenRows(filesOf(times(5, { ...stale, harness }))).get(group)!;
       expect(row.check).toBe(group === "-" ? "screen--" : `screen-${group}`);

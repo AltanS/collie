@@ -63,6 +63,8 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // key, 6 are guarded: 313 pass, 501 are guarded.
   // 2026-12-27, 824: Claude Code 2.1.358's AskUserQuestion reads (ten: tabs with no chips, pick-one, pick-many
   // and their review steps, #978) are guarded: 313 pass, 511 are guarded.
+  // 2026-12-30, 831: Devin 3000.18.13's seven dialog reads (permission on both rows, session lock and workspace
+  // trust, with the core reads) are guarded: 313 pass, 518 are guarded.
   // The walk is split by harness: one test per harness and foreground, each over its own share of the corpus
   // (the biggest, Claude's, is 283 screens). On GitHub's Windows runner the whole walk took 12 s, and once
   // 130 s (2026-11-30, nightly run 46436828006), past bun's limit; a share of a few seconds names the harness
@@ -75,6 +77,7 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
     claude: [12, 271],
     codex: [5, 27],
     cursor: [0, 4],
+    devin: [0, 7],
     grok: [7, 21],
     hermes: [14, 2],
     kiro: [64, 10],
@@ -89,9 +92,9 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
     for (const [, label] of dialogs) counted.set(label.harness, (counted.get(label.harness) ?? 0) + 1);
     const expected = new Map(Object.entries(TALLY).map(([harness, [passed, guarded]]) => [harness, passed + guarded]));
     expect(counted).toEqual(expected);
-    expect(dialogs.length).toBe(824);
+    expect(dialogs.length).toBe(831);
     expect(Object.values(TALLY).reduce((sum, [passed]) => sum + passed, 0)).toBe(313);
-    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(511);
+    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(518);
   });
 
   for (const foreground of [undefined, "unknown", "program"] as const) {

@@ -35,6 +35,23 @@ describe("hasDialogCard", () => {
 // moves to its next step re-renders the same card, with its answer editor still open. The review of
 // PR 441 proved a step-1 draft then went into step 2 (both fields read empty). The editor now keeps
 // the question and step it was opened over and refuses a Send once they change.
+describe("CardDock: a read-only dialog", () => {
+  it("shows the recognized Devin dialog with no answer control and no unread caption", () => {
+    const blocks = buildBlocks(fixtureRows("devin--v30001813-permission-row1--w120.txt"), { agent: "devin" });
+    expect(blocks.some((block) => block.kind === "read-only-dialog")).toBe(true);
+    expect(hasDialogCard(blocks)).toBe(true);
+    render(<CardDock blocks={blocks} />);
+    const card = screen.getByRole("group", { name: "Collie can read this dialog but cannot answer it. Use the Keys pad." });
+    expect(card.textContent).toContain("Allow");
+    expect(card.textContent).toContain("Exec(sleep)");
+    expect(card.textContent).toContain("↑↓ select");
+    expect(within(card).queryByText(/Collie cannot read this screen/)).not.toBeInTheDocument();
+    for (const label of ["Allow", "Bypass mode", "Deny"]) {
+      expect(within(card).queryByRole("button", { name: label })).not.toBeInTheDocument();
+    }
+  });
+});
+
 describe("CardDock: a wizard that moves on under the open answer editor", () => {
   const blocks = (name: string) => claudeBuildBlocks(fixtureRows(name));
   const questionOf = (name: string): string => {

@@ -1186,8 +1186,10 @@ export function AgentChat({
   const unreadFallback = unreadHere && !hasDialogCard(blocks) ? screenLines : null;
   const unreadPast = !unreadHere || unreadOpenedOn.past;
   const unreadOnScreen = blocks.find((b) => b.kind === "unread-dialog");
-  // The unread STATE the composer's Keys drawer follows: a word, never the rows (the M102 review 2, I).
-  const unreadState = unreadOnScreen !== undefined || unreadFallback !== null ? "unread" : null;
+  const readOnlyOnScreen = blocks.find((b) => b.kind === "read-only-dialog");
+  // The key-needed STATE the composer's Keys drawer follows: a word, never the rows (the M102 review 2, I).
+  // A recognized read-only dialog uses it too: its card has no tap control, so the person's pad is the control.
+  const unreadState = unreadOnScreen !== undefined || unreadFallback !== null ? "unread" : readOnlyOnScreen !== undefined ? "read-only-dialog" : null;
   // Change login (M101): a sign-in card opens its address through one button, only on the hosts the
   // agent's adapter lists (`signInHosts` on GET /api/accounts of the pane's machine). The list is read
   // only while the screen holds a sign-in field under a box card. An agent with no hosts listed keeps

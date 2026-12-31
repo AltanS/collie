@@ -90,6 +90,7 @@ import type { IconKey } from "@/components/icons/keys";
 const HARNESS_LABELS = new Map([
   ["claude", "Claude Code"],
   ["codex", "Codex"],
+  ["devin", "Devin"],
   ["opencode", "opencode"],
   ["pi", "pi"],
   ["antigravity", "Antigravity"],

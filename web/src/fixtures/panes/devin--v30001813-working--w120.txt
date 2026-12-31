@@ -1,0 +1,20 @@
+bash-5.3$ devin
+
+ [32m✓[39m Trust /tmp/devin-tier1-capture-work?
+
+⠀⣴⣾⣶⡄⠀⠀⠀⠀
+⠀⠛⠿⠟⠻⣶⣾⣶⡄  Devin CLI
+⠀⣤⣶⣦⣴⠿⢿⠿⠃  [38;2;128;128;128mv3000.18.13[39m
+⠀⠻⢿⠿⠃⠀⠀⠀⠀
+
+ [38;2;128;128;128mPro · 00% remaining (resets in 0d 00h)[39m
+
+[38;2;238;238;238m┃[39m[48;2;30;30;30m [38;2;238;238;238mRun exactly this shell command and nothing else: sleep 20 && printf 'TIER1_PERMISSION_PROBE_DONE\n'[39m             [38;2;128;128;128m09:20[39m
+
+[49m [38;2;255;209;102m●[39m sleep 20 && printf 'TIER1_PERMISSION_PROBE_DONE\n'
+
+[38;2;255;175;215m⣀⡀[38;2;128;128;128m Running tools · 3m 52s (esc twice to interrupt)[39m
+[38;2;72;72;72m──────────────────────────────────────────────────────────────────────────────[39m[48;2;30;30;30m [38;2;168;168;168mRequest to run a shell permission probe[39m [38;2;72;72;72m[49m─
+[39m❭ [38;2;128;128;128mGuide Devin while it works[39m
+[38;2;72;72;72m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39mSWE-2.1 Max                                                                                                    [38;2;128;128;128m00k (00%)

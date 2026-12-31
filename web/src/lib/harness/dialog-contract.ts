@@ -29,6 +29,7 @@ import { menusEqual, menusSameIdentity, type MenuModel } from "./menu-model";
 import { multiSelectEquals, multiSelectIdentity, type MultiSelectModel } from "./multi-select-model";
 import { previewCoreEqual, previewsEqual, type PreviewSelectModel } from "./preview-model";
 import { promptsEqual, promptsSameIdentity, type PromptModel } from "./prompt-model";
+import { readOnlyDialogsEqual, readOnlyDialogsSameIdentity, type ReadOnlyDialogModel } from "./read-only-dialog-model";
 import {
   unreadDialogsEqual,
   unreadDialogsSameIdentity,
@@ -36,8 +37,8 @@ import {
 } from "./unread-dialog-model";
 import { wizardsEqual, wizardsSameIdentity, type WizardModel } from "./wizard-model";
 
-/** The model each interactive block kind carries. Keys are exactly the non-`raw` `Block["kind"]`s —
- *  a new interactive kind that lands without an entry here fails to typecheck in `dialogModelOf`. */
+/** The model each keyboard-owning block kind carries. Keys are exactly those `Block["kind"]`s —
+ *  a new keyboard-owning kind that lands without an entry here fails to typecheck in `dialogModelOf`. */
 export interface DialogModels {
   "prompt-select": PromptModel;
   wizard: WizardModel;
@@ -45,11 +46,12 @@ export interface DialogModels {
   "multi-select": MultiSelectModel;
   menu: MenuModel;
   "unread-dialog": UnreadDialogModel;
+  "read-only-dialog": ReadOnlyDialogModel;
 }
 
-/** An interactive block kind — every `Block["kind"]` that OWNS THE KEYBOARD. `raw` is not one, and
- *  neither is `autocomplete`: a completion popup is painted while the agent's input box is live under
- *  it, so it emits no keystroke and races nothing. */
+/** A keyboard-owning block kind — every `Block["kind"]` whose screen takes the terminal's keys.
+ *  `raw` is not one, and neither is `autocomplete`: a completion popup is painted while the agent's
+ *  input box is live under it, so it emits no keystroke and races nothing. */
 export type DialogKind = keyof DialogModels;
 
 /**
@@ -89,6 +91,8 @@ export function dialogNounOf(blocks: readonly Block[]): DialogNoun | null {
         return "question";
       case "unread-dialog":
         return "dialog";
+      case "read-only-dialog":
+        return block.readOnly.family === "permission" || block.readOnly.family === "trust" ? "permission" : "dialog";
       case "raw":
       case "autocomplete":
       case "box-text":
@@ -125,6 +129,8 @@ function dialogPayload(block: Block): DialogModels[DialogKind] | null {
       return block.menu;
     case "unread-dialog":
       return block.cancel;
+    case "read-only-dialog":
+      return block.readOnly;
     default:
       return null;
   }
@@ -236,6 +242,14 @@ export const DIALOG_CONTRACT: DialogContract = {
     // A menu over a live box (agy's subagent alert) ends above the box and the rows under it.
     tail: (m) => m.bindTail,
   },
+  "read-only-dialog": {
+    // No control on this card sends a key, so there is no effect of Collie's own to ignore. The two
+    // comparisons are the same strict one: a row moving under the operator is another screen.
+    commits: readOnlyDialogsEqual,
+    identity: readOnlyDialogsSameIdentity,
+    signature: (m) => m.signature,
+    region: (m) => m.signature,
+  },
   "unread-dialog": {
     // One key, and it commits — so the two comparisons are the same one, and the model says so
     // (`unreadDialogsEqual` is `unreadDialogsSameIdentity`). Nothing on this card is expected to
@@ -256,7 +270,7 @@ export const DIALOG_CONTRACT: DialogContract = {
  * The comparators for a kind known only at runtime, erased to the union of every model.
  *
  * The conformance suite (harness/conformance.ts) walks `DialogKind` in one generic pass; addressing
- * the table with a union key would otherwise INTERSECT the five model types into a parameter type no
+ * the table with a union key would otherwise INTERSECT the model types into a parameter type no
  * value can satisfy. Erasing once, here, keeps that erasure in the module that owns the table
  * instead of at each call site — and callers only ever pair these comparators with models the same
  * table produced for the same kind.

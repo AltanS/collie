@@ -15,6 +15,7 @@ describe("hasBlockGrammar", () => {
   it("is true for every registered adapter", () => {
     expect(hasBlockGrammar("claude")).toBe(true);
     expect(hasBlockGrammar("codex")).toBe(true);
+    expect(hasBlockGrammar("devin")).toBe(true);
     expect(hasBlockGrammar("grok")).toBe(true);
     expect(hasBlockGrammar("hermes")).toBe(true);
     expect(hasBlockGrammar("omp")).toBe(true);

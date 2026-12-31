@@ -95,6 +95,23 @@ An adapter earns capability incrementally. Ship a lower tier first; each is inde
   - a green **`describeAdapterConformance`** run (the CI gate, below), and
   - **maintainer live-verification against a real pane** before the send path is enabled.
 
+### `read-only-dialog` — recognition without answer controls
+
+`read-only-dialog` is the block kind for the Tier-1 dialog half. Use it when your detector knows the
+dialog's family and its whole tail region, but this PR deliberately ships no answer recipe. The card
+renders the captured rows with the missing core-key caps; it sends nothing itself, mints no Ask, and
+reaches no `/api/ask` route. The kind still owns the keyboard, so a reply cannot be typed underneath
+it.
+
+The model is harness-neutral and small: `family` names what kind of dialog this is (an open string,
+using the existing semantic names where one fits, such as `permission` or `trust`), `title` is
+display-only, and `signature` is the region's literal text. Identity and equality are both
+strict `family + signature`: nothing on the card is expected to change because Collie tapped it. The
+region still ends inside the bridge tail window and the conformance suite still proves the signature
+moves when the screen does, so the block cannot become a silent constant. Do not use the kind as a
+half-lift of an existing interactive kind; a dialog you can model as `prompt-select` or `menu` is
+Tier 2 because its controls are already wired.
+
 ### `cancelKey` — the way out of a modal you never taught Collie to read
 
 **Declare the key your harness's own modals print as the way OUT of them**, as
@@ -261,12 +278,14 @@ What your adapter must satisfy (all pinned by `describeAdapterConformance`):
 
 ## Every dialog model is a contract, and the race guard is generic
 
-Menus were the first grammar written this way; **all five now are**. Each block kind's payload lives
+Menus were the first grammar written this way; **every keyboard-owning kind now is**. Each block kind's payload lives
 in its own harness-neutral module — [`prompt-model.ts`](./web/src/lib/harness/prompt-model.ts),
 [`wizard-model.ts`](./web/src/lib/harness/wizard-model.ts),
 [`preview-model.ts`](./web/src/lib/harness/preview-model.ts),
 [`multi-select-model.ts`](./web/src/lib/harness/multi-select-model.ts),
-[`menu-model.ts`](./web/src/lib/harness/menu-model.ts) — alongside the **identity comparators** that
+[`menu-model.ts`](./web/src/lib/harness/menu-model.ts),
+[`unread-dialog-model.ts`](./web/src/lib/harness/unread-dialog-model.ts) and
+[`read-only-dialog-model.ts`](./web/src/lib/harness/read-only-dialog-model.ts) — alongside the **identity comparators** that
 say when two derivations are the same dialog. Those comparators are part of the contract, not an
 implementation detail: their per-kind nuances (a menu ARROW ignores the `←/→` label it is about to
 change; the multi-select Submit walk ignores the pointer it moves but *not* a checkbox flipped by a

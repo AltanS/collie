@@ -1,11 +1,10 @@
 import { join } from "node:path";
-import { MUX_NAME_ONLY_AGENT_NAMES } from "../bridge/mux/agents.ts";
 import type { DoctorRowSource } from "../bridge/report.ts";
 import { parseHeldEntry, type HeldEntry } from "../bridge/surface/holds.ts";
 import { parseSendRecord, type SendRecord } from "../bridge/surface/requests.ts";
 import { parseJson } from "../web/src/lib/json.ts";
 import { troubleStep } from "../web/src/lib/report/trouble.ts";
-import { loadProfiles } from "../web/src/lib/surface/profile.ts";
+import { findProfile, loadProfiles } from "../web/src/lib/surface/profile.ts";
 import { REQUEST_ID, SEND_OUTCOMES, STALE_SCREEN, type HeldCause, type HeldState, type SendOutcome, type SendReceipt } from "../web/src/lib/surface/send.ts";
 import type { CliContext } from "./context.ts";
 import { bad, ok, warn, type Finding } from "./finding.ts";
@@ -48,14 +47,15 @@ export const SENDS_LOST_WARN_RATE = 0.3;
 /** The group of a receipt with an empty harness, as the `surface-*` rows name it. */
 const NO_HARNESS = "-";
 /**
- * The `-` group and a name-only agent are informational only: their `sends-*`, `holds-*` and
- * `screen-*` rows always print `ok` with their counts, and no warn or error rule reads them. A
- * receipt with no harness comes from a shell pane, and a name-only agent has no input profile;
- * neither has an agent grammar to confirm a submit, so their outcomes (mostly `unknown`) say
- * nothing about whether sends reach a harness.
+ * The `-` group and a harness with no input profile are informational only: their `sends-*`,
+ * `holds-*` and `screen-*` rows always print `ok` with their counts, and no warn or error rule reads
+ * them. Such sends take the blind road: nothing proves the submit in the agent's own grammar, so
+ * outcomes (mostly `unknown`, which may have arrived) say nothing about whether sends reach it.
+ * The lookup is the send path's own, so a profile alias (`antigravity` through `agy`) is not blind.
+ * When an input profile lands for a harness its rows stop being informational automatically, but a
+ * blind receipt from before it landed still does not count as evidence that a send was lost.
  */
-const informational = (harness: string): boolean =>
-  harness === NO_HARNESS || MUX_NAME_ONLY_AGENT_NAMES.includes(harness);
+const informational = (harness: string): boolean => harness === NO_HARNESS || findProfile(loadProfiles(), harness) === undefined;
 /** Outcomes that are the person's own choice: the send never asked the harness for anything. */
 const NOT_RECEIVED: ReadonlySet<SendOutcome> = new Set(["discarded", "cancelled"]);
 const SUCCEEDED: ReadonlySet<SendOutcome> = new Set(["sent", "effective", "steered"]);
@@ -191,7 +191,9 @@ function row(harness: string, records: readonly Receipted[], capped: boolean): S
   const byCollie = Object.fromEntries(split.map(([version, counted]) => [version, counted.counts]));
   const base = { harness, window, counts, byCollie };
   if (informational(harness)) return { ...ok(check, detail), ...base };
-  const got = records.filter(received);
+  // A receipt with no profile was a blind send. Its lost outcomes may have arrived, so they are
+  // evidence neither of failure nor of success. They still print in the counts above.
+  const got = records.filter(received).filter((record) => record.receipt.profileId !== null || !LOST.has(record.receipt.outcome));
   const n = got.length;
   const none = n > 0 && !got.some((record) => SUCCEEDED.has(record.receipt.outcome));
   // (c), then (a), then (b): the first rule that holds decides.
