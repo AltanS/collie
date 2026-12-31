@@ -79,6 +79,8 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // [passed, guarded] per harness; the sum is 320 and 515.
   // coverage test until it gets a row. Measured 2026-12-30 with 848 dialogs, the same for every foreground.
   // [passed, guarded] per harness; the sum is 323 and 525.
+  // 2026-12-31, 881: omp 19.9.0's approvals in 60, 64 and 88 columns (three) pass on their frame with no key; its
+  // `/goal` editor (two) and `/tree` (two), `/branch`, `/copy`, `/hub` and `/extensions` are guarded: 334 pass, 547 are guarded.
   const TALLY = {
     agy: [1, 13],
     claude: [12, 271],
@@ -89,7 +91,7 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
     kiro: [64, 10],
     muse: [28, 4],
     opencode: [9, 48],
-    omp: [88, 115],
+    omp: [91, 123],
     pi: [103, 24],
   } as const satisfies Record<string, readonly [passed: number, guarded: number]>;
 
@@ -98,9 +100,9 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
     for (const [, label] of dialogs) counted.set(label.harness, (counted.get(label.harness) ?? 0) + 1);
     const expected = new Map(Object.entries(TALLY).map(([harness, [passed, guarded]]) => [harness, passed + guarded]));
     expect(counted).toEqual(expected);
-    expect(dialogs.length).toBe(870);
-    expect(Object.values(TALLY).reduce((sum, [passed]) => sum + passed, 0)).toBe(331);
-    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(539);
+    expect(dialogs.length).toBe(881);
+    expect(Object.values(TALLY).reduce((sum, [passed]) => sum + passed, 0)).toBe(334);
+    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(547);
   });
 
   for (const foreground of [undefined, "unknown", "program"] as const) {

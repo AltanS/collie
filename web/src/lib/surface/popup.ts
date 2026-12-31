@@ -27,6 +27,8 @@ export interface PopupRead {
    * name of a text that starts with `/` (a rule with `closedWhenTyped`). Absent otherwise.
    */
   readonly submitsAsTyped?: true;
+  /** The pointed entry is the text's last name (a rule with `closedWhenTyped`). Absent otherwise. */
+  readonly named?: true;
   /**
    * Over a layout's footer rows ({@link PopupFooter}): how many of the popup's last rows may be footer rows
    * instead, since they have both shapes. Absent when none does.
@@ -105,9 +107,16 @@ export function popupUnder(texts: readonly string[], bottom: number, text: strin
     // A popup that completes the last word lets the command key through once that word already is the pointed
     // entry, in a leading-slash text only; anywhere else the key applies the row and submits nothing.
     const typed = named && text.trimStart().startsWith("/") && !text.includes("\n");
-    const plain: PopupRead = { name: rule.name, first, last, pointed, stale: empty };
-    const read: PopupRead = typed ? { ...plain, submitsAsTyped: true } : plain;
-    return loose > 0 ? { ...read, loose } : read;
+    return {
+      name: rule.name,
+      first,
+      last,
+      pointed,
+      stale: empty,
+      named: named ? true : undefined,
+      submitsAsTyped: typed ? true : undefined,
+      loose: loose > 0 ? loose : undefined,
+    };
   }
   return null;
 }

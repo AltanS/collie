@@ -24,6 +24,8 @@
 //           A command on a harness whose profile declares a command list needs two such reads, at
 //           least COMMAND_SETTLE_MS (160 ms) apart, that agree on the rows under the box: a list drawn
 //           late is never what Enter acts on (`commandSettle` in gapsMs)
+//           A box that still holds only a part of the text, or that no read showed, on a harness that draws a long one bit by bit
+//           (`paste.drawsLate`), reads on for LATE_READS (4, 3200) and must pass the same test
 //   commit  the profile's submit keys through the gate with a 150 ms token minted after `submit-sent` is on disk (a slow write must not spend the token's lifetime)
 //   S2      (6, 3000) read until the box is empty or a running sign shows: `sent`; else `unknown`. A command
 //           that found nothing reads once more (6, 3000): its own screen may be slow to draw
@@ -149,7 +151,7 @@
 // above the box may lose text (go blank, or move because rows vanished) but never gain any, and a
 // modal cue that shows still fails.
 //
-// A box that scrolls its draft (`idle.frame.scroll`; OMP keeps the last 17 rows in view): once it stands
+// A box that scrolls its draft (`idle.frame.scroll`; OMP keeps the last 16 or 17 rows in view): once it stands
 // at that height (Frame.scrolled) the head of a long text is out of view. S1, and Submit and Discard's
 // own check, then compare the rows in view with the END of the typed text (boxHolds), as strictly as a
 // box that fits; a box under that height, and a text written as one paste, are compared in full. The
@@ -3112,6 +3114,11 @@ function boxHolds(frame: Frame, prefix: string, lines: readonly string[], collap
   if (frame.scrolled === true && wsFree(box).length === 0) return null;
   if (boxMatches(box, prefix, lines, collapse, whole)) return "all";
   return frame.scrolled === true && (whole === null || whole.images === 0) && boxMatchesTail(box, prefix, lines) ? "tail" : null;
+}
+
+/** Whether the box holds nothing yet, or one unbroken part of the typed text: the harness may still be drawing the rest. */
+function boxHoldsPart(frame: Frame, prefix: string, lines: readonly string[]): boolean {
+  return wsFree(prefix + lines.join("")).includes(wsFree(boxText(frame)));
 }
 
 /**
@@ -7745,29 +7752,32 @@ export class SendProtocol {
     let candidate: { key: string; at: number } | null = null;
     // The last read passed and waits for the read that agrees with it.
     let pending = false;
-    const result = await this.poll(
-      state,
-      "s1",
-      BOUNDS.s1,
-      (snap) => {
-        const verdict = strike.settle(judge(snap));
-        pending = settles && verdict === "pass";
-        if (!pending) {
-          candidate = null;
-          return verdict;
-        }
-        const key = settleKey(snap);
-        const at = this.now();
-        if (candidate !== null && candidate.key === key && at - candidate.at >= COMMAND_SETTLE_MS) {
-          state.settledFrom = candidate.at;
-          pending = false;
-          return "pass";
-        }
-        if (candidate?.key !== key) candidate = { key, at };
-        return "again";
-      },
-      COMMAND_SETTLE_MS,
-    );
+    const test = (snap: Snap): Verdict | "again" => {
+      const verdict = strike.settle(judge(snap));
+      pending = settles && verdict === "pass";
+      if (!pending) {
+        candidate = null;
+        return verdict;
+      }
+      const key = settleKey(snap);
+      const at = this.now();
+      if (candidate !== null && candidate.key === key && at - candidate.at >= COMMAND_SETTLE_MS) {
+        state.settledFrom = candidate.at;
+        pending = false;
+        return "pass";
+      }
+      if (candidate?.key !== key) candidate = { key, at };
+      return "again";
+    };
+    let result = await this.poll(state, "s1", BOUNDS.s1, test, COMMAND_SETTLE_MS);
+    // The box still holds only a part of the text, or no read came back in time: it may still be drawn, so
+    // the same test reads on once.
+    const drawn = result.snap === null ? "unread" : result.snap.frame;
+    if (boxOnly && result.verdict === "wait" && !strike.holding() && drawn !== null && state.match?.profile.paste?.drawsLate === true && (drawn === "unread" || boxHoldsPart(drawn, prefix, lines))) {
+      this.stretch(state, LATE_READS.ms);
+      const late = await this.poll(state, "s1", LATE_READS, test);
+      result = { ...late, snap: late.snap ?? result.snap };
+    }
     if (result.verdict === "pass" && result.snap !== null) {
       this.turnAtS1(state, s0, result.snap);
       return result.snap;

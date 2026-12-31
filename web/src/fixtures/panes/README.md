@@ -4503,6 +4503,27 @@ invented, at the same display width.
 | `omp--v19-9-0-ask-text--w114.txt` | `dialog` | A text question, the pointer on its field. The card with Escape |
 | `omp--v19-9-0-ask-text-footer--w114.txt` | `dialog` | The text question under the two footer rows. The card with Escape |
 
+## omp 19.9.0 approvals in narrow panes, a command's editor and full-width screens (a live lab on 2026-12-30, 60 to 114 columns)
+
+The same lab as the section above. The folder in the statusline is invented, at the same display width. The one
+scrolled box is `web/src/fixtures/surface/omp--draft-scrolled-4200-chars--v19.9.0.txt`: 4,200 characters typed by
+Collie, omp's box at its 16-row cap.
+
+| Fixture | Label | State / what's in it |
+|---|---|---|
+| `omp--v19-9-0-agent-hub--w114.txt` | `dialog` | `/hub`: the full-width `Agent Hub` box, no agents. The card with Escape |
+| `omp--v19-9-0-approval-clipped--w60.txt` | `dialog` | A bash approval at 60 columns: omp cuts its footer with `…`, `⎋ deny` still in view. The approval card |
+| `omp--v19-9-0-approval-clipped--w64.txt` | `dialog` | The same at 64 columns. The approval card |
+| `omp--v19-9-0-approval-clipped--w88.txt` | `dialog` | The same at 88 columns. The approval card |
+| `omp--v19-9-0-branch--w114.txt` | `dialog` | `/branch`: the transcript picker between two rules. The card with Escape |
+| `omp--v19-9-0-copy--w114.txt` | `dialog` | `/copy`: the same picker. The card with Escape |
+| `omp--v19-9-0-extensions--w114.txt` | `dialog` | `/extensions`: the `Extension Control Center` box. The card with Escape |
+| `omp--v19-9-0-goal-editor--w114.txt` | `dialog` | A bare `/goal`: the `Goal objective` editor, empty, with the software caret `▏`. The card with Escape |
+| `omp--v19-9-0-goal-editor--w60.txt` | `dialog` | The same at 60 columns. The card with Escape |
+| `omp--v19-9-0-retry-wait--w88.txt` | `running` | A 429 with a long `retry-after`: `429 · retry 3/5 in 1m54s` over the working row. No card; Chat says it waits to retry |
+| `omp--v19-9-0-tree--w114.txt` | `dialog` | `/tree`: the `Session Tree` box, which names no way out. The card with Escape |
+| `omp--v19-9-0-tree--w60.txt` | `dialog` | The same at 60 columns, its help wrapped. The card with Escape |
+
 ## Claude Code 2.1.333 agents panel under a blank row (issues 885, 875 and 879, a live lab on 2026-12-01, 40, 82 and 120 columns)
 
 A scratch tmux server (`tmux -L <name> -f /dev/null`, 40 rows), a scratch `HOME` and an isolated `CLAUDE_CONFIG_DIR` (a copy of

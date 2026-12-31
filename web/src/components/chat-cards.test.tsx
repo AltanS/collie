@@ -109,6 +109,10 @@ describe("stepLine", () => {
     });
     expect(stepLine({ kind: "edit", path: "/a.ts", added: 1, removed: 0, created: true }).verb).toBe("Created");
     expect(stepLine({ kind: "read", path: "/a.ts" }).verb).toBe("Read");
+    for (const status of ["running", "denied", "failed"] as const) {
+      expect(stepLine({ kind: "edit", path: "/a.ts", added: 1, removed: 0 }, status).verb).toBe("Edit");
+      expect(stepLine({ kind: "edit", path: "/a.ts", added: 1, removed: 0, created: true }, status).verb).toBe("Create");
+    }
     expect(stepLine({ kind: "search", query: "todo" })).toEqual({ verb: "Searched", subject: "todo", mono: true });
     expect(stepLine({ kind: "fetch", url: "https://x.test" }).verb).toBe("Fetched");
     expect(stepLine({ kind: "delete", path: "/a.ts" }).verb).toBe("Deleted");
@@ -574,6 +578,13 @@ describe("a long machine note", () => {
     render(<ItemView item={{ id: "n", kind: "notice", text: "x ".repeat(100), note: true }} />);
     await user.click(screen.getByRole("button", { name: /System/ }));
     expect(screen.getByText(/x x x/)).toBeInTheDocument();
+  });
+
+  it("draws the error a turn ended on open, long or on two lines, with no System label", () => {
+    const text = `Error: 400 bad request\n${"x ".repeat(100)}end`;
+    render(<ItemView item={{ id: "n", kind: "notice", text, note: true, failed: true }} />);
+    expect(screen.getByText(/Error: 400 bad request/)).toHaveTextContent(/end$/);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("leaves a short note inline", () => {

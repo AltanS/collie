@@ -72,6 +72,18 @@ describe("omp's answer editor is a box that answers the agent's question (#704)"
     expect(isFree(read(raw("omp--v18-16-0-custom-answer-empty--w200.txt")).surface)).toBe(true);
   });
 
+  it.each(["omp--v19-9-0-goal-editor--w114.txt", "omp--v19-9-0-goal-editor--w60.txt"])(
+    "%s: the same box opened by `/goal` is no answer box, and never free",
+    (name) => {
+      const screen = read(raw(name));
+      expect(screen.frame).toBeNull();
+      expect(screen.surface.modal).toBe("unreadable");
+      // Under a question's title it is one, and omp 19.9.0's software caret in it is no answer text.
+      const asked = read(raw(name).replace("Goal objective", "Pick your crop"));
+      expect(asked.frame).toMatchObject({ answers: true, interior: { text: "" } });
+    },
+  );
+
   it("no other omp fixture is framed as a box that answers a question", () => {
     const answered = new Set(BOXES.map(([name]) => name));
     const others = FIXTURES.filter((name) => labelOf(name).harness === "omp" && !answered.has(name));

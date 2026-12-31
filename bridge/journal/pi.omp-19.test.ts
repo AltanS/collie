@@ -120,4 +120,15 @@ describe("parsePiTranscript — Oh My Pi 19.9 rows", () => {
   test("a real abort still has its note", () => {
     expect(stopped("Interrupted by user")).toMatchObject([{ uuid: "s1:stop", role: "note", parts: [{ text: "Interrupted by user" }] }]);
   });
+
+  // The row omp 19.9.0 wrote for a 400 it does not retry. pi has no `errorId` and logs every attempt.
+  test("only an error omp ended the turn on is marked `failed`: no abort, and nothing of pi's", () => {
+    const ended = (fields: Record<string, JsonValue>) =>
+      parsePiTranscript(omp("s1", null, { role: "assistant", content: [], errorMessage: "400 bad request", ...fields })).map((e) => [e.uuid, e.role, e.failed]);
+    expect(ended({ stopReason: "error", errorId: 16777217 })).toEqual([["s1:stop", "note", true]]);
+    expect(ended({ stopReason: "error" })).toEqual([["s1:stop", "note", undefined]]);
+    expect(ended({ stopReason: "error", errorId: "x" })).toEqual([["s1:stop", "note", undefined]]);
+    expect(ended({ stopReason: "aborted", errorId: 33558528 })).toEqual([["s1:stop", "note", undefined]]);
+    expect(ended({ stopReason: "error", errorId: 16777217, errorMessage: "" })).toEqual([]);
+  });
 });

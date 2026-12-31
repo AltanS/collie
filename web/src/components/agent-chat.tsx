@@ -1096,6 +1096,11 @@ export function AgentChat({
     () => grammarsOn && adapterFor(agent?.agent)?.questionPending?.(readRows(display)) === true,
     [display, agent?.agent, grammarsOn],
   );
+  // omp waits to send a failed request again. Same parse source; Chat's working line says so.
+  const retryWaiting = useMemo(
+    () => grammarsOn && adapterFor(agent?.agent)?.retryWaiting?.(readRows(display)) === true,
+    [display, agent?.agent, grammarsOn],
+  );
 
   // A user draft stranded on the input box's "❯" line — a message queued while the agent was busy
   // then recalled, which persists across turns. stripChrome peels the box off the mirror so it goes
@@ -3488,6 +3493,7 @@ export function AgentChat({
                   // A question the terminal shows and no card answers (OmO's banner). Withheld on a
                   // frozen reading, like `working`: it is a statement about the live screen.
                   questionPending={questionPending && !connecting}
+                  retryWaiting={retryWaiting}
                   // A new pane with nothing to read yet: one line that says how to begin, never the
                   // "no transcript file" reading, which is only true of a pane that should have one.
                   starting={body === "start"}

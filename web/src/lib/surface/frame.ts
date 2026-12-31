@@ -1413,13 +1413,16 @@ function popupReach(idle: IdleProfile): number {
 /**
  * The open box of a layout that stands over a popup or command list only (`popupFooter.only`). No row the
  * harness draws ends such a box and a popup's rows are indented as a draft's are, so every row in reach is
- * tried as its last one, and the box is found when exactly one of them reads: two readings are no box.
+ * tried as its last one, and the box is found when exactly one of them reads. Of two readings, the one whose
+ * popup points at the text's own last name ({@link PopupRead.named}) is the box: a path that wrapped mid-name
+ * also reads as cut at the wrap, with its last row in the popup. Two readings are no box otherwise.
  */
 function overPopupFrame(rows: readonly FrameRow[], end: number, idle: IdleProfile): Frame | null {
   const bottoms = new Set(listedBottoms(rows.map(rowText), end, LISTED_REACH, idle.volatile.below.commandList));
   for (let b = end - 2; b >= 0 && end - 1 - b <= popupReach(idle); b--) bottoms.add(b);
   const found = [...bottoms].flatMap((b) => interiorFrameAt(rows, b, idle) ?? []);
-  return found.length === 1 ? found[0]! : null;
+  const box = found.length === 1 ? found : found.filter((frame) => frame.popup?.named === true);
+  return box.length === 1 ? box[0]! : null;
 }
 
 function findLayout(rows: readonly FrameRow[], idle: IdleProfile): Frame | null {

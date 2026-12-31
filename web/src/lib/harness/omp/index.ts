@@ -86,8 +86,8 @@
 // THE WAY OUT OF A MODAL WE DID NOT LIFT. omp now declares `cancelKey: "Escape"` and
 // `modalOnScreen: ompModalOnScreen` (.adr/0053, .adr/0076), so an omp modal that stays raw gets the
 // unread-dialog card with one Escape button, never a card over a live composer: the card needs omp's
-// own key-hint footer on screen, naming its way out (modal.ts). `/tree` prints no such footer in
-// either capture, so it keeps no card.
+// own key-hint footer on screen, naming its way out (modal.ts). A few omp 19.9 screens print none, or clip it,
+// and count by their whole titled frame instead; omp 18's `/tree` keeps no card.
 //
 // The tool-approval dialog used to be the honest gap in the TESTED line: that `hasComposer` would
 // answer `false` on one was inferred from the other modals, and the premise it rested on, whether
@@ -134,8 +134,9 @@ import {
   stripRuleChrome,
 } from "./rule";
 import { rstrip } from "./markers";
-import { answerEditorDraft, answerEditorPrompt, locateAnswerEditor } from "./answer-editor";
+import { answerEditorDraft, answerEditorPrompt, commandEditorOnScreen, locateAnswerEditor } from "./answer-editor";
 import { decorateOmpDisplay, prepareOmpDisplay } from "./display";
+import { retryRowOnScreen } from "./retry-wait";
 import { ompModalOnScreen } from "./modal";
 import { detectApprovalRegion, dividedApprovalOnScreen } from "./approval";
 import { detectAskSelectRegion } from "./ask";
@@ -329,11 +330,13 @@ export const ompAdapter: HarnessAdapter = {
   extractInputDraft: (lines) => (hasComposer(lines) ? extractInputDraft(lines) : answerEditorDraft(lines)),
   // The reply path's pre-flight. Either input is a place typing belongs; their absence is exactly the
   // condition under which typing would land in a modal instead. The `ask` answer editor is an input,
-  // so it answers `true` here and never draws the unread-dialog card below.
+  // so it answers `true` here and never draws the unread-dialog card below. The same box opened by a command
+  // (`/goal`'s objective) is no answer to the agent, so it answers `false` and takes the card.
   // omp 19's Ask form with the keys (ask-form.ts) draws the empty composer under it, so it is ruled out first.
   composerReady: (lines) =>
     !askFormHasKeys(lines) &&
     !dividedApprovalOnScreen(lines) &&
+    !commandEditorOnScreen(lines) &&
     (hasComposer(lines) || locateAnswerEditor(lines) !== null),
   // The way OUT of an omp modal, for the unread-dialog card (.adr/0053, .adr/0076): omp's own footers
   // print it as `⎋ cancel` / `⎋ close` / `⎋ to close` (omp 18.4, `omp--v18-4-menu-model.txt`,
@@ -360,9 +363,10 @@ export const ompAdapter: HarnessAdapter = {
   // a long palette pushes that row out of range; the rule region ends one status row from the tail.
   // The answer editor's region is its last answer row, four rows above the tail.
   composerPrompt: (lines) => {
-    if (askFormHasKeys(lines)) return null;
+    if (askFormHasKeys(lines) || commandEditorOnScreen(lines)) return null;
     return hasComposer(lines) ? composerPrompt(lines) : answerEditorPrompt(lines);
   },
+  retryWaiting: (lines) => hasComposer(lines) && retryRowOnScreen(lines),
   // The composer inserts a raw newline; the answer editor SUBMITS on one (answer-editor.ts).
   newlineSubmits: (lines) => !hasComposer(lines) && locateAnswerEditor(lines) !== null,
   // Numbered paste chips contain no content evidence. Keep literal verification

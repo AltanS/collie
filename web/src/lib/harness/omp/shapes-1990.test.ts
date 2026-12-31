@@ -129,6 +129,44 @@ describe("omp 19.9.0: a dialog over the composer in every shape", () => {
     }
   });
 
+  // `/goal` with no text: its editor stands in the composer's place, an extension's rows still under it.
+  it("the goal editor over one to four footer rows has the Escape card, and over no other rows", () => {
+    const editor = rowsOf(readFileSync(join(DIR, "..", "panes", "omp--v19-9-0-goal-editor--w114.txt"), "utf8"));
+    const over = (footer: readonly string[]) => linesOf([...editor, ...footer].join("\n"));
+    for (const count of [0, 1, 2, 3, 4]) {
+      const lines = over(FOOTER.slice(0, count));
+      const card = cardOf(lines);
+      if (card.kind !== "unread-dialog") throw new Error(`no Escape card over ${String(count)} rows: ${card.kind}`);
+      expect(ompAdapter.composerReady!(lines)).toBe(false);
+      expect(isFree(surfaceOf(lines).surface)).toBe(false);
+    }
+    for (const [why, footer] of [
+      ["five", [...FOOTER, "  one │ more"]],
+      ["a row that is no status row", [FOOTER[0]!, "  done"]],
+      ["a shell prompt", [FOOTER[0]!, "  me │ garden $"]],
+    ] as const) {
+      expect(cardOf(over(footer)).kind, why).not.toBe("unread-dialog");
+      expect(isFree(surfaceOf(over(footer)).surface), why).toBe(false);
+    }
+  });
+
+  // Every shape but `band` keeps omp's status row under that editor; `rail`, `field` and `rule` a blank row over it.
+  it.each(["claude", "pi", "borderless", "rule", "field", "rail"])("%s: the goal editor over omp's status row has the Escape card", (look) => {
+    const editor = rowsOf(readFileSync(join(DIR, "..", "panes", "omp--v19-9-0-goal-editor--w114.txt"), "utf8"));
+    const status = rowsOf(raw(look, "draft-multiline")).at(-1)!;
+    for (const under of [[status], ["", status]]) {
+      const lines = linesOf([...editor, ...under].join("\n"));
+      expect(cardOf(lines).kind, `${String(under.length)} rows under it`).toBe("unread-dialog");
+      expect(ompAdapter.composerReady!(lines)).toBe(false);
+      expect(isFree(surfaceOf(lines).surface)).toBe(false);
+    }
+    for (const under of [["", "", status], ["done", status], [status, "me garden $ "]]) {
+      const lines = linesOf([...editor, ...under].join("\n"));
+      expect(cardOf(lines).kind).not.toBe("unread-dialog");
+      expect(isFree(surfaceOf(lines).surface)).toBe(false);
+    }
+  });
+
   it.each(LOOKS)("%s: a form left behind with a shell's rows under it is no card", (look) => {
     for (const state of ["ask-single", "approval-bash"]) {
       const rows = rowsOf(raw(look, state));
@@ -271,6 +309,16 @@ describe("omp 19.9.0: a draft typed at the desk in every shape", () => {
     expect(surfaceOf(linesOf(rows.join("\n"))).surface.composer).toBe("draft");
     const { surface } = surfaceOf(linesOf([...rows.slice(0, prompt + 1), "  and @", ...rows.slice(prompt + 1)].join("\n")));
     expect(surface.composer).toBe("unknown");
+  });
+
+  // The same two readings of a path that wrapped mid-name: its popup points at the file the text names, which
+  // tells the text's last row from the popup's first.
+  it.each(["rule", "borderless"] as const)("%s: a wrapped path over its own popup is read whole", (look) => {
+    const rows = rowsOf(raw(look, "path-popup"));
+    const prompt = rows.findIndex((row) => lineText(linesOf(row)[0]!).startsWith("❯ show me"));
+    const { surface, frame } = surfaceOf(linesOf([...rows.slice(0, prompt), "❯ /home/ada/garden/sta", "  te/uploads/leaf.png", "❯ leaf.png"].join("\n")));
+    expect(surface).toMatchObject({ modal: "none", composer: "draft" });
+    expect(frame?.interior.text.replace(/\s/gu, "")).toBe("/home/ada/garden/state/uploads/leaf.png");
   });
 
   // `idle.frame.popupFooter`: only a popup the text opened, and an extension's own rows under it.

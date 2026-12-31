@@ -605,6 +605,7 @@ export function SessionStream({
   asks,
   durable = false,
   questionPending = false,
+  retryWaiting = false,
   agent,
   pins,
   clearBottom,
@@ -682,6 +683,8 @@ export function SessionStream({
    * question itself, which the banner and the running question card carry.
    */
   questionPending?: boolean;
+  /** The terminal says the agent waits to send a failed request again (HarnessAdapter.retryWaiting): the working line says that instead. */
+  retryWaiting?: boolean;
   /** The pane's agent string, named in the shared-folder line ({@link sharedFolderLine}). */
   agent?: string;
   /**
@@ -1203,7 +1206,7 @@ export function SessionStream({
               "still going" looks the same wherever the stream says it. UNNAMED: it leads the word,
               and a name here is the state announced twice (status-badge.tsx § label). */}
           <StatusDot status="working" live className="size-2.5" />
-          <span>{t("chat.stream.working")}</span>
+          <span>{t(retryWaiting ? "chat.stream.retryWaiting" : "chat.stream.working")}</span>
         </div>
       ) : roomShown ? (
         // The working row's room before the pane works (M104): the same box and the same contents, unseen and unread,

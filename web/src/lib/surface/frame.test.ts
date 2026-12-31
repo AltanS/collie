@@ -1072,6 +1072,12 @@ describe("a box at its scroll height (`idle.frame.scroll`, omp gang 2026-10-25)"
     }
   });
 
+  it("marks omp 19.9.0's box scrolled at its 16 rows, a 4,200-character draft of which the end is in view", () => {
+    const frame = findInputFrame(surfaceRows("omp--draft-scrolled-4200-chars--v19.9.0.txt"), OMP);
+    expect(frame?.scrolled).toBe(true);
+    expect(frame?.interior.text.endsWith("Row 47: sow the beans t")).toBe(true);
+  });
+
   it("leaves a box that shows its whole draft unmarked, and every profile with no scroll", () => {
     expect(findInputFrame(fixtureRows("omp--draft-wrapped.txt"), OMP)?.scrolled).toBeUndefined();
     expect(findInputFrame(fixtureRows("omp--draft-single.txt"), OMP)?.scrolled).toBeUndefined();

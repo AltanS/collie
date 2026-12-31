@@ -432,6 +432,15 @@ const CARD_FIXTURES = {
       "omp--v19-9-0-ask-check-other--w88.txt",
       "omp--v19-9-0-ask-text--w114.txt",
       "omp--v19-9-0-ask-text-footer--w114.txt",
+      // omp 19.9.0's full-screen pickers, and the editor `/goal` opens: Escape is the way out of each.
+      "omp--v19-9-0-agent-hub--w114.txt",
+      "omp--v19-9-0-branch--w114.txt",
+      "omp--v19-9-0-copy--w114.txt",
+      "omp--v19-9-0-extensions--w114.txt",
+      "omp--v19-9-0-goal-editor--w114.txt",
+      "omp--v19-9-0-goal-editor--w60.txt",
+      "omp--v19-9-0-tree--w114.txt",
+      "omp--v19-9-0-tree--w60.txt",
       // omp 18.18.0's `nerd` review with every question unanswered: ask.ts reads only a complete review.
       "omp--v18-18-0-nerd-ask-review-unanswered--w250.txt",
       // omp 18.18.2's batch review with questions still unanswered: never lifted (lab, 2026-11-09).

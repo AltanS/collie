@@ -647,8 +647,8 @@ export interface SecretMask {
 
 /**
  * A box that stops growing at a height and scrolls its draft inside ({@link FrameLayout.scroll}).
- * OMP 18.6.1 and 18.12.6 cap their editor at 17 draft rows on a pane of 30 rows or more and keep the
- * cursor's rows in view: after typing, the LAST rows. A box read at that height may hold more text
+ * OMP 18.6.1 and 18.12.6 cap their editor at 17 draft rows on a pane of 30 rows or more, 19.9.0 at 16,
+ * and keep the cursor's rows in view: after typing, the LAST rows. A box read at that height may hold more text
  * above its first row, so the Send Protocol compares only the visible rows, against the end of the text
  * it typed, and empties such a box only when it knows how long the draft is.
  *
@@ -1176,6 +1176,13 @@ export interface Profile {
      * only with `block`: absent reads `breaks`.
      */
     readonly foldLines?: "breaks" | "lines";
+    /**
+     * True when the harness draws a long text into its box bit by bit, so that a read finds an empty box
+     * or a part of the text for longer than S1's bound on a loaded machine (OMP 19.9.0: 4,200 characters
+     * took 1.3 to 2.0 s, and longer at load 36). S1 then reads on once while the box holds a part of the
+     * typed text and nothing else, or when none of its reads came back. Optional.
+     */
+    readonly drawsLate?: true;
     /**
      * Characters whose presence on a short single-line send forces one bracketed paste (`pasteBlock`)
      * instead of typed keys, because the harness treats them as shortcuts when typed (#954). Optional,
@@ -2284,6 +2291,10 @@ export function parseProfile(raw: JsonValue): Profile {
     if (block === true && bracketed !== true) fail("paste.block", "needs paste.bracketed");
     paste = settleMs === undefined ? { bracketed: bracketed === true } : { bracketed: bracketed === true, settleMs };
     if (block === true) paste = { ...paste, block: true };
+    if (pasteNode.drawsLate !== undefined) {
+      if (pasteNode.drawsLate !== true) fail("paste.drawsLate", "must be true when present");
+      paste = { ...paste, drawsLate: true };
+    }
     const foldLines = pasteNode.foldLines;
     if (foldLines !== undefined) {
       if (foldLines !== "breaks" && foldLines !== "lines") fail("paste.foldLines", 'must be "breaks" or "lines"');

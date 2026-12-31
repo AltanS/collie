@@ -1414,7 +1414,10 @@ export function createPiReducer(): RowReducer {
     // writes. 47 of the 52 measured rows carry no turn at all, so usually this IS the row's only
     // entry; the five that carry both are why it is not simply the row's own id.
     const stopped = stopNote(m);
-    if (stopped !== null) entries.push({ uuid: `${uuid}:stop`, ts, role: "note", parts: [stopped] });
+    // omp writes no row for an attempt it retries, so an `error` row of its own is how the turn ended. `errorId`
+    // is a field only omp writes; pi logs every attempt, so its note claims nothing.
+    const failed = m.stopReason === "error" && typeof m.errorId === "number" ? ({ failed: true } as const) : {};
+    if (stopped !== null) entries.push({ uuid: `${uuid}:stop`, ts, role: "note", parts: [stopped], ...failed });
   }
 
   function push(line: string): Reduction {

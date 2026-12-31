@@ -140,7 +140,8 @@
 //   * THE SESSION ROW, `Approve <tool> for this session`, grants every later call of that tool for the
 //     rest of the session (`sessionApprovalScope`). It is a button like the others and keeps the screen's
 //     own words, in the position the screen gives it, between Approve and Deny. Tapping it walks one row.
-//   * THE FOOTER is one exact string (the keycaps follow the install's keybindings, symbol preset and
+//   * THE FOOTER is one exact string, whole or cut by omp to a narrow box (`…` at the end, the cut past `⎋ deny`;
+//     `omp--v19-9-0-approval-clipped--w60.txt`) (the keycaps follow the install's keybindings, symbol preset and
 //     platform, so anything else is another dialect and declines). omp 19.9.0 on macOS prints Ctrl as the
 //     keycap `⌃` (`⌃⏎/⌃Q approve`, `⌃O details`; `omp--v19-9-0-approval-pbash--w114.txt`); both spellings
 //     are read, never mixed. Under the box stand only the composer (its band and empty prompt row, or another
@@ -349,7 +350,7 @@ function detectBlankRowApproval(lines: StyledLine[]): ApprovalRegion | null {
 
 // ── The second shape: omp 18.12.6 ────────────────────────────────────────────────────────────────
 
-/** One preset's divided panel: its footer, exactly (see the header), and its pointer with the one space
+/** One preset's divided panel: its footer (whole or cut by omp, see `isFooterOf`), and its pointer with the one space
  *  omp puts before the label. A screen must match both from ONE preset (omp/keycaps.ts). */
 interface DividedPreset {
   footer: string;
@@ -365,6 +366,14 @@ const DIVIDED_PRESETS: readonly DividedPreset[] = OMP_GLYPH_PRESETS.flatMap((p) 
     pointer: `${p.pointer} `,
   })),
 );
+/** Whether `text` is the preset's footer as omp cuts it to a narrow box: a head of the same string ending in `…`. */
+function isCutFooter(text: string, { footer }: DividedPreset): boolean {
+  return text.length > 1 && text.endsWith("…") && footer.startsWith(text.slice(0, -1));
+}
+/** Whether `text` is the preset's footer, whole or cut. The cut must still name the way out: before `deny · ` it declines. */
+function isFooterOf(text: string, preset: DividedPreset): boolean {
+  return text === preset.footer || (isCutFooter(text, preset) && text.includes(" deny · "));
+}
 /** The divider over the footer. */
 const DIVIDER = /^├─+┤$/;
 /** The tool whose summary row is captured as the command itself: the divided shape lifts it whole. */
@@ -445,21 +454,22 @@ function dividedBottom(lines: StyledLine[], texts: string[]): number | null {
 
 /**
  * Whether a divided panel is on screen at all, lifted or not: its border at the tail, the divider, and a
- * footer that names `⎋ deny`. A panel the card declines (a clipped command, an unknown tool) still holds
+ * footer that names `⎋ deny`, or one omp cut before those words. A panel the card declines (a clipped command, an unknown tool) still holds
  * the keyboard, so this is what keeps a reply out of it and gets it the unread-dialog card.
  */
 export function dividedApprovalOnScreen(lines: StyledLine[]): boolean {
   const texts = lines.map((l) => rstrip(lineText(l)));
   const bottom = dividedBottom(lines, texts);
   if (bottom === null || bottom < 2 || !DIVIDER.test(texts[bottom - 2]!)) return false;
-  const footer = BOX_ROW.exec(texts[bottom - 1]!)?.[1];
-  return footer !== undefined && OMP_GLYPH_PRESETS.some((p) => footer.includes(` · ${p.escape} deny · `));
+  const footer = BOX_ROW.exec(texts[bottom - 1]!)?.[1]?.trim();
+  if (footer === undefined) return false;
+  return OMP_GLYPH_PRESETS.some((p) => footer.includes(` · ${p.escape} deny · `)) || DIVIDED_PRESETS.some((p) => isCutFooter(footer, p));
 }
 
 /**
  * The divided panel (omp 18.12.6). Fail closed, as the first shape: the border is the last non-blank
- * row, or sits over exactly the composer's band and empty prompt row; above it the footer (one exact
- * string), the divider, then the choices `Approve`, optionally `Approve <tool> for this session`, and
+ * row, or sits over exactly the composer's band and empty prompt row; above it the footer (one
+ * string, whole or cut to the box), the divider, then the choices `Approve`, optionally `Approve <tool> for this session`, and
  * `Deny` with exactly one pointer; above them one or two body rows (free text like the first shape's, the
  * right side not required, every byte of it in the signature) and the title. The card is
  * `Approve`, the session row when there is one, and `Deny` as Escape; no `clampedEnds` (the list wraps).
@@ -475,7 +485,7 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
   // 2. The footer and the divider over it.
   const footerRow = BOX_ROW.exec(texts[bottom - 1]!);
   if (footerRow === null) return null;
-  const preset = DIVIDED_PRESETS.find((p) => footerRow[1]!.trim() === p.footer);
+  const preset = DIVIDED_PRESETS.find((p) => isFooterOf(footerRow[1]!.trim(), p));
   if (preset === undefined || !DIVIDER.test(texts[bottom - 2]!)) return null;
 
   // 3. The choices, read up from the divider: Deny last, then `Approve`, with the session row between

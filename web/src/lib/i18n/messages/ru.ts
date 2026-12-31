@@ -873,6 +873,7 @@ export const ru: Dictionary = {
   "chat.empty.sharedFolder":
     "Две сессии {harness} используют эту папку, поэтому Collie не может понять, какая из них принадлежит этой панели. Запустите агента командой возобновления с ID сессии, и Collie прочитает нужную.",
   "chat.stream.working": "Выполняется…",
+  "chat.stream.retryWaiting": "Ожидание повторной попытки…",
   "chat.stream.questionPending": "В терминале ожидает вопрос. Ваше следующее сообщение ответит на него.",
   "chat.stream.queued": "Ожидание отправки",
   "chat.pin.label": "Ваш запрос",

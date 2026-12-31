@@ -663,6 +663,31 @@ describe("omp 19.9: a phone send in every composer shape", () => {
   const TWO = "first the mint\nthen the basil";
   const rowsOf = (look: string, state: string): string[] => fx(`omp--v19-9-0-shape-${look}-${state}--w114.txt`).replace(/\r/gu, "").trimEnd().split("\n");
 
+  /** `row` with `line` in place of `old`, its closing cap (`box`, `field`) kept on the capture's last column. */
+  const redrawn = (row: string, old: string, line: string): string => {
+    const at = row.indexOf(old);
+    const [before, after] = [row.slice(0, at), row.slice(at + old.length)];
+    const grown = line.length - old.length;
+    return before + line + after.replace(/ {2,}/u, (pad) => " ".repeat(Math.max(0, pad.length - grown)));
+  };
+
+  /** The rows omp shows of `text`: broken at words, a word wider than a row broken where the row ends, the last 16 rows in view. */
+  const ROW_CELLS = 108;
+  const inView = (text: string): string[] =>
+    text
+      .split("\n")
+      .flatMap((line) => {
+        const rows = [""];
+        for (const word of line.split(" ")) {
+          const joined = rows.at(-1) === "" ? word : `${rows.at(-1)!} ${word}`;
+          if (joined.length <= ROW_CELLS) rows[rows.length - 1] = joined;
+          else if (word.length <= ROW_CELLS) rows.push(word);
+          else rows.splice(-1, 1, ...joined.match(new RegExp(`.{1,${String(ROW_CELLS)}}`, "gu"))!);
+        }
+        return rows;
+      })
+      .slice(-16);
+
   /** A pane in `look`: its two-line capture with the box's own text drawn in, and `under(box)` in place of everything below the draft. */
   const lookPane = (look: string, under: (box: string) => readonly string[] | null = () => null): OmpPane => {
     const rows = rowsOf(look, "draft-multiline");
@@ -671,9 +696,9 @@ describe("omp 19.9: a phone send in every composer shape", () => {
     // The message sent stands over the composer's own first row, where it has one over the draft.
     const top = at - (["borderless", "field", "rail"].includes(look) ? 0 : 1);
     const drawn = (line: string, i: number, all: readonly string[]): string =>
-      i === (look === "box" && all.length === 1 ? -1 : 0) ? first.replace("first the mint", line) : second.replace("then the basil", line);
+      (look === "box" ? i < all.length - 1 : i === 0) ? redrawn(first, "first the mint", line) : redrawn(second, "then the basil", line);
     const pane = new OmpPane("\n╰─ ");
-    pane.render = () => [...rows.slice(0, top), ...pane.submitted.flatMap((text) => [...text.split("\n").map((row) => ` ${row}`), ""]), ...rows.slice(top, at), ...pane.box.split("\n").map(drawn), ...(under(pane.box) ?? rows.slice(at + 2))].join("\n");
+    pane.render = () => [...rows.slice(0, top), ...pane.submitted.flatMap((text) => [...text.split("\n").map((row) => ` ${row}`), ""]), ...rows.slice(top, at), ...inView(pane.box).map(drawn), ...(under(pane.box) ?? rows.slice(at + 2))].join("\n");
     const writeKeys = pane.writeKeys;
     pane.writeKeys = (paneId, keys) => {
       if (keys.includes("ctrl+j")) pane.box += "\n";
@@ -692,6 +717,110 @@ describe("omp 19.9: a phone send in every composer shape", () => {
     expect(answer.receipt).toMatchObject({ outcome: "sent" });
     expect(answer.receipt?.keys).toContain("ctrl+j");
     expect(pane.submitted).toEqual([TWO]);
+  });
+
+  // omp's box grows to 16 rows and then shows the end of the text only (`idle.frame.scroll`).
+  const LONG = Array.from({ length: 80 }, (_, i) => `Row ${String(i + 1)}: water the basil and mulch the mint before noon.`).join(" ").slice(0, 4200);
+
+  test.each(LOOKS)("%s: 4,200 characters go in once, unchanged", async (look) => {
+    const pane = lookPane(look);
+    const answer = await rig(pane).send(LONG);
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.submitted.length).toBe(1);
+    expect(pane.submitted[0] === LONG).toBe(true);
+  });
+
+  test.each(LOOKS)("%s: a row of the long text that is not as typed gets no submit key", async (look) => {
+    const pane = lookPane(look);
+    const render = pane.render;
+    pane.render = () => render().replace("Row 70:", "Row 07:");
+    const answer = await rig(pane).send(LONG);
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "mismatch" });
+    expect(pane.box === LONG).toBe(true);
+    expect(pane.submitted.length).toBe(0);
+  });
+
+  /** `look`'s pane under load: its first `slow` reads of the long text show only the part drawn so far. */
+  const slowPane = (look: string, slow: number): OmpPane => {
+    const pane = lookPane(look);
+    const render = pane.render;
+    let reads = 0;
+    pane.render = () => {
+      const whole = pane.box;
+      if (whole !== LONG || ++reads > slow) return render();
+      pane.box = whole.slice(0, Math.min(reads * 400, 4000));
+      const part = render();
+      pane.box = whole;
+      return part;
+    };
+    return pane;
+  };
+
+  // S1 has at most six reads: the seventh is one the send makes only because the box still holds a part.
+  test.each(LOOKS)("%s: 4,200 characters still being drawn when S1's reads end go in once", async (look) => {
+    const pane = slowPane(look, 6);
+    const answer = await rig(pane).send(LONG);
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.submitted.length).toBe(1);
+    expect(pane.submitted[0] === LONG).toBe(true);
+  });
+
+  test("a long text none of S1's reads came back for goes in once", async () => {
+    const pane = lookPane("claude");
+    let missed = 0;
+    const readGrid = pane.readGrid;
+    pane.readGrid = async (paneId, request) => {
+      const grid = await readGrid(paneId, request);
+      return pane.box === LONG && ++missed <= 6 && grid.ok ? muxOk({ ...grid.value, partial: true }) : grid;
+    };
+    const answer = await rig(pane).send(LONG);
+    expect(missed).toBeGreaterThan(6);
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.submitted.length).toBe(1);
+    expect(pane.submitted[0] === LONG).toBe(true);
+  });
+
+  test.each([
+    ["never shows the end of the text", Number.POSITIVE_INFINITY, "Row 70:"],
+    ["ends with a row that is not as typed", 6, "Row 07:"],
+  ])("a box that %s gets no submit key", async (_name, slow, row70) => {
+    const pane = slowPane("claude", slow);
+    const render = pane.render;
+    pane.render = () => render().replace("Row 70:", row70);
+    const answer = await rig(pane).send(LONG);
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "mismatch" });
+    expect(answer.receipt?.keys).toEqual(["probe", "Backspace"]);
+    expect(pane.box === LONG).toBe(true);
+    expect(pane.submitted.length).toBe(0);
+  });
+
+  // The path a sent photo is typed as: wider than a row, so it wraps mid-name, with its own popup under it.
+  const LEAF = `/home/ada/${"garden/".repeat(13)}state/uploads/w6-leaf-0d78fed8.png`;
+  const filePopup = (look: string): string[] =>
+    popupOf(look, "path-popup", "/etc/hosts").flatMap((row) => (plain(row).trim() === "hosts.equiv" ? [] : [row.replace("hosts", "w6-leaf-0d78fed8.png")]));
+
+  test.each(
+    LOOKS.flatMap((look) => [
+      [look, "a photo alone", LEAF],
+      [look, "a text and a photo", `what is on this leaf ${LEAF}`],
+      [look, "a long text and a photo", `${LONG} ${LEAF}`],
+    ]),
+  )("%s: %s goes in once over its path popup", async (look, _, text) => {
+    const pane = lookPane(look, (box) => (box.endsWith(LEAF) ? filePopup(look) : null));
+    const answer = await rig(pane).send(text);
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.submitted.length).toBe(1);
+    expect(pane.submitted[0] === text).toBe(true);
+  });
+
+  test.each([["an extension's footer rows", "footer-rule", 2], ["omp's status row", "claude", 1], ["a blank and omp's status row", "rail", 2]] as const)("the `/goal` editor over %s takes no text and no key", async (_name, look, under) => {
+    const editor = readFileSync(join(FIXTURES, "panes", "omp--v19-9-0-goal-editor--w114.txt"), "utf8").trimEnd();
+    const pane = new OmpPane([editor, ...rowsOf(look, "draft-multiline").slice(-under)].join("\n"));
+    const answer = await rig(pane).send("water the beds");
+    expect(answer.receipt).toMatchObject({ outcome: "refused", keys: [] });
+    expect(pane.readsSeen).toBeGreaterThan(0);
+    expect(pane.calls).toEqual([]);
+    expect(pane.keysSeen).toEqual([]);
   });
 
   test.each(LOOKS)("%s: a text that opens the @ popup goes in as typed", async (look) => {

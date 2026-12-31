@@ -193,7 +193,7 @@ it when the footer still names its way out.
 
 The first three keep the Escape card: the modal gate (`modal.ts`) accepts one task-mode segment,
 `Alt+P task model` or `Alt+P session model`, after the way out. The clipped picker gets no card,
-like `/tree`: nothing on screen names a key that closes it.
+like omp 18's `/tree`: nothing on screen names a key that closes it.
 
 ## The Nerd Font preset (omp `symbolPreset: nerd`), lifted since 2026-11-06
 

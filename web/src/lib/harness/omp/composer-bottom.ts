@@ -37,6 +37,22 @@ export function isExtensionRow(text: string): boolean {
   return EXTENSION_ROW.test(text) && !SHELL_MARK.test(text);
 }
 
+/** The row over the rows an extension adds at the end of `texts`, their last at `last`: at most
+ *  MAX_FOOTER_ROWS of them. `last` itself when there is none. */
+export function overExtensionRows(texts: readonly string[], last: number): number {
+  let row = last;
+  while (row > 0 && last - row < MAX_FOOTER_ROWS && isExtensionRow(texts[row]!)) row--;
+  return row;
+}
+
+/** The row over what may stand under the box of an editor that took the composer's place, the screen's last
+ *  row at `last`: omp's own status row, which every shape but `band` keeps, with a blank row over it or none;
+ *  or an extension's rows. */
+export function overFooter(lines: StyledLine[], texts: readonly string[], last: number): number {
+  if (last < 1 || !isStatusRow(lines[last]!)) return overExtensionRows(texts, last);
+  return isBlank(texts[last - 1]!) ? last - 2 : last - 1;
+}
+
 /** The tail window a dialog declares when its box ends at row `end`, over the working row and the composer
  *  (lib/tail-lines.ts): a rule shape with an extension's rows under it is taller than the bridge's six. */
 export function tailUnder(lines: StyledLine[], end: number): { bindTail?: number } {
@@ -80,8 +96,7 @@ export function readComposerBottom(lines: StyledLine[]): ComposerBottom | null {
     return readPrompt(texts, row - 1, true);
   }
 
-  let bottom = last;
-  while (bottom > 0 && last - bottom < MAX_FOOTER_ROWS && isExtensionRow(texts[bottom]!)) bottom--;
+  const bottom = overExtensionRows(texts, last);
   return bottom < last && RULE.test(texts[bottom]!) ? readRuled(texts, bottom, false) : null;
 }
 

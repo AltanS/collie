@@ -489,6 +489,8 @@ interface Spec14Case {
   readonly queueKey?: string;
   /** The pause after the text write the profile names (`paste.settleMs`, #507), where it names one. */
   readonly pasteSettleMs?: number;
+  /** `paste.drawsLate`, where the harness draws a long text bit by bit. */
+  readonly pasteDrawsLate?: true;
   /** A whole-text paste the profile measured (`paste.block`) and what its fold counts (`paste.foldLines`), plus optional `paste.blockChars`. */
   readonly pasteBlock?: { readonly foldLines: "breaks" | "lines"; readonly blockChars?: string };
 }
@@ -592,6 +594,7 @@ const SPEC14_CASES: readonly Spec14Case[] = [
   },
   {
     id: "omp",
+    pasteDrawsLate: true,
     binary: "omp",
     versionOutput: "omp/18.6.1\n",
     version: "18.6.1",
@@ -767,6 +770,7 @@ describe.each(SPEC14_CASES)("the $id profile (M56 spec 14)", (c) => {
       expectedPaste = { ...written, block: true, foldLines: c.pasteBlock.foldLines };
       if (c.pasteBlock.blockChars !== undefined) expectedPaste = { ...expectedPaste, blockChars: c.pasteBlock.blockChars };
     }
+    if (c.pasteDrawsLate === true) expectedPaste = { ...expectedPaste, drawsLate: true };
     expect(p.paste).toEqual(expectedPaste);
     expect(p.hooks).toBeDefined();
   });
@@ -876,7 +880,7 @@ describe("the frame schema of the interior walk (M56 spec 14)", () => {
   });
 
   it("reads a scrolling box (`scroll`, omp gang 2026-10-25) and refuses a bad one", () => {
-    expect(parseProfile(parseJsonObject(readFileSync(join(PROFILES_DIR, "omp.json"), "utf8"))!).idle.frame.scroll).toEqual({ keeps: "tail", rows: 17 });
+    expect(parseProfile(parseJsonObject(readFileSync(join(PROFILES_DIR, "omp.json"), "utf8"))!).idle.frame.scroll).toEqual({ keeps: "tail", rows: 16 });
     expect(parseProfile(rawClaude()).idle.frame.scroll).toEqual({ keeps: "tail", rows: 100, marker: "^↑ \\d+ more(?:\\s+─+\\s+\\S.*)?$" });
     expect(failure(change(rawClaude(), ["idle", "frame", "scroll"], { keeps: "head", rows: 17 })).path).toBe("idle.frame.scroll.keeps");
     expect(failure(change(rawClaude(), ["idle", "frame", "scroll"], { keeps: "tail", rows: 0 })).path).toBe("idle.frame.scroll.rows");

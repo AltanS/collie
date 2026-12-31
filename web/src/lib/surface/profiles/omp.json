@@ -45,7 +45,7 @@
       "maxWidgetRows": 12,
       "scroll": {
         "keeps": "tail",
-        "rows": 17
+        "rows": 16
       }
     },
     "frameAlternates": [
@@ -110,7 +110,7 @@
         "maxWidgetRows": 12,
         "scroll": {
           "keeps": "tail",
-          "rows": 17
+          "rows": 16
         }
       },
       {
@@ -131,6 +131,10 @@
         "continuationIndent": 2,
         "maxDraftRows": 40,
         "maxTailRows": 4,
+        "scroll": {
+          "keeps": "tail",
+          "rows": 16
+        },
         "popupFooter": {
           "pattern": "^ {2}\\S.* │ \\S",
           "maxRows": 4
@@ -158,6 +162,10 @@
         "continuationIndent": 0,
         "maxDraftRows": 30,
         "maxTailRows": 3,
+        "scroll": {
+          "keeps": "tail",
+          "rows": 16
+        },
         "popupFooter": {
           "pattern": "^ {2}\\S.* │ \\S",
           "maxRows": 4
@@ -188,7 +196,11 @@
         "continuation": "^\\s{0,2}(?<text>.*)$",
         "continuationIndent": 0,
         "maxDraftRows": 40,
-        "maxTailRows": 3
+        "maxTailRows": 3,
+        "scroll": {
+          "keeps": "tail",
+          "rows": 16
+        }
       },
       {
         "top": {
@@ -208,7 +220,11 @@
         },
         "continuationIndent": 2,
         "maxDraftRows": 40,
-        "maxTailRows": 3
+        "maxTailRows": 3,
+        "scroll": {
+          "keeps": "tail",
+          "rows": 16
+        }
       },
       {
         "walk": "interior",
@@ -220,7 +236,7 @@
           "flush": "^ (?:.*[│┃]|※ recap: \\S.*)$"
         },
         "prompt": {
-          "pattern": "^▐(?: (?<draft>(?:(?!\\s{8,}\\S).)*))?(?:\\s{8,}\\S.*|\\s*▌)?$",
+          "pattern": "^▐(?: (?<draft>(?:(?!\\s{8,}\\S).)*?))?(?:\\s{8,}\\S.*|\\s*▌)?$",
           "column": 0
         },
         "bottom": {
@@ -230,10 +246,14 @@
           "open": true
         },
         "rows": "^(?:▐.*|\\s*)$",
-        "continuation": "^▐ ?(?<text>(?:(?!\\s{8,}\\S).)*)(?:\\s{8,}\\S.*|\\s*▌)?$",
+        "continuation": "^▐ ?(?<text>(?:(?!\\s{8,}\\S).)*?)(?:\\s{8,}\\S.*|\\s*▌)?$",
         "continuationIndent": 0,
         "maxDraftRows": 40,
         "maxTailRows": 3,
+        "scroll": {
+          "keeps": "tail",
+          "rows": 16
+        },
         "popupFooter": {
           "pattern": "^ {2}\\S.* │ \\S",
           "maxRows": 4
@@ -263,6 +283,10 @@
         "continuationIndent": 0,
         "maxDraftRows": 40,
         "maxTailRows": 3,
+        "scroll": {
+          "keeps": "tail",
+          "rows": 16
+        },
         "popupFooter": {
           "pattern": "^ {2}\\S.* │ \\S",
           "maxRows": 4
@@ -291,6 +315,10 @@
         "continuationIndent": 0,
         "maxDraftRows": 40,
         "maxTailRows": 3,
+        "scroll": {
+          "keeps": "tail",
+          "rows": 16
+        },
         "popupFooter": {
           "pattern": "^ {2}\\S.* │ \\S",
           "maxRows": 4,
@@ -321,6 +349,10 @@
         "continuationIndent": 0,
         "maxDraftRows": 40,
         "maxTailRows": 3,
+        "scroll": {
+          "keeps": "tail",
+          "rows": 16
+        },
         "popupFooter": {
           "pattern": "^ {2}\\S.* │ \\S",
           "maxRows": 4,
@@ -329,13 +361,14 @@
       },
       {
         "walk": "interior",
-        "note": "The prompt-style answer editor (pi-tui overlays/hook-editor.ts, promptStyle) that the ask tool opens for `Other (type your own)` and `n note`, in the composer's place. Captured on OMP 18.4.4, 18.4.10 and 18.16.0 (issue 704, 2026-11-05): the title border, a spacer, the `> ` gutter row and its wrapped rows indented by the gutter's width, a spacer, the hint `<enter> or <follow-up> submit  <cancel> cancel  <external> external editor`, a spacer and a closed bottom border. Only the prompt-style branch prints ` or ` before `submit`: the hook-style editor, whose Enter inserts a newline, joins its keys with `/`, so that row is what names this box. The title is not read. Ctrl+Q, the follow-up chord, submits in both editor modes, and a raw line feed (Ctrl+J) submits this one too, so a text of more than one line is refused.",
+        "note": "The prompt-style answer editor (pi-tui overlays/hook-editor.ts, promptStyle) that the ask tool opens for `Other (type your own)` and `n note`, in the composer's place. Captured on OMP 18.4.4, 18.4.10 and 18.16.0 (issue 704, 2026-11-05): the title border, a spacer, the `> ` gutter row and its wrapped rows indented by the gutter's width, a spacer, the hint `<enter> or <follow-up> submit  <cancel> cancel  <external> external editor`, a spacer and a closed bottom border. Only the prompt-style branch prints ` or ` before `submit`: the hook-style editor, whose Enter inserts a newline, joins its keys with `/`, so that row is what names this box. The title is not read. A `▏` before the padding is omp's software caret (19.9.0), no part of the answer. Ctrl+Q, the follow-up chord, submits in both editor modes, and a raw line feed (Ctrl+J) submits this one too, so a text of more than one line is refused.",
         "top": {
-          "pattern": "^╭─ \\S.*─╮$",
+          "pattern": "^╭─ (?!Goal objective |Goal budget \\(|Enter custom review instructions )\\S.*─╮$",
+          "note": "The titles left out are the same box opened by a command (`/goal`, its budget, `/review`): no answer to the agent, so it stays a screen Collie does not type into (commandEditorOnScreen in omp/answer-editor.ts keeps the same list).",
           "column": 0
         },
         "prompt": {
-          "pattern": "^│ > (?<draft>.*?)(?<border>\\s*│)$",
+          "pattern": "^│ > (?<draft>.*?)(?<border>▏?\\s*│)$",
           "column": 0
         },
         "bottom": {
@@ -350,7 +383,7 @@
           "maxPad": 1,
           "hint": true
         },
-        "continuation": "^│ {3}(?<text>.*?)(?<border>\\s*│)$",
+        "continuation": "^│ {3}(?<text>.*?)(?<border>▏?\\s*│)$",
         "continuationIndent": 2,
         "ownPrompt": true,
         "maxDraftRows": 60,
@@ -570,7 +603,8 @@
     "note": "M56 spec 01 lab, 2026-10-15, omp: inert in every dialog without a text field on Herdr, tmux and zellij; the box shows it as `╰─ ⌁`; the /model picker takes Backspace, so a probe there fails safe; fallback ¤; live sends passed on omp 18.6.1 only, above the ledger range 18.4.0 to 18.4.10, so the probe stays on until a send passes inside it"
   },
   "paste": {
-    "bracketed": true
+    "bracketed": true,
+    "drawsLate": true
   },
   "hooks": {},
   "mention": {

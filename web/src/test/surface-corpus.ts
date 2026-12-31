@@ -26,6 +26,22 @@ export const SURFACE_FIXTURES_DIR = join(FIXTURES_DIR, "surface");
  */
 export const CUES_BLIND = new Map<string, string>([
   [
+    "omp--v19-9-0-agent-hub--w114.txt",
+    "omp 19.9's `/hub` prints its key hints in no form the cues know; omp's adapter knows the box by its title",
+  ],
+  [
+    "omp--v19-9-0-copy--w114.txt",
+    "omp 19.9's `/copy` prints its key hints in no form the cues know; omp's adapter knows the picker between its rules",
+  ],
+  [
+    "omp--v19-9-0-tree--w114.txt",
+    "omp 19.9's `/tree` at 114 columns names no key that closes it; omp's adapter knows the box by its title and its help",
+  ],
+  [
+    "omp--v19-9-0-tree--w60.txt",
+    "omp 19.9's `/tree` at 60 columns names no key that closes it; omp's adapter knows the box by its title and its help",
+  ],
+  [
     "omp--v19-9-0-w-resume--w60.txt",
     "omp's 19.9 `/resume` at 60 columns clips its hint row before `⎋ cancel`, so no cue reads a way out; omp's adapter knows the box by its title",
   ],

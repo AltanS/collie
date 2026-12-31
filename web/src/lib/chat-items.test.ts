@@ -36,6 +36,12 @@ describe("itemsOf", () => {
   it("reads a machine note as a notice, never as speech", () => {
     const [item] = itemsOf(entry({ role: "note", parts: [{ kind: "text", text: "injected" }] }));
     expect(item).toMatchObject({ kind: "notice", note: true });
+    expect(item).not.toHaveProperty("failed");
+  });
+
+  it("keeps the mark of a note that is the error the turn ended on", () => {
+    const [item] = itemsOf(entry({ role: "note", failed: true, parts: [{ kind: "text", text: "400 bad request" }] }));
+    expect(item).toMatchObject({ kind: "notice", note: true, failed: true });
   });
 
   it("reads a compaction as ONE marker without its recap, unless the recap is asked for", () => {

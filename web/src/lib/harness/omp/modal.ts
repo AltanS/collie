@@ -48,14 +48,18 @@
 // whole form at the tail with its pointer on an option, over omp's working row, which opens with the
 // escape keycap. A form with no pointer has given the keys back to the composer and does not count.
 //
-// What this does NOT cover, said plainly: `/tree`. Neither tree capture (`omp--tree.txt`,
-// `omp--v18-4-tree.txt`) prints a way out at all: omp clips its hint row, and neither ends in an Esc
-// segment. The picker gets no card from this module and stays the raw mirror it is today. Declaring it
-// from its title instead would be reading a screen from one line, which is the failure ADR 0053 names.
+// Screens with no readable way out count by their whole frame, never by a title alone (the failure ADR 0053
+// names): every row from the title to the box's bottom, at the tail. omp 19.9.0's `/tree`, `/hub` and
+// `/extensions` (`titledPickerOnScreen`), and its `/branch` and `/copy`, which are framed by rules
+// (`transcriptPickerOnScreen`). Editors a command opens are answer-editor.ts's (`commandEditorOnScreen`).
+//
+// What this does NOT cover, said plainly: omp 18's `/tree` (`omp--tree.txt`, `omp--v18-4-tree.txt`). It
+// clips its help row where 19.9 wraps it, so nothing on it is whole evidence and it stays the raw mirror.
 //
 // Pure functions over `StyledLine[]`. No I/O.
 
 import type { StyledLine } from "../../blocks";
+import { commandEditorOnScreen } from "./answer-editor";
 import { dividedApprovalOnScreen } from "./approval";
 import { askFormHasKeys } from "./ask-form";
 import { isBlank, lineText, rstrip } from "./markers";
@@ -165,6 +169,17 @@ function footerOfRow(text: string): OmpFooter | null {
  *  lists print no key hints at all, and a narrow `/resume` clips its hints mid-word. */
 const PICKER_TITLE = /^╭─ (?:Resume Session \((?:current folder|all projects)\)|Select provider to (?:login|logout)) ─+╮$/;
 
+/** omp 19.9's boxed screens with a divider: their key hints are clipped on a narrow pane, or name no way out. */
+const SCREEN_TITLE = /^╭─ (Session Tree|Agent Hub(?: · [^│]+)?|Extension Control Center) [─┬]+╮$/;
+
+/** The last words of `/tree`'s help, which 19.9 wraps to the box and 18.x cuts off. */
+const TREE_HELP_END = "Type to search";
+
+/** omp 19.9's `/branch` and `/copy`: the title between two rules, and the counter row over the last rule. */
+const FULL_RULE = /^─{8,}$/;
+const TRANSCRIPT_TITLE = /^ \S+ (?:Rewind · pick the point to continue from|Copy · pick what to put on the clipboard)$/;
+const TRANSCRIPT_FOOTER = /^ (?:filter: .* )?\d+\/\d+ {2}↑\/↓ (?:step|block)(?: |$)/;
+
 /** A session row of the 19.9 `/resume`: its size (and model) flush against the right of the frame. The
  *  18.x picker pads its two-row entries from the left, so none of its rows ends this way. */
 const FLUSH_SESSION_ROW = /  \d+(?:\.\d+)?[KMG]?B(?:  [^\s█│]+)?[█│]? │$/;
@@ -184,25 +199,47 @@ function titledPickerOnScreen(lines: StyledLine[]): boolean {
   const under = rows.slice(bottom + 1, end);
   if (under.length > 2 || under.some((t) => isBlank(t) || COMPOSER_ROW.test(t))) return false;
   let flush = false;
+  let divided = false;
   for (let i = bottom - 1; i >= 0; i--) {
     // Rows under a `/resume` box are believed only over the 19.9 list: an 18.x picker's footer names
     // the way out itself, so with rows under it that box is scrollback.
-    if (PICKER_TITLE.test(rows[i]!)) return under.length === 0 || flush || !rows[i]!.includes("Resume Session");
-    if (!/^│.*│$/.test(rows[i]!)) return false;
+    if (PICKER_TITLE.test(rows[i]!)) return !divided && (under.length === 0 || flush || !rows[i]!.includes("Resume Session"));
+    const screen = SCREEN_TITLE.exec(rows[i]!)?.[1];
+    if (screen !== undefined) return divided && (screen !== "Session Tree" || treeHelpIsWhole(rows.slice(i + 1, bottom)));
+    if (/^├.*┤$/.test(rows[i]!)) divided = true;
+    else if (!/^│.*│$/.test(rows[i]!)) return false;
     flush ||= FLUSH_SESSION_ROW.test(rows[i]!);
   }
   return false;
 }
 
+/** Whether the rows between `/tree`'s title and its search field hold the help to its end, over more rows than 18.x's one. */
+function treeHelpIsWhole(body: string[]): boolean {
+  const search = body.findIndex((t) => t.startsWith("│ Search:"));
+  const help = body.slice(0, Math.max(0, search)).map((t) => t.slice(1, -1).trim());
+  return help.filter((t) => t !== "").length > 1 && help.join(" ").endsWith(TREE_HELP_END);
+}
+
+/** `/branch` or `/copy` over the whole pane: the last rule at the tail, the counter row, and the title above. */
+function transcriptPickerOnScreen(lines: StyledLine[]): boolean {
+  const rows = lines.map((l) => rstrip(lineText(l)));
+  const end = rows.findLastIndex((t) => !isBlank(t));
+  if (end < 4 || !FULL_RULE.test(rows[end]!) || !TRANSCRIPT_FOOTER.test(rows[end - 1]!)) return false;
+  return rows.some(
+    (t, i) => i > 0 && i < end - 2 && TRANSCRIPT_TITLE.test(t) && rows[i - 1] === rows[end] && rows[i + 1] === rows[end],
+  );
+}
+
 /**
  * Whether one of omp's modals is on screen: a footer that names its own way out, at the tail. See the
- * header for what that means, why those spellings are the whole list, and why `/tree` is not on it.
+ * header for what that means, why those spellings are the whole list, and which screens count by their frame.
  */
 export function ompModalOnScreen(lines: StyledLine[]): boolean {
   // omp 19's Ask form prints no footer at all. The whole box, holding the keys, at the tail over omp's
   // working row and its escape keycap, is the evidence instead (ask-form.ts), its questions read or not.
   if (askFormHasKeys(lines)) return true;
-  if (titledPickerOnScreen(lines)) return true;
+  if (titledPickerOnScreen(lines) || transcriptPickerOnScreen(lines)) return true;
+  if (commandEditorOnScreen(lines)) return true;
   // The divided approval's footer ends on no way out, and the composer is drawn under its box.
   if (dividedApprovalOnScreen(lines)) return true;
   let seen = 0;

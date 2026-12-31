@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parseAnsi } from "../../ansi";
 import { lineText, splitLines, type StyledLine } from "../../blocks";
 import { promptsEqual } from "../prompt-model";
-import { detectApproval, detectApprovalRegion } from "./approval";
+import { detectApproval, dividedApprovalOnScreen, detectApprovalRegion } from "./approval";
 import { ompAdapter, ompBuildBlocks } from "./index";
 import { ompModalOnScreen } from "./modal";
 import { hasComposer as hasBoxComposer, locateComposer } from "./chrome";
@@ -68,6 +68,7 @@ const LIFTED = [
 const V19_9 = [
   "pbash", "pbash-footer-rows", "pwrite", "pwrite-footer-rows", "pedit", "pedit-footer-rows", "planmode-footer-rows",
 ].map((n) => `omp--v19-9-0-approval-${n}--w114.txt`);
+const CUT_FOOTER = [60, 64, 88].map((w) => `omp--v19-9-0-approval-clipped--w${w}.txt`);
 // omp 18.6.1's `Allow tool: goal`: no body rows at all (approval.ts, BODYLESS_TOOLS).
 const GOAL = ["omp--v18-6-1-approval-goal--w120.txt"];
 
@@ -554,7 +555,7 @@ describe("the grammar claims nothing else in the corpus", () => {
     const all = readdirSync(PANES_DIR).filter((f) => f.endsWith(".txt"));
     expect(all.length).toBeGreaterThan(300);
     const lifted = all.filter((name) => detectApproval(load(name)) !== null);
-    expect(lifted.toSorted()).toEqual([...LIFTED, ...GOAL, ...DIVIDED, ...TASK, ...DIVIDED_18_18, ...V19_9].toSorted());
+    expect(lifted.toSorted()).toEqual([...LIFTED, ...GOAL, ...DIVIDED, ...TASK, ...DIVIDED_18_18, ...V19_9, ...CUT_FOOTER].toSorted());
   });
 });
 
@@ -961,6 +962,43 @@ describe("omp 19.9.0 approval captures", () => {
   });
 
   const mac = (over: Parameters<typeof panel>[0] = {}) => detectApproval(fromTexts(panel({ footer: MAC_FOOTER, ...over })));
+
+  it.each([60, 64, 88])("at %i columns omp cuts the footer with `…`: the same card, all three buttons", (cols) => {
+    const lines = load(`omp--v19-9-0-approval-clipped--w${cols}.txt`);
+    const model = detectApproval(lines)!;
+    expect(model.question).toBe("Allow tool: bash\nCommand: echo tomatoes basil peppers");
+    expect(model.options.map((o) => [o.label, o.keys])).toEqual([
+      ["Approve", ["Enter"]],
+      ["Approve bash for this session", ["Down", "Enter"]],
+      ["Deny", ["Escape"]],
+    ]);
+    expect(ompAdapter.composerReady!(lines)).toBe(false);
+  });
+
+  it("takes a cut footer only as a head of the one omp prints, past `⎋ deny`", () => {
+    const cut = (n: number): string => `${MAC_FOOTER.slice(0, n)}…`;
+    const deny = MAC_FOOTER.indexOf(" deny · ") + " deny · ".length;
+    expect(mac({ footer: cut(deny) })).not.toBeNull();
+    expect(mac({ footer: cut(MAC_FOOTER.length - 1) })).not.toBeNull();
+    expect(mac({ footer: cut(deny - 1) })).toBeNull();
+    expect(mac({ footer: "…" })).toBeNull();
+    // Cut with no mark, a word changed before the cut, or words omp never prints.
+    expect(mac({ footer: MAC_FOOTER.slice(0, deny + 4) })).toBeNull();
+    expect(mac({ footer: cut(deny + 4).replace("approve", "accept") })).toBeNull();
+    expect(mac({ footer: `${MAC_FOOTER} and more…` })).toBeNull();
+  });
+
+  // Cut before `deny` there is no card, but the dialog still holds the keys: nothing may be typed into it.
+  it("a footer cut before `⎋ deny` gets no card, and still keeps a reply out", () => {
+    for (const keep of [12, MAC_FOOTER.indexOf(" deny · ")]) {
+      const lines = fromTexts(panel({ footer: `${MAC_FOOTER.slice(0, keep)}…` }));
+      expect(detectApproval(lines)).toBeNull();
+      expect(dividedApprovalOnScreen(lines)).toBe(true);
+      expect(ompAdapter.composerReady!(lines)).toBe(false);
+    }
+    expect(dividedApprovalOnScreen(fromTexts(panel({ footer: "…" })))).toBe(false);
+    expect(dividedApprovalOnScreen(fromTexts(panel({ footer: "some words of a table…" })))).toBe(false);
+  });
 
   it("a footer mixing the two spellings of Ctrl is no footer omp prints", () => {
     expect(mac()).not.toBeNull();

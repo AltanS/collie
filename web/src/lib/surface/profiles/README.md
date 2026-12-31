@@ -62,6 +62,7 @@ need a rule to be read right.
 
 - `paste.block` says the harness takes one bracketed paste of a whole text and folds a long one into `collapse.pattern`. A `collapse.pattern` with a `chars` group checks that count against the pasted text's length (`agy` folds a line past 1,000 characters to `[Pasted text #N C chars]`).
 - `paste.foldLines` says what the fold's `lines` group counts: `breaks` (the default, Claude Code) or `lines` (opencode, agy). It needs `paste.block`.
+- `paste.drawsLate: true` says the harness draws a long text into its box bit by bit (OMP took 1.3 to 2.0 s for 4,200 characters, longer on a loaded machine). While the box holds only a part of the typed text when S1's reads end, or none of them came back, S1 reads on for up to 3.2 s; Enter still waits for the same exact match. The field may only be `true`.
 - `paste.blockChars` lists characters that force even a short single-line send through `pasteBlock` instead of typed keys (for example, `agy` binds typed `\u201c` and `\u2018` as shortcuts, #954). Reserved leads still stay typed. It needs `paste.block`.
 - `idle.frame.scroll.promptMarker` names a scroll indicator drawn inside the prompt row while the prompt row stays in view (`agy` draws `> ↑ N more lines` over the visible tail rows). When the prompt row matches it and at least one row stands below it, the marker row stays out of `interior.text` and the frame reads `scrolled: true`.
 

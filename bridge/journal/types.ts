@@ -133,6 +133,11 @@ export interface TranscriptEntry {
    */
   abandoned?: true;
   /**
+   * This note is the error a turn ended on, one the program does not retry. A view shows it as an error and never
+   * folds it. ABSENT when false. Only omp's log says so (journal/pi.ts).
+   */
+  failed?: true;
+  /**
    * The text of this turn is still growing: the program has written part of it and will rewrite it under the same
    * id. A view draws a cursor and no time until it goes. ABSENT when false. Only a durable pane sets it (WIRE.md 7.15).
    */

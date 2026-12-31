@@ -107,6 +107,10 @@ describe("what a block says about itself", () => {
     expect(itemTitle(user)).toBe("Your message");
     expect(itemTitle(reply)).toBe("Reply");
     expect(itemTitle(tool)).toBe("Tool: git");
+    const edit = { id: "e:0", kind: "tool", tool: { kind: "edit", path: "/a.ts", added: 1, removed: 0 } } as const;
+    expect(itemTitle({ ...edit, status: "done" })).toBe("Tool: Edited");
+    expect(itemTitle({ ...edit, status: "running" })).toBe("Tool: Edit");
+    expect(itemCopyText({ ...edit, status: "denied" })).toMatch(/^Edit: /);
     expect(itemTitle({ id: "o:0", kind: "tool", status: "done", tool: { kind: "other", name: "Skill", summary: "x" } })).toBe("Tool: Skill");
   });
 
