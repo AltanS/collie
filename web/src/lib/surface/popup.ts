@@ -23,6 +23,11 @@ export interface PopupRead {
   /** The box was empty: the rows are left from a text that is gone. */
   readonly stale: boolean;
   /**
+   * The command key submits the text as typed although the popup is open: the pointed entry already is the last
+   * name of a text that starts with `/` (a rule with `closedWhenTyped`). Absent otherwise.
+   */
+  readonly submitsAsTyped?: true;
+  /**
    * Over a layout's footer rows ({@link PopupFooter}): how many of the popup's last rows may be footer rows
    * instead, since they have both shapes. Absent when none does.
    */
@@ -73,7 +78,7 @@ export function popupUnder(texts: readonly string[], bottom: number, text: strin
   if (end < first || tail - first > popups.maxRows) return null;
   const empty = text.trim().length === 0;
   for (const { rule, text: opens, rows } of compiled(popups)) {
-    if (empty ? rule.staleWhenEmpty !== true : !opens.test(text.trimEnd())) continue;
+    if (empty && rule.staleWhenEmpty !== true) continue;
     let pointed = -1;
     let entry: string | undefined;
     let all = true;
@@ -91,11 +96,17 @@ export function popupUnder(texts: readonly string[], bottom: number, text: strin
         entry = row.groups.entry;
       }
     }
-    // A popup that completes the last word is closed when that word already is the pointed entry.
-    if (all && rule.closedWhenTyped === true && entry !== undefined && text.trimEnd().endsWith(`/${entry}`)) continue;
     if (!all || pointed < 0) continue;
+    // The pointed entry is the text's last name. White space is ignored: a box wraps a long path mid-name and
+    // its text then holds a space there, which a rule's `text` would not match.
+    const named = rule.closedWhenTyped === true && entry !== undefined && text.replace(/\s+/gu, "").endsWith(`/${entry.replace(/\s+/gu, "")}`);
+    if (!empty && !named && !opens.test(text.trimEnd())) continue;
     const loose = last + 1 - Math.max(tail, pointed + 1);
-    const read: PopupRead = { name: rule.name, first, last, pointed, stale: empty };
+    // A popup that completes the last word lets the command key through once that word already is the pointed
+    // entry, in a leading-slash text only; anywhere else the key applies the row and submits nothing.
+    const typed = named && text.trimStart().startsWith("/") && !text.includes("\n");
+    const plain: PopupRead = { name: rule.name, first, last, pointed, stale: empty };
+    const read: PopupRead = typed ? { ...plain, submitsAsTyped: true } : plain;
     return loose > 0 ? { ...read, loose } : read;
   }
   return null;

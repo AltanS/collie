@@ -348,9 +348,9 @@ export interface PopupRule {
    */
   readonly staleWhenEmpty?: true;
   /**
-   * The popup completes the last word of the text, and it is closed once that word is already the pointed entry: the
-   * text ends with the pointed row's `entry` group after a `/` (OMP 18.12.6 closes its path popup and Enter submits
-   * the text when the typed path equals the one entry). Needs the group `entry` in `rows`. Optional.
+   * The popup completes the last word of the text, and its command key submits the text as typed once that word is
+   * already the pointed entry: a text that starts with `/` and ends with the pointed row's `entry` group after a `/`
+   * (OMP, which keeps its path popup open under such a text). Needs the group `entry` in `rows`. Optional.
    */
   readonly closedWhenTyped?: true;
 }

@@ -2682,6 +2682,11 @@ function commandSettles(state: RunState): boolean {
   return state.command && state.match?.profile.idle.volatile.below.commandList !== undefined;
 }
 
+/** Whether Enter would act on a popup under the box instead of submitting the typed `lines` as they are. */
+function popupTakesEnter(snap: Snap, lines: readonly string[]): boolean {
+  return snap.popup !== null && !(snap.popup.submitsAsTyped === true && lines.length === 1);
+}
+
 /** Whether a read shows no list at the box: no command list, no popup, no pointer cue under the box. */
 function noListAtBox(snap: Snap): boolean {
   return snap.commandList === null && snap.listAnyText === null && snap.ownList === null && snap.popup === null && snap.belowCues === "none";
@@ -5523,7 +5528,7 @@ export class SendProtocol {
    * was never remembered, and text edited there no longer matches, so both refuse `draft_present`.
    */
   private finishesOwnText(state: RunState, s0: Snap, lines: readonly string[]): boolean {
-    if (s0.otherScreen !== null || s0.notice !== null || s0.popup !== null || s0.surface.modal !== "none") return false;
+    if (s0.otherScreen !== null || s0.notice !== null || popupTakesEnter(s0, lines) || s0.surface.modal !== "none") return false;
     return this.ownTextInBox(state, s0, lines);
   }
 
@@ -6736,7 +6741,7 @@ export class SendProtocol {
     const { match } = state;
     const located = this.typedBox(state, s0, holds, lines);
     // A popup first, as at the end of the typing: the command key is Enter, and Enter acts on the popup. A popup is no command list.
-    if (state.command && s0.popup !== null) {
+    if (state.command && popupTakesEnter(s0, lines)) {
       throw new Ended("refused", "not_free", { surface: s0.surface, framed: true, rowsHash: s0.rowsHash, detail: POPUP_AT_ENTER });
     }
     // Enter on a command whose list points at another one runs that one: the person picks it with the keys or discards the text.
@@ -7622,7 +7627,7 @@ export class SendProtocol {
       // A command commits with the command key, and Enter acts on an open popup (the profile's `submitIgnores`
       // is its submit key's only). The popup's rows are no cue, so this is where the refusal stands. It comes
       // first: a popup is no command list, and rows that read as both are the popup (the receipt says so).
-      popupOpen = command && snap.popup !== null;
+      popupOpen = command && popupTakesEnter(snap, lines);
       if (popupOpen) {
         elsewhere = false;
         why = "modal_cue";
