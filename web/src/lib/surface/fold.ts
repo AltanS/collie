@@ -322,14 +322,13 @@ function nothingNew(rows: readonly FrameRow[], found: Frame, idle: IdleProfile, 
  * start under it, and then that row counts as new. All below the run is new, a row that reads like an old one too.
  * New text with no blank row between it and the run, at either end, is read with that block of the run, since one of
  * a dialog's own rows may be the one that matched. Blank rows are left out: a few in a row end the run of rows a dialog is looked for in.
- * Where snow falls (`idle.volatile.above.snow`) both screens are compared with it taken off, but a mark in front of a
- * row's text stays: a new option that starts with `*` must not read as an old row without it. The rows returned keep the snow.
+ * Where snow falls (`idle.volatile.above.snow`) both screens are compared with the marks after a row's last text taken
+ * off. A mark before or inside the text stays: `❯ * Allow` is an option of its own, not the old `❯   Allow`. The rows
+ * returned keep the snow.
  */
 function rowsSince(above: readonly FrameRow[], before: readonly string[], snow: boolean): readonly FrameRow[] {
-  const read = (text: string): string => {
-    const still = snow ? snowless(text) : text;
-    return still === "" || still.search(/\S/u) === text.search(/\S/u) ? still : text;
-  };
+  // `snowless` keeps the columns, so its length is where the row's last text ends.
+  const read = (text: string): string => (snow ? text.slice(0, snowless(text).length) : text);
   const texts = above.map((row) => read(rowText(row).trimEnd()));
   const stood = before.map(read);
   let start = 0;

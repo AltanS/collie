@@ -294,11 +294,16 @@ describe("a long send with the person's own rows on the screen", () => {
   });
 
   // The snow's marks are `*`, `\u273b` and one-dot braille: an option may start with one.
-  test.each(["  * Deny", "  \u273b Deny"])("a new list whose option starts with a snow mark (%s), beside an old row without it: no Enter", async (option) => {
+  test.each([
+    [["\u276f Allow", "    Deny"], ["\u276f Allow", "  * Deny"]],
+    [["\u276f Allow", "    Deny"], ["\u276f Allow", "  \u273b Deny"]],
+    [["\u276f   Allow", "  Deny"], ["\u276f * Allow", "  Deny"]],
+    [["\u276f Allow   it", "  Deny"], ["\u276f Allow * it", "  Deny"]],
+  ])("the old rows %j, then a dialog that differs by a snow mark %j: no Enter", async (old, dialog) => {
     const pane = new ScrolledClaudePane("claude");
-    pane.transcript = ["\u276f Allow", "    Deny", ""];
+    pane.transcript = [...old, ""];
     pane.afterInput = (p) => {
-      if (p.box.length >= LONG.length) p.transcript = ["\u276f Allow", option, ""];
+      if (p.box.length >= LONG.length) p.transcript = [...dialog, ""];
     };
     const { protocol } = rig({ pane, version: "2.1.358" });
     const { receipt } = await protocol.handle({ id: "own-rows-000007", text: LONG, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
