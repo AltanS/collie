@@ -114,7 +114,7 @@ export interface Frame {
    * rest of a status row. Absent on a box whose edge is one row.
    */
   readonly bottomWrap?: RowSpan;
-  /** The typeahead popup between an open box and the footer rows its layout names (`idle.frame.under`). Absent otherwise. */
+  /** The typeahead popup between the box and the footer rows its layout names (`idle.frame.under` on an open box, `idle.frame.popupFooter`). Absent otherwise. */
   readonly popup?: PopupRead;
   /** The layout's `answers`: this box answers a question the agent asked (profile.ts {@link FrameLayout.answers}). */
   readonly answers?: true;
@@ -143,6 +143,8 @@ interface CompiledAnchor {
   readonly column: number;
   readonly maxColumn: number;
   readonly blank: boolean;
+  /** `FrameAnchor.flush`, or null. */
+  readonly flush: RegExp | null;
   /** The bottom anchor of an open box: the last non-blank row of the screen. */
   readonly open: boolean;
 }
@@ -187,6 +189,8 @@ interface Compiled {
   readonly secretLead: RegExp | null;
   /** The prompt-row scroll indicator (`idle.frame.scroll.promptMarker`), or null. */
   readonly promptScrollMarker: RegExp | null;
+  /** The rows a popup may stand over (`idle.frame.popupFooter`), or null. */
+  readonly popupFooter: PopupFooter | null;
 }
 
 const compiledByIdle = new WeakMap<IdleProfile, Compiled>();
@@ -198,6 +202,7 @@ function compileAnchor(anchor: FrameAnchor, flags: string): CompiledAnchor {
     column: anchor.column,
     maxColumn: anchor.maxColumn ?? anchor.column,
     blank: anchor.blank === true,
+    flush: anchor.flush === undefined ? null : new RegExp(anchor.flush, flags),
     open: anchor.open === true,
   };
 }
@@ -230,6 +235,7 @@ function compile(idle: IdleProfile): Compiled {
     flushRight: (idle.placeholders.flushRight ?? []).map((source) => new RegExp(source, "u")),
     secretLead: idle.frame.secret?.lead === undefined ? null : new RegExp(idle.frame.secret.lead, "u"),
     promptScrollMarker: idle.frame.scroll?.promptMarker === undefined ? null : new RegExp(idle.frame.scroll.promptMarker, "u"),
+    popupFooter: idle.frame.popupFooter === undefined ? null : { pattern: new RegExp(idle.frame.popupFooter.pattern, "u"), maxRows: idle.frame.popupFooter.maxRows },
   };
   compiledByIdle.set(idle, compiled);
   return compiled;
@@ -299,11 +305,12 @@ function textColumn(text: string): number {
   return text.length - text.trimStart().length;
 }
 
-/** Whether an anchor matches a row. A blank anchor matches a blank row. Any other anchor needs the
+/** Whether an anchor matches a row. A blank anchor matches a blank row, and a row its `flush` names. Any other anchor needs the
  *  row's text to start in the anchor's column, the pattern to match the row with its trailing space
  *  cut, and the row to span at least `minCells`. */
 function anchored(text: string, anchor: CompiledAnchor): RegExpExecArray | null {
   if (isBlank(text)) return anchor.blank ? anchor.pattern.exec("") : null;
+  if (anchor.flush !== null) return anchor.flush.exec(text.trimEnd());
   const column = textColumn(text);
   if (anchor.blank || column < anchor.column || column > anchor.maxColumn) return null;
   const trimmed = text.trimEnd();
@@ -540,7 +547,7 @@ const LETTERS = /^\p{L}+$/u;
  * visible character of the piece in another style. A harness paints its word completion so, after the
  * cursor at the end of the draft; a run that fails any test is read as typed text.
  */
-function hintStart(row: FrameRow, piece: DraftPiece, colours: ReadonlySet<string>): number | null {
+export function hintStart(row: FrameRow, piece: DraftPiece, colours: ReadonlySet<string>): number | null {
   let from = 0;
   let previous: FrameRun | null = null;
   for (const run of row.segments) {
@@ -887,10 +894,12 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
 
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
-  const { status, footer, named } = walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
+  // A popup the text opened stands where the statusline does: nothing under the box is a statusline then.
+  const popup = c.popupFooter === null ? null : popupUnder(texts, bottom, placeholder ? "" : text, idle.volatile.below.popups, c.popupFooter);
+  const { status, footer, named } = popup === null ? walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap) : { status: null, footer: null, named: [] };
   const above = bandAbove(texts, top, idle);
 
-  const frame: Frame = {
+  const read: Frame = {
     top,
     bottom,
     label: label.length > 0 ? label : null,
@@ -899,6 +908,7 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
     volatile: { above, status, footer, named },
     anchorsHit,
   };
+  const frame: Frame = popup === null ? read : { ...read, popup };
   return promptScrolled ? { ...frame, scrolled: true } : frame;
 }
 
@@ -1028,7 +1038,7 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
     // the profile says so (`underPainted`), an extension's own status line passes too (paintedFooter).
     const at = texts.findIndex((text, i) => i > bottom && !isBlank(text));
     if (at >= 0 && !c.interior.under.test(texts[at]!.trimEnd()) && !(c.interior.underPainted && paintedFooter(rows, texts, bottom, idle))) {
-      if (idle.volatile.below.commandList === undefined) return null;
+      if (idle.volatile.below.commandList === undefined && c.popupFooter === null) return null;
       listed = true;
     }
   }
@@ -1054,7 +1064,7 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   if (c.interior.rows !== null) {
     let stop = -1;
     const list = idle.volatile.below.commandList;
-    while (top >= 0 && bottom - top <= budget && c.interior.rows.test(texts[top]!.trimEnd())) {
+    while (top >= 0 && bottom - top <= budget && (c.interior.rows.test(texts[top]!.trimEnd()) || c.top.flush?.test(texts[top]!.trimEnd()) === true)) {
       // A command list drawn in the box's own edge run (`commandList.inEdgeRun`) stands over the top
       // edge: its lowest entry ends the box, and the row under it must be the top edge.
       if (top < last && edgeRunListRow(texts[top]!, list)) {
@@ -1113,9 +1123,6 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
     if (piece !== null) pieces.push(piece);
   }
   const text = draftText(rows, texts, pieces, c.hint);
-  // A list pushed the harness's own row down: only the typed command's own list may stand there.
-  if (listed && openListUnder(texts, bottom, text, idle.volatile.below.commandList) === null) return null;
-
   const label = topMatch.groups?.label?.trim() ?? "";
   const anchorsHit: FrameAnchorHit[] = ["top"];
   if (label.length > 0) anchorsHit.push("label");
@@ -1124,7 +1131,11 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   anchorsHit.push("bottom");
   const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, last, text, idle, c.placeholderFg, c.placeholderPatterns, c.flushRight, anchorsHit);
 
-  const popup = footer === null ? null : popupUnder(texts, bottom, placeholder ? "" : text, idle.volatile.below.popups, footer);
+  const popupFooter = footer ?? c.popupFooter;
+  const popup = popupFooter === null ? null : popupUnder(texts, bottom, placeholder ? "" : text, idle.volatile.below.popups, popupFooter);
+  // A popup or a list pushed the harness's own row down, or the layout is the box under one only: what stands
+  // there must be the popup or the command list the box's text opened.
+  if ((listed || idle.frame.popupFooter?.only === true) && popup === null && openListUnder(texts, bottom, text, idle.volatile.below.commandList) === null) return null;
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
   if (footer !== null && popup === null) {
@@ -1135,7 +1146,7 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
     if (rest.length === 0 || rest.length > footer.maxRows || !rest.every((t) => footer.pattern.test(t.trimEnd()))) return null;
   }
   // An open box has no edge to walk a statusline from: rows under it (a widget) stay in the cues' sight.
-  const { status, footer: walked, named } = open ? { status: null, footer: null, named: [] } : walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
+  const { status, footer: walked, named } = open || popup !== null ? { status: null, footer: null, named: [] } : walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   const above = bandAbove(texts, top, idle);
 
   const baseFrame: Frame = {
@@ -1358,23 +1369,27 @@ function alternatesOf(idle: IdleProfile): readonly IdleProfile[] {
  */
 function openFrame(rows: readonly FrameRow[], end: number, idle: IdleProfile): Frame | null {
   const under = compile(idle).interior.rows;
-  const reach = Math.max(idle.frame.maxTailRows, idle.frame.maxWidgetRows ?? 0);
+  const reach = Math.max(idle.frame.maxTailRows, idle.frame.maxWidgetRows ?? 0, popupReach(idle));
   for (let b = end - 1; b >= 0 && end - 1 - b <= reach; b--) {
     const frame = interiorFrameAt(rows, b, idle);
-    if (frame !== null) return end - 1 - b <= idle.frame.maxTailRows || widgetRun(rows, b, end, idle) || popupRun(rows, frame, idle) ? frame : null;
+    if (frame !== null) return end - 1 - b <= idle.frame.maxTailRows || (idle.frame.maxWidgetRows !== undefined && widgetRun(rows, b, end, idle)) || popupRun(rows, frame, idle) ? frame : null;
     const text = rowText(rows[b]!);
     if (under === null || (!isBlank(text) && under.test(text.trimEnd()))) return null;
   }
   return null;
 }
 
+const BLANK_BUT_SCROLLBAR = /^\s+[│┃]$/u;
+
 /**
  * Whether the rows under an open box's last row `bottom` to the screen's last row `end - 1` are an
- * extension's widget: painted rows all the way (no blank one), none of them an entry of the profile's
+ * extension's widget: painted rows all the way (no blank one, nor one blank but for the scrollbar cell of a
+ * full-screen transcript: a finished card up there is no box), none of them an entry of the profile's
  * command list. The caller has bounded their number by `maxWidgetRows`.
  */
 function widgetRun(rows: readonly FrameRow[], bottom: number, end: number, idle: IdleProfile): boolean {
   const texts = rows.map(rowText);
+  if (texts.slice(bottom, end).some((text) => BLANK_BUT_SCROLLBAR.test(text))) return false;
   for (let i = bottom + 1; i < end; i++) if (isBlank(texts[i]!)) return false;
   return !anyListRow(texts, bottom + 1, end - 1, idle.volatile.below.commandList);
 }
@@ -1389,6 +1404,24 @@ function popupRun(rows: readonly FrameRow[], frame: Frame, idle: IdleProfile): b
   return frame.popup !== undefined || popupUnder(rows.map(rowText), frame.bottom, frame.interior.text, idle.volatile.below.popups) !== null;
 }
 
+/** How many rows may stand under a box whose layout names `popupFooter`: the tallest popup and those rows. 0 on any other. */
+function popupReach(idle: IdleProfile): number {
+  const footer = idle.frame.popupFooter;
+  return footer === undefined ? 0 : (idle.volatile.below.popups?.maxRows ?? 0) + footer.maxRows;
+}
+
+/**
+ * The open box of a layout that stands over a popup or command list only (`popupFooter.only`). No row the
+ * harness draws ends such a box and a popup's rows are indented as a draft's are, so every row in reach is
+ * tried as its last one, and the box is found when exactly one of them reads: two readings are no box.
+ */
+function overPopupFrame(rows: readonly FrameRow[], end: number, idle: IdleProfile): Frame | null {
+  const bottoms = new Set(listedBottoms(rows.map(rowText), end, LISTED_REACH, idle.volatile.below.commandList));
+  for (let b = end - 2; b >= 0 && end - 1 - b <= popupReach(idle); b--) bottoms.add(b);
+  const found = [...bottoms].flatMap((b) => interiorFrameAt(rows, b, idle) ?? []);
+  return found.length === 1 ? found[0]! : null;
+}
+
 function findLayout(rows: readonly FrameRow[], idle: IdleProfile): Frame | null {
   const c = compile(idle);
   let end = rows.length;
@@ -1396,9 +1429,17 @@ function findLayout(rows: readonly FrameRow[], idle: IdleProfile): Frame | null 
   // An open box has no bottom edge: its last row is the last row of the screen, or a row at most
   // `maxTailRows` above it when rows the box never draws stand under it (an extension's widget, #468),
   // or up to `maxWidgetRows` above it when those rows are one unbroken run of a widget ({@link openFrame}).
+  if (idle.frame.popupFooter?.only === true) return overPopupFrame(rows, end, idle);
   if (c.bottom.open) return openFrame(rows, end, idle) ?? listedLayout(rows, end, idle);
   for (let b = end - 1; b >= 0 && end - 1 - b <= idle.frame.maxTailRows; b--) {
     if (anchored(rowText(rows[b]!), c.bottom) !== null) return frameAt(rows, b, idle) ?? wrappedEdgeFrame(rows, b, idle);
+  }
+  // Past that reach only under a popup the text opened (`popupFooter`): the lowest edge there, or none.
+  for (let b = end - 2 - idle.frame.maxTailRows; b >= 0 && end - 1 - b <= popupReach(idle); b--) {
+    if (anchored(rowText(rows[b]!), c.bottom) === null) continue;
+    const frame = frameAt(rows, b, idle);
+    if (frame?.popup !== undefined) return frame;
+    break;
   }
   return listedLayout(rows, end, idle);
 }

@@ -353,7 +353,7 @@ const STATUS_ROWS = [
 // the box draws its cursor as `>`. Composers, the list is composer chrome.
 // Drafts the box wraps by cutting a token (omp-gang 11-geometry W4): a CJK run at 80 columns and a URL wider than a row.
 // omp 18.12.6 with `composer.shape: field` (omp-gang 11-geometry W5): a borderless box of ▐ rows, empty and with two draft lines.
-// The Surface reads it (idle.frameAlternates); the older chrome walk of this adapter does not, so composerReady stays false here.
+// The adapter reads it through the profile (idle.frameAlternates), as the bridge does.
 const BORDERLESS_FIELD_COMPOSERS = ["omp--v18-12-6-composer-field-idle--w130.txt", "omp--v18-12-6-composer-field-two-lines--w130.txt"];
 const TOKEN_WRAPPED_DRAFTS = ["omp--v18-6-1-draft-cjk-wrapped--w80.txt", "omp--v18-12-6-draft-url-wrapped--w80.txt"];
 const ASCII_SYMBOL_LISTS = ["omp--v18-12-6-ascii-symbols-session-list--w130.txt", "omp--v18-6-1-ascii-symbols-session-list--w130.txt"];
@@ -1260,6 +1260,7 @@ const COMPOSER_FIXTURES = [
   "omp--v19-9-0-ask-check-answered--w88.txt",
   "omp--v19-9-0-ask-mix-answered--w88.txt",
   "omp--v19-9-0-ask-several-composer--w88.txt",
+  ...BORDERLESS_FIELD_COMPOSERS,
 ];
 
 describe("composerReady — the gate the reply path pre-flights on", () => {

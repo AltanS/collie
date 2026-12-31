@@ -3649,11 +3649,31 @@ A pasted box drawing in the draft (gang three, 01-regression W1, same date and v
 | --- | --- | --- |
 | `omp--v18-6-1-quoted-box-draft--w120.txt`, `omp--v18-12-6-quoted-box-draft--w120.txt` | `draft` | `Here is what omp showed me:` then a quoted `Allow tool: bash` box (`╭─ ... ─╮`, `│ ❯ Approve │`, `│   Deny │`, `╰──╯`) and `why did it ask?`. omp's box has no right border here, so every `│` and `╯` is the person's text. The row pattern named a trailing glyph as a border and cut it, so the Send Protocol saw `mismatch`; now `border` in `omp.json` is a border only when no white space follows it |
 
-omp's `claude` composer shape (`composer.shape: claude`: a prompt glyph on the first row of a draft, the others indented) with a two-line draft (gang three, 01-regression W2, same date and versions; in `fixtures/surface/`): the rows read as a pointed list, the Surface says `unreadable`, and the shape is a known gap. A plain send is refused `unconfirmed` and a Clear is refused `unreadable` (it was `dialog_open`, though nothing opened).
+omp's `claude` composer shape (`composer.shape: claude`: a prompt glyph on the first row of a draft, the others indented) with a two-line draft (gang three, 01-regression W2, same date and versions; in `fixtures/surface/`): the rows read as a pointed list, the Surface says `unreadable`, and a read without colours is a known gap (with them, the draft is told from a list by its one ink: `idle.frame.draftInk`, `omp--v19-9-0-shape-claude-draft-multiline--w114.txt`). A plain send is refused `unconfirmed` and a Clear is refused `unreadable` (it was `dialog_open`, though nothing opened).
 
 | Fixture | State | What it shows |
 | --- | --- | --- |
 | `omp--v18-6-1-composer-claude-two-lines--w100.txt`, `omp--v18-12-6-composer-claude-two-lines--w100.txt` | `unreadable` | The rule, `❯ draft line 1`, `  draft line 2`, the rule and the status row. Cut to those six rows |
+
+## omp's composer shapes (captured 2026-12-30, OMP 19.9.0, a lab with a stub model, 114 columns)
+
+These live in `fixtures/surface/`, named `omp--v19-9-0-shape-{shape}-{state}--w114.txt`, with their SGR. The text is invented
+and the status row's folder was replaced by a neutral one of the same width. `{shape}` is omp's `composer.shape`; two names are
+not: `footer-rule` is an extension's own shape (a full rule, a `❯` row, a full rule, then footer rows split by ` │ `), and
+`fullscreen-band` is the default shape under `tui.screen` full screen.
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `box`, `claude`, `pi`, `borderless`, `rule`, `field`, `rail`, `footer-rule`: `ask-single` | `blocked` | A one-question Ask form over the shape's empty composer |
+| the same eight: `approval-bash` | `blocked` | A bash approval, its box directly on the composer's first row |
+| the same eight: `draft-multiline` | `draft` | A two-line draft. `claude`, `rule`, `borderless` and `footer-rule` draw the glyph on its first row only, `field` and `rail` on both, `pi` none |
+| the same eight: `at-popup` | `popup` | `@` typed at the end of a draft: the file list. `claude`, `pi`, `field` and `rail` drop the status row while it is open |
+| the same eight: `path-popup` | `popup` | `show me /etc/hosts` typed: the folder's names. One footer segment of `footer-rule` was cut from the capture |
+| `footer-rule`: `ask-several`, `ask-checkbox`, `ask-four` | `blocked` | A form of several questions, a checkbox question, a form of four questions |
+| `footer-rule`: `approval-write`, `approval-edit` | `blocked` | The two summary approvals |
+| `footer-rule`: `idle`, `after-ask`, `draft`, `slash-list` | `idle`, `draft`, `popup` | The empty box, the empty box after an answered form, a one-line draft, and `/usage` with its command list between the box and the footer |
+| `fullscreen-band`: `idle`, `slash-list` | `idle`, `popup` | One pane before and after `/usage` is typed: the list fills the view, and a scrollbar (`│`, thumb `┃`) appears in the transcript's last column |
+| `fullscreen-rail`: `recap` | `draft` | `rail` in full screen: omp's `※ recap:` line straight over the box, no blank row between them |
 
 ## A pane that is still a shell while the agent starts (captured 2026-10-25, omp gang tester 15, OMP 18.12.6, Collie's rig)
 
@@ -3822,15 +3842,15 @@ extra character).
 
 The editor shape `field` has no rule and no border. Every draft row opens with the block `▐` and closes with `▌` on the last
 column, a blank row and the status row follow. The empty box is one `▐` row with the hint `⇧⇥ to change thinking effort` before
-the cap. The profile reads it as an interior frame under a blank row (`idle.frameAlternates`, the last one). The older chrome walk
-of the adapter does not read it, so `composerReady` stays false on these two.
+the cap. The profile reads it as an interior frame under a blank row (`idle.frameAlternates`), and the
+adapter reads it through the profile, so `composerReady` is true on both.
 
 | Fixture | State | What it shows |
 | --- | --- | --- |
 | `omp--v18-12-6-composer-field-idle--w130.txt` | `idle` | the empty box with its effort hint |
 | `omp--v18-12-6-composer-field-two-lines--w130.txt` | `draft` | two typed lines, one `▐` row each |
 
-The shape `claude` (rule, `❯`, rule) reads empty and with one line, but not with two, and has no fixture here on purpose: a two-line draft reads `unreadable` because the cue reader takes the `❯` row and the indented row under it, between two rules, for a pointer on a listed row. `ownPrompt` is not safe on that edges entry. The wanted read is an expected-fail test, and the gap a `todo`, in `fold.pi-omp.test.ts` ("omp's composer.shape field"). Left for after 1.24.1.
+The shape `claude` (rule, `❯`, rule) reads empty and with one line, but not with two, and has no fixture here on purpose: a two-line draft read without its colours is `unreadable` because the cue reader takes the `❯` row and the indented row under it, between two rules, for a pointer on a listed row. `ownPrompt` is not safe on that edges entry. The wanted read is an expected-fail test, and the gap a `todo`, in `fold.pi-omp.test.ts` ("omp's composer.shape field"). With its colours it reads as a draft since `idle.frame.draftInk`.
 
 ## omp: a path-like command over one fuzzy entry (captured 2026-10-26, omp 18.6.1 and 18.12.6, omp-gang three, tester 05)
 

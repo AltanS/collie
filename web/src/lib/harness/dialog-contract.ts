@@ -221,6 +221,7 @@ export const DIALOG_CONTRACT: DialogContract = {
     identity: multiSelectIdentity,
     signature: (m) => m.signature,
     region: (m) => m.regionSignature,
+    tail: (m) => m.bindTail,
   },
   menu: {
     // A footer-named key COMMITS (in the `/model` picker, Enter writes the user's default), so it

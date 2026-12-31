@@ -46,7 +46,8 @@
 //   * under the bottom border, after at most three blank rows: the working row, opening with an escape
 //     keycap, then at most two more rows, the last of them the composer's `╰─` row, then at most two rows
 //     an extension added as a footer, each with its parts split by ` │ `. The statusline is blank only over
-//     such a footer. Nothing else: a form that scrolled up into the transcript is no form
+//     such a footer. In omp's other composer shapes the working row stands over that shape's own empty
+//     composer instead (composer-bottom.ts). Nothing else: a form that scrolled up into the transcript is no form
 //     at the tail;
 //   * one open question: one to four heading rows, then option rows in one glyph preset, all radios or all
 //     checkboxes, the last of them exactly `Other: type your own` and no other; at most one `◉`; at most
@@ -64,6 +65,7 @@ import { MAX_REGION_CHARS } from "../bound-region";
 import { pointerWalk } from "../menu-hints";
 import type { MultiSelectModel } from "../multi-select-model";
 import type { PromptModel, PromptOption } from "../prompt-model";
+import { readComposerBottom, tailUnder } from "./composer-bottom";
 import { OMP_GLYPH_PRESETS } from "./keycaps";
 import { isBlank, lineText, rstrip } from "./markers";
 
@@ -166,7 +168,7 @@ function readCardBox(lines: StyledLine[]): FormBox | null {
 /** omp 19's Ask box at the tail of `lines`, over its working row, statusline and composer row, or null. */
 function readBox(lines: StyledLine[], titleRow: RegExp = TITLE): FormBox | null {
   const texts = lines.map((l) => rstrip(lineText(l)));
-  const tail = formBottom(texts);
+  const tail = formBottom(lines, texts);
   if (tail === null) return null;
   const { endLine, composerEmpty, blankStatusline } = tail;
   const width = displayWidth(texts[endLine]!);
@@ -200,9 +202,10 @@ export function askFormHasKeys(lines: StyledLine[]): boolean {
   return detectAskFormRegion(lines)?.focused === true || detectAskReviewRegion(lines)?.focused === true;
 }
 
-/** The form's bottom border, when the rows under it are exactly omp's working row, its statusline, the
- *  composer's last row and at most an extension's footer rows. Null for any other tail. */
-function formBottom(texts: string[]): Pick<FormBox, "endLine" | "composerEmpty" | "blankStatusline"> | null {
+/** The form's bottom border, when the rows under it are exactly omp's working row and the composer: its
+ *  statusline and last row with at most an extension's footer rows, or the rows another shape draws
+ *  (composer-bottom.ts). Null for any other tail. */
+function formBottom(lines: StyledLine[], texts: string[]): Pick<FormBox, "endLine" | "composerEmpty" | "blankStatusline"> | null {
   let last = texts.length - 1;
   while (last >= 0 && isBlank(texts[last]!)) last--;
   let footers = 0;
@@ -210,16 +213,27 @@ function formBottom(texts: string[]): Pick<FormBox, "endLine" | "composerEmpty" 
     footers++;
     last--;
   }
-  if (last < 0 || !texts[last]!.startsWith("╰─") || texts[last]!.endsWith("╯")) return null;
+  if (last < 0 || !texts[last]!.startsWith("╰─") || texts[last]!.endsWith("╯")) {
+    const composer = readComposerBottom(lines);
+    if (composer === null) return null;
+    const endLine = formOver(texts, composer.top, isBlank(texts[composer.top - 1] ?? "") ? composer.top - 2 : composer.top - 1);
+    return endLine === null ? null : { endLine, composerEmpty: composer.empty, blankStatusline: false };
+  }
   // An extension that moves the statusline into its footer leaves that row blank.
   const blankStatusline = footers === 0 && last > 0 && isBlank(texts[last - 1]!);
   // The working row sits one or two rows above the composer's last row, under the bottom border.
-  for (let working = last - 1; working >= last - 2 && working > 0; working--) {
+  const endLine = formOver(texts, last, last - 2);
+  return endLine === null ? null : { endLine, composerEmpty: texts[last] === EMPTY_COMPOSER, blankStatusline };
+}
+
+/** The border over omp's working row, which is the lowest row under `below`, down to `first`, that opens
+ *  with an escape keycap. At most {@link MAX_TAIL_BLANKS} blank rows stand between the two. */
+function formOver(texts: string[], below: number, first: number): number | null {
+  for (let working = below - 1; working >= first && working > 0; working--) {
     if (!ESCAPE_KEYCAPS.some((keycap) => texts[working]!.trimStart().startsWith(`${keycap} `))) continue;
     let bottom = working - 1;
     while (bottom >= 0 && isBlank(texts[bottom]!) && working - bottom <= MAX_TAIL_BLANKS) bottom--;
-    if (bottom < 0 || !BOTTOM.test(texts[bottom]!)) return null;
-    return { endLine: bottom, composerEmpty: texts[last] === EMPTY_COMPOSER, blankStatusline };
+    return bottom >= 0 && BOTTOM.test(texts[bottom]!) ? bottom : null;
   }
   return null;
 }
@@ -499,7 +513,7 @@ function questionCard(lines: StyledLine[]): AskFormPromptRegion | null {
   });
   return {
     startLine: read.startLine,
-    model: { question: read.form.question, caption: captionOf(answered), options: promptOptions, family: "select", signature, coreSignature },
+    model: { question: read.form.question, caption: captionOf(answered), options: promptOptions, family: "select", signature, coreSignature, ...tailUnder(lines, read.endLine) },
   };
 }
 
@@ -515,6 +529,7 @@ function reviewCard(lines: StyledLine[]): AskFormPromptRegion | null {
       family: "select",
       signature: review.region,
       coreSignature: review.region,
+      ...tailUnder(lines, review.endLine),
     },
   };
 }
@@ -587,6 +602,7 @@ function checkboxCard(lines: StyledLine[]): AskFormMultiRegion | null {
     toggle: "walk",
     signature: checkboxCore(rows),
     regionSignature,
+    ...tailUnder(lines, read.endLine),
   };
   if (answered === null) model.advanceNeedsTick = true;
   return { startLine: read.startLine, model };
@@ -625,6 +641,7 @@ function answersCard(lines: StyledLine[]): AskFormMultiRegion | null {
     cancelLabel: "To the composer",
     signature: region,
     regionSignature: region,
+    ...tailUnder(lines, endLine),
   };
   if (several) model.backKeys = ["Left"];
   return { startLine, model };

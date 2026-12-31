@@ -43,7 +43,7 @@
 import { displayWidth } from "../text-width";
 import { commandListNear, edgeRunListRow, openedByText, pointsAt, type CommandListRead } from "./command-list";
 import { popupUnder, type PopupRead } from "./popup";
-import { promptDraft, rowText, type Frame, type FrameRow, type IdleProfile, type RowSpan } from "./frame";
+import { hintStart, promptDraft, rowText, spanInk, type Frame, type FrameRow, type IdleProfile, type RowSpan } from "./frame";
 import { isSingleKeyRow } from "./key-row";
 import { readAboveNotice, type AboveNotice } from "./notice";
 import type { CommandListRows } from "./profile";
@@ -638,6 +638,8 @@ function withoutDraftContinuation(rows: readonly FrameRow[], frame: Frame, idle:
  * holds an option or a key hint, and no list the profile names stands in the box. Any of those keeps
  * the box a list. A layout that names `frame.draftCaret` says its editor draws its cursor as one
  * reverse-video cell: there the same holds only while the box's rows hold that cell ({@link oneCaretCell}).
+ * One that names `frame.draftInk` says a menu paints its pointed entry apart: there the same holds only
+ * while the draft's text is in one colour ({@link oneInk}).
  *
  * `cut`: the rows pass that test, but a row ends in an ellipsis ({@link endsInEllipsis}). pi cuts a menu
  * or hint row wider than the box with `…` (or `...`), so the row fills the width the way a soft wrap
@@ -650,7 +652,7 @@ function draftWrap(rows: readonly FrameRow[], frame: Frame, idle: IdleProfile): 
   const texts = rows.map(rowText);
   const soft = softWrap(texts, frame);
   if (soft !== "no") return soft;
-  const lines = idle.frame.draftLines === true || (idle.frame.draftCaret === true && oneCaretCell(rows, frame));
+  const lines = idle.frame.draftLines === true || (idle.frame.draftCaret === true && oneCaretCell(rows, frame)) || (idle.frame.draftInk === true && oneInk(rows, frame, idle));
   return lines && ownLines(texts, frame, idle) ? "lines" : "no";
 }
 
@@ -670,6 +672,32 @@ function oneCaretCell(rows: readonly FrameRow[], frame: Frame): boolean {
     }
   }
   return cells === 1;
+}
+
+/**
+ * Whether the text of a found box, every visible character from behind its prompt glyph down to its last
+ * interior row, wears one foreground colour (`frame.draftInk`). A menu's pointed entry wears another than
+ * the entries under it. The word completion omp paints after the cursor (`idle.inlineHint`) is no text of the
+ * draft. A row in the terminal's default ink proves nothing.
+ */
+function oneInk(rows: readonly FrameRow[], frame: Frame, idle: IdleProfile): boolean {
+  const ghost = new Set(idle.inlineHint?.fg);
+  let ink: string | null = null;
+  // The completion stands on the draft's last row; a trailing hint row of the box comes under it.
+  let end = Math.min(frame.hint === undefined ? frame.interior.last : frame.hint.first - 1, rows.length - 1);
+  while (end > frame.interior.prompt && isBlank(rowText(rows[end]!))) end--;
+  for (let i = frame.interior.prompt; i <= end; i++) {
+    const text = rowText(rows[i]!);
+    if (isBlank(text)) continue;
+    // The prompt row opens on the glyph ({@link wrapUnderGlyph}); the draft stands behind it.
+    const start = i === frame.interior.prompt ? startCol(text) + 1 : 0;
+    if (isBlank(text.slice(start))) continue;
+    const to = (i === end ? hintStart(rows[i]!, { row: i, start, end: text.trimEnd().length }, ghost) : null) ?? text.length;
+    const own = spanInk(rows[i]!, start, to);
+    if (own === null || (ink !== null && own !== ink)) return false;
+    ink = own;
+  }
+  return ink !== null;
 }
 
 /** The {@link draftWrap} test of one paragraph soft-wrapped to the box's width, for every layout. */

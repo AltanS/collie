@@ -39,6 +39,7 @@
       "continuation": "^(?:│|╰─)? ?(?<text>.*?)(?<border>\\s*(?:│|█|─?╯))?$",
       "continuationIndent": 0,
       "draftIndent": 3,
+      "draftInk": true,
       "maxDraftRows": 40,
       "maxTailRows": 3,
       "maxWidgetRows": 12,
@@ -129,7 +130,12 @@
         },
         "continuationIndent": 2,
         "maxDraftRows": 40,
-        "maxTailRows": 3
+        "maxTailRows": 4,
+        "popupFooter": {
+          "pattern": "^ {2}\\S.* │ \\S",
+          "maxRows": 4
+        },
+        "popupFooterNote": "The rows an extension keeps under its popup. omp 19.9.0 takes its own status row away while a popup stands under the box, in every shape but band and box; an extension that adds footer rows keeps them (omp--v19-9-0-shape-*-popup*.txt)."
       },
       {
         "walk": "interior",
@@ -151,7 +157,11 @@
         "under": "^\\s*\\S.*·",
         "continuationIndent": 0,
         "maxDraftRows": 30,
-        "maxTailRows": 3
+        "maxTailRows": 3,
+        "popupFooter": {
+          "pattern": "^ {2}\\S.* │ \\S",
+          "maxRows": 4
+        }
       },
       {
         "walk": "interior",
@@ -172,7 +182,8 @@
         },
         "rows": "^(?:─+.*|❯.*|\\s{2}.*|\\s*|\\s*\\S.*·.*)$",
         "trailer": {
-          "row": "^\\s*\\S.*·.*$"
+          "row": "^\\s*\\S.*·.*$",
+          "hint": true
         },
         "continuation": "^\\s{0,2}(?<text>.*)$",
         "continuationIndent": 0,
@@ -183,14 +194,15 @@
         "top": {
           "pattern": "^$",
           "column": 0,
-          "blank": true
+          "blank": true,
+          "flush": "^ (?:.*[│┃]|※ recap: \\S.*)$"
         },
         "prompt": {
           "pattern": "^❯(?: (?<draft>(?:(?!\\s{8,}\\S).)*))?(?:\\s{8,}\\S.*)?$",
           "column": 0
         },
         "bottom": {
-          "pattern": "^\\s?π · .*$",
+          "pattern": "^\\s?(?:π|[⠀-⣿] \\d+[smh]|❓ \\d+[smh]) · .*$",
           "column": 0,
           "maxColumn": 1
         },
@@ -204,7 +216,8 @@
           "pattern": "^$",
           "column": 0,
           "blank": true,
-          "note": "composer.shape field (OMP 18.12.6 pi-tui editor, settings composer.shape): no rule, no border, no glyph row above. Each draft row opens with the block ▐ and closes with ▌ on the last column; the empty box is one ▐ row with the hint (⇧⇥ to change thinking effort) before the cap. A blank row and the status row follow. The box is the run of ▐ rows under a blank row (omp-gang 11-geometry W5, 2026-10-25)."
+          "note": "composer.shape field (OMP 18.12.6 pi-tui editor, settings composer.shape): no rule, no border, no glyph row above. Each draft row opens with the block ▐ and closes with ▌ on the last column; the empty box is one ▐ row with the hint (⇧⇥ to change thinking effort) before the cap. A blank row and the status row follow. The box is the run of ▐ rows under a blank row (omp-gang 11-geometry W5, 2026-10-25).",
+          "flush": "^ (?:.*[│┃]|※ recap: \\S.*)$"
         },
         "prompt": {
           "pattern": "^▐(?: (?<draft>(?:(?!\\s{8,}\\S).)*))?(?:\\s{8,}\\S.*|\\s*▌)?$",
@@ -220,7 +233,99 @@
         "continuation": "^▐ ?(?<text>(?:(?!\\s{8,}\\S).)*)(?:\\s{8,}\\S.*|\\s*▌)?$",
         "continuationIndent": 0,
         "maxDraftRows": 40,
-        "maxTailRows": 3
+        "maxTailRows": 3,
+        "popupFooter": {
+          "pattern": "^ {2}\\S.* │ \\S",
+          "maxRows": 4
+        }
+      },
+      {
+        "walk": "interior",
+        "top": {
+          "pattern": "^$",
+          "column": 0,
+          "blank": true,
+          "note": "composer.shape rail (omp 19.9.0, ui/styles/composer/shapes.ts): field with the bar ▎ at the left and nothing at the right.",
+          "flush": "^ (?:.*[│┃]|※ recap: \\S.*)$"
+        },
+        "prompt": {
+          "pattern": "^▎(?: (?<draft>(?:(?!\\s{8,}\\S).)*))?(?:\\s{8,}\\S.*)?$",
+          "column": 0
+        },
+        "bottom": {
+          "pattern": "^",
+          "column": 0,
+          "maxColumn": 3,
+          "open": true
+        },
+        "rows": "^(?:▎.*|\\s*)$",
+        "continuation": "^▎ ?(?<text>(?:(?!\\s{8,}\\S).)*)(?:\\s{8,}\\S.*)?$",
+        "continuationIndent": 0,
+        "maxDraftRows": 40,
+        "maxTailRows": 3,
+        "popupFooter": {
+          "pattern": "^ {2}\\S.* │ \\S",
+          "maxRows": 4
+        }
+      },
+      {
+        "walk": "interior",
+        "note": "The rule shape while a popup or the command list is open: omp 19.9.0 drops the status row that ends the box, and the popup stands straight under the draft.",
+        "top": {
+          "pattern": "^─+(?:\\s+\\S.*)?$",
+          "minCells": 8,
+          "column": 0
+        },
+        "prompt": {
+          "pattern": "^❯(?: (?<draft>(?:(?!\\s{8,}\\S).)*))?(?:\\s{8,}\\S.*)?$",
+          "column": 0
+        },
+        "bottom": {
+          "pattern": "^",
+          "column": 0,
+          "maxColumn": 3,
+          "open": true
+        },
+        "rows": "^(?:─+.*|❯.*|\\s{2}.*|\\s*)$",
+        "continuation": "^\\s{0,2}(?<text>.*)$",
+        "continuationIndent": 0,
+        "maxDraftRows": 40,
+        "maxTailRows": 3,
+        "popupFooter": {
+          "pattern": "^ {2}\\S.* │ \\S",
+          "maxRows": 4,
+          "only": true
+        }
+      },
+      {
+        "walk": "interior",
+        "note": "The borderless shape while a popup or the command list is open, as the rule shape above.",
+        "top": {
+          "pattern": "^$",
+          "column": 0,
+          "blank": true,
+          "flush": "^ (?:.*[│┃]|※ recap: \\S.*)$"
+        },
+        "prompt": {
+          "pattern": "^❯(?: (?<draft>(?:(?!\\s{8,}\\S).)*))?(?:\\s{8,}\\S.*)?$",
+          "column": 0
+        },
+        "bottom": {
+          "pattern": "^",
+          "column": 0,
+          "maxColumn": 3,
+          "open": true
+        },
+        "rows": "^(?:❯.*|\\s{2}.*|\\s*)$",
+        "continuation": "^\\s{0,2}(?<text>.*)$",
+        "continuationIndent": 0,
+        "maxDraftRows": 40,
+        "maxTailRows": 3,
+        "popupFooter": {
+          "pattern": "^ {2}\\S.* │ \\S",
+          "maxRows": 4,
+          "only": true
+        }
       },
       {
         "walk": "interior",
@@ -276,7 +381,8 @@
     "volatile": {
       "above": {
         "maxRows": 6,
-        "ticks": true
+        "ticks": true,
+        "scrollbar": true
       },
       "below": {
         "maxRows": 2,
@@ -306,6 +412,7 @@
         "popups": {
           "submitIgnores": true,
           "maxRows": 10,
+          "hides": "^\\s?(?:π|[⠀-⣿] \\d+[smh]|❓ \\d+[smh]) · .*$",
           "rules": [
             {
               "name": "issue",
@@ -369,7 +476,9 @@
     ],
     "inlineHint": {
       "fg": [
-        "rgb(107,114,128)"
+        "rgb(107,114,128)",
+        "rgb(141,148,163)",
+        "rgb(115,148,153)"
       ]
     }
   },

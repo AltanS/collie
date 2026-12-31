@@ -655,3 +655,122 @@ describe("omp 19.9: what stopped a phone send", () => {
     }
   });
 });
+
+// omp's other `composer.shape` values, and an extension's shape (`footer-rule`): a full rule, the `❯` row, a
+// full rule and the extension's two footer rows. omp drops its own status row while a popup is open.
+describe("omp 19.9: a phone send in every composer shape", () => {
+  const LOOKS = ["box", "claude", "pi", "borderless", "rule", "field", "rail", "footer-rule"];
+  const TWO = "first the mint\nthen the basil";
+  const rowsOf = (look: string, state: string): string[] => fx(`omp--v19-9-0-shape-${look}-${state}--w114.txt`).replace(/\r/gu, "").trimEnd().split("\n");
+
+  /** A pane in `look`: its two-line capture with the box's own text drawn in, and `under(box)` in place of everything below the draft. */
+  const lookPane = (look: string, under: (box: string) => readonly string[] | null = () => null): OmpPane => {
+    const rows = rowsOf(look, "draft-multiline");
+    const at = rows.findLastIndex((row) => plain(row).includes("first the mint"));
+    const [first, second] = [rows[at]!, rows[at + 1]!];
+    // The message sent stands over the composer's own first row, where it has one over the draft.
+    const top = at - (["borderless", "field", "rail"].includes(look) ? 0 : 1);
+    const drawn = (line: string, i: number, all: readonly string[]): string =>
+      i === (look === "box" && all.length === 1 ? -1 : 0) ? first.replace("first the mint", line) : second.replace("then the basil", line);
+    const pane = new OmpPane("\n╰─ ");
+    pane.render = () => [...rows.slice(0, top), ...pane.submitted.flatMap((text) => [...text.split("\n").map((row) => ` ${row}`), ""]), ...rows.slice(top, at), ...pane.box.split("\n").map(drawn), ...(under(pane.box) ?? rows.slice(at + 2))].join("\n");
+    const writeKeys = pane.writeKeys;
+    pane.writeKeys = (paneId, keys) => {
+      if (keys.includes("ctrl+j")) pane.box += "\n";
+      return writeKeys(paneId, keys);
+    };
+    return pane;
+  };
+  const popupOf = (look: string, state: string, text: string): string[] => {
+    const rows = rowsOf(look, state);
+    return rows.slice(rows.findLastIndex((row) => plain(row).includes(text)) + 1);
+  };
+
+  test.each(LOOKS)("%s: two lines go in as typed", async (look) => {
+    const pane = lookPane(look);
+    const answer = await rig(pane).send(TWO);
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys).toContain("ctrl+j");
+    expect(pane.submitted).toEqual([TWO]);
+  });
+
+  test.each(LOOKS)("%s: a text that opens the @ popup goes in as typed", async (look) => {
+    const text = "please read @";
+    const pane = lookPane(look, (box) => (box === text ? popupOf(look, "at-popup", text) : null));
+    const answer = await rig(pane).send(text);
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("ctrl+q");
+    expect(pane.submitted).toEqual([text]);
+  });
+
+  test("claude: a second row under the box does not go with the popup", async () => {
+    const text = "please read @";
+    const pane = lookPane("claude", (box) => (box === text ? popupOf("claude", "at-popup", text) : [...rowsOf("claude", "draft-multiline").slice(-2), "  3 agents │ working"]));
+    const answer = await rig(pane).send(text);
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "changed" });
+    expect(pane.submitted).toEqual([]);
+  });
+
+  test.each(LOOKS)("%s: a choice under the typed text gets no submit key", async (look) => {
+    const text = "please read @";
+    const pane = lookPane(look, (box) => (box === text ? ["Allow this tool?", "❯ Allow", "  Deny"] : null));
+    const answer = await rig(pane).send(text);
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.box).toBe(text);
+    expect(pane.submitted).toEqual([]);
+  });
+
+  // `tui.screen` full screen: a scrollbar stands in the transcript's last column once the transcript fills the
+  // view, and its thumb moves when the list takes rows. The capture's list is what fills the view; `moved`
+  // starts from the filled view instead, with the thumb's first five cells still track.
+  const fullScreen = (from: "filled by the list" | "moved", change: (listed: string) => string = (listed) => listed): OmpPane => {
+    const listed = rowsOf("fullscreen-band", "slash-list");
+    const box = listed.findLastIndex((row) => plain(row).startsWith("╰─"));
+    const moved = [...listed.slice(0, 5).map((row) => row.replace("┃", "│")), ...listed.slice(5, box), "╰─ "];
+    const pane = new OmpPane((from === "moved" ? moved : rowsOf("fullscreen-band", "idle")).join("\n"));
+    const render = pane.render.bind(pane);
+    pane.render = () => (pane.box === "/usage" ? change(listed.join("\n")) : render());
+    return pane;
+  };
+
+  test.each(["filled by the list", "moved"] as const)("full screen, scrollbar %s: a bare /usage is submitted with Enter", async (from) => {
+    const pane = fullScreen(from);
+    const answer = await rig(pane).send("/usage", { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("Enter");
+    expect(pane.submitted).toEqual(["/usage"]);
+  });
+
+  test.each(["filled by the list", "moved"] as const)("full screen, scrollbar %s: a transcript row that changed stops the Enter", async (from) => {
+    const pane = fullScreen(from, (listed) => listed.replace("garden plan is unchanged", "garden plan is replaced!"));
+    const answer = await rig(pane).send("/usage", { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "changed" });
+    expect(pane.submitted).toEqual([]);
+  });
+
+  // The blank rows the band took are no lost rows only where a scrollbar is found: an ordinary box that moved
+  // up by more transcript rows than its band holds is a changed screen.
+  test("an ordinary box that moved up past its band stops the Enter", async () => {
+    const idle = rowsOf("fullscreen-band", "idle");
+    const box = idle.findLastIndex((row) => plain(row).startsWith("╰─"));
+    const list = rowsOf("fullscreen-band", "slash-list")
+      .filter((row) => plain(row).endsWith("█") || plain(row).endsWith("│"))
+      .slice(-10, -2)
+      .map((row) => row.replace(/[█│](?=[^█│]*$)/u, " "));
+    const after = [...idle.slice(0, box - 1 - list.length), idle[box - 1]!, "╰─ /usage", ...list];
+    const pane = new OmpPane(idle.join("\n"));
+    const render = pane.render.bind(pane);
+    pane.render = () => (pane.box === "/usage" ? after.join("\n") : render());
+    const answer = await rig(pane).send("/usage", { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "changed" });
+    expect(pane.submitted).toEqual([]);
+  });
+
+  test("footer-rule: a bare command's list over the footer rows is submitted with Enter", async () => {
+    const pane = lookPane("footer-rule", (box) => (box === "/usage" ? popupOf("footer-rule", "slash-list", "/usage") : null));
+    const answer = await rig(pane).send("/usage", { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("Enter");
+    expect(pane.submitted).toEqual(["/usage"]);
+  });
+});

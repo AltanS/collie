@@ -200,7 +200,7 @@ function isToggleable(multi: Extract<MultiSelectModel, { phase: "checkbox" }>, n
 async function guardedKey(args: GuardArgs, keys: string[]): Promise<ActionResult> {
   const guarded = await guardDialog(target(args));
   if (!guarded.ok) return guarded.result;
-  return sendBoundKeys(args, keys, guarded.region);
+  return sendBoundKeys(args, keys, guarded.region, undefined, undefined, guarded.tail);
 }
 
 // The pointer settles fast after a nav key — a pointer move is a cheap redraw, unlike the note-focus
@@ -219,12 +219,13 @@ const NAV_SETTLE_MS = 250;
 function bindFirstWriter(
   args: GuardArgs,
   region: string | undefined,
+  tail: number | undefined,
 ): (keys: string[]) => Promise<ActionResult | null> {
   let expectedPrompt: string | undefined = region;
   return async (keys: string[]) => {
     const expected = expectedPrompt;
     expectedPrompt = undefined;
-    const res = await sendBoundKeys(args, keys, expected);
+    const res = await sendBoundKeys(args, keys, expected, undefined, undefined, tail);
     return res.status === "sent" ? null : res;
   };
 }
@@ -271,7 +272,7 @@ async function runAdvanceMacro(args: GuardArgs): Promise<ActionResult> {
   // wrapped answer field a Down first moves the caret down one visual line, so each line costs a step.
   const maxSteps = args.multi.options.length + 6 + (args.multi.field?.lines ?? 0);
   // Enter stays protected by the identity check that runs before every macro write.
-  const sendMacroStep = bindFirstWriter(args, guarded.region);
+  const sendMacroStep = bindFirstWriter(args, guarded.region, guarded.tail);
 
   for (let step = 0; step < maxSteps; step++) {
     const m = await readMacroDialog(args, sleep);
@@ -456,7 +457,7 @@ async function runToggleMacro(args: GuardArgs, n: number): Promise<ActionResult>
   if (!guarded.ok) return guarded.result;
 
   const sleep = args.sleep ?? defaultSleep;
-  const sendMacroStep = bindFirstWriter(args, guarded.region);
+  const sendMacroStep = bindFirstWriter(args, guarded.region, guarded.tail);
   const walks = args.multi.toggle === "walk";
   let walked = false;
 
@@ -465,7 +466,7 @@ async function runToggleMacro(args: GuardArgs, n: number): Promise<ActionResult>
     if (!m) continue;
     // Drift guard: identity (mode included) + still the checkbox phase — abort before any key.
     if (!multiSelectIdentity(m, args.multi) || m.phase !== "checkbox") return { status: "changed" };
-    if (walks && m.pointerRow === n) return sendBoundKeys(args, ["Space"], m.regionSignature);
+    if (walks && m.pointerRow === n) return sendBoundKeys(args, ["Space"], m.regionSignature, undefined, undefined, m.bindTail);
     if (m.pointerRow === n) {
       // Verified on the tapped row: toggle it. A digit already sitting on its row no-ops above,
       // so reaching here on the first iteration just means no jump was needed.
@@ -498,7 +499,7 @@ async function runReviewMacro(args: GuardArgs, targetRow: "submit" | "cancel"): 
   if (!guarded.ok) return guarded.result;
 
   const sleep = args.sleep ?? defaultSleep;
-  const sendMacroStep = bindFirstWriter(args, guarded.region);
+  const sendMacroStep = bindFirstWriter(args, guarded.region, guarded.tail);
 
   for (let step = 0; step < REVIEW_MACRO_MAX_STEPS; step++) {
     const m = await readMacroDialog(args, sleep);
@@ -508,7 +509,7 @@ async function runReviewMacro(args: GuardArgs, targetRow: "submit" | "cancel"): 
     if (m.pointer === targetRow) {
       // Verified on the target row: submit it with the FRESH region this read just derived, so a
       // terminal pointer move between the verify and the send 409s rather than misfiring.
-      return sendBoundKeys(args, ["Enter"], m.regionSignature);
+      return sendBoundKeys(args, ["Enter"], m.regionSignature, undefined, undefined, m.bindTail);
     }
     // Nudge toward the target: the action rows read submit-above-cancel, so Down heads for cancel
     // from anywhere unknown-or-above, and Up heads for submit from cancel.

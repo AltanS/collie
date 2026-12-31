@@ -318,3 +318,20 @@ const BOX_ROW = /^[─-╿]/; // the Box Drawing block, entire
 export function opensBox(text: string): boolean {
   return BOX_ROW.test(rstrip(text));
 }
+
+/** omp indents its status row by exactly one space. A palette row or a draft row has two. */
+const STATUS_LEAD = /^ \S/;
+/** One separator glyph, painted as a segment of its own: the `statusLine.separator` presets. */
+const SEPARATOR = /^[·|/>›»│\u{e0b0}-\u{e0b3}]$/u;
+
+/**
+ * The renderer's own status row: a single leading space, then styled fields joined by a separator
+ * glyph that is a segment of its own. A transcript line, a shell prompt, a palette row or a hint
+ * footer is not painted that way, which is what keeps a `❯` above one of them from reading as a
+ * composer.
+ */
+export function isStatusRow(line: StyledLine): boolean {
+  const text = rstrip(lineText(line));
+  if (!STATUS_LEAD.test(text) || opensBox(text)) return false;
+  return line.segments.some((s) => s.fg !== undefined && SEPARATOR.test(s.text.trim()));
+}
