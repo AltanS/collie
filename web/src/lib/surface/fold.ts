@@ -46,9 +46,10 @@
 // Pure: no DOM, no Bun API, no harness name. One log and one context always give one Surface.
 
 import { signInShown } from "./secret-field";
-import { edgeListHolds, readCuesFor, runningSign, type CueRead } from "./cues";
+import { edgeListHolds, noticeOver, readCuesFor, runningSign, type CueKind, type CueRead } from "./cues";
 import { coveredFrame, dialogRowShown, findInputFrame, frameEdge, otherScreenUnder, overlayInRows, pastPrompt, rowText, type Frame, type FrameRow, type IdleProfile } from "./frame";
 import { LOST_STOP_READS, LOST_STOP_SPAN_MS, SETTLE_MS, type EdgeKind } from "./edges";
+import { snowless } from "./snow";
 import { isFree, type Ask, type Surface, type SurfaceComposer, type SurfaceModal, type SurfaceReason, type SurfaceTurn } from "./surface";
 
 /** The sources the fold reads. */
@@ -275,27 +276,82 @@ function composerOf(frame: Frame | null, blocked: boolean): SurfaceComposer {
  * cue rules it out. Its anchors are an edge with a label and a plain rule, which a transcript row (an echo of such a
  * box) and a rule may also draw over a dialog; there the screen reads as it does with no box at all, so
  * a dialog under it is never read as "no dialog". A box with its prompt row in view is taken as before.
+ *
+ * `stood` is for a caller that proved the screen free, then typed into its box: the texts of the rows that screen
+ * had over its box, top to bottom. The box scrolls as it fills, and the rows it had above it (the echo of a wrapped prompt, `❯ ` over an
+ * aligned row) and the list the caller typed then read as a dialog. With `stood`, only what is new and a dialog's key
+ * row count ({@link nothingNew}).
  */
-export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile): Frame | null {
+export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile, stood?: readonly string[]): Frame | null {
   const found = findInputFrame(rows, idle);
   if (found === null || !pastPrompt(found)) return found;
   const { strength, cues } = readCuesFor(rows, null, idle);
   if (strength === "none") return found;
-  if (strength !== "weak" || cues.length !== 1 || cues[0]?.kind !== "numbered-list" || cues[0].row >= found.top) return null;
-  // The cue names only the first item. Check that the answer makes a list on its own and
-  // that it did not mask a second list of options under the box.
-  const above = readCuesFor(rows.slice(0, found.top), null, idle);
-  if (!above.cues.some((cue) => cue.kind === "numbered-list")) return null;
-  return readCuesFor(rows.slice(found.top), null, idle).strength === "none" ? found : null;
+  if (strength === "weak" && cues.length === 1 && cues[0]?.kind === "numbered-list" && cues[0].row < found.top) {
+    // The cue names only the first item. Check that the answer makes a list on its own and
+    // that it did not mask a second list of options under the box.
+    const above = readCuesFor(rows.slice(0, found.top), null, idle);
+    if (above.cues.some((cue) => cue.kind === "numbered-list") && readCuesFor(rows.slice(found.top), null, idle).strength === "none") return found;
+  }
+  return stood !== undefined && nothingNew(rows, found, idle, stood) ? found : null;
 }
 
-/** The Surface of one screen read, before time is applied. */
-export function surfaceOfScreen(input: ScreenInput, idle: IdleProfile | null): SurfaceRead {
+/** The cues that name a dialog's keys. */
+const KEY_CUES: ReadonlySet<CueKind> = new Set(["key-hint", "single-key", "dismiss-header"]);
+
+/**
+ * Whether no dialog came up around a scrolled box since `stood`: the rows new over it ({@link rowsSince}) and the
+ * rows under it hold no cue, and the box itself holds at most a bare numbered list. The three are read apart, so
+ * neither a gap nor a neighbour hides a dialog. A key row over the box refuses it, old or new: an answer may have
+ * quoted the very rows of the dialog that is open now. A notice the profile names ({@link noticeOver}) is no dialog.
+ */
+function nothingNew(rows: readonly FrameRow[], found: Frame, idle: IdleProfile, stood: readonly string[]): boolean {
+  const none = (part: readonly FrameRow[]): boolean => readCuesFor(part, null, idle).strength === "none";
+  const { first, last } = found.interior;
+  const typed = readCuesFor(rows.slice(first, last + 1), null, idle);
+  const above = rows.slice(0, found.top);
+  const notice = noticeOver(rows.map(rowText), found, idle);
+  if (readCuesFor(above.filter((row, i) => (notice === null || i < notice.first) && rowText(row).trim() !== ""), null, idle).cues.some((cue) => KEY_CUES.has(cue.kind))) return false;
+  return none(rowsSince(above, stood, idle.volatile.above.snow === true)) && none(rows.slice(last + 1)) && typed.strength !== "strong" && typed.cues.every((cue) => cue.kind === "numbered-list");
+}
+
+/**
+ * The rows over a box that came after `stood`. A box that grows pushes the rows over it up and off the top, so what
+ * is left of them stands first, in order: the longest run that `stood` holds from some row on. The screen's first row
+ * does not scroll with the rest (Claude Code 2.1.358 on a full screen: it stays, or turns blank), so the run may
+ * start under it, and then that row counts as new. All below the run is new, a row that reads like an old one too.
+ * New text with no blank row between it and the run, at either end, is read with that block of the run, since one of
+ * a dialog's own rows may be the one that matched. Blank rows are left out: a few in a row end the run of rows a dialog is looked for in.
+ * Where snow falls (`idle.volatile.above.snow`) both screens are compared with the marks after a row's last text taken
+ * off. A mark before or inside the text stays: `❯ * Allow` is an option of its own, not the old `❯   Allow`. The rows
+ * returned keep the snow.
+ */
+function rowsSince(above: readonly FrameRow[], before: readonly string[], snow: boolean): readonly FrameRow[] {
+  // `snowless` keeps the columns, so its length is where the row's last text ends.
+  const read = (text: string): string => (snow ? text.slice(0, snowless(text).length) : text);
+  const texts = above.map((row) => read(rowText(row).trimEnd()));
+  const stood = before.map(read);
+  let start = 0;
+  let end = 0;
+  for (const first of [0, 1]) {
+    for (let from = 0; from < stood.length; from++) {
+      let run = 0;
+      while (first + run < texts.length && from + run < stood.length && texts[first + run] === stood[from + run]) run++;
+      if (run > end - start) [start, end] = [first, first + run];
+    }
+  }
+  if (texts.slice(end).some((text) => text !== "")) while (end > start && texts[end - 1] !== "") end--;
+  if (start > 0 && texts[0] !== "") while (start < end && texts[start] !== "") start++;
+  return above.filter((_row, i) => (i < start || i >= end) && texts[i] !== "");
+}
+
+/** The Surface of one screen read, before time is applied. `stood`: see {@link inputFrameOf}. */
+export function surfaceOfScreen(input: ScreenInput, idle: IdleProfile | null, stood?: readonly string[]): SurfaceRead {
   if (input.rows === null) {
     return { surface: { revision: input.revision, turn: "unknown", modal: "unknown", composer: "unreachable" }, frame: null, cues: null };
   }
   const rows = input.rows;
-  const found = idle === null ? null : inputFrameOf(rows, idle);
+  const found = idle === null ? null : inputFrameOf(rows, idle, stood);
   const cues = readCuesFor(rows, found, idle);
   // A dialog drawn in the box's place (`idle.dialogsInBox`) hides the box: the screen makes no claim about it.
   const frame = idle?.dialogsInBox === true && cues.strength === "strong" ? null : found;
