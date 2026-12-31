@@ -6954,7 +6954,7 @@ export class SendProtocol {
     }
     const rows = readRows(grid.value.text);
     const idle = state.match?.profile.idle ?? null;
-    // Once the text is typed, the rows of the free screen S0 read are known: only new ones can be a dialog's.
+    // Once the text is typed, the rows of the free screen S0 read are known: only new ones, or a key row, can be a dialog's.
     const s0 = step === "s1" || step === "s2" ? state.marks.s0 : null;
     const stood = s0?.frame != null && s0.surface.modal === "none" ? s0.texts.slice(0, s0.frame.top) : undefined;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.

@@ -293,6 +293,24 @@ describe("a long send with the person's own rows on the screen", () => {
     expect(pane.keysSeen).not.toContain("Enter");
   });
 
+  // The snow's marks are `*`, `\u273b` and one-dot braille: an option may start with one.
+  test.each(["  * Deny", "  \u273b Deny"])("a new list whose option starts with a snow mark (%s), beside an old row without it: no Enter", async (option) => {
+    const pane = new ScrolledClaudePane("claude");
+    pane.transcript = ["\u276f Allow", "    Deny", ""];
+    pane.afterInput = (p) => {
+      if (p.box.length >= LONG.length) p.transcript = ["\u276f Allow", option, ""];
+    };
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000007", text: LONG, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.keysSeen.filter((key) => key === "Enter" || key === "Tab")).toEqual([]);
+  });
+
+  test("Claude's own survey over the box: Enter goes, sent", async () => {
+    const { receipt } = await sent(["\u25cf Ready.", "", "\u25cf How is Claude doing this session? (optional)", "  1: Bad    2: Fine   3: Good   0: Dismiss", ""], LONG);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+  });
+
   test("a message that is a list of its own: Enter goes, sent", async () => {
     const { receipt } = await sent(["\u25cf Ready.", ""], list);
     expect(receipt).toMatchObject({ outcome: "sent" });

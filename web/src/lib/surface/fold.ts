@@ -46,7 +46,7 @@
 // Pure: no DOM, no Bun API, no harness name. One log and one context always give one Surface.
 
 import { signInShown } from "./secret-field";
-import { edgeListHolds, readCuesFor, runningSign, type CueKind, type CueRead } from "./cues";
+import { edgeListHolds, noticeOver, readCuesFor, runningSign, type CueKind, type CueRead } from "./cues";
 import { coveredFrame, dialogRowShown, findInputFrame, frameEdge, otherScreenUnder, overlayInRows, pastPrompt, rowText, type Frame, type FrameRow, type IdleProfile } from "./frame";
 import { LOST_STOP_READS, LOST_STOP_SPAN_MS, SETTLE_MS, type EdgeKind } from "./edges";
 import { snowless } from "./snow";
@@ -279,8 +279,8 @@ function composerOf(frame: Frame | null, blocked: boolean): SurfaceComposer {
  *
  * `stood` is for a caller that proved the screen free, then typed into its box: the texts of the rows that screen
  * had over its box, top to bottom. The box scrolls as it fills, and the rows it had above it (the echo of a wrapped prompt, `❯ ` over an
- * aligned row) and the list the caller typed then read as a dialog. With `stood`, only what is new counts
- * ({@link nothingNew}).
+ * aligned row) and the list the caller typed then read as a dialog. With `stood`, only what is new and a dialog's key
+ * row count ({@link nothingNew}).
  */
 export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile, stood?: readonly string[]): Frame | null {
   const found = findInputFrame(rows, idle);
@@ -303,14 +303,15 @@ const KEY_CUES: ReadonlySet<CueKind> = new Set(["key-hint", "single-key", "dismi
  * Whether no dialog came up around a scrolled box since `stood`: the rows new over it ({@link rowsSince}) and the
  * rows under it hold no cue, and the box itself holds at most a bare numbered list. The three are read apart, so
  * neither a gap nor a neighbour hides a dialog. A key row over the box refuses it, old or new: an answer may have
- * quoted the very rows of the dialog that is open now.
+ * quoted the very rows of the dialog that is open now. A notice the profile names ({@link noticeOver}) is no dialog.
  */
 function nothingNew(rows: readonly FrameRow[], found: Frame, idle: IdleProfile, stood: readonly string[]): boolean {
   const none = (part: readonly FrameRow[]): boolean => readCuesFor(part, null, idle).strength === "none";
   const { first, last } = found.interior;
   const typed = readCuesFor(rows.slice(first, last + 1), null, idle);
   const above = rows.slice(0, found.top);
-  if (readCuesFor(above.filter((row) => rowText(row).trim() !== ""), null, idle).cues.some((cue) => KEY_CUES.has(cue.kind))) return false;
+  const notice = noticeOver(rows.map(rowText), found, idle);
+  if (readCuesFor(above.filter((row, i) => (notice === null || i < notice.first) && rowText(row).trim() !== ""), null, idle).cues.some((cue) => KEY_CUES.has(cue.kind))) return false;
   return none(rowsSince(above, stood, idle.volatile.above.snow === true)) && none(rows.slice(last + 1)) && typed.strength !== "strong" && typed.cues.every((cue) => cue.kind === "numbered-list");
 }
 
@@ -321,10 +322,14 @@ function nothingNew(rows: readonly FrameRow[], found: Frame, idle: IdleProfile, 
  * start under it, and then that row counts as new. All below the run is new, a row that reads like an old one too.
  * New text with no blank row between it and the run, at either end, is read with that block of the run, since one of
  * a dialog's own rows may be the one that matched. Blank rows are left out: a few in a row end the run of rows a dialog is looked for in.
- * Where snow falls (`idle.volatile.above.snow`) both screens are compared with it taken off; the rows returned keep it.
+ * Where snow falls (`idle.volatile.above.snow`) both screens are compared with it taken off, but a mark in front of a
+ * row's text stays: a new option that starts with `*` must not read as an old row without it. The rows returned keep the snow.
  */
 function rowsSince(above: readonly FrameRow[], before: readonly string[], snow: boolean): readonly FrameRow[] {
-  const read = (text: string): string => (snow ? snowless(text) : text);
+  const read = (text: string): string => {
+    const still = snow ? snowless(text) : text;
+    return still === "" || still.search(/\S/u) === text.search(/\S/u) ? still : text;
+  };
   const texts = above.map((row) => read(rowText(row).trimEnd()));
   const stood = before.map(read);
   let start = 0;
