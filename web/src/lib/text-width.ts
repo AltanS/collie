@@ -264,6 +264,13 @@ export function displayWidth(text: string): number {
   return width;
 }
 
+/** Whether `row` is one of `hints`, drawn right-aligned: no row of `screen` reaches further right, in columns. */
+export function isFlushRight(row: string, screen: readonly string[], hints: readonly RegExp[]): boolean {
+  if (!hints.some((hint) => hint.test(row))) return false;
+  const width = displayWidth(row);
+  return screen.every((other) => displayWidth(other.trimEnd()) <= width);
+}
+
 /** The text cut so every double-width cluster stands alone; the narrow clusters between them stay
  *  joined. Concatenated, the pieces are the text. */
 export function widePieces(text: string): readonly { text: string; wide: boolean }[] {

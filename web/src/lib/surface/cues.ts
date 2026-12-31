@@ -565,7 +565,7 @@ export function typedIdle(rows: readonly FrameRow[], idle: IdleProfile, typed: s
  */
 export function popupAt(texts: readonly string[], frame: Frame | null, idle: IdleProfile | null): PopupRead | null {
   if (frame === null || idle === null) return null;
-  return popupUnder(texts, frame.bottom, frame.placeholder ? "" : frame.interior.text, idle.volatile.below.popups);
+  return frame.popup ?? popupUnder(texts, frame.bottom, frame.placeholder ? "" : frame.interior.text, idle.volatile.below.popups);
 }
 
 /** The rows with a typeahead popup's rows read as blank. */

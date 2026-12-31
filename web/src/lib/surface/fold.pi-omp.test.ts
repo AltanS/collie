@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { parseAnsi } from "../ansi";
+import { splitLines } from "../blocks";
 
 import type { StyledLine } from "../blocks";
-import { agentOf, fixtureRows, idleFor, PANES_DIR, readScreen, rowsOf, SURFACE_FIXTURES_DIR } from "../../test/surface-corpus";
+import { agentOf, fixtureRows, hardWrap, idleFor, PANES_DIR, readScreen, rowsOf, SURFACE_FIXTURES_DIR } from "../../test/surface-corpus";
 import { pointsAt } from "./command-list";
 import { commandListAt, ownCommandList, runningSign } from "./cues";
 import { findInputFrame, rowText } from "./frame";
@@ -1236,5 +1238,113 @@ describe("pi-zentui's rail editor (issue 747)", () => {
         expect(read.surface.composer).not.toBe("empty");
       }
     });
+  });
+});
+
+describe("omp 19.9 popups, ask skip hint and prompt suggestion", () => {
+  it.each([
+    ["omp--v19-9-0-at-popup--w114.txt", "lab:say please read @notes.txt"],
+    ["omp--v19-9-0-slash-midtext-popup--w114.txt", "lab:say run this then /usage"],
+    ["omp--v19-9-0-at-popup-footer-rows--w114.txt", "say please read @notes.t"],
+    ["omp--v19-9-0-at-popup-files-footer-rows--w114.txt", "please read @"],
+    ["omp--v19-9-0-slash-midtext-popup-footer-rows--w114.txt", "run this then /usage"],
+    ["omp--v19-9-0-hash-popup--w114.txt", "see #1"],
+    ["omp--v19-9-0-hash-popup-footer-rows--w114.txt", "see #1"],
+    ["omp--v19-9-0-slash-list-footer-rows--w114.txt", "/usage"],
+  ])("%s: the popup under the box leaves a draft with no modal and no cue", (name, typed) => {
+    const read = readScreen(fixtureRows(name, SURFACE_FIXTURES_DIR), agentOf("omp"), idleFor("omp"));
+    expect(read.frame?.interior.text).toBe(typed);
+    expect(read.surface).toMatchObject({ modal: "none", composer: "draft" });
+    expect(read.cues?.strength).toBe("none");
+  });
+
+  it.each([
+    ["a text that opened no popup", (rows: string[]) => rows.map((row) => (row.startsWith("╰─") ? "╰─ please read notes" : row))],
+    ["a second pointer", (rows: string[]) => rows.map((row) => row.replace("  · src ", "❯ · src "))],
+    ["no pointer", (rows: string[]) => rows.map((row) => row.replace("❯ · notes", "  · notes"))],
+    ["a flush-left row under the footer", (rows: string[]) => [...rows, "Allow this command? (y/n)"]],
+    ["eleven popup rows over the footer", (rows: string[]) => rows.flatMap((row) => (row.includes("▸ src/") ? Array.from({ length: 9 }, () => row) : [row]))],
+  ])("rows under the box with %s over the footer rows are no popup: the typed box is not read", (_name, change) => {
+    const rows = fixtureRows("omp--v19-9-0-at-popup-files-footer-rows--w114.txt", SURFACE_FIXTURES_DIR).map(rowText);
+    while (rows.at(-1)!.trim() === "") rows.pop();
+    const boxOf = (texts: string[]) => readScreen(splitLines(parseAnsi(texts.join("\n"))), agentOf("omp"), idleFor("omp")!).frame?.interior.text;
+    const changed = change(rows);
+    expect(changed).not.toEqual(rows);
+    expect(boxOf(rows)).toBe("please read @");
+    expect(boxOf(changed)).not.toBe("please read @");
+  });
+
+  it.each(["omp--v19-9-0-ask-skip-hint--w114.txt", "omp--v19-9-0-suggestion--w114.txt", "omp--v19-9-0-suggestion-footer-rows--w114.txt"])("%s: the box is empty", (name) => {
+    expect(readScreen(fixtureRows(name, SURFACE_FIXTURES_DIR), agentOf("omp"), idleFor("omp")).surface.composer).toBe("empty");
+  });
+
+  const skipHint = () => readFileSync(join(SURFACE_FIXTURES_DIR, "omp--v19-9-0-ask-skip-hint--w114.txt"), "utf8");
+  const composerOf = (screen: string) => readScreen(splitLines(parseAnsi(screen)), agentOf("omp"), idleFor("omp")!).surface.composer;
+
+  it("a row of joined emoji, more code points than columns, leaves the skip hint a placeholder", () => {
+    const rows = splitLines(parseAnsi(`${"👨‍👩‍👧‍👦".repeat(30)}\n${skipHint()}`));
+    expect(readScreen(rows, agentOf("omp"), idleFor("omp")!).frame?.placeholder).toBe(true);
+  });
+
+  it.each([
+    ["no submit row, as a focused yes/no deck draws", (screen: string) => screen.replace("Submit", "      ")],
+    ["the ascii preset's pointer", (screen: string) => screen.replace(/^.*Submit.*$/mu, "│ > Tomatoes │\n$&")],
+  ])("an Ask with %s keeps the box covered", (_name, change) => {
+    const changed = change(skipHint());
+    expect(changed).not.toBe(skipHint());
+    expect(composerOf(changed)).not.toBe("empty");
+  });
+
+  const notice = "▲ Sending your message skips these questions · ⇧⇥ answers them";
+  const aside = (row: string) =>
+    readFileSync(join(SURFACE_FIXTURES_DIR, "omp--v19-9-0-ask-skip-notice--w114.txt"), "utf8")
+      .split("\n")
+      .map((line) => (line.includes("Sending your message skips") ? `│ ${row.padEnd(110)}│` : line))
+      .join("\n");
+
+  it("the Ask put aside over a typed text leaves the box a draft", () => {
+    const rows = fixtureRows("omp--v19-9-0-ask-skip-notice--w114.txt", SURFACE_FIXTURES_DIR);
+    const read = readScreen(rows, agentOf("omp"), idleFor("omp")!);
+    expect(read.surface).toMatchObject({ modal: "none", composer: "draft" });
+    expect(read.frame?.interior.text).toBe("skip it, use the hose.");
+  });
+
+  it.each([
+    ["the default glyph", notice, "none"],
+    ["the unicode preset's glyph", notice.replace("▲", "⚠"), "none"],
+    ["the ascii preset's glyph and a spelled key", "[!] Sending your message skips these questions · shift+tab answers them", "none"],
+    ["the nerd preset's glyph", notice.replace("▲", "\u{F12A}"), "none"],
+    ["no key named: the form has the keys", "▲ Sending your message skips these questions", "unreadable"],
+    ["a cut key", "▲ Sending your message skips these questions · ⇧⇥ answers", "unreadable"],
+    ["an option that says the same", `  ○ ${notice}`, "unreadable"],
+    ["an empty row", "", "unreadable"],
+  ])("a last form row with %s reads modal %s", (_name, row, modal) => {
+    expect(readScreen(splitLines(parseAnsi(aside(row))), agentOf("omp"), idleFor("omp")!).surface.modal).toBe(modal);
+  });
+
+  it("a pointer in the form over the notice keeps the box covered", () => {
+    const screen = aside(notice).replace(/^.*Basil.*$/mu, "│ ❯ ○ Basil │");
+    expect(screen).not.toBe(aside(notice));
+    expect(readScreen(splitLines(parseAnsi(screen)), agentOf("omp"), idleFor("omp")!).surface.modal).not.toBe("none");
+  });
+
+  const wrapped = (name: string, cols: number) =>
+    readScreen(fixtureRows(name, SURFACE_FIXTURES_DIR).flatMap((row) => hardWrap(row, cols)), agentOf("omp"), idleFor("omp")).surface;
+
+  it.each(["omp--v19-9-0-focused-band--w114.txt", "omp--v19-9-0-focused-deck--w114.txt"])("%s: the Ask that has the keys covers the box, its rows wrapped or not", (name) => {
+    expect(wrapped(name, 114).modal).not.toBe("none");
+    const free: number[] = [];
+    for (let cols = 114; cols >= 60; cols--) if (wrapped(name, cols).modal === "none") free.push(cols);
+    expect(free).toEqual([]);
+  });
+
+  it.each([114, 113, 77])("the Ask that was put aside still leaves the box free at %i columns", (cols) => {
+    expect(wrapped("omp--v19-9-0-ask-skip-hint--w114.txt", cols)).toMatchObject({ modal: "none", composer: "empty" });
+  });
+
+  it("the skip hint's words typed at the start of the box are a draft", () => {
+    const rows = readFileSync(join(SURFACE_FIXTURES_DIR, "omp--v19-9-0-ask-skip-hint--w114.txt"), "utf8").replace(/ {10,}(?=↑ answer)/u, "");
+    const idle = idleFor("omp")!;
+    expect(readScreen(splitLines(parseAnsi(rows)), agentOf("omp"), idle).surface.composer).toBe("draft");
   });
 });

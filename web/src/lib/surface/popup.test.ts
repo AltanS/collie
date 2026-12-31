@@ -47,6 +47,28 @@ describe("the typeahead popups of omp's profile (idle.volatile.below.popups)", (
     expect(read).toEqual({ name: rule, first: bottom + 1, last: bottom + rows, pointed: bottom + 1, stale });
   });
 
+  // Over the footer rows an extension keeps under the box: the two rows are the footer's alone, or have both shapes.
+  const FOOTER = { pattern: /^ {2}\S/u, maxRows: 3 };
+  it.each([
+    ["omp--v19-9-0-slash-midtext-popup-footer-rows--w114.txt", { name: "command", rows: 1, pointed: 1 }],
+    ["omp--v19-9-0-at-popup-footer-rows--w114.txt", { name: "file", rows: 4, pointed: 2, loose: 2 }],
+    ["omp--v19-9-0-at-popup-files-footer-rows--w114.txt", { name: "file", rows: 7, pointed: 3, loose: 3 }],
+    ["omp--v19-9-0-hash-popup-footer-rows--w114.txt", { name: "issue", rows: 3, pointed: 2, loose: 1 }],
+  ])("%s: the popup ends over the rows only the footer matches", (name, { rows, pointed, ...rest }) => {
+    const texts = fixtureRows(name, SURFACE_FIXTURES_DIR).map(rowText);
+    const bottom = texts.findLastIndex((row) => row.startsWith("╰─ "));
+    expect(popupUnder(texts, bottom, texts[bottom]!.slice(3).trimEnd(), POPUPS, FOOTER)).toEqual({ first: bottom + 1, last: bottom + rows, pointed: bottom + pointed, stale: false, ...rest });
+  });
+
+  it.each([
+    ["ten popup rows over three footer rows", 9, 3, true],
+    ["eleven popup rows", 10, 3, false],
+    ["a fourth row only the footer matches", 1, 4, false],
+  ])("%s: read %s", (_name, entries, footers, read) => {
+    const texts = ["╰─ run /u", "❯ usage  Show it", ...Array.from({ length: entries }, () => "  status  Show it"), ...Array.from({ length: footers }, () => "  $ 5 │ 6")];
+    expect(popupUnder(texts, 0, "run /u", POPUPS, FOOTER)?.last).toBe(read ? entries + 1 : undefined);
+  });
+
   it("omp's submit key ignores them: the profile says so, as data", () => {
     expect(POPUPS.submitIgnores).toBe(true);
   });

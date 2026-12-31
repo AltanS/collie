@@ -14,6 +14,8 @@ import {
   stripChrome,
 } from "./chrome";
 import { lineText } from "./markers";
+import { findInputFrame } from "../../surface/frame";
+import { hardWrap, idleFor, rowsOf } from "../../../test/surface-corpus";
 
 // omp's composer chrome. The whole adapter's Tier-1 value — and its safety half — is here: the shape
 // this scanner finds is the statusline, the stranded draft, AND the answer to "may a phone reply be
@@ -1282,5 +1284,75 @@ describe("composerPrompt — the region a destructive write is bound to", () => 
         .filter((l) => lineText(l).trim().length > 0).length;
       expect(below).toBeLessThan(BRIDGE_TAIL_LINES);
     }
+  });
+});
+
+describe("omp 19.9 ghost text is no draft", () => {
+  const read = (name: string, edit: (raw: string) => string = (raw) => raw) =>
+    extractInputDraft(lines(edit(readFileSync(join(PANES_DIR, "..", "surface", name), "utf8").trimEnd())));
+  const SKIP = "↑ answer the questions above, or type here to skip them";
+  const SUGGESTED = "Water the tomato beds next";
+
+  it.each(["omp--v19-9-0-ask-skip-hint--w114.txt", "omp--v19-9-0-suggestion--w114.txt", "omp--v19-9-0-suggestion-footer-rows--w114.txt"])("%s: no draft", (name) => {
+    expect(read(name)).toBeNull();
+  });
+
+  it.each(["omp--v19-9-0-ghost-word--w114.txt", "omp--v19-9-0-ghost-word-footer-rows--w114.txt"])("%s: the completion is not part of the draft", (name) => {
+    expect(read(name)).toBe("lab:say second note");
+  });
+
+  it("finds the skip hint under a row of joined emoji, more code points than columns", () => {
+    expect(read("omp--v19-9-0-ask-skip-hint--w114.txt", (raw) => `${"👨‍👩‍👧‍👦".repeat(30)}\n${raw}`)).toBeNull();
+  });
+
+  it("keeps the skip hint's words typed at the start of the box", () => {
+    expect(read("omp--v19-9-0-ask-skip-hint--w114.txt", (raw) => raw.replace(/ {10,}(?=↑ answer)/u, ""))).toBe(SKIP);
+  });
+
+  it("keeps the suggestion's words typed in the text colour", () => {
+    expect(read("omp--v19-9-0-suggestion--w114.txt", (raw) => raw.replace(`141;148;163m${SUGGESTED}`, `229;229;231m${SUGGESTED}`))).toBe(SUGGESTED);
+  });
+});
+
+describe("a blank band over the prompt row, with indented footer rows (omp 19.9.0)", () => {
+  const raw = readFileSync(join(import.meta.dirname, "../../../fixtures/surface/omp--v19-9-0-idle-footer-band--w114.txt"), "utf8");
+  const band = splitLines(parseAnsi(raw));
+
+  it("reads as an idle composer: no draft, the footer stripped with the box", () => {
+    expect(hasComposer(band)).toBe(true);
+    expect(extractInputDraft(band)).toBeNull();
+    expect(extractStatusLines(band)).toEqual([]);
+    expect(stripChrome(band).length).toBe(18);
+  });
+
+  it("finds the same box in the frame reader, empty", () => {
+    const frame = findInputFrame(rowsOf(raw), idleFor("omp")!);
+    expect(frame?.interior).toMatchObject({ prompt: 19, last: 19, text: "" });
+  });
+
+  it("finds no box when an unindented row stands under the prompt row instead of a footer", () => {
+    const torn = band.map((row, i) => (i === 20 ? band[14]! : row));
+    expect(hasComposer(torn)).toBe(false);
+  });
+
+  it("finds no box under an Ask that has the keys, its title row wrapped or not", () => {
+    const form = splitLines(parseAnsi(readFileSync(join(import.meta.dirname, "../../../fixtures/surface/omp--v19-9-0-focused-band--w114.txt"), "utf8")));
+    for (const rows of [form, form.flatMap((row) => hardWrap(row, 100))]) {
+      expect(rows.filter((row) => lineText(row).startsWith("╭─ Ask")).length).toBe(1);
+      expect(hasComposer(rows)).toBe(false);
+      expect(composerPrompt(rows)).toBeNull();
+      expect(stripChrome(rows)).toBe(rows);
+    }
+  });
+});
+
+describe("a draft with an empty line in the box under a blank band (omp 19.9.0)", () => {
+  const raw = readFileSync(join(import.meta.dirname, "../../../fixtures/surface/omp--v19-9-0-idle-footer-band--w114.txt"), "utf8").split("\n");
+  const drawn = [...raw.slice(0, 19), "╰─ First: the carrots.", "", "   Second: the beans.", ...raw.slice(20)].join("\n");
+
+  it("keeps both paragraphs in the frame", () => {
+    const frame = findInputFrame(rowsOf(drawn), idleFor("omp")!);
+    expect(frame?.interior).toMatchObject({ prompt: 19, last: 21 });
+    expect(frame?.interior.text).toContain("Second: the beans.");
   });
 });
