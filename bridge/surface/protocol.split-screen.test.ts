@@ -24,8 +24,7 @@ describe("a split screen", () => {
   });
 });
 
-// Issue 1001: Claude Code's buddy (`/buddy`) stands right of the input box, on its rows.
-describe("art beside the box", () => {
+describe("a buddy beside the box", () => {
   test("the Claude buddy capture reads its input box: the read is no `no-match`", async () => {
     const pane = still(BUDDY);
     const { protocol } = rig({ pane, harness: "claude", version: "2.1.358" });

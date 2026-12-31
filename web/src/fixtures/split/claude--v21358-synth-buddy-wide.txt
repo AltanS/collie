@@ -1,0 +1,40 @@
+[38;2;255;255;255m● [0mAaa aaaa aa aaaaaaa. Aaa aaaaa aa aa aaaaa aaaaaaaa aaaaaa aaa aaa aa, aaaaaaa aaa aaaaaa aaaaa 00 aaaaaaa aaaaaa aaa 00 aaaaaa aaaa.
+
+[2m  [0m[38;2;168;168;168mAaa [0m[1;38;2;168;168;168m1 [0m[38;2;168;168;168maaaaa aaaaaaa[0m
+
+[38;2;255;255;255m● [0mAaa aaaaa aa aaaaa: 9 aa 00. A'a aaaaaaa aaa aaaa aa Aaaaaaaaaaa.
+
+  [38;2;168;168;168mAaa [0m[1;38;2;168;168;168m2 [0m[38;2;168;168;168maaaaa aaaaaaaa[0m
+
+[38;2;255;255;255m● [0mAaa aaaaaa aa aaaaaaaa, aaa aaa aaaa aa aaaa aaa aaaa aaaaaaaa aa Aaaaaaaaaaa: [1maaaaaaaaaaaaaaaaaaaaaa [0m(aaaa aaa aaa aaaa 2 aaaaa). Aaaaa aaaa "Aaaaaaaaa aaa aaa"
+  aa aaa aaa. Aa aaa aaaaa a aaaaaaaa aaaaaaa a aaaaaaa, A'aa aaa aa aaaaaaaaaaaaaa.
+
+  [1mAaaaaaa: [0maaa aaaa aa aa aaaa aaaaa (000 Aaaa aaa 00 aaa aaaaa aaaa). Aaa aaaaaaa aa aaaa aaa aaa aaaaa'a aaaaa, aaaaa aa aaa aaa aaaaa aaaa aaa aaaaaa aa.
+
+  - [1mAaaaaaa aaaa'a aaaaaa: [0maaa aaaaaa aaaaa aaaa a aaaa'a aaaaa. Aaaaaa aaa aaaaa aaaaaaa aa aaaaaaa, aaa aaa aaaa aaaaa aaaaaaa aaaaaa aaa aaaaaaa aaa aaaa.
+  - [1mAaaaa aaaaaaa aaaaa'a aaaa: [0maaa aaaaaa aaaaa 00.0A aaaaaa, aaa aaa aaa aaaaaa aaaaa aa aaaaa 00.0A. Aaa aaaaaa aaa aaa'a aaaa aaa [38;2;153;204;255maaa [0maa [38;2;153;204;255maaaaaaaa[0m.
+  - [1mAaaa aaaa aaaa: [0m9 aa 00 aaaaaa aaaa aaaa aa aaa, aaaaaaaa aa aaaa aaaaa. A aaaaa aaaaaa aaaaaaaa aaaaaa a aaa aaaaa aaaaaaa.
+  - [1mAaa aaa'a aaaaa: [0maaaaaa aa aaaa aaaa aaaaaaa aaaaa aaaaaaaaaa, aaa aa aaaaa'a aaaa a aaaaa aaaaaaa aa aaaaaaaa.
+  - [1mAaaaaa aaa aaaaaaa a aaaaaaa: [0maaa aaaaa-aa aaa aaa'a aaaaa.
+  - [1mAaaa aaaaa aaaa aa aaaa: [0maaaaa'a aaaaaaa aa aaa aaaa aaaaaaaaaa, aaaa aaaaa aa aaa-aaaa aaaaaaaaaaa.
+
+  Aaa aaaa aaaa aaaaaa aaaaa aaaaaa aaaaaa aaaaaa aaaaa aaaa aaaaa. Aaa aaaa aaaaa aaa Aaaa Aaaaaa'a [38;2;153;204;255maaaaaaaa [0maaa [38;2;153;204;255maaa[0m, aaa Aaaaa Aaaaaaaa'a [38;2;153;204;255maaaa-aaaaaaaa[0m.
+
+  [1mAaaaa aaaa aaaaaaaaa[0m
+[1m  [0m- [1mAaaa aaaaaaa: [0ma aaa aaaaa aa aaaaaa aaaa aaaa aaaaaaa aaaa-aaaaaa AA 2 (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa), aaaaa aaaaa aaaaa aaaa
+    aaaaa. A aaaaa'a aaaaaaa aaaa aaaa.
+[38;2;168;168;168m  [0m- [1mAaaaaa aaa aaaaaaa aaa aaaaaa: [0maaa [38;2;153;204;255mAAAAA_AAAAAAAA_AAAA_AAAAA=aaa[0m. Aa'a aaaaaaa aaa, aaa aaaa-aaaaa aa aa aa aaaaaaa.
+  - [1mAaaa aaa aaaaaaaaa: [0m[38;2;153;204;255m/aa-aaaa [0maaaaaaaa aaaaa a AaaAaa aaaaa, aaa aaaa aaaa aa aaaaaa aaa aaa aaaa aaaaa aaaaaaa aaaaaaaa aaaa. Aa'a aa aaaaaaaaaaa aaaa aa
+    [4;38;2;153;204;255maaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa[0ma
+
+  A aaaa'a aaaa aaa aaaa aaaaaa, aaa aaa AA aa a aaaaaaa aa aaaa Aaaaaaaaaa aaaaa.
+
+  Aaaa aaa aaaaaa aaaa aaaaaaaa, A'aa aaaaaa aaa aaaa aaa aaaaa aa aaaa aaaaaaa. Aaa aaaaaa aaaa aaaaaa aaaa aaaaa aaa aaaaaaa. [38;2;168;168;168m│ [0m[3m*aaaaa aaaa* Aaa aaaaaaaaa, aaaa [0m
+                                                                                                                               [3m [0m[38;2;168;168;168m│ [0m[3maaaaaaaa, aaa a aaaaaa aaaaaaa aa[0m
+[38;2;168;168;168m✻ Aaaaaa aaa 00a 00a · aaaa 0:00 · 1 aaaaa aaaaa aaaaaaa                                                                        │ [0m[3maaa aaaaaa. Aaaaaaaaaa.          [0m
+
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m[38;2;168;168;168m[0m[0m[38;2;168;168;168m/~~~~~~~~~~\[0m
+❯ [2maaaa aaa aaaa aa aaaaaaaaaaa aaaa aaa aaaaaaaaa aaaaaa[0m[38;2;168;168;168m                                                                                              [0m[38;2;168;168;168m[0m[0m[38;2;168;168;168m|  o    o  |[0m
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m[38;2;168;168;168m[0m[0m[38;2;168;168;168m|    ww    |[0m
+[38;2;136;136;136m   [0m[38;2;95;215;255mAaaa 0.0 [0m[2;38;2;168;168;168m|  [0m[38;2;95;175;255maaaaaaaaaaaaaaaaaaaaaaaaaaa [0m[2;38;2;168;168;168m|  [0m[38;2;215;95;215maaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa [0m[2;38;2;168;168;168m|  [0m[38;2;135;215;135maaa █████░░░░░ 00% [0m[2;38;2;168;168;168m|  [0m[38;2;255;215;0m5a ████████░░ 00% ⟳0a0a [0m[2;38;2;168;168;168m|  [0m[38;2;255;135;0m7a █░░░░░░░░░…  [0m[38;2;168;168;168m[0m[0m[38;2;168;168;168m\__________/[0m
+[38;2;255;135;0m  [0m[38;2;255;204;0m⏵⏵ aaaa aaaa aa [0m[38;2;168;168;168m· [0m[38;2;0;204;204m1 aaaaa [0m[38;2;168;168;168m· ← 1 aaaaa · ↓ aa aaaaaa                                                                                                 [0m[0m[38;2;168;168;168m    Aaaa[0m
