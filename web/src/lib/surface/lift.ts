@@ -15,7 +15,14 @@ import { buildBlocks } from "../harness/index";
 import { adapterFor } from "../harness/registry";
 import { blockOwnsKeyboard, dialogModelOf, DIALOG_CONTRACT, type DialogKind } from "../harness/dialog-contract";
 import type { PromptModel } from "../harness/prompt-model";
+import { readRows } from "./split";
 import { shortHash, type Ask, type AskKind, type AskOption } from "./surface";
+
+/** A pane read as the rows a reader of this agent's screen reads. */
+export function screenRows(raw: string, agent: string | undefined): StyledLine[] {
+  const rows = readRows(raw);
+  return adapterFor(agent)?.cutBesideBox?.(rows) ?? rows;
+}
 
 /** The blocks the phone would build for this screen: the agent's adapter, or one raw block. */
 export function readerBlocks(rows: StyledLine[], agent: string | undefined): Block[] {

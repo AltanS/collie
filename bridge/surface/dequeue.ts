@@ -67,8 +67,7 @@ import { wsFree } from "../../web/src/lib/surface/send.ts";
 import type { DequeueReason, DequeueReceipt } from "../../web/src/lib/surface/dequeue.ts";
 import { wholeDraft, type Frame } from "../../web/src/lib/surface/frame.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
-import { liftAsk, readerBlocks } from "../../web/src/lib/surface/lift.ts";
-import { readRows } from "../../web/src/lib/surface/split.ts";
+import { liftAsk, readerBlocks, screenRows } from "../../web/src/lib/surface/lift.ts";
 import type { ProfileMatch } from "../../web/src/lib/surface/profile.ts";
 import type { Surface } from "../../web/src/lib/surface/surface.ts";
 import type { KeyGate } from "./key-gate.ts";
@@ -451,7 +450,7 @@ export class DequeueService {
     const grid = await this.deps.mux.readGrid(paneId, { scope: "viewport", lines: READ_LINES, styling: "preserve" });
     if (!grid.ok) return null;
     // The rows cut at a split screen, as every reader reads them (ADR 0199).
-    const rows = readRows(grid.value.text);
+    const rows = screenRows(grid.value.text, harness);
     const ask = liftAsk(readerBlocks(rows, harness), grid.value.revision);
     const read = surfaceOfScreen({ seq: 0, source: "screen", at: Date.now(), revision: grid.value.revision, rows, ask }, match.profile.idle);
     return { surface: read.surface, frame: read.frame };

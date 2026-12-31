@@ -22,11 +22,10 @@ import { randomUUID } from "node:crypto";
 import type { MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
 import { DIALOG_CONTRACT, dialogModelOf } from "../../web/src/lib/harness/dialog-contract.ts";
 import { commitKeysFor, echoNames, splitWalk } from "../../web/src/lib/harness/prompt-model.ts";
-import { readRows } from "../../web/src/lib/surface/split.ts";
 import type { AskReason, AskReceipt, AskReply, Answer, AskOutcome } from "../../web/src/lib/surface/ask.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { rowText } from "../../web/src/lib/surface/frame.ts";
-import { answerEchoOf, askOfLift, hashDialogsAs, liftDialog, readerBlocks, type LiftedDialog } from "../../web/src/lib/surface/lift.ts";
+import { answerEchoOf, askOfLift, hashDialogsAs, liftDialog, readerBlocks, screenRows, type LiftedDialog } from "../../web/src/lib/surface/lift.ts";
 import type { ProfileMatch } from "../../web/src/lib/surface/profile.ts";
 import { ANOTHER_SEND, type ReadMark } from "../../web/src/lib/surface/send.ts";
 import { askOf, shortHash, type Ask, type Surface } from "../../web/src/lib/surface/surface.ts";
@@ -908,7 +907,7 @@ export class AskAnswerer {
       const grid = await Promise.race([this.deps.mux.readGrid(target.paneId, { scope: "viewport", lines: ASK_READ_LINES, styling: "preserve" }), late]);
       // A partial read publishes nothing: a dialog missing from it would void the live ask.
       if (grid === null || !grid.ok || grid.value.partial === true) return null;
-      const dialog = liftDialog(readerBlocks(readRows(grid.value.text), target.harness));
+      const dialog = liftDialog(readerBlocks(screenRows(grid.value.text, target.harness), target.harness));
       const match = await this.deps.profile(target.harness, target.paneId);
       return this.deps.book.publish(target.paneId, generation, dialog, askLifetimeOf(match));
     } catch {
@@ -984,7 +983,7 @@ export class AskAnswerer {
       state.partialRead = true;
       return null;
     }
-    const rows = readRows(grid.value.text);
+    const rows = screenRows(grid.value.text, harness);
     const texts = rows.map((row) => rowText(row).trimEnd());
     this.deps.ring?.push({ requestId: state.answer.askId, step, at: this.now(), rows: texts });
     const dialog = liftDialog(readerBlocks(rows, harness));

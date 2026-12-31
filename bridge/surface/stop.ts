@@ -33,10 +33,9 @@
 // keys, outcome, never a message text.
 
 import type { MuxAck, MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
-import { readRows } from "../../web/src/lib/surface/split.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { wholeDraft } from "../../web/src/lib/surface/frame.ts";
-import { liftAsk, readerBlocks } from "../../web/src/lib/surface/lift.ts";
+import { liftAsk, readerBlocks, screenRows } from "../../web/src/lib/surface/lift.ts";
 import type { ProfileMatch } from "../../web/src/lib/surface/profile.ts";
 import type { StopReason, StopReceipt } from "../../web/src/lib/surface/stop.ts";
 import type { Surface, SurfaceTurn } from "../../web/src/lib/surface/surface.ts";
@@ -229,7 +228,7 @@ export class StopService {
     const at = (this.deps.now ?? Date.now)();
     const grid = await this.deps.mux.readGrid(paneId, { scope: "viewport", lines: STOP_READ_LINES, styling: "preserve" });
     if (!grid.ok) return null;
-    const rows = readRows(grid.value.text);
+    const rows = screenRows(grid.value.text, harness);
     const ask = liftAsk(readerBlocks(rows, harness), grid.value.revision);
     const read = surfaceOfScreen({ seq: 0, source: "screen", at, revision: grid.value.revision, rows, ask }, match.profile.idle);
     const box = read.frame === null ? null : wholeDraft(read.frame);

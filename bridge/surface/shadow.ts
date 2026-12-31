@@ -22,11 +22,10 @@
 import type { MuxAdapter } from "../mux/types.ts";
 import { redactText } from "../redact.ts";
 import type { AgentView } from "../types.ts";
-import { readRows } from "../../web/src/lib/surface/split.ts";
 import { DEFAULT_EDGE_PROFILE, type EdgeKind } from "../../web/src/lib/surface/edges.ts";
 import { emptyFoldState, readFold, stepFold, type FoldContext, type FoldState, type SurfaceInput, type SurfaceRead } from "../../web/src/lib/surface/fold.ts";
 import { boxInk, ghostSuggestion, readIsUnstyled, rowText, wholeDraft, type IdleProfile } from "../../web/src/lib/surface/frame.ts";
-import { legacyFree, liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
+import { legacyFree, liftAsk, liftDialog, readerBlocks, screenRows } from "../../web/src/lib/surface/lift.ts";
 import { findProfile, loadProfiles, profileFor, type MentionProfile, type Profile } from "../../web/src/lib/surface/profile.ts";
 import { askOf, frameImageKey, isFree, modalWord, shortHash, type Ask, type Surface, type SurfaceTurn } from "../../web/src/lib/surface/surface.ts";
 import type { CounterKey } from "./counters.ts";
@@ -155,7 +154,7 @@ interface PaneState {
   reread: (() => void) | null;
   lastLegacy: boolean;
   /** The newest screen as parsed, kept for the next poll that brings the same text (see `observePane`). */
-  parsed: { readonly text: string; readonly harness: string | undefined; readonly rows: ReturnType<typeof readRows>; readonly blocks: Block[]; readonly legacyFree: boolean } | null;
+  parsed: { readonly text: string; readonly harness: string | undefined; readonly rows: ReturnType<typeof screenRows>; readonly blocks: Block[]; readonly legacyFree: boolean } | null;
   /** The read last counted and logged: its revision and a hash of its text (see `observePane`). */
   countedRead: string | null;
   /** The revision of the newest good read, carried by an unreachable one. */
@@ -481,7 +480,7 @@ export class SurfaceShadow {
       state.lastRevision = grid.value.revision;
       // A poll that brings the same text reads the same rows: parse a still screen once, not every poll.
       if (state.parsed === null || state.parsed.text !== grid.value.text || state.parsed.harness !== harness) {
-        const rows = readRows(grid.value.text);
+        const rows = screenRows(grid.value.text, harness);
         const blocks = readerBlocks(rows, harness);
         state.parsed = { text: grid.value.text, harness, rows, blocks, legacyFree: this.options.compare === false ? false : legacyFree(rows, blocks, harness) };
       }

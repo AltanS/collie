@@ -70,6 +70,9 @@ export interface HarnessAdapter {
   /** Re-surface a user draft stranded on the input box's prompt line (null = no box / empty / a
    *  known placeholder). */
   extractInputDraft(lines: StyledLine[]): string | null;
+  /** The rows without what this harness draws beside its input box, or the very same rows when it draws
+   *  nothing there. For readers only: the mirror a person sees keeps the art. */
+  cutBesideBox?(lines: StyledLine[]): StyledLine[];
   /**
    * Whether this agent's free-text input box is on screen right now — i.e. whether typing a reply
    * would reach the composer at all, rather than a modal that has the keyboard.
