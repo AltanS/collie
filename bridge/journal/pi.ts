@@ -7,7 +7,8 @@
 //   {"type":"model_change" | "thinking_level_change", …}                         ← bookkeeping
 // Every row carries its OWN `id`, so unlike Codex there is nothing to synthesise for paging.
 //
-// `message.role` is one of `user` | `assistant` | `toolResult`. The first two carry a `content` list
+// `message.role` is one of `user` | `assistant` | `toolResult` (plus the harness's own, such as Oh
+// My Pi's `developer`, which draws nothing). The first two carry a `content` list
 // of `text` / `thinking` / `toolCall` blocks; a `toolResult` row is its own row (not a block inside a
 // user turn, the way Claude does it) and links back by `toolCallId`. pi's `thinking` blocks carry
 // REAL text — usually a short bolded title — so the thinking branch renders here.
@@ -306,10 +307,11 @@ function enrichCall(
     return;
   }
   if (call.kind === "plan") {
-    // Gentle Shell's `todo` result holds the WHOLE list whatever the action was (277 of 277 local
-    // results, 2026-10-16); the input of an `update` holds one task. An absent list leaves what the
-    // input said; an explicit empty list (a `clear`) empties the card (#715).
-    const tasks = gentleTasks(details);
+    // Gentle Shell's and Oh My Pi's `todo` results hold the WHOLE list whatever the action was
+    // (Gentle Shell: 277 of 277 local results, 2026-10-16); the input of an update holds one task
+    // or none. An absent list leaves what the input said; an explicit empty list (a `clear`)
+    // empties the card (#715).
+    const tasks = resultTasks(details);
     if (tasks !== undefined) call.tasks = tasks;
     return;
   }
@@ -424,13 +426,20 @@ function field(o: JsonObject | undefined, key: string): string | undefined {
 }
 
 /**
- * The task list a Gentle Shell `todo` result holds in `details.gentleTodo.tasks`. UNDEFINED when the
- * result carries no list at all (the input's list stays); an explicit empty list is `[]`, which is a
+ * The task list a `todo` result holds: Gentle Shell's `details.gentleTodo.tasks`, or Oh My Pi's
+ * `details.phases[].tasks` (19.9.0), all phases in order. UNDEFINED when the result carries no list
+ * at all (the input's list stays); an explicit empty list is `[]`, which is a
  * `clear` and must empty the card (issue #715). A non-empty list whose rows all fail to read stays
  * undefined rather than wiping the card on a shape this build cannot read.
  */
-function gentleTasks(details: JsonValue | undefined): PlanTask[] | undefined {
-  const list = detailsOf(details, "gentleTodo")?.tasks;
+function resultTasks(details: JsonValue | undefined): PlanTask[] | undefined {
+  let list = detailsOf(details, "gentleTodo")?.tasks;
+  if (list === undefined) {
+    const phases = asRecord(details)?.phases;
+    const lists = detailRows(details, "phases").flatMap((phase) => (Array.isArray(phase.tasks) ? [phase.tasks] : []));
+    // Phases none of which holds a list are a shape this build cannot read, not an empty list.
+    if (Array.isArray(phases) && (phases.length === 0 || lists.length > 0)) list = lists.flat();
+  }
   if (!Array.isArray(list)) return undefined;
   const tasks = planTasks(list);
   return list.length === 0 || tasks.length > 0 ? tasks : undefined;
@@ -497,16 +506,20 @@ export function parsePiTranscript(text: string): TranscriptEntry[] {
  * already a sentence ("Operation aborted", a provider's error line), the `note` role is what marks it
  * as not-speech, and a prefix would be this reader editorialising over a harness's own words.
  *
+ * One `aborted` row says nothing: Oh My Pi (19.9.0) cancels its own turn once a plan is proposed and
+ * marks it `__omp.silent_abort__`, a marker its terminal never shows.
+ *
  * The OTHER stop reasons are deliberately silent: `toolUse` (794 rows) and `stop` (53) are how a
  * normal turn ends, and a note on either would put a line under almost every turn in the session.
  */
 const PI_STOPPED_BADLY = new Set(["error", "aborted"]);
+const OMP_SILENT_ABORT = "__omp.silent_abort__";
 
 function stopNote(m: JsonObject): TranscriptPart | null {
   const reason = m.stopReason;
   if (typeof reason !== "string" || !PI_STOPPED_BADLY.has(reason)) return null;
   const message = m.errorMessage;
-  if (typeof message !== "string" || message.trim() === "") return null;
+  if (typeof message !== "string" || message.trim() === "" || message === OMP_SILENT_ABORT) return null;
   return { kind: "text", ...clamp(stripAnsi(message), MAX_TEXT_CHARS) };
 }
 
@@ -602,7 +615,7 @@ const PI_KNOWN: KnownTypes = {
     "service_tier_change",
     "model_usage",
   ],
-  roles: ["user", "assistant", "toolResult", "bashExecution", "system"],
+  roles: ["user", "assistant", "toolResult", "bashExecution", "system", "developer"],
   parts: ["text", "thinking", "image", "toolCall"],
 };
 
@@ -1140,10 +1153,15 @@ export function createPiReducer(): RowReducer {
     for (const [part, open] of openNested) if (open.card.uuid === uuid) openNested.delete(part);
   }
 
-  /** Remember this row, and if it rewound, flip the flags the rewind changed. */
-  function link(rowId: string, parentId: string | null, entries: TranscriptEntry[], changed: Set<string>): void {
+  /**
+   * Remember this row, and if it rewound, flip the flags the rewind changed. A `beside` row (Oh My
+   * Pi 19.9's `model_usage`, a call made next to the turn, such as the title) may hang off an older
+   * row without rewinding: it is remembered, and the leaf stays where it was.
+   */
+  function link(rowId: string, parentId: string | null, entries: TranscriptEntry[], changed: Set<string>, beside: boolean): void {
     if (rowId === "") return; // no identity, so nothing can hang off it and nothing can be walked
-    if (parentId !== leaf) {
+    const aside = beside && parentId !== leaf;
+    if (parentId !== leaf && !aside) {
       // The path from the new parent back to a root. A parent the chain does not hold (including
       // `null`, pi's own new-root case) yields an empty path, so everything held has left.
       const keep = new Set<string>();
@@ -1166,7 +1184,7 @@ export function createPiReducer(): RowReducer {
       }
     }
     chain.set(rowId, { parentId, entries });
-    leaf = rowId;
+    if (!aside) leaf = rowId;
     if (chain.size > BRANCH_MAX) {
       const oldest = chain.keys().next().value;
       if (oldest !== undefined) chain.delete(oldest);
@@ -1237,7 +1255,7 @@ export function createPiReducer(): RowReducer {
         const card = target.foldInto;
         pendingTools.delete(id);
         if (card.part.call?.kind === "plan") {
-          const tasks = gentleTasks(m.details);
+          const tasks = resultTasks(m.details);
           if (tasks !== undefined) card.part.call.tasks = tasks;
         } else {
           // `subagent_result`: the answer replaces the start notice's text. The work is over only
@@ -1302,7 +1320,9 @@ export function createPiReducer(): RowReducer {
     // pi's context injection: `content` is a STRING here, plus `sections` and `toolsAdded`, so the
     // block walk below would find nothing anyway. Refused by name rather than by accident, and NOT
     // collapsed into `user`, which is what it used to fall through to.
-    if (m.role === "system") return;
+    // Oh My Pi's `developer` rows are the harness talking to the model (its system reminders), which
+    // its own terminal does not print: dropped, as a `display: false` custom message is.
+    if (m.role === "system" || m.role === "developer") return;
 
     const role: TranscriptEntry["role"] = m.role === "assistant" ? "assistant" : "user";
     const parts: TranscriptPart[] = [];
@@ -1348,7 +1368,8 @@ export function createPiReducer(): RowReducer {
         const input = b.arguments !== null && typeof b.arguments === "object" && !Array.isArray(b.arguments) ? b.arguments : {};
         const lower = name.toLowerCase();
         let foldInto: PendingTool | undefined;
-        if (lower === "todo" && input.action !== "write") {
+        // `write` (Gentle Shell) and `init` (Oh My Pi) start a list, so each draws its own card.
+        if (lower === "todo" && input.action !== "write" && input.op !== "init") {
           foldInto = heldPlan;
           // A `clear` ends the list: its result is empty, so the card keeps the list as it last
           // stood, and the next `add` starts a card of its own.
@@ -1423,7 +1444,7 @@ export function createPiReducer(): RowReducer {
     draw(row, uuid, ts, entries, changed, unknown);
     // Unconditional, and after `draw`: a row that renders nothing is still somebody's parent, so the
     // chain has to hold it or the next rewind would walk past a hole and abandon the live branch.
-    link(uuid, typeof row.parentId === "string" ? row.parentId : null, entries, changed);
+    link(uuid, typeof row.parentId === "string" ? row.parentId : null, entries, changed, row.type === "model_usage");
     // `reduction` rather than `NO_CHANGE` at the exit, because the mutating branches above may have
     // named a turn without adding one, and spelling it this way means a later mutation cannot
     // silently lose its report.
