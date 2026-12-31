@@ -4401,10 +4401,10 @@ statusline are neutral too. Grammar: `omp/ask-form.ts`. 19.1.1 draws the form in
 
 | Fixture | State | What it shows |
 | --- | --- | --- |
-| `omp--v19-1-1-ask-single--w89.txt` | `dialog` | omp's Update Available notice, the prompt, then `╭─ Ask ─╮`: `Target platform`, the pointer and `◉` on the first option, `Other: type your own`, a blank row, `Submit`. The working row, statusline and empty `╰─` composer row under it. The card with Escape |
-| `omp--v19-2-0-ask-single--w89.txt` | `dialog` | The same form in the unicode glyphs, under omp's logo and tip. The card with Escape |
-| `omp--v19-1-1-ask-multi--w89.txt` | `dialog` | An earlier answered Ask echoed above, then `╭─ Ask · 2 of 3 answered ─╮`: the radio question open, `✓ Languages` folded to its chips, `○ Comment line` folded to its placeholder, `Submit`. The card with Escape |
-| `omp--v19-2-0-ask-multi--w89.txt` | `dialog` | The same in the unicode glyphs. The card with Escape |
+| `omp--v19-1-1-ask-single--w89.txt` | `dialog` | omp's Update Available notice, the prompt, then `╭─ Ask ─╮`: `Target platform`, the pointer and `◉` on the first option, `Other: type your own`, a blank row, `Submit`. The working row, statusline and empty `╰─` composer row under it. The question card |
+| `omp--v19-2-0-ask-single--w89.txt` | `dialog` | The same form in the unicode glyphs, under omp's logo and tip. The question card |
+| `omp--v19-1-1-ask-multi--w89.txt` | `dialog` | An earlier answered Ask echoed above, then `╭─ Ask · 2 of 3 answered ─╮`: the radio question open, `✓ Languages` folded to its chips, `○ Comment line` folded to its placeholder, `Submit`. The question card |
+| `omp--v19-2-0-ask-multi--w89.txt` | `dialog` | The same in the unicode glyphs. The question card |
 | `omp--v19-1-1-ask-multi-composer--w89.txt` | `running` | The same form after Ctrl+C: no pointer, and the composer row prints `↑ answer the questions above, or type here to skip them`. No card |
 | `omp--v19-2-0-ask-multi-composer--w89.txt` | `running` | The same in the unicode glyphs. No card |
 
@@ -4425,7 +4425,7 @@ the form's labels are the lab's own neutral text; the folder in the statusline i
 | `omp--v19-0-0-ask-review-third--w120.txt` | `dialog` | The review page with `✓ Three`. The review card |
 | `omp--v19-0-0-ask-review--w80.txt` | `dialog` | The review page with `✓ Pear` at 80 columns. The review card |
 | `omp--v19-0-0-ask-review-empty--w120.txt` | `dialog` | The review page with no answer: `○ Pick a colour`, `Red   Green   Blue`, `❯ Submit`. Enter there sends no answer: the card with Escape |
-| `omp--v19-0-0-ask-multi--w120.txt` | `dialog` | `Ask · 0 of 3 answered`: a radio question open, a checkbox question and another radio question folded. The card with Escape |
+| `omp--v19-0-0-ask-multi--w120.txt` | `dialog` | `Ask · 0 of 3 answered`: a radio question open, a checkbox question and another radio question folded. The question card |
 | `omp--v19-0-0-ask-answered--w80.txt` | `idle` | After Submit: the box collapsed to `✔ Pear`, the agent's reply, the idle composer. No card |
 
 ## omp 19.1.1 Ask form, answered (issue 866, a live lab on 2026-11-30, 120 columns)
@@ -4444,7 +4444,44 @@ earlier answers of the same question above the form, from the lab's retries.
 | `omp--v19-1-1-ask-nodefault-moved--w120.txt` | `dialog` | The same after one Down: the pointer on Green. The walk pair |
 | `omp--v19-1-1-ask-nodefault-answered--w120.txt` | `running` | Enter on Green: the newest box collapsed to `✔ Green`, under `✔ Green` and `✔ Red`. No card; the echo `Green` |
 | `omp--v19-1-1-ask-review--w120.txt` | `dialog` | Down past `Other`: the review page, `✓ Which colour?`, `✓ Red   Green   Blue`, `❯ Submit`. The review card |
-| `omp--v19-1-1-ask-review-up--w120.txt` | `dialog` | Up from the review page: the question again, the pointer on `Other` (`Other:  type your own`). No card; the Surface reads it `unreadable` |
+| `omp--v19-1-1-ask-review-up--w120.txt` | `dialog` | Up from the review page: the question again, the pointer on `Other` (`Other:  type your own`). The card with Escape; the Surface reads it `unreadable` |
+
+## omp 19.9.0 Ask form: checkboxes, several questions, footer rows (issue 866, a live lab on 2026-12-30, 60 to 114 columns)
+
+A scratch omp 19.9.0 under Herdr on macOS, a scripted model asking about an invented garden. What each key did
+is in `web/src/lib/harness/omp/ASK_NOTES.md`, "omp 19.9.0". The `-footer` and `-band` captures ran with an
+extension that adds two footer rows under the input box. **Redacted:** the folder in the statusline is
+invented, at the same display width.
+
+| Fixture | Label | State / what's in it |
+|---|---|---|
+| `omp--v19-9-0-ask-check--w114.txt` | `dialog` | `Which crops this spring?`: four checkboxes and `Other`, nothing ticked, the pointer on Tomatoes. The checkbox card, Submit off |
+| `omp--v19-9-0-ask-check-answered--w88.txt` | `idle` | A checkbox and a radio question submitted: the box collapsed to `✓ Tomatoes, Peppers` and `✓ Morning: …`, wrapped. No card |
+| `omp--v19-9-0-ask-check-footer--w114.txt` | `dialog` | `ask-check` under two footer rows of an extension, below `╰─`. The checkbox card |
+| `omp--v19-9-0-ask-check-other--w88.txt` | `dialog` | Tomatoes and Basil ticked, the pointer on `Other` (`Other:  type your own`). The card with Escape |
+| `omp--v19-9-0-ask-check-review--w88.txt` | `dialog` | Down past `Other`: the review page, `✓ Tomatoes   ✓ Basil   Peppers   Beans`. The review card |
+| `omp--v19-9-0-ask-check-review-empty--w88.txt` | `dialog` | The review page with nothing ticked, `○`. The card with Escape |
+| `omp--v19-9-0-ask-check-ticked--w88.txt` | `dialog` | Tomatoes and Basil ticked. The checkbox card, Submit on |
+| `omp--v19-9-0-ask-deck--w114.txt` | `dialog` | A deck of cards, `Ask · 1 of 2`, no `Submit` row. The card with Escape |
+| `omp--v19-9-0-ask-deck-footer--w114.txt` | `dialog` | The deck under the two footer rows. The card with Escape |
+| `omp--v19-9-0-ask-described--w60.txt` | `dialog` | One radio question at 60 columns, the option descriptions wrapped. The question card |
+| `omp--v19-9-0-ask-described-footer--w114.txt` | `dialog` | Option descriptions under the two footer rows. The question card |
+| `omp--v19-9-0-ask-long-footer--w114.txt` | `dialog` | A long list of radios under the two footer rows. The question card |
+| `omp--v19-9-0-ask-mix-answered--w88.txt` | `idle` | Checkboxes and radios submitted: `✓ Basil`, `✓ Morning: …` wrapped. No card |
+| `omp--v19-9-0-ask-mix-first--w88.txt` | `dialog` | `Ask · 0 of 2 answered`: the checkbox question open, a long radio question folded. The checkbox card, Next |
+| `omp--v19-9-0-ask-mix-review--w62.txt` | `dialog` | The review page of both, both answered, the headings wrapped. The review card |
+| `omp--v19-9-0-ask-mix-review-incomplete--w88.txt` | `dialog` | The review page with the radio question at `○`. The review card, the gap named |
+| `omp--v19-9-0-ask-mix-second--w88.txt` | `dialog` | The radio question open, its first option wrapped, the checkbox question folded. The question card |
+| `omp--v19-9-0-ask-mix-second-moved--w88.txt` | `dialog` | The same after one Down: the pointer on Evening. The walk pair |
+| `omp--v19-9-0-ask-mix-ticked--w88.txt` | `dialog` | The checkbox question with Basil ticked, `1 of 2 answered`. The checkbox card |
+| `omp--v19-9-0-ask-several-composer--w88.txt` | `running` | Two radio questions after Esc: no pointer, the composer row prints the skip hint. No card |
+| `omp--v19-9-0-ask-several-footer--w114.txt` | `dialog` | Two radio questions under the two footer rows. The question card |
+| `omp--v19-9-0-ask-several-review--w88.txt` | `dialog` | The review page of two radio questions, answered. The review card |
+| `omp--v19-9-0-ask-several-review-empty--w88.txt` | `dialog` | The review page with no answer given. The review card, both gaps named |
+| `omp--v19-9-0-ask-single-band--w114.txt` | `dialog` | One radio question, the newer footer drawing: a blank row above `╰─`, the footer rows indented. The question card |
+| `omp--v19-9-0-ask-single-footer--w114.txt` | `dialog` | One radio question under the two footer rows at column 0. The question card |
+| `omp--v19-9-0-ask-text--w114.txt` | `dialog` | A text question, the pointer on its field. The card with Escape |
+| `omp--v19-9-0-ask-text-footer--w114.txt` | `dialog` | The text question under the two footer rows. The card with Escape |
 
 ## Claude Code 2.1.333 agents panel under a blank row (issues 885, 875 and 879, a live lab on 2026-12-01, 40, 82 and 120 columns)
 

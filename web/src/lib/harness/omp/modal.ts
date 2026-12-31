@@ -199,8 +199,8 @@ function titledPickerOnScreen(lines: StyledLine[]): boolean {
  * header for what that means, why those spellings are the whole list, and why `/tree` is not on it.
  */
 export function ompModalOnScreen(lines: StyledLine[]): boolean {
-  // omp 19's Ask form prints no footer at all. The whole form, holding the keys, at the tail over omp's
-  // working row and its escape keycap, is the evidence instead (ask-form.ts).
+  // omp 19's Ask form prints no footer at all. The whole box, holding the keys, at the tail over omp's
+  // working row and its escape keycap, is the evidence instead (ask-form.ts), its questions read or not.
   if (askFormHasKeys(lines)) return true;
   if (titledPickerOnScreen(lines)) return true;
   // The divided approval's footer ends on no way out, and the composer is drawn under its box.

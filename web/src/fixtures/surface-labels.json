@@ -6845,6 +6845,141 @@
    "version": "19.9.0",
    "state": "dialog"
   },
+  "omp--v19-9-0-ask-check--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check-answered--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "idle"
+  },
+  "omp--v19-9-0-ask-check-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check-other--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check-review--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check-review-empty--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check-ticked--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-deck--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-deck-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-described--w60.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-described-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-long-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-mix-answered--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "idle"
+  },
+  "omp--v19-9-0-ask-mix-first--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-mix-review--w62.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-mix-review-incomplete--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-mix-second--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-mix-second-moved--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-mix-ticked--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-several-composer--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "running"
+  },
+  "omp--v19-9-0-ask-several-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-several-review--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-several-review-empty--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-single-band--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-single-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-text--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-text-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
   "omp--v19-9-0-menu-login--w114.txt": {
    "harness": "omp",
    "version": "19.9.0",

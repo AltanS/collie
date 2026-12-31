@@ -67,13 +67,15 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // no match, scrolled, moved, all projects) and `/login` list (two) are guarded: 313 pass, 522 are guarded.
   // 2026-12-30, 846: omp 19.9.0's tool approvals (seven) pass on their frame with no key; its plan review (two)
   // and wide `/switch` (two) are guarded: 320 pass, 526 are guarded.
+  // 2026-12-30, 870: omp 19.9.0's Ask forms (24: checkbox, several questions, deck, text field, long list, with
+  // and without footer rows): 10 pass on their frame with no key, 14 are guarded: 330 pass, 540 are guarded.
   // The walk is split by harness: one test per harness and foreground, each over its own share of the corpus
   // (the biggest, Claude's, is 283 screens). On GitHub's Windows runner the whole walk took 12 s, and once
   // 130 s (2026-11-30, nightly run 46436828006), past bun's limit; a share of a few seconds names the harness
   // that was slow and keeps one stall from costing a whole walk. Every fixture keeps the same checks, and the
   // tally below pins each share: a new capture changes its harness's numbers, and a new harness fails the
-  // coverage test until it gets a row. Measured 2026-12-30 with 846 dialogs, the same for every foreground.
-  // [passed, guarded] per harness; the sum is 320 and 526.
+  // coverage test until it gets a row. Measured 2026-12-30 with 870 dialogs, the same for every foreground.
+  // [passed, guarded] per harness; the sum is 330 and 540.
   const TALLY = {
     agy: [1, 13],
     claude: [12, 271],
@@ -84,7 +86,7 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
     kiro: [64, 10],
     muse: [28, 4],
     opencode: [9, 48],
-    omp: [77, 102],
+    omp: [87, 116],
     pi: [103, 24],
   } as const satisfies Record<string, readonly [passed: number, guarded: number]>;
 
@@ -93,9 +95,9 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
     for (const [, label] of dialogs) counted.set(label.harness, (counted.get(label.harness) ?? 0) + 1);
     const expected = new Map(Object.entries(TALLY).map(([harness, [passed, guarded]]) => [harness, passed + guarded]));
     expect(counted).toEqual(expected);
-    expect(dialogs.length).toBe(846);
-    expect(Object.values(TALLY).reduce((sum, [passed]) => sum + passed, 0)).toBe(320);
-    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(526);
+    expect(dialogs.length).toBe(870);
+    expect(Object.values(TALLY).reduce((sum, [passed]) => sum + passed, 0)).toBe(330);
+    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(540);
   });
 
   for (const foreground of [undefined, "unknown", "program"] as const) {

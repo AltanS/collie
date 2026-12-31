@@ -279,14 +279,14 @@ here to skip them`.
 
 | Capture | Form | Pointer | Read as |
 |---|---|---|---|
-| `ask-single` | one radio question | on the first option | the form with the keys: unread-dialog card, Escape |
-| `ask-multi` | radio, checkboxes, text; `2 of 3 answered` | on the first option | the same |
+| `ask-single` | one radio question | on the first option | the question card |
+| `ask-multi` | radio, checkboxes, text; `2 of 3 answered` | on the first option | the question card of the open question |
 | `ask-multi-composer` | the same | none | not focused: the composer readers own the screen, no card |
 
 **Answered from the question card, for one question with radios (ADR 0151 rule 3h).** On 19.0.0 a second tap,
 the review card's Submit, follows; on 19.1.1 the first tap submits. See "omp 19: the answer" and "omp 19.1.1" below.
-A form of several questions, a checkbox question, a form with no pointer, the pointer on `Other`, a wrapped
-label and an option description still decline, to the card with Esc or to the composer's reading.
+Checkboxes, several questions and a wrapped option have their card since "omp 19.9.0" below. The pointer on
+`Other` and a text question keep the card with Esc; a form with no pointer is the composer's reading.
 
 Known limits: the statusline under the form shows the turn's seconds, inside the 12 rows the unread card
 binds, so an Esc tap can be refused as "the screen changed" when the second ticks between the phone's read
@@ -338,7 +338,7 @@ with no pointer, or with a row the reader does not know is no card: Enter there 
 the card with Esc. Each card binds the box alone. No digit, no Space, no Tab and no text is ever sent.
 
 A review page drawn differently on a later version declines, so the second Enter is not sent and the
-person finishes on the screen. A long label that wraps, or a review row that fills the box, declines too.
+person finishes on the screen. A review row that fills the box declines too.
 
 ## omp 19.1.1: a one-field form submits on Enter (live lab, 2026-11-30)
 
@@ -377,9 +377,59 @@ characters, starts it (`prompt-model.ts` `echoNames`).
 | `ask-nodefault`, `-moved` | the form, no `◉`, two earlier answers above it | the question card |
 | `ask-answered`, `ask-nodefault-answered` | Enter on Green: the box collapsed to `✔ Green` | no card; the echo `Green` |
 | `ask-review` | Down past `Other`: `✓ Which colour?`, `✓ Red   Green   Blue`, `❯ Submit` | the review card, echo `Red` |
-| `ask-review-up` | Up from the review page: the pointer on `Other` | no card, as before |
+| `ask-review-up` | Up from the review page: the pointer on `Other` | the card with Esc |
 
-Known gap, not changed here: with the pointer on `Other` the form reader reads no form (the pointed row
-reads `Other:  type your own`), so `composerReady` says yes and no Escape card shows. The bridge does not
-type there: the profile's `╭─ Ask ─╮` overlay row makes the Surface read the screen `unreadable`, and a
-send is refused.
+With the pointer on `Other` (`Other:  type your own`, a caret column) the screen gets the card with Esc: Enter
+there opens a text prompt, and no card types into it.
+
+## omp 19.9.0: checkboxes and several questions (live lab, 2026-12-30)
+
+omp 19.9.0 under herdr on macOS, panes of 62, 88 and 114 columns, a scripted model, one pane read after every
+key, and what the agent received. Corpus: `omp--v19-9-0-ask-*`, with a neutral folder in the statusline.
+
+| Key | On | The screen | The agent |
+|---|---|---|---|
+| Down, Up | an option | the pointer moves one row; no answer changes | |
+| Down | `Other` of the sole question | the review page; Up returns to `Other` | |
+| Up | the first option of a later question | the question before it, pointer on `Other` | |
+| Space | a checkbox row | ticks it, a second Space unticks it | |
+| Enter | a checkbox row, something ticked | the ticks stay; sole question: **submits**; several: the next question | the ticked labels, or nothing yet |
+| Enter | a checkbox row, **nothing ticked** | **ticks the pointed row first**, then the same | that row |
+| Enter | a radio row, several questions | marks it, opens the next question; after the last, the review page | nothing |
+| Right, Tab | several questions | the next question, no answer changed; after the last, the review page | |
+| Left | several questions | the question before; from the review page, the last question | |
+| Right | the sole question | nothing | |
+| Enter | the review page | submits, also with `○` headings | every answer, `(no answer)` for a gap |
+| Enter | `Other` | opens a text prompt | |
+| Esc | the form | the pointer leaves, the composer has the keys; a second Esc cancels the ask | |
+
+What a tap sends:
+
+| Card | Shown when | A tap | Sends |
+|---|---|---|---|
+| the question | radios, the pointer on an option | an option | the walk, a read, `Enter` |
+| the checkboxes | checkboxes, the pointer on an option | an option | the walk, a read that shows the pointer there, `Space` |
+| | the sole question | `Submit`, off until a row is ticked | `Enter` |
+| | one of several | `Next` | `Right` |
+| the review | several questions, or a sole checkbox question with two or more ticks | `Submit` | `Enter` |
+| | | `To the composer` | `Escape` |
+| | several questions | back | `Left` |
+
+`Submit` waits for a tick because of the third Enter row: with nothing ticked omp would send the pointed row,
+which nobody chose. A form of several has no such button on a question: `Next` is `Right`, not Enter.
+
+How the screen is drawn:
+
+- An option too long for the box wraps to rows four columns in, at 60 columns also its description; the card
+  joins them. A folded heading wraps two columns in. A folded question's choices are always one row, each cut
+  with `…`, the ones that do not fit counted as `+N`, the chosen ones first.
+- The composer row under the form is a bare `╰─` while the form has the keys, and holds the skip hint or a
+  draft while the composer has them.
+- An extension that adds footer rows prints them under `╰─`. Two drawings are read: the rows at column 0 right
+  under it, and a blank row just above `╰─` with the rows indented. At most two rows, each holding ` │ `; any
+  other row there declines.
+- The collapsed box marks answers `✓` (19.1.1: `✔`), checkbox answers joined by a comma.
+
+Limits: a radio question of several has no way back on its card (the review page has one). A text question,
+a deck (`Ask · 1 of 2`, no `answered`), `Other`, and a sole review page with no answer get the card with Esc
+alone. A form whose keys went to the composer has no card.

@@ -156,12 +156,12 @@ const MODALS_WITH_A_WAY_OUT = [
   "omp--v19-1-1-ask-multi--w89.txt",
   "omp--v19-1-1-ask-single--w89.txt",
   // omp 19.1.1 (the live lab of 2026-11-30): the form with and without a default, and its review page.
-  // The pointer on `Other` (`-review-up`) is read as no form, so it is not here (omp.test.ts, the known gap).
   "omp--v19-1-1-ask-default--w120.txt",
   "omp--v19-1-1-ask-default-moved--w120.txt",
   "omp--v19-1-1-ask-nodefault--w120.txt",
   "omp--v19-1-1-ask-nodefault-moved--w120.txt",
   "omp--v19-1-1-ask-review--w120.txt",
+  "omp--v19-1-1-ask-review-up--w120.txt",
   "omp--v19-2-0-ask-multi--w89.txt",
   "omp--v19-2-0-ask-single--w89.txt",
   // omp 19.9.0 `/resume` and the `/login` provider list (18.6.1 draws the same one). The list prints no
@@ -183,6 +183,31 @@ const MODALS_WITH_A_WAY_OUT = [
   "omp--v19-9-0-w-switch--w170.txt",
   // The divided approval (18.12.6 on): its footer ends on no way out, so it counts by its shape.
   ...ALL.filter((f) => /^omp--v(?:18-12-6|18-18-0(?:-nerd)?|19-9-0)-approval-/.test(f)),
+  // omp 19.9.0 (the live lab of 2026-12-30): every form that holds the keys, read or not.
+  "omp--v19-9-0-ask-check--w114.txt",
+  "omp--v19-9-0-ask-check-footer--w114.txt",
+  "omp--v19-9-0-ask-check-review--w88.txt",
+  "omp--v19-9-0-ask-check-review-empty--w88.txt",
+  "omp--v19-9-0-ask-check-ticked--w88.txt",
+  "omp--v19-9-0-ask-deck--w114.txt",
+  "omp--v19-9-0-ask-deck-footer--w114.txt",
+  "omp--v19-9-0-ask-described--w60.txt",
+  "omp--v19-9-0-ask-described-footer--w114.txt",
+  "omp--v19-9-0-ask-long-footer--w114.txt",
+  "omp--v19-9-0-ask-mix-first--w88.txt",
+  "omp--v19-9-0-ask-mix-review--w62.txt",
+  "omp--v19-9-0-ask-mix-review-incomplete--w88.txt",
+  "omp--v19-9-0-ask-mix-second--w88.txt",
+  "omp--v19-9-0-ask-mix-second-moved--w88.txt",
+  "omp--v19-9-0-ask-mix-ticked--w88.txt",
+  "omp--v19-9-0-ask-several-footer--w114.txt",
+  "omp--v19-9-0-ask-several-review--w88.txt",
+  "omp--v19-9-0-ask-several-review-empty--w88.txt",
+  "omp--v19-9-0-ask-single-band--w114.txt",
+  "omp--v19-9-0-ask-single-footer--w114.txt",
+  "omp--v19-9-0-ask-check-other--w88.txt",
+  "omp--v19-9-0-ask-text--w114.txt",
+  "omp--v19-9-0-ask-text-footer--w114.txt",
 ];
 
 // The `/tree` picker is a modal that prints NO way out: omp clips its hint row and neither capture

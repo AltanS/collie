@@ -598,15 +598,15 @@ export function emittableKeySends(block: Block): KeySend[] | null {
       ];
     case "multi-select": {
       // checkbox: a digit toggles each option (and the "Chat about this" escape) in digit mode, or
-      // jumps the pointer there in pointer mode, plus the pointer's Up/Down and the Enter on the advance
-      // row; a declared `advanceKeys` plan rides too, and a modelled answer field's recipe (no commit:
+      // jumps the pointer there in pointer mode; walk mode sends no digit, its arrows end on Space; plus the
+      // pointer's Up/Down and the Enter on the advance row; a declared `advanceKeys` plan rides too, and a modelled answer field's recipe (no commit:
       // the filled row stays ticked). review: the confirm screen's `1. Submit answers / 2. Cancel` in
       // digit mode, a pointer walk + Enter in pointer mode, or the declared plans in keys mode, plus
       // the declared way back.
       const multi = block.multi;
       if (multi.phase === "checkbox") {
         return [
-          ...sends("key", multi.options.map((o) => String(o.n))),
+          ...(multi.toggle === "walk" ? sends("commit", ["Space"]) : sends("key", multi.options.map((o) => String(o.n)))),
           ...(multi.escape ? sends("key", [String(multi.escape.n)]) : []),
           ...sends("walk", ["Up", "Down"]),
           ...sends("commit", ["Enter"]),
@@ -771,14 +771,16 @@ export const UNPRINTED_KEY_EXCEPTIONS: readonly UnprintedKeyException[] = [
   {
     letter: "h",
     harnesses: ["omp"],
-    dialog: "omp 19's Ask form prints no key: a tap is the pointer walk then Enter, and the review card's Submit is Enter, as a live lab recorded",
-    steps: ["commit"],
-    title: /^Ask$/u,
-    keys: ["Enter"],
+    dialog:
+      "omp 19's Ask form prints no key: a tap is the pointer walk then Enter, or Space on a checkbox row; Right goes on to the next question, Left back from the review page, and Enter submits, as live labs recorded",
+    steps: ["commit", "key"],
+    title: /^Ask(?: · \d+ of \d+ answered)?$/u,
+    keys: ["Enter", "Space", "Left", "Right"],
     files: ["web/src/lib/harness/omp/ask-form.ts"],
     probes: [
       { harness: "omp", screen: "the Ask form of omp 19.0.0, one question", record: "web/src/lib/harness/omp/ASK_NOTES.md" },
       { harness: "omp", screen: "the Ask form of omp 19.1.1, one question", record: "web/src/lib/harness/omp/ASK_NOTES.md" },
+      { harness: "omp", screen: "the Ask form of omp 19.9.0, checkboxes and several questions", record: "web/src/lib/harness/omp/ASK_NOTES.md" },
     ],
   },
 ];
@@ -793,8 +795,11 @@ function blockTitle(block: Block): string {
       return block.menu.title;
     case "wizard":
       return block.wizard.phase === "question" ? block.wizard.question : "";
-    case "multi-select":
-      return block.multi.phase === "checkbox" ? block.multi.question : "";
+    case "multi-select": {
+      // A dialog drawn as a titled box names itself by that title, on its review page too.
+      const boxed = /^╭─ (.+?) ─+╮\n/u.exec(block.multi.regionSignature)?.[1];
+      return boxed ?? (block.multi.phase === "checkbox" ? block.multi.question : "");
+    }
     default:
       return "";
   }
