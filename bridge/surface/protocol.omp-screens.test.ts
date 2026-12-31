@@ -487,6 +487,55 @@ describe("omp 19.9: what stopped a phone send", () => {
     expect(pane.submitted).toEqual([text]);
   });
 
+  // omp 19.9 keeps a popup open under a path that ends the text; the box row is emptied until the text is typed.
+  const pathPopup = (name: string, text: string): OmpPane => {
+    const capture = fx(name);
+    const pane = new OmpPane(capture, listRowsOf(name), (box) => box === text);
+    const rows = capture.replace(/\r/gu, "").split("\n");
+    const at = rows.findLastIndex((row) => plain(row).startsWith("╰─"));
+    pane.load([...rows.slice(0, at), "╰─ "].join("\n"));
+    return pane;
+  };
+  const UPLOAD = "/tmp/garden/uploads/w2_p1-mvo44h6i-fd050f5a.png";
+
+  test.each([
+    ["a photo with no text", "omp--v19-9-0-popup-path-upload--w114.txt", UPLOAD],
+    ["a photo after text", "omp--v19-9-0-popup-path-upload--w114.txt", `what is wrong with this leaf ${UPLOAD}`],
+    ["a typed path after text", "omp--v19-9-0-popup-path-after-text--w114.txt", "show me /etc/hosts"],
+    ["a folder after text", "omp--v19-9-0-popup-path-folder--w114.txt", "see /etc"],
+  ])("%s: the path popup opens, and the text is submitted as typed", async (_case, name, text) => {
+    const pane = pathPopup(name, text);
+    const answer = await rig(pane).send(text);
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("ctrl+q");
+    expect(pane.submitted).toEqual([text]);
+  });
+
+  test("a path sent as a command, the pointed entry already typed: Enter submits it as typed", async () => {
+    const pane = pathPopup("omp--v19-9-0-popup-path-upload--w114.txt", UPLOAD);
+    const answer = await rig(pane).send(UPLOAD, { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("Enter");
+    expect(pane.submitted).toEqual([UPLOAD]);
+  });
+
+  test("a lone path over a command list gets no Enter: omp 18.6.1 draws the same rows and runs the command", async () => {
+    const pane = pathPopup("omp--v19-9-0-popup-path-lone--w114.txt", "/etc/hosts");
+    const answer = await rig(pane).send("/etc/hosts", { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.box).toBe("/etc/hosts");
+    expect(pane.submitted).toEqual([]);
+  });
+
+  test("a partial path sent as a command gets no Enter: it would complete the path", async () => {
+    const text = UPLOAD.slice(0, -10);
+    const pane = pathPopup("omp--v19-9-0-popup-path-upload--w114.txt", text);
+    const answer = await rig(pane).send(text, { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.box).toBe(text);
+    expect(pane.submitted).toEqual([]);
+  });
+
   // An extension that adds footer rows keeps two of them under the box; the popup opens between the two.
   const popupOverFooter = (name: string, text: string): OmpPane => {
     const rows = fx(name).replace(/\r/gu, "").trimEnd().split("\n");
