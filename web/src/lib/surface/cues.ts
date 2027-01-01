@@ -43,10 +43,11 @@
 import { displayWidth } from "../text-width";
 import { commandListNear, edgeRunListRow, openedByText, pointsAt, type CommandListRead } from "./command-list";
 import { popupUnder, type PopupRead } from "./popup";
-import { promptDraft, rowText, type Frame, type FrameRow, type IdleProfile, type RowSpan } from "./frame";
+import { findInputFrame, promptDraft, rowText, type Frame, type FrameRow, type IdleProfile, type RowSpan } from "./frame";
 import { isSingleKeyRow } from "./key-row";
 import { readAboveNotice, type AboveNotice } from "./notice";
 import type { CommandListRows } from "./profile";
+import { wsFree } from "./send";
 import { shortHash } from "./surface";
 
 export type { CommandListRead } from "./command-list";
@@ -538,13 +539,33 @@ export function withoutPromptEchoes(rows: readonly FrameRow[], frame: Frame | nu
 }
 
 /**
+ * The profile to read a screen with when Collie typed `typed` into the box, or null to read it as usual.
+ *
+ * A box with no edge glyphs is told from a dialog by the shape of its rows, so a draft can have a dialog's
+ * shape, and the usual read finds no box then (`frame.typedPrompt`). Two things the dialog has not tell them apart:
+ * the box holds exactly `typed`, white space aside, and its bottom edge is `edge`, the row that closed the box
+ * before the typing, or a row only a turn draws there (`idle.runningRows`). A dialog puts its key row in that place,
+ * so an option with the very words of `typed` is still no box. Null when the usual read finds a box.
+ */
+export function typedIdle(rows: readonly FrameRow[], idle: IdleProfile, typed: string, edge: string): IdleProfile | null {
+  const { typedPrompt, prompt } = idle.frame;
+  const knownText = wsFree(typed);
+  if (typedPrompt === undefined || knownText === "" || findInputFrame(rows, idle) !== null) return null;
+  const known: IdleProfile = { ...idle, frame: { ...idle.frame, prompt: { ...prompt, pattern: typedPrompt }, knownText } };
+  const found = findInputFrame(rows, known);
+  if (found === null) return null;
+  const closing = rowText(rows[found.bottom]!).trimEnd();
+  return closing === edge || signPatterns(idle.runningRows ?? []).some((sign) => sign.test(closing)) ? known : null;
+}
+
+/**
  * The typeahead popup under a found frame that the box's text opened (`idle.volatile.below.popups`,
  * {@link popupUnder}), or null: with no frame, or on a profile that names none. A box showing its
  * placeholder holds no text.
  */
 export function popupAt(texts: readonly string[], frame: Frame | null, idle: IdleProfile | null): PopupRead | null {
   if (frame === null || idle === null) return null;
-  return popupUnder(texts, frame.bottom, frame.placeholder ? "" : frame.interior.text, idle.volatile.below.popups);
+  return frame.popup ?? popupUnder(texts, frame.bottom, frame.placeholder ? "" : frame.interior.text, idle.volatile.below.popups);
 }
 
 /** The rows with a typeahead popup's rows read as blank. */

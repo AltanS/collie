@@ -261,6 +261,7 @@ const PLAN_STATUS = {
   complete: "done",
   blocked: "blocked",
   dropped: "dropped",
+  abandoned: "dropped",
   cancelled: "dropped",
   canceled: "dropped",
 } satisfies Record<string, PlanStatus>;
@@ -300,7 +301,7 @@ export function answerLabels(v: JsonValue | undefined): string[] {
  * A task list as a plan reads it: an array of objects whose title is `title` (Gentle Shell),
  * `content` (Claude's TodoWrite) or `step` (Codex's update_plan). An unknown or missing status is
  * `pending`; an entry with no title is dropped rather than drawn as a blank row. Exported because pi
- * reads the same list off a result's `details.gentleTodo.tasks`, where the input does not hold it.
+ * reads the same list off a `todo` result's details, where the input does not hold it.
  */
 export function planTasks(value: JsonValue | undefined): PlanTask[] {
   if (!Array.isArray(value)) return [];
@@ -355,15 +356,15 @@ function readLoneQuestion(o: JsonObject): ToolQuestion[] | undefined {
  * A malformed entry is dropped rather than thrown on, because this is a value off somebody else's
  * disk, and a list with nothing valid left is not a question at all.
  */
-function readQuestions(o: JsonObject): ToolQuestion[] | undefined {
+export function readQuestions(o: JsonObject, maxQuestions = MAX_QUESTIONS, maxOptions = MAX_OPTIONS): ToolQuestion[] | undefined {
   if (!Array.isArray(o.questions) || o.questions.length === 0) return undefined;
   const questions: ToolQuestion[] = [];
-  for (const q of o.questions.slice(0, MAX_QUESTIONS)) {
+  for (const q of o.questions.slice(0, maxQuestions)) {
     if (!isRecord(q) || !Array.isArray(q.options)) continue;
     const question = text(q.question, MAX_QUESTION_CHARS);
     if (question === undefined) continue;
     const options: ToolQuestion["options"][number][] = [];
-    for (const opt of q.options.slice(0, MAX_OPTIONS)) {
+    for (const opt of q.options.slice(0, maxOptions)) {
       const label = text(isRecord(opt) ? opt.label : opt, MAX_LABEL_CHARS);
       if (label === undefined) continue;
       const entry: ToolQuestion["options"][number] = { label };

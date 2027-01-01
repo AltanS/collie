@@ -291,6 +291,103 @@ describe("the race guard sees the pointer, the rows and the ticking age", () => 
   });
 });
 
+describe("the compact picker (omp 19.9.0): one row per session", () => {
+  const read = (name: string) => detectResumePicker(load(`omp--v19-9-0-${name}.txt`))!;
+
+  it.each([
+    ["menu-resume--w114", "98.7KB", "now · 66.4KB"],
+    ["menu-resume-footer-rows--w114", "93.4KB", "1m · 57.6KB"],
+  ])("%s: title with its badges, then age, size and model", (name, size, second) => {
+    const model = read(name);
+    expect(model.question).toBe("Resume Session (current folder)");
+    expect(model.options.map((o) => o.label)).toEqual(["Garden planner current ■ aborted", "Garden planner", "Cancel"]);
+    expect(model.options.map((o) => o.description)).toEqual([
+      `now · ${size} · lab/stub-1`,
+      `${second} · lab/stub-1`,
+      undefined,
+    ]);
+    expect(model.options.map((o) => o.keys)).toEqual([["Enter"], ["Down", "Enter"], ["Escape"]]);
+  });
+
+  it("a moved pointer walks from where it is", () => {
+    const model = read("resume-moved--w114");
+    expect(model.options.slice(0, 4).map((o) => o.keys)).toEqual([["Up", "Up", "Enter"], ["Up", "Enter"], ["Enter"], ["Down", "Enter"]]);
+    expect(model.options).toHaveLength(38);
+    expect(model.options[1]!.description).toBe("1m · 49.0KB · lab/stub-1");
+  });
+
+  it("a scrolled window lists the sessions on screen, the scroll bar read off", () => {
+    const model = read("resume-scrolled--w114");
+    expect(model.options).toHaveLength(38);
+    expect(model.options[0]!.label).toBe("Compost rota 4 ▲ interrupted");
+    expect(model.options[36]).toMatchObject({ label: "Herb spiral 40 ▲ interrupted", keys: ["Enter"] });
+    expect(model.options[0]!.description).toMatch(/^\S+ · 49\.0KB · lab\/stub-1$/);
+  });
+
+  it("all projects: each session's folder row joins its description", () => {
+    const model = read("resume-all-projects--w114");
+    expect(model.question).toBe("Resume Session (all projects)");
+    expect(model.options).toHaveLength(19);
+    expect(model.options[1]!.description).toBe(
+      "1m · 49.0KB · lab/stub-1 · /home/user/projects/sample-workspace/sample-workspace/sample-work/garden-planner",
+    );
+  });
+
+  it("a search leaves a shorter list", () => {
+    const model = read("resume-search--w114");
+    expect(model.options.map((o) => o.label)).toEqual(
+      [5, 13, 21, 29, 37, 45].map((n) => `Water timer ${n} ▲ interrupted`).concat("Cancel"),
+    );
+  });
+
+  it("at 90 columns it lifts; a clipped footer (60) and an empty search decline", () => {
+    expect(read("w-resume--w90").options).toHaveLength(3);
+    expect(read("w-resume--w60")).toBeNull();
+    expect(read("resume-nomatch--w114")).toBeNull();
+  });
+
+  const texts = textsOf("omp--v19-9-0-menu-resume--w114.txt");
+  const [FIRST, SECOND, SPACER] = [4, 5, 6];
+  const edited = (at: number, row: (old: string) => string) => texts.map((t, i) => (i === at ? row(t) : t));
+  /** A row of the same width as the box's, holding `body`. */
+  const boxRowOf = (body: string) => `${`│ ${body}`.padEnd(texts[FIRST]!.length - 1)}│`;
+
+  it.each([
+    ["no pointer", edited(FIRST, (t) => t.replace("❯", " "))],
+    ["two pointers", edited(SECOND, (t) => t.replace("│   ", "│ ❯ "))],
+    ["an age it does not know", edited(SECOND, (t) => t.replace("now", "soon"))],
+    ["a session with no size, which would pass for a detail row", edited(SECOND, () => boxRowOf("  /imported           3d  claude/x"))],
+    ["a session row with neither size nor model", edited(SECOND, () => boxRowOf("  /imported           3d"))],
+    ["a detail row above the first session", edited(FIRST, () => boxRowOf("  /home/user/projects"))],
+    ["a title alone, with no age or size", edited(SECOND, () => boxRowOf("  Imported one"))],
+    ["a model with a space in it", edited(SECOND, () => boxRowOf("  Imported one    3d  2.0KB  gpt 4o"))],
+    ["a slash title with such a model", edited(SECOND, () => boxRowOf("  /imported       3d  2.0KB  gpt 4o"))],
+    ["two detail rows", texts.map((t, i) => (i === SPACER || i === SPACER + 1 ? boxRowOf("  /home/user/projects") : t))],
+    ["a blank row inside the list", [...texts.slice(0, SECOND), boxRowOf(""), ...texts.slice(SECOND, -4), ...texts.slice(-3)]],
+    ["an unfolded family's indented row", edited(SECOND, () => boxRowOf("    ● a branch     1h  2.0KB"))],
+    ["a scroll bar on one row only", edited(SECOND, (t) => t.replace(/ │$/, "█ │"))],
+  ])("declines %s", (_name, rows) => {
+    // SAFETY: every row of the table above is built from `texts`, a string[].
+    expect(detectResumePicker(fromTexts(rows as string[]))).toBeNull();
+  });
+
+  it("an age that ticks keeps the walk's identity; a size that changes does not", () => {
+    const of = (rows: string[]) => detectResumePicker(fromTexts(rows))!;
+    const before = of(texts);
+    const ticked = of(edited(SECOND, (t) => t.replace("  now  ", "   1m  ")));
+    expect(promptsEqual(before, ticked)).toBe(false);
+    expect(promptsSameIdentity(before, ticked)).toBe(true);
+    expect(promptsSameIdentity(before, of(edited(SECOND, (t) => t.replace("66.4KB", "66.5KB"))))).toBe(false);
+  });
+
+  it("twins keep their ages, so a swap during the walk is refused", () => {
+    const twins = edited(SECOND, () => texts[FIRST]!.replace("❯", " "));
+    const of = (rows: string[]) => detectResumePicker(fromTexts(rows))!;
+    const ticked = twins.map((t, i) => (i === SECOND ? t.replace("  now  ", "   1m  ") : t));
+    expect(promptsSameIdentity(of(twins), of(ticked))).toBe(false);
+  });
+});
+
 describe("fails closed", () => {
   const boxed = textsOf("omp--v18-4-resume.txt");
   const bare = textsOf("omp--menu-resume.txt");
@@ -517,9 +614,16 @@ describe("the grammar claims nothing else in the corpus", () => {
     "omp--v18-4-resume-search.txt",
     "omp--v18-4-resume-untitled-dated.txt",
     "omp--v18-4-resume.txt",
+    "omp--v19-9-0-menu-resume--w114.txt",
+    "omp--v19-9-0-menu-resume-footer-rows--w114.txt",
+    "omp--v19-9-0-resume-all-projects--w114.txt",
+    "omp--v19-9-0-resume-moved--w114.txt",
+    "omp--v19-9-0-resume-scrolled--w114.txt",
+    "omp--v19-9-0-resume-search--w114.txt",
+    "omp--v19-9-0-w-resume--w90.txt",
   ]);
 
-  it("lifts exactly the seven captures that list a session, out of every capture in the corpus", () => {
+  it("lifts exactly the captures that list a session, out of every capture in the corpus", () => {
     const all = readdirSync(PANES_DIR).filter((f) => f.endsWith(".txt"));
     expect(all.length).toBeGreaterThan(300);
     const lifted = all.filter((name) => detectResumePicker(load(name)) !== null);

@@ -379,3 +379,22 @@ describe("omp 19.7.0 fails closed and refuses mutations", () => {
     expect(promptsSameIdentity(orig, model(swapped))).toBe(false);
   });
 });
+
+describe("omp 19.9.0 on macOS prints Alt+P as a keycap, whole at 170 columns", () => {
+  it.each([
+    ["omp--v19-9-0-switch-wide2--w170.txt", ["Lab Stub · lab", "Close"]],
+    ["omp--v19-9-0-w-switch--w170.txt", ["Lab Stub Two · lab", "Close"]],
+  ])("%s lifts", (name, labels) => {
+    expect(textsOf(name).some((t) => t.includes("⌥P task model"))).toBe(true);
+    expect(detectSwitchPicker(load(name))!.options.map((o) => o.label)).toEqual(labels);
+  });
+
+  it("reads the keycap clipped too, and no other key in its place", () => {
+    const base = textsOf("omp--v19-9-0-w-switch--w170.txt");
+    const edit = (from: string, to: string) => detectSwitchPicker(fromTexts(base.map((t) => t.replace(from, to))));
+    expect(edit("⌥P task model", "⌥P …")).not.toBeNull();
+    expect(edit("⌥P task model", "⌥…")).not.toBeNull();
+    expect(edit("⌥P task model", "⌥T task model")).toBeNull();
+    expect(edit("· ⎋ close · ⌥P task model", "· ⎋ clo…")).toBeNull();
+  });
+});

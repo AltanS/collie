@@ -14,6 +14,8 @@ import {
   stripChrome,
 } from "./chrome";
 import { lineText } from "./markers";
+import { findInputFrame } from "../../surface/frame";
+import { hardWrap, idleFor, rowsOf } from "../../../test/surface-corpus";
 
 // omp's composer chrome. The whole adapter's Tier-1 value — and its safety half — is here: the shape
 // this scanner finds is the statusline, the stranded draft, AND the answer to "may a phone reply be
@@ -151,6 +153,32 @@ const BOX_COMPOSER_FIXTURES = [
   "omp--v19-2-0-ask-multi--w89.txt",
   "omp--v19-2-0-ask-multi-composer--w89.txt",
   "omp--v19-2-0-ask-single--w89.txt",
+  "omp--v19-9-0-ask-check--w114.txt",
+  "omp--v19-9-0-ask-check-answered--w88.txt",
+  "omp--v19-9-0-ask-check-footer--w114.txt",
+  "omp--v19-9-0-ask-check-review--w88.txt",
+  "omp--v19-9-0-ask-check-review-empty--w88.txt",
+  "omp--v19-9-0-ask-check-ticked--w88.txt",
+  "omp--v19-9-0-ask-deck--w114.txt",
+  "omp--v19-9-0-ask-deck-footer--w114.txt",
+  "omp--v19-9-0-ask-described--w60.txt",
+  "omp--v19-9-0-ask-described-footer--w114.txt",
+  "omp--v19-9-0-ask-long-footer--w114.txt",
+  "omp--v19-9-0-ask-mix-answered--w88.txt",
+  "omp--v19-9-0-ask-mix-first--w88.txt",
+  "omp--v19-9-0-ask-mix-review--w62.txt",
+  "omp--v19-9-0-ask-mix-review-incomplete--w88.txt",
+  "omp--v19-9-0-ask-mix-second--w88.txt",
+  "omp--v19-9-0-ask-mix-second-moved--w88.txt",
+  "omp--v19-9-0-ask-mix-ticked--w88.txt",
+  "omp--v19-9-0-ask-several-composer--w88.txt",
+  "omp--v19-9-0-ask-several-footer--w114.txt",
+  "omp--v19-9-0-ask-several-review--w88.txt",
+  "omp--v19-9-0-ask-several-review-empty--w88.txt",
+  "omp--v19-9-0-ask-single-footer--w114.txt",
+  "omp--v19-9-0-ask-check-other--w88.txt",
+  "omp--v19-9-0-ask-text--w114.txt",
+  "omp--v19-9-0-ask-text-footer--w114.txt",
   // omp 18.11.1's band, stock and with a transparent, slash, minimal or ascii status line (issue 505).
   "omp--v18.11.1-ascii-idle--w120.txt",
   "omp--v18.11.1-minimal-idle--w120.txt",
@@ -427,6 +455,32 @@ describe("locateComposer — the real corpus, pinned so any change to the walk s
     { fixture: "omp--v19-2-0-ask-multi--w89.txt", top: 50, bottom: 51, suggestEnd: 52 },
     { fixture: "omp--v19-2-0-ask-multi-composer--w89.txt", top: 50, bottom: 51, suggestEnd: 52 },
     { fixture: "omp--v19-2-0-ask-single--w89.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-check--w114.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-check-answered--w88.txt", top: 41, bottom: 42, suggestEnd: 43 },
+    { fixture: "omp--v19-9-0-ask-check-footer--w114.txt", top: 41, bottom: 42, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-check-review--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-check-review-empty--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-check-ticked--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-deck--w114.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-deck-footer--w114.txt", top: 41, bottom: 42, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-described--w60.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-described-footer--w114.txt", top: 41, bottom: 42, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-long-footer--w114.txt", top: 41, bottom: 42, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-mix-answered--w88.txt", top: 41, bottom: 42, suggestEnd: 43 },
+    { fixture: "omp--v19-9-0-ask-mix-first--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-mix-review--w62.txt", top: 31, bottom: 32, suggestEnd: 33 },
+    { fixture: "omp--v19-9-0-ask-mix-review-incomplete--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-mix-second--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-mix-second-moved--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-mix-ticked--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-several-composer--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-several-footer--w114.txt", top: 41, bottom: 42, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-several-review--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-several-review-empty--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-single-footer--w114.txt", top: 41, bottom: 42, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-check-other--w88.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-text--w114.txt", top: 43, bottom: 44, suggestEnd: 45 },
+    { fixture: "omp--v19-9-0-ask-text-footer--w114.txt", top: 41, bottom: 42, suggestEnd: 45 },
   ];
 
   // These eleven indices are byte-identical to the ones the width-gated scanner produced. That is
@@ -1230,5 +1284,75 @@ describe("composerPrompt — the region a destructive write is bound to", () => 
         .filter((l) => lineText(l).trim().length > 0).length;
       expect(below).toBeLessThan(BRIDGE_TAIL_LINES);
     }
+  });
+});
+
+describe("omp 19.9 ghost text is no draft", () => {
+  const read = (name: string, edit: (raw: string) => string = (raw) => raw) =>
+    extractInputDraft(lines(edit(readFileSync(join(PANES_DIR, "..", "surface", name), "utf8").trimEnd())));
+  const SKIP = "↑ answer the questions above, or type here to skip them";
+  const SUGGESTED = "Water the tomato beds next";
+
+  it.each(["omp--v19-9-0-ask-skip-hint--w114.txt", "omp--v19-9-0-suggestion--w114.txt", "omp--v19-9-0-suggestion-footer-rows--w114.txt"])("%s: no draft", (name) => {
+    expect(read(name)).toBeNull();
+  });
+
+  it.each(["omp--v19-9-0-ghost-word--w114.txt", "omp--v19-9-0-ghost-word-footer-rows--w114.txt"])("%s: the completion is not part of the draft", (name) => {
+    expect(read(name)).toBe("lab:say second note");
+  });
+
+  it("finds the skip hint under a row of joined emoji, more code points than columns", () => {
+    expect(read("omp--v19-9-0-ask-skip-hint--w114.txt", (raw) => `${"👨‍👩‍👧‍👦".repeat(30)}\n${raw}`)).toBeNull();
+  });
+
+  it("keeps the skip hint's words typed at the start of the box", () => {
+    expect(read("omp--v19-9-0-ask-skip-hint--w114.txt", (raw) => raw.replace(/ {10,}(?=↑ answer)/u, ""))).toBe(SKIP);
+  });
+
+  it("keeps the suggestion's words typed in the text colour", () => {
+    expect(read("omp--v19-9-0-suggestion--w114.txt", (raw) => raw.replace(`141;148;163m${SUGGESTED}`, `229;229;231m${SUGGESTED}`))).toBe(SUGGESTED);
+  });
+});
+
+describe("a blank band over the prompt row, with indented footer rows (omp 19.9.0)", () => {
+  const raw = readFileSync(join(import.meta.dirname, "../../../fixtures/surface/omp--v19-9-0-idle-footer-band--w114.txt"), "utf8");
+  const band = splitLines(parseAnsi(raw));
+
+  it("reads as an idle composer: no draft, the footer stripped with the box", () => {
+    expect(hasComposer(band)).toBe(true);
+    expect(extractInputDraft(band)).toBeNull();
+    expect(extractStatusLines(band)).toEqual([]);
+    expect(stripChrome(band).length).toBe(18);
+  });
+
+  it("finds the same box in the frame reader, empty", () => {
+    const frame = findInputFrame(rowsOf(raw), idleFor("omp")!);
+    expect(frame?.interior).toMatchObject({ prompt: 19, last: 19, text: "" });
+  });
+
+  it("finds no box when an unindented row stands under the prompt row instead of a footer", () => {
+    const torn = band.map((row, i) => (i === 20 ? band[14]! : row));
+    expect(hasComposer(torn)).toBe(false);
+  });
+
+  it("finds no box under an Ask that has the keys, its title row wrapped or not", () => {
+    const form = splitLines(parseAnsi(readFileSync(join(import.meta.dirname, "../../../fixtures/surface/omp--v19-9-0-focused-band--w114.txt"), "utf8")));
+    for (const rows of [form, form.flatMap((row) => hardWrap(row, 100))]) {
+      expect(rows.filter((row) => lineText(row).startsWith("╭─ Ask")).length).toBe(1);
+      expect(hasComposer(rows)).toBe(false);
+      expect(composerPrompt(rows)).toBeNull();
+      expect(stripChrome(rows)).toBe(rows);
+    }
+  });
+});
+
+describe("a draft with an empty line in the box under a blank band (omp 19.9.0)", () => {
+  const raw = readFileSync(join(import.meta.dirname, "../../../fixtures/surface/omp--v19-9-0-idle-footer-band--w114.txt"), "utf8").split("\n");
+  const drawn = [...raw.slice(0, 19), "╰─ First: the carrots.", "", "   Second: the beans.", ...raw.slice(20)].join("\n");
+
+  it("keeps both paragraphs in the frame", () => {
+    const frame = findInputFrame(rowsOf(drawn), idleFor("omp")!);
+    expect(frame?.interior).toMatchObject({ prompt: 19, last: 21 });
+    expect(frame?.interior.text).toContain("Second: the beans.");
   });
 });

@@ -210,7 +210,16 @@ describe("omp 19's one-question Ask form, two taps", () => {
     expect(ask.options.map((o) => o.label)).toEqual(["One", "Two", "Three"]);
   });
 
-  test("a multi-question form keeps the cannot-read card", () => {
-    expect(rig(MULTI).poll()).toBeNull();
+  test("a form of several questions: a tap answers the open one", async () => {
+    const { pane, poll, tap } = rig(MULTI);
+    const ask = poll()!;
+    expect(ask.options.map((o) => o.label)).toEqual(["Red", "Green", "Blue"]);
+    // The Enter fills the radio and opens the next question: the box is another one.
+    pane.onKeys = (_keys, p) => {
+      p.screen = REVIEW_THIRD;
+    };
+    const reply = await tap(ask, "Red");
+    expect(reply.receipt?.outcome).toBe("sent");
+    expect(pane.keysSeen).toEqual(["Enter"]);
   });
 });

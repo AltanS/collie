@@ -348,9 +348,9 @@ export interface PopupRule {
    */
   readonly staleWhenEmpty?: true;
   /**
-   * The popup completes the last word of the text, and it is closed once that word is already the pointed entry: the
-   * text ends with the pointed row's `entry` group after a `/` (OMP 18.12.6 closes its path popup and Enter submits
-   * the text when the typed path equals the one entry). Needs the group `entry` in `rows`. Optional.
+   * The popup completes the last word of the text, and its command key submits the text as typed once that word is
+   * already the pointed entry: a text that starts with `/` and ends with the pointed row's `entry` group after a `/`
+   * (OMP, which keeps its path popup open under such a text). Needs the group `entry` in `rows`. Optional.
    */
   readonly closedWhenTyped?: true;
 }
@@ -477,6 +477,15 @@ export interface FrameLayout {
    */
   readonly bottomWraps?: number;
   /**
+   * The edges walk only: the prompt row of a box whose text the reader knows, because Collie typed it.
+   * `prompt` may refuse a row a dialog draws too (Codex: `\u203a 1. ` is a pointed option as well as a draft
+   * that starts with a number). This pattern takes that row, and the box then stands only when it holds
+   * exactly the known text ({@link knownText}, cues.ts `typedIdle`). Optional: with none, no such read.
+   */
+  readonly typedPrompt?: string;
+  /** Never in a profile file: the text, white space out, of the one box a `typedIdle` read may find. */
+  readonly knownText?: string;
+  /**
    * How the walk finds the box. `edges` (the default) walks up from the bottom edge: rows that are
    * no edge are the wrapped draft, the first edge row is the prompt row, the top edge is over it.
    * `interior` walks up from the bottom edge (or from the last row, with no bottom anchor) to the
@@ -503,7 +512,8 @@ export interface FrameLayout {
    * The interior walk only. A regular expression source the first non-blank row under the bottom
    * edge must match, when there is one. A box with a blank prompt row has the same shape as the
    * gap between a notice and the real box, so the row the harness always draws under the box
-   * (its status line) tells them apart. Optional; a closed box only.
+   * (its status line) tells them apart. On an open box there must be rows under its last row and
+   * every one must match: an extension's footer under a blank-topped prompt row. Optional.
    */
   readonly under?: string;
   /**
@@ -701,6 +711,13 @@ export interface Profile {
        * a typed draft of that exact shape still reads as a placeholder.
        */
       readonly patterns?: readonly string[];
+      /**
+       * Regular expressions (sources) for a hint only its place tells from typed text (omp's ask skip
+       * hint, drawn in the text's own colour): matched against the whole prompt row, which is a
+       * placeholder when one matches, the box is that one row and the row reaches as far right as the
+       * widest row on screen. Optional.
+       */
+      readonly flushRight?: readonly string[];
       /** The SGR attribute the placeholder renders with (2 is faint). */
       readonly sgr: number;
       /**
@@ -858,6 +875,16 @@ export interface Profile {
      */
     readonly overlayRows?: readonly string[];
     /**
+     * A form that stays on screen after it gave the keys back to the box (omp's Ask after Escape). Its
+     * `title` row covers the box as one of the `overlayRows` does, unless the rows from there to its
+     * bottom edge (`end`) hold its `submit` row and no `pointer`, which a row of it carries while it has
+     * the keys. `submit` also matches the row a text in the box puts in its place (omp's "Sending your
+     * message skips these questions"), only with the key that goes back to the form: without the key
+     * named, the form may have the keys. A pane narrower than the form wraps its rows, so `title`, `submit` and `end` match the
+     * first piece of a wrapped row too. Optional.
+     */
+    readonly unfocusedForm?: { readonly title: string; readonly pointer: string; readonly submit: string; readonly end: string };
+    /**
      * Rows that say a sign-in field is on screen, as regular expression sources read on the trimmed
      * text of each of the screen's last rows (secret-field.ts `signInShown`). The field's own layout
      * (`idle.frame.secret`) reads the field and draws the card; these rows are the wider net for a
@@ -989,6 +1016,13 @@ export interface Profile {
      * at once. Never on an empty box. Never Escape.
      */
     readonly clearAll?: { readonly key: string };
+    /**
+     * The keys that take the cursor to the end of its line and from there over the line break, and do
+     * nothing at the end of the draft. Add to it and Replace press them once per row of the box when
+     * their probe landed inside the draft, to bring the cursor to its end. Optional: without them such a
+     * draft is refused. Never Escape.
+     */
+    readonly draftEnd?: readonly string[];
     readonly navigation: {
       readonly up: string;
       readonly down: string;
@@ -1765,8 +1799,12 @@ function parsePlaceholders(node: JsonObject): Profile["idle"]["placeholders"] {
     node.patterns === undefined
       ? withPrefixes
       : { ...withPrefixes, patterns: textList(node.patterns, "idle.placeholders.patterns", 1).map((item, i) => pattern(item, `idle.placeholders.patterns[${String(i)}]`).source) };
+  const withFlush =
+    node.flushRight === undefined
+      ? withPatterns
+      : { ...withPatterns, flushRight: textList(node.flushRight, "idle.placeholders.flushRight", 1).map((item, i) => pattern(item, `idle.placeholders.flushRight[${String(i)}]`).source) };
   if (node.anyText !== undefined && node.anyText !== true && node.anyText !== false) fail("idle.placeholders.anyText", "must be true or false");
-  const withAnyText = node.anyText === true ? { ...withPatterns, anyText: true as const } : withPatterns;
+  const withAnyText = node.anyText === true ? { ...withFlush, anyText: true as const } : withFlush;
   if (node.anyStyle !== undefined && node.anyStyle !== true && node.anyStyle !== false) fail("idle.placeholders.anyStyle", "must be true or false");
   const withAnyStyle = node.anyStyle === true ? { ...withAnyText, anyStyle: true as const } : withAnyText;
   if (node.caretOnGhost !== undefined && node.caretOnGhost !== true && node.caretOnGhost !== false) fail("idle.placeholders.caretOnGhost", "must be true or false");
@@ -1879,13 +1917,18 @@ function parseFrame(frameNode: JsonObject): FrameLayout {
     }
     const edgeBottom = anchor(field(frameNode, "bottom", "idle.frame"), "idle.frame.bottom", null, true);
     if (edgeBottom.open === true) fail("idle.frame.bottom.open", "belongs to the interior walk");
-    if (frameNode.bottomWraps === undefined) return { ...base, bottom: edgeBottom };
+    const typedPrompt = frameNode.typedPrompt === undefined ? undefined : pattern(frameNode.typedPrompt, "idle.frame.typedPrompt").source;
+    // Without the group the prompt row's own text would drop out of the compare with the typed text.
+    if (typedPrompt?.includes("(?<draft>") === false) fail("idle.frame.typedPrompt", "must hold the named group draft");
+    const edges = typedPrompt === undefined ? base : { ...base, typedPrompt };
+    if (frameNode.bottomWraps === undefined) return { ...edges, bottom: edgeBottom };
     const bottomWraps = whole(frameNode.bottomWraps, "idle.frame.bottomWraps", 1);
     if (bottomWraps > MAX_BOTTOM_WRAPS) fail("idle.frame.bottomWraps", `must be at most ${String(MAX_BOTTOM_WRAPS)}`);
     if (edgeBottom.blank === true) fail("idle.frame.bottomWraps", "needs a bottom edge that is not a blank row");
-    return { ...base, bottom: edgeBottom, bottomWraps };
+    return { ...edges, bottom: edgeBottom, bottomWraps };
   }
   if (frameNode.bottomWraps !== undefined) fail("idle.frame.bottomWraps", "belongs to the edges walk");
+  if (frameNode.typedPrompt !== undefined) fail("idle.frame.typedPrompt", "belongs to the edges walk");
   const interior = { ...base, bottom: anchor(field(frameNode, "bottom", "idle.frame"), "idle.frame.bottom", null, true), walk };
   if (maxWidgetRows !== undefined) {
     if (interior.bottom.open !== true) fail("idle.frame.maxWidgetRows", "belongs to an open box");
@@ -1973,7 +2016,10 @@ export function parseProfile(raw: JsonValue): Profile {
     idleNode.overlayRows === undefined
       ? undefined
       : list(idleNode.overlayRows, "idle.overlayRows").map((item, i) => pattern(item, `idle.overlayRows[${String(i)}]`).source);
-  const withOverlayRows: Profile["idle"] = overlayRows === undefined ? withRunning : { ...withRunning, overlayRows };
+  const withRows: Profile["idle"] = overlayRows === undefined ? withRunning : { ...withRunning, overlayRows };
+  const form = idleNode.unfocusedForm === undefined ? undefined : object(idleNode.unfocusedForm, "idle.unfocusedForm");
+  const part = (name: "title" | "pointer" | "submit" | "end"): string => pattern(form![name], `idle.unfocusedForm.${name}`).source;
+  const withOverlayRows: Profile["idle"] = form === undefined ? withRows : { ...withRows, unfocusedForm: { title: part("title"), pointer: part("pointer"), submit: part("submit"), end: part("end") } };
   const signInRows =
     idleNode.signInRows === undefined
       ? undefined
@@ -2134,6 +2180,11 @@ export function parseProfile(raw: JsonValue): Profile {
     const clearAll = { key: text(field(clearAllNode, "key", "keys.clearAll"), "keys.clearAll.key") };
     if (/^(?:escape|esc)$/i.test(clearAll.key)) fail("keys.clearAll.key", "must not be Escape");
     keys = { ...keys, clearAll };
+  }
+  if (keysNode.draftEnd !== undefined) {
+    const draftEnd = textList(keysNode.draftEnd, "keys.draftEnd", 1);
+    if (draftEnd.some((key) => key.toLowerCase().split("+").some((token) => token === "escape" || token === "esc"))) fail("keys.draftEnd", "must not hold Escape");
+    keys = { ...keys, draftEnd };
   }
 
   const collapseNode = object(field(root, "collapse", ""), "collapse");

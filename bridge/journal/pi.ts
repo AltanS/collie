@@ -7,7 +7,8 @@
 //   {"type":"model_change" | "thinking_level_change", …}                         ← bookkeeping
 // Every row carries its OWN `id`, so unlike Codex there is nothing to synthesise for paging.
 //
-// `message.role` is one of `user` | `assistant` | `toolResult`. The first two carry a `content` list
+// `message.role` is one of `user` | `assistant` | `toolResult` (plus the harness's own, such as Oh
+// My Pi's `developer`, which draws nothing). The first two carry a `content` list
 // of `text` / `thinking` / `toolCall` blocks; a `toolResult` row is its own row (not a block inside a
 // user turn, the way Claude does it) and links back by `toolCallId`. pi's `thinking` blocks carry
 // REAL text — usually a short bolded title — so the thinking branch renders here.
@@ -61,9 +62,11 @@ import {
   type RowReducer,
   type UnknownCounter,
 } from "./reduce.ts";
-import { clamp, type Clamped, MAX_RESULT_CHARS, MAX_TEXT_CHARS, stripAnsi, summarizeToolInput } from "./text.ts";
-import { parseUnifiedDiff } from "./diff.ts";
-import { answerLabels, classifyToolCall, type PlanTask, planTasks, questionKey, type ToolCall } from "./tool-call.ts";
+import { clamp, type Clamped, MAX_RESULT_CHARS, MAX_TEXT_CHARS, oneLine, stripAnsi, summarizeToolInput } from "./text.ts";
+import { parseNumberedDiff, parseUnifiedDiff } from "./diff.ts";
+import { formQuestions, markupText } from "./html-form.ts";
+import { ompNotice } from "./omp-notices.ts";
+import { answerLabels, classifyToolCall, type Hunk, type PlanTask, planTasks, questionKey, readQuestions, type ToolCall, type ToolQuestion } from "./tool-call.ts";
 import type {
   AgentSessionRef,
   JournalAdapter,
@@ -228,12 +231,14 @@ type ToolResult = Clamped & { isError?: boolean; imageUrl?: string; denied?: boo
  * session-stream prototype's extension writes, which are that extension's words and not pi's — so it
  * degrades to plain `isError`, which is the behaviour this adapter had before.
  *
+ * Oh My Pi (19.9.0) words its own `Tool call denied by user: <tool>`, or `by extension`.
+ *
  * NOT treated as a refusal: `Operation aborted`, `Command aborted` and `Command timed out after N
  * seconds`, pi's three interrupt/timeout results. An interrupt is the operator stopping a call in
  * flight, not the operator saying no to it, and a view that draws the two alike misreports the
  * session — the same reason `denied` is separate from `isError` at all.
  */
-const PI_BLOCKED = /^Tool execution was blocked/;
+const PI_BLOCKED = /^(?:Tool execution was blocked|Tool call denied by (?:user|extension): )/;
 
 /** One row's `toolResult` payload, folded onto the call it answers. */
 function toolResult(text: string, isError: boolean, image: ResultImage = { notes: [] }): ToolResult {
@@ -271,7 +276,9 @@ const PI_EXIT_STATUS = /(?:^|\n)Command exited with code (\d+)\s*$/;
  *  - `details.patch` on an `edit` is a real unified diff string (33 rows). It is OPTIONAL — 157
  *    `edit` results carried `details.diff` and no `patch`, and that `diff` is a LINE-NUMBERED display
  *    string (`+172   text`), not a unified diff, so it is deliberately not read here: parsing it
- *    would invent hunk headers pi never wrote.
+ *    would invent hunk headers pi never wrote. Oh My Pi (19.9.0) writes no `patch` at all; its
+ *    `diff` carries both files' line numbers (`+172|text`) beside the `path` it changed, or one of
+ *    each per file in `perFileResults`, and that one IS read ({@link enrichOmpEdit}).
  *  - `details.answer` on the collie extension's `ask_user` (6 rows), beside `question`, `options`
  *    and `by`.
  *  - the `Command exited with code N` tail on a failed `bash` (18 distinct occurrences), confirmed
@@ -280,9 +287,11 @@ const PI_EXIT_STATUS = /(?:^|\n)Command exited with code (\d+)\s*$/;
  * reaches an output field. The prototype named `details.patch` and `details.answer` first, and both
  * were then read off real rows before being used here.
  *
- * NOT filled, on purpose: `created` on an edit. pi's `write` results carry no details at all and say
+ * NOT filled, on purpose: `created` on pi's edit. pi's `write` results carry no details at all and say
  * only `Successfully wrote N bytes to <path>`, so "the file was new" is not knowable here, and
- * guessing it would claim a creation that may have been an overwrite.
+ * guessing it would claim a creation that may have been an overwrite. An Oh My Pi `write` is the same
+ * in that: its details name the resolved file and do not say whether it was there before, so its
+ * content shows as added lines ({@link enrichOmpWrite}) and `created` stays unset.
  */
 function enrichCall(
   call: ToolCall,
@@ -290,6 +299,7 @@ function enrichCall(
   text: string,
   isError: boolean,
   questionIds?: ReadonlyMap<string, string>,
+  written?: Written,
 ): void {
   const details: JsonObject | undefined =
     raw !== null && raw !== undefined && typeof raw === "object" && !Array.isArray(raw) ? raw : undefined;
@@ -302,14 +312,17 @@ function enrichCall(
         call.added = parsed.added;
         call.removed = parsed.removed;
       }
-    }
+    } else if (written !== undefined) {
+      if (!isError && details !== undefined) enrichOmpWrite(call, details, written, text);
+    } else if (details !== undefined) enrichOmpEdit(call, details);
     return;
   }
   if (call.kind === "plan") {
-    // Gentle Shell's `todo` result holds the WHOLE list whatever the action was (277 of 277 local
-    // results, 2026-10-16); the input of an `update` holds one task. An absent list leaves what the
-    // input said; an explicit empty list (a `clear`) empties the card (#715).
-    const tasks = gentleTasks(details);
+    // Gentle Shell's and Oh My Pi's `todo` results hold the WHOLE list whatever the action was
+    // (Gentle Shell: 277 of 277 local results, 2026-10-16); the input of an update holds one task
+    // or none. An absent list leaves what the input said; an explicit empty list (a `clear`)
+    // empties the card (#715).
+    const tasks = resultTasks(details);
     if (tasks !== undefined) call.tasks = tasks;
     return;
   }
@@ -361,12 +374,19 @@ function enrichCall(
     const entries = Array.isArray(answers) ? answers.map(asRecord) : [];
     if (entries.length > 0 && entries.every((entry) => entry !== null)) {
       const lists: string[][] = call.questions.map(() => []);
+      const taken = new Set<number>();
       entries.forEach((entry, at) => {
         const index = entry?.questionIndex;
         const named = questionKey(entry?.question);
-        const byText = named === undefined ? -1 : call.questions.findIndex((q) => q.question === named);
-        const slot = typeof index === "number" && Number.isInteger(index) && index >= 0 ? index : byText >= 0 ? byText : at;
-        if (slot < lists.length) lists[slot] = answerLabels(entry?.answer);
+        // Two questions may share a text (Oh My Pi: two fields under one legend); each takes one answer.
+        const byText = named === undefined ? -1 : call.questions.findIndex((q, i) => q.question === named && !taken.has(i));
+        const slot = typeof index === "number" && Number.isInteger(index) && index >= 0 ? index : byText >= 0 ? byText : taken.has(at) ? -1 : at;
+        taken.add(slot);
+        const question = call.questions[slot];
+        if (question !== undefined) {
+          const rawAnswer = entry?.answer;
+          lists[slot] = typeof rawAnswer === "string" ? answerLabels(splitPicks(question, rawAnswer)) : answerLabels(rawAnswer);
+        }
       });
       if (lists.some((list) => list.length > 0)) call.answers = lists;
       return;
@@ -406,6 +426,8 @@ type PiPending = PendingTool & {
   questionIds?: ReadonlyMap<string, string>;
   /** Set when the call draws no part of its own: its result lands on this card instead (ADR 0119). */
   foldInto?: PendingTool;
+  /** A `write` call's `content`, which only the call carries (see {@link enrichOmpWrite}). */
+  written?: Written;
   /** A `subagent_cancel` call: the `task_id` it names, which its result ends unless it is an error (#784). */
   cancels?: string;
 };
@@ -424,13 +446,20 @@ function field(o: JsonObject | undefined, key: string): string | undefined {
 }
 
 /**
- * The task list a Gentle Shell `todo` result holds in `details.gentleTodo.tasks`. UNDEFINED when the
- * result carries no list at all (the input's list stays); an explicit empty list is `[]`, which is a
+ * The task list a `todo` result holds: Gentle Shell's `details.gentleTodo.tasks`, or Oh My Pi's
+ * `details.phases[].tasks` (19.9.0), all phases in order. UNDEFINED when the result carries no list
+ * at all (the input's list stays); an explicit empty list is `[]`, which is a
  * `clear` and must empty the card (issue #715). A non-empty list whose rows all fail to read stays
  * undefined rather than wiping the card on a shape this build cannot read.
  */
-function gentleTasks(details: JsonValue | undefined): PlanTask[] | undefined {
-  const list = detailsOf(details, "gentleTodo")?.tasks;
+function resultTasks(details: JsonValue | undefined): PlanTask[] | undefined {
+  let list = detailsOf(details, "gentleTodo")?.tasks;
+  if (list === undefined) {
+    const phases = asRecord(details)?.phases;
+    const lists = detailRows(details, "phases").flatMap((phase) => (Array.isArray(phase.tasks) ? [phase.tasks] : []));
+    // Phases none of which holds a list are a shape this build cannot read, not an empty list.
+    if (Array.isArray(phases) && (phases.length === 0 || lists.length > 0)) list = lists.flat();
+  }
   if (!Array.isArray(list)) return undefined;
   const tasks = planTasks(list);
   return list.length === 0 || tasks.length > 0 ? tasks : undefined;
@@ -441,6 +470,133 @@ function endInfo(status: string, exitCode: JsonValue | undefined): JsonObject {
   const info: JsonObject = { status };
   if (typeof exitCode === "number") info.exitCode = exitCode;
   return info;
+}
+
+/**
+ * Fill an Oh My Pi `edit` from its result: the lines moved, and the file when the call's own input did
+ * not name one. Only a result that names its file is omp's; pi's own `diff` has another format. A
+ * failed edit has no diff, and a batch that failed in part counts what landed. As for opencode, the
+ * first hunk of each file of a batch of several carries the file's name, short when the call's own path is.
+ */
+function enrichOmpEdit(call: Extract<ToolCall, { kind: "edit" }>, details: JsonObject): void {
+  const batch = detailRows(details, "perFileResults");
+  const files = batch.length > 0 ? batch : [details];
+  const hunks: Hunk[] = [];
+  // The result names its files from the disk's root, the call from the working directory.
+  const own = `/${call.path}`;
+  const long = own === "/" ? undefined : files.map((file) => field(file, "path")).find((path) => path?.endsWith(own));
+  const root = long?.slice(0, 1 - own.length) ?? "";
+  let room = MAX_TEXT_CHARS;
+  for (const file of files) {
+    const path = field(file, "path");
+    if (path === undefined) continue;
+    if (call.path === "") call.path = path;
+    const parsed = parseNumberedDiff(field(file, "diff") ?? "");
+    call.added += parsed.added;
+    call.removed += parsed.removed;
+    if (files.length === 1 && file.op === "create") call.created = true;
+    const first = parsed.hunks[0];
+    if (files.length > 1 && first !== undefined) first.header = `${root !== "" && path.startsWith(root) ? path.slice(root.length) : path} ${first.header}`;
+    for (const hunk of parsed.hunks) {
+      if (room <= 0) break;
+      const lines: string[] = [];
+      for (const line of hunk.lines) {
+        if (room <= 0) break;
+        lines.push(line.length > room ? line.slice(0, room) : line);
+        room -= line.length;
+      }
+      if (lines.length > 0) hunks.push({ header: hunk.header, lines });
+    }
+  }
+  if (hunks.length > 0) call.diff = hunks;
+}
+
+/** What omp adds to a `write` result when the bytes on disk are not the content the call carried. */
+const OMP_WRITE_STRIPPED = "Note: auto-stripped hashline display prefixes from content";
+
+/** A path's file name, whichever separator the host that wrote it uses. */
+const lastSegment = (path: string): string | undefined => path.split(/[\\/]/).at(-1);
+
+/**
+ * Fill an Oh My Pi `write` from its own content, once the result says a FILE took it. omp's `write`
+ * also targets archive members, SQLite rows and internal URLs: only a `resolvedPath` with the same
+ * file name as the call's path is that file, so anything else keeps its empty card. A diff past
+ * {@link MAX_TEXT_CHARS} is cut and its header says so; `added` counts every line.
+ */
+function enrichOmpWrite(call: Extract<ToolCall, { kind: "edit" }>, details: JsonObject, written: Written, text: string): void {
+  const resolved = field(details, "resolvedPath");
+  if (resolved === undefined || lastSegment(resolved) !== lastSegment(call.path) || text.includes(OMP_WRITE_STRIPPED)) return;
+  if (written.added === 0) return;
+  call.added = written.added;
+  call.diff = [written.hunk];
+}
+
+/** A `write`'s content as added lines, cut to size: all a waiting call keeps of it. */
+interface Written {
+  added: number;
+  hunk: Hunk;
+}
+
+function writtenLines(content: string): Written {
+  const all = content === "" ? [] : content.replace(/\r?\n$/, "").split(/\r?\n/);
+  const lines: string[] = [];
+  let room = MAX_TEXT_CHARS;
+  let cut = false;
+  for (const line of all) {
+    if (room <= 0) break;
+    const added = `+${line}`;
+    cut ||= added.length > room;
+    lines.push(added.slice(0, room));
+    room -= added.length;
+  }
+  const note = cut || lines.length < all.length ? `shortened: ${lines.length} of ${all.length} lines shown ` : "";
+  return { added: all.length, hunk: { header: `${note}@@ -0,0 +1,${lines.length} @@`, lines } };
+}
+
+/** The files an Oh My Pi `edit` names inside its one `input` string: `[path#TAG]`, a patch's own header, or `@@:open path`. */
+const OMP_EDIT_FILE = /^(?:\[(.+)#[^#\]]*\]|\*\*\* (?:Update|Add|Delete) File: (.+)|@@:open (.+))$/gm;
+
+/** Most questions and options one Oh My Pi form may carry: a swiped deck runs past the shared limits. */
+const MAX_FORM_ITEMS = 60;
+
+/**
+ * An Oh My Pi call whose input the shared rules cannot read, or `undefined` for every other call:
+ * `ask` holds its questions as an HTML form, `eval` names its language before its title and code, and
+ * `edit` may name its files only inside the edit text.
+ */
+function ompCall(name: string, args: JsonValue | undefined): { summary: string; call: ToolCall } | undefined {
+  const input = asRecord(args ?? null) ?? undefined;
+  const html = name === "ask" ? field(input, "html") : undefined;
+  if (html !== undefined) {
+    const questions = readQuestions({ questions: formQuestions(html) }, MAX_FORM_ITEMS, MAX_FORM_ITEMS);
+    const summary = oneLine(questions?.[0]?.question ?? field(input, "i") ?? markupText(html));
+    return { summary, call: questions === undefined ? { kind: "other", name, summary } : { kind: "question", name, summary, questions } };
+  }
+  const code = name === "eval" ? field(input, "code") : undefined;
+  if (code !== undefined) {
+    const title = field(input, "title");
+    const summary = oneLine(title ?? code);
+    // A command like a shell's, so the card shows the code and its output.
+    return { summary, call: classifyToolCall("bash", { command: code, description: title === undefined ? null : oneLine(title) }, summary) };
+  }
+  const edits = name === "edit" ? field(input, "input") : undefined;
+  const paths = [...new Set([...(edits ?? "").matchAll(OMP_EDIT_FILE)].map((m) => (m[1] ?? m[2] ?? m[3] ?? "").trim()).filter((p) => p !== ""))];
+  if (paths[0] === undefined) return undefined;
+  return { summary: oneLine(paths.join(", ")), call: { kind: "edit", path: paths[0], added: 0, removed: 0 } };
+}
+
+/** Oh My Pi joins the picks of a multiple choice with `, `: the labels again, and what is left as typed. */
+function splitPicks(question: ToolQuestion, answer: string): string[] {
+  if (!question.multiple) return [answer];
+  const labels = question.options.map((o) => o.label).toSorted((a, b) => b.length - a.length);
+  const picks: string[] = [];
+  let rest = answer;
+  while (rest !== "") {
+    const label = labels.find((l) => rest === l || rest.startsWith(`${l}, `));
+    picks.push(label ?? rest);
+    rest = label === undefined ? "" : rest.slice(label.length + 2);
+  }
+  return picks;
 }
 
 /** The `id` of each question a call's input names, keyed by the question's text. */
@@ -497,16 +653,20 @@ export function parsePiTranscript(text: string): TranscriptEntry[] {
  * already a sentence ("Operation aborted", a provider's error line), the `note` role is what marks it
  * as not-speech, and a prefix would be this reader editorialising over a harness's own words.
  *
+ * One `aborted` row says nothing: Oh My Pi (19.9.0) cancels its own turn once a plan is proposed and
+ * marks it `__omp.silent_abort__`, a marker its terminal never shows.
+ *
  * The OTHER stop reasons are deliberately silent: `toolUse` (794 rows) and `stop` (53) are how a
  * normal turn ends, and a note on either would put a line under almost every turn in the session.
  */
 const PI_STOPPED_BADLY = new Set(["error", "aborted"]);
+const OMP_SILENT_ABORT = "__omp.silent_abort__";
 
 function stopNote(m: JsonObject): TranscriptPart | null {
   const reason = m.stopReason;
   if (typeof reason !== "string" || !PI_STOPPED_BADLY.has(reason)) return null;
   const message = m.errorMessage;
-  if (typeof message !== "string" || message.trim() === "") return null;
+  if (typeof message !== "string" || message.trim() === "" || message === OMP_SILENT_ABORT) return null;
   return { kind: "text", ...clamp(stripAnsi(message), MAX_TEXT_CHARS) };
 }
 
@@ -542,16 +702,17 @@ function customText(content: JsonValue | undefined): string {
  * `note` and not `assistant`: nobody said this, the operator ran it, and `types.ts` names "a local
  * command's output" as the example of a note. The fields sit on the MESSAGE and not in content
  * blocks (`command`, `output`, `exitCode`, `cancelled`, `truncated`), verified against pi 0.87.1's
- * own `SessionManager` writing one.
+ * own `SessionManager` writing one. Oh My Pi writes a desk `$ python` the same way, its words under
+ * `code` (19.9.0).
  */
-function bashExecutionParts(m: JsonObject): TranscriptPart[] {
-  const command = typeof m.command === "string" ? m.command : "";
+function bashExecutionParts(m: JsonObject, name = "bash", ran = m.command): TranscriptPart[] {
+  const command = typeof ran === "string" ? ran : "";
   if (command.trim() === "") return [];
   const summary = summarizeToolInput({ command });
   const call = classifyToolCall("bash", { command }, summary);
   const exitCode = typeof m.exitCode === "number" && Number.isFinite(m.exitCode) ? m.exitCode : undefined;
   if (call.kind === "execute" && exitCode !== undefined) call.exitCode = exitCode;
-  const part: Extract<TranscriptPart, { kind: "tool" }> = { kind: "tool", name: "bash", summary, call };
+  const part: Extract<TranscriptPart, { kind: "tool" }> = { kind: "tool", name, summary, call };
   const output = typeof m.output === "string" ? m.output : "";
   // Cancelled OR a non-zero exit is a failure to read; a cancelled command is not a REFUSAL, so
   // `denied` stays off (the same line `PI_BLOCKED` draws for a tool result).
@@ -583,6 +744,8 @@ function bashExecutionParts(m: JsonObject): TranscriptPart[] {
  * Oh My Pi 18.10's `service_tier_change` (written at session start when a tier is set) and
  * `model_usage` (the cost of a call outside the transcript, such as a composer prediction) were
  * met in a real session on 2026-10-13. Both are bookkeeping and draw nothing.
+ *
+ * Oh My Pi 19.9.0's `reset_boundary` (from its source) marks where `/clear` started again.
  */
 const PI_KNOWN: KnownTypes = {
   rows: [
@@ -590,6 +753,7 @@ const PI_KNOWN: KnownTypes = {
     "compaction",
     "branch_summary",
     "custom_message",
+    "reset_boundary",
     "session",
     "model_change",
     "thinking_level_change",
@@ -602,7 +766,7 @@ const PI_KNOWN: KnownTypes = {
     "service_tier_change",
     "model_usage",
   ],
-  roles: ["user", "assistant", "toolResult", "bashExecution", "system"],
+  roles: ["user", "assistant", "toolResult", "bashExecution", "system", "developer"],
   parts: ["text", "thinking", "image", "toolCall"],
 };
 
@@ -1140,10 +1304,15 @@ export function createPiReducer(): RowReducer {
     for (const [part, open] of openNested) if (open.card.uuid === uuid) openNested.delete(part);
   }
 
-  /** Remember this row, and if it rewound, flip the flags the rewind changed. */
-  function link(rowId: string, parentId: string | null, entries: TranscriptEntry[], changed: Set<string>): void {
+  /**
+   * Remember this row, and if it rewound, flip the flags the rewind changed. A `beside` row (Oh My
+   * Pi 19.9's `model_usage`, a call made next to the turn, such as the title) may hang off an older
+   * row without rewinding: it is remembered, and the leaf stays where it was.
+   */
+  function link(rowId: string, parentId: string | null, entries: TranscriptEntry[], changed: Set<string>, beside: boolean): void {
     if (rowId === "") return; // no identity, so nothing can hang off it and nothing can be walked
-    if (parentId !== leaf) {
+    const aside = beside && parentId !== leaf;
+    if (parentId !== leaf && !aside) {
       // The path from the new parent back to a root. A parent the chain does not hold (including
       // `null`, pi's own new-root case) yields an empty path, so everything held has left.
       const keep = new Set<string>();
@@ -1166,7 +1335,7 @@ export function createPiReducer(): RowReducer {
       }
     }
     chain.set(rowId, { parentId, entries });
-    leaf = rowId;
+    if (!aside) leaf = rowId;
     if (chain.size > BRANCH_MAX) {
       const oldest = chain.keys().next().value;
       if (oldest !== undefined) chain.delete(oldest);
@@ -1202,6 +1371,16 @@ export function createPiReducer(): RowReducer {
       // The notice is still drawn below; it also ends the card that started the work.
       endNotice(row, ts, changed);
       const text = customText(row.content);
+      const rows = typeof row.customType === "string" ? ompNotice(row.customType, row.details, text, asyncResultStatus) : undefined;
+      if (rows !== undefined) {
+        const parts = rows.map((r): TranscriptPart => {
+          const name = stripAnsi(r.name);
+          const summary = oneLine(stripAnsi(r.summary));
+          return { kind: "tool", name, summary, call: { kind: "other", name, summary }, result: toolResult(stripAnsi(r.text), r.failed) };
+        });
+        entries.push({ uuid, ts, role: "note", parts });
+        return;
+      }
       if (text.trim() !== "")
         entries.push({ uuid, ts, role: "note", parts: [{ kind: "text", ...clamp(text, MAX_TEXT_CHARS) }] });
       return;
@@ -1214,6 +1393,12 @@ export function createPiReducer(): RowReducer {
     const message = row.message;
     if (message === null || message === undefined || typeof message !== "object" || Array.isArray(message)) return;
     const m: JsonObject = message;
+    // Oh My Pi's desk `$ python`: the bash branch below, for its other interpreter.
+    if (m.role === "pythonExecution") {
+      const parts = bashExecutionParts(m, "python", m.code);
+      if (parts.length > 0) entries.push({ uuid, ts, role: "note", parts });
+      return;
+    }
     // The second discriminator: five roles are read below, and the `user` fallback at the bottom
     // would otherwise swallow a sixth silently.
     note.role(m.role);
@@ -1237,7 +1422,7 @@ export function createPiReducer(): RowReducer {
         const card = target.foldInto;
         pendingTools.delete(id);
         if (card.part.call?.kind === "plan") {
-          const tasks = gentleTasks(m.details);
+          const tasks = resultTasks(m.details);
           if (tasks !== undefined) card.part.call.tasks = tasks;
         } else {
           // `subagent_result`: the answer replaces the start notice's text. The work is over only
@@ -1254,7 +1439,7 @@ export function createPiReducer(): RowReducer {
         target.part.result = toolResult(resultText, isError, image);
         // `details` rides on the RESULT ROW, not on a content block — it is pi's own record of what
         // the call did, and the only place a patch or an answer ever appears.
-        if (target.part.call) enrichCall(target.part.call, m.details, resultText, isError, target.questionIds);
+        if (target.part.call) enrichCall(target.part.call, m.details, resultText, isError, target.questionIds, target.written);
         // A foreground run was ongoing from its call (see `toolCall` below); any result ends that,
         // a failed or interrupted one too. A start result that says the work runs on sets it again.
         if (foregroundRuns.has(target.part) && target.part.call?.kind === "task") delete target.part.call.ongoing;
@@ -1302,7 +1487,9 @@ export function createPiReducer(): RowReducer {
     // pi's context injection: `content` is a STRING here, plus `sections` and `toolsAdded`, so the
     // block walk below would find nothing anyway. Refused by name rather than by accident, and NOT
     // collapsed into `user`, which is what it used to fall through to.
-    if (m.role === "system") return;
+    // Oh My Pi's `developer` rows are the harness talking to the model (its system reminders), which
+    // its own terminal does not print: dropped, as a `display: false` custom message is.
+    if (m.role === "system" || m.role === "developer") return;
 
     const role: TranscriptEntry["role"] = m.role === "assistant" ? "assistant" : "user";
     const parts: TranscriptPart[] = [];
@@ -1336,19 +1523,21 @@ export function createPiReducer(): RowReducer {
       } else if (b.type === "toolCall") {
         const name = typeof b.name === "string" ? b.name : "tool";
         // pi passes `arguments` as a real object (Codex passes a JSON string) — no parse needed.
-        const summary = summarizeToolInput(b.arguments);
+        const omp = ompCall(name, b.arguments);
+        const summary = omp?.summary ?? summarizeToolInput(b.arguments);
         const part: Extract<TranscriptPart, { kind: "tool" }> = {
           kind: "tool",
           name,
           summary,
-          call: classifyToolCall(name, b.arguments, summary),
+          call: omp?.call ?? classifyToolCall(name, b.arguments, summary),
         };
         // A call that folds into an earlier card draws nothing: a `todo` update into the held plan,
         // a `subagent_result` into the card of its `task_id` (ADR 0119).
         const input = b.arguments !== null && typeof b.arguments === "object" && !Array.isArray(b.arguments) ? b.arguments : {};
         const lower = name.toLowerCase();
         let foldInto: PendingTool | undefined;
-        if (lower === "todo" && input.action !== "write") {
+        // `write` (Gentle Shell) and `init` (Oh My Pi) start a list, so each draws its own card.
+        if (lower === "todo" && input.action !== "write" && input.op !== "init") {
           foldInto = heldPlan;
           // A `clear` ends the list: its result is empty, so the card keeps the list as it last
           // stood, and the next `add` starts a card of its own.
@@ -1376,6 +1565,8 @@ export function createPiReducer(): RowReducer {
             const ids = questionIdsOf(b.arguments);
             if (ids.size > 0) pending.questionIds = ids;
           }
+          const written = name === "write" ? asRecord(b.arguments ?? null)?.content : undefined;
+          if (typeof written === "string") pending.written = writtenLines(written);
           const cancels = lower === "subagent_cancel" ? field(input, "task_id") : undefined;
           if (cancels !== undefined) pending.cancels = cancels;
           rememberPending(pendingTools, b.id, pending);
@@ -1417,13 +1608,18 @@ export function createPiReducer(): RowReducer {
     // `null` rather than that id, so feeding it to the chain would make every first row look like a
     // rewind.
     if (row.type === "session") return NO_CHANGE;
+    // Oh My Pi's `/clear` starts the conversation again in the SAME file, and marks the place with a
+    // `reset_boundary` row. The row is a new root, so every turn before it leaves the branch, the way a
+    // cleared conversation leaves the screen where a clear opens a new file; a jump back to one of those
+    // turns brings them back.
+    if (row.type === "reset_boundary") row.parentId = null;
 
     const uuid = typeof row.id === "string" ? row.id : "";
     const ts = typeof row.timestamp === "string" ? row.timestamp : "";
     draw(row, uuid, ts, entries, changed, unknown);
     // Unconditional, and after `draw`: a row that renders nothing is still somebody's parent, so the
     // chain has to hold it or the next rewind would walk past a hole and abandon the live branch.
-    link(uuid, typeof row.parentId === "string" ? row.parentId : null, entries, changed);
+    link(uuid, typeof row.parentId === "string" ? row.parentId : null, entries, changed, row.type === "model_usage");
     // `reduction` rather than `NO_CHANGE` at the exit, because the mutating branches above may have
     // named a turn without adding one, and spelling it this way means a later mutation cannot
     // silently lose its report.
@@ -2066,7 +2262,8 @@ async function sessionCwdOf(path: string): Promise<string | null> {
 // THE CONTEXT (.adr/0115, amended 2026-10-25) is a turn row's `input + cacheRead + cacheWrite`: pi
 // counts the cache apart from `input`, so the three together are what the request carried. pi's own
 // footer adds the reply's `output` too; Collie counts what went in, as it does for Claude. A turn that
-// failed writes zeros and is passed over ({@link piContextOf}). A `compaction` row after the turn means
+// failed writes zeros and is passed over ({@link piContextOf}). A `compaction` row after the turn, or
+// the `reset_boundary` of Oh My Pi's `/clear`, means
 // the next request carries less, and no turn has measured it yet, so the probe names no context then.
 // The log names no window (a `model_change` row names the model only), so the window comes from the
 // catalog in the agent dir ({@link piAgentDirOf}, bridge/journal/model-window.ts), and a model it does
@@ -2100,13 +2297,14 @@ function piContextTokens(usage: JsonObject): number | undefined {
 /**
  * The context the newest MEASURED turn carried, with its provider and model, or undefined. A turn
  * that failed writes a usage row of zeros, and the context it would have sent is the one before it,
- * so such a row is passed over. A `compaction` met first ends the search with no reading.
+ * so such a row is passed over. A `compaction` or a `reset_boundary` met first ends the search
+ * with no reading.
  */
 export function piContextOf(lines: readonly string[]): MeasuredContext | undefined {
   const found = walkBack(lines, (raw): MeasuredContext | null | undefined => {
     const entry = asRecord(raw);
     if (entry === null) return undefined;
-    if (entry.type === "compaction") return null;
+    if (entry.type === "compaction" || entry.type === "reset_boundary") return null;
     if (entry.type !== "message") return undefined;
     const message = asRecord(entry.message);
     if (message === null || message.role !== "assistant") return undefined;

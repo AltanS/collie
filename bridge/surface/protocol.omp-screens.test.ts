@@ -19,6 +19,9 @@ const FIXTURES = join(import.meta.dir, "..", "..", "web", "src", "fixtures");
 /** The omp captures of the gang live in `surface/`, outside the phone's omp adapter corpus; the shell one is a pane fixture. */
 const fx = (name: string): string => readFileSync(join(FIXTURES, name.startsWith("omp--") ? "surface" : "panes", name), "utf8");
 
+const SGR = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-9;:]*m`, "gu");
+const plain = (row: string): string => row.replace(SGR, "");
+
 /** The capture's own rows: everything above the box row and under the list stays as captured. */
 class OmpPane {
   box = "";
@@ -36,6 +39,8 @@ class OmpPane {
   constructor(
     capture: string,
     private readonly listRows: readonly string[] = [],
+    /** When the list rows show: by default under a text that starts with `/w`. */
+    private readonly listsAt: (box: string) => boolean = (box) => box.startsWith("/w"),
   ) {
     this.load(capture);
   }
@@ -45,7 +50,7 @@ class OmpPane {
     this.override = null;
     const rows = capture.replace(/\r/gu, "").split("\n");
     while (rows.length > 0 && rows.at(-1)!.trim() === "") rows.pop();
-    const at = rows.findLastIndex((row) => row.startsWith("╰─"));
+    const at = rows.findLastIndex((row) => plain(row).startsWith("╰─"));
     if (at < 0) throw new Error("the capture has no box row");
     this.head = rows.slice(0, at);
     this.boxRow = rows[at]!;
@@ -53,9 +58,9 @@ class OmpPane {
     this.box = "";
   }
 
-  private render(): string {
+  render(): string {
     if (this.override !== null) return this.override;
-    const listed = this.box.startsWith("/w") ? this.listRows : [];
+    const listed = this.listsAt(this.box) ? this.listRows : [];
     return [...this.head, this.box === "" ? this.boxRow : `╰─ ${this.box}`, ...listed, ...this.tail].join("\n");
   }
 
@@ -168,7 +173,7 @@ describe("a widget of four rows or more under the box (belowEditor, omp gang 202
 /** The list rows a capture shows under its box row, the status row left out. */
 function listRowsOf(name: string): string[] {
   const rows = fx(name).replace(/\r/gu, "").split("\n");
-  const at = rows.findLastIndex((row) => row.startsWith("╰─"));
+  const at = rows.findLastIndex((row) => plain(row).startsWith("╰─"));
   return rows.slice(at + 1).filter((row) => row.trim() !== "" && !row.startsWith("PLAN"));
 }
 
@@ -461,5 +466,192 @@ describe("a live band taller than the volatile band over the box (omp 18.13.1, r
     expect(second).toBe(first);
     const [before, after] = await hashes(noTicks);
     expect(after).not.toBe(before);
+  });
+});
+
+describe("omp 19.9: what stopped a phone send", () => {
+  test.each([
+    ["omp--v19-9-0-at-popup--w114.txt", "lab:say please read @notes.txt"],
+    ["omp--v19-9-0-slash-midtext-popup--w114.txt", "lab:say run this then /usage"],
+    ["omp--v19-9-0-hash-popup--w114.txt", "see #1"],
+  ])("%s: the popup opens under the typed text, and the text is submitted as typed", async (name, text) => {
+    const capture = fx(name);
+    const pane = new OmpPane(capture, listRowsOf(name), (box) => box === text);
+    // The capture's popup is drawn by the pane only once the text stands in the box.
+    const rows = capture.split("\n");
+    pane.load(rows.slice(0, rows.findLastIndex((row) => row.includes("╰─")) + 1).join("\n").replace(/(╰─ )[^\n]*$/u, "$1"));
+    const { send } = rig(pane);
+    const answer = await send(text);
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("ctrl+q");
+    expect(pane.submitted).toEqual([text]);
+  });
+
+  // omp 19.9 keeps a popup open under a path that ends the text; the box row is emptied until the text is typed.
+  const pathPopup = (name: string, text: string): OmpPane => {
+    const capture = fx(name);
+    const pane = new OmpPane(capture, listRowsOf(name), (box) => box === text);
+    const rows = capture.replace(/\r/gu, "").split("\n");
+    const at = rows.findLastIndex((row) => plain(row).startsWith("╰─"));
+    pane.load([...rows.slice(0, at), "╰─ "].join("\n"));
+    return pane;
+  };
+  const UPLOAD = "/tmp/garden/uploads/w2_p1-mvo44h6i-fd050f5a.png";
+
+  test.each([
+    ["a photo with no text", "omp--v19-9-0-popup-path-upload--w114.txt", UPLOAD],
+    ["a photo after text", "omp--v19-9-0-popup-path-upload--w114.txt", `what is wrong with this leaf ${UPLOAD}`],
+    ["a typed path after text", "omp--v19-9-0-popup-path-after-text--w114.txt", "show me /etc/hosts"],
+    ["a folder after text", "omp--v19-9-0-popup-path-folder--w114.txt", "see /etc"],
+  ])("%s: the path popup opens, and the text is submitted as typed", async (_case, name, text) => {
+    const pane = pathPopup(name, text);
+    const answer = await rig(pane).send(text);
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("ctrl+q");
+    expect(pane.submitted).toEqual([text]);
+  });
+
+  test("a path sent as a command, the pointed entry already typed: Enter submits it as typed", async () => {
+    const pane = pathPopup("omp--v19-9-0-popup-path-upload--w114.txt", UPLOAD);
+    const answer = await rig(pane).send(UPLOAD, { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("Enter");
+    expect(pane.submitted).toEqual([UPLOAD]);
+  });
+
+  test("a lone path over a command list gets no Enter: omp 18.6.1 draws the same rows and runs the command", async () => {
+    const pane = pathPopup("omp--v19-9-0-popup-path-lone--w114.txt", "/etc/hosts");
+    const answer = await rig(pane).send("/etc/hosts", { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.box).toBe("/etc/hosts");
+    expect(pane.submitted).toEqual([]);
+  });
+
+  test("a partial path sent as a command gets no Enter: it would complete the path", async () => {
+    const text = UPLOAD.slice(0, -10);
+    const pane = pathPopup("omp--v19-9-0-popup-path-upload--w114.txt", text);
+    const answer = await rig(pane).send(text, { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.box).toBe(text);
+    expect(pane.submitted).toEqual([]);
+  });
+
+  // An extension that adds footer rows keeps two of them under the box; the popup opens between the two.
+  const popupOverFooter = (name: string, text: string): OmpPane => {
+    const rows = fx(name).replace(/\r/gu, "").trimEnd().split("\n");
+    const at = rows.findLastIndex((row) => plain(row).startsWith("╰─"));
+    const idle = [...rows.slice(0, at), "╰─ ", ...rows.slice(-2)].join("\n");
+    return new OmpPane(idle, rows.slice(at + 1, -2), (box) => box === text);
+  };
+
+  test.each([
+    ["omp--v19-9-0-at-popup-footer-rows--w114.txt", "say please read @notes.t"],
+    ["omp--v19-9-0-at-popup-files-footer-rows--w114.txt", "please read @"],
+    ["omp--v19-9-0-slash-midtext-popup-footer-rows--w114.txt", "run this then /usage"],
+    ["omp--v19-9-0-hash-popup-footer-rows--w114.txt", "see #1"],
+  ])("%s: the popup opens over an extension's footer rows, and the text is submitted as typed", async (name, text) => {
+    const pane = popupOverFooter(name, text);
+    const answer = await rig(pane).send(text);
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("ctrl+q");
+    expect(pane.submitted).toEqual([text]);
+  });
+
+  test("a bare command's list over an extension's footer rows is submitted with Enter", async () => {
+    const pane = popupOverFooter("omp--v19-9-0-slash-list-footer-rows--w114.txt", "/usage");
+    const answer = await rig(pane).send("/usage", { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(answer.receipt?.keys.at(-1)).toBe("Enter");
+    expect(pane.submitted).toEqual(["/usage"]);
+  });
+
+  test.each([
+    ["two more choices in the footer's place", ["  Deny", "  Always allow"]],
+    ["a dialog's key row in the footer's place", ["  Deny", "  Enter to confirm · Esc to cancel"]],
+    ["painted rows the footer marks do not name", [" Allow this tool?", "  Deny"]],
+  ])("a command list under the typed command with %s gets no submit key", async (_name, under) => {
+    const pane = popupOverFooter("omp--v19-9-0-slash-list-footer-rows--w114.txt", "/usage");
+    const render = pane.render.bind(pane);
+    pane.render = () => (pane.box === "/usage" ? [...render().split("\n").slice(0, -2), ...under].join("\n") : render());
+    const answer = await rig(pane).send("/usage", { mode: "command" });
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.box).toBe("/usage");
+    expect(pane.submitted).toEqual([]);
+  });
+
+  test.each([
+    ["the footer rows gone", (tail: string[]) => tail.slice(0, -2)],
+    ["the footer rows replaced by two more choices", (tail: string[]) => [...tail.slice(0, -2), "  Deny", "  Always allow"]],
+    ["a dialog's key row in the footer's place", (tail: string[]) => [...tail.slice(0, -2), "  Deny", "  Enter to confirm · Esc to cancel"]],
+    ["a third footer row", (tail: string[]) => [...tail, "  Enter to confirm · Esc to cancel"]],
+  ])("a pointer list under the typed text with %s gets no submit key", async (_name, change) => {
+    const text = "run this then /usage";
+    const pane = popupOverFooter("omp--v19-9-0-slash-midtext-popup-footer-rows--w114.txt", text);
+    const footer = pane.render().split("\n").slice(-2);
+    const render = pane.render.bind(pane);
+    pane.render = () => (pane.box === text ? [...render().split("\n").slice(0, -3), ...change(["❯ Allow", ...footer])].join("\n") : render());
+    const answer = await rig(pane).send(text);
+    expect(answer.receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.box).toBe(text);
+    expect(pane.submitted).toEqual([]);
+  });
+
+  test("the ask skip hint is no draft: a send goes into the box", async () => {
+    const pane = new OmpPane(fx("omp--v19-9-0-ask-skip-hint--w114.txt"));
+    const { send } = rig(pane);
+    const answer = await send("skip it, use the drip line");
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.submitted).toEqual(["skip it, use the drip line"]);
+  });
+
+  /** An Ask put aside by Escape: its last row reads `Submit` over an empty box, `notice` over a text. */
+  const askAside = (notice: string): OmpPane => {
+    const name = "omp--v19-9-0-ask-skip-notice--w114.txt";
+    const rows = fx(name).replace(/\r/gu, "").trimEnd().split("\n");
+    const box = rows.length - 1;
+    const title = rows.findLastIndex((row) => plain(row).startsWith("╭─ Ask"));
+    const last = rows.findLastIndex((row) => plain(row).includes("Sending your message skips"));
+    const hint = `╰─${" ".repeat(56)}↑ answer the questions above, or type here to skip them`;
+    const pane = new OmpPane([...rows.slice(0, box), "╰─"].join("\n"));
+    const render = pane.render.bind(pane);
+    pane.render = () => {
+      const shown = render().split("\n");
+      // The submitted message closes the form.
+      if (pane.submitted.length > 0) return [...shown.slice(0, title), ...shown.slice(last + 2)].join("\n");
+      shown[last] = pane.box === "" ? `│   ${"Submit".padEnd(108)}│` : notice;
+      if (pane.box === "") shown[box] = hint;
+      return shown.join("\n");
+    };
+    return pane;
+  };
+
+  test("an Ask put aside turns its Submit row into the skip notice under the first typed character, and the send goes in", async () => {
+    const pane = askAside("│ ▲ Sending your message skips these questions · ⇧⇥ answers them                                                │");
+    const { send } = rig(pane);
+    const answer = await send("skip it, use the drip line");
+    expect(answer.receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.submitted).toEqual(["skip it, use the drip line"]);
+  });
+
+  test("a notice that names no key to answer them means the Ask may have the keys: no text and no submit key", async () => {
+    const pane = askAside("│ ▲ Sending your message skips these questions                                                                  │");
+    const answer = await rig(pane).send("skip it, use the drip line");
+    expect(answer.receipt?.outcome).not.toBe("sent");
+    expect(pane.calls).toEqual(["type:⌁"]);
+    expect(pane.keysSeen).toEqual(["Backspace"]);
+    expect(pane.box).toBe("");
+  });
+
+  test.each(["omp--v19-9-0-focused-band--w114.txt", "omp--v19-9-0-focused-deck--w114.txt"])("%s: an Ask has the keys, and a send is refused before any key", async (name) => {
+    // As captured, and in a pane 100 cells wide that wrapped every longer row, the form's title among them.
+    const narrow = fx(name).split("\n").flatMap((row) => plain(row).match(/.{1,100}/gu) ?? [""]).join("\n");
+    for (const screen of [fx(name), narrow]) {
+      const pane = new OmpPane(screen);
+      const answer = await rig(pane).send("water the beds");
+      expect(answer.receipt).toMatchObject({ outcome: "refused", keys: [] });
+      expect(pane.readsSeen).toBeGreaterThan(0);
+      expect(pane.calls).toEqual([]);
+      expect(pane.keysSeen).toEqual([]);
+    }
   });
 });

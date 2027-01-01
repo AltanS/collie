@@ -7,6 +7,8 @@ import { menuSign, menuWindow, type MenuBox } from "./menu-sign";
 
 const RULE = "─".repeat(40);
 const box = (top: number, first: number, last: number): MenuBox => ({ top, skip: new Set(Array.from({ length: last - first + 1 }, (_, i) => first + i)) });
+/** A panel with a text field, and `foot` as its last row. */
+const FORM = (foot: string): string[] => ["╭─ Ask ──────────╮", "│ Anything else? │", "│ ❯ note         │", "│   │            │", "│                │", `│ ${foot} │`, "╰────────────────╯"];
 
 describe("the generic menu sign", () => {
   it.each([
@@ -28,6 +30,9 @@ describe("the generic menu sign", () => {
     ["a field that filters as the person types", ["  some model", "type to search"], "search"],
     ["a pointed list of three", ["  Extra High    Most", "❯ High          More", "  Medium        Less"], "pointed-list"],
     ["a pointed list of two between rules", [RULE, "❯ 256k (active)", "  500k", RULE], "pointed-list"],
+    ["arrows that each name an answer", ["╭─ Pick ─────╮", "│   the card │", "│ ← Skip · → Do · ↑ note │", "╰────────────╯"], "hint"],
+    ["arrows that each name an answer no hint verb knows", ["← Later   → Water it"], "hint"],
+    ["a text field with a button at the panel's foot", FORM("  Submit"), "choices"],
     ["a slash query with a choice under it", ["❯ /usa", "  /usage  Show session usage"], "commands"],
   ])("fires on %s", (_what, rows, kind) => {
     expect(menuSign(rows)?.kind).toBe(kind);
@@ -37,8 +42,15 @@ describe("the generic menu sign", () => {
     ["a plain answer", ["The test fails because the fixture is stale.", "I updated it."]],
     ["a single numbered line", ["1. The repo name or the issue URL."]],
     ["a long prompt echoed behind the prompt glyph, wrapped", ["❯ please read the file and tell me whether the tests cover the new branch of", "  the parser, and if they do not, write one that does and run the suite once", "  more before you answer me"]],
+    ["a long echoed prompt that opens with a checkbox, wrapped", ["❯ ☐ please read the file and tell me whether the tests cover the new branch of", "    the parser, and if they do not, write one that does and run the suite once", "    more before you answer me"]],
     ["a tool result under a prompt echo", ["❯ /plugin", "  ⎿  Marketplace updated"]],
     ["a composer footer", ["  ⏎ send   ⇧⏎ newline   ⌃T transcript"]],
+    ["arrows that move, both in one item", ["  2/5  ←/→ user turns"]],
+    ["an arrow in a sentence", ["the build went from a ← b · → c in the graph"]],
+    ["one arrow with a name", ["  ← main · 2 agents"]],
+    ["a panel whose last row is no choice word", FORM("  Submitted by the build")],
+    ["a choice word on the panel's text, no blank row over it", ["╭──────────╮", "│ The answer is │", "│ Yes      │", "╰──────────╯"]],
+    ["a choice word over a plain rule", ["The answer.", "", " Yes", RULE]],
     ["a fold hint", ["  Read 1 file (ctrl+o to expand)"]],
   ])("does not fire on %s", (_what, rows) => {
     expect(menuSign(rows)).toBeNull();

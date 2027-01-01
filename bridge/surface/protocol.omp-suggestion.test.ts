@@ -38,6 +38,11 @@ const THEMES = {
   dark: { capture: "omp--v18-22-0-suggestion-dark--w120.txt", accent: "178;129;214", ink: "229;229;231", dim: "95;102;115" },
   light: { capture: "omp--v18-22-0-suggestion-light--w120.txt", accent: "135;95;135", ink: "0;0;0", dim: "118;118;118" },
 } as const;
+const WORD_THEMES = {
+  titanium19: { ...THEMES.titanium, dim: "141;148;163" },
+  other: { ...THEMES.titanium, ink: "234;254;253", dim: "115;148;153" },
+  unlisted: { ...THEMES.titanium, dim: "90;90;90" },
+} as const;
 type Theme = keyof typeof THEMES;
 const THEME_NAMES = ["titanium", "dark", "light"] as const satisfies readonly Theme[];
 
@@ -56,26 +61,30 @@ class SuggestingOmpPane {
   submitted: string[] = [];
   keysSeen: string[] = [];
   writes: string[] = [];
-  private readonly rows: string[];
+  protected readonly rows: string[];
   private readonly prompt: number;
   private readonly status: number;
   private revision = 1;
 
-  constructor(private readonly theme: Theme) {
-    this.rows = readFileSync(join(CAPTURES, THEMES[theme].capture), "utf8").split("\n");
+  constructor(private readonly theme: Theme | keyof typeof WORD_THEMES) {
+    this.rows = readFileSync(join(CAPTURES, this.colours.capture), "utf8").split("\n");
     this.prompt = this.rows.findLastIndex((row) => row.includes("╰─"));
     this.status = this.prompt - 1;
   }
 
+  private get colours(): { capture: string; accent: string; ink: string; dim: string } {
+    return { ...THEMES, ...WORD_THEMES }[this.theme];
+  }
+
   /** The rest of the suggestion omp paints after the buffer, or "" (editor.ts `#getShownPrediction`). */
-  private tail(): string {
+  protected tail(): string {
     const s = this.suggestion;
     if (s === null || this.box.includes("\n") || this.cursorAtStart || this.box.length >= s.length || !s.startsWith(this.box)) return "";
     return s.slice(this.box.length);
   }
 
   private render(): string {
-    const { accent, ink, dim } = THEMES[this.theme];
+    const { accent, ink, dim } = this.colours;
     const tail = this.tail();
     const shown = this.box.length + tail.length;
     const typed = this.box === "" ? "" : `${ESC}[38;2;${ink}m${this.box}${ESC}[0m`;
@@ -125,6 +134,14 @@ class SuggestingOmpPane {
     }
     return Promise.resolve(muxAck());
   };
+}
+
+/** omp's inline word completion: "s" after a buffer that ends in " note", and no prompt suggestion. */
+class CompletingOmpPane extends SuggestingOmpPane {
+  override suggestion = null;
+  protected override tail(): string {
+    return this.box.endsWith(" note") ? "s" : "";
+  }
 }
 
 let dir: string;
@@ -354,5 +371,50 @@ describe("Clear on omp's suggestion (issue 854)", () => {
     expect(answer).toMatchObject({ kind: "receipt", receipt: { outcome: "cleared", draft: "my own words" } });
     expect(pane.writes).toEqual([PROBE]);
     expect(proven).toEqual([]);
+  });
+});
+
+describe("omp's inline word completion is not in the box", () => {
+  for (const theme of ["titanium19", "other", "unlisted"] as const) {
+    test(`${theme}: a text that ends in a half word omp completes goes out as typed`, async () => {
+      const pane = new CompletingOmpPane(theme);
+      const { send } = rig(pane);
+      const answer = await send("add a second note");
+      expect(answer.receipt).toMatchObject({ outcome: "sent" });
+      expect(pane.submitted).toEqual(["add a second note"]);
+    });
+  }
+
+  test("an Add over a box with a completion hanging in it is taken after the screen above moved", async () => {
+    const pane = new (class extends CompletingOmpPane {
+      scroll(): void {
+        this.rows.splice(this.rows.findLastIndex((row) => row.includes("╰─")) - 1, 0, " a later line of the chat");
+        this.rows.shift();
+      }
+    })("titanium19");
+    pane.box = "add a second note";
+    const { send } = rig(pane);
+    const offered = await send("add a second note", { mode: "append" });
+    expect(offered.receipt?.reason).toBe("draft_present");
+    pane.scroll();
+    const answer = await send("add a second note", { mode: "append", rowsHash: offered.rowsHash! });
+    expect(answer.receipt?.reason).not.toBe("draft_present");
+    expect(pane.writes.length).toBeGreaterThan(0);
+  });
+
+  test("a letter typed at the desk in the text colour is part of the box: nothing is submitted", async () => {
+    const pane = new CompletingOmpPane("titanium19");
+    const type = pane.typeText;
+    pane.typeText = async (paneId, text) => {
+      const ack = await type(paneId, text);
+      if (text.endsWith(" note")) pane.box += "s";
+      return ack;
+    };
+    pane.pasteText = pane.typeText;
+    const { send } = rig(pane);
+    const answer = await send("add a second note");
+    expect(answer.receipt?.outcome).not.toBe("sent");
+    expect(pane.writes).toContain("add a second note");
+    expect(pane.submitted).toEqual([]);
   });
 });

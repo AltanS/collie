@@ -192,6 +192,21 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
     });
   }
 
+  // omp 19.9's Ask forms with no pointer and no key the older signs know on the rows they read: a deck, a text
+  // question and a list longer than the window. No card lifts the first two, so the sign alone guards them.
+  for (const name of ["deck", "deck-footer", "text", "text-footer", "long-footer"]) {
+    test(`omp's ${name} form, unread: refused menu_open, nothing typed, no key`, async () => {
+      const screen = new ScreenPane(pane(`omp--v19-9-0-ask-${name}--w114.txt`));
+      refusedClean(await rig(screen, { harness: FRAMELESS }).override("1"), screen, "menu_open");
+    });
+  }
+  for (const name of ["deck", "deck-footer", "text", "text-footer"]) {
+    test(`omp's ${name} form under omp's own profile: refused menu_open, nothing typed, no key`, async () => {
+      const screen = new ScreenPane(pane(`omp--v19-9-0-ask-${name}--w114.txt`));
+      refusedClean(await rig(screen, { harness: "omp", version: "19.9.0" }).override("1"), screen, "menu_open");
+    });
+  }
+
   test("Collie's own send on the blind road (no profile, no person) meets a menu: refused menu_open, nothing typed, no key", async () => {
     for (const [, rows] of MENUS) {
       const screen = new ScreenPane(PROMPT_ROWS(rows));

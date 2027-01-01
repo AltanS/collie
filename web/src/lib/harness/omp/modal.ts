@@ -41,7 +41,10 @@
 // not block is a box composer with no text in either border and an empty draft; that is uncaptured,
 // and it matters only when `composerReady` has also failed to find that composer.
 //
-// omp 19's Ask form (issue 866) is the one modal without a footer. It counts when ask-form.ts reads the
+// The `/login` and `/logout` provider lists print no hints at all, and a narrow `/resume` clips its own:
+// those count by the box's title, at the tail (titledPickerOnScreen).
+//
+// omp 19's Ask form (issue 866) has no footer. It counts when ask-form.ts reads the
 // whole form at the tail with its pointer on an option, over omp's working row, which opens with the
 // escape keycap. A form with no pointer has given the keys back to the composer and does not count.
 //
@@ -53,6 +56,7 @@
 // Pure functions over `StyledLine[]`. No I/O.
 
 import type { StyledLine } from "../../blocks";
+import { dividedApprovalOnScreen } from "./approval";
 import { askFormHasKeys } from "./ask-form";
 import { isBlank, lineText, rstrip } from "./markers";
 
@@ -67,10 +71,15 @@ const ESCAPE_SEGMENT = /^(?:⎋|esc|\u{F12B7})(?: (cancel|close)| to (close))$/i
 const CLOSE_SEGMENT = /^(?:⎋|esc|\u{F12B7}) close$/iu;
 
 /** The model picker's trailing task-mode toggle. Case-sensitive: OMP prints it one way. */
-const TASK_MODE_SEGMENT = /^[A-Za-z0-9+]+ (?:task|session) model$/;
+const TASK_MODE_SEGMENT = /^[A-Za-z0-9+⌥]+ (?:task|session) model$/;
 
 /** Trailing task-mode tails omp 19.x's `frameRow` clips with `…` on 111–128 column panes while keeping `⎋ close` intact. */
-const CLIPPABLE_TASK_TAILS = [" · Alt+P task model", " · Alt+P session model"] as const;
+const CLIPPABLE_TASK_TAILS = [
+  " · Alt+P task model",
+  " · Alt+P session model",
+  " · ⌥P task model",
+  " · ⌥P session model",
+] as const;
 
 /** Bound hint lists so long transcript lines cannot be read as modal controls. */
 const MAX_FOOTER_CHARS = 160;
@@ -152,14 +161,52 @@ function footerOfRow(text: string): OmpFooter | null {
   return bare === null ? null : readOmpHintList(bare[1]!);
 }
 
+/** The boxed pickers omp 19.9 may paint with no footer to read: the `/login` and `/logout` provider
+ *  lists print no key hints at all, and a narrow `/resume` clips its hints mid-word. */
+const PICKER_TITLE = /^╭─ (?:Resume Session \((?:current folder|all projects)\)|Select provider to (?:login|logout)) ─+╮$/;
+
+/** A session row of the 19.9 `/resume`: its size (and model) flush against the right of the frame. The
+ *  18.x picker pads its two-row entries from the left, so none of its rows ends this way. */
+const FLUSH_SESSION_ROW = /  \d+(?:\.\d+)?[KMG]?B(?:  [^\s█│]+)?[█│]? │$/;
+
+/** A status row an extension adds under a picker box: split by ` │ `, no box/block-drawing lead. */
+const PICKER_FOOTER_ROW = /^\s*[^\s\u2500-\u259F❯].* │ /u;
+/** A shell prompt's mark: a row holding one is a shell under a stale box, not an extension status row. */
+const PICKER_SHELL_MARK = /[$❯➜](?:\s|$)|(?:^|\s)[%#](?:\s|$)/u;
+
+/** One of those boxes at the tail, every row framed up to its own title. An extension's footer rows may
+ *  sit directly under it (two are allowed for), with no blank row between, and nothing else may: plain
+ *  output, a shell prompt or a composer row means the box is only scrollback. */
+function titledPickerOnScreen(lines: StyledLine[]): boolean {
+  const rows = lines.map((l) => rstrip(lineText(l)));
+  const bottom = rows.findLastIndex((t) => /^╰─+╯$/.test(t));
+  if (bottom < 0) return false;
+  let end = rows.length;
+  while (end > bottom + 1 && isBlank(rows[end - 1]!)) end--;
+  const under = rows.slice(bottom + 1, end);
+  if (under.length > 2 || under.some((t) => isBlank(t) || !PICKER_FOOTER_ROW.test(t) || PICKER_SHELL_MARK.test(t))) return false;
+  let flush = false;
+  for (let i = bottom - 1; i >= 0; i--) {
+    // Rows under a `/resume` box are believed only over the 19.9 list: an 18.x picker's footer names
+    // the way out itself, so with rows under it that box is scrollback.
+    if (PICKER_TITLE.test(rows[i]!)) return under.length === 0 || flush || !rows[i]!.includes("Resume Session");
+    if (!/^│.*│$/.test(rows[i]!)) return false;
+    flush ||= FLUSH_SESSION_ROW.test(rows[i]!);
+  }
+  return false;
+}
+
 /**
  * Whether one of omp's modals is on screen: a footer that names its own way out, at the tail. See the
  * header for what that means, why those spellings are the whole list, and why `/tree` is not on it.
  */
 export function ompModalOnScreen(lines: StyledLine[]): boolean {
-  // omp 19's Ask form prints no footer at all. The whole form, holding the keys, at the tail over omp's
-  // working row and its escape keycap, is the evidence instead (ask-form.ts).
+  // omp 19's Ask form prints no footer at all. The whole box, holding the keys, at the tail over omp's
+  // working row and its escape keycap, is the evidence instead (ask-form.ts), its questions read or not.
   if (askFormHasKeys(lines)) return true;
+  if (titledPickerOnScreen(lines)) return true;
+  // The divided approval's footer ends on no way out, and the composer is drawn under its box.
+  if (dividedApprovalOnScreen(lines)) return true;
   let seen = 0;
   for (let i = lines.length - 1; i >= 0 && seen < FOOTER_WINDOW; i--) {
     const text = rstrip(lineText(lines[i]!));

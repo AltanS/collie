@@ -165,7 +165,10 @@
 // Discard, and a returned card's Submit. The probe character must land in that box, after the draft;
 // then it goes again with one Backspace and the request goes on as before. When it lands elsewhere it
 // is taken back with one Backspace, and when it shows nowhere it is left alone. Either way the frame is
-// stale. Collie never asks the multiplexer to redraw it (ADR 0008: a pane's geometry is the operator's).
+// stale. A character that lands INSIDE the draft says that the cursor stands there (issue 985): an Add to it
+// or a Replace takes it back, brings the cursor to the draft's end with the profile's `keys.draftEnd`, and
+// probes once more; only that second probe, after the draft, lets the request go on. Collie never asks the
+// multiplexer to redraw a stale frame (ADR 0008: a pane's geometry is the operator's).
 // S0 reads once more after one S0 gap: a box that now reads empty, or shows other rows and takes a
 // second probe, carries the request on from that read with the send's own probe forced. The same rows
 // again, or a second probe that does not land, ends `probe_failed` with the cause `stale_screen` and
@@ -316,10 +319,11 @@ import type { PopupRead } from "../../web/src/lib/surface/popup.ts";
 import { ANCHOR_ROWS, menuSign, type MenuBox, type MenuSign } from "../../web/src/lib/surface/menu-sign.ts";
 import type { ForegroundAsk, PaneForeground } from "../pane-binary.ts";
 import type { PaneLockFiles } from "./pane-lock.ts";
-import { commandListAnyText, commandListAt, isRunningRow, noticeOver, ownCommandList, popupAt, readCues, readCuesFor, runningSign, withoutCommandList, withoutPopup, withoutPromptEchoes, type CommandListRead, type Cue } from "../../web/src/lib/surface/cues.ts";
+import { commandListAnyText, commandListAt, isRunningRow, noticeOver, ownCommandList, popupAt, readCues, readCuesFor, runningSign, typedIdle, withoutCommandList, withoutPopup, withoutPromptEchoes, type CommandListRead, type Cue } from "../../web/src/lib/surface/cues.ts";
 import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
 import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
+import { snowless } from "../../web/src/lib/surface/snow.ts";
 import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
 import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInPending, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
 import { liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
@@ -1236,18 +1240,6 @@ function tickMarked(row: string): string {
   return row.replace(/[\u2800-\u28ff]/gu, "*").replace(/\d+/gu, "0");
 }
 
-/**
- * The snow a harness lets fall over a fresh chat, and the hint that turns it off: one-dot braille, `*`
- * and `✻`, each alone or side by side (Claude Code 2.1.354). Read only where the profile says so
- * (`idle.volatile.above.snow`): on another harness the same marks are a spinner or a bullet.
- */
-const SNOW = /(?<=^|\s)[\u2801\u2802\u2804\u2808\u2810\u2820\u2840\u2880*✻]+(?=\s|$)|\/snow to turn off/gu;
-
-/** A row above the box with the snow taken off it, so a flake that fell a row is no moved screen. */
-export function snowless(row: string): string {
-  return row.replace(SNOW, (run) => " ".repeat(run.length)).trimEnd();
-}
-
 /** A row above the box as the transcript compares read it: the snow off, then its ticks as fixed marks, each only where the profile says so. */
 function aboveRow(row: string, reading: Pick<Snap, "ticks" | "snow">): string {
   const still = reading.snow ? snowless(row) : row;
@@ -1518,6 +1510,22 @@ function probeBoxPasses(s0: Snap, snap: Snap, prefix: string, probe: string): bo
 }
 
 /**
+ * Whether the probe character landed INSIDE the draft (issue 985): the box holds exactly the draft with the
+ * one probe character in it and text after it, and nothing else moved (no modal, no cue, no other screen,
+ * the rows under the box kept their count). Never on a box at its scroll height, which shows only a slice
+ * of its draft.
+ */
+function landsInside(s0: Snap, snap: Snap, draft: string, probe: string): boolean {
+  if (s0.frame === null || snap.frame === null || snap.otherScreen !== null) return false;
+  if (s0.frame.scrolled === true || snap.frame.scrolled === true) return false;
+  if (modalAtBox(snap) || framedCueGrew(s0, snap) || !belowKept(s0, snap)) return false;
+  if (countIn(snap.texts, probe) !== countIn(s0.texts, probe) + 1) return false;
+  const [before, after, ...more] = boxText(snap.frame).split(probe);
+  if (before === undefined || after === undefined || more.length > 0) return false;
+  return wsFree(after).length > 0 && wsFree(before + after) === wsFree(draft);
+}
+
+/**
  * Whether the probe character landed at the START of a box that read a draft, on a read with no
  * styling (M78 spec 06): it stands there once, alone or followed by other text, and nothing else moved
  * (no modal, no cue, no other screen, the rows under the box kept their count). A typed draft has its
@@ -1624,6 +1632,29 @@ function suggestionTailView(ghost: ProvenGhost | null, typed: string, snap: Snap
   const tail = spanInk(row, at + typed.length, at + ghost.text.length);
   if (tail !== ghost.ink || head === ghost.ink) return snap;
   return { ...snap, frame: { ...frame, interior: { ...frame.interior, text: typed } } };
+}
+
+/**
+ * A read without the harness's inline word completion (`idle.inlineHint`: omp draws the rest of a word
+ * after the cursor) in a theme whose colour the profile does not name. The box's last run is cut when it
+ * is letters only, in another colour than the text it hangs on with no attribute, and what stands before
+ * it ends in exactly what Collie typed. Letters typed at the desk wear the text's colour and stay.
+ */
+function completionTailView(match: PaneProfileMatch | null, typed: string, snap: Snap): Snap {
+  const { frame } = snap;
+  const want = wsFree(typed);
+  if (match?.profile.idle.inlineHint === undefined || frame === null || frame.placeholder || want.length === 0) return snap;
+  const runs = (snap.rows[frame.interior.last]?.segments ?? []).filter((run) => run.text.length > 0);
+  while (runs.length > 0 && runs.at(-1)!.text.trim() === "") runs.pop();
+  const tail = runs.at(-1);
+  const before = runs.at(-2);
+  if (tail?.fg === undefined || before === undefined || before.fg === tail.fg || !/\S$/u.test(before.text)) return snap;
+  if (tail.bold || tail.dim || tail.italic || tail.underline || tail.strike || tail.inverse) return snap;
+  const word = tail.text.trimEnd();
+  if (!/^\p{L}+$/u.test(word) || !frame.interior.text.endsWith(word)) return snap;
+  const text = frame.interior.text.slice(0, -word.length);
+  if (!wsFree(text).endsWith(want)) return snap;
+  return { ...snap, frame: { ...frame, interior: { ...frame.interior, text } } };
 }
 
 /**
@@ -1757,14 +1788,36 @@ function cuesInsideFrame(snap: Snap, frame: Frame): boolean {
  * rows that a hint row of `before` gives by losing words only ({@link excusedBelow}), when the profile
  * says its hint rows may lose text (`idle.volatile.below.losesText`), plus the last rows that went to a
  * taller box ({@link rowsGivenToBox}), when the profile says its rows under the box may go that way
- * (`idle.volatile.below.losesRows`). Every compare of the rows under the box against S0 reads this one
+ * (`idle.volatile.below.losesRows`), plus the footer rows a popup over them was read with
+ * ({@link footerInPopup}). Every compare of the rows under the box against S0 reads this one
  * count, so the rule holds at the probe, its second read, S1, the turn's compares and a held send's next
  * try alike.
  */
 function belowCount(before: Snap, after: Snap): number {
   const excused = after.belowLosesText ? excusedBelow(before.belowRows.hints, after.belowRows.counted) : 0;
   const given = after.belowLosesRows ? rowsGivenToBox(before, after) : 0;
-  return after.below - excused + given;
+  const count = after.below - excused + given;
+  return count + footerInPopup(before, after, count);
+}
+
+/** The first visible character of a row; undefined on a blank or missing one. */
+function firstGlyph(row: string | undefined): string | undefined {
+  return [...(row ?? "").trim()][0];
+}
+
+/**
+ * How many rows the count of `after` misses against `before` because a popup took them: over the footer
+ * rows a layout names, a popup's last rows may be footer rows (`PopupRead.loose`), and one read cannot say.
+ * The other read can: the rows are the footer's when they make its count and each starts with the glyph of
+ * the other read's row in its place. Negative when `before` is the read with the popup; 0 when nothing is proven.
+ */
+function footerInPopup(before: Snap, after: Snap, count: number): number {
+  const missing = before.below - count;
+  const [short, long] = missing > 0 ? [after, before] : [before, after];
+  const n = Math.abs(missing);
+  if (short.popup === null || n > (short.popup.loose ?? 0)) return 0;
+  const rows = short.texts.slice(short.popup.last + 1 - n, short.popup.last + 1);
+  return rows.every((row, i) => firstGlyph(row) === firstGlyph(long.belowRows.counted[i])) ? missing : 0;
 }
 
 /**
@@ -2637,6 +2690,11 @@ function commandSettles(state: RunState): boolean {
   return state.command && state.match?.profile.idle.volatile.below.commandList !== undefined;
 }
 
+/** Whether Enter would act on a popup under the box instead of submitting the typed `lines` as they are. */
+function popupTakesEnter(snap: Snap, lines: readonly string[]): boolean {
+  return snap.popup !== null && !(snap.popup.submitsAsTyped === true && lines.length === 1);
+}
+
 /** Whether a read shows no list at the box: no command list, no popup, no pointer cue under the box. */
 function noListAtBox(snap: Snap): boolean {
   return snap.commandList === null && snap.listAnyText === null && snap.ownList === null && snap.popup === null && snap.belowCues === "none";
@@ -3471,6 +3529,8 @@ interface RunState {
    * Discard's own check) compared those rows with the end of the text (boxHolds). The receipt says so.
    */
   tailOnly: boolean;
+  /** All the box should hold once the text is written: a draft it is added to, then the text. Set at S1. */
+  typedText?: string;
   /** S0 read a running turn on a harness that queues, or S2 saw the harness's queued row with the text: the receipt says `queued`. */
   queued: boolean;
   /**
@@ -3539,6 +3599,8 @@ interface RunState {
   steered: boolean;
   /** The probe proved S0's draft a stale image and S0 read once more (the header): once per request. */
   reread: boolean;
+  /** The cursor of the person's draft was walked to its end once ({@link SendProtocol.caretToEnd}). */
+  caretMoved: boolean;
   /**
    * The box text a probe proved a placeholder on a read with no styling (the header, M78 spec 06): a
    * later read with no styling whose box shows exactly it reads as the empty box ({@link ghostView}).
@@ -5000,6 +5062,7 @@ export class SendProtocol {
       steer: false,
       steered: false,
       reread: false,
+      caretMoved: false,
       ghost: null,
       placeholderProbe: null,
       placeholderFailed: false,
@@ -5478,7 +5541,7 @@ export class SendProtocol {
    * was never remembered, and text edited there no longer matches, so both refuse `draft_present`.
    */
   private finishesOwnText(state: RunState, s0: Snap, lines: readonly string[]): boolean {
-    if (s0.otherScreen !== null || s0.notice !== null || s0.popup !== null || s0.surface.modal !== "none") return false;
+    if (s0.otherScreen !== null || s0.notice !== null || popupTakesEnter(s0, lines) || s0.surface.modal !== "none") return false;
     return this.ownTextInBox(state, s0, lines);
   }
 
@@ -6283,7 +6346,11 @@ export class SendProtocol {
       await this.takeBack(state, before, probe);
       return { landing: "away" };
     }
-    if (typed.verdict === "fail") throw await this.probeCleanup(state, s0, typed.snap, probe, "The probe character changed more than the box.");
+    if (typed.verdict === "fail") {
+      const moved = await this.caretToEnd(state, s0, typed.snap, draft, probe);
+      if (moved !== null) return this.draftProbe(state, moved, probe);
+      throw await this.probeCleanup(state, s0, typed.snap, probe, "The probe character changed more than the box.");
+    }
     try {
       await this.probeWrite(state, () => this.keysThroughGate(state, ["Backspace"], "refused"));
     } catch (err) {
@@ -6302,6 +6369,62 @@ export class SendProtocol {
     const back = await this.pollLate(state, BOUNDS.probe, (snap) => (given(snap) ? "pass" : "wait"));
     if (back.verdict !== "pass" || back.snap === null) throw failed("Backspace did not give the box back as it was.", back.snap);
     return { landing: ghost ? "ghost" : "live", snap: back.snap };
+  }
+
+  /**
+   * Add to it and Replace over a draft whose cursor stands inside it (issue 985): the probe landed there,
+   * and both the text and the Backspaces of the clear would land there too. One Backspace takes the probe
+   * out, and once the box reads as it was, the profile's own keys (`keys.draftEnd`) take the cursor to the
+   * end of its line and over the line break, once per row of the box: a draft has no more lines than that.
+   * At the end of the draft they do nothing.
+   *
+   * This proves nothing: the caller probes again from the read this returns, and that probe must land after
+   * the draft like any other. Null, with no key pressed, when the probe did not land inside the draft, for
+   * every other mode, on a profile with no such keys, and the second time: the refusal is then the same as
+   * before.
+   */
+  private async caretToEnd(state: RunState, s0: Snap, typed: Snap | null, draft: string, probe: string): Promise<Snap | null> {
+    const { mode } = state.request;
+    const { frame } = s0;
+    const draftEnd = state.match?.profile.keys.draftEnd;
+    if (state.caretMoved || typed === null || frame === null || draftEnd === undefined) return null;
+    if (mode !== "append" && mode !== "replace") return null;
+    if (!landsInside(s0, typed, draft, probe)) return null;
+    state.caretMoved = true;
+    // This Backspace's reads and the second probe with its own.
+    this.stretch(state, 3 * BOUNDS.probe.ms);
+    try {
+      await this.probeWrite(state, () => this.keysThroughGate(state, ["Backspace"], "refused"));
+    } catch (err) {
+      if (err instanceof Ended && err.outcome === "refused") {
+        throw new Ended(
+          "refused",
+          "probe_failed",
+          sawNote(typed, { detail: `Backspace after the probe was refused: ${err.extra.detail ?? err.message}. ${probeMayRemain(probe)}`, framed: true }),
+        );
+      }
+      throw err;
+    }
+    const back = await this.pollLate(state, BOUNDS.probe, (snap) =>
+      snap.frame !== null &&
+      snap.otherScreen === null &&
+      !modalAtBox(snap) &&
+      !framedCueGrew(s0, snap) &&
+      belowKept(s0, snap) &&
+      boxText(snap.frame) === boxText(frame)
+        ? "pass"
+        : "wait",
+    );
+    if (back.verdict !== "pass" || back.snap === null) {
+      throw new Ended("refused", "probe_failed", sawNote(back.snap, { detail: `Backspace did not give the box back as it was. ${probeMayRemain(probe)}`, framed: true }));
+    }
+    const rows = Math.max(1, frame.interior.last - frame.interior.prompt + 1);
+    const keys = Array.from({ length: rows }, () => draftEnd).flat();
+    for (let i = 0; i < keys.length; i += CLEAR_BATCH) {
+      const batch = keys.slice(i, i + CLEAR_BATCH);
+      await this.probeWrite(state, () => this.keysThroughGate(state, batch, "refused"));
+    }
+    return back.snap;
   }
 
   /**
@@ -6691,7 +6814,7 @@ export class SendProtocol {
     const { match } = state;
     const located = this.typedBox(state, s0, holds, lines);
     // A popup first, as at the end of the typing: the command key is Enter, and Enter acts on the popup. A popup is no command list.
-    if (state.command && s0.popup !== null) {
+    if (state.command && popupTakesEnter(s0, lines)) {
       throw new Ended("refused", "not_free", { surface: s0.surface, framed: true, rowsHash: s0.rowsHash, detail: POPUP_AT_ENTER });
     }
     // Enter on a command whose list points at another one runs that one: the person picks it with the keys or discards the text.
@@ -6964,15 +7087,22 @@ export class SendProtocol {
       return null;
     }
     const rows = readRows(grid.value.text);
-    const idle = state.match?.profile.idle ?? null;
+    const own = state.match?.profile.idle ?? null;
+    // Once the text is typed, S0's rows and closing edge are known: only new rows or a key row can be a dialog's,
+    // and a box the typed text made look like a dialog is still known by the text and S0's bottom edge.
+    const s0 = step === "s1" || step === "s2" ? state.marks.s0 : null;
+    const freeS0 = s0?.frame != null && s0.surface.modal === "none";
+    const stood = freeS0 ? s0.texts.slice(0, s0.frame!.top) : undefined;
+    const edge = freeS0 ? s0.texts[s0.frame!.bottom]! : null;
+    const idle = own !== null && edge !== null ? (typedIdle(rows, own, state.typedText ?? state.request.text, edge) ?? own) : own;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
-    const frame = idle === null ? null : inputFrameOf(rows, idle);
+    const frame = idle === null ? null : inputFrameOf(rows, idle, stood);
     const blocks = readerBlocks(rows, harness);
     const ask =
       this.deps.asks === undefined
         ? liftAsk(blocks, grid.value.revision)
         : this.deps.asks.publish(paneId, this.deps.generation(paneId) ?? "gone", liftDialog(blocks), askLifetimeOf(state.match));
-    const folded = surfaceOfScreen({ seq: 0, source: "screen", at: this.now(), revision: grid.value.revision, rows, ask }, idle).surface;
+    const folded = surfaceOfScreen({ seq: 0, source: "screen", at: this.now(), revision: grid.value.revision, rows, ask }, idle, stood).surface;
     const surface = this.deps.surfaceSeam === undefined ? folded : this.deps.surfaceSeam(folded, paneId);
     const texts = rows.map((row) => rowText(row).trimEnd());
     const plainRaw = rows.map(plainOf);
@@ -7050,8 +7180,10 @@ export class SendProtocol {
       looseHash: shortHash(checked.slice(frame === null ? win.first : Math.max(win.first, Math.min(frame.top, win.end)), win.end).map(looseRow).join("\n")),
       clockHash: shortHash(clockRows(checked.slice(win.first, win.end), frame, win.first).join("\n")),
     };
-    this.noteIssued(read.rowsHash, { loose: read.looseHash, clock: read.clockHash, draft: frame === null ? null : shortHash(boxText(frame)) });
-    const snap = secretView(state.request.text, suggestionTailView(state.ghost, state.request.text, ghostView(state.ghost, read)));
+    const viewed = secretView(state.request.text, suggestionTailView(state.ghost, state.request.text, ghostView(state.ghost, read)));
+    const snap = completionTailView(state.match, state.request.text, viewed);
+    // The box as this read shows it: offerDraftSeen holds a later view against it.
+    this.noteIssued(read.rowsHash, { loose: read.looseHash, clock: read.clockHash, draft: snap.frame === null ? null : shortHash(boxText(snap.frame)) });
     state.previousRead = state.lastRead;
     state.lastRead = snap;
     return snap;
@@ -7351,6 +7483,11 @@ export class SendProtocol {
       throw new Ended("refused", "probe_failed", sawNote(typed.snap, { detail: deafDetail(state.match, probe), framed: true }));
     }
     if (typed.verdict !== "pass") {
+      const moved = typed.verdict === "fail" ? await this.caretToEnd(state, s0, typed.snap, prefix, probe) : null;
+      if (moved !== null) {
+        if (boxOnly && !state.queued && !aboveUnchanged(s0, moved)) state.streamed = true;
+        return this.probe(state, moved, prefix, again);
+      }
       const screen = boxOnly ? (typed.snap?.otherScreen ?? null) : null;
       const why =
         typed.verdict === "wait" ? "The probe character did not show in the box." : screen !== null ? probeOtherScreen(screen) : "The probe character changed more than the box.";
@@ -7536,6 +7673,7 @@ export class SendProtocol {
   private async awaitTyped(state: RunState, s0: Snap, landing: Landing | null, prefix: string, lines: readonly string[]): Promise<Snap> {
     const collapse = collapseOf(state.match);
     const { command, manual } = state;
+    state.typedText = prefix + lines.join("\n");
     let why: SendReason = "mismatch";
     // The other screen that owns the box, when a read showed one (typedBoxVerdict): the detail names it.
     let otherScreen: string | null = null;
@@ -7575,7 +7713,7 @@ export class SendProtocol {
       // A command commits with the command key, and Enter acts on an open popup (the profile's `submitIgnores`
       // is its submit key's only). The popup's rows are no cue, so this is where the refusal stands. It comes
       // first: a popup is no command list, and rows that read as both are the popup (the receipt says so).
-      popupOpen = command && snap.popup !== null;
+      popupOpen = command && popupTakesEnter(snap, lines);
       if (popupOpen) {
         elsewhere = false;
         why = "modal_cue";

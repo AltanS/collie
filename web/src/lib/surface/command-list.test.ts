@@ -271,7 +271,7 @@ describe("omp's slash list with an extension's status row under it (18.6.1 and 1
   const sheet = (name: string) => fixtureRows(name, SURFACE_FIXTURES_DIR);
 
   it("the shipped profile names the rows an extension keeps under the list as its footer: a widget (one leading space) and a status row", () => {
-    expect(LIST.footer).toEqual({ pattern: "^ ?\\S", maxRows: 13 });
+    expect(LIST.footer).toEqual({ pattern: "^(?: ?\\S| {2}\\S.* │ \\S)", maxRows: 13 });
     // The widget rows are the ones the frame reader accepts under an open box (`maxWidgetRows`), plus one status row.
     expect(LIST.footer!.maxRows).toBe(OMP.frame.maxWidgetRows! + 1);
   });

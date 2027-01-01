@@ -19,8 +19,9 @@
 // input untouched when the shape doesn't fully match. Pure; no pane access, no network.
 
 import type { StyledLine } from "../../blocks";
-import { readIsUnstyled } from "../../surface/frame";
-import { approvalOwnsKeyboard } from "./approval";
+import { coveredFrame, readIsUnstyled } from "../../surface/frame";
+import { requireProfile } from "../../surface/profile";
+import { approvalOwnsKeyboard, dividedApprovalOnScreen } from "./approval";
 import {
   BRIDGE_PROMPT_TAIL_LINES,
   composerBottomText,
@@ -149,7 +150,7 @@ export function locateComposer(lines: StyledLine[]): ComposerBox | null {
   // mounted under the panel and every key the panel does not own types into it, where a typed character
   // DENIES the call (approval.ts, the second shape). The tail rule below cannot see that, because the
   // panel is not below the box. So a lifted approval panel means the box has no keyboard.
-  if (approvalOwnsKeyboard(lines)) return null;
+  if (approvalOwnsKeyboard(lines) || dividedApprovalOnScreen(lines)) return null;
   const texts = lines.map((l) => rstrip(lineText(l)));
   let end = texts.length - 1;
   while (end >= 0 && isBlank(texts[end]!)) end--;
@@ -230,8 +231,11 @@ export function locateComposer(lines: StyledLine[]): ComposerBox | null {
   // OMP 18.1.2's clipped shape has no `╭…╮` top border. Its open-ended `╰─ <draft>` row is the
   // discriminator, and the non-blank row directly above the continuation run is the standalone
   // statusline to re-surface. A miss here stays fail-closed for destructive pre-type work.
+  // With an extension that adds footer rows, a blank band stands where the statusline was (omp 19.9.0).
+  // Only the extension's indented rows under the prompt row tell that shape from a torn screen, and an
+  // Ask form with the keys leaves the same shape under it: the profile says whether one covers the box.
   if (openBottom) {
-    if (i < 0 || isBlank(texts[i]!)) return null;
+    if (i < 0 || (isBlank(texts[i]!) && (!footerUnder(texts, bottom, end) || coveredFrame(lines, { top: i }, requireProfile("omp").idle)))) return null;
     return { top: i, firstDraftRow: i + 1, bottom, suggestEnd, draftEnd };
   }
 
@@ -254,6 +258,11 @@ export function locateComposer(lines: StyledLine[]): ComposerBox | null {
   if (i < 0 || !isComposerTop(texts[i]!)) return null;
 
   return { top: i, firstDraftRow: i + 1, bottom, suggestEnd, draftEnd };
+}
+
+/** Whether rows stand under the prompt row and each is an extension's footer row, indented two cells. */
+function footerUnder(texts: string[], bottom: number, end: number): boolean {
+  return end > bottom && texts.slice(bottom + 1, end + 1).every((t) => /^ {2}\S/.test(t));
 }
 
 /**
@@ -391,7 +400,7 @@ export function extractInputDraft(lines: StyledLine[]): string | null {
   const texts = lines.map((l) => rstrip(lineText(l)));
 
   if (box.firstDraftRow === box.bottom && box.draftEnd === box.bottom + 1 &&
-      composerPlaceholder(lines[box.bottom]!, readIsUnstyled(lines))) return null;
+      composerPlaceholder(lines[box.bottom]!, readIsUnstyled(lines), texts)) return null;
   const parts: string[] = [];
   for (let i = box.firstDraftRow; i < box.bottom; i++) {
     parts.push(composerContText(texts[i]!)!.trim());

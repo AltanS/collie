@@ -13,10 +13,11 @@
 // comes from the profile. The same rows always give the same frame, and the screen width is read
 // from nothing but the rows.
 
-import { displayWidth, widePieces } from "../text-width";
+import { displayWidth, isFlushRight, widePieces } from "../text-width";
 import { anyListRow, edgeRunListRow, insideList, listedBottoms, openListUnder } from "./command-list";
-import { popupUnder } from "./popup";
+import { popupUnder, type PopupFooter, type PopupRead } from "./popup";
 import { readAboveNotice } from "./notice";
+import { wsFree } from "./send";
 import type { FrameAnchor, Profile, SecretMask } from "./profile";
 
 /** The profile block this module reads. */
@@ -114,6 +115,8 @@ export interface Frame {
    * rest of a status row. Absent on a box whose edge is one row.
    */
   readonly bottomWrap?: RowSpan;
+  /** The typeahead popup between an open box and the footer rows its layout names (`idle.frame.under`). Absent otherwise. */
+  readonly popup?: PopupRead;
   /** The layout's `answers`: this box answers a question the agent asked (profile.ts {@link FrameLayout.answers}). */
   readonly answers?: true;
   /** The layout's own submit keys (`idle.frame.submit`), when it names them. */
@@ -180,6 +183,7 @@ interface Compiled {
   readonly placeholderFg: ReadonlySet<string> | null;
   /** The placeholder's shapes (`idle.placeholders.patterns` and the layout's own); empty when neither names one. */
   readonly placeholderPatterns: readonly RegExp[];
+  readonly flushRight: readonly RegExp[];
   /** The sign-in field's label row (`idle.frame.secret.lead`), or null. */
   readonly secretLead: RegExp | null;
   /** The prompt-row scroll indicator (`idle.frame.scroll.promptMarker`), or null. */
@@ -224,6 +228,7 @@ function compile(idle: IdleProfile): Compiled {
     placeholderFg: idle.placeholders.fg === undefined ? null : new Set(idle.placeholders.fg),
     // The profile's shapes hold for every layout; a layout's own (`idle.frame.placeholderPatterns`) for it alone.
     placeholderPatterns: [...(idle.placeholders.patterns ?? []), ...(idle.frame.placeholderPatterns ?? [])].map((source) => new RegExp(source, "u")),
+    flushRight: (idle.placeholders.flushRight ?? []).map((source) => new RegExp(source, "u")),
     secretLead: idle.frame.secret?.lead === undefined ? null : new RegExp(idle.frame.secret.lead, "u"),
     promptScrollMarker: idle.frame.scroll?.promptMarker === undefined ? null : new RegExp(idle.frame.scroll.promptMarker, "u"),
   };
@@ -481,9 +486,10 @@ function readPlaceholder(
   idle: IdleProfile,
   colours: ReadonlySet<string> | null,
   patterns: readonly RegExp[],
+  flushRight: readonly RegExp[],
   anchorsHit: FrameAnchorHit[],
 ): boolean {
-  const byText = isPlaceholderText(text, idle, patterns.length > 0 && readIsUnstyled(rows) ? patterns : []);
+  const byText = isPlaceholderText(text, idle, patterns.length > 0 && readIsUnstyled(rows) ? patterns : []) || (prompt === last && flushRight.length > 0 && isFlushRight(rowText(rows[prompt]!).trimEnd(), rows.map(rowText), flushRight));
   const skipCaret = idle.placeholders.caretOnGhost !== false;
   const bySgr = holeIsFaint(rows, prompt, holeStart, last, idle.placeholders.sgr, skipCaret);
   const byFg = holeIsGhostColoured(rows, prompt, holeStart, last, colours, skipCaret);
@@ -803,11 +809,15 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
 
   const strict = blankTop(idle);
   const budget = idle.frame.maxDraftRows;
+  // The text says where the box is (cues.ts `typedIdle`), so its own blank rows and edge-shaped rows do not end it.
+  const known = idle.frame.knownText !== undefined;
   // The width an edge row must reach ({@link spansBox}); a blank top edge measures nothing.
   const span = c.top.blank ? null : bottomText;
   /** The edge a row is, a prompt row or a row as wide as the box: a narrower rule is the draft's. */
   const edgeAt = (row: string): "prompt" | "bottom" | "top" | null => {
     const edge = frameEdge(row, idle);
+    // Of a known text only the prompt row is an edge: a row of it may have the status row's shape.
+    if (known) return edge === "prompt" ? edge : null;
     return edge === null || edge === "prompt" || spansBox(row, span, c.top) ? edge : null;
   };
   let crossed = 0;
@@ -818,13 +828,13 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
     // it, and so do two blank rows in a row (a blank edge is one row, so a second one is outside).
     if (strict && !interiorRow(texts[i]!, idle)) return null;
     blankRun = isBlank(texts[i]!) ? blankRun + 1 : 0;
-    if (strict && blankRun > 1) return null;
+    if (strict && !known && blankRun > 1) return null;
     crossed++;
     i--;
   }
   if (i < 0) return null;
   const promptMatch = anchored(texts[i]!, c.prompt);
-  if (promptMatch === null) return scrolledFrameAt(rows, texts, i, bottom, span, idle);
+  if (promptMatch === null) return known ? null : scrolledFrameAt(rows, texts, i, bottom, span, idle);
   const prompt = i;
   i--;
   let top: number;
@@ -876,9 +886,10 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
     if (piece !== null) pieces.push(piece);
   }
   const text = draftText(rows, texts, pieces, c.hint);
+  if (idle.frame.knownText !== undefined && wsFree(text) !== idle.frame.knownText) return null;
   anchorsHit.push("bottom");
 
-  const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, bottom - 1, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
+  const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, bottom - 1, text, idle, c.placeholderFg, c.placeholderPatterns, c.flushRight, anchorsHit);
 
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
@@ -1007,6 +1018,17 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   // Set when the row under the box is not the harness's own: the box then stands only over the typed
   // command's own list (`idle.volatile.below.commandList`), checked once the box's text is read.
   let listed = false;
+  // Set when a row under the open box is not one of the footer its layout names.
+  let footer: PopupFooter | null = null;
+  if (c.interior.under !== null && open) {
+    // An open box that names its footer: rows stand under it, and each of them is one of the footer's, or
+    // of the popup or command list the box's text opened over the footer, checked once that text is read.
+    let end = texts.length;
+    while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
+    const under = c.interior.under;
+    if (end === bottom + 1) return null;
+    if (!texts.slice(bottom + 1, end).every((t) => under.test(t.trimEnd()))) footer = { pattern: under, maxRows: idle.frame.maxTailRows };
+  }
   if (c.interior.under !== null && !open) {
     // The row the harness always draws under its box: the first row there that is not blank. Where
     // the profile says so (`underPainted`), an extension's own status line passes too (paintedFooter).
@@ -1045,9 +1067,11 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
         stop = top + 1;
         break;
       }
+      // Under an open box that names its footer, a blank top edge stands straight over the prompt row and a
+      // blank row deeper in is the draft's own.
       // A row that is the top edge and cannot be a prompt row ends the box: a draft's indented rows
       // above it are the transcript's.
-      if (anchored(texts[top]!, c.top) !== null && (isBlank(texts[top]!) ? !c.prompt.pattern.test("") : anchored(texts[top]!, c.prompt) === null)) {
+      if (anchored(texts[top]!, c.top) !== null && (isBlank(texts[top]!) ? !c.prompt.pattern.test("") && (!(open && c.interior.under !== null) || anchored(texts[top + 1] ?? "", c.prompt) !== null) : anchored(texts[top]!, c.prompt) === null)) {
         stop = top;
         break;
       }
@@ -1104,12 +1128,20 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   anchorsHit.push("prompt");
   if (hole !== undefined) anchorsHit.push("draft");
   anchorsHit.push("bottom");
-  const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, last, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
+  const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, last, text, idle, c.placeholderFg, c.placeholderPatterns, c.flushRight, anchorsHit);
 
+  const popup = footer === null ? null : popupUnder(texts, bottom, placeholder ? "" : text, idle.volatile.below.popups, footer);
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
+  if (footer !== null && popup === null) {
+    // No popup: only the typed command's own list may stand there, and under it the footer rows and nothing else.
+    const list = openListUnder(texts, bottom, text, idle.volatile.below.commandList);
+    if (list === null) return null;
+    const rest = texts.slice(list.last + 1, end);
+    if (rest.length === 0 || rest.length > footer.maxRows || !rest.every((t) => footer.pattern.test(t.trimEnd()))) return null;
+  }
   // An open box has no edge to walk a statusline from: rows under it (a widget) stay in the cues' sight.
-  const { status, footer, named } = open ? { status: null, footer: null, named: [] } : walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
+  const { status, footer: walked, named } = open ? { status: null, footer: null, named: [] } : walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   const above = bandAbove(texts, top, idle);
 
   const baseFrame: Frame = {
@@ -1118,10 +1150,11 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
     label: label.length > 0 ? label : null,
     interior: { first: top + 1, prompt, last: open ? bottom : bottom - 1, text },
     placeholder,
-    volatile: { above, status, footer, named },
+    volatile: { above, status, footer: walked, named },
     anchorsHit,
   };
-  const frame: Frame = promptScrolled ? { ...baseFrame, scrolled: true } : baseFrame;
+  const read: Frame = popup === null ? baseFrame : { ...baseFrame, popup };
+  const frame: Frame = promptScrolled ? { ...read, scrolled: true } : read;
   const hinted = hint === null ? frame : { ...frame, hint };
   // The layout's own prompt glyph (`ownPrompt`): only on a box whose every row the profile's `rows` named.
   return idle.frame.ownPrompt === true && c.interior.rows !== null ? { ...hinted, ownPrompt: { row: prompt, end: holeStart } } : hinted;
@@ -1169,6 +1202,38 @@ export function otherScreenUnder(rows: readonly FrameRow[], frame: Frame, idle: 
   return false;
 }
 
+type UnfocusedForm = Record<keyof NonNullable<IdleProfile["unfocusedForm"]>, RegExp>;
+
+const compiledForms = new WeakMap<IdleProfile, UnfocusedForm>();
+
+function formPatterns(idle: IdleProfile): UnfocusedForm | undefined {
+  const form = idle.unfocusedForm;
+  if (form === undefined) return undefined;
+  let patterns = compiledForms.get(idle);
+  if (patterns === undefined) {
+    patterns = { title: new RegExp(form.title, "u"), pointer: new RegExp(form.pointer, "u"), submit: new RegExp(form.submit, "u"), end: new RegExp(form.end, "u") };
+    compiledForms.set(idle, patterns);
+  }
+  return patterns;
+}
+
+/**
+ * Whether the form whose title row is at `at` (`idle.unfocusedForm`) stands on screen without the keys:
+ * no row of it carries the pointer, its submit row is drawn and its bottom edge stands above the box. A
+ * form that is cut or unknown keeps the box covered, and so does one with no submit row, which may hold
+ * the keys and draw no pointer.
+ */
+function unfocusedForm(rows: readonly FrameRow[], at: number, top: number, form: UnfocusedForm): boolean {
+  let submittable = false;
+  for (let i = at + 1; i < top && i < rows.length; i++) {
+    const text = rowText(rows[i]!).trimEnd();
+    if (form.pointer.test(text)) return false;
+    if (form.submit.test(text)) submittable = true;
+    if (form.end.test(text)) return submittable;
+  }
+  return false;
+}
+
 const compiledOverlays = new WeakMap<IdleProfile, readonly RegExp[]>();
 
 function overlayPatterns(idle: IdleProfile): readonly RegExp[] {
@@ -1184,15 +1249,20 @@ function overlayPatterns(idle: IdleProfile): readonly RegExp[] {
 
 /**
  * Whether a dialog is drawn over the screen above the frame: a row above the top edge matches one of
- * the profile's `overlayRows`. The box stays on screen under such a dialog, so the frame alone would
- * read free. False for a profile with no such rows.
+ * the profile's `overlayRows`, or is the title of its `unfocusedForm` and that form may hold the keys. The
+ * box stays on screen under such a dialog, so the frame alone would read free. False for a profile with
+ * neither.
  */
-export function coveredFrame(rows: readonly FrameRow[], frame: Frame, idle: IdleProfile): boolean {
+export function coveredFrame(rows: readonly FrameRow[], frame: Pick<Frame, "top">, idle: IdleProfile): boolean {
   const patterns = overlayPatterns(idle);
-  if (patterns.length === 0) return false;
+  const form = formPatterns(idle);
+  if (patterns.length === 0 && form === undefined) return false;
   for (let i = 0; i < frame.top && i < rows.length; i++) {
     const text = rowText(rows[i]!).trimEnd();
-    if (text.length > 0 && patterns.some((pattern) => pattern.test(text))) return true;
+    if (text.length === 0) continue;
+    if (form?.title.test(text) === true) {
+      if (!unfocusedForm(rows, i, frame.top, form)) return true;
+    } else if (patterns.some((pattern) => pattern.test(text))) return true;
   }
   return false;
 }
@@ -1322,7 +1392,7 @@ function widgetRun(rows: readonly FrameRow[], bottom: number, end: number, idle:
  * tells them apart.
  */
 function popupRun(rows: readonly FrameRow[], frame: Frame, idle: IdleProfile): boolean {
-  return popupUnder(rows.map(rowText), frame.bottom, frame.interior.text, idle.volatile.below.popups) !== null;
+  return frame.popup !== undefined || popupUnder(rows.map(rowText), frame.bottom, frame.interior.text, idle.volatile.below.popups) !== null;
 }
 
 function findLayout(rows: readonly FrameRow[], idle: IdleProfile): Frame | null {

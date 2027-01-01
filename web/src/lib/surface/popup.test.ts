@@ -47,6 +47,28 @@ describe("the typeahead popups of omp's profile (idle.volatile.below.popups)", (
     expect(read).toEqual({ name: rule, first: bottom + 1, last: bottom + rows, pointed: bottom + 1, stale });
   });
 
+  // Over the footer rows an extension keeps under the box: the two rows are the footer's alone, or have both shapes.
+  const FOOTER = { pattern: /^ {2}\S/u, maxRows: 3 };
+  it.each([
+    ["omp--v19-9-0-slash-midtext-popup-footer-rows--w114.txt", { name: "command", rows: 1, pointed: 1 }],
+    ["omp--v19-9-0-at-popup-footer-rows--w114.txt", { name: "file", rows: 4, pointed: 2, loose: 2 }],
+    ["omp--v19-9-0-at-popup-files-footer-rows--w114.txt", { name: "file", rows: 7, pointed: 3, loose: 3 }],
+    ["omp--v19-9-0-hash-popup-footer-rows--w114.txt", { name: "issue", rows: 3, pointed: 2, loose: 1 }],
+  ])("%s: the popup ends over the rows only the footer matches", (name, { rows, pointed, ...rest }) => {
+    const texts = fixtureRows(name, SURFACE_FIXTURES_DIR).map(rowText);
+    const bottom = texts.findLastIndex((row) => row.startsWith("╰─ "));
+    expect(popupUnder(texts, bottom, texts[bottom]!.slice(3).trimEnd(), POPUPS, FOOTER)).toEqual({ first: bottom + 1, last: bottom + rows, pointed: bottom + pointed, stale: false, ...rest });
+  });
+
+  it.each([
+    ["ten popup rows over three footer rows", 9, 3, true],
+    ["eleven popup rows", 10, 3, false],
+    ["a fourth row only the footer matches", 1, 4, false],
+  ])("%s: read %s", (_name, entries, footers, read) => {
+    const texts = ["╰─ run /u", "❯ usage  Show it", ...Array.from({ length: entries }, () => "  status  Show it"), ...Array.from({ length: footers }, () => "  $ 5 │ 6")];
+    expect(popupUnder(texts, 0, "run /u", POPUPS, FOOTER)?.last).toBe(read ? entries + 1 : undefined);
+  });
+
   it("omp's submit key ignores them: the profile says so, as data", () => {
     expect(POPUPS.submitIgnores).toBe(true);
   });
@@ -79,12 +101,50 @@ describe("the typeahead popups of omp's profile (idle.volatile.below.popups)", (
     }
   });
 
-  it("a path whose last name is already the pointed entry has no popup: omp closes it, and Enter submits (closedWhenTyped)", () => {
+  it("a path whose last name is already the pointed entry is a popup Enter submits through, as typed (closedWhenTyped)", () => {
     const full = screen("omp--v18-12-6-path-popup--w120.txt");
     const typed = "/home/demo/lab1/.cache/collie-lab/omp-gang/05-images/state/rig/state/uploads/w2_p1-mvo44h6i-fd050f5a.png";
-    expect(popupUnder(full.texts, full.bottom, typed, POPUPS)).toBeNull();
+    expect(popupUnder(full.texts, full.bottom, typed, POPUPS)).toMatchObject({ name: "path", submitsAsTyped: true });
     // The same row under a prefix of it is the popup: the entry is not typed yet.
-    expect(popupUnder(full.texts, full.bottom, typed.slice(0, -10), POPUPS)).toMatchObject({ name: "path" });
+    const prefix = popupUnder(full.texts, full.bottom, typed.slice(0, -10), POPUPS);
+    expect(prefix).toMatchObject({ name: "path" });
+    expect(prefix?.submitsAsTyped).toBeUndefined();
+  });
+
+  const UPLOAD = "/tmp/garden/uploads/w2_p1-mvo44h6i-fd050f5a.png";
+  it.each([
+    ["omp--v19-9-0-popup-path-upload--w114.txt", UPLOAD, "path", 1, true],
+    // Under words, Enter applies the row instead of submitting.
+    ["omp--v19-9-0-popup-path-upload--w114.txt", `what is this ${UPLOAD}`, "path", 1, false],
+    ["omp--v19-9-0-popup-path-upload--w114.txt", `what is this\n${UPLOAD}`, "path", 1, false],
+    ["omp--v19-9-0-popup-path-after-text--w114.txt", "show me /etc/hosts", "path", 2, false],
+    // A single segment after words lists directories, which read as the command list's rows.
+    ["omp--v19-9-0-popup-path-folder--w114.txt", "see /etc", "command", 1, false],
+    // A lone path over a command list: omp 18.6.1 draws the same rows and its Enter runs the command.
+    ["omp--v19-9-0-popup-path-lone--w114.txt", "/etc/hosts", "path", 1, false],
+    ["omp--v19-9-0-popup-path-lone--w114.txt", "see /etc/hosts", "path", 1, false],
+  ])("%s under %j: omp 19.9's popup under a text that ends in a path", (name, text, rule, rows, submits) => {
+    const shownRows = fixtureRows(name, SURFACE_FIXTURES_DIR).map(rowText);
+    const edge = shownRows.findLastIndex((row) => row.startsWith("╰─"));
+    const read = popupUnder(shownRows, edge, text, POPUPS);
+    expect(read).toMatchObject({ name: rule, first: edge + 1, last: edge + rows, pointed: edge + 1 });
+    expect(read?.submitsAsTyped === true).toBe(submits);
+  });
+
+  it("a path the box wrapped mid-name is still the path popup's, read with the wrap's space in it", () => {
+    const shownRows = fixtureRows("omp--v19-9-0-popup-path-upload-wrapped--w80.txt", SURFACE_FIXTURES_DIR).map(rowText);
+    const edge = shownRows.findLastIndex((row) => row.includes("nner/uploads/"));
+    const shown = "/tmp/garden/.local/state/collie/plugins/garden-pla nner/uploads/w2_p1-mvo44h6i-fd050f5a.png";
+    expect(popupUnder(shownRows, edge, shown, POPUPS)).toMatchObject({ name: "path", first: edge + 1, submitsAsTyped: true });
+    // Another name under the pointer is not this text's popup.
+    expect(popupUnder(shownRows, edge, shown.replace("fd050f5a", "00000000"), POPUPS)).toBeNull();
+  });
+
+  it("closedWhenTyped never bypasses opens for slash commands or two-column menu rows", () => {
+    expect(popupUnder(swap(["❯ yes", "  no"]), bottom, "/yes", POPUPS)).toBeNull();
+    expect(popupUnder(swap(["❯ foo   bar", "  baz   qux"]), bottom, "/foo bar", POPUPS)).toBeNull();
+    // When footer is passed, at least one footer row must be present.
+    expect(popupUnder(["╰─ run /u", "❯ usage  Show it"], 0, "run /u", POPUPS, FOOTER)).toBeNull();
   });
 
   it("a file popup is for a word that starts with @, never for a slash command", () => {

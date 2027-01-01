@@ -126,9 +126,8 @@
 //     (`approvalSummary`), and every row then clipped to the box with a `…` (`truncateToWidth`). A body
 //     row that ends in `…` therefore may hide part of the command, and the card declines it: someone
 //     approves from the card, so it never shows less than it claims. Ctrl+O swaps the full prompt in on
-//     the desk. Only `bash` is lifted here: its summary row is `Command: <command>` and nothing else
-//     (`tools/bash.ts` `formatApprovalDetails`). A `write` summary would hide its content behind
-//     `Content: <first row> …`, always, and no 18.12.6 capture holds one.
+//     the desk. `bash` is the one tool lifted whole: its summary row is `Command: <command>` and
+//     nothing else (`tools/bash.ts` `formatApprovalDetails`). `write` and `edit` are SUMMARY_TOOLS.
 //   * THE LIST WRAPS. `#moveChoice` is `(choice + delta + count) % count`, so Up on the first row lands on
 //     Deny and Down on the last on Approve. The model does NOT declare `clampedEnds`: the first shape's
 //     commit batch `Up, Enter` would DENY here. A walk-class commit is a bare `Enter` on a verified read.
@@ -141,19 +140,22 @@
 //   * THE SESSION ROW, `Approve <tool> for this session`, grants every later call of that tool for the
 //     rest of the session (`sessionApprovalScope`). It is a button like the others and keeps the screen's
 //     own words, in the position the screen gives it, between Approve and Deny. Tapping it walks one row.
-//   * THE FOOTER is one exact string (the keycaps follow the install's keybindings and symbol preset, so
-//     anything else is another dialect and declines), and no row under the box except the composer's own
-//     band and empty prompt row. A draft in the composer relabels the Deny row `Deny and send message`
+//   * THE FOOTER is one exact string (the keycaps follow the install's keybindings, symbol preset and
+//     platform, so anything else is another dialect and declines). omp 19.9.0 on macOS prints Ctrl as the
+//     keycap `⌃` (`⌃⏎/⌃Q approve`, `⌃O details`; `omp--v19-9-0-approval-pbash--w114.txt`); both spellings
+//     are read, never mixed. Under the box stand only the composer's band, its empty prompt row, and up to
+//     MAX_ROWS_UNDER_PROMPT rows an extension adds under the input box (each EXTENSION_ROW, so output under a stale box
+//     is not one). A draft in the composer relabels the Deny row `Deny and send message`
 //     and moves the pointer onto it; that label is no row this grammar knows, so the screen declines.
 //   * The `unicode` and `nerd` presets are captured (omp/keycaps.ts): `❯` or U+F054 as the pointer, and the
 //     same preset's keycaps in the footer (`⏎`/`⎋`, or U+F0311/U+F12B7; `omp--v18-18-0-nerd-approval-bash`).
 //
-// THE SUMMARY TOOLS (`task`, 18.12.6). A subagent call's compact row is a summary by design, never the
-// whole call, so it is lifted with the clipped row as the screen shows it (see SUMMARY_TOOLS).
+// THE SUMMARY TOOLS (`task` 18.12.6; `write` and `edit` 19.9.0). Their compact row is a summary by design,
+// not the whole call, so it is lifted as the screen shows it (see SUMMARY_TOOLS).
 //
 // Not read, and so declined: the `always-ask-cached` grants (`Remember across sessions`, `Approve
 // Directory: …`, `Approve Once`), a title with a countdown, the PgUp/PgDn scroll hint of an overflowing
-// body, a `write` or any other tool, and the nerd preset in the first shape.
+// body, any other tool in this shape, and the nerd preset in the first shape.
 //
 // Pure functions over `StyledLine[]`, tail-anchored like every other grammar.
 
@@ -352,25 +354,40 @@ interface DividedPreset {
   pointer: string;
 }
 
-const DIVIDED_PRESETS: readonly DividedPreset[] = OMP_GLYPH_PRESETS.map((p) => ({
-  footer: `↑/↓ choose · ${p.enter} select · Ctrl+${p.enter}/Ctrl+Q approve · ${p.escape} deny · Ctrl+O details · type to deny and steer`,
-  pointer: `${p.pointer} `,
-}));
+/** How omp spells the Ctrl modifier: in words (18.x captures), or as the keycap (19.9.0 on macOS). */
+const CTRL_SPELLINGS = ["Ctrl+", "⌃"] as const;
+
+const DIVIDED_PRESETS: readonly DividedPreset[] = OMP_GLYPH_PRESETS.flatMap((p) =>
+  CTRL_SPELLINGS.map((ctrl) => ({
+    footer: `↑/↓ choose · ${p.enter} select · ${ctrl}${p.enter}/${ctrl}Q approve · ${p.escape} deny · ${ctrl}O details · type to deny and steer`,
+    pointer: `${p.pointer} `,
+  })),
+);
 /** The divider over the footer. */
 const DIVIDER = /^├─+┤$/;
 /** The tool whose summary row is captured as the command itself: the divided shape lifts it whole. */
 const DIVIDED_TOOLS = new Set(["bash"]);
 /**
- * The tools the divided shape lifts with a SUMMARY row that omp always shortens (omp 18.12.6,
- * `omp--v18-12-6-approval-task--w120.txt`): `task` starts a subagent, and its compact prompt
+ * The tools the divided shape lifts with a SUMMARY row, shown verbatim. First `task` (omp 18.12.6,
+ * `omp--v18-12-6-approval-task--w120.txt`), whose row omp always shortens: it starts a subagent, and its compact prompt
  * (`approvalSummary`) joins the first line of each detail (`Agent:`, `Name:`, `Task:`, `Context:`,
  * `Batch agents:`) with ` · ` and clips the row to the box with a `…`. The full prompt is on the desk
  * under Ctrl+O. Unlike a command, the row was never the whole call, so a trailing `…` says nothing a
  * second time: the card shows the row verbatim, mark and all, and claims no more than the screen does.
+ * `write` and `edit` (omp 19.9.0, `omp--v19-9-0-approval-pwrite--w114.txt` and `-pedit`) are summaries
+ * too: `Path: … · Content: <first line> …` shortens the file, and omp's `…` says so; `File: <path>` shows
+ * nothing of the change, so the card says that itself (EDIT_NOTE).
  */
-const SUMMARY_TOOLS = new Set(["task"]);
-/** The details of a `task` call, as the first words of its summary row (`TaskTool.formatApprovalDetails`). */
-const TASK_SUMMARY_ROW = /^(?:Agent|Name|Task|Context|Batch agents): \S/;
+const SUMMARY_TOOLS: ReadonlyMap<string, RegExp> = new Map([
+  // The details of a `task` call, as the first words of its row (`TaskTool.formatApprovalDetails`).
+  ["task", /^(?:Agent|Name|Task|Context|Batch agents): \S/],
+  // A target omp clipped is no known target: `write` must still reach its `Content:`, `edit` must not
+  // end in `…`.
+  ["write", /^Path: \S.* · Content: /],
+  ["edit", /^File: (?!.*…$)\S/],
+]);
+/** The card's own row under an `edit` call, whose panel names the file and nothing of the change. */
+const EDIT_NOTE = "(the change itself is not shown here)";
 /** A body is at most `Reason: …` and `Command: …`: one compact row per detail. */
 const MAX_DIVIDED_BODY_ROWS = 2;
 /** The session row's label: `Approve ${sessionSubject} for this session`, the subject being the tool. */
@@ -380,6 +397,14 @@ const SESSION_LABEL = /^Approve (\S+) for this session$/;
  *  of the composer; a dialog never replaces it, so a shell prompt under a stale box is not one. */
 const BAND_ROW = /^(?:\u{E0B6} |\s?)(?:π|\u{F0D57}|[⠀-⣿]\s+\d+[smh])\s.*(?:▶|\u{E0B0})─.*$/u;
 const EMPTY_PROMPT_ROW = /^╰─$/;
+/** How many rows an extension may add under the input box. Small on purpose: a box left behind by an
+ *  exited omp, with a shell's rows under it, must not read as a live dialog. */
+const MAX_ROWS_UNDER_PROMPT = 4;
+/** The one shape of such a row that is known: a status line, its parts split by ` │ `, opening with no
+ *  box-drawing character. */
+const EXTENSION_ROW = /^\s*[^\s\u2500-\u257F].* │ /u;
+/** A shell prompt's mark. A row holding one is the shell under a box omp left behind, not a status row. */
+const SHELL_MARK = /[$❯➜](?:\s|$)|(?:^|\s)[%#](?:\s|$)/u;
 
 interface DividedChoice {
   label: string;
@@ -396,6 +421,45 @@ function readDividedChoice(row: string, preset: DividedPreset): DividedChoice | 
   return /^\S/.test(label) ? { label, pointed } : null;
 }
 
+/** The row of the divided panel's bottom border, when the screen's tail is one that panel leaves: the
+ *  border last, or over the composer's band and its empty prompt row, with or without an extension's
+ *  status rows under that. */
+function dividedBottom(texts: string[]): number | null {
+  let end = texts.length - 1;
+  while (end >= 0 && isBlank(texts[end]!)) end--;
+  if (end < 0) return null;
+  let bottom = end;
+  let prompt = end;
+  while (
+    prompt > 0 &&
+    end - prompt < MAX_ROWS_UNDER_PROMPT &&
+    EXTENSION_ROW.test(texts[prompt]!) &&
+    !SHELL_MARK.test(texts[prompt]!)
+  ) {
+    prompt--;
+  }
+  if (EMPTY_PROMPT_ROW.test(texts[prompt]!)) {
+    if (prompt < 1) return null;
+    // An extension that moves the status line under the box leaves the band row blank; its rows must then be there.
+    if (!BAND_ROW.test(texts[prompt - 1]!) && !(isBlank(texts[prompt - 1]!) && end > prompt)) return null;
+    bottom = prompt - 2;
+  }
+  return bottom >= 0 && BOTTOM.test(texts[bottom]!) ? bottom : null;
+}
+
+/**
+ * Whether a divided panel is on screen at all, lifted or not: its border at the tail, the divider, and a
+ * footer that names `⎋ deny`. A panel the card declines (a clipped command, an unknown tool) still holds
+ * the keyboard, so this is what keeps a reply out of it and gets it the unread-dialog card.
+ */
+export function dividedApprovalOnScreen(lines: StyledLine[]): boolean {
+  const texts = lines.map((l) => rstrip(lineText(l)));
+  const bottom = dividedBottom(texts);
+  if (bottom === null || bottom < 2 || !DIVIDER.test(texts[bottom - 2]!)) return false;
+  const footer = BOX_ROW.exec(texts[bottom - 1]!)?.[1];
+  return footer !== undefined && OMP_GLYPH_PRESETS.some((p) => footer.includes(` · ${p.escape} deny · `));
+}
+
 /**
  * The divided panel (omp 18.12.6). Fail closed, as the first shape: the border is the last non-blank
  * row, or sits over exactly the composer's band and empty prompt row; above it the footer (one exact
@@ -407,17 +471,10 @@ function readDividedChoice(row: string, preset: DividedPreset): DividedChoice | 
 function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
   const texts = lines.map((l) => rstrip(lineText(l)));
 
-  // 1. The tail: the bottom border, or the border over the composer's band and its empty prompt row.
-  let end = texts.length - 1;
-  while (end >= 0 && isBlank(texts[end]!)) end--;
-  if (end < 0) return null;
-  let bottom = end;
-  if (EMPTY_PROMPT_ROW.test(texts[end]!)) {
-    if (end < 1 || !BAND_ROW.test(texts[end - 1]!)) return null;
-    bottom = end - 2;
-  }
+  // 1. The tail (see `dividedBottom`).
+  const bottom = dividedBottom(texts);
   // Title, one body row, two choices, the divider, the footer and the border at the least.
-  if (bottom < 6 || !BOTTOM.test(texts[bottom]!)) return null;
+  if (bottom === null || bottom < 6) return null;
 
   // 2. The footer and the divider over it.
   const footerRow = BOX_ROW.exec(texts[bottom - 1]!);
@@ -452,10 +509,11 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
   }
   if (titleAt < 0 || titleAt === choicesAt - 1) return null;
   const tool = TITLE.exec(texts[titleAt]!)![1]!;
-  if (!DIVIDED_TOOLS.has(tool) && !SUMMARY_TOOLS.has(tool)) return null;
+  const summaryRow = SUMMARY_TOOLS.get(tool);
+  if (!DIVIDED_TOOLS.has(tool) && summaryRow === undefined) return null;
   if (sessionTool !== null && sessionTool !== tool) return null;
   const body = texts.slice(titleAt + 1, choicesAt).map(bodyText);
-  const shown = SUMMARY_TOOLS.has(tool) ? summariseSummaryTool(body) : summariseDivided(body);
+  const shown = summaryRow === undefined ? summariseDivided(body) : summariseSummaryTool(body, summaryRow);
   if (shown === null) return null;
 
   // 5. The signature, as the first shape's: the region verbatim, title through the border. The band
@@ -468,6 +526,8 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
   const coreSignature = region
     .map((row, i) => (titleAt + i === pointedRow ? row.replace(preset.pointer, "  ") : row))
     .join("\n");
+
+  if (tool === "edit") shown.push(EDIT_NOTE);
 
   const title = `Allow tool: ${tool}`;
   const badge = (i: number): string => (i === pointedAt ? POINTER_BADGE : "");
@@ -484,6 +544,7 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
   }
   // Deny is the footer's own `⎋ deny`, not a walk: the list wraps, and Escape denies from any row.
   options.push({ label: "Deny", keys: ["Escape"], keyLabel: "Esc" });
+  const rowsUnder = texts.slice(bottom + 1).filter((t) => !isBlank(t)).length;
   const model: PromptModel = {
     question: [title, ...shown].join("\n"),
     caption: title,
@@ -492,6 +553,9 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
     signature,
     coreSignature,
   };
+  // Four extension rows under the composer's band and empty prompt row put six non-blank rows
+  // below the panel's bottom border, past DEFAULT_PROMPT_TAIL_LINES (6).
+  if (rowsUnder >= 6) model.bindTail = Math.min(12, rowsUnder + 1);
   return { model, startLine: titleAt };
 }
 
@@ -514,14 +578,14 @@ function summariseDivided(body: string[]): string[] | null {
  * The compact body of a summary tool (see SUMMARY_TOOLS): an optional `Reason: …` row, then the one
  * summary row. It may end in omp's `…`; it carries neither omp's elision mark nor a hidden character.
  */
-function summariseSummaryTool(body: string[]): string[] | null {
+function summariseSummaryTool(body: string[], summaryRow: RegExp): string[] | null {
   if (body.length === 0 || body.length > MAX_DIVIDED_BODY_ROWS) return null;
   if (body.some((row) => row.length === 0)) return null;
   if (OMP_ELISION.test(body.join("").replace(/\s+/g, ""))) return null;
   if (body.some(hasHiddenCharacter)) return null;
   const first = body[0]!.startsWith("Reason: ") ? 1 : 0;
   if (body.length !== first + 1) return null;
-  return TASK_SUMMARY_ROW.test(body[first]!) ? body : null;
+  return summaryRow.test(body[first]!) ? body : null;
 }
 
 /** Whether a lifted approval dialog owns the keyboard of this screen, in either shape. */

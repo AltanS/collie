@@ -8,15 +8,16 @@
 // omp 19's Ask form, which prints no key, is read by ask-form.ts. A one-question, single-choice form is
 // the question card, a walk, a read back and Enter, which on omp 19.1.1 submits it; on 19.0.0, and past
 // `Other`, the review page's card follows with its Submit (issue 866, ADR 0151 rule 3h, keys from live
-// labs). `answerEcho` reads the box collapsed to its answer, so the bridge does not report a tap
-// answered when the box names another answer. Every other form only tells `composerReady` and the modal gate
+// labs). A checkbox question and the review page of several questions are a `multi-select`, and a radio
+// question of several the question card again (keys from the 19.9.0 lab). `answerEcho` reads the box collapsed to its answer, so the bridge does not report a tap
+// answered when the box names another answer. A form no card answers only tells `composerReady` and the modal gate
 // that the form, not the composer, holds the keys, and keeps the Escape card.
 //
 // This adapter is TIER 1 EVERYWHERE EXCEPT FIVE SCREENS. The fifth is omp's plan review (plan-review.ts,
 // added 2026-11-07 against omp 18.16.0; its header carries its own corpus and choreography), and the
 // rest of this paragraph is about the first four. `ompBuildBlocks` lifts the `/resume` session
 // picker (resume.ts, .adr/0076), Ask single-select questions and batch review (ask.ts,
-// .adr/0077), the `bash` and `write` tool-approval dialog (approval.ts, .adr/0078) and the compact
+// .adr/0077), the tool-approval dialog (approval.ts, .adr/0078) and the compact
 // session-only model picker that `/switch` and Alt+P open (switch.ts, .adr/0079) as `prompt-select`
 // lists, and returns one `raw` block for every other screen. Each lift carries the Tier-2 bar on its
 // own (HARNESS_CONTRIBUTING.md): a dated corpus (`omp--menu-resume*.txt` and `omp--select-menu*.txt`,
@@ -34,10 +35,10 @@
 // and then confirmed, never sent as one batch (.adr/0080): the arrows go first, bound to the tapped
 // screen, and `Enter` goes only bound to a fresh read that shows the pointer on the tapped row. No
 // grammar bends a plan to survive a race.
-// Every other screen stays Tier 1: no `wizard`, `preview-select`, `multi-select` or `menu` is ever
-// emitted, so no tap on any of them sends a key this adapter derived, and a mis-parse there costs
+// Every other screen stays Tier 1: no `wizard`, `preview-select` or `menu` is ever emitted, and a
+// `multi-select` only by omp 19's Ask form (ask-form.ts), so no tap on any of them sends a key this adapter derived, and a mis-parse there costs
 // cosmetics. The one key they can get is the unread-dialog card's declared Escape (below).
-// `/model`, `/settings`, `/tree`, Ask multi-select toggles and uncaptured layouts, every
+// `/model`, `/settings`, `/tree`, omp 18's Ask multi-select toggles and uncaptured layouts, every
 // approval the grammar declines (another tool, a third option row, a countdown, an uncaptured preset),
 // and the model picker's `@` quick-roles and task-model states are the screens that stay raw; a later contribution lifts them one at a time, each clearing the bar
 // itself.
@@ -134,9 +135,9 @@ import {
 import { answerEditorDraft, answerEditorPrompt, locateAnswerEditor } from "./answer-editor";
 import { decorateOmpDisplay, prepareOmpDisplay } from "./display";
 import { ompModalOnScreen } from "./modal";
-import { detectApprovalRegion } from "./approval";
+import { detectApprovalRegion, dividedApprovalOnScreen } from "./approval";
 import { detectAskSelectRegion } from "./ask";
-import { askFormHasKeys, detectAskFormEcho, detectAskFormPromptRegion, detectAskFormRegion, detectAskReviewRegion } from "./ask-form";
+import { askFormHasKeys, detectAskFormEcho, detectAskFormMultiRegion, detectAskFormPromptRegion } from "./ask-form";
 import { detectResumePickerRegion } from "./resume";
 import { detectSwitchPickerRegion } from "./switch";
 import { detectPlanReviewRegion } from "./plan-review";
@@ -147,8 +148,8 @@ import { detectSignInCard } from "../sign-in-card";
  * omp's block pipeline: the `/resume` session picker (resume.ts, .adr/0076), the `ask` tool's
  * single-select questions and batch review (ask.ts, .adr/0077), the tool-approval dialog (approval.ts,
  * .adr/0078) or the compact model picker (switch.ts, .adr/0079) as a `prompt-select` list when one is
- * on screen at the tail, or omp 19's one-question Ask form and its review page (ask-form.ts, ADR 0151 rule
- * 3h), otherwise one raw block with the composer chrome stripped off the tail. Those arms are the ONLY
+ * on screen at the tail, or omp 19's Ask form and its review page (ask-form.ts, ADR 0151 rule 3h; its
+ * checkbox questions and the review of several as a `multi-select`), otherwise one raw block with the composer chrome stripped off the tail. Those arms are the ONLY
  * dialog arms, and each is fail-closed on a whole layout's worth of evidence, so
  * everything else stays the universal Tier-0 shape plus a strip. The registry only ever hands this
  * function an omp pane, so there is no per-agent gate here.
@@ -171,8 +172,8 @@ import { detectSignInCard } from "../sign-in-card";
 const OMP_DIALOG_DETECTORS: readonly DialogDetector[] = [
   { name: "resume-picker", detect: detectResumePickerRegion },
   { name: "ask-select", detect: detectAskSelectRegion },
-  { name: "ask-form", detect: detectAskFormRegion },
-  { name: "ask-form-review", detect: detectAskReviewRegion },
+  { name: "ask-form-prompt", detect: detectAskFormPromptRegion },
+  { name: "ask-form-multi", detect: detectAskFormMultiRegion },
   { name: "approval", detect: detectApprovalRegion },
   { name: "switch-picker", detect: detectSwitchPickerRegion },
   { name: "plan-review", detect: detectPlanReviewRegion },
@@ -196,6 +197,14 @@ export function ompBuildBlocks(lines: StyledLine[]): Block[] {
     const blocks: Block[] = [];
     if (before.length > 0) blocks.push({ kind: "raw", lines: decorateOmpDisplay(before) });
     blocks.push({ kind: "prompt-select", prompt: lifted.model, lines: lines.slice(lifted.startLine) });
+    return blocks;
+  }
+  const multi = detectAskFormMultiRegion(lines);
+  if (multi !== null) {
+    const before = trimTrailingBlank(lines.slice(0, multi.startLine));
+    const blocks: Block[] = [];
+    if (before.length > 0) blocks.push({ kind: "raw", lines: decorateOmpDisplay(before) });
+    blocks.push({ kind: "multi-select", multi: multi.model, lines: lines.slice(multi.startLine) });
     return blocks;
   }
   // The `/login` box over its sign-in field (sign-in-card.ts): the address as one link; the field is the composer's.
@@ -273,7 +282,10 @@ export const ompAdapter: HarnessAdapter = {
   // condition under which typing would land in a modal instead. The `ask` answer editor is an input,
   // so it answers `true` here and never draws the unread-dialog card below.
   // omp 19's Ask form with the keys (ask-form.ts) draws the empty composer under it, so it is ruled out first.
-  composerReady: (lines) => !askFormHasKeys(lines) && (hasComposer(lines) || locateAnswerEditor(lines) !== null),
+  composerReady: (lines) =>
+    !askFormHasKeys(lines) &&
+    !dividedApprovalOnScreen(lines) &&
+    (hasComposer(lines) || locateAnswerEditor(lines) !== null),
   // The way OUT of an omp modal, for the unread-dialog card (.adr/0053, .adr/0076): omp's own footers
   // print it as `⎋ cancel` / `⎋ close` / `⎋ to close` (omp 18.4, `omp--v18-4-menu-model.txt`,
   // `omp--v18-4-menu-settings.txt`, `omp--v18-4-resume.txt`) and as `Esc cancel` / `Esc close` /
@@ -299,7 +311,7 @@ export const ompAdapter: HarnessAdapter = {
   // a long palette pushes that row out of range; the rule region ends one status row from the tail.
   // The answer editor's region is its last answer row, four rows above the tail.
   composerPrompt: (lines) => {
-    if (askFormHasKeys(lines)) return null;
+    if (askFormHasKeys(lines) || dividedApprovalOnScreen(lines)) return null;
     return hasComposer(lines) ? composerPrompt(lines) : answerEditorPrompt(lines);
   },
   // The composer inserts a raw newline; the answer editor SUBMITS on one (answer-editor.ts).

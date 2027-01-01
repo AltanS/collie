@@ -64,6 +64,10 @@ const LIFTED = [
 ];
 
 // omp 18.12.6's divided panel, the second shape (see the header of approval.ts).
+// omp 19.9.0 on macOS: keycap glyphs in the footer (`⌃⏎/⌃Q`), with and without an extension's footer rows.
+const V19_9 = [
+  "pbash", "pbash-footer-rows", "pwrite", "pwrite-footer-rows", "pedit", "pedit-footer-rows", "planmode-footer-rows",
+].map((n) => `omp--v19-9-0-approval-${n}--w114.txt`);
 // omp 18.6.1's `Allow tool: goal`: no body rows at all (approval.ts, BODYLESS_TOOLS).
 const GOAL = ["omp--v18-6-1-approval-goal--w120.txt"];
 
@@ -546,11 +550,11 @@ describe("tail anchoring", () => {
 });
 
 describe("the grammar claims nothing else in the corpus", () => {
-  it("lifts exactly the thirteen approval captures, out of every capture in the corpus", () => {
+  it("lifts exactly the pinned approval captures, out of every capture in the corpus", () => {
     const all = readdirSync(PANES_DIR).filter((f) => f.endsWith(".txt"));
     expect(all.length).toBeGreaterThan(300);
     const lifted = all.filter((name) => detectApproval(load(name)) !== null);
-    expect(lifted.toSorted()).toEqual([...LIFTED, ...GOAL, ...DIVIDED, ...TASK, ...DIVIDED_18_18].toSorted());
+    expect(lifted.toSorted()).toEqual([...LIFTED, ...GOAL, ...DIVIDED, ...TASK, ...DIVIDED_18_18, ...V19_9].toSorted());
   });
 });
 
@@ -924,5 +928,110 @@ describe("omp 18.6.1 `Allow tool: goal` lifts with no body", () => {
 
   it("declines when the footer is another dialect, as the other shapes do", () => {
     expect(detectApproval(fromTexts(dialog({ title: "Allow tool: goal", body: [], footer: "↑/↓ navigate  ⏎ select" })))).toBeNull();
+  });
+});
+
+// ── omp 19.9.0: keycap glyphs, write and edit summaries, footer rows under the input box ─────────────
+
+const MAC_FOOTER = "↑/↓ choose · ⏎ select · ⌃⏎/⌃Q approve · ⎋ deny · ⌃O details · type to deny and steer";
+const NOT_SHOWN = "(the change itself is not shown here)";
+const WRITE_ROW = "Path: plan.md · Content: # Plan …";
+
+describe("omp 19.9.0 approval captures", () => {
+  it.each([
+    ["pbash", "bash", ["Command: echo tomatoes basil peppers"]],
+    ["pbash-footer-rows", "bash", ["Command: echo tomatoes basil peppers"]],
+    ["pwrite", "write", [WRITE_ROW]],
+    ["pwrite-footer-rows", "write", [WRITE_ROW]],
+    ["pedit", "edit", ["File: README.md", NOT_SHOWN]],
+    ["pedit-footer-rows", "edit", ["File: README.md", NOT_SHOWN]],
+    ["planmode-footer-rows", "bash", ["Command: for i in $(seq 1 90); do echo tick $i; sleep 2; done"]],
+  ])("%s: the %s card, Deny as Escape, and the composer has no keyboard", (name, tool, body) => {
+    const lines = load(`omp--v19-9-0-approval-${name}--w114.txt`);
+    const model = detectApproval(lines)!;
+    expect(model.question).toBe([`Allow tool: ${tool}`, ...body].join("\n"));
+    expect(model.options.map((o) => [o.label, o.keys])).toEqual([
+      ["Approve", ["Enter"]],
+      [`Approve ${tool} for this session`, ["Down", "Enter"]],
+      ["Deny", ["Escape"]],
+    ]);
+    expect(model.options[0]!.description).toBe(body.join(" ↵ "));
+    expect(ompAdapter.composerReady!(lines)).toBe(false);
+    expect(ompBuildBlocks(lines).map((b) => b.kind)).toEqual(["raw", "prompt-select"]);
+  });
+
+  const mac = (over: Parameters<typeof panel>[0] = {}) => detectApproval(fromTexts(panel({ footer: MAC_FOOTER, ...over })));
+
+  it("a footer mixing the two spellings of Ctrl is no footer omp prints", () => {
+    expect(mac()).not.toBeNull();
+    expect(mac({ footer: MAC_FOOTER.replace("⌃Q", "Ctrl+Q") })).toBeNull();
+    expect(mac({ footer: MAC_FOOTER.replace("⌃O", "Ctrl+O") })).toBeNull();
+  });
+
+  it("takes up to four rows under the empty prompt row, and no more, no blank and no box", () => {
+    const under = (...rows: string[]) => mac({ under: [BAND, "╰─", ...rows] });
+    const [a, b, c, d, e] = ["a │ 1", "b │ 2", "c │ 3", "d │ 4", "e │ 5"] as const;
+    expect(under(a, b)).not.toBeNull();
+    expect(under(a, b, c, d)).not.toBeNull();
+    expect(under(a, b, c, d, e)).toBeNull();
+    expect(under(a, "", b)).toBeNull();
+    // Anything but a status row: output, indented or not.
+    expect(under("stray", b)).toBeNull();
+    expect(under("● Wrote the file", "  ⎿  done")).toBeNull();
+    expect(under(a, "  │ a picker row │ 2")).toBeNull();
+    // The same status rows, indented.
+    expect(under(`  ${a}`, `  ${b}`)).not.toBeNull();
+    // The band row blank: only with status rows under the prompt row.
+    expect(mac({ under: ["", "╰─", a, b] })).not.toBeNull();
+    expect(mac({ under: ["", "╰─"] })).toBeNull();
+    expect(mac({ under: ["$ make", "╰─", a] })).toBeNull();
+    expect(under("╭─ Switch Model ──╮")).toBeNull();
+    expect(under("│ a picker row │")).toBeNull();
+    expect(under("╰────╯")).toBeNull();
+    // Rows under a prompt row that holds a draft, or with no band over the prompt row.
+    expect(mac({ under: [BAND, "╰─ draft", "a │ 1"] })).toBeNull();
+    expect(mac({ under: ["╰─", "a │ 1"] })).toBeNull();
+  });
+
+  it("opens no box-drawing row and no shell prompt as a status row", () => {
+    const under = (row: string, band: string = BAND) => mac({ under: [band, "╰─", row] });
+    expect(under("● stub │ garden │ 0% used")).not.toBeNull();
+    for (const row of ["─ a │ 1", "  ┃ a │ 1", "  ╮ a │ 1", "me │ ~/garden $ ls", "me │ garden ❯", "% cat beds │ head"]) {
+      expect(under(row), row).toBeNull();
+      expect(under(row, ""), row).toBeNull();
+    }
+  });
+
+  it("a write or edit whose target omp clipped gets no card", () => {
+    const write = { title: "Allow tool: write", choices: ["❯ Approve", "  Deny"] };
+    const edit = { title: "Allow tool: edit", choices: ["❯ Approve", "  Deny"] };
+    expect(mac({ ...write, body: ["Path: /garden/beds/a-very-long-na…"] })).toBeNull();
+    expect(mac({ ...write, body: ["Path: /garden/beds/plan.md · Cont…"] })).toBeNull();
+    expect(mac({ ...edit, body: ["File: /garden/beds/a-very-long-na…"] })).toBeNull();
+    expect(mac({ ...edit, body: ["File: /garden/beds/plan.md"] })).not.toBeNull();
+  });
+
+  it.each(["pbash", "pbash-footer-rows", "planmode-footer-rows"])(
+    "%s declined (command clipped): no card, the composer is not ready, the dialog still counts as a modal",
+    (name) => {
+      const rows = load(`omp--v19-9-0-approval-${name}--w114.txt`).map(lineText);
+      const lines = fromTexts(rows.map((r) => (r.includes("Command: ") ? r.replace(/ {2}(?= *│$)/u, " …") : r)));
+      expect(detectApproval(lines)).toBeNull();
+      expect(ompAdapter.composerReady!(lines)).toBe(false);
+      expect(ompModalOnScreen(lines)).toBe(true);
+      // Scrolled up, with output under it: neither.
+      expect(ompModalOnScreen([...lines, ...fromTexts(["● Wrote the file", "  done"])])).toBe(false);
+    },
+  );
+
+  it("a write or edit row must be the one omp builds for that tool", () => {
+    const write = { title: "Allow tool: write", choices: ["❯ Approve", "  Deny"] };
+    expect(mac({ ...write, body: ["Path: a.md · Content: hello"] })!.question).toBe("Allow tool: write\nPath: a.md · Content: hello");
+    expect(mac({ ...write, body: ["Reason: config", "Path: a.md · Content: hello"] })).not.toBeNull();
+    expect(mac({ ...write, body: ["Command: rm -rf build"] })).toBeNull();
+    expect(mac({ ...write, body: ["Path: a.md", "Content: hello"] })).toBeNull();
+    expect(mac({ title: "Allow tool: edit", choices: ["❯ Approve", "  Deny"], body: ["Path: a.md"] })).toBeNull();
+    expect(mac({ title: "Allow tool: edit", choices: ["❯ Approve", "  Deny"], body: ["File: "] })).toBeNull();
+    expect(mac({ title: "Allow tool: eval", choices: ["❯ Approve", "  Deny"], body: ["File: a.md"] })).toBeNull();
   });
 });

@@ -186,66 +186,129 @@ const OPENCODE: readonly AgentCommand[] = [
 ];
 
 // ── omp (oh-my-pi) ───────────────────────────────────────────────────────────
-// The corpus-sourced catalog. omp publishes no command reference we can read, so every row here is
-// vouched for by web/src/fixtures/panes/omp--*.txt rather than by a doc page.
+// omp's own `/` palette as omp 19.9.0 lists it, each row checked against the builtin registry in the
+// published package (`@oh-my-pi/pi-coding-agent`, `src/slash-commands`) and walked in a live pane.
+// Descriptions say what a command does: where the palette prints LIVE STATE ("Plan: off") the line is
+// rewritten. `takesArg` is true only where the bare command is not the useful form (and for `/shake`,
+// whose tip line offers `images`), so one tap runs everything else.
 //
-// Two rules come with sourcing a public catalog from somebody's terminal:
+// NOTHING FROM THE CAPTURING MACHINE. omp's palette mixes in rows assembled from the user's own
+// install (its `skill:…` entries) and those are not omp commands. They must never reach this list.
 //
-//   1. ONLY WHAT THE CORPUS VOUCHES FOR — and the corpus speaks in exactly three ways, each marked
-//      per row below. A command supported by none of them is a guess that would type itself into a
-//      live shell on the strength of nothing, so it does not ship.
-//        (a) A PALETTE ROW: omp's own `/` autocomplete, with omp's own one-line summary, rewritten
-//            only where that summary reports LIVE STATE rather than what the command does.
-//        (b) omp's OWN TIP LINE, which names commands outright in prose ("without a full /compact")
-//            and is present in 8 of the 20 captures.
-//        (c) THE CAPTURE LOG: a command the corpus README records as having been TYPED to produce a
-//            fixture, whose screen is therefore in the corpus. Stronger evidence that the command
-//            exists than a palette row, since it was run; weaker on what it does, so those rows are
-//            described by the screen the capture shows and nothing more.
-//      What this list is NOT is a mirror of one palette screen. The five palette rows are simply
-//      everything omp fuzzy-matched for the string "new" before the unfiltered capture ran off the
-//      bottom of the pane — an accident of one search, not a curated set — which is why (b) and (c)
-//      are read too rather than left on the floor.
-//   2. NOTHING FROM THE CAPTURING MACHINE. omp's palette mixes in rows assembled from the user's own
-//      install — its `skill:…` entries are the ones in this corpus — and those are neither omp
-//      built-ins nor anything another user would have. They must never reach a shipped catalog.
+// A command omp drops has to leave this list: omp sends an unknown `/word` to the model as chat.
+// (`/drop` went that way; `/delete` took its place.)
 //
 // This catalog is also what keeps the omp harness adapter's chrome strip honest: it peels omp's own
 // palette off the mirror (harness/omp/chrome.ts), and `commandsFor` returning [] is what would leave
 // an omp user with no palette at all, since composer.tsx renders the button only when it is non-empty.
 const OMP: readonly AgentCommand[] = [
-  // (a) Palette rows — omp--slash-palette--filtered.txt, verbatim names and summaries.
+  // Everyday.
   { command: "/new", description: "Start a new session", takesArg: false, argHint: "", common: true, dangerous: true },
-  { command: "/branch", description: "Create a new branch from a previous message", takesArg: false, argHint: "", common: true, dangerous: false },
-  { command: "/fork", description: "Create a new fork from a previous message", takesArg: false, argHint: "", common: true, dangerous: false },
-  { command: "/drop", description: "Delete the current session and start a new one", takesArg: false, argHint: "", common: false, dangerous: true },
-  // The capture's own summary for this one reads "Plan review: plan mode inactive" — omp prints the
-  // command's LIVE availability there, not what it does. Described by what the row says it needs.
-  { command: "/plan-review", description: "Review the current plan; needs plan mode active", takesArg: false, argHint: "", common: false, dangerous: false },
-
-  // (b) omp's own tip line, printed above the composer in 8 of the 20 captures: "`/shake` rips heavy
-  //     tool results out of context to reclaim tokens without a full /compact — `/shake images` drops
-  //     just images". That one sentence names both commands and gives /shake its description and its
-  //     optional argument; /compact it names only as the fuller operation /shake avoids.
   { command: "/compact", description: "Compact the whole conversation to reclaim context", takesArg: false, argHint: "", common: true, dangerous: false }, // harness-bar
+  { command: "/clear", description: "Clear the conversation context in place, keeping the session", takesArg: false, argHint: "", common: true, dangerous: true },
   { command: "/shake", description: "Drop heavy tool results from context without a full compact", takesArg: true, argHint: "[images]", common: true, dangerous: false },
-
-  // (c) The capture log — each of these was typed to produce a fixture, so its screen is in the
-  //     corpus and the command demonstrably exists. `/switch` and `/resume` are lifted as native
-  //     cards (`harness/omp/switch.ts`, `harness/omp/resume.ts`); `/model`, `/settings` and
-  //     `/tree` stay raw overlays driven with Keys/Escape, and `composerReady` refuses free-text
-  //     sends while any modal is up.
-  // Vouched for by both omp's own `/` palette (`omp--v18-6-slash-model-list--w120.txt`, where omp
-  // prints live state "Model: none selected") and its captured `Switch Model` picker
-  // (`omp--v18-4-switch.txt`, `omp--v18-17-0-switch--w120.txt`). Surfaced first and backs the
-  // harness bar's Model button.
   { command: "/switch", description: "Switch the model for this session", takesArg: false, argHint: "", common: true, dangerous: false }, // harness-bar
-  { command: "/model", description: "Open the provider and role model manager", takesArg: false, argHint: "", common: false, dangerous: false },
-  { command: "/settings", description: "Open the settings panel", takesArg: false, argHint: "", common: false, dangerous: false },
-  // Described by the screen `omp--tree.txt` shows, not by pi's own /tree: omp paints a `Session Tree`
-  // picker whose first hint is `Enter: switch`, over the session's turns.
-  { command: "/tree", description: "Open the session tree picker to switch turns", takesArg: false, argHint: "", common: false, dangerous: false }, // harness-bar
+  { command: "/branch", description: "Rewind to a previous message, keeping the old path as a branch", takesArg: false, argHint: "", common: true, dangerous: false },
+  { command: "/fork", description: "Fork this session into a new one", takesArg: false, argHint: "", common: true, dangerous: false },
+  { command: "/plan", description: "Toggle plan mode: the agent plans before executing", takesArg: false, argHint: "", common: true, dangerous: false },
+  { command: "/todo", description: "View or modify the agent's todo list", takesArg: false, argHint: "", common: true, dangerous: false },
+  { command: "/context", description: "Browse context usage and detailed content", takesArg: false, argHint: "", common: true, dangerous: false },
+  { command: "/usage", description: "Show provider usage and limits", takesArg: false, argHint: "", common: true, dangerous: false },
+  { command: "/effort", description: "Set the reasoning effort", takesArg: false, argHint: "", common: true, dangerous: false },
+  { command: "/jobs", description: "Show background jobs", takesArg: false, argHint: "", common: true, dangerous: false },
+  // Sessions and context.
   { command: "/resume", description: "Open the session picker", takesArg: false, argHint: "", common: false, dangerous: false }, // harness-bar
+  { command: "/tree", description: "Open the session tree picker to switch turns", takesArg: false, argHint: "", common: false, dangerous: false }, // harness-bar
+  { command: "/delete", description: "Delete the current session and start a new one", takesArg: false, argHint: "", common: false, dangerous: true },
+  { command: "/session", description: "Session management commands", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/rename", description: "Rename the current session; generates a title when none is given", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/pin", description: "Pin or unpin a session at the top of the resume list", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/unpin", description: "Unpin a session from the top of the resume list", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/fresh", description: "Reset provider stream state without changing the transcript", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/handoff", description: "Compact with a handoff summary", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/memory", description: "Inspect and maintain memory", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/retry", description: "Retry the last failed agent turn", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/btw", description: "Ask a side question, or browse earlier ones", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/export", description: "Export the session to an HTML file", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/dump", description: "Copy the session transcript to the clipboard", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/share", description: "Share the session via an encrypted link", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/copy", description: "Pick text or code from the conversation to copy", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/open", description: "Open the last link from the conversation in a browser", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/trace", description: "Open this session's trace in the stats dashboard", takesArg: false, argHint: "", common: false, dangerous: false },
+  // Models and settings.
+  { command: "/model", description: "Open the provider and role model manager", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/modelpreset", description: "Save and switch model presets", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/sampling", description: "Show or set sampling overrides for this session", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/extended-context", description: "Toggle extended context windows for this session", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/fast", description: "Toggle fast mode, where the model offers it", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/ultrafast", description: "Toggle ultrafast mode, where the model offers it", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/slow", description: "Toggle slow mode", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/prewalk", description: "Arm, restart or cancel a one-shot model handoff", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/advisor", description: "Toggle the advisor, a second model that reviews each turn", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/dose", description: "Dose the model's neurons for this session", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/settings", description: "Open the settings panel", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/setup", description: "Open provider setup", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/login", description: "Log in with a provider", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/logout", description: "Log out from a provider", takesArg: false, argHint: "", common: false, dangerous: true },
+  // Modes and work.
+  { command: "/plan-review", description: "Review the current plan; needs plan mode active", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/vibe", description: "Toggle vibe mode: persistent worker sessions", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/precise", description: "Toggle precise mode", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/goal", description: "Toggle goal mode, a persistent objective for this session", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/guided-goal", description: "Have the agent interview you, then set up goal mode", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/loop", description: "Toggle loop mode", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/queue", description: "Queue a message for after the agent yields", takesArg: true, argHint: "<message>", common: false, dangerous: false },
+  { command: "/schedule", description: "Send a prompt later", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/tan", description: "Run a background agent on tangential work", takesArg: true, argHint: "<work>", common: false, dangerous: false },
+  { command: "/omfg", description: "Turn a complaint into a rule that stops a recurring behavior", takesArg: true, argHint: "<complaint>", common: false, dangerous: false },
+  { command: "/cleanse", description: "Detect and fix project diagnostics with parallel subagents", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/commit", description: "Commit only the changes this agent made", takesArg: false, argHint: "", common: false, dangerous: true },
+  { command: "/review", description: "Launch an interactive code review", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/annotate", description: "Annotate a diff, file or reply", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/init", description: "Generate AGENTS.md for the current codebase", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/green", description: "Generate a prompt to fix CI until the branch is green", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/autoresearch", description: "Toggle autoresearch mode", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/ratchet", description: "Build an eval for an LLM flow, then improve it unattended", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/force", description: "Force the next turn to use a specific tool", takesArg: true, argHint: "<tool-name> [prompt]", common: false, dangerous: false },
+  { command: "/pause", description: "Freeze all agents until resumed", takesArg: false, argHint: "", common: false, dangerous: false },
+  // Tools and integrations.
+  { command: "/tools", description: "Show the tools visible to the agent", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/skills", description: "Search, install and update skills", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/skillful", description: "Toggle listing available skills in the system prompt", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/text-tools", description: "Dangerously allow the model to call tools by writing them as text", takesArg: false, argHint: "", common: false, dangerous: true },
+  { command: "/forget-approvals", description: "Forget every recorded file and folder approval", takesArg: false, argHint: "", common: false, dangerous: true },
+  { command: "/computer", description: "Toggle computer use for this session", takesArg: false, argHint: "", common: false, dangerous: true },
+  { command: "/browser", description: "Toggle the browser between headless and visible", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/mcp", description: "Manage MCP servers", takesArg: true, argHint: "<subcommand>", common: false, dangerous: false },
+  { command: "/ssh", description: "Manage SSH hosts", takesArg: true, argHint: "<subcommand>", common: false, dangerous: false },
+  { command: "/marketplace", description: "Manage plugin marketplaces", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/plugins", description: "View and manage installed plugins", takesArg: false, argHint: "", common: false, dangerous: true },
+  { command: "/extensions", description: "Open the extensions dashboard", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/agents", description: "Open the agents hub", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/hub", description: "Open the live hub of subagents", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/git", description: "Open the git interface", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/local", description: "Open a session local:// file in the editor", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/secrets", description: "Manage saved and session secrets", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/security", description: "Plan, run and inspect security scans", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/collab", description: "Share this session live", takesArg: false, argHint: "", common: false, dangerous: true },
+  { command: "/join", description: "Join a shared live session", takesArg: true, argHint: "<link>", common: false, dangerous: false },
+  { command: "/leave", description: "Leave the shared live session", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/move", description: "Move the session to a different directory", takesArg: true, argHint: "<path>", common: false, dangerous: false },
+  { command: "/wt", description: "Move this session into a new worktree, changes included", takesArg: false, argHint: "", common: false, dangerous: true },
+  { command: "/add-dir", description: "Add a workspace directory to this session", takesArg: true, argHint: "<path>", common: false, dangerous: false },
+  { command: "/remove-dir", description: "Remove a workspace directory from this session", takesArg: true, argHint: "<path>", common: false, dangerous: false },
+  { command: "/dirs", description: "List this session's workspace directories", takesArg: false, argHint: "", common: false, dangerous: false },
+  // The application.
+  { command: "/hotkeys", description: "Show all keyboard shortcuts", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/changelog", description: "Show changelog entries", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/stats", description: "Launch the local stats dashboard", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/perf", description: "Show the CPU sampling report", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/debug", description: "Open the debug tools", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/record", description: "Start or stop recording the screen to a replay file", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/live", description: "Start realtime voice mode", takesArg: false, argHint: "", common: false, dangerous: false },
+  { command: "/restart", description: "Restart omp, resuming this session", takesArg: false, argHint: "", common: false, dangerous: true },
+  { command: "/exit", description: "Exit omp", takesArg: false, argHint: "", common: false, dangerous: true },
+  { command: "/quit", description: "Quit omp", takesArg: false, argHint: "", common: false, dangerous: true },
 ];
 
 // ── Antigravity (agy) ────────────────────────────────────────────────────────

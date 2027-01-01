@@ -22,6 +22,22 @@ export interface PopupRead {
   readonly pointed: number;
   /** The box was empty: the rows are left from a text that is gone. */
   readonly stale: boolean;
+  /**
+   * The command key submits the text as typed although the popup is open: the pointed entry already is the last
+   * name of a text that starts with `/` (a rule with `closedWhenTyped`). Absent otherwise.
+   */
+  readonly submitsAsTyped?: true;
+  /**
+   * Over a layout's footer rows ({@link PopupFooter}): how many of the popup's last rows may be footer rows
+   * instead, since they have both shapes. Absent when none does.
+   */
+  readonly loose?: number;
+}
+
+/** The rows that always stand under an open box (`idle.frame.under`), at most `maxRows` of them. */
+export interface PopupFooter {
+  readonly pattern: RegExp;
+  readonly maxRows: number;
 }
 
 interface CompiledRule {
@@ -46,32 +62,62 @@ function compiled(popups: PopupRows): readonly CompiledRule[] {
  * row matches that rule's rows, there are at most `maxRows` of them, and the pointer is on exactly one. Null
  * when a row is anything else, so a dialog drawn under the box is never mistaken for a popup. An empty text
  * opens only the rules that name `staleWhenEmpty`. Null on a profile with no popups.
+ *
+ * With `footer`, the last rows may be that footer's: the popup ends over the rows that only the footer
+ * matches, and `loose` counts the rows over them that have both shapes.
  */
-export function popupUnder(texts: readonly string[], bottom: number, text: string, popups: PopupRows | undefined): PopupRead | null {
+export function popupUnder(texts: readonly string[], bottom: number, text: string, popups: PopupRows | undefined, footer?: PopupFooter): PopupRead | null {
   if (popups === undefined) return null;
   let end = texts.length - 1;
   while (end > bottom && texts[end]!.trim().length === 0) end--;
   const first = bottom + 1;
-  if (end < first || end - first + 1 > popups.maxRows) return null;
+  // The first row that may be the footer's.
+  let tail = end + 1;
+  const footerRows = footer?.maxRows ?? 0;
+  while (tail > first && end + 1 - tail < footerRows && footer?.pattern.test(texts[tail - 1]!.trimEnd()) === true) tail--;
+  // When a layout names its own footer rows under the popup, at least one footer row must be present.
+  if (footer !== undefined && tail > end) return null;
+  if (end < first || tail - first > popups.maxRows) return null;
   const empty = text.trim().length === 0;
+  const trimmed = text.trimEnd();
+  const compact = text.replace(/\s+/gu, "");
   for (const { rule, text: opens, rows } of compiled(popups)) {
-    if (empty ? rule.staleWhenEmpty !== true : !opens.test(text.trimEnd())) continue;
+    if (empty && rule.staleWhenEmpty !== true) continue;
     let pointed = -1;
     let entry: string | undefined;
     let all = true;
+    let last = end;
     for (let i = first; i <= end && all; i++) {
       const row = rows.exec(texts[i]!.trimEnd());
       if (row === null) {
-        all = false;
+        // A row only the footer matches ends the popup; the rows under it are the footer's as well.
+        if (i < tail) all = false;
+        last = i - 1;
+        break;
       } else if (row.groups?.pointer !== undefined) {
         if (pointed >= 0) all = false;
         pointed = i;
         entry = row.groups.entry;
       }
     }
-    // A popup that completes the last word is closed when that word already is the pointed entry.
-    if (all && rule.closedWhenTyped === true && entry !== undefined && text.trimEnd().endsWith(`/${entry}`)) continue;
-    if (all && pointed >= 0) return { name: rule.name, first, last: end, pointed, stale: empty };
+    if (!all || pointed < 0) continue;
+    // The pointed entry is the text's last name. White space is ignored only inside a single-column entry
+    // (a box wraps a long path mid-name and puts a space in it); a two-column menu row (`foo   bar`) is never
+    // a single entry, and `opens` must still match the raw or unwrapped text so a slash command never bypasses it.
+    const named =
+      rule.closedWhenTyped === true &&
+      entry !== undefined &&
+      !/\s{2,}/u.test(entry) &&
+      compact.endsWith(`/${entry.replace(/\s+/gu, "")}`);
+    const opened = opens.test(trimmed) || (named && opens.test(compact));
+    if (!empty && !opened) continue;
+    const loose = last + 1 - Math.max(tail, pointed + 1);
+    // A popup that completes the last word lets the command key through once that word already is the pointed
+    // entry, in a leading-slash text only; anywhere else the key applies the row and submits nothing.
+    const typed = named && text.trimStart().startsWith("/") && !text.includes("\n");
+    const plain: PopupRead = { name: rule.name, first, last, pointed, stale: empty };
+    const read: PopupRead = typed ? { ...plain, submitsAsTyped: true } : plain;
+    return loose > 0 ? { ...read, loose } : read;
   }
   return null;
 }

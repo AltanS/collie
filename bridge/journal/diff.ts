@@ -1,6 +1,6 @@
-// ONE unified-diff reader for the whole journal.
+// ONE unified-diff reader for the whole journal, and beside it the reader of Oh My Pi's numbered diff.
 //
-// Three harnesses hand us a patch as a STRING and want it as hunks plus counts: pi in
+// Besides Oh My Pi's numbered diff, three harnesses hand us a patch as a STRING and want it as hunks plus counts: pi in
 // `details.patch`, opencode in `metadata.diff` and in each `metadata.files[].patch`. Claude is the
 // exception and needs nothing here, because it writes `structuredPatch` already split into hunks.
 //
@@ -69,4 +69,47 @@ export function parseUnifiedDiff(patch: string): DiffFold {
   }
 
   return { hunks: hunks.filter((h) => h.lines.length > 0), added, removed };
+}
+
+/** One side of a hunk header. A side with no line of its own is named by the line before it (never negative). */
+const side = (start: number, count: number): string => `${Math.max(0, count === 0 ? start - 1 : start)},${count}`;
+
+/** A row of a numbered diff: marker, line number, `|`, the line. */
+const NUMBERED = /^([+\- ])\s*(\d+)\|(.*)$/s;
+
+/**
+ * Read Oh My Pi's NUMBERED diff (`-2|old`, `+2|new`, ` 3|same`) into the same hunks. An added row
+ * carries its line in the new file, the other two their line in the old one, so the hunk headers are
+ * computed from the numbers written there. A blank row, or a jump in the old file's numbers, is a gap
+ * and starts a new hunk. A string with no such row gives no hunk.
+ */
+export function parseNumberedDiff(diff: string): DiffFold {
+  const hunks: Hunk[] = [];
+  let added = 0;
+  let removed = 0;
+  let open: { oldStart: number; newStart: number; olds: number; news: number; lines: string[] } | undefined;
+  const close = (): void => {
+    if (open === undefined) return;
+    hunks.push({ header: `@@ -${side(open.oldStart, open.olds)} +${side(open.newStart, open.news)} @@`, lines: open.lines });
+    open = undefined;
+  };
+  for (const line of diff.split("\n")) {
+    const row = NUMBERED.exec(line);
+    if (row === null) {
+      close();
+      continue;
+    }
+    const sign = row[1];
+    const drift = added - removed;
+    const oldAt = sign === "+" ? Number(row[2]) - drift : Number(row[2]);
+    if (open !== undefined && oldAt !== open.oldStart + open.olds) close();
+    open ??= { oldStart: oldAt, newStart: oldAt + drift, olds: 0, news: 0, lines: [] };
+    open.lines.push(`${sign}${row[3]}`);
+    if (sign !== "+") open.olds += 1;
+    if (sign !== "-") open.news += 1;
+    if (sign === "+") added += 1;
+    else if (sign === "-") removed += 1;
+  }
+  close();
+  return { hunks, added, removed };
 }

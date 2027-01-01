@@ -77,12 +77,22 @@ export type MultiPointer = "advance" | "chat" | "field" | "option" | "other" | n
  * Compared by both comparators below: a dialog that changed modes mid-flight is a different dialog.
  * The mode is load-bearing for SAFETY, not just UX — sending a digit where Enter toggles (or vice
  * versa) answers a different question than the button advertised — so detectors set it from a probed
- * recipe, never by default. The TOGGLE has no third value: a checkbox whose recipe is neither stays
- * raw. The REVIEW has one more, `"keys"` (see {@link MultiSelectReviewSubmit}): a review screen with
+ * recipe, never by default. The TOGGLE has one more, `"walk"` (see {@link MultiSelectToggle}): a
+ * checkbox whose recipe is none of the three stays raw. The REVIEW has one more, `"keys"` (see {@link MultiSelectReviewSubmit}): a review screen with
  * no action rows at all, where submit and cancel are fixed keys the harness declares on the model
  * (opencode's `Confirm` tab: `Enter` submits, `Escape` dismisses).
  */
 export type MultiSelectChoreography = "digit" | "pointer";
+
+/** The toggle recipe: the two above, or `"walk"` for a list whose rows take no digit at all. The arrows
+ *  walk the pointer onto the row, a fresh read shows it there, and `Space` flips it (omp 19's Ask form,
+ *  where `Enter` would submit). */
+export type MultiSelectToggle = MultiSelectChoreography | "walk";
+
+/** Whether the advance can go: see `advanceNeedsTick`. */
+export function canAdvance(multi: MultiSelectModel & { phase: "checkbox" }): boolean {
+  return multi.advanceNeedsTick !== true || multi.options.some((o) => o.checked);
+}
 
 /**
  * How the review screen submits and cancels, a union on `submit`. The two row-driven recipes of
@@ -122,7 +132,8 @@ export type MultiSelectModel =
       /**
        * The numbered row the pointer sits on — the option `n` when it points at one, null when it
        * points at the advance row, sits elsewhere, or no pointer glyph is visible (torn frame).
-       * The pointer-mode toggle macro digit-jumps then verifies THIS before pressing Enter; digit
+       * The pointer-mode toggle macro digit-jumps then verifies THIS before pressing Enter, and the
+       * walk-mode one counts its arrows from it and verifies it before pressing Space; digit
        * mode never reads it (its detector reports null). Transient like `pointer`: compared by NO
        * comparator — the macros check it directly on a fresh re-derivation instead.
        */
@@ -151,9 +162,14 @@ export type MultiSelectModel =
        */
       advanceKeys?: string[];
       /**
-       * The toggle recipe (see {@link MultiSelectChoreography}). Compared by both comparators.
+       * The advance answers only with something ticked: with nothing ticked its key would tick the
+       * pointed row and submit that (omp 19's Ask form). The button is off and the intent sends nothing.
        */
-      toggle: MultiSelectChoreography;
+      advanceNeedsTick?: boolean;
+      /**
+       * The toggle recipe (see {@link MultiSelectToggle}). Compared by both comparators.
+       */
+      toggle: MultiSelectToggle;
       /**
        * The question's answer field, when the harness models one (Claude). Absent ⇒ the question has
        * none, and both comparators compare the model exactly as they would without this member.
@@ -253,6 +269,7 @@ function ownMarkOf(a: MultiSelectCheckbox, b: MultiSelectCheckbox): "compare" | 
 function sameCheckboxCore(a: MultiSelectCheckbox, b: MultiSelectCheckbox): boolean {
   return (
     a.advanceLabel === b.advanceLabel &&
+    Boolean(a.advanceNeedsTick) === Boolean(b.advanceNeedsTick) &&
     sameOptionalKeys(a.advanceKeys, b.advanceKeys) &&
     a.question === b.question &&
     a.toggle === b.toggle &&

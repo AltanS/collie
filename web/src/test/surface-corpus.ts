@@ -26,6 +26,10 @@ export const SURFACE_FIXTURES_DIR = join(FIXTURES_DIR, "surface");
  */
 export const CUES_BLIND = new Map<string, string>([
   [
+    "omp--v19-9-0-w-resume--w60.txt",
+    "omp's 19.9 `/resume` at 60 columns clips its hint row before `⎋ cancel`, so no cue reads a way out; omp's adapter knows the box by its title",
+  ],
+  [
     "oc--update-available.txt",
     "opencode's Update Available dialog stands over the splash: three blank rows set it apart from the tip and path rows, so the bottom cluster never reaches it",
   ],
@@ -52,6 +56,26 @@ export const CUES_BLIND = new Map<string, string>([
   [
     "omp--v19-1-1-ask-single--w89.txt",
     "omp 19's Ask form under the Nerd Font preset prints no footer and draws its pointer and radios as private-use glyphs, so no cue reaches it; the Surface reads it unknown, never free",
+  ],
+  [
+    "omp--v19-9-0-ask-check-review--w88.txt",
+    "omp 19.9's review page of the Ask form prints no key, only `❯ Submit` under the folded questions, so the cues read it weak; the Surface reads it unknown, never free",
+  ],
+  [
+    "omp--v19-9-0-ask-check-review-empty--w88.txt",
+    "omp 19.9's review page of the Ask form prints no key, only `❯ Submit` under the folded questions, so the cues read it weak; the Surface reads it unknown, never free",
+  ],
+  [
+    "omp--v19-9-0-ask-mix-review--w62.txt",
+    "omp 19.9's review page of the Ask form prints no key, only `❯ Submit` under the folded questions, so the cues read it weak; the Surface reads it unknown, never free",
+  ],
+  [
+    "omp--v19-9-0-ask-mix-review-incomplete--w88.txt",
+    "omp 19.9's review page of the Ask form prints no key, only `❯ Submit` under the folded questions, so the cues read it weak; the Surface reads it unknown, never free",
+  ],
+  [
+    "omp--v19-9-0-ask-several-review--w88.txt",
+    "omp 19.9's review page of the Ask form prints no key, only `❯ Submit` under the folded questions, so the cues read it weak; the Surface reads it unknown, never free",
   ],
 ]);
 
@@ -212,7 +236,7 @@ function lastNonBlank(rows: readonly StyledLine[]): number {
 }
 
 /** A row cut into rows of at most `cols` cells, as a terminal wraps output. */
-function hardWrap(row: StyledLine, cols: number): StyledLine[] {
+export function hardWrap(row: StyledLine, cols: number): StyledLine[] {
   const cells: StyledLine["segments"] = [];
   for (const segment of row.segments) for (const ch of segment.text) cells.push({ ...segment, text: ch });
   const out: StyledLine[] = [];

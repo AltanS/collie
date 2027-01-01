@@ -82,6 +82,37 @@
         "note": "The sign-in field of /login (omp 18.6.1, lab 2026-11-15, omp--v18-6-1-login-*.txt): a rounded box titled `Login to ...`, the sign-in address, the steps, `Paste the authorization code (or full redirect URL), then press ⏎:`, the `> ` field and `(⎋ to cancel)`. It shows the text as typed."
       },
       {
+        "walk": "interior",
+        "top": {
+          "pattern": "^$",
+          "column": 0,
+          "blank": true,
+          "note": "The open `╰─` prompt row under a blank row: an extension that adds footer rows draws a blank band where omp's status row stands, and indents its own rows under the box by two cells (omp 19.9.0, 2026-12-30)."
+        },
+        "prompt": {
+          "pattern": "^╰─(?: {1,2}(?<draft>(?:(?!\\s{8,}\\S).)*?))?(?:\\s{8,}\\S.*?)?$",
+          "column": 0
+        },
+        "bottom": {
+          "pattern": "^",
+          "column": 0,
+          "maxColumn": 3,
+          "open": true
+        },
+        "rows": "^(?:╰─.*|\\s{3}.*|\\s*)$",
+        "under": "^ {2}\\S",
+        "continuation": "^(?:│|╰─)? ?(?<text>.*?)(?<border>\\s*(?:│|█|─?╯))?$",
+        "continuationIndent": 0,
+        "draftIndent": 3,
+        "maxDraftRows": 40,
+        "maxTailRows": 3,
+        "maxWidgetRows": 12,
+        "scroll": {
+          "keeps": "tail",
+          "rows": 17
+        }
+      },
+      {
         "top": {
           "pattern": "^─+(?:\\s+(?<label>\\S.*?))?(?:\\s+─+)?$",
           "minCells": 8,
@@ -230,8 +261,15 @@
       "texts": [],
       "sgr": 2,
       "fg": [
-        "rgb(107,114,128)"
+        "rgb(107,114,128)",
+        "rgb(141,148,163)",
+        "rgb(115,148,153)"
       ],
+      "fgNote": "The `dim` colours measured live: 107,114,128 (titanium, 18.x), 141,148,163 (titanium, 19.9.0) and 115,148,153 (a second 19.9.0 theme). The phone's omp adapter reads the same list, since it has no probe.",
+      "flushRight": [
+        "^╰─ {3,}↑ answer the questions above, or type here to skip them$"
+      ],
+      "flushRightNote": "omp 19.9.0 after Escape on an ask: the hint stands in the empty box in the text colour with no attribute, so only its place tells it from typed text: right-aligned, ending at the screen's right edge. Fixture omp--v19-9-0-ask-skip-hint--w114.",
       "anyStyle": true,
       "anyStyleNote": "Issue 854, 2026-11-24: after a turn omp's prompt suggestion (`composer.predictions`, on by default since 19.0.0, opt-in since 18.10) fills the empty box in the theme's `dim` colour, one foreground and no attribute. The 102 bundled themes use 92 `dim` colours and omp switches between its dark and light theme with the terminal, so `fg` above names only the default `titanium`. Read only (omp source, v18.22.0 and v19.0.1) and live (18.22.0 under titanium, dark and light): a typed character that does not start the suggestion makes it go, so the probe stands alone in the box; Backspace brings it back; Enter submits only what was typed; Tab or Right accepts it. The Send Protocol and Clear prove the box by that on every read. Fixtures omp--v18-22-0-suggestion-*."
     },
@@ -257,10 +295,10 @@
           ],
           "argumentList": true,
           "footer": {
-            "pattern": "^ ?\\S",
+            "pattern": "^(?: ?\\S| {2}\\S.* │ \\S)",
             "maxRows": 13
           },
-          "footerNote": "The rows an extension keeps under the list: a widget of up to idle.frame.maxWidgetRows painted rows (drawn with a leading space) and one flush-left status row. A flush-left row or a row with one leading space that is no list row starts it (a list entry has two), then painted rows to the screen's end with no blank row, as widgetRun accepts a widget under an open box. maxRows = maxWidgetRows + 1 (omp-gang three S2, 2026-10-26; before, ^\\S and 4 rows read a flush-left status row only).",
+          "footerNote": "The rows an extension keeps under the list: a widget of up to idle.frame.maxWidgetRows painted rows (drawn with a leading space) and one flush-left status row. A flush-left row or a row with one leading space that is no list row starts it (a list entry has two), and so does a two-space row holding a ` │ ` column separator, the status rows of an extension that adds footer rows (omp 19.9.0, 2026-12-30), then painted rows to the screen's end with no blank row, as widgetRun accepts a widget under an open box. maxRows = maxWidgetRows + 1 (omp-gang three S2, 2026-10-26; before, ^\\S and 4 rows read a flush-left status row only).",
           "leadOpens": true,
           "staleWhenEmpty": true,
           "notForText": "^\\s*@?(?:~|\\.{1,2}|/[^\\s/]+)/"
@@ -272,7 +310,7 @@
             {
               "name": "issue",
               "text": "(?:^|\\s)#\\S*$",
-              "rows": "^(?:(?<pointer>❯|\\u{F054}) | {2})(?:PR|Issue) #\\d+ {2,}GitHub (?:pull request|issue)$",
+              "rows": "^(?:(?:(?<pointer>❯|\\u{F054}) | {2})(?:[^\\x00-\\x7F\\s]\\S* {1,2})?(?:PR|Issue) #\\d+ {2,}GitHub (?:pull request|issue)|─{2} \\S+ Files {2}\\S+ Models {2}.*─{2,})$",
               "staleWhenEmpty": true
             },
             {
@@ -284,15 +322,21 @@
             {
               "name": "file",
               "text": "^(?!\\s*/)[\\s\\S]*(?:^|\\s)@\\S*$",
-              "rows": "^(?:(?<pointer>❯|\\u{F054}) | {2})\\S.*$",
+              "rows": "^(?:(?:(?<pointer>❯|\\u{F054}) | {2})\\S.*|─{2} \\S+ Files {2}\\S+ Models {2}.*─{2,})$",
               "staleWhenEmpty": true
             },
             {
               "name": "path",
-              "text": "^\\s*(?:~|\\.{1,2}|/[^\\s/]+)/\\S*$",
+              "text": "(?:^|[\\s\"'=])(?:~|\\.{1,2}|/[^\\s/\"'=]+)/[^\\s\"'=]*$",
               "rows": "^(?:(?<pointer>❯|\\u{F054}) | {2})(?<entry>\\S.*)$",
               "staleWhenEmpty": true,
               "closedWhenTyped": true
+            },
+            {
+              "name": "command",
+              "text": "^(?!\\s*/)[\\s\\S]*\\s/[\\w:.-]*$",
+              "rows": "^(?:(?<pointer>❯|\\u{F054}) | {2})(?:[^\\x00-\\x7F\\s]\\S* {1,2})?\\w[\\w:.-]*/?(?: {2,}\\S.*)?$",
+              "staleWhenEmpty": true
             },
             {
               "name": "actions",
@@ -313,8 +357,14 @@
       "^╭─{2} [⠀-⣿] \\d+[smh] "
     ],
     "dialogsInBox": true,
+    "unfocusedForm": {
+      "title": "^╭─ Ask(?: · \\d+ of \\d+(?: answered)?)?(?: ─|$)",
+      "pointer": "^│(?:.*(?:❯|\\u{F054})| +> )",
+      "submit": "^│(?: +Submit| (?:▲|⚠\\u{FE0F}?|\\[!\\]|\\u{F12A}) Sending your message skips these questions · \\S+ answers them)(?: +│)?$",
+      "end": "^╰─{2,}╯?$"
+    },
     "overlayRows": [
-      "^╭─ Ask(?: · \\d+ of \\d+ answered)? ─+╮$",
+      "^╭─ Ask(?: · \\d+ of \\d+(?: answered)?)? ─+╮$",
       "^\\s*\\d+/\\d+\\s{2}↑/↓ step\\s{2}←/→ user turns\\s{2}f filter\\s{2}.*\\brewind\\b.*\\bcancel\\s*$"
     ],
     "inlineHint": {
