@@ -353,6 +353,20 @@ export default defineConfig({
         // orphans every home-screen icon.
         start_url: "./",
         scope: "./",
+        // Android Web Share Target: registers the installed PWA in the system Share Sheet.
+        // Relative so a mount under `/collie/` stays inside its mount (ADR 0052), matching
+        // `start_url` and `scope`. GET opens `/new` with `title`, `text` and `url`, where the user
+        // picks the agent and folder before starting a session; the shared text is seeded into that
+        // new pane's composer draft and never auto-sent.
+        share_target: {
+          action: "./new",
+          method: "GET",
+          params: {
+            title: "title",
+            text: "text",
+            url: "url",
+          },
+        },
         display: "standalone",
         // Not locked to portrait: the manifest was the only thing stopping an installed Collie from
         // rotating on a tablet. Every route lays out as a centred column rather than a fluid sheet —

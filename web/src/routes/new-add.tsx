@@ -169,7 +169,7 @@ export function NewAddPage({ search, frame = "page", onClose }: { search: string
       }
       // Back to the New page, the new row chosen. `side` replaces this entry, so Back from there
       // lands on the page that opened the New page, not on this form again.
-      nav.side(newPath({ machine: at.machine, pane: at.pane, beside: at.beside, session: at.session, pick: rowKey(res.row) }));
+      nav.side(newPath({ machine: at.machine, pane: at.pane, beside: at.beside, session: at.session, pick: rowKey(res.row), text: at.text }));
     } catch (e) {
       setError({ print, message: describeThrownError(e) });
     } finally {
@@ -183,7 +183,7 @@ export function NewAddPage({ search, frame = "page", onClose }: { search: string
   const backLabel = t("newPage.back");
   const offReason = freeTextOff && writing;
 
-  const toNew = () => nav.up(newPath({ machine: at.machine, pane: at.pane, beside: at.beside, session: at.session }));
+  const toNew = () => nav.up(newPath({ machine: at.machine, pane: at.pane, beside: at.beside, session: at.session, text: at.text }));
 
   // THE FORM'S PARTS, laid out by either frame: the page (one column, the foot pinned) or the large screen's
   // dialog over the screen New was called from (components/new-over.tsx), one column with the foot under it.

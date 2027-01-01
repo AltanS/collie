@@ -226,6 +226,12 @@ export interface NewAt {
    * sends the person back to, with the row it just made chosen.
    */
   pick?: string;
+  /**
+   * Text shared to the New page, for the new pane's draft. "Add your own" carries it there and back,
+   * so adding an agent does not lose the share. It is the share target's own `text`, which
+   * `readSharedDraft` (lib/new-page.ts) reads back unchanged.
+   */
+  text?: string;
 }
 
 /** The query keys of {@link NewAt}. `session` is the scope's own `s`, so the root snapshot follows it. */
@@ -233,6 +239,7 @@ export const NEW_MACHINE_PARAM = "machine";
 export const NEW_PANE_PARAM = "pane";
 export const NEW_BESIDE_PARAM = "beside";
 export const NEW_PICK_PARAM = "pick";
+export const NEW_TEXT_PARAM = "text";
 export const NEW_KIND_PARAM = "kind";
 
 /** The New page (`/new`), a child of the screen it was opened from. Absent fields emit nothing. */
@@ -243,6 +250,7 @@ export function newPath(at: NewAt = {}): string {
   if (at.beside) q.set(NEW_BESIDE_PARAM, at.beside);
   if (at.session) q.set(SESSION_PARAM, at.session);
   if (at.pick) q.set(NEW_PICK_PARAM, at.pick);
+  if (at.text) q.set(NEW_TEXT_PARAM, at.text);
   const query = q.toString();
   return query === "" ? "/new" : `/new?${query}`;
 }
@@ -254,6 +262,7 @@ export function newAddPath(at: NewAt = {}, kind: "agent" | "command" = "agent"):
   if (at.pane) q.set(NEW_PANE_PARAM, at.pane);
   if (at.beside) q.set(NEW_BESIDE_PARAM, at.beside);
   if (at.session) q.set(SESSION_PARAM, at.session);
+  if (at.text) q.set(NEW_TEXT_PARAM, at.text);
   return `/new/add?${q.toString()}`;
 }
 
@@ -275,6 +284,7 @@ export function readNewAt(search: string): NewAt {
     beside: field(NEW_BESIDE_PARAM),
     session: field(SESSION_PARAM),
     pick: field(NEW_PICK_PARAM),
+    text: field(NEW_TEXT_PARAM),
   };
 }
 
@@ -933,7 +943,7 @@ export function parentChain(pathname: string, search: string): string[] {
     const view = { host: at.machine, session: at.session };
     const behind = at.pane ?? at.beside;
     const chain = behind === undefined ? [homePath(view)] : [homePath(view), panePath(behind, view)];
-    return [...chain, newPath({ machine: at.machine, pane: at.pane, beside: at.beside, session: at.session })];
+    return [...chain, newPath({ machine: at.machine, pane: at.pane, beside: at.beside, session: at.session, text: at.text })];
   }
   if (head === "settings" && seg.length === 2) return [home, `/settings${q}`];
   if (head === "settings" && seg.length === 3 && id === "voice" && (leaf === "host" || leaf === "model")) {
