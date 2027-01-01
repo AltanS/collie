@@ -346,10 +346,11 @@ describe("a reopened log", () => {
   });
 
   test("a torn last line is left alone and the next row starts on a line of its own", async () => {
-    const { log, path } = await newLog();
+    const now = () => Date.UTC(2026, 9, 12, 9, 30);
+    const { log, path } = await newLog({ now });
     await log.apply([text("i1", "one")]);
     await appendFile(path, '{"k":"item","at":"2026');
-    const reopened = new PaneLog(path);
+    const reopened = new PaneLog(path, now);
     await reopened.apply([text("i2", "two")]);
     // The torn fragment is one unreadable line; both whole rows around it are read.
     expect(itemIds(await rows(path))).toEqual(["i1", "i2"]);
