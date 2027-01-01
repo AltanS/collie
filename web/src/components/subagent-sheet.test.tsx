@@ -122,6 +122,34 @@ describe("SubagentSheet", () => {
     });
   });
 
+  // The bridge keeps the first 2,000 characters of a result, so the card's copy may be only the report's start.
+  it("says when the card's report was cut, and not under a report the log holds whole", async () => {
+    const entries: TranscriptEntry[] = [
+      SUBAGENT_ENTRIES[0]!,
+      { uuid: "s-last", ts: "2026-11-01T00:00:09.000Z", role: "assistant", parts: [{ kind: "text", text: "The whole report." }] },
+    ];
+    for (const available of [false, true]) {
+      server.use(
+        http.get("/api/pane/w1%3Ap1/subagent/a0000000000000000", () =>
+          HttpResponse.json({ paneId: "w1:p1", agentId: "a0000000000000000", available, entries }),
+        ),
+      );
+      const shown = render(
+        <SubagentSheet paneId="w1:p1">
+          <ToolCard
+            callId="call-1"
+            tool={{ kind: "task", agent: "Plan", summary: "Review bundle", agentId: "a0000000000000000", output: "The start of it", outputTruncated: true }}
+            status="done"
+          />
+        </SubagentSheet>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Plan/i }));
+      expect(await screen.findByText(available ? /The whole report/ : /The start of it/)).toBeTruthy();
+      expect(screen.queryByText("… output truncated") !== null).toBe(!available);
+      shown.unmount();
+    }
+  });
+
   it("keeps intermediate assistant commentary in steps without marking a running subagent finished", async () => {
     const midRunEntries: TranscriptEntry[] = [
       SUBAGENT_ENTRIES[0]!,
