@@ -24,7 +24,7 @@ export { isBlank, lineText };
  * ordinary boxed output by its exact two-space gutter, and lstripping would erase that evidence.
  */
 export function rstrip(text: string): string {
-  return text.replace(/\s+$/, "");
+  return text.trimEnd();
 }
 
 /**
