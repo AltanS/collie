@@ -1864,6 +1864,19 @@ describe("the New page: Web Share Target", () => {
     expect(loadDraft(undefined, "w9:p1")).toBeNull();
   });
 
+  it("hands the shared text to Add your own, and nothing once it was dismissed", async () => {
+    serveItems();
+    const router = mount({ entries: ["/new?title=Repo&url=https%3A%2F%2Fgithub.com%2Fa%2Fb"] });
+    await userEvent.click(await screen.findByRole("button", { name: "Add your own" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/new/add"));
+    expect(new URLSearchParams(router.state.location.search).get("text")).toBe("Repo\nhttps://github.com/a/b");
+    await router.navigate(-1);
+    await userEvent.click(await screen.findByRole("button", { name: "Remove shared text" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add your own" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/new/add"));
+    expect(new URLSearchParams(router.state.location.search).has("text")).toBe(false);
+  });
+
   it("renders no shared card when opened normally", async () => {
     serveItems();
     mount();

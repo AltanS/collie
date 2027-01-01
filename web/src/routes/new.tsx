@@ -616,7 +616,7 @@ export function NewPage({ search, frame = "page", onClose }: { search: string; f
   /** "Add your own": a level below this page, on the machine chosen here and the pane it was opened for. */
   function openAdd(next: Kind) {
     // Adding to the second half adds a command row, so there the word is Command.
-    nav.down(newAddPath({ machine: target.host, pane: at.pane, beside: at.beside, session: at.session }, next === "shell" ? "command" : "agent"));
+    nav.down(newAddPath({ machine: target.host, pane: at.pane, beside: at.beside, session: at.session, text: sharedDraft }, next === "shell" ? "command" : "agent"));
   }
   const backLabel = t("newPage.back");
 

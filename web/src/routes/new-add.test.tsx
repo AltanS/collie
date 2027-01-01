@@ -5,6 +5,7 @@ import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-r
 
 import { CrewProvider } from "@/components/crew-provider";
 import { ROOT_ROUTE_ID, type HomeData } from "@/lib/loaders";
+import { readSharedDraft } from "@/lib/new-page";
 import { useRootData } from "@/lib/route-data";
 import { clearStatus } from "@/lib/status";
 import type { HarnessInfo, LauncherItem, LaunchersAdding, Recipe, ServerSummary } from "@/lib/types";
@@ -313,6 +314,19 @@ describe("Add your own: a recipe", () => {
     expect(query.get("machine")).toBe("mini");
     expect(query.get("pane")).toBe("w1:p1");
     expect(router.state.historyAction).toBe("REPLACE");
+  });
+
+  it("Add keeps the text shared to the New page", async () => {
+    serve();
+    serveAdd([]);
+    const shared = "Repo\nhttps://github.com/a/b";
+    const router = mount(`/new/add?${new URLSearchParams({ kind: "agent", text: shared }).toString()}`);
+    await userEvent.click(await chip("Model: opus"));
+    await userEvent.click(addButton());
+    await waitFor(() => expect(router.state.location.pathname).toBe("/new"));
+    const { search } = router.state.location;
+    expect(new URLSearchParams(search).get("pick")).toBe("row:claude --model opus");
+    expect(readSharedDraft(search)).toBe(shared);
   });
 });
 

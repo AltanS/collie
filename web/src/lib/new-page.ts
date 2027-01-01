@@ -3,6 +3,7 @@ import { asJsonNumber, asJsonObject, asJsonString, parseJsonObject, type JsonVal
 import { hostHealth, writeRefusal, type HostHealth } from "@/lib/host-health";
 import { isMultiHost, leadHost } from "@/lib/hosts";
 import { t } from "@/lib/i18n";
+import { NEW_TEXT_PARAM } from "@/lib/nav";
 import type { HarnessInfo, Launcher, LauncherItem, RecentRun, ServerSummary, WorktreeFolderChoice } from "@/lib/types";
 
 // THE NEW PAGE'S RULES (M48 spec 01, ADR 0091, ADR 0093), apart from the route so each is tested
@@ -826,7 +827,7 @@ export function defaultHost(
 
 /** The query keys Android's Web Share Target sends to `/new` (`manifest.webmanifest` `share_target`). */
 export const SHARE_TITLE_PARAM = "title";
-export const SHARE_TEXT_PARAM = "text";
+export const SHARE_TEXT_PARAM = NEW_TEXT_PARAM;
 export const SHARE_URL_PARAM = "url";
 
 /**
