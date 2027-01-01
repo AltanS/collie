@@ -78,6 +78,36 @@ describe("unmatched", () => {
   });
 });
 
+describe("a line handed over to a queue card", () => {
+  const long = `Please also ${"update the docs and the tests, ".repeat(10)}then stop.`;
+  // What the bridge puts on a card: the first 199 characters and an ellipsis (`MAX_QUEUED_CHARS`, bridge/journal/claude.ts).
+  const card = (text: string) => `${text.slice(0, 199).trimEnd()}…`;
+  const open = (text: string, queued: string[]) => unmatched([line("r1", text, { handover: true })], [], NOW + 1_000, queued).open.length;
+
+  it("goes when the card shows its text, whole or cut: a long message stood in the thread twice", () => {
+    expect(open("short", ["short"])).toBe(0);
+    expect(open(long, [card(long)])).toBe(0);
+    expect(open(`${"word ".repeat(39)}wo\n\nmore`, [card(`${"word ".repeat(39)}wo\n\nmore`)])).toBe(0);
+  });
+
+  it("two messages with the same start both stay while one cut card could be either's", () => {
+    const [a, b] = [`${long} A`, `${long} B`];
+    const both = [line("a", a, { handover: true }), line("b", b, { handover: true })];
+    expect(unmatched(both, [], NOW + 1_000, [card(a)]).open).toHaveLength(2);
+    expect(unmatched(both, [], NOW + 1_000, [card(a), card(b)]).open).toHaveLength(0);
+  });
+
+  it("stays while the card is another message's", () => {
+    expect(open(long, [card(`Another ${long}`)])).toBe(1);
+    expect(open(long, [])).toBe(1);
+  });
+
+  it("stays when another queued message only happens to end in an ellipsis", () => {
+    expect(open("wait for the tests", ["wait…"])).toBe(1);
+    expect(open(long, [`${long.slice(0, 170).trimEnd()}…`])).toBe(1);
+  });
+});
+
 describe("the store", () => {
   it("adds in order, and the same request id again keeps its place and takes the new state", () => {
     addPending("k", line("r1", "a", { state: "sending" }));
