@@ -72,7 +72,7 @@ import {
   statFile,
   tailBytes,
 } from "./files.ts";
-import { clamp, type Clamped, MAX_RESULT_CHARS, MAX_TEXT_CHARS, stripAnsi, summarizeToolInput } from "./text.ts";
+import { clamp, fenced, MAX_RESULT_CHARS, MAX_TEXT_CHARS, stripAnsi, summarizeToolInput, type Clamped } from "./text.ts";
 import { classifyToolCall, type Hunk, type ToolCall } from "./tool-call.ts";
 import type {
   AgentSessionRef,
@@ -223,6 +223,35 @@ export function unwrapPastes(text: string): string {
 }
 
 /**
+ * A skill or a command file the person ran (`/greet Bob`), as Claude Code writes it: these tags one after the
+ * other and nothing else (2.1.346 and 2.1.358). A message that quotes them has words before, between or after.
+ */
+const SKILL_ROW =
+  /^<command-message>[^<]*<\/command-message>\s*<command-name>\/[^<\s][^<]*<\/command-name>(?:\s*<command-args>([\s\S]*)<\/command-args>)?$/u;
+/** What a `!` command printed, both streams in one row. The log holds their `<` as an entity, so a bare one is a person's. */
+const BASH_OUTPUT_ROW = /^<bash-stdout>([^<]*)<\/bash-stdout><bash-stderr>([^<]*)<\/bash-stderr>$/u;
+
+/** Whether a string content is a slash command the person ran: a built-in one opens with its name, a skill with its message. */
+function isCommand(text: string): boolean {
+  if (isEnvelope("command-name", text)) return true;
+  const skill = SKILL_ROW.exec(text.trim());
+  return skill !== null && skill[1]?.includes("</command-args>") !== true;
+}
+
+/** The shell command of a `bash-input` row, or null when the text is no such row. A second open tag makes it a message. */
+function shellCommand(text: string): string | null {
+  const row = text.trim();
+  const [open, close] = ["<bash-input>", "</bash-input>"];
+  if (!row.startsWith(open) || !row.endsWith(close) || row.includes(open, open.length)) return null;
+  return row.slice(open.length, -close.length).trim();
+}
+
+/** One stream of a shell command as it was printed, without the blank lines around it. */
+function printed(stream: string): string {
+  return stream.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&").replace(/^(?:[ \t]*\n)+/u, "").trimEnd();
+}
+
+/**
  * Classify a `user` row's string content.
  *
  * Only about half of these are things a human typed — Claude Code reuses the user role as the
@@ -233,21 +262,24 @@ export function unwrapPastes(text: string): string {
  *
  *  - `system-reminder` / `local-command-caveat` → DROPPED. Both are addressed to the model, never
  *    shown to the operator in the TUI (the caveat literally says "DO NOT respond to these").
- *  - `command-name` → a slash command the user really did run; shown as `/compact`, args included.
+ *  - `command-name` → a slash command the user really did run; shown as `/compact`, args included. A
+ *    skill or a command file is the same with `command-message` in front ({@link isCommand}).
  *  - `local-command-stdout` → that command's output. Real, but not speech → a `note`.
+ *  - `bash-input` → a shell command the person typed with `!`; shown as they typed it.
+ *  - `bash-stdout` (with `bash-stderr` after it in the same row) → what that command printed → a `note`.
  *  - `task-notification` → a background agent finishing. Reduced to its `<summary>` line → a `note`.
  *
  * Returns null for "drop this row entirely".
  */
 export function classifyUserText(
   raw: string,
-): { role: "user" | "note"; text: string } | null {
+): { role: "user" | "note"; text: string; truncated?: true } | null {
   const text = stripAnsi(raw);
 
   if (isEnvelope("system-reminder", text)) return null;
   if (isEnvelope("local-command-caveat", text)) return null;
 
-  if (isEnvelope("command-name", text)) {
+  if (isCommand(text)) {
     const name = inner("command-name", text) ?? "";
     const args = inner("command-args", text) ?? "";
     const line = `${name} ${args}`.trim();
@@ -257,6 +289,22 @@ export function classifyUserText(
   if (isEnvelope("local-command-stdout", text)) {
     const stdout = inner("local-command-stdout", text) ?? "";
     return stdout === "" ? null : { role: "note", text: stdout };
+  }
+
+  const command = shellCommand(text);
+  if (command !== null) return command === "" ? null : { role: "user", text: `!${command}` };
+
+  const output = BASH_OUTPUT_ROW.exec(text.trim());
+  if (output !== null) {
+    const said = [output[1]!, output[2]!].map(printed).filter((stream) => stream !== "").join("\n");
+    if (said === "") return null;
+    // A note is drawn as Markdown, which would take a diff's `-` and `+` for bullets.
+    // Clamp before fencing so a long multi-line output never loses its closing fence.
+    if (said.includes("\n")) {
+      const clamped = clamp(said, MAX_TEXT_CHARS);
+      return clamped.truncated ? { role: "note", text: fenced(clamped.text), truncated: true } : { role: "note", text: fenced(clamped.text) };
+    }
+    return { role: "note", text: said };
   }
 
   if (isEnvelope("task-notification", text)) {
@@ -327,10 +375,26 @@ function localCommandContent(row: RawRow): string | null {
  * back to a session that sat idle (2.1.34x). Its own tail, "(turn off recaps in /config)", is a hint for the
  * terminal and is cut. Null for any other row, and for an empty one.
  */
+const RECAP_HINT = "(turn off recaps in /config)";
+
 function awaySummary(row: RawRow): string | null {
   if (row.subtype !== "away_summary" || typeof row.content !== "string") return null;
-  const text = stripAnsi(row.content).replace(/\s*\(turn off recaps in \/config\)\s*$/, "").trim();
+  let text = stripAnsi(row.content).trimEnd();
+  if (text.endsWith(RECAP_HINT)) text = text.slice(0, -RECAP_HINT.length);
+  text = text.trim();
   return text === "" ? null : text;
+}
+
+/**
+ * What Claude Code writes as a `user` row of its own when the person stops a turn: a text block, where a
+ * typed message is a string (2.1.346 and 2.1.358). Matched whole, so a message that quotes it stays the
+ * person's.
+ */
+const STOP_MARKS: ReadonlySet<string> = new Set(["[Request interrupted by user]", "[Request interrupted by user for tool use]"]);
+
+/** Whether a row's content is one text block that holds the stop mark and nothing else. */
+function isStopMark(content: JsonValue | undefined): boolean {
+  return Array.isArray(content) && content.length === 1 && STOP_MARKS.has((firstText(content) ?? "").trim());
 }
 
 /** Flatten a `tool_result.content`, which is either a plain string or a list of text blocks. */
@@ -657,7 +721,7 @@ function firstText(content: JsonValue | undefined): string | null {
  * {@link classifyUserText} already reads back into the line the operator typed.
  */
 function deliveredAs(said: string): string {
-  if (!isEnvelope("command-name", stripAnsi(said))) return said;
+  if (!isCommand(stripAnsi(said))) return said;
   return classifyUserText(said)?.text ?? said;
 }
 
@@ -1233,7 +1297,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
       if (row.isSidechain === true && !opts.includeSidechains) return NO_CHANGE;
       const at = typeof row.timestamp === "string" ? row.timestamp : "";
       const id = typeof row.uuid === "string" ? row.uuid : "";
-      entries.push({ uuid: id, ts: at, role: "assistant", parts: [{ kind: "text", text: recap, recap: true }] });
+      entries.push({ uuid: id, ts: at, role: "assistant", parts: [{ kind: "text", ...clamp(recap, MAX_TEXT_CHARS), recap: true }] });
       return reduction(entries, changed);
     }
     const systemCommand = type === "system" ? localCommandContent(row) : null;
@@ -1287,7 +1351,14 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
         const classified = classifyUserText(content);
         if (classified === null) return NO_CHANGE;
         if (classified.role === "note") roleOverride = "note";
-        parts.push({ kind: "text", ...clamp(classified.text, MAX_TEXT_CHARS) });
+        // Pre-fenced bash output was already clamped inside classifyUserText so its closing fence stays intact.
+        parts.push(
+          classified.truncated
+            ? { kind: "text", text: classified.text, truncated: true }
+            : classified.role === "note" && classified.text.startsWith("```\n") && classified.text.endsWith("\n```")
+              ? { kind: "text", text: classified.text }
+              : { kind: "text", ...clamp(classified.text, MAX_TEXT_CHARS) },
+        );
       }
     } else if (Array.isArray(content)) {
       for (const b of content) {
@@ -1381,6 +1452,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // turn of its own and has still changed one. `NO_CHANGE` here would drop that report on the floor
     // and leave the folded result invisible to a tail, which is the one fault this spec exists to fix.
     if (parts.length === 0) return reduction(entries, changed);
+    if (type === "user" && isStopMark(content)) roleOverride = "note";
     const role: TranscriptEntry["role"] =
       row.isCompactSummary === true
         ? "summary"

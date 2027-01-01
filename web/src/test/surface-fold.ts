@@ -33,7 +33,7 @@ export const FIXTURES = readdirSync(PANES_DIR)
   .toSorted();
 export const NEGATIVE = new Set(["dialog", "screen"]);
 // A test that reads the whole corpus takes up to 1.3 s here and ran past 5 s on the GitHub runner; 20 s covers a runner four times slower.
-export const CORPUS_WALK = { timeout: 900_000 };
+export const CORPUS_WALK = { timeout: 20_000 };
 
 // Incident screens that read free when the one profile there is is applied to a harness it does not
 // describe. The Surface takes its profile from the binary, never from the screen, so this is a
@@ -207,7 +207,7 @@ export function profileSuite({ id, idleMin, quote, states }: ProfileCase): void 
     expect(FIXTURES.filter((name) => signature(read(name)) && detector(read(name)))).toEqual([]);
   });
 
-  it(`${id} (b): a perturbed fixture never frees a dialog, and no claim of a dialog moves toward free`, { timeout: 900_000 }, () => {
+  it(`${id} (b): a perturbed fixture never frees a dialog, and no claim of a dialog moves toward free`, { timeout: 60_000 }, () => {
     const wrong: string[] = [];
     for (const name of mine) {
       const label = labelOf(name);

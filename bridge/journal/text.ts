@@ -213,3 +213,17 @@ function redactPart(part: TranscriptPart): TranscriptPart {
 export function redactEntry<T extends TranscriptEntry>(entry: T): T {
   return { ...entry, parts: entry.parts.map(redactPart) };
 }
+
+const ZERO_WIDTH_SPACE = "\u200b";
+
+/**
+ * A text as one fenced code block of markdown, `info` after the opening fence.
+ *
+ * Chat's markdown reader ends a fenced block at ANY line that starts with three backticks or three tildes, whatever
+ * the opening fence was, so a longer fence would not hold the text in. A line that starts like a fence gets a
+ * zero-width space in front of it instead. It is not whitespace to the reader, so it no longer closes the block,
+ * and it draws nothing.
+ */
+export function fenced(text: string, info = ""): string {
+  return `\`\`\`${info}\n${text.replace(/^([ \t]*)(```|~~~)/gm, `$1${ZERO_WIDTH_SPACE}$2`)}\n\`\`\``;
+}

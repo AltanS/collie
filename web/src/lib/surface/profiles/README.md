@@ -16,6 +16,7 @@ need a rule to be read right.
 - The list applies only where the profile is trusted with a turn: a version the binary reported, on a range that is not revoked. On an unread version or a revoked range the command is held as before.
 
 - `keys.clearAll` is the one key that empties a box where `keys.clear` (a Backspace per character) cannot, such as OMP's Ctrl+C on a draft that starts with `->` or `=>`. A clear presses it at most once per request, only after a fresh read showed a draft and the clear key left the box unchanged, and never on an empty box: the same key may quit the program there. Never Escape.
+- `keys.draftEnd` lists the keys that take the cursor to the end of its line and from there over the line break, such as Claude Code's Ctrl+E and Right. Add to it and Replace press them once per row of the box when their probe landed inside the draft, then probe again. At the end of a draft the keys must do nothing. Without them, a draft whose cursor is not at its end is refused. Never Escape.
 - `reservedLeads` lists the leads a plain send may not start with. `reservedLeadNotes` gives a lead that has no command route either (OMP's `->` and `=>`) its refusal sentence; such a lead is refused in every writing mode.
 - `collapse.refuseLiteral` says the harness expands a typed chip label (`📄 #1`) into a body it still holds. A send whose text matches `collapse.pattern` is refused `reserved_lead` before any key.
 

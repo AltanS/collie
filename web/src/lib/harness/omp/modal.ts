@@ -184,12 +184,14 @@ const TRANSCRIPT_FOOTER = /^ (?:filter: .* )?\d+\/\d+ {2}↑\/↓ (?:step|block)
  *  18.x picker pads its two-row entries from the left, so none of its rows ends this way. */
 const FLUSH_SESSION_ROW = /  \d+(?:\.\d+)?[KMG]?B(?:  [^\s█│]+)?[█│]? │$/;
 
-/** A row that opens with a box glyph or a prompt `❯` is omp's composer in one of its shapes. */
-const COMPOSER_ROW = /^\s*[\u2500-\u257f❯]/;
+/** A status row an extension adds under a picker box: split by ` │ `, no box/block-drawing lead. */
+const PICKER_FOOTER_ROW = /^\s*[^\s\u2500-\u259F❯].* │ /u;
+/** A shell prompt's mark: a row holding one is a shell under a stale box, not an extension status row. */
+const PICKER_SHELL_MARK = /[$❯➜](?:\s|$)|(?:^|\s)[%#](?:\s|$)/u;
 
 /** One of those boxes at the tail, every row framed up to its own title. An extension's footer rows may
- *  sit directly under it (two are allowed for), with no blank row between, and no composer row may:
- *  that means the box is only scrollback. */
+ *  sit directly under it (two are allowed for), with no blank row between, and nothing else may: plain
+ *  output, a shell prompt or a composer row means the box is only scrollback. */
 function titledPickerOnScreen(lines: StyledLine[]): boolean {
   const rows = lines.map((l) => rstrip(lineText(l)));
   const bottom = rows.findLastIndex((t) => /^╰─+╯$/.test(t));
@@ -197,7 +199,7 @@ function titledPickerOnScreen(lines: StyledLine[]): boolean {
   let end = rows.length;
   while (end > bottom + 1 && isBlank(rows[end - 1]!)) end--;
   const under = rows.slice(bottom + 1, end);
-  if (under.length > 2 || under.some((t) => isBlank(t) || COMPOSER_ROW.test(t))) return false;
+  if (under.length > 2 || under.some((t) => isBlank(t) || !PICKER_FOOTER_ROW.test(t) || PICKER_SHELL_MARK.test(t))) return false;
   let flush = false;
   let divided = false;
   for (let i = bottom - 1; i >= 0; i--) {

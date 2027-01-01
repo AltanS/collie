@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Profile } from "../../web/src/lib/surface/profile.ts";
-import { snowless } from "./protocol.ts";
+import { snowless } from "../../web/src/lib/surface/snow.ts";
 import { FakePane, rig, useScratchDir } from "./protocol.rig.ts";
 
 useScratchDir();

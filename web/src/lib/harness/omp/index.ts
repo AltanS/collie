@@ -140,7 +140,7 @@ import { retryRowOnScreen } from "./retry-wait";
 import { ompModalOnScreen } from "./modal";
 import { detectApprovalRegion, dividedApprovalOnScreen } from "./approval";
 import { detectAskSelectRegion } from "./ask";
-import { askFormHasKeys, detectAskFormEcho, detectAskFormMultiRegion, detectAskFormPromptRegion, detectAskFormRegion, detectAskReviewRegion } from "./ask-form";
+import { askFormHasKeys, detectAskFormEcho, detectAskFormMultiRegion, detectAskFormPromptRegion } from "./ask-form";
 import { detectResumePickerRegion } from "./resume";
 import { detectSwitchPickerRegion } from "./switch";
 import { detectPlanReviewRegion } from "./plan-review";
@@ -178,8 +178,7 @@ import { detectSignInCard } from "../sign-in-card";
 const OMP_DIALOG_DETECTORS: readonly DialogDetector[] = [
   { name: "resume-picker", detect: detectResumePickerRegion },
   { name: "ask-select", detect: detectAskSelectRegion },
-  { name: "ask-form", detect: detectAskFormRegion },
-  { name: "ask-form-review", detect: detectAskReviewRegion },
+  { name: "ask-form-prompt", detect: detectAskFormPromptRegion },
   { name: "ask-form-multi", detect: detectAskFormMultiRegion },
   { name: "approval", detect: detectApprovalRegion },
   { name: "switch-picker", detect: detectSwitchPickerRegion },
@@ -363,7 +362,7 @@ export const ompAdapter: HarnessAdapter = {
   // a long palette pushes that row out of range; the rule region ends one status row from the tail.
   // The answer editor's region is its last answer row, four rows above the tail.
   composerPrompt: (lines) => {
-    if (askFormHasKeys(lines) || commandEditorOnScreen(lines)) return null;
+    if (askFormHasKeys(lines) || dividedApprovalOnScreen(lines) || commandEditorOnScreen(lines)) return null;
     return hasComposer(lines) ? composerPrompt(lines) : answerEditorPrompt(lines);
   },
   retryWaiting: (lines) => hasComposer(lines) && retryRowOnScreen(lines),
