@@ -298,7 +298,10 @@ and plus buttons at the top do the same in steps, and the number between them re
 
 The zoomed output never wraps, whatever **Wrap lines** says. Each terminal line stays one line, so a pinch
 only makes the text bigger and never reflows it. Drag sideways to read past the edge of the screen.
-The pane view keeps your **Wrap lines** setting.
+The pane view keeps your **Wrap lines** setting, with one exception. When a program such as `vim`, `less` or a
+picker draws the whole screen of a shell pane, the pane opens at the top and its lines are not wrapped. The
+display sheet says so under **Wrap lines**, and your setting stays as it is for every other pane. Collie
+recognises such a program on tmux and on Herdr; on Herdr it works it out from the screen and the running process.
 
 The X at the top, the Back button at the bottom on a phone, and the phone's own back gesture all
 close the zoomed output. Zooming changes nothing on the computer. The pane keeps its size in the

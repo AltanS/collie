@@ -419,6 +419,8 @@ export const zh: Dictionary = {
   "settings.display.wrap.label": "自动换行",
   "settings.display.wrap.hint":
     "关闭后整个窗格按原始列宽渲染，通过水平平移查看。表格无需关闭此项：开启自动换行时，表格会单独平移。",
+  "settings.display.wrap.fullScreen":
+    "不适用于此窗格：有程序正在绘制整个屏幕，因此各行保持完整，通过水平平移查看。",
   "settings.display.tapToType.label": "点击唤起键盘",
   "settings.display.tapToType.hint":
     "开启后点击镜像任意位置均弹出键盘。关闭后镜像以文档模式交互，仅点击输入框时调出键盘。",

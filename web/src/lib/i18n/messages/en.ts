@@ -483,6 +483,8 @@ export const en = {
   "settings.display.wrap.label": "Wrap lines",
   "settings.display.wrap.hint":
     "Off pans the whole pane, column-faithful. You no longer need it for a table. A table pans by itself while Wrap is on.",
+  "settings.display.wrap.fullScreen":
+    "Not applied to this pane: a program draws the whole screen, so its lines stay whole and pan sideways.",
   "settings.display.tapToType.label": "Tap to type",
   "settings.display.tapToType.hint":
     "On, tapping the mirror anywhere opens the keyboard. Off, the mirror behaves like a document. Taps land on the text and only the composer opens the keyboard.",

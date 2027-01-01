@@ -69,6 +69,7 @@ import { shortcutTarget } from "@/lib/shortcuts/target";
 import { cn } from "@/lib/utils";
 import { parseAnsi } from "@/lib/ansi";
 import { splitLines } from "@/lib/blocks";
+import { isFullScreen } from "@/lib/full-screen";
 import { adapterFor, buildBlocks, rendersNativeMirror } from "@/lib/harness";
 import { waitingQuestionNote } from "@/lib/question-waiting";
 import { blockOwnsKeyboard } from "@/lib/harness/dialog-contract";
@@ -438,6 +439,10 @@ export function AgentChat({
   const [screenForced, setScreenForced] = useState(false);
   const grammarsOn = !prefs.rawTerminal && !screenForced;
   const isShell = agent?.kind === "shell";
+  // A program's own full screen keeps its rows whole and opens at the top one, whatever Wrap says; the
+  // display sheet tells the operator so (lib/full-screen.ts).
+  const fullScreen = isFullScreen(agent);
+  const wrap = prefs.wrap && !fullScreen;
   // A bare shell that just became an agent pane. The hook is the EDGE and nothing else: opening a
   // pane that has been running Claude for an hour announces nothing, because this mount never
   // watched it turn over (hooks/use-agent-start.ts).
@@ -1312,6 +1317,19 @@ export function AgentChat({
   useEffect(() => {
     setCurrentMatch(0); // a fresh query starts from the first match
   }, [findQuery]);
+  // A full-screen program has no tail to scroll back to, so Find's freeze is ended by closing it, also when
+  // the program ended while Find was open. A program that takes the screen under an open Find leaves it frozen.
+  const findOverProgram = useRef(false);
+  useEffect(() => {
+    if (findOpen) {
+      if (!fullScreen) return;
+      findOverProgram.current = true;
+      setFollowing(false);
+    } else if (fullScreen || findOverProgram.current) {
+      findOverProgram.current = false;
+      setFollowing(true);
+    }
+  }, [fullScreen, findOpen]);
   const handleMatchCount = useCallback((n: number) => {
     setMatchCount(n);
     setCurrentMatch((c) => (n === 0 ? 0 : Math.min(c, n - 1)));
@@ -3577,6 +3595,7 @@ export function AgentChat({
               clearBand={0}
               clearBottom={floatingClear}
               dep={display}
+              follow={!fullScreen}
               onAtBottomChange={setFollowing}
               hasNew={hasNew}
               // `pt-0`, stated and not merely omitted — ChatMessageList's own base is `px-3 py-4`,
@@ -3691,7 +3710,7 @@ export function AgentChat({
                   <AnsiOutput
                     text={display}
                     logicalText={shown.logicalText}
-                    wrap={prefs.wrap}
+                    wrap={wrap}
                     fontSize={prefs.fontSize}
                     query={findOpen ? findQuery : ""}
                     currentMatch={findOpen ? currentMatch : -1}
@@ -3823,7 +3842,7 @@ export function AgentChat({
                   : {
                       facts: cannotTell,
                       lines: screenLines,
-                      wrap: prefs.wrap,
+                      wrap,
                       ring: cannotTellRing,
                       onArrived: () => composerRef.current?.markArrived() ?? Promise.resolve("failed"),
                       onClose: () => composerRef.current?.closeCannotTell(),
@@ -3851,7 +3870,7 @@ export function AgentChat({
               signInPending={signInPending}
               stale={actsDisabledByCache}
               composing={composing}
-              wrap={prefs.wrap}
+              wrap={wrap}
               faceClassName={mirrorFace.className}
               faceStyle={mirrorFace.style}
               onClick={focusFromMirror}
@@ -4109,7 +4128,7 @@ export function AgentChat({
                   onTokenStrip={setTokenStripOpen}
                   held={agent?.held}
                   // The screen a held row that waited two minutes shows under its label (M102 spec 12).
-                  heldScreen={{ lines: screenLines, wrap: prefs.wrap }}
+                  heldScreen={{ lines: screenLines, wrap }}
                   // Stop on the belt (M68 spec 02): the bridge says the profile has an interrupt key (live
                   // while the turn runs, dimmed otherwise). The rule is lib/harness-bar.ts `stopFor`; a gone pane or a read-only device has none.
                   stopOffered={stopFor(agent) && !gone && !readOnly}
@@ -4350,6 +4369,7 @@ export function AgentChat({
             mirrorNative={mirrorNative}
             setMirrorNative={setMirrorNative}
             setWrap={setWrap}
+            fullScreen={fullScreen}
             stepFontSize={stepFontSize}
             setRawTerminal={setRawTerminal}
             setTapToFocus={setTapToFocus}

@@ -227,3 +227,79 @@ describe("useAutoScroll — resize-induced scroll is not a user scroll (#155)", 
     expect(onAtBottomChange).toHaveBeenLastCalledWith(false);
   });
 });
+
+// A pane a full-screen program draws (#977): its start is the top row, so the list opens there and
+// nothing that arrives moves it.
+describe("useAutoScroll — a list that does not follow", () => {
+  const scrollTo = vi.fn();
+  beforeEach(() => {
+    observers = [];
+    vi.stubGlobal("ResizeObserver", MockResizeObserver);
+    Element.prototype.scrollTo = scrollTo;
+    scrollTo.mockClear();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const seen = vi.fn();
+  function Switching({ follow, dep }: { follow?: boolean; dep: string }) {
+    const { scrollRef, onScroll, scrollToBottom, scrollToChild, isAtBottom } = useAutoScroll<HTMLDivElement>({ dep, follow, onAtBottomChange: seen });
+    return (
+      <div>
+        <div ref={scrollRef} onScroll={onScroll} data-testid="scroll">
+          body
+        </div>
+        <button type="button" onClick={scrollToBottom} data-testid="jump">
+          {isAtBottom ? "at rest" : "away"}
+        </button>
+        <button type="button" onClick={() => scrollToChild(scrollRef.current, true)} data-testid="child">
+          child
+        </button>
+      </div>
+    );
+  }
+  const TOP = [{ top: 0, behavior: "auto" }];
+
+  it("opens at the top and stays there through new content, a resize, a scroll and a jump", () => {
+    const { getByTestId, rerender } = render(<Switching follow={false} dep="a" />);
+    const el = getByTestId("scroll");
+    setMetrics(el, { scrollHeight: 1000, clientHeight: 300, scrollTop: 0 });
+    expect(scrollTo.mock.calls).toEqual([TOP]);
+    seen.mockClear();
+    rerender(<Switching follow={false} dep="b" />);
+    act(() => fireResize(el));
+    fireEvent.scroll(el);
+    fireEvent.click(getByTestId("jump"));
+    expect(scrollTo.mock.calls).toEqual([TOP]);
+    // Not at the bottom, and still nothing says the reader left the live output.
+    expect(seen).not.toHaveBeenCalled();
+    expect(getByTestId("jump").textContent).toBe("at rest");
+  });
+
+  it("moves to a child without reporting the reader away", () => {
+    const { getByTestId } = render(<Switching follow={false} dep="a" />);
+    scrollTo.mockClear();
+    seen.mockClear();
+    fireEvent.click(getByTestId("child"));
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(seen).not.toHaveBeenCalled();
+    expect(getByTestId("jump").textContent).toBe("at rest");
+  });
+
+  it("goes to the top when a program takes the screen, and back to the tail when it ends", () => {
+    const { getByTestId, rerender } = render(<Switching dep="a" />);
+    const el = getByTestId("scroll");
+    setMetrics(el, { scrollHeight: 1000, clientHeight: 300, scrollTop: 100 });
+    // The reader had scrolled away in the shell.
+    fireEvent.scroll(el);
+    expect(getByTestId("jump").textContent).toBe("away");
+    scrollTo.mockClear();
+    seen.mockClear();
+    rerender(<Switching follow={false} dep="a" />);
+    expect(scrollTo.mock.calls).toEqual([TOP]);
+    expect(seen.mock.calls).toEqual([[true]]);
+    expect(getByTestId("jump").textContent).toBe("at rest");
+    scrollTo.mockClear();
+    rerender(<Switching follow dep="a" />);
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 1000, behavior: "auto" });
+  });
+});

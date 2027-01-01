@@ -17,6 +17,7 @@ import { handOf, useDisplayPrefs } from "@/hooks/use-display-prefs";
 import { useLocale } from "@/hooks/use-locale";
 import { usePaneScreen } from "@/hooks/use-pane-screen";
 import { commandsFor } from "@/lib/agent-commands";
+import { isFullScreen } from "@/lib/full-screen";
 import { parseAnsi } from "@/lib/ansi";
 import type { BeltIntent } from "@/lib/belt-intent";
 import { splitLines } from "@/lib/blocks";
@@ -186,6 +187,7 @@ export function PaneColumnBody({
   const feed = useChatWindow({ paneId: pane.paneId, scope, instance: pane.instance, enabled: chat, seen: false });
   const screenText = usePaneScreen(pane.paneId, scope, !chat && !gridless);
   const lines = useMemo(() => (screenText === null ? [] : splitLines(parseAnsi(screenText))), [screenText]);
+  const fullScreen = isFullScreen(pane);
   const listRef = useRef<ChatMessageListHandle>(null);
   const address = paneScopeKey(scope, pane.paneId);
   const commands = commandsFor(pane.agent, operatorCommands);
@@ -240,9 +242,9 @@ export function PaneColumnBody({
             savedCopy={null}
           />
         ) : (
-          <ChatMessageList ref={listRef} clearBand={0} dep={screenText} className="h-full px-3 pb-[max(0.75rem,var(--tail-room,0px))] pt-0">
+          <ChatMessageList ref={listRef} clearBand={0} dep={screenText} follow={!fullScreen} className="h-full px-3 pb-[max(0.75rem,var(--tail-room,0px))] pt-0">
             {lines.length > 0 ? (
-              <RawMirror lines={lines} wrap={prefs.wrap} className="rounded-none px-0" />
+              <RawMirror lines={lines} wrap={prefs.wrap && !fullScreen} className="rounded-none px-0" />
             ) : (
               <div className="py-16 text-center text-sm text-muted-foreground">{t("chat.output.empty")}</div>
             )}

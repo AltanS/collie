@@ -77,6 +77,8 @@ export interface PaneViewControl {
 interface DisplayPrefsContentProps {
   prefs: DisplayPrefs;
   setWrap: (wrap: boolean) => void;
+  /** A program draws this pane's whole screen, so Wrap is not applied to it (lib/full-screen.ts). */
+  fullScreen?: boolean;
   stepFontSize: (delta: number) => void;
   setRawTerminal: (raw: boolean) => void;
   setTapToFocus: (tapToFocus: boolean) => void;
@@ -226,6 +228,7 @@ function ViewRow({ view }: { view: PaneViewControl }) {
 export function DisplayPrefsContent({
   prefs,
   setWrap,
+  fullScreen = false,
   stepFontSize,
   setRawTerminal,
   setTapToFocus,
@@ -300,7 +303,7 @@ export function DisplayPrefsContent({
           <TextSizeRow size={prefs.fontSize} min={FONT_MIN} max={FONT_MAX} step={stepFontSize} />
           <Row
             label={t("settings.display.wrap.label")}
-            hint={t("settings.display.wrap.hint")}
+            hint={t(fullScreen ? "settings.display.wrap.fullScreen" : "settings.display.wrap.hint")}
             htmlFor="pref-wrap"
             control={
               <Switch

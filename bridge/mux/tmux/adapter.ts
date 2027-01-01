@@ -203,7 +203,7 @@ const TMUX_CAPABILITIES = declareCapabilities({
     agentSessionRef:
       "Pane history reads the agent's own session log, and tmux supplies no reference to one. It is absent here, not empty.",
     gridScrollback:
-      "`capture-pane -S` reaches behind the viewport as far as the pane's history-limit allows; a pane on the alternate screen has no history to reach, exactly as on Herdr.",
+      "`capture-pane -S` reaches behind the viewport as far as the pane's history-limit allows; a pane on the alternate screen answers with its own screen alone, exactly as on Herdr.",
     createSpace: "A new space is a new tmux session on the same server. It is created detached, so nothing the operator is looking at moves.",
     sendKeys:
       "tmux sends every key in Collie's alphabet. It has no Super/Command key, so a `meta` chord is refused — tmux's `M-` is Alt, which Collie already spells `alt`. Ctrl+Enter is refused too: tmux delivers it as a plain Enter.",
@@ -352,15 +352,23 @@ export class TmuxMux implements MuxAdapter {
    * ANSI parser renders tmux's grid unchanged and Collie still runs no terminal emulator. Without it
    * tmux hands back plain text, which is exactly what `styling:"strip"` asks for — the contract's
    * request is a real branch, not a field nobody reads.
+   *
+   * The pane's own `alternate_on` and height come back in the same call, on the line above the capture.
+   * `-S` on the alternate screen still reaches the history the SHELL left (probed on 3.8: `less` over a
+   * used shell read 103 rows on a 30-row pane, the shell's output on top), so there the screen is the
+   * last `pane_height` rows and nothing above them.
    */
   async readGrid(paneId: string, request: MuxGridRequest): Promise<MuxOutcome<MuxGrid>> {
-    const args = ["capture-pane", "-p", "-t", paneId];
+    const args = ["display-message", "-p", "-t", paneId, "-F", "#{alternate_on} #{pane_height}", ";"];
+    args.push("capture-pane", "-p", "-t", paneId);
     if (request.styling === "preserve") args.push("-e");
     // `-S -N` starts the capture N lines above the viewport; tmux clamps to what it kept.
     if (request.scope === "recent") args.push("-S", `-${String(Math.max(1, request.lines))}`);
     const result = await this.attemptRun(args);
     if (!result.ok) return result;
-    const captured = result.value.stdout.replace(/\n$/u, "").split("\n");
+    const [facts = "", ...rows] = result.value.stdout.replace(/\n$/u, "").split("\n");
+    const [alternate, height] = facts.split(" ");
+    const captured = alternate === "1" ? rows.slice(-Number(height)) : rows;
     const kept = captured.slice(Math.max(0, captured.length - request.lines));
     const text = kept.join("\n");
     return muxOk({
@@ -1073,8 +1081,10 @@ function toMuxPane(
     if (window !== undefined && !window.autoNamed) pane.tabNamed = true;
   }
   // What a `recent` read can yield: the history tmux kept, plus the viewport it sits behind. This is
-  // the mirror's only reliable "is there more" signal, and tmux reports both halves exactly.
-  pane.readableLines = raw.historySize + raw.height;
+  // the mirror's only reliable "is there more" signal, and tmux reports both halves exactly. On the
+  // alternate screen that history is the shell's, so a read there is the viewport (see `readGrid`).
+  pane.readableLines = raw.alternate ? raw.height : raw.historySize + raw.height;
+  if (raw.alternate) pane.fullScreen = true;
   // The raw fact, reported as one: `pane_current_command` is what tmux sees in the foreground this
   // second, which is NOT who runs here (the header, and ../types.ts § MuxPane.agent). `agent` above
   // stays `"shell"` whatever this says.

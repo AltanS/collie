@@ -344,6 +344,12 @@ small logger that printed every `SIGWINCH` it got). Collie calls neither method.
 
 `agent_status` ∈ `idle | working | blocked | done | unknown`. Panes without an agent omit/null `agent`.
 
+**No record says that a program is on the alternate screen** (checked against the 0.9.5 schema and live,
+2026-12-29). While one is, `scroll.max_offset_from_bottom` reads 0, even over a shell that has scrollback,
+and the count comes back when the program ends. `pane.process_info` carries `shell_pid` and
+`foreground_process_group_id`, equal while the shell itself is in front. Collie's rule for
+`fullScreen` is built from these ([MUX_CONTRACT.md](MUX_CONTRACT.md)).
+
 **Herdr 0.9's API status is not its terminal client's unread status.** A completed agent can be
 `idle` on the API while the terminal client shows `done`: the client projects that from its own
 acknowledgements and `state_change_seq` (v0.9.0,

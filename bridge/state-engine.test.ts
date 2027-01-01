@@ -1662,6 +1662,29 @@ describe("StateEngine — pane capability fields", () => {
     expect(engine.current().agents[0]!.readableLines).toBe(51);
   });
 
+  test("fullScreen rides to the wire only for the pane whose multiplexer said it", async () => {
+    const { herdr, engine, poll } = makeEngine();
+    herdr.panes = ["w1:p1", "w1:p2"].map((id) => {
+      const p = pane(id, "w1", "unknown", null);
+      p.scroll = { offset_from_bottom: 0, max_offset_from_bottom: 0, viewport_rows: 3 };
+      return p;
+    });
+    Object.assign(herdr, {
+      processInfo: async (paneId: string) => ({
+        pane_id: paneId,
+        shell_pid: 5,
+        foreground_process_group_id: paneId === "w1:p1" ? 9 : 5,
+      }),
+      readPane: async (paneId: string) => ({ pane_id: paneId, text: "top\nmiddle\nfoot", truncated: false, revision: 1 }),
+    });
+    await poll();
+    const wire = engine.current().shellPanes.map((view) => toPaneWire(view, () => false));
+    expect(wire.map((view) => [view.paneId, Object.hasOwn(view, "fullScreen"), view.fullScreen])).toEqual([
+      ["w1:p1", true, true],
+      ["w1:p2", false, undefined],
+    ]);
+  });
+
   test("omits readableLines when the server doesn't report scroll (older Herdr)", async () => {
     const { herdr, engine, poll } = makeEngine();
     herdr.panes = [pane("w1:p1", "w1", "idle", "claude")];

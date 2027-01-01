@@ -393,6 +393,8 @@ export const pt: Dictionary = {
   "settings.fonts.system": "Padrão do sistema",
   "settings.display.wrap.label": "Quebrar linhas",
   "settings.display.wrap.hint": "Desativado move todo o painel, mantendo as colunas. Você não precisa mais disso para uma tabela: ela se move sozinha com a quebra ativada.",
+  "settings.display.wrap.fullScreen":
+    "Não se aplica a este painel: um programa desenha a tela inteira, então as linhas ficam inteiras e se movem na horizontal.",
   "settings.display.tapToType.label": "Tocar para digitar",
   "settings.display.tapToType.hint": "Ativado, tocar em qualquer lugar do espelho abre o teclado. Desativado, o espelho funciona como um documento: os toques selecionam o texto e só o editor abre o teclado.",
   "settings.display.fullReply.hint": "O terminal de um agente não guarda histórico de rolagem, então uma resposta longa perde o início. Ativado, essa resposta aparece completa a partir do log do próprio agente, no lugar das linhas que ocupa.",

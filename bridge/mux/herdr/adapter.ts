@@ -105,6 +105,11 @@ const CSI_PATTERN = /\u001b\[[0-?]*[ -/]*[@-~]/g;
  * the window gets one old read, and the next request asks again.
  */
 export const SCROLL_STATE_MEMO_MS = 1_000;
+/**
+ * How many blank rows a full-screen program may leave at the foot when it is first seen
+ * ({@link HerdrMux} § drawsWholeScreen): an empty status or message line and one row of padding.
+ */
+const BLANK_FOOT_ROWS = 2;
 /** Whether {@link HerdrMux.pasteBlock} keeps a character: the line break, or not a control byte (C0, DEL, C1). */
 function pasteKeeps(ch: string): boolean {
   const code = ch.codePointAt(0) ?? 0;
@@ -240,6 +245,11 @@ export class HerdrMux implements MuxAdapter {
   private supportsSplit = true;
   /** False once Herdr answered that it does not know `workspace.move` or `tab.move` (ADR 0202). */
   private supportsMove = true;
+  /** False once Herdr answered that it does not know `pane.process_info`. */
+  private supportsProcessInfo = true;
+
+  /** Per pane, the foreground process group last seen drawing the whole screen (see `drawsWholeScreen`). */
+  private readonly fullScreenGroup = new Map<string, number>();
 
   /** Per pane, the last `pane.get` scroll answer (in flight or settled) and when it stops standing. */
   private readonly scrollByPane = new Map<string, { until: number; scroll: Promise<NonNullable<WirePane["scroll"]> | null> }>();
@@ -280,8 +290,9 @@ export class HerdrMux implements MuxAdapter {
     const wire = await this.fetchWire();
     const spaceById = new Map(wire.workspaces.map((w) => [w.workspace_id, w]));
     const tabById = new Map(wire.tabs.map((t) => [t.tab_id, t]));
+    const panes = await this.withOwnClaudeSessions(wire.panes.map((p) => toMuxPane(p, spaceById, tabById)));
     return {
-      panes: await this.withOwnClaudeSessions(wire.panes.map((p) => toMuxPane(p, spaceById, tabById))),
+      panes: await this.withFullScreen(panes, new Map(wire.panes.map((p) => [p.pane_id, p.scroll]))),
       spaces: wire.workspaces.map((w) => toMuxSpace(w)),
       tabs: wire.tabs.map(toMuxTab),
     };
@@ -305,6 +316,61 @@ export class HerdrMux implements MuxAdapter {
         return own === null ? pane : { ...pane, agentSession: { kind: "id", value: own } };
       }),
     );
+  }
+
+  /** Marks the panes a program draws whole ({@link drawsWholeScreen}). Every other pane is untouched. */
+  private withFullScreen(panes: MuxPane[], scrolls: ReadonlyMap<string, WirePane["scroll"]>): Promise<MuxPane[]> {
+    for (const paneId of this.fullScreenGroup.keys()) if (!scrolls.has(paneId)) this.fullScreenGroup.delete(paneId);
+    return Promise.all(
+      panes.map(async (pane) => ((await this.drawsWholeScreen(pane, scrolls.get(pane.paneId))) ? { ...pane, fullScreen: true } : pane)),
+    );
+  }
+
+  /**
+   * Whether a program, not the shell, draws this pane's whole screen.
+   *
+   * Herdr's API has no field for the alternate screen (schema of 0.9.5), so this is a rule over facts it
+   * does report, and all of them have to hold: no agent, no scrollback (Herdr reports 0 for the alternate
+   * screen even over a used shell), a foreground process group that is not the shell's, which is what a
+   * fresh or cleared shell fails, and rows drawn down to the foot of the screen. The last is asked once per
+   * program: a picker that filters its list to three rows is still the same program.
+   *
+   * Known wrong yes: a command still running that printed about one screenful into an empty pane, until a
+   * row scrolls off or it ends. Known wrong no: a program started with `exec` or as the pane's own command
+   * (its group is the shell's), and one that leaves more than {@link BLANK_FOOT_ROWS} rows blank from the
+   * start. A screen lower than {@link BLANK_FOOT_ROWS} + 1 rows is "cannot tell". So is an answer that is
+   * missing or fails, which is no fact for a program not yet known and leaves a known one as it was.
+   */
+  private async drawsWholeScreen(pane: MuxPane, scroll: WirePane["scroll"]): Promise<boolean> {
+    const { paneId } = pane;
+    if (pane.agent !== "shell" || !scroll || scroll.max_offset_from_bottom !== 0) {
+      this.fullScreenGroup.delete(paneId);
+      return false;
+    }
+    if (!this.supportsProcessInfo) return false;
+    try {
+      const { shell_pid: shell, foreground_process_group_id: group } = await this.client.processInfo(paneId);
+      if (shell == null || group == null) return this.fullScreenGroup.has(paneId);
+      if (group === shell) {
+        this.fullScreenGroup.delete(paneId);
+        return false;
+      }
+      if (this.fullScreenGroup.get(paneId) === group) return true;
+      this.fullScreenGroup.delete(paneId);
+      const rows = scroll.viewport_rows;
+      const drawn = (await this.client.readPane(paneId, "visible", rows, "ansi")).text.replace(CSI_PATTERN, "").trimEnd();
+      // The floor keeps a very low pane from passing on one or two printed lines.
+      const least = Math.max(rows - BLANK_FOOT_ROWS, BLANK_FOOT_ROWS + 1);
+      if (drawn === "" || drawn.split("\n").length < least) return false;
+      this.fullScreenGroup.set(paneId, group);
+      return true;
+    } catch (err) {
+      if (this.supportsProcessInfo && err instanceof Error && err.message.includes("unknown variant")) {
+        this.supportsProcessInfo = false;
+        console.log("[state] herdr predates pane.process_info — full-screen programs are not told apart");
+      }
+      return this.fullScreenGroup.has(paneId);
+    }
   }
 
   /**

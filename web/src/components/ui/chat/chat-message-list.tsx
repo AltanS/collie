@@ -65,6 +65,8 @@ export interface ChatMessageListHandle {
 interface ChatMessageListProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Changing this value re-pins the list to the bottom (pass your message count / latest text). */
   dep?: unknown;
+  /** False opens the list at its top and never pins it to the tail (useAutoScroll § follow). */
+  follow?: boolean;
   /** Fires when the user reaches / leaves the bottom — lets the parent follow or freeze content. */
   onAtBottomChange?: (atBottom: boolean) => void;
   /** Dot the "jump to latest" button when newer output arrived while you were scrolled up. */
@@ -107,7 +109,7 @@ interface ChatMessageListProps extends React.HTMLAttributes<HTMLDivElement> {
 // after an action, and reports at-bottom changes so the parent can freeze content while you read.
 const ChatMessageList = React.forwardRef<ChatMessageListHandle, ChatMessageListProps>(
   function ChatMessageList(
-    { className, children, dep, onAtBottomChange, hasNew, clearBand, overlay, overlayClassName, overlayStyle, clearBottom = 0, holdRoom = 0, style, ...props },
+    { className, children, dep, follow, onAtBottomChange, hasNew, clearBand, overlay, overlayClassName, overlayStyle, clearBottom = 0, holdRoom = 0, style, ...props },
     ref,
   ) {
     useLocale();
@@ -116,6 +118,7 @@ const ChatMessageList = React.forwardRef<ChatMessageListHandle, ChatMessageListP
       useAutoScroll<HTMLDivElement>({
         dep,
         reserve: room,
+        follow,
         onAtBottomChange,
       });
 

@@ -164,9 +164,12 @@ export interface WireForegroundProcess {
 }
 
 /** Raw wire shape of `pane.process_info`. Only `pane_id` is required by the schema; a pane
- *  whose processes Herdr cannot list answers without the foreground group. */
+ *  whose processes Herdr cannot list answers without the foreground group. The group equals
+ *  `shell_pid` while the shell itself is in front (probed on 0.9.5, macOS and Linux). */
 export interface WireProcessInfo {
   pane_id: string;
+  shell_pid?: number | null;
+  foreground_process_group_id?: number | null;
   foreground_processes?: WireForegroundProcess[] | null;
 }
 

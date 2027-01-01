@@ -442,6 +442,8 @@ export const es: Dictionary = {
   "settings.display.wrap.label": "Ajuste de línea",
   "settings.display.wrap.hint":
     "Desactivado desplaza todo el panel manteniendo las columnas. Ya no hace falta para una tabla: con el ajuste activo, una tabla se desplaza por su cuenta.",
+  "settings.display.wrap.fullScreen":
+    "No se aplica a este panel: un programa dibuja toda la pantalla, así que sus líneas quedan enteras y se desplazan en horizontal.",
   "settings.display.tapToType.label": "Tocar para escribir",
   "settings.display.tapToType.hint":
     "Si esta activo, pulsar en cualquier parte abre el teclado. Si no, funciona como documento de texto y solo el editor abre el teclado.",

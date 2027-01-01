@@ -41,6 +41,7 @@ export const PANE_REACH = {
   sessionName: "read",
   agentTitle: "read",
   readableLines: "read",
+  fullScreen: "read",
   tabLabel: "read",
   soleTabName: "read",
   tabPosition: "read",

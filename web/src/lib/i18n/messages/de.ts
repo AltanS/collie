@@ -445,6 +445,8 @@ export const de: Dictionary = {
   "settings.display.wrap.label": "Zeilenumbruch",
   "settings.display.wrap.hint":
     "Deaktiviert: Das ganze Pane bleibt spaltentreu und wird horizontal gescrollt. Für eine Tabelle ist das nicht mehr nötig: Bei aktivem Zeilenumbruch scrollt eine Tabelle für sich.",
+  "settings.display.wrap.fullScreen":
+    "Gilt nicht für dieses Pane: Ein Programm zeichnet den ganzen Bildschirm. Seine Zeilen bleiben ganz und werden horizontal gescrollt.",
   "settings.display.tapToType.label": "Tippen zum Schreiben",
   "settings.display.tapToType.hint":
     "Aktiv: Antippen des Spiegels öffnet überall die Tastatur. Deaktiviert: Spiegel bleibt Textanzeige, Tastatur öffnet nur im Eingabefeld.",
