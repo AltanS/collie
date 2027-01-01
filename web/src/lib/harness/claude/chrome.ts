@@ -403,13 +403,15 @@ function tailNamesAMenu(text: string, texts: string[]): boolean {
 // while background tasks run (the 2026-10-16 incident on lane 8788, the agents panel under the box). A modal's footer says "Esc to cancel" / "to close" /
 // "to select", never these. The footer is clipped with "…" on a narrow pane, so "esc to inter…" is
 // the same hint cut short, and so is "esc to interrupt…", where the clip fell on the separator after
-// the whole hint (namesAModalKey folds the " ·…" form of that clip into this one).
-const ESC_TO_INTERRUPT = /^esc to (?:interrupt…?|i(?:n(?:t(?:e(?:r(?:r(?:u(?:p)?)?)?)?)?)?)?…|…)$/i;
-const DOWN_TO_MANAGE = /^↓ to (?:manage…?|m(?:a(?:n(?:a(?:g)?)?)?)?…|…)$/i;
-const DOWN_TO_VIEW = /^↓ to (?:view…?|v(?:i(?:e)?)?…)$/i;
+// the whole hint (namesAModalKey folds the " ·…" form of that clip into this one). "esc to interrupt …"
+// is that clip with the separator itself replaced. The space is allowed after a WHOLE hint only: the
+// tasks panel's own footer clips to "Enter to view …", which is a dialog's key.
+const ESC_TO_INTERRUPT = /^esc to (?:interrupt(?: ?…)?|i(?:n(?:t(?:e(?:r(?:r(?:u(?:p)?)?)?)?)?)?)?…|…)$/i;
+const DOWN_TO_MANAGE = /^↓ to (?:manage(?: ?…)?|m(?:a(?:n(?:a(?:g)?)?)?)?…|…)$/i;
+const DOWN_TO_VIEW = /^↓ to (?:view(?: ?…)?|v(?:i(?:e)?)?…)$/i;
 // Claude Code 2.1.301 with the tasks pill focused (one ↓ from the box, lab 2026-10-16): the mode
 // row's last segment reads "Enter to view tasks", or that hint cut short.
-const ENTER_TO_VIEW_TASKS = /^enter to (?:view tasks…?|view t(?:a(?:s(?:k)?)?)?…|v(?:i(?:e(?:w)?)?)?…)$/i;
+const ENTER_TO_VIEW_TASKS = /^enter to (?:view tasks(?: ?…)?|view t(?:a(?:s(?:k)?)?)?…|v(?:i(?:e(?:w)?)?)?…)$/i;
 
 // Claude Code 2.1.291 prints "ctrl+g to edit in <editor>" while the draft holds more than one line:
 // right-aligned on the statusline's row, or on a row of its own at 40 columns
