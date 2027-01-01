@@ -157,6 +157,27 @@ function wordsOf(entry: TranscriptEntry): string {
   return entry.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n");
 }
 
+/** The longest text the bridge puts on a queue card whole (`MAX_QUEUED_CHARS` in bridge/journal/claude.ts). */
+const QUEUE_CARD_CHARS = 200;
+
+/** Whether a queue card's text is the cut start of the message `sent`, made as the bridge makes it. */
+function cutOf(card: string, sent: string): boolean {
+  const words = sent.trim();
+  return words.length > QUEUE_CARD_CHARS && card.trim() === `${words.slice(0, QUEUE_CARD_CHARS - 1).trimEnd()}…`;
+}
+
+/**
+ * Whether a queue card stands for the line: its text is all of the message, or its cut start. Two messages may
+ * start alike, so a cut card counts only when no fewer cards than waiting lines have that start: with fewer, no
+ * card says whose it is, and the lines stay.
+ */
+function onCard(line: PendingLine, pending: readonly PendingLine[], queued: readonly string[]): boolean {
+  if (queued.some((card) => card.trim() === line.text.trim())) return true;
+  const cards = queued.filter((card) => cutOf(card, line.text));
+  const waiting = pending.filter((other) => other.handover === true && cards.some((card) => cutOf(card, other.text)));
+  return cards.length > 0 && cards.length >= waiting.length;
+}
+
 /** What {@link unmatched} finds: the lines still to draw, and the request ids the thread has caught up with. */
 export interface PendingSplit {
   open: PendingLine[];
@@ -183,7 +204,7 @@ export function unmatched(
   const live: PendingLine[] = [];
   const done: string[] = [];
   for (const line of pending) {
-    if (now - line.at > PENDING_KEEP_MS || (line.handover === true && (now - line.at > HANDOVER_KEEP_MS || queued.some((text) => text.trim() === line.text.trim())))) {
+    if (now - line.at > PENDING_KEEP_MS || (line.handover === true && (now - line.at > HANDOVER_KEEP_MS || onCard(line, pending, queued)))) {
       done.push(line.requestId);
       continue;
     }
