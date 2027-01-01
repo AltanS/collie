@@ -124,6 +124,10 @@ function lifted(block: Block): Lifted | null {
       const m = dialogModelOf(block, "menu")!;
       return { kind: "menu", blockKind: "menu", labels: m.actions.map((a) => a.label), signature: DIALOG_CONTRACT.menu.signature(m), region: DIALOG_CONTRACT.menu.region(m), hashText: DIALOG_CONTRACT.menu.signature(m) };
     }
+    case "read-only-dialog":
+      // Recognition without a send path: the kind owns the keyboard, but this build wires no answer
+      // controls, so it mints no Ask and no `/api/ask` route can ever be reached for it.
+      return null;
     default:
       return null;
   }
@@ -146,7 +150,8 @@ export function hashDialogsAs(view: ((text: string) => string) | null): void {
   hashView = view ?? ((text) => text);
 }
 
-/** The first dialog a block that owns the keyboard lifted, or null. The unread-dialog card is not one. */
+/** The first dialog a keyboard-owning block lifts into an answerable Ask, or null. The unread and
+ * read-only cards are not ones: neither carries an answer recipe. */
 export function liftDialog(blocks: readonly Block[]): LiftedDialog | null {
   for (const block of blocks) {
     if (!blockOwnsKeyboard(block)) continue;

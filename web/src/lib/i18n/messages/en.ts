@@ -1105,6 +1105,7 @@ export const en = {
   "chat.question.waiting": "Waiting for an answer",
   "chat.question.answerBelow": "Answer in the card below",
   "chat.question.unreadDialog": "Collie cannot read this dialog. Answer it with Keys or in the Terminal view.",
+  "chat.question.readOnlyDialog": "Collie can read this dialog, but it has no answer buttons. Use the Keys pad or the Terminal view.",
   "chat.question.dismissed": "Dismissed",
   "chat.question.multiple": "Pick any that apply",
   "chat.card.output.hide": "Hide output",
@@ -2101,6 +2102,7 @@ export const en = {
   "dialog.menu.levelAria": "{verb} to {label}",
   "dialog.menu.levelCurrentAria": "{label}, current",
   "unreadDialog.caption": "Collie cannot read this screen. You can.",
+  "readOnlyDialog.caption": "Collie can read this dialog but cannot answer it. Use the Keys pad.",
   // Second-tap wording (#339): the first tap arms the key, the second sends it.
   "unreadDialog.confirmKey": "Tap again to send {key}",
   "unreadDialog.confirmDismiss": "Tap again to dismiss",
@@ -4635,7 +4637,7 @@ export type Messages = typeof en;
  * already carries, so the list cannot outlive its translations. Never a way to skip translating a
  * key for good: a key stays here only between a feature and its translation pass.
  */
-export const PENDING_TRANSLATION = [] as const satisfies readonly MessageKey[];
+export const PENDING_TRANSLATION = ["readOnlyDialog.caption", "chat.question.readOnlyDialog"] as const satisfies readonly MessageKey[];
 
 /** A key a bundle may leave out until the translation pass. */
 export type PendingKey = (typeof PENDING_TRANSLATION)[number];

@@ -76,8 +76,8 @@ export function exitOfGuard(status: "sent" | "changed" | "error"): AnswerExitWhy
 const SEP = "\u0000";
 
 /**
- * The identity of one dialog card, for the exit's key: the kind and the dialog's own words. Null for
- * the unread card, which is an exit itself. Two derivations of the same dialog give the same key while
+ * The identity of one answerable dialog card, for the exit's key: the kind and the dialog's own
+ * words. Null for the key-only cards, which open no answer exit. Two derivations of the same dialog give the same key while
  * a row outside its words ticks; another dialog (another question, subject or set of options) does not.
  */
 export function dialogExitKey<K extends DialogKind>(kind: K, model: DialogModels[K]): string | null {
@@ -86,10 +86,11 @@ export function dialogExitKey<K extends DialogKind>(kind: K, model: DialogModels
 }
 
 function wordsOf(kind: DialogKind, model: DialogModels[DialogKind]): string[] | null {
-  // `in` narrows the union by a field each kind alone carries, so no assertion is needed.
+  // The two `in` tests are jointly unique to PromptModel: read-only has `family` but no `question`,
+  // and the other question-shaped models have no `family`. No assertion is needed.
   switch (kind) {
     case "prompt-select":
-      if (!("family" in model)) return null;
+      if (!("family" in model) || !("question" in model)) return null;
       return [
         model.question,
         model.caption ?? "",
@@ -108,6 +109,7 @@ function wordsOf(kind: DialogKind, model: DialogModels[DialogKind]): string[] | 
       if ("question" in model && "options" in model) return [model.phase, model.question, ...model.options.map((o) => o.label)];
       return [model.phase];
     case "unread-dialog":
+    case "read-only-dialog":
       return null;
   }
 }

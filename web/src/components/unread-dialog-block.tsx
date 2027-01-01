@@ -22,7 +22,7 @@ export interface UnreadDialogBlockProps {
    * the card a send refusal opened on a screen Collie cannot read (M102 spec 03): it has no declared key.
    */
   cancel: UnreadDialogModel | null;
-  /** The whole pane's styled lines — rendered verbatim under the control (see below). */
+  /** The styled lines rendered verbatim under the control: the whole pane for an unread screen, the dialog region for a read-only one. */
   lines: StyledLine[];
   /**
    * Injected send handler (from AgentChat). Presentational contract: this component NEVER touches
@@ -76,15 +76,17 @@ const CORE_FACE: ReadonlyMap<string, IconKey> = new Map<string, IconKey>([
 
 // The UNREAD-DIALOG CARD — one declared key over a screen Collie could not read (.adr/0053).
 //
-// This is the least confident block in the family and it must look it. It claims nothing about the
-// screen: no title lifted, no options, no footer parsed. The caption says what is true ("Collie
-// cannot read this screen. You can.") and the single button says only the KEY, never what the key does — on
-// Muse that key steps back rather than dismisses, so a label promising "cancel" would be a lie on a
-// real harness.
+// This is the least confident block in the family and it must look it. In its unread form it claims
+// nothing about the screen: no title lifted, no options, no footer parsed. The caption says what is
+// true ("Collie cannot read this screen. You can.") and the single button says only the KEY, never what
+// the key does — on Muse that key steps back rather than dismisses, so a label promising "cancel" would
+// be a lie on a real harness. The same panel also renders a recognized read-only dialog with
+// `cancel: null`; then the rows and the missing core-key caps are the whole control surface.
 //
-// The region is the WHOLE pane, mirrored verbatim BY DEFAULT — the screen is the only thing the
-// operator has to read when nothing else is understood, so unlike the four cards that fully replace
-// their region this one never hides it. Same treatment as menu-block.tsx: React text nodes only, and
+// In the unread form the region is the WHOLE pane, mirrored verbatim BY DEFAULT — the screen is the
+// only thing the operator has to read when nothing else is understood, so unlike the four cards that
+// fully replace their region this one never hides it. A read-only caller passes only its dialog region.
+// Same treatment as menu-block.tsx: React text nodes only, and
 // the agent's own terminal colours (MIRROR_SPACE / MIRROR_INVERT, ADR 0002), via the shared
 // RawMirror, wrapped or panned by the device's Wrap lines setting like the pane mirror. PromptPanel's
 // own Terminal toggle (ADR 0056) still applies on top, for a decluttered view with the key control put

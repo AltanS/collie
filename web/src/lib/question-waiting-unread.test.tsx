@@ -9,10 +9,11 @@ import { waitingQuestionNote } from "./question-waiting";
 import type { ChatEntry, ToolCall } from "./types";
 
 // The one state that "Answer in the card below" cannot cover: a question is running and the screen
-// shows a dialog Collie cannot read, so the dock has nothing to tap. The newest running question
-// card then says how to answer it, and nothing else about the notes moves.
+// shows a dialog the dock cannot answer, whether Collie cannot read it or can only read it. The newest
+// running question card then says how to answer it, and nothing else about the notes moves.
 
 const UNREAD = en["chat.question.unreadDialog"];
+const READ_ONLY = en["chat.question.readOnlyDialog"];
 const BELOW = en["chat.question.answerBelow"];
 const WAITING = en["chat.question.waiting"];
 
@@ -33,6 +34,11 @@ const entry = (seq: number, ids: string[]): ChatEntry => ({
 
 const raw: Block = { kind: "raw", lines: [] };
 const unreadBlock: Block = { kind: "unread-dialog", cancel: { key: "Escape", agent: "pi", signature: "s" }, lines: [] };
+const readOnlyBlock: Block = {
+  kind: "read-only-dialog",
+  readOnly: { family: "permission", title: "Exec(sleep)", signature: "dialog rows" },
+  lines: [],
+};
 const selectBlock: Block = {
   kind: "prompt-select",
   prompt: { question: "Which?", options: [], family: "select", coreSignature: "c", signature: "s" },
@@ -69,6 +75,12 @@ describe("waitingQuestionNote with a dialog Collie cannot read", () => {
     expect(waitingQuestionNote(two, [raw], true)).toEqual({ q2: { id: "q2", note: UNREAD } });
     const inOneTurn = [entry(1, ["q1", "q2"])];
     expect(waitingQuestionNote(inOneTurn, [unreadBlock], false)).toEqual({ q2: { id: "q2", note: UNREAD } });
+  });
+
+  it("says the read-only note when the dock shows a dialog it read but cannot answer", () => {
+    expect(waitingQuestionNote(one, [readOnlyBlock], false)).toEqual({ q1: { id: "q1", note: READ_ONLY } });
+    expect(waitingQuestionNote(one, [readOnlyBlock], true)).toEqual({ q1: { id: "q1", note: READ_ONLY } });
+    expect(READ_ONLY).not.toBe(UNREAD);
   });
 
   it("adds nothing with no dialog on the screen", () => {

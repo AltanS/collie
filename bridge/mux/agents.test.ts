@@ -26,26 +26,30 @@ describe("the contract's agent names are the names Collie's readers answer to", 
     }
   });
 
-  test("a name-only agent is accepted, and has no reader or input profile", () => {
+  test("the name-only list is empty because Devin graduated to a screen reader with no input profile", () => {
+    expect(MUX_NAME_ONLY_AGENT_NAMES).toEqual([]);
+    expect(isMuxAgentName("devin")).toBe(true);
+    expect(isMuxTerminalAgentName("devin")).toBe(true);
+    expect(readers().has("devin")).toBe(true);
+    expect(loadProfiles().has("devin")).toBe(false);
+    expect(findProfile(loadProfiles(), "devin") ?? null).toBeNull();
+    expect(MUX_PROFILE_ONLY_AGENT_NAMES).not.toContain("devin");
+    expect(MUX_SCREENLESS_AGENT_NAMES).not.toContain("devin");
+  });
+
+  test("a name-only entry, when one exists, has no reader and no profile: a send to it stays blind", () => {
     const names = readers();
+    const profiled = new Set([...loadProfiles().values()].flatMap((profile) => [profile.id, profile.identity.binary]));
     for (const name of MUX_NAME_ONLY_AGENT_NAMES) {
       expect(isMuxAgentName(name)).toBe(true);
       expect(isMuxTerminalAgentName(name)).toBe(true);
       expect(names.has(name)).toBe(false);
       expect(loadProfiles().has(name)).toBe(false);
+      expect(profiled.has(name)).toBe(false);
+      expect(findProfile(loadProfiles(), name) ?? null).toBeNull();
       expect(MUX_AGENT_NAMES).not.toContain(name);
       expect(MUX_PROFILE_ONLY_AGENT_NAMES).not.toContain(name);
       expect(MUX_SCREENLESS_AGENT_NAMES).not.toContain(name);
-    }
-  });
-
-  test("a name-only name has no reader and no profile, by its id or its binary: a send to it stays blind", () => {
-    const names = readers();
-    const profiled = new Set([...loadProfiles().values()].flatMap((profile) => [profile.id, profile.identity.binary]));
-    for (const name of MUX_NAME_ONLY_AGENT_NAMES) {
-      expect(names.has(name)).toBe(false);
-      expect(profiled.has(name)).toBe(false);
-      expect(findProfile(loadProfiles(), name) ?? null).toBeNull();
     }
   });
 

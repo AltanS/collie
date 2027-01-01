@@ -629,6 +629,11 @@ export function emittableKeySends(block: Block): KeySend[] | null {
           ...(block.menu.nav.leftRight !== undefined ? [...MENU_LEFT_KEYS, ...MENU_RIGHT_KEYS] : []),
         ]),
       ];
+    case "read-only-dialog":
+      // A keyboard-owning kind whose empty key set is intentional: the screen owns the keyboard, but
+      // this build wires no controls that emit into it. Returning [] keeps that fact validated;
+      // null would mean "keyless kind, nothing to check".
+      return [];
     case "unread-dialog":
       // The card's ONE control, and it is a DECLARATION (HarnessAdapter.cancelKey), not something
       // read off the screen. `adapter.buildBlocks` never emits this kind: the printed-key leg runs the
@@ -735,7 +740,7 @@ export const UNPRINTED_KEY_EXCEPTIONS: readonly UnprintedKeyException[] = [
   },
   {
     letter: "f",
-    harnesses: ["agy", "antigravity", "claude", "codex", "grok", "hermes", "kiro", "muse", "omp", "opencode", "pi"],
+    harnesses: ["agy", "antigravity", "claude", "codex", "devin", "grok", "hermes", "kiro", "muse", "omp", "opencode", "pi"],
     dialog: "the unread-dialog card offers its adapter's declared cancel key, on the adapter's own modal evidence",
     steps: ["cancel"],
     keys: ["Escape", "ctrl+c"],
@@ -744,6 +749,7 @@ export const UNPRINTED_KEY_EXCEPTIONS: readonly UnprintedKeyException[] = [
       "web/src/lib/harness/agy/index.ts",
       "web/src/lib/harness/claude/index.ts",
       "web/src/lib/harness/codex/index.ts",
+      "web/src/lib/harness/devin/index.ts",
       "web/src/lib/harness/grok/index.ts",
       "web/src/lib/harness/hermes/index.ts",
       "web/src/lib/harness/kiro/index.ts",
@@ -800,6 +806,8 @@ function blockTitle(block: Block): string {
       const boxed = /^╭─ (.+?) ─+╮\n/u.exec(block.multi.regionSignature)?.[1];
       return boxed ?? (block.multi.phase === "checkbox" ? block.multi.question : "");
     }
+    case "read-only-dialog":
+      return block.readOnly.title;
     default:
       return "";
   }
@@ -1284,7 +1292,7 @@ export function describeAdapterConformance(
           it.todo(`adapter lifts no ${kind} blocks from its own fixtures`);
           continue;
         }
-        // `kind` is the UNION here, so addressing the table with it would intersect the five models
+        // `kind` is the UNION here, so addressing the table with it would intersect the dialog models
         // into an impossible parameter type. `dialogComparators` does that erasure once, in the
         // module that owns the table, and keeps this loop one generic pass instead of five
         // hand-written copies. The comparators are only ever handed models this same table produced
@@ -1406,6 +1414,9 @@ export function describeAdapterConformance(
     // answering to a bare Enter means the pointer is ambiguous and the verify step could pass on the
     // wrong row).
     describe("pointer walks (walk, verify, commit)", () => {
+      if (!ownFixtures.some((name) => modelsOf(adapter, name, "prompt-select").length > 0)) {
+        it.todo(`${adapter.agent}: lifts no prompt-select pointer list from the corpus`);
+      }
       for (const name of ownFixtures) {
         const models = modelsOf(adapter, name, "prompt-select");
         if (models.length === 0) continue;
@@ -1593,6 +1604,10 @@ export function describeAdapterConformance(
           for (const block of interactiveBlocks(adapter.buildBlocks(loadLines(name)))) {
             const keys = emittableKeySends(block)?.map((send) => send.key) ?? null;
             if (keys === null) continue; // a kind not modelled here yet — tolerated
+            if (block.kind === "read-only-dialog") {
+              expect(keys, `${name} / ${block.kind} emits a key it must not have`).toEqual([]);
+              continue;
+            }
             expect(keys.length, `${name} / ${block.kind} exposes no keys`).toBeGreaterThan(0);
             for (const key of keys) {
               expect(

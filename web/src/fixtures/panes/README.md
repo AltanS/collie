@@ -4806,3 +4806,47 @@ saved to the lab's own config folder; the checklist was left with Esc, nothing r
 | `claude--v2351-auto-mode-setup-review--w94.txt` | `Review proposed auto-mode setup`, the whole proposal on screen: Confirm, Cancel |
 | `claude--v2351-auto-mode-setup-review-cut--w54.txt` | The same on a pane of 54 columns and 38 rows: Claude prints `↑ 19 more lines` and the title and the allow carve-outs scroll away. No menu lifts (the generic menu finds no top), which is what ADR 0151 rule 7 asks of a Confirm over rules out of sight; the unread-dialog card offers Esc |
 | `claude--v2351-dialog-over-box-six-rows-under--w94.txt` | The offer over the box with a five-row statusline and the mode row under it: no card can bind, so the unread-dialog card offers Esc |
+
+## Devin CLI 3000.18.13 Tier-1 corpus (captured 2026-12-28, tmux ANSI plus herdr-core plain reads)
+
+Captured from a scratch Devin CLI 3000.18.13 session in an empty `/tmp/devin-tier1-capture-work`
+folder, at 120 columns except where a row says otherwise. `devin --version` printed exactly `devin 3000.18.13 (ff4183aacc5a)`.
+The `--w120` files are ANSI viewport reads from an isolated tmux 3.8 server through a scratch Collie
+bridge, the same byte path as `scripts/capture-fixture.sh`; the `-core-`
+files are the matching unstyled `terminal.read` text from herdr-core 0.1.23 where that capture was
+taken. They are same-state re-captures, not simultaneous same-moment twins: each ANSI/core pair was
+driven back to the same state in a second capture pass, so scrollback residue and timestamps can
+differ while the visible dialog state matches. Each ANSI file is cut to the final visible frame and
+its trailing blank pane rows are dropped.
+
+No user, host, home path, account detail, key or token appears in any file. The scratch session slug
+is `scratch-session`, the lock prompt's process id was replaced with `PID 123456`, and quota/context
+numbers were replaced with neutral zeroed text of the same width. The capture environment had no
+Claude hooks installed. That matters on tmux: Collie's hook evidence is part of harness naming there,
+so these fixtures describe a Devin pane that cannot be misclassified as Claude by hook installation
+state.
+
+The composer rows pin Devin's `❭` prompt box and its two placeholders: idle `Ask Devin to build
+features, fix bugs, or work on your code`, and working `Guide Devin while it works`. The three dialog
+families share a tail footer of the shape `↑↓ select · … · ↵ confirm · esc cancel` and a literal `┃`
+on the pointed row. The permission pair is the same dialog before and after one Down. The
+workspace-trust capture is extra evidence beyond the maintainer's requested minimum. Its plain core
+twin came from the later live verification of this branch: a scratch herdr-core terminal at 200 columns,
+started in `/tmp/devin-tier1-live-work` on 2026-12-31, with trailing blank pane rows dropped.
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `devin--v30001813-idle--w120.txt` | `idle` | ANSI idle frame, empty composer, `SWE-2.1 Max` status row and full-width rules |
+| `devin--v30001813-core-idle--w120.txt` | `idle` | The same state as a plain herdr-core read |
+| `devin--v30001813-draft--w120.txt` | `draft` | ANSI draft frame with `collie devin draft probe` typed, not sent |
+| `devin--v30001813-core-draft--w120.txt` | `draft` | The same draft as a plain herdr-core read |
+| `devin--v30001813-working--w120.txt` | `running` | ANSI working frame with the spinner above a live steering composer |
+| `devin--v30001813-core-working--w120.txt` | `running` | Plain working frame, `Thinking · 0s`, with draft-clearing `^C` residue in the scrollback |
+| `devin--v30001813-permission-row1--w120.txt` | `dialog` | ANSI command-permission dialog for the sandbox `sleep` command, pointer on `Allow` |
+| `devin--v30001813-core-permission-row1--w120.txt` | `dialog` | The same permission dialog as a plain herdr-core read |
+| `devin--v30001813-permission-row2--w120.txt` | `dialog` | The same ANSI permission dialog after one Down, pointer on `Bypass mode` |
+| `devin--v30001813-core-permission-row2--w120.txt` | `dialog` | The moved pointer as a plain herdr-core read |
+| `devin--v30001813-session-lock--w120.txt` | `dialog` | ANSI session-lock dialog, `scratch-session is already in use`, pointer on `1 Cancel` |
+| `devin--v30001813-core-session-lock--w120.txt` | `dialog` | The same lock dialog as a plain herdr-core read |
+| `devin--v30001813-workspace-trust--w120.txt` | `dialog` | ANSI workspace-trust dialog for the scratch directory, pointer on `1 Yes, trust` |
+| `devin--v30001813-core-workspace-trust--w200.txt` | `dialog` | Plain herdr-core workspace-trust dialog from the live branch verification, pointer on `1 Yes, trust` |

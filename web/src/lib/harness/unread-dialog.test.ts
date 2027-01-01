@@ -22,7 +22,7 @@ const fixtureLines = (name: string): StyledLine[] =>
   linesOf(readFileSync(join(PANES_DIR, name), "utf8"));
 
 /** Every registered agent string. agy and antigravity are two registrations of one adapter. */
-const AGENTS = ["claude", "codex", "grok", "omp", "agy", "antigravity", "muse", "opencode", "hermes", "kiro"] as const;
+const AGENTS = ["claude", "codex", "devin", "grok", "omp", "agy", "antigravity", "muse", "opencode", "hermes", "kiro"] as const;
 
 /** What the post-pass answers for `agent` on `lines` — the exact composition the three call sites
  *  use (harness/index.ts buildBlocks, agent-chat's dialogPresent, dialog-guard's dialogDetector). */
@@ -39,6 +39,7 @@ describe("the cancel key each adapter declares", () => {
   it.each([
     ["claude", "Escape"],
     ["codex", "Escape"],
+    ["devin", "Escape"],
     ["muse", "Escape"],
     ["agy", "Escape"],
     ["antigravity", "Escape"],
@@ -446,6 +447,12 @@ const CARD_FIXTURES = {
     ],
     notModals: [],
   },
+  // Every captured Devin dialog is recognized by its own read-only lift, so none takes the unread
+  // card. The unrecognized-select case is synthetic and lives in devin.test.ts.
+  devin: {
+    modals: [],
+    notModals: [],
+  },
   // The model picker and the command palette, which keep the input looking idle while they hold the
   // keyboard. A multi-select clarify stays raw with NO card: under any Hermes panel the rows the card
   // signs tick every second, so a tap could never land (hermes/index.ts `hermesModalOnScreen`). The
@@ -494,6 +501,7 @@ describe("the declaration tracks the harness", () => {
   it.each([
     ["claude", "claude-lab--menu-status-screen--w82.txt", "Esc to cancel"],
     ["codex", "codex--ask-notes-focused.txt", "esc to"],
+    ["devin", "devin--v30001813-session-lock--w120.txt", "esc cancel"],
     ["kiro", "kiro--v3-approval-edit-w120.txt", "esc to close"],
     ["muse", "muse--ask-color-notes-open.txt", "Esc to"],
     ["agy", "agy--permission-bash.txt", "esc to cancel"],

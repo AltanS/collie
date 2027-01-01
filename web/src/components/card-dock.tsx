@@ -60,8 +60,11 @@ type AutoBlock = Extract<Block, { kind: "autocomplete" }>;
 /** The (at most one) text card of a titled box over the live input box. Keyless, like the popup. */
 type BoxBlock = Extract<Block, { kind: "box-text" }>;
 /** The (at most one) unread-dialog card. The post-pass emits it only when NOTHING else lifted, so it
- *  is mutually exclusive with every kind above by construction (harness/index.ts). */
+ *  is mutually exclusive with every lifted dialog kind by construction (harness/index.ts). */
 type UnreadBlock = Extract<Block, { kind: "unread-dialog" }>;
+/** The (at most one) read-only dialog card. It owns the keyboard like every lifted dialog, but this
+ *  build wires no answer control of its own. */
+type ReadOnlyBlock = Extract<Block, { kind: "read-only-dialog" }>;
 
 export interface CardDockProps {
   /** The dock's own box, so the composer's "Answer the dialog" word can scroll to it and focus its
@@ -167,7 +170,7 @@ export interface AnswerExitCard {
 
 /** The block kinds that dock a dialog card: each answers a dialog on the pane. The completion popup
  *  docks a card too, but it answers nothing. */
-const DIALOG_CARD_KINDS: ReadonlySet<Block["kind"]> = new Set<Block["kind"]>(["prompt-select", "wizard", "preview-select", "multi-select", "menu", "unread-dialog"]);
+const DIALOG_CARD_KINDS: ReadonlySet<Block["kind"]> = new Set<Block["kind"]>(["prompt-select", "wizard", "preview-select", "multi-select", "menu", "unread-dialog", "read-only-dialog"]);
 
 /** Whether the dock shows a dialog card for these blocks: the place "Answer the dialog" goes to. */
 export function hasDialogCard(blocks: CardDockProps["blocks"]): boolean {
@@ -411,6 +414,21 @@ function liftedCard({
         lines={menuBlock.lines}
         disabled={promptDisabled || !onMenuAction}
         onAction={(action) => onMenuAction?.(action, menuBlock.menu)}
+      />
+    );
+  }
+  const readOnlyBlock = blocks.find((b): b is ReadOnlyBlock => b.kind === "read-only-dialog");
+  if (readOnlyBlock) {
+    return (
+      <UnreadDialogBlock
+        cancel={null}
+        lines={readOnlyBlock.lines}
+        caption={t("readOnlyDialog.caption")}
+        disabled={promptDisabled}
+        wrap={wrap}
+        onAction={() => undefined}
+        paneId={paneId}
+        onPadKeys={onUnreadPadKeys}
       />
     );
   }

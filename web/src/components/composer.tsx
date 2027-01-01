@@ -559,8 +559,8 @@ interface ComposerProps {
    */
   onViewRequest?: ((note: ViewRequestNote) => void) | undefined;
   /**
-   * The pane's unread state, or null when it has none: a word for the state ("unread", or the answer exit's own), never
-   * the screen's rows. The Keys drawer opens once when the pane goes into a state, and not again until it ends
+   * The pane's key-needed state, or null when it has none: a word for the state ("unread", "read-only-dialog",
+   * or the answer exit's own), never the screen's rows. The Keys drawer opens once when the pane goes into a state, and not again until it ends
    * (the M102 review 2, I). It also asks Enter on the Keys pad for a second tap.
    */
   unreadState?: string | null | undefined;
@@ -4135,7 +4135,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               // `unavailable` is the word a tap on a greyed Clear answers with (M102 spec 11): a dialog, else no draft.
               clearBox={{ available: clearOffered, unavailable: shownSurface.modal === "none" || shownSurface.modal === "unknown" ? "empty" : "dialog", onClear: clearBox }}
               onQueueChange={setQueuedKeys}
-              // While the card of a screen Collie cannot read is open, Enter asks a second tap (M102 spec 03).
+              // While a dialog the card cannot answer is open, Enter asks a second tap (M102 spec 03).
               confirmEnter={unreadState !== null}
               disabled={!way.keysSendable}
             />

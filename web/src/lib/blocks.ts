@@ -30,9 +30,10 @@ import type { MenuModel } from "./harness/menu-model";
 import type { AutocompleteModel } from "./harness/autocomplete-model";
 import type { BoxTextModel } from "./harness/box-text-model";
 import type { UnreadDialogModel } from "./harness/unread-dialog-model";
+import type { ReadOnlyDialogModel } from "./harness/read-only-dialog-model";
 
 // Re-export every dialog model so consumers (the block components, the race guards) have one import
-// site for the AST's typed payloads. All five are harness-NEUTRAL contracts (harness/*-model.ts):
+// site for the AST's typed payloads. Each is a harness-NEUTRAL contract (harness/*-model.ts):
 // the payload an adapter promises when it emits that block kind, not a Claude internal — the
 // dependency points at the shared modules, never at claude/. These are TYPE-ONLY re-exports (erased
 // under verbatimModuleSyntax), so they add no runtime edge into harness/ either — the value
@@ -57,6 +58,7 @@ export type { MenuModel, MenuAction, MenuNav, MenuLeftRight } from "./harness/me
 export type { AutocompleteModel, AutocompleteEntry } from "./harness/autocomplete-model";
 export type { BoxTextModel, BoxTextRun } from "./harness/box-text-model";
 export type { UnreadDialogModel } from "./harness/unread-dialog-model";
+export type { ReadOnlyDialogModel } from "./harness/read-only-dialog-model";
 
 /** One visual line: the styled segments that make it up, with the line-terminating "\n" removed. */
 export interface StyledLine {
@@ -172,6 +174,18 @@ export interface UnreadDialogBlock {
 }
 
 /**
+ * A modal dialog a grammar READ but this build does not answer — recognised, rendered,
+ * keyboard-owning and keyless. It replaces its tail region in place like every other dialog block;
+ * `lines` is that region, rendered verbatim by its card because the rows are what the operator
+ * decides from. Not part of the find haystack.
+ */
+export interface ReadOnlyDialogBlock {
+  kind: "read-only-dialog";
+  readOnly: ReadOnlyDialogModel;
+  lines: StyledLine[];
+}
+
+/**
  * A semantic block. A discriminated union on `kind`; new members are added purely additively, so a
  * `switch (block.kind)` in the renderer stays exhaustive.
  */
@@ -184,7 +198,8 @@ export type Block =
   | MenuBlock
   | AutocompleteBlock
   | BoxTextBlock
-  | UnreadDialogBlock;
+  | UnreadDialogBlock
+  | ReadOnlyDialogBlock;
 
 /**
  * Split parsed segments into visual lines at "\n" boundaries. The newline characters become the

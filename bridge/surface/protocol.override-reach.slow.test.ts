@@ -69,18 +69,21 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // and wide `/switch` (two) are guarded: 320 pass, 526 are guarded.
   // 2026-12-30, 870: omp 19.9.0's Ask forms (24: checkbox, several questions, deck, text field, long list, with
   // and without footer rows) with ANCHOR_ROWS = 5 across the combined omp 19.9 captures: 331 pass, 539 are guarded.
+  // 2026-12-31, 878: Devin 3000.18.13's eight dialog reads (permission on both rows, session lock and workspace
+  // trust, with the core reads and the live plain core trust read) are guarded: 331 pass, 547 are guarded.
   // The walk is split by harness: one test per harness and foreground, each over its own share of the corpus
   // (the biggest, Claude's, is 283 screens). On GitHub's Windows runner the whole walk took 12 s, and once
   // 130 s (2026-11-30, nightly run 46436828006), past bun's limit; a share of a few seconds names the harness
   // that was slow and keeps one stall from costing a whole walk. Every fixture keeps the same checks, and the
   // tally below pins each share: a new capture changes its harness's numbers, and a new harness fails the
-  // coverage test until it gets a row. Measured 2026-12-30 with 870 dialogs, the same for every foreground.
-  // [passed, guarded] per harness; the sum is 331 and 539.
+  // coverage test until it gets a row. Measured 2026-12-31 with 878 dialogs, the same for every foreground.
+  // [passed, guarded] per harness; the sum is 331 and 547.
   const TALLY = {
     agy: [1, 13],
     claude: [12, 271],
     codex: [5, 27],
     cursor: [0, 4],
+    devin: [0, 8],
     grok: [7, 21],
     hermes: [14, 2],
     kiro: [64, 10],
@@ -95,9 +98,9 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
     for (const [, label] of dialogs) counted.set(label.harness, (counted.get(label.harness) ?? 0) + 1);
     const expected = new Map(Object.entries(TALLY).map(([harness, [passed, guarded]]) => [harness, passed + guarded]));
     expect(counted).toEqual(expected);
-    expect(dialogs.length).toBe(870);
+    expect(dialogs.length).toBe(878);
     expect(Object.values(TALLY).reduce((sum, [passed]) => sum + passed, 0)).toBe(331);
-    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(539);
+    expect(Object.values(TALLY).reduce((sum, [, guarded]) => sum + guarded, 0)).toBe(547);
   });
 
   for (const foreground of [undefined, "unknown", "program"] as const) {

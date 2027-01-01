@@ -73,6 +73,7 @@ function planOf(dialog: Lifted, index: number): string | null {
     case "preview-select":
     case "multi-select":
     case "unread-dialog":
+    case "read-only-dialog":
       return null;
   }
 }

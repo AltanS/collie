@@ -19,7 +19,7 @@ const linesOf = (text: string): StyledLine[] => splitLines(parseAnsi(text));
 const fixtureLines = (name: string): StyledLine[] => linesOf(readFileSync(join(PANES_DIR, name), "utf8"));
 
 /** Every registered agent string. agy and antigravity are two registrations of one adapter. */
-const AGENTS = ["claude", "codex", "grok", "omp", "agy", "antigravity", "muse", "opencode", "hermes", "kiro", "pi"] as const;
+const AGENTS = ["claude", "codex", "devin", "grok", "omp", "agy", "antigravity", "muse", "opencode", "hermes", "kiro", "pi"] as const;
 
 function card(agent: string, lines: StyledLine[]): Extract<Block, { kind: "unread-dialog" }> {
   const adapter = adapterFor(agent)!;

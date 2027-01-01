@@ -260,6 +260,7 @@ export function planFor(dialog: LiftedDialog, index: number): AskPlan | null {
     case "preview-select":
     case "multi-select":
     case "unread-dialog":
+    case "read-only-dialog":
       return null;
   }
 }
@@ -310,6 +311,7 @@ export function sameDialog(a: LiftedDialog, b: LiftedDialog): boolean {
       return x !== null && y !== null && DIALOG_CONTRACT["multi-select"].identity(x, y);
     }
     case "unread-dialog":
+    case "read-only-dialog":
       return false;
   }
 }

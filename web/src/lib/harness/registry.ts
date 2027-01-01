@@ -10,8 +10,10 @@
 // opencode, which is Tier 1 chrome plus the Tier-2 permission-dialog lift; agy (also registered as
 // antigravity), which is Tier 1 chrome plus its permission prompt and conversations picker; muse,
 // which is Tier 1 chrome plus Tier-2 approval / single-select / multi-select / trust lifts; pi, which
-// reads stock pi and OmO alike, with Tier 1 chrome plus its question and folder-trust lifts; and kiro,
-// which is Tier 1 chrome plus the Tier-2 shell and filesystem approval lifts of Kiro CLI V3.
+// reads stock pi and OmO alike, with Tier 1 chrome plus its question and folder-trust lifts; kiro,
+// which is Tier 1 chrome plus the Tier-2 shell and filesystem approval lifts of Kiro CLI V3; and devin,
+// which is Tier 1 chrome plus read-only recognition of its captured permission, session-lock and
+// workspace-trust dialogs, deliberately without answer controls.
 // Adapters register by their EXACT agent string only —
 // prefix-matching here was the AltanS/collie#99 reject: it would hand a harness's live keystroke
 // recipes to any agent string sharing the prefix. `hasBlockGrammar` replaces the old
@@ -22,6 +24,7 @@
 import type { HarnessAdapter } from "./types";
 import { claudeAdapter } from "./claude";
 import { codexAdapter } from "./codex";
+import { devinAdapter } from "./devin";
 import { grokAdapter } from "./grok";
 import { hermesAdapter } from "./hermes";
 import { ompAdapter } from "./omp";
@@ -36,6 +39,7 @@ const ADAPTERS: Record<string, HarnessAdapter> = Object.fromEntries(
   [
     claudeAdapter,
     codexAdapter,
+    devinAdapter,
     grokAdapter,
     hermesAdapter,
     ompAdapter,

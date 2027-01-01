@@ -27,6 +27,13 @@
         "evidence": "canary run 20261001T135013Z: journal kinds asserted, nothing unrecognised"
       }
     },
+    "devin": {
+      "version": "3000.18.13",
+      "verified": "2026-12-28",
+      "how": "capture",
+      "adapter": true,
+      "evidence": "web/src/fixtures/panes/README.md § Devin corpus: Devin CLI 3000.18.13 captures at 120 columns through tmux with ANSI bytes and matching plain herdr-core terminal.read rows — idle, draft, working, the permission prompt on two pointer rows, session lock and workspace trust. Read-only recognition only; no input profile or journal reader."
+    },
     "grok": {
       "version": "1.0.77",
       "verified": "2026-11-16",

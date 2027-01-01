@@ -51,10 +51,11 @@ function isQuestionDialog(block: Block): boolean {
 
 /**
  * Whether the dock has no card of its own for the dialog on the pane: no block that owns the keyboard
- * other than the unread-dialog card, which is the dock's way of saying it cannot read the screen.
+ * other than a key-only card — unread-dialog, the dock's way of saying it cannot read the screen, or
+ * read-only-dialog, its way of saying it cannot answer what it read.
  */
 function dockReadsNothing(blocks: readonly Block[]): boolean {
-  return !blocks.some((block) => block.kind !== "unread-dialog" && blockOwnsKeyboard(block));
+  return !blocks.some((block) => block.kind !== "unread-dialog" && block.kind !== "read-only-dialog" && blockOwnsKeyboard(block));
 }
 
 /**
@@ -84,10 +85,14 @@ export function waitingQuestionNote(entries: readonly ChatEntry[], blocks: reado
   return { [only]: note };
 }
 
-/** The unread-dialog note on the newest running question card, or `{}` when this state does not hold. */
+/** The unanswerable-dialog note on the newest running question card, or `{}` when this state does not hold. */
 function unreadNote(newest: string, blocks: readonly Block[], unreadDialog: boolean) {
-  if (!unreadDialog && !blocks.some((block) => block.kind === "unread-dialog")) return {};
+  const readOnly = blocks.some((block) => block.kind === "read-only-dialog");
+  // A read-only block is fresher evidence than the Surface's generic `unreadable` word: the Surface
+  // has no read-only modal claim. Only the unread card itself outranks it.
+  const unread = blocks.some((block) => block.kind === "unread-dialog") || (unreadDialog && !readOnly);
+  if (!unread && !readOnly) return {};
   if (!dockReadsNothing(blocks)) return {};
-  const note = { id: newest, note: t("chat.question.unreadDialog") } satisfies CardWaiting;
+  const note = { id: newest, note: t(unread ? "chat.question.unreadDialog" : "chat.question.readOnlyDialog") } satisfies CardWaiting;
   return { [newest]: note };
 }
