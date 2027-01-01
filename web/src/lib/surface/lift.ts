@@ -14,7 +14,7 @@ import type { Block, StyledLine } from "../blocks";
 import { buildBlocks } from "../harness/index";
 import { adapterFor } from "../harness/registry";
 import { blockOwnsKeyboard, dialogModelOf, DIALOG_CONTRACT, type DialogKind } from "../harness/dialog-contract";
-import type { PromptModel } from "../harness/prompt-model";
+import { shownRows, type PromptModel } from "../harness/prompt-model";
 import { shortHash, type Ask, type AskKind, type AskOption } from "./surface";
 
 /** The blocks the phone would build for this screen: the agent's adapter, or one raw block. */
@@ -59,8 +59,13 @@ export interface LiftedDialog {
    */
   readonly region: string | null;
   /** The hash an `Ask` carries: the kind, the option labels in order and the block's text (which
-   *  holds the subject or tool and the input shown). */
+   *  holds the subject or tool and the input shown). Beside a side panel it is `shownHash`. */
   readonly hash: string;
+  /** The hash by `shownRows`: the same with a side panel beside the dialog, with none and at another
+   *  width. Only a comparison where a panel stood beside one of the two readings may use it. */
+  readonly shownHash: string;
+  /** A side panel was cut off the screen the dialog was read from (lib/side-panel.ts). */
+  readonly besidePanel: boolean;
   /** The block itself, so the bridge can plan the keys of an option and read the pointer back. */
   readonly block: Block;
 }
@@ -132,7 +137,7 @@ function lifted(block: Block): Lifted | null {
 /**
  * THE HASH IS TAKEN OVER THE ROWS THE PHONE SHOWS. A bridge masks secrets in a pane's text before a phone
  * reads it (bridge/redact.ts, on by default), and a menu card's tap carries the hash of the dialog the
- * phone lifted from those masked rows (lib/dialog-ask.ts `cardHashOf`). A hash the bridge took over the
+ * phone lifted from those masked rows (lib/dialog-ask.ts `cardHashesOf`). A hash the bridge took over the
  * unmasked rows never matched it on a dialog that showed a secret (`PGPASSWORD=…` in a tool call, live
  * 2026-12-09), and every tap was refused as a changed dialog. So a bridge that masks reads the labels and
  * the bound text through the same mask before it hashes them (`hashDialogsAs`, set once at its start).
@@ -152,8 +157,11 @@ export function liftDialog(blocks: readonly Block[]): LiftedDialog | null {
     if (!blockOwnsKeyboard(block)) continue;
     const found = lifted(block);
     if (found === null) continue;
-    const hash = shortHash([found.kind, ...found.labels.map(hashView), hashView(found.hashText)].join("\n"));
-    return { ...found, hash, block };
+    const text = hashView(found.hashText);
+    const hashOf = (rows: string): string => shortHash([found.kind, ...found.labels.map(hashView), rows].join("\n"));
+    const shownHash = hashOf(shownRows(text));
+    const besidePanel = dialogModelOf(block, found.blockKind)?.besidePanel === true;
+    return { ...found, hash: besidePanel ? shownHash : hashOf(text), shownHash, besidePanel, block };
   }
   return null;
 }

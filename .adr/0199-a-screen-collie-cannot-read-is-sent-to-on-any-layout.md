@@ -69,6 +69,11 @@ in its digits ("Delete 3 files?" to "Delete 312 files?") is a moved screen.
    every client draws `GET /api/pane` as it comes, so the phone and a terminal client show the same
    screen. The cut is never on the wire. `SURFACE_VERSION` moves from 2 to 3.
 
+   > **Amended (2026-12-29).** A side panel a plugin paints beside the conversation (`web/src/lib/side-panel.ts`) is not a split: it
+   > can end above the input box, and every cell of it carries a background. It is cut for the readers, for
+   > the phone's blocks and for its wrapped mirror. The mirror with Wrap off still shows it, and this cut
+   > is not on the wire either.
+
 ## Not built in this release
 
 5. **No agent pane is typed into blind.** The PR also gives the manual Send to a pane the multiplexer

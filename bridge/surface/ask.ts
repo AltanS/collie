@@ -21,7 +21,7 @@
 import { randomUUID } from "node:crypto";
 import type { MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
 import { DIALOG_CONTRACT, dialogModelOf } from "../../web/src/lib/harness/dialog-contract.ts";
-import { commitKeysFor, echoNames, splitWalk } from "../../web/src/lib/harness/prompt-model.ts";
+import { commitKeysFor, echoNames, shownRows, splitWalk } from "../../web/src/lib/harness/prompt-model.ts";
 import { readRows } from "../../web/src/lib/surface/split.ts";
 import type { AskReason, AskReceipt, AskReply, Answer, AskOutcome } from "../../web/src/lib/surface/ask.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
@@ -76,6 +76,21 @@ export function askBinding(generation: string, dialog: LiftedDialog): string {
   return shortHash(`${generation}\n${dialog.hash}\n${dialog.region ?? ""}`);
 }
 
+/** {@link askBinding} by the rows a side panel beside the dialog does not move (`shownRows`). */
+function shownBinding(generation: string, dialog: LiftedDialog): string {
+  return shortHash(`${generation}\n${dialog.shownHash}\n${shownRows(dialog.region ?? "")}`);
+}
+
+/**
+ * Whether `dialog` is the one `entry` was minted for: the same binding, or, once a side panel stood
+ * beside it on either reading, the same one by the rows a panel does not move. A panel that opens or
+ * closes between two reads is no change of the dialog. An ask no panel stood beside keeps the exact check.
+ */
+function boundTo(entry: AskEntry, generation: string, dialog: LiftedDialog): boolean {
+  if (askBinding(generation, dialog) === entry.binding) return true;
+  return (entry.besidePanel || dialog.besidePanel) && shownBinding(generation, dialog) === entry.shownBinding;
+}
+
 /**
  * The detail of an answer whose committing keys the multiplexer did not confirm in time, and whose
  * dialog still shows after them. The keys may still land, so they are never sent again (MuxRefusal,
@@ -107,10 +122,16 @@ type EntryState = "live" | "spent" | "voided";
 
 /** One minted ask and what it is bound to. */
 export interface AskEntry {
-  readonly ask: Ask;
+  /** Its hash becomes the dialog's `shownHash` once a side panel stood beside it. */
+  ask: Ask;
+  /** Every hash the ask went out under: a phone may still hold the one before a panel opened. */
+  readonly hashes: Set<string>;
   readonly paneId: string;
   readonly generation: string;
   readonly binding: string;
+  readonly shownBinding: string;
+  /** A side panel stood beside the dialog on one read at least. */
+  besidePanel: boolean;
   readonly mintedAt: number;
   readonly lifetimeMs: number;
   state: EntryState;
@@ -151,7 +172,7 @@ export class AskBook {
 
   /**
    * One read of a pane lifted `dialog` (or nothing): the ask with its id. The same binding on a live
-   * entry keeps the id; any other dialog voids the live entry and mints a new id; a spent or voided
+   * entry keeps the id, and so does a side panel that opened or closed beside it (`boundTo`); any other dialog voids the live entry and mints a new id; a spent or voided
    * entry never comes back. With nothing lifted, a live ask older than its lifetime is voided; a
    * younger one is kept, since one read can miss a dialog that is still up.
    */
@@ -169,11 +190,29 @@ export class AskBook {
       return null;
     }
     const binding = askBinding(generation, dialog);
-    if (live !== null && live.binding === binding) return live.ask;
+    if (live !== null && boundTo(live, generation, dialog)) {
+      if (dialog.besidePanel && !live.besidePanel) {
+        live.besidePanel = true;
+        live.ask = { ...live.ask, hash: dialog.shownHash };
+        live.hashes.add(dialog.shownHash);
+      }
+      return live.ask;
+    }
     if (live !== null) live.state = "voided";
     this.serial++;
     const id = `ask-${shortHash(`${this.salt}\n${String(this.serial)}\n${binding}`)}`;
-    const entry: AskEntry = { ask: askOfLift(dialog, id), paneId, generation, binding, mintedAt: now, lifetimeMs, state: "live" };
+    const entry: AskEntry = {
+      ask: askOfLift(dialog, id),
+      hashes: new Set([dialog.hash]),
+      paneId,
+      generation,
+      binding,
+      shownBinding: shownBinding(generation, dialog),
+      besidePanel: dialog.besidePanel,
+      mintedAt: now,
+      lifetimeMs,
+      state: "live",
+    };
     this.byId.set(id, entry);
     this.current.set(paneId, id);
     while (this.byId.size > BOOK_SIZE) {
@@ -283,6 +322,11 @@ export function planKeysFor(plan: AskPlan, navigation: NavigationKeys | null): A
   ]);
   const map = (keys: readonly string[]): string[] => keys.map((key) => named.get(key) ?? key);
   return { ...plan, walk: map(plan.walk), commit: map(plan.commit) };
+}
+
+/** Whether two lifts of one screen show the same content: by hash, or by the hash a side panel beside one of them does not move. */
+function sameHash(a: LiftedDialog, b: LiftedDialog): boolean {
+  return a.hash === b.hash || ((a.besidePanel || b.besidePanel) && a.shownHash === b.shownHash);
 }
 
 /** Whether two lifts are the same dialog, by the contract's identity (the pointer may have moved). */
@@ -817,7 +861,7 @@ export class AskAnswerer {
       if (replaced !== null && replaced.id !== answer.askId) throw new AskEnded("refused", "ask_changed", { ask: replaced });
       throw new AskEnded("refused", "ask_gone");
     }
-    if (answer.hash !== entry.ask.hash) {
+    if (!entry.hashes.has(answer.hash)) {
       // Not the dialog the id was minted for. The id is spent by now, so the reply carries the
       // screen's ask under a new id (a look, no key), or the phone would tap the spent id again.
       throw new AskEnded("refused", "ask_changed", { ask: await this.look(target, entry.generation) });
@@ -835,7 +879,7 @@ export class AskAnswerer {
     }
     // No edge, no binding: a tap is refused, never bound to the rows above the dialog instead.
     if (check.dialog.region === null) throw new AskEnded("refused", "no_plan", { detail: NO_EDGE_DETAIL });
-    if (askBinding(this.generationOf(state), check.dialog) !== entry.binding) {
+    if (!boundTo(entry, this.generationOf(state), check.dialog)) {
       throw new AskEnded("refused", "ask_changed", { ask: askOf(check.surface.modal) });
     }
     const read = planFor(check.dialog, index);
@@ -873,7 +917,7 @@ export class AskAnswerer {
     // tap's yet, because the harness may draw it a frame after the dialog leaves, and a frame may still
     // show an earlier answer's echo at the tail. The bound's last read decides (below).
     const after = await this.poll(state, "after", ASK_BOUNDS.after, (snap) => {
-      if (snap.dialog !== null) return snap.dialog.hash !== bound.dialog!.hash ? "pass" : "wait";
+      if (snap.dialog !== null) return sameHash(snap.dialog, bound.dialog!) ? "wait" : "pass";
       if (plan.echo === undefined) return "pass";
       return snap.echo !== null && echoNames(snap.echo, plan.echo) ? "pass" : "wait";
     });

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseAnsi } from "@/lib/ansi";
 import { splitLines } from "@/lib/blocks";
+import { cutSidePanel } from "@/lib/side-panel";
 import { paneLinkHandlers, PaneFileLinks, testFileOpener } from "@/test/file-links";
 import { server } from "@/test/setup";
 
@@ -24,6 +25,19 @@ describe("RawMirror", () => {
     expect(pre.textContent).toBe("→ 1. 커피   │ details\n  2. 차      │ details");
     if (wrap) expect(pre.className).not.toContain("content-x-scroll");
     else expect(pre.className).toContain("content-x-scroll");
+  });
+
+  it.each([
+    [true, "row 0\nrow 1\nrow 2\nrow 3"],
+    [false, [0, 1, 2, 3].map((i) => `row ${i}${" ".repeat(45)}│ note`).join("\n")],
+  ])("keeps a side panel only where the columns are kept (wrap: %s)", (wrap, shown) => {
+    const text = [0, 1, 2, 3].map((i) => `row ${i}${" ".repeat(45)}\x1b[48;2;63;5;53m│ note\x1b[0m`).join("\n");
+    const whole = splitLines(parseAnsi(text));
+    // The chat hands over rows that are cut already.
+    for (const lines of [whole, cutSidePanel(whole)]) {
+      const { container } = render(<RawMirror lines={lines} wrap={wrap} />);
+      expect(container.querySelector("pre")!.textContent).toBe(shown);
+    }
   });
 
   it("paints cell-filling characters and leaves the text as the terminal printed it", () => {

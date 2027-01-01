@@ -7,8 +7,10 @@
 //
 // Types + the pure identity comparators — no detection, no keys, no harness conventions. The shared
 // derivation helpers live in menu-hints.ts; Claude's reference detector is harness/claude/menu.ts;
-// the ban on synthesised digits is .adr/0009. This module imports nothing, so `lib/blocks.ts` can
-// re-export it without a cycle.
+// the ban on synthesised digits is .adr/0009. This module imports only the row comparator of its sibling
+// prompt model, so `lib/blocks.ts` can re-export it without a cycle.
+
+import { sameRows, type BesidePanel } from "./prompt-model";
 
 /** One footer-named action, up-levelled into a tappable button. */
 export interface MenuAction {
@@ -56,7 +58,7 @@ export interface MenuNav {
 }
 
 /** A recognised generic menu: its title, the keys it named, and its freshness signature. */
-export interface MenuModel {
+export interface MenuModel extends BesidePanel {
   /** The screen's own heading — e.g. "Select model". */
   title: string;
   actions: MenuAction[];
@@ -108,7 +110,7 @@ export interface MenuModel {
 export function menusEqual(a: MenuModel, b: MenuModel): boolean {
   // A notice card over a box that now holds a draft (`liveBox.draft`): a digit would join the draft.
   if (a.liveBox?.draft === true || b.liveBox?.draft === true) return false;
-  return a.signature === b.signature && menusSameIdentity(a, b);
+  return sameRows(a, b, (m) => m.signature) && menusSameIdentity(a, b);
 }
 
 /** Whether two derivations are the same menu SCREEN, ignoring which row is highlighted. The weaker

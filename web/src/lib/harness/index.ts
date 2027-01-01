@@ -6,6 +6,8 @@
 // (and any future agent's) run; every non-adapter agent keeps the pure raw mirror.
 
 import { lineText, type Block, type StyledLine } from "../blocks";
+import { cutSidePanel, hasCutPanel } from "../side-panel";
+import { blockBesidePanel } from "./dialog-contract";
 import { adapterFor, hasBlockGrammar } from "./registry";
 import { unreadDialogSignature, type DetectorVerdict } from "./unread-dialog-model";
 import type { DialogDetector, HarnessAdapter } from "./types";
@@ -28,11 +30,17 @@ import {
  * trim is the exception: it removes visible bytes by design, so it stays gated on Muse,
  * whose gutter shape it was measured against. Dialog blocks are never touched: only raw
  * blocks reach the mirror.
+ *
+ * Every block is built from the rows with any side panel cut off (side-panel.ts), so a dialog beside the
+ * panel lifts as it does without one and the panel's words stay out of the reply. A cut row carries the row
+ * it was cut from, for the mirror with Wrap off. A dialog lifted off such a screen is marked, so its
+ * comparators know that a rule's length and the blanks at a row's end may differ (`sameRows`).
  */
 export function buildBlocks(
-  lines: StyledLine[],
+  screen: StyledLine[],
   ctx?: { agent?: string; grammars?: boolean; nativeMirror?: boolean },
 ): Block[] {
+  const lines = cutSidePanel(screen);
   // `grammars: false` is the raw-terminal pref: no adapter runs, so no chrome is stripped and no
   // dialog is lifted, but a native-mirror agent still keeps its display passes below.
   const adapter = ctx?.grammars === false ? undefined : adapterFor(ctx?.agent);
@@ -42,7 +50,8 @@ export function buildBlocks(
   // un-marked mirror — the card renders the region itself, and a native-mirror agent's region has to
   // arrive the way the mirror would have drawn it. With `grammars: false` there is no adapter, so the
   // raw-terminal pref still switches the card off for free.
-  return withUnreadDialog(adapter, lines, decorateNativeMirror(blocks, ctx));
+  const built = withUnreadDialog(adapter, lines, decorateNativeMirror(blocks, ctx));
+  return hasCutPanel(lines) ? built.map(blockBesidePanel) : built;
 }
 
 /** The native display passes (.adr/0047), unchanged: bright-foreground marks for the light native

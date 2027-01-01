@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { muxAck, muxOk, muxUnconfirmed, muxUnreachable, type MuxAck, type MuxGrid, type MuxGridRequest, type MuxOutcome } from "../mux/types.ts";
 import { parseAnsi } from "../../web/src/lib/ansi.ts";
 import { splitLines } from "../../web/src/lib/blocks.ts";
+import { cropRawColumns } from "../../web/src/lib/column-range.ts";
 import type { Answer, AskReply } from "../../web/src/lib/surface/ask.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
@@ -367,6 +368,18 @@ describe("the ask binding covers the dialog block only", () => {
     expect(before.region).not.toContain("Waiting");
   });
 
+  test("a screen with no side panel is hashed and bound as before panels were read", () => {
+    // Taken on the commit before this rule, one capture a kind.
+    const table = [
+      ["claude--permission-bash.txt", "08d3c5b2190578", "1ea540b1c70bab"],
+      ["claude--menu-model-picker.txt", "0b6c111b809338", "01a6d2531927db"],
+      ["claude--select-preview.txt", "19a5c8c110d866", "1dc61646254c7e"],
+      ["claude--v2358-ask-tabs-multi-field--w56.txt", "0afec8ee235fdd", "02912527f5bd9d"],
+      ["claude--v2358-ask-tabs-open--w56.txt", "105d6b177f0342", "1c72d0ed67652e"],
+    ] satisfies [string, string, string][];
+    expect(table.map(([name]) => [name, liftOf(fx(name)).hash, askBinding("gen", liftOf(fx(name)))])).toEqual(table);
+  });
+
   test("a changed option label changes the binding", () => {
     const before = liftOf(W82);
     const after = liftOf(W82.replace("Yes, and switch to auto mode", "Yes, and switch to plan mode"));
@@ -447,6 +460,89 @@ describe("the ask binding covers the dialog block only", () => {
 
 // M78 spec 09: herdr-core hands out the screen with no styling. The captured card had options and
 // every tap on it was refused no_plan, because its edge was found by a bold title.
+// A plugin's side panel covers every row beside a dialog. Claude draws the dialog's rule shorter beside
+// it, and the terminal keeps blanks at the rows' ends where a closed panel stood.
+describe("a side panel that opens or closes beside the dialog", () => {
+  const review = (name: string) => readFileSync(join(FIXTURES, "..", "split", `claude--v2358-ask-tabs-review-${name}--w286.txt`), "utf8");
+  const panelAt = (screen: string, column: number) =>
+    screen
+      .split(/\r?\n/)
+      .map((row) => row.replace(/─{100,}/gu, "─".repeat(column)))
+      // A terminal shows nothing past the panel: each row ends where it starts.
+      .map((row) => cropRawColumns(row, { start: 0, end: column }))
+      .map((row) => `${row}\u001b[0m${" ".repeat(Math.max(0, column - Bun.stringWidth(row)))}\u001b[48;2;63;5;53m│ panel   \u001b[0m`)
+      .join("\n");
+  const blanksLeft = (screen: string) => screen.split(/\r?\n/).map((row) => `${row}   `).join("\n");
+  const OTHER = BASH.replaceAll("Yes", "Yep");
+
+  test.each([
+    ["opens", BASH, panelAt(BASH, 130), true],
+    ["changes width", panelAt(BASH, 130), panelAt(BASH, 170), true],
+    ["closes", panelAt(BASH, 130), blanksLeft(BASH), true],
+    ["opens beside another dialog", BASH, panelAt(OTHER, 130), false],
+    ["closes on another dialog", panelAt(BASH, 130), OTHER, false],
+    ["was never there, and blanks appear", BASH, blanksLeft(BASH), false],
+  ] as const)("the panel %s: the tap on the ask before it", async (_, before, after, passes) => {
+    const { pane, poll, answer } = rig(before);
+    const ask = poll()!;
+    expect(ask.edge).toBeUndefined();
+    pane.screen = after;
+    pane.onKeys = (_keys, p) => {
+      p.screen = IDLE;
+    };
+    const reply = await answer(ask, "1");
+    if (passes) {
+      expect(reply.receipt).toMatchObject({ outcome: "sent", keys: ["1"] });
+    } else {
+      expect(reply.receipt).toMatchObject({ outcome: "refused", reason: "ask_changed", keys: [] });
+      expect(pane.keysSeen).toEqual([]);
+    }
+  });
+
+  // The review step has no tap here (`no_plan`, a panel or not), which is said
+  // after the binding held: its captures show the binding alone.
+  test.each([
+    ["beside-panel", "panel-closed", "no_plan"],
+    ["panel-closed", "beside-panel", "no_plan"],
+    ["panel-closed", "other", "ask_changed"],
+  ] as const)("captured %s, then %s: the tap gets %s", async (before, after, reason) => {
+    const { pane, poll, answer } = rig(review(before));
+    const ask = poll()!;
+    pane.screen = after === "other" ? review("panel-closed").replace("Pear  ", "Plum  ") : review(after);
+    expect((await answer(ask, "1")).receipt).toMatchObject({ outcome: "refused", reason });
+    const watched = rig(review(before));
+    const first = watched.poll()!;
+    watched.pane.screen = pane.screen;
+    expect(watched.poll()!.id === first.id).toBe(reason === "no_plan");
+  });
+
+  test.each(["first", "last"] as const)("polls while it opens, closes and opens again keep the id, and a tap under the %s hash goes out", async (held) => {
+    const { pane, poll, answer } = rig(BASH);
+    const first = poll()!;
+    const ids = [panelAt(BASH, 130), blanksLeft(BASH), BASH, panelAt(BASH, 170)].map((screen) => {
+      pane.screen = screen;
+      return poll()!.id;
+    });
+    expect(ids).toEqual([first.id, first.id, first.id, first.id]);
+    const last = poll()!;
+    expect(last.hash).not.toBe(first.hash);
+    expect(last.hash).toBe(liftOf(panelAt(BASH, 130)).hash);
+    pane.onKeys = (_keys, p) => {
+      p.screen = IDLE;
+    };
+    expect((await answer(held === "first" ? first : last, "1")).receipt).toMatchObject({ outcome: "sent", keys: ["1"] });
+  });
+
+  test("the panel opening after the commit is no sign that the dialog took the answer", async () => {
+    const { pane, poll, answer } = rig(BASH);
+    const ask = poll()!;
+    pane.onKeys = (_keys, p) => {
+      p.screen = panelAt(BASH, 130);
+    };
+    expect((await answer(ask, "1")).receipt).toMatchObject({ outcome: "unknown", reason: "no_evidence", keys: ["1"] });
+  });
+});
+
 describe("a permission card read through herdr-core, with no styling", () => {
   test("the lift has a region, and a tap on Yes sends its digit", async () => {
     const dialog = liftOf(CORE_PERMISSION);

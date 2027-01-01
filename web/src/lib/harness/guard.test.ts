@@ -14,6 +14,7 @@ import {
   SETTLE_DEADLINE_MS,
   SETTLE_DELAYS_MS,
   pollUntil,
+  readModel,
   settleAfterSend,
 } from "./guard";
 import { lineText, type StyledLine } from "../blocks";
@@ -260,5 +261,21 @@ describe("settleAfterSend", () => {
       settleAfterSend({ paneId: "w1:p1", requestedLines: 200, sleep: idle.sleep, read: idle.read }),
     ).resolves.toBe(false);
     expect(idle.reads()).toBe(0);
+  });
+});
+
+describe("readModel beside a side panel", () => {
+  const row = (text: string) => `${text.padEnd(48)}\x1b[48;2;63;5;53m│ note\x1b[0m`;
+  const model = (lines: StyledLine[]) => {
+    const first = detect(lines);
+    return first === null ? null : { first };
+  };
+
+  it.each([
+    ["a dialog is read without the panel and marked", "dialog:model", { first: "dialog:model", besidePanel: true }],
+    ["no dialog is still none", "chat", null],
+  ])("%s", async (_, first, read) => {
+    mockFetchPane.mockResolvedValue(paneWith([first, "two", "three", "four"].map(row).join("\n")));
+    expect((await readModel("w1:p1", 600, undefined, model)).model).toEqual(read);
   });
 });

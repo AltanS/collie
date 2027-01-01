@@ -10,7 +10,7 @@
 // comparator from its sibling prompt model, so `lib/blocks.ts` can re-export it without a cycle. The
 // identity comparator below is wired to this kind by dialog-contract.ts.
 
-import { sameOptionalKeys, type AnswerFieldPointer } from "./prompt-model";
+import { sameOptionalKeys, sameRows, type AnswerFieldPointer, type BesidePanel } from "./prompt-model";
 
 /** One question chip in the stepper header (the Submit chip is implicit — see `WizardModel`). */
 export interface WizardStepChip {
@@ -79,6 +79,7 @@ export interface WizardAnswer {
 export type WizardModel =
   | {
       phase: "question";
+      besidePanel?: BesidePanel["besidePanel"];
       steps: WizardStepChip[];
       question: string;
       options: WizardOption[];
@@ -94,6 +95,7 @@ export type WizardModel =
     }
   | {
       phase: "review";
+      besidePanel?: BesidePanel["besidePanel"];
       steps: WizardStepChip[];
       answers: WizardAnswer[];
       incomplete: boolean;
@@ -130,7 +132,7 @@ export function wizardsEqual(a: WizardModel, b: WizardModel): boolean {
   if (a.phase !== b.phase) return false;
   // The region signature is decisive (a re-rendered wizard changes it); the field checks below stay
   // as a fast-path and to keep intent explicit. `revision` is a stub, so this is the real guard.
-  if (a.signature !== b.signature) return false;
+  if (!sameRows<WizardModel>(a, b, (m) => m.signature)) return false;
   if (!sameSteps(a.steps, b.steps)) return false;
   if (a.phase === "question" && b.phase === "question") return sameQuestion(a, b);
   if (a.phase === "review" && b.phase === "review") {
@@ -181,7 +183,7 @@ export function wizardsSameIdentity(a: WizardModel, b: WizardModel): boolean {
   if (a.phase !== "question" || b.phase !== "question") return wizardsEqual(a, b);
   if (a.coreSignature === undefined || b.coreSignature === undefined) return wizardsEqual(a, b);
   return (
-    a.coreSignature === b.coreSignature &&
+    sameRows(a, b, (m) => m.coreSignature) &&
     sameSteps(a.steps, b.steps) &&
     sameQuestion(a, b) &&
     a.field?.key === b.field?.key

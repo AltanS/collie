@@ -12,15 +12,18 @@
 //
 // Readers only: the bridge's reads (the Send Protocol, the Surface, the clear, the stop, the asks, a
 // held send's look, a report's shape) and the phone's probes of a pane (its draft, its status lines).
-// The mirror a person sees stays whole, on the phone (harness/index.ts buildBlocks, with its dialog
-// cards and the dialog guard that re-derives them) and in every other client, which draws
-// `GET /api/pane` as it comes: the cut is never on the wire.
+// The mirror a person sees is not cut at a split, on the phone (harness/index.ts buildBlocks, with its
+// dialog cards and the dialog guard that re-derives them) or in any other client, which draws
+// `GET /api/pane` as it comes: the cut is never on the wire. A painted side panel is another thing:
+// the phone cuts it for its cards and its wrapped mirror too, by the rule `readRows` uses here
+// (lib/side-panel.ts).
 //
 // Pure, no harness name.
 import { parseAnsi } from "../ansi";
 import { lineText, splitLines, type StyledLine } from "../blocks";
 import { cropLine, cropText } from "../column-range";
 import { graphemeSegmenter } from "../env";
+import { cutSidePanel } from "../side-panel";
 import { displayWidth } from "../text-width";
 
 const SEPARATORS: ReadonlySet<string> = new Set(["│", "┃"]);
@@ -72,7 +75,9 @@ export function cutSplit(lines: StyledLine[]): { rows: StyledLine[]; column: num
   return column === null ? { rows: lines, column } : { rows: lines.map((line) => cropLine(line, column)), column };
 }
 
-/** A pane read as the rows a reader reads: parsed, split into rows, and cut at a split. */
+/** A pane read as the rows a reader reads: parsed, split into rows, and cut at a
+ *  painted side panel (lib/side-panel.ts) and at a split. The panel first: one that covers every row
+ *  with a `│` at its edge has the shape of a split too, and only its own cut marks the rows. */
 export function readRows(raw: string): StyledLine[] {
-  return cutSplit(splitLines(parseAnsi(raw))).rows;
+  return cutSplit(cutSidePanel(splitLines(parseAnsi(raw)))).rows;
 }
