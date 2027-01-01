@@ -113,6 +113,12 @@ describe("toolOf", () => {
     expect(toolOf(toolPart({ call, result: { text: "the whole file" } }))).toEqual(call);
   });
 
+  it("carries that the output was cut, and says nothing when it was not", () => {
+    const call = { kind: "execute", command: "build" } as const;
+    expect(toolOf(toolPart({ call, result: { text: "a", truncated: true } }))).toEqual({ ...call, output: "a", outputTruncated: true });
+    expect(toolOf(toolPart({ call, result: { text: "a" } }))).toEqual({ ...call, output: "a" });
+  });
+
   it("treats an empty result as no result at all", () => {
     const call: ToolCall = { kind: "search", query: "todo" };
     expect(toolOf(toolPart({ call, result: { text: "" } }))).toEqual(call);

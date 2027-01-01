@@ -199,6 +199,32 @@ describe("ToolCard", () => {
     expect(container.querySelector("pre")).toHaveTextContent("one two");
   });
 
+  // The bridge keeps the first 2,000 characters of a result. A card that said nothing showed lines 491
+  // to 500 of 800 as "the last 10".
+  it("says when a command's output was cut, in both views, and not when it is whole", async () => {
+    const user = userEvent.setup();
+    const output = Array.from({ length: 30 }, (_, i) => `line ${String(i + 1)}`).join("\n");
+    const build = { kind: "execute", command: "build", output } as const;
+    const cut = render(<ToolCard callId="call-1" tool={{ ...build, outputTruncated: true }} status="done" />);
+    await user.click(screen.getByRole("button", { expanded: false }));
+    expect(cut.container.querySelector("pre")!.textContent).toMatch(/^line 21\n[\s\S]*line 30\n… output truncated$/);
+    await user.click(screen.getByRole("button", { name: /show all/i }));
+    expect(cut.container.querySelector("pre")!.textContent).toMatch(/^line 1\n[\s\S]*line 30\n… output truncated$/);
+    cut.unmount();
+    const whole = render(<ToolCard callId="call-1" tool={build} status="done" />);
+    await user.click(screen.getByRole("button", { expanded: false }));
+    expect(whole.container.querySelector("pre")!.textContent).toMatch(/line 30$/);
+  });
+
+  it("says when a search's output was cut", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <ToolCard callId="call-1" tool={{ kind: "search", query: "total", output: "a.ts:1:total", outputTruncated: true }} status="done" />,
+    );
+    await user.click(screen.getByRole("button", { expanded: false }));
+    expect(container.querySelector("pre")!.textContent).toBe("a.ts:1:total\n… output truncated");
+  });
+
   it("draws a read as one line with its range", () => {
     render(<ToolCard callId="call-1" tool={{ kind: "read", path: "/a.ts", range: [10, 20] }} status="done" />);
     expect(screen.getByText("Read")).toBeInTheDocument();

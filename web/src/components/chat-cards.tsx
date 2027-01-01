@@ -147,6 +147,8 @@ export interface SubagentTarget {
   readonly agentId?: string;
   readonly status: ChatToolStatus;
   readonly output?: string;
+  /** The bridge kept only the start of `output`. */
+  readonly outputTruncated?: boolean;
 }
 
 export interface SubagentSheetHandle {
@@ -1105,6 +1107,7 @@ function ToolCardBody({
   const taskSummary = tool.kind === "task" ? tool.summary : "";
   const taskAgentId = tool.kind === "task" ? tool.agentId : undefined;
   const taskOutput = tool.kind === "task" ? tool.output : undefined;
+  const taskOutputTruncated = tool.kind === "task" && tool.outputTruncated === true;
   const isActiveSubagent =
     tool.kind === "task" && subagentSheet !== null && subagentSheet.activeCardKey === subagentCardKey;
   const syncSubagent = subagentSheet?.sync;
@@ -1117,8 +1120,9 @@ function ToolCardBody({
       agentId: taskAgentId,
       status,
       output: taskOutput,
+      outputTruncated: taskOutputTruncated,
     });
-  }, [isActiveSubagent, syncSubagent, subagentCardKey, taskAgent, taskSummary, taskAgentId, status, taskOutput]);
+  }, [isActiveSubagent, syncSubagent, subagentCardKey, taskAgent, taskSummary, taskAgentId, status, taskOutput, taskOutputTruncated]);
   // A card waiting on the reader recolours the edge it always has (DESIGN.md §2): the border is in
   // every card's base, so the body arriving changes paint, not the box.
   const frame = useRunFrame();
@@ -1168,7 +1172,7 @@ function ToolCardBody({
             )}
           </ToolHead>
           {walky?.receipt != null && <WalkyReceiptLine text={walky.receipt} className="px-3 pb-1.5" />}
-          <CommandBlock command={tool.command} output={tool.output} preview={preview} />
+          <CommandBlock command={tool.command} output={tool.output} truncated={tool.outputTruncated} preview={preview} />
           <WaitingArea waiting={waiting} />
         </Card>
       );
@@ -1208,6 +1212,7 @@ function ToolCardBody({
                   ? t("chat.card.delete")
                   : t("chat.card.move");
       const output = "output" in tool ? tool.output : undefined;
+      const truncated = "outputTruncated" in tool && tool.outputTruncated === true;
       // What an agent or a machine wrote: a query, a URL or a path is mono; a summary is prose, so
       // it wears the content face (DESIGN.md §5).
       const subject =
@@ -1252,6 +1257,7 @@ function ToolCardBody({
                 agentId: tool.agentId,
                 status,
                 output,
+                outputTruncated: truncated,
               })
           : undefined;
       return (
@@ -1261,6 +1267,7 @@ function ToolCardBody({
           label={label}
           status={status}
           output={output}
+          truncated={truncated}
           body={body}
           waiting={waiting}
           quiet={tool.kind === "other" && tool.quiet === true}
@@ -1478,6 +1485,7 @@ function LineTool({
   label,
   status,
   output,
+  truncated,
   body,
   waiting,
   quiet,
@@ -1491,6 +1499,8 @@ function LineTool({
   label: string;
   status: ChatToolStatus;
   output?: string;
+  /** The bridge kept only the start of the output, so the open row says so under it. */
+  truncated?: boolean;
   body?: string | null;
   waiting?: CardWaiting;
   /** Bookkeeping (memory, phase): same row, lower contrast, so a run of them recedes. */
@@ -1545,6 +1555,7 @@ function LineTool({
       {onTap === undefined && open && output !== undefined && (
         <pre className="mx-2 mb-2 max-h-80 overflow-auto rounded-md border border-border bg-background px-2 py-1.5 font-mono text-[11px] leading-snug [font-variant-ligatures:none] whitespace-pre-wrap break-words">
           <PathText text={output} />
+          {truncated && <span className="text-muted-foreground">{`\n${t("transcript.outputTruncated")}`}</span>}
         </pre>
       )}
       <WaitingArea waiting={waiting} line />
@@ -1557,7 +1568,7 @@ function LineTool({
  * (DESIGN.md §8, ADR 0002, `components/mirror-space.ts`). Inside it every colour is a dark-space
  * literal, never a token and never a `dark:` variant. The fold controls around it are app chrome.
  */
-function CommandBlock({ command, output, preview }: { command: string; output?: string; preview?: boolean }) {
+function CommandBlock({ command, output, truncated, preview }: { command: string; output?: string; truncated?: boolean; preview?: boolean }) {
   const [open, setOpen] = useState(Boolean(preview));
   const [all, setAll] = useState(false);
   const lines = output ? output.replace(/\n+$/, "").split("\n") : [];
@@ -1579,6 +1590,7 @@ function CommandBlock({ command, output, preview }: { command: string; output?: 
           <CopyableBlock text={output ?? ""} label={t("copyable.output")}>
             <pre className={cn("content-x-scroll m-0 overflow-x-auto rounded-b-md border-t border-white/10 px-2.5 py-2 font-mono text-[11px] leading-[1.4] whitespace-pre", MIRROR_SPACE, MIRROR_INVERT)}>
               <WalkyIds text={shown.join("\n")} onDark />
+              {truncated && <span className="opacity-60">{`\n${t("transcript.outputTruncated")}`}</span>}
             </pre>
           </CopyableBlock>
         )}

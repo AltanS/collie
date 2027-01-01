@@ -31,12 +31,15 @@ interface ParsedSubagentView {
   readonly prompt: string | null;
   readonly steps: ChatItem[];
   readonly report: string | null;
+  /** The report is the card's output, and the bridge kept only its start. */
+  readonly reportTruncated: boolean;
 }
 
 function splitSubagentEntries(
   entries: readonly TranscriptEntry[],
   status: ChatToolStatus | undefined,
   fallbackReport?: string,
+  fallbackTruncated?: boolean,
 ): ParsedSubagentView {
   let prompt: string | null = null;
   let startIdx = 0;
@@ -65,6 +68,7 @@ function splitSubagentEntries(
     prompt,
     steps,
     report: finished ? (trailingReply?.text.trim() ?? fallback) : null,
+    reportTruncated: trailingReply === null && fallbackTruncated === true,
   };
 }
 
@@ -117,6 +121,7 @@ export function SubagentSheet({
           prev.agentId === next.agentId &&
           prev.status === next.status &&
           prev.output === next.output &&
+          prev.outputTruncated === next.outputTruncated &&
           prev.summary === next.summary
         ) {
           return prev;
@@ -148,7 +153,7 @@ export function SubagentSheet({
 
   const view = useMemo<ParsedSubagentView>(() => {
     if (loadState.kind === "ready") {
-      return splitSubagentEntries(loadState.entries, target?.status, target?.output);
+      return splitSubagentEntries(loadState.entries, target?.status, target?.output, target?.outputTruncated);
     }
     const finished = target?.status !== "running";
     return {
@@ -158,8 +163,9 @@ export function SubagentSheet({
         finished && target?.output !== undefined && target.output.trim() !== ""
           ? target.output.trim()
           : null,
+      reportTruncated: target?.outputTruncated === true,
     };
-  }, [loadState, target?.status, target?.output]);
+  }, [loadState, target?.status, target?.output, target?.outputTruncated]);
 
   const agentId = target?.agentId;
   const running = target?.status === "running";
@@ -294,6 +300,7 @@ export function SubagentSheet({
                 )}
               </div>
               <MarkdownText text={view.report} />
+              {view.reportTruncated && <p className="mt-1.5 text-xs text-muted-foreground">{t("transcript.outputTruncated")}</p>}
             </div>
           )}
         </div>

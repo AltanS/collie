@@ -25,10 +25,11 @@ export type ChatToolStatus = "running" | "done" | "failed" | "denied";
  * The others have nothing to print: an edit draws its diff, a read draws its range, a delete leaves
  * no output at all, and a plan's result is the list the card already draws (ADR 0119). Writing the
  * union as a conditional over {@link ToolCall} rather than as a second list of branches is what stops
- * the two from drifting when another kind lands.
+ * the two from drifting when another kind lands. `outputTruncated` says the bridge kept only the START of
+ * the output, so its last line here is not the last line the tool printed.
  */
 type WithOutput<T> = T extends { kind: "execute" | "search" | "fetch" | "task" | "other" }
-  ? T & { output?: string }
+  ? T & { output?: string; outputTruncated?: true }
   : T;
 
 /** A tool call as a card draws it: the journal's own call, plus what it printed where that fits. */
@@ -91,18 +92,19 @@ export function finished(item: ChatItem): ChatItem {
  * A switch rather than one spread, because `output` is not a field of every branch and TypeScript is
  * right to refuse the shortcut: a `read` with an `output` would be a shape no card knows how to draw.
  */
-export function withToolOutput(call: ToolCall, output: string): ChatToolCall {
+export function withToolOutput(call: ToolCall, output: string, truncated = false): ChatToolCall {
+  const printed = truncated ? ({ output, outputTruncated: true } as const) : { output };
   switch (call.kind) {
     case "execute":
-      return { ...call, output };
+      return { ...call, ...printed };
     case "search":
-      return { ...call, output };
+      return { ...call, ...printed };
     case "fetch":
-      return { ...call, output };
+      return { ...call, ...printed };
     case "task":
-      return { ...call, output };
+      return { ...call, ...printed };
     case "other":
-      return { ...call, output };
+      return { ...call, ...printed };
     // A plan has no output to print: its result only echoes the list the card draws row by row.
     default:
       return call;
@@ -121,7 +123,7 @@ export function withToolOutput(call: ToolCall, output: string): ChatToolCall {
 export function toolOf(part: Extract<TranscriptPart, { kind: "tool" }>): ChatToolCall {
   const call: ToolCall = part.call ?? { kind: "other", name: part.name, summary: part.summary };
   const output = part.result?.text;
-  return output === undefined || output === "" ? call : withToolOutput(call, output);
+  return output === undefined || output === "" ? call : withToolOutput(call, output, part.result?.truncated === true);
 }
 
 /**
