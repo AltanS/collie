@@ -421,7 +421,10 @@ describe("the boxed pickers with no footer to read (omp 19.9.0)", () => {
     ["borderless", ["❯ draft", " π · ⬢ stub-1"]],
     ["boxed", ["╭── π > ⬢ Auto ──╮", "╰─ draft"]],
     ["ruled", ["────────────", "❯ draft"]],
-  ])("is false with a %s composer directly under the box", (_composer, rows) => {
+    ["field", ["▐ draft"]],
+    ["scrolled output", ["● Wrote the file", "  ⎿  done"]],
+    ["shell prompt", ["user@host:~$ "]],
+  ])("is false with a %s directly under the box", (_composer, rows) => {
     expect(ompModalOnScreen([...login, ...linesOf(rows)])).toBe(false);
   });
 

@@ -398,7 +398,17 @@ describe("the codex profile (M56 spec 13)", () => {
     }
   });
 
+  it("keys.draftEnd parses; claude ships it, and nobody else until a live run measured the keys", () => {
+    expect(parseProfile(change(rawCodex(), ["keys", "draftEnd"], ["ctrl+e", "Right"])).keys.draftEnd).toEqual(["ctrl+e", "Right"]);
+    for (const [id, profile] of loadProfiles()) {
+      if (id === "claude") expect(profile.keys.draftEnd).toEqual(["ctrl+e", "Right"]);
+      else expect(profile.keys.draftEnd, id).toBeUndefined();
+    }
+  });
+
   const cases: [string, (string | number)[], JsonValue | undefined, string][] = [
+    ["codex: Escape among the cursor keys", ["keys", "draftEnd"], ["ctrl+e", "Escape"], "keys.draftEnd"],
+    ["codex: no cursor key", ["keys", "draftEnd"], [], "keys.draftEnd"],
     ["codex: Escape as the stroke clear key", ["keys", "clearAll"], { key: "Escape" }, "keys.clearAll.key"],
     ["codex: refuseLiteral that is not a boolean", ["collapse", "refuseLiteral"], "yes", "collapse.refuseLiteral"],
     ["codex: a stroke clear key with no key", ["keys", "clearAll"], {}, "keys.clearAll.key"],

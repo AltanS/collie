@@ -140,6 +140,13 @@ describe("the typeahead popups of omp's profile (idle.volatile.below.popups)", (
     expect(popupUnder(shownRows, edge, shown.replace("fd050f5a", "00000000"), POPUPS)).toBeNull();
   });
 
+  it("closedWhenTyped never bypasses opens for slash commands or two-column menu rows", () => {
+    expect(popupUnder(swap(["❯ yes", "  no"]), bottom, "/yes", POPUPS)).toBeNull();
+    expect(popupUnder(swap(["❯ foo   bar", "  baz   qux"]), bottom, "/foo bar", POPUPS)).toBeNull();
+    // When footer is passed, at least one footer row must be present.
+    expect(popupUnder(["╰─ run /u", "❯ usage  Show it"], 0, "run /u", POPUPS, FOOTER)).toBeNull();
+  });
+
   it("a file popup is for a word that starts with @, never for a slash command", () => {
     const file = screen("omp--v18-6-1-at-popup--w120.txt");
     expect(popupUnder(file.texts, file.bottom, "ok @src/ done", POPUPS)).toBeNull();

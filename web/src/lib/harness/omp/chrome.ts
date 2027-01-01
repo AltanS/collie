@@ -21,7 +21,7 @@
 import type { StyledLine } from "../../blocks";
 import { coveredFrame, readIsUnstyled } from "../../surface/frame";
 import { requireProfile } from "../../surface/profile";
-import { approvalOwnsKeyboard } from "./approval";
+import { approvalOwnsKeyboard, dividedApprovalOnScreen } from "./approval";
 import {
   BRIDGE_PROMPT_TAIL_LINES,
   composerBottomText,
@@ -150,7 +150,7 @@ export function locateComposer(lines: StyledLine[]): ComposerBox | null {
   // mounted under the panel and every key the panel does not own types into it, where a typed character
   // DENIES the call (approval.ts, the second shape). The tail rule below cannot see that, because the
   // panel is not below the box. So a lifted approval panel means the box has no keyboard.
-  if (approvalOwnsKeyboard(lines)) return null;
+  if (approvalOwnsKeyboard(lines) || dividedApprovalOnScreen(lines)) return null;
   const texts = lines.map((l) => rstrip(lineText(l)));
   let end = texts.length - 1;
   while (end >= 0 && isBlank(texts[end]!)) end--;

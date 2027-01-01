@@ -105,6 +105,11 @@
   }
  },
  "fixtures": {
+  "agy--after-plan-idle.txt": {
+   "harness": "agy",
+   "version": "unversioned",
+   "state": "idle"
+  },
   "agy--ask-multi.txt": {
    "harness": "agy",
    "version": "1.3.5",
@@ -195,15 +200,45 @@
    "version": "unversioned",
    "state": "dialog"
   },
-  "agy--after-plan-idle.txt": {
+  "agy--v1-5-24-at-ends-on-form--w120.txt": {
    "harness": "agy",
-   "version": "unversioned",
-   "state": "idle"
+   "version": "1.5.24",
+   "state": "popup"
   },
-  "agy--working.txt": {
+  "agy--v1-5-24-at-ends-on-form-space--w120.txt": {
    "harness": "agy",
-   "version": "unversioned",
-   "state": "running"
+   "version": "1.5.24",
+   "state": "draft"
+  },
+  "agy--v1-5-24-at-picked--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "draft"
+  },
+  "agy--v1-5-24-at-picked-spaced--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "draft"
+  },
+  "agy--v1-5-24-at-popup--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "popup"
+  },
+  "agy--v1-5-24-at-popup--w60.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "popup"
+  },
+  "agy--v1-5-24-at-start--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "popup"
+  },
+  "agy--v1-5-24-at-start-space--w120.txt": {
+   "harness": "agy",
+   "version": "1.5.24",
+   "state": "draft"
   },
   "agy--v1412-subagent-band-idle.txt": {
    "harness": "agy",
@@ -214,6 +249,16 @@
    "harness": "agy",
    "version": "1.4.12",
    "state": "dialog"
+  },
+  "agy--v1526-rail-swarm-idle--w130.txt": {
+   "harness": "agy",
+   "version": "1.5.26",
+   "state": "idle"
+  },
+  "agy--working.txt": {
+   "harness": "agy",
+   "version": "unversioned",
+   "state": "running"
   },
   "claude--autocomplete-slash-clipped.txt": {
    "harness": "claude",
@@ -580,42 +625,32 @@
    "version": "2.1.325",
    "state": "idle"
   },
-  "claude--v2-1-333-agents-panel-focused--w120.txt": {
+  "claude--v2-1-333-agent-view--w120.txt": {
    "harness": "claude",
    "version": "2.1.333",
-   "state": "idle"
+   "state": "screen"
+  },
+  "claude--v2-1-333-agent-view--w82.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "screen"
+  },
+  "claude--v2-1-333-agent-view-escape--w82.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "screen"
+  },
+  "claude--v2-1-333-agent-view-main-focused--w82.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "screen"
   },
   "claude--v2-1-333-agents-panel-agent-picked--w120.txt": {
    "harness": "claude",
    "version": "2.1.333",
    "state": "dialog"
   },
-  "claude--v2-1-333-agents-panel-statusline-gap-focused--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.333",
-   "state": "idle"
-  },
-  "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.333",
-   "state": "dialog"
-  },
-  "claude--v2-1-333-agents-panel-statusline-gap--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.333",
-   "state": "idle"
-  },
-  "claude--v2-1-333-agents-panel-statusline-gap-tick--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.333",
-   "state": "idle"
-  },
-  "claude--v2-1-333-agents-panel-statusline-gap--w82.txt": {
-   "harness": "claude",
-   "version": "2.1.333",
-   "state": "idle"
-  },
-  "claude--v2-1-333-agents-panel-statusline-gap--w40.txt": {
+  "claude--v2-1-333-agents-panel-focused--w120.txt": {
    "harness": "claude",
    "version": "2.1.333",
    "state": "idle"
@@ -640,35 +675,180 @@
    "version": "2.1.333",
    "state": "idle"
   },
+  "claude--v2-1-333-agents-panel-statusline-gap--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "idle"
+  },
+  "claude--v2-1-333-agents-panel-statusline-gap--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "idle"
+  },
+  "claude--v2-1-333-agents-panel-statusline-gap--w82.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "idle"
+  },
+  "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "dialog"
+  },
+  "claude--v2-1-333-agents-panel-statusline-gap-focused--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "idle"
+  },
+  "claude--v2-1-333-agents-panel-statusline-gap-tick--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.333",
+   "state": "idle"
+  },
   "claude--v2-1-333-statusline-not-drawn--w120.txt": {
    "harness": "claude",
    "version": "2.1.333",
    "state": "idle"
   },
-  "claude--v2-1-333-agent-view--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.333",
-   "state": "screen"
-  },
-  "claude--v2-1-333-agent-view--w82.txt": {
-   "harness": "claude",
-   "version": "2.1.333",
-   "state": "screen"
-  },
-  "claude--v2-1-333-agent-view-escape--w82.txt": {
-   "harness": "claude",
-   "version": "2.1.333",
-   "state": "screen"
-  },
-  "claude--v2-1-333-agent-view-main-focused--w82.txt": {
-   "harness": "claude",
-   "version": "2.1.333",
-   "state": "screen"
-  },
   "claude--v2-1-333-tasks-sheet--w82.txt": {
    "harness": "claude",
    "version": "2.1.333",
    "state": "dialog"
+  },
+  "claude--v2-1-336-at-ends-on-form--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-ends-on-form-space--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "draft"
+  },
+  "claude--v2-1-336-at-ends-on-form-spaced--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-ends-on-form-spaced-space--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "draft"
+  },
+  "claude--v2-1-336-at-picked--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-picked-spaced--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "draft"
+  },
+  "claude--v2-1-336-at-popup--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-popup--w60.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-start--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "popup"
+  },
+  "claude--v2-1-336-at-start-space--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "draft"
+  },
+  "claude--v2-1-339-core-select-one--w200.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
+  },
+  "claude--v2-1-339-select-multi-open--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
+  },
+  "claude--v2-1-339-select-multi-pointer-field--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
+  },
+  "claude--v2-1-339-select-multi-pointer-submit--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
+  },
+  "claude--v2-1-339-select-multi-toggled--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
+  },
+  "claude--v2-1-339-select-one--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.339",
+   "state": "dialog"
+  },
+  "claude--v21314-core-ask--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "dialog"
+  },
+  "claude--v21314-core-draft--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "draft"
+  },
+  "claude--v21314-core-draft--w60.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "draft"
+  },
+  "claude--v21314-core-draft-two-paragraphs--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "draft"
+  },
+  "claude--v21314-core-idle--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "idle"
+  },
+  "claude--v21314-core-idle--w60.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "idle"
+  },
+  "claude--v21314-core-menu-model--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "dialog"
+  },
+  "claude--v21314-core-permission--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "dialog"
+  },
+  "claude--v21314-core-permission--w60.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "dialog"
+  },
+  "claude--v21314-core-slash-list--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "popup"
+  },
+  "claude--v21314-core-working--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.314",
+   "state": "running"
   },
   "claude--v2283-ask-long-question--w50.txt": {
    "harness": "claude",
@@ -985,9 +1165,9 @@
    "version": "2.1.291",
    "state": "dialog"
   },
-  "claude--v2299-ask-under-long-task-list.txt": {
+  "claude--v2296-question-fullwidth--w150.txt": {
    "harness": "claude",
-   "version": "2.1.299",
+   "version": "2.1.296",
    "state": "dialog"
   },
   "claude--v2299-ask-field-multi-focused-cleared.txt": {
@@ -1085,6 +1265,11 @@
    "version": "2.1.299",
    "state": "dialog"
   },
+  "claude--v2299-ask-under-long-task-list.txt": {
+   "harness": "claude",
+   "version": "2.1.299",
+   "state": "dialog"
+  },
   "claude--v2299-ask-under-task-list.txt": {
    "harness": "claude",
    "version": "2.1.299",
@@ -1101,6 +1286,21 @@
    "state": "idle"
   },
   "claude--v2301-fork-running-main-idle.txt": {
+   "harness": "claude",
+   "version": "2.1.301",
+   "state": "idle"
+  },
+  "claude--v2301-hold-subagent.txt": {
+   "harness": "claude",
+   "version": "2.1.301",
+   "state": "running"
+  },
+  "claude--v2301-idle-after-turn--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.301",
+   "state": "idle"
+  },
+  "claude--v2301-idle.txt": {
    "harness": "claude",
    "version": "2.1.301",
    "state": "idle"
@@ -1130,21 +1330,6 @@
    "version": "2.1.301",
    "state": "idle"
   },
-  "claude--v2301-hold-subagent.txt": {
-   "harness": "claude",
-   "version": "2.1.301",
-   "state": "running"
-  },
-  "claude--v2301-idle-after-turn--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.301",
-   "state": "idle"
-  },
-  "claude--v2301-idle.txt": {
-   "harness": "claude",
-   "version": "2.1.301",
-   "state": "idle"
-  },
   "claude--v2301-queued-taken--w100.txt": {
    "harness": "claude",
    "version": "2.1.301",
@@ -1165,6 +1350,16 @@
    "version": "2.1.301",
    "state": "idle"
   },
+  "claude--v2301-usage-panel-over-box--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.301",
+   "state": "dialog"
+  },
+  "claude--v2301-usage-panel-over-box--w82.txt": {
+   "harness": "claude",
+   "version": "2.1.301",
+   "state": "dialog"
+  },
   "claude--v2301-working-draft--w100.txt": {
    "harness": "claude",
    "version": "2.1.301",
@@ -1179,6 +1374,81 @@
    "harness": "claude",
    "version": "2.1.301",
    "state": "running"
+  },
+  "claude--v2302-heads-up-above-box--w142.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "running"
+  },
+  "claude--v2302-idle-full-screen--w120--h36.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "idle"
+  },
+  "claude--v2302-multiselect-field-focused--w160.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "dialog"
+  },
+  "claude--v2302-notice-over-agents-panel--w69.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "running"
+  },
+  "claude--v2302-preview-wrapped-rule--w141.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "dialog"
+  },
+  "claude--v2302-slash-effort-list--w120--h40.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "popup"
+  },
+  "claude--v2302-slash-model-list--w119.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "popup"
+  },
+  "claude--v2302-slash-model-list--w120--h40.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "popup"
+  },
+  "claude--v2302-slash-model-list-above--w119.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "popup"
+  },
+  "claude--v2302-slash-model-list-padded--w120--h36.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "popup"
+  },
+  "claude--v2302-turn-ended-yn--w119.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "idle"
+  },
+  "claude--v2302-turn-ending-stop-hooks--w119.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "running"
+  },
+  "claude--v2302-wizard-long-question--w54.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "dialog"
+  },
+  "claude--v2302-wizard-review-barred--w140.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "dialog"
+  },
+  "claude--v2302-wizard-review-long-q--w140.txt": {
+   "harness": "claude",
+   "version": "2.1.302",
+   "state": "dialog"
   },
   "claude--v2302-working-agents-panel--w119.txt": {
    "harness": "claude",
@@ -1220,25 +1490,45 @@
    "version": "2.1.303",
    "state": "dialog"
   },
-  "claude--v2322-permission-bash-cut-top--w160.txt": {
+  "claude--v2303-titled-edge-draft--w160.txt": {
    "harness": "claude",
-   "version": "2.1.322",
-   "state": "dialog"
+   "version": "2.1.303",
+   "state": "draft"
   },
-  "claude--v2296-question-fullwidth--w150.txt": {
+  "claude--v2303-titled-edge-idle--w160.txt": {
    "harness": "claude",
-   "version": "2.1.296",
-   "state": "dialog"
+   "version": "2.1.303",
+   "state": "idle"
   },
-  "claude--v2302-heads-up-above-box--w142.txt": {
+  "claude--v2303-titled-edge-survey--w160.txt": {
    "harness": "claude",
-   "version": "2.1.302",
+   "version": "2.1.303",
+   "state": "idle"
+  },
+  "claude--v2303-titled-edge-working--w160.txt": {
+   "harness": "claude",
+   "version": "2.1.303",
    "state": "running"
   },
-  "claude--v2302-notice-over-agents-panel--w69.txt": {
+  "claude--v2304-ask-chip-question-mark.txt": {
    "harness": "claude",
-   "version": "2.1.302",
-   "state": "running"
+   "version": "2.1.304",
+   "state": "dialog"
+  },
+  "claude--v2304-ask-no-question-mark--w135.txt": {
+   "harness": "claude",
+   "version": "2.1.304",
+   "state": "dialog"
+  },
+  "claude--v2304-ask-no-question-mark-plain--w135.txt": {
+   "harness": "claude",
+   "version": "2.1.304",
+   "state": "dialog"
+  },
+  "claude--v2304-ask-two-paragraph--w80.txt": {
+   "harness": "claude",
+   "version": "2.1.304",
+   "state": "dialog"
   },
   "claude--v2304-heads-up-dismissed--w135.txt": {
    "harness": "claude",
@@ -1263,6 +1553,21 @@
   "claude--v2304-heads-up-explained--w65.txt": {
    "harness": "claude",
    "version": "2.1.304",
+   "state": "idle"
+  },
+  "claude--v2304-select-preview-cjk-moved.txt": {
+   "harness": "claude",
+   "version": "2.1.304",
+   "state": "dialog"
+  },
+  "claude--v2304-select-preview-cjk.txt": {
+   "harness": "claude",
+   "version": "2.1.304",
+   "state": "dialog"
+  },
+  "claude--v2306-transcript-survey--w153.txt": {
+   "harness": "claude",
+   "version": "2.1.306",
    "state": "idle"
   },
   "claude--v2307-auth-refresh-before-output--w61.txt": {
@@ -1290,6 +1595,11 @@
    "version": "2.1.309",
    "state": "idle"
   },
+  "claude--v2309-auth-refresh-output--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.309",
+   "state": "idle"
+  },
   "claude--v2309-auth-refresh-output--w40.txt": {
    "harness": "claude",
    "version": "2.1.309",
@@ -1301,11 +1611,6 @@
    "state": "idle"
   },
   "claude--v2309-auth-refresh-output--w64.txt": {
-   "harness": "claude",
-   "version": "2.1.309",
-   "state": "idle"
-  },
-  "claude--v2309-auth-refresh-output--w120.txt": {
    "harness": "claude",
    "version": "2.1.309",
    "state": "idle"
@@ -1325,35 +1630,395 @@
    "version": "2.1.310",
    "state": "running"
   },
-  "claude--v2303-titled-edge-working--w160.txt": {
+  "claude--v2312-draft-upload-path--w100.txt": {
    "harness": "claude",
-   "version": "2.1.303",
-   "state": "running"
-  },
-  "claude--v2303-titled-edge-idle--w160.txt": {
-   "harness": "claude",
-   "version": "2.1.303",
-   "state": "idle"
-  },
-  "claude--v2303-titled-edge-draft--w160.txt": {
-   "harness": "claude",
-   "version": "2.1.303",
+   "version": "2.1.312",
    "state": "draft"
   },
-  "claude--v2303-titled-edge-survey--w160.txt": {
+  "claude--v2312-weekly-limit-row--w120.txt": {
    "harness": "claude",
-   "version": "2.1.303",
+   "version": "2.1.312",
    "state": "idle"
   },
-  "claude--v2306-transcript-survey--w153.txt": {
+  "claude--v2317-next-steps-suggestions-dismissed--w100.txt": {
    "harness": "claude",
-   "version": "2.1.306",
+   "version": "2.1.317",
    "state": "idle"
+  },
+  "claude--v2317-next-steps-suggestions-empty-box--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.317",
+   "state": "idle"
+  },
+  "claude--v2317-next-steps-suggestions-one-line-draft--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.317",
+   "state": "draft"
+  },
+  "claude--v2317-survey-context-row--w160.txt": {
+   "harness": "claude",
+   "version": "2.1.317",
+   "state": "idle"
+  },
+  "claude--v2317-survey-context-row-plain--w160.txt": {
+   "harness": "claude",
+   "version": "2.1.317",
+   "state": "idle"
+  },
+  "claude--v2317-verbose-tokens-notice-idle--w154.txt": {
+   "harness": "claude",
+   "version": "2.1.317",
+   "state": "idle"
+  },
+  "claude--v2318-model-picker-usage-notice-edge--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.318",
+   "state": "dialog"
+  },
+  "claude--v2319-rc-footer-idle--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.319",
+   "state": "idle"
+  },
+  "claude--v2322-macos-agents-panel-focused--w80.txt": {
+   "harness": "claude",
+   "version": "2.1.322",
+   "state": "idle"
+  },
+  "claude--v2322-macos-agents-panel-idle--w80.txt": {
+   "harness": "claude",
+   "version": "2.1.322",
+   "state": "idle"
+  },
+  "claude--v2322-macos-agents-panel-working--w80.txt": {
+   "harness": "claude",
+   "version": "2.1.322",
+   "state": "running"
+  },
+  "claude--v2322-permission-bash-cut-top--w160.txt": {
+   "harness": "claude",
+   "version": "2.1.322",
+   "state": "dialog"
+  },
+  "claude--v2323-rc-off-ask-single--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "dialog"
+  },
+  "claude--v2323-rc-off-idle--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "idle"
+  },
+  "claude--v2323-rc-off-permission-bash--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "dialog"
+  },
+  "claude--v2323-rc-on-ask-single--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "dialog"
+  },
+  "claude--v2323-rc-on-draft--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "draft"
+  },
+  "claude--v2323-rc-on-idle-joined--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "idle"
+  },
+  "claude--v2323-rc-on-idle-notice--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "idle"
+  },
+  "claude--v2323-rc-on-idle-usage--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "idle"
+  },
+  "claude--v2323-rc-on-permission-bash--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "dialog"
+  },
+  "claude--v2323-rc-on-rewind--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "dialog"
+  },
+  "claude--v2323-rc-on-running--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "running"
+  },
+  "claude--v2323-rc-on-slash-list--w100.txt": {
+   "harness": "claude",
+   "version": "2.1.323",
+   "state": "popup"
+  },
+  "claude--v2325-first-run-console-methods--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-console-url--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-first-run-login-ok--w219.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-methods--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-methods--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-methods--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-methods-moved2--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-methods-moved3--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-security-notes--w219.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-theme--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-theme--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-theme-moved--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-thirdparty-methods--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-trust--w219.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-first-run-url--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-first-run-url--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-first-run-url--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-first-run-url-fullscreen--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-first-run-url-fullscreen--w200.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-first-run-url-fullscreen--w219.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-first-run-url-fullscreen--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-first-run-url-fullscreen--w80.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-first-run-url-pasted--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "draft"
+  },
+  "claude--v2325-first-run-url-pasted--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "draft"
+  },
+  "claude--v2325-first-run-url-typed--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "draft"
+  },
+  "claude--v2325-first-run-url-typed--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "draft"
+  },
+  "claude--v2325-login-bad-code--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-login-console-methods--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-login-console-url--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-login-console-url-pasted--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "draft"
+  },
+  "claude--v2325-login-methods--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-login-url--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-login-url-in-session--w220.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "idle"
+  },
+  "claude--v2325-login-url-typed--w120.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "draft"
+  },
+  "claude--v2325-login-url-typed--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "draft"
+  },
+  "claude--v2325-theme-command--w40.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2325-theme-command--w61.txt": {
+   "harness": "claude",
+   "version": "2.1.325",
+   "state": "dialog"
+  },
+  "claude--v2331-draft-scrolled-up--w59.txt": {
+   "harness": "claude",
+   "version": "2.1.331",
+   "state": "draft"
   },
   "claude--v2332-survey-cut-gap-row--w54.txt": {
    "harness": "claude",
    "version": "2.1.332",
    "state": "idle"
+  },
+  "claude--v2336-multiselect-review--w139.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "dialog"
+  },
+  "claude--v2336-wizard-review--w139.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "dialog"
+  },
+  "claude--v2336-wizard-review-unanswered--w139.txt": {
+   "harness": "claude",
+   "version": "2.1.336",
+   "state": "dialog"
+  },
+  "claude--v2348-dialog-over-box--w57.txt": {
+   "harness": "claude",
+   "version": "2.1.348",
+   "state": "dialog"
+  },
+  "claude--v2348-dialog-over-box-statusline--w119.txt": {
+   "harness": "claude",
+   "version": "2.1.348",
+   "state": "dialog"
+  },
+  "claude--v2348-dialog-over-box-statusline-moved--w119.txt": {
+   "harness": "claude",
+   "version": "2.1.348",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-form--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-form-toggled--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-pick--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-pick-toggled--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-review--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-auto-mode-setup-review-cut--w54.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
+  },
+  "claude--v2351-dialog-over-box-six-rows-under--w94.txt": {
+   "harness": "claude",
+   "version": "2.1.351",
+   "state": "dialog"
   },
   "claude--v2353-transcript-survey-wrapped-head--w69.txt": {
    "harness": "claude",
@@ -1460,275 +2125,55 @@
    "version": "2.1.357",
    "state": "draft"
   },
-  "claude--v2304-ask-no-question-mark--w135.txt": {
+  "claude--v2358-ask-single-field--w428.txt": {
    "harness": "claude",
-   "version": "2.1.304",
+   "version": "2.1.358",
    "state": "dialog"
   },
-  "claude--v2304-ask-no-question-mark-plain--w135.txt": {
+  "claude--v2358-ask-tabs-field-typed--w56.txt": {
    "harness": "claude",
-   "version": "2.1.304",
+   "version": "2.1.358",
    "state": "dialog"
   },
-  "claude--v2304-ask-chip-question-mark.txt": {
+  "claude--v2358-ask-tabs-multi-advance--w56.txt": {
    "harness": "claude",
-   "version": "2.1.304",
+   "version": "2.1.358",
    "state": "dialog"
   },
-  "claude--v2304-ask-two-paragraph--w80.txt": {
+  "claude--v2358-ask-tabs-multi-field--w56.txt": {
    "harness": "claude",
-   "version": "2.1.304",
+   "version": "2.1.358",
    "state": "dialog"
   },
-  "claude--v2312-draft-upload-path--w100.txt": {
+  "claude--v2358-ask-tabs-multi-option--w56.txt": {
    "harness": "claude",
-   "version": "2.1.312",
-   "state": "draft"
-  },
-  "claude--v2312-weekly-limit-row--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.312",
-   "state": "idle"
-  },
-  "claude--v2317-survey-context-row--w160.txt": {
-   "harness": "claude",
-   "version": "2.1.317",
-   "state": "idle"
-  },
-  "claude--v2317-survey-context-row-plain--w160.txt": {
-   "harness": "claude",
-   "version": "2.1.317",
-   "state": "idle"
-  },
-  "claude--v2317-verbose-tokens-notice-idle--w154.txt": {
-   "harness": "claude",
-   "version": "2.1.317",
-   "state": "idle"
-  },
-  "claude--v2317-next-steps-suggestions-empty-box--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.317",
-   "state": "idle"
-  },
-  "claude--v2317-next-steps-suggestions-one-line-draft--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.317",
-   "state": "draft"
-  },
-  "claude--v2317-next-steps-suggestions-dismissed--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.317",
-   "state": "idle"
-  },
-  "claude--v2304-select-preview-cjk-moved.txt": {
-   "harness": "claude",
-   "version": "2.1.304",
+   "version": "2.1.358",
    "state": "dialog"
   },
-  "claude--v2304-select-preview-cjk.txt": {
+  "claude--v2358-ask-tabs-open--w428.txt": {
    "harness": "claude",
-   "version": "2.1.304",
+   "version": "2.1.358",
    "state": "dialog"
   },
-  "claude--v2302-turn-ended-yn--w119.txt": {
+  "claude--v2358-ask-tabs-open--w56.txt": {
    "harness": "claude",
-   "version": "2.1.302",
-   "state": "idle"
-  },
-  "claude--v2302-turn-ending-stop-hooks--w119.txt": {
-   "harness": "claude",
-   "version": "2.1.302",
-   "state": "running"
-  },
-  "claude--v2302-slash-model-list--w119.txt": {
-   "harness": "claude",
-   "version": "2.1.302",
-   "state": "popup"
-  },
-  "claude--v2302-slash-model-list-above--w119.txt": {
-   "harness": "claude",
-   "version": "2.1.302",
-   "state": "popup"
-  },
-  "claude--v2302-wizard-long-question--w54.txt": {
-   "harness": "claude",
-   "version": "2.1.302",
+   "version": "2.1.358",
    "state": "dialog"
   },
-  "claude--v2302-wizard-review-barred--w140.txt": {
+  "claude--v2358-ask-tabs-review--w56.txt": {
    "harness": "claude",
-   "version": "2.1.302",
+   "version": "2.1.358",
    "state": "dialog"
   },
-  "claude--v2302-wizard-review-long-q--w140.txt": {
+  "claude--v2358-ask-tabs-review-unanswered--w428.txt": {
    "harness": "claude",
-   "version": "2.1.302",
+   "version": "2.1.358",
    "state": "dialog"
   },
-  "claude--v2336-wizard-review--w139.txt": {
+  "claude--v2358-ask-tabs-revisit--w428.txt": {
    "harness": "claude",
-   "version": "2.1.336",
+   "version": "2.1.358",
    "state": "dialog"
-  },
-  "claude--v2336-wizard-review-unanswered--w139.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "dialog"
-  },
-  "claude--v2336-multiselect-review--w139.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "dialog"
-  },
-  "claude--v2348-dialog-over-box--w57.txt": {
-   "harness": "claude",
-   "version": "2.1.348",
-   "state": "dialog"
-  },
-  "claude--v2348-dialog-over-box-statusline--w119.txt": {
-   "harness": "claude",
-   "version": "2.1.348",
-   "state": "dialog"
-  },
-  "claude--v2348-dialog-over-box-statusline-moved--w119.txt": {
-   "harness": "claude",
-   "version": "2.1.348",
-   "state": "dialog"
-  },
-  "claude--v2351-auto-mode-setup-form--w94.txt": {
-   "harness": "claude",
-   "version": "2.1.351",
-   "state": "dialog"
-  },
-  "claude--v2351-auto-mode-setup-form-toggled--w94.txt": {
-   "harness": "claude",
-   "version": "2.1.351",
-   "state": "dialog"
-  },
-  "claude--v2351-auto-mode-setup-pick--w94.txt": {
-   "harness": "claude",
-   "version": "2.1.351",
-   "state": "dialog"
-  },
-  "claude--v2351-auto-mode-setup-pick-toggled--w94.txt": {
-   "harness": "claude",
-   "version": "2.1.351",
-   "state": "dialog"
-  },
-  "claude--v2351-dialog-over-box-six-rows-under--w94.txt": {
-   "harness": "claude",
-   "version": "2.1.351",
-   "state": "dialog"
-  },
-  "claude--v2351-auto-mode-setup-review--w94.txt": {
-   "harness": "claude",
-   "version": "2.1.351",
-   "state": "dialog"
-  },
-  "claude--v2351-auto-mode-setup-review-cut--w54.txt": {
-   "harness": "claude",
-   "version": "2.1.351",
-   "state": "dialog"
-  },
-  "claude--v2302-preview-wrapped-rule--w141.txt": {
-   "harness": "claude",
-   "version": "2.1.302",
-   "state": "dialog"
-  },
-  "claude--v2302-slash-model-list--w120--h40.txt": {
-   "harness": "claude",
-   "version": "2.1.302",
-   "state": "popup"
-  },
-  "claude--v2302-slash-effort-list--w120--h40.txt": {
-   "harness": "claude",
-   "version": "2.1.302",
-   "state": "popup"
-  },
-  "claude--v2302-idle-full-screen--w120--h36.txt": {
-   "harness": "claude",
-   "version": "2.1.302",
-   "state": "idle"
-  },
-  "claude--v2302-slash-model-list-padded--w120--h36.txt": {
-   "harness": "claude",
-   "version": "2.1.302",
-   "state": "popup"
-  },
-  "claude--v2302-multiselect-field-focused--w160.txt": {
-   "harness": "claude",
-   "version": "2.1.302",
-   "state": "dialog"
-  },
-  "claude--v2319-rc-footer-idle--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.319",
-   "state": "idle"
-  },
-  "claude--v2323-rc-off-ask-single--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "dialog"
-  },
-  "claude--v2323-rc-off-idle--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "idle"
-  },
-  "claude--v2323-rc-off-permission-bash--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "dialog"
-  },
-  "claude--v2323-rc-on-ask-single--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "dialog"
-  },
-  "claude--v2323-rc-on-draft--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "draft"
-  },
-  "claude--v2323-rc-on-idle-joined--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "idle"
-  },
-  "claude--v2323-rc-on-idle-notice--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "idle"
-  },
-  "claude--v2323-rc-on-idle-usage--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "idle"
-  },
-  "claude--v2323-rc-on-permission-bash--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "dialog"
-  },
-  "claude--v2323-rc-on-rewind--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "dialog"
-  },
-  "claude--v2323-rc-on-running--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "running"
-  },
-  "claude--v2323-rc-on-slash-list--w100.txt": {
-   "harness": "claude",
-   "version": "2.1.323",
-   "state": "popup"
-  },
-  "claude--v2331-draft-scrolled-up--w59.txt": {
-   "harness": "claude",
-   "version": "2.1.331",
-   "state": "draft"
   },
   "claude--wizard-multiselect-checked.txt": {
    "harness": "claude",
@@ -2390,16 +2835,6 @@
    "version": "2.1.291",
    "state": "dialog"
   },
-  "claude--v2301-usage-panel-over-box--w40.txt": {
-   "harness": "claude",
-   "version": "2.1.301",
-   "state": "dialog"
-  },
-  "claude--v2301-usage-panel-over-box--w82.txt": {
-   "harness": "claude",
-   "version": "2.1.301",
-   "state": "dialog"
-  },
   "claude-lab--working-popup-open--w82.txt": {
    "harness": "claude",
    "version": "2.1.291",
@@ -2484,6 +2919,71 @@
    "harness": "codex",
    "version": "unversioned",
    "state": "dialog"
+  },
+  "codex--v0-174-0-at-ends-on-form--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-paste-file--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-paste-file-space--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-paste-folder--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-paste-folder-space--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-paste-partial--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-paste-partial-space--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-picked--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-picked-spaced--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
+  },
+  "codex--v0-174-0-at-popup--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-popup--w60.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-start--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "popup"
+  },
+  "codex--v0-174-0-at-start-space--w120.txt": {
+   "harness": "codex",
+   "version": "0.174.0",
+   "state": "draft"
   },
   "codex--v0150-custom-status.txt": {
    "harness": "codex",
@@ -2625,22 +3125,22 @@
    "version": "0.162",
    "state": "idle"
   },
-  "codex--v0162-picker-model.txt": {
-   "harness": "codex",
-   "version": "0.162",
-   "state": "dialog"
-  },
   "codex--v0162-picker-model-moved.txt": {
    "harness": "codex",
    "version": "0.162",
    "state": "dialog"
   },
-  "codex--v0162-picker-permissions.txt": {
+  "codex--v0162-picker-model.txt": {
    "harness": "codex",
    "version": "0.162",
    "state": "dialog"
   },
   "codex--v0162-picker-permissions-moved.txt": {
+   "harness": "codex",
+   "version": "0.162",
+   "state": "dialog"
+  },
+  "codex--v0162-picker-permissions.txt": {
    "harness": "codex",
    "version": "0.162",
    "state": "dialog"
@@ -2705,6 +3205,11 @@
    "version": "0.164.0",
    "state": "running"
   },
+  "codex--v0165-ultra-draft--w170.txt": {
+   "harness": "codex",
+   "version": "0.165.0",
+   "state": "draft"
+  },
   "codex--v0165-ultra-draft.txt": {
    "harness": "codex",
    "version": "0.165.0",
@@ -2714,11 +3219,6 @@
    "harness": "codex",
    "version": "0.165.0",
    "state": "idle"
-  },
-  "codex--v0165-ultra-draft--w170.txt": {
-   "harness": "codex",
-   "version": "0.165.0",
-   "state": "draft"
   },
   "codex--v0165-ultra-empty--w170.txt": {
    "harness": "codex",
@@ -2745,7 +3245,17 @@
    "version": "0.166.0",
    "state": "draft"
   },
+  "codex--v0166-core-draft-status-wrap--w56.txt": {
+   "harness": "codex",
+   "version": "0.166.0",
+   "state": "draft"
+  },
   "codex--v0166-core-idle--w120.txt": {
+   "harness": "codex",
+   "version": "0.166.0",
+   "state": "idle"
+  },
+  "codex--v0166-core-idle-status-wrap--w56.txt": {
    "harness": "codex",
    "version": "0.166.0",
    "state": "idle"
@@ -2754,6 +3264,16 @@
    "harness": "codex",
    "version": "0.166.0",
    "state": "running"
+  },
+  "codex--v0166-core-working-status-wrap--w56.txt": {
+   "harness": "codex",
+   "version": "0.166.0",
+   "state": "running"
+  },
+  "codex--v0166-trust--w120.txt": {
+   "harness": "codex",
+   "version": "0.166.0",
+   "state": "dialog"
   },
   "codex--v0166-warning-art-empty--w120.txt": {
    "harness": "codex",
@@ -2764,41 +3284,6 @@
    "harness": "codex",
    "version": "0.166.0",
    "state": "draft"
-  },
-  "codex--v0171-goal-achieved-empty--w120.txt": {
-   "harness": "codex",
-   "version": "0.171.0",
-   "state": "idle"
-  },
-  "codex--v0171-goal-achieved-probe--w120.txt": {
-   "harness": "codex",
-   "version": "0.171.0",
-   "state": "draft"
-  },
-  "codex--v0171-goal-achieved-backspace--w120.txt": {
-   "harness": "codex",
-   "version": "0.171.0",
-   "state": "idle"
-  },
-  "codex--v0171-goal-achieved-warning-empty--w120.txt": {
-   "harness": "codex",
-   "version": "0.171.0",
-   "state": "idle"
-  },
-  "codex--v0171-goal-achieved-warning-probe--w120.txt": {
-   "harness": "codex",
-   "version": "0.171.0",
-   "state": "draft"
-  },
-  "codex--v0171-goal-achieved-warning-backspace--w120.txt": {
-   "harness": "codex",
-   "version": "0.171.0",
-   "state": "idle"
-  },
-  "codex--v0166-trust--w120.txt": {
-   "harness": "codex",
-   "version": "0.166.0",
-   "state": "dialog"
   },
   "codex--v0167-command-center--w120.txt": {
    "harness": "codex",
@@ -2840,32 +3325,47 @@
    "version": "0.167.0",
    "state": "running"
   },
-  "codex--v0166-core-idle-status-wrap--w56.txt": {
-   "harness": "codex",
-   "version": "0.166.0",
-   "state": "idle"
-  },
-  "codex--v0166-core-draft-status-wrap--w56.txt": {
-   "harness": "codex",
-   "version": "0.166.0",
-   "state": "draft"
-  },
-  "codex--v0166-core-working-status-wrap--w56.txt": {
-   "harness": "codex",
-   "version": "0.166.0",
-   "state": "running"
-  },
   "codex--v0167-working-status-wrap--w39.txt": {
    "harness": "codex",
    "version": "0.167.0",
    "state": "running"
   },
-  "codex--v0172-picker-effort.txt": {
+  "codex--v0171-goal-achieved-backspace--w120.txt": {
+   "harness": "codex",
+   "version": "0.171.0",
+   "state": "idle"
+  },
+  "codex--v0171-goal-achieved-empty--w120.txt": {
+   "harness": "codex",
+   "version": "0.171.0",
+   "state": "idle"
+  },
+  "codex--v0171-goal-achieved-probe--w120.txt": {
+   "harness": "codex",
+   "version": "0.171.0",
+   "state": "draft"
+  },
+  "codex--v0171-goal-achieved-warning-backspace--w120.txt": {
+   "harness": "codex",
+   "version": "0.171.0",
+   "state": "idle"
+  },
+  "codex--v0171-goal-achieved-warning-empty--w120.txt": {
+   "harness": "codex",
+   "version": "0.171.0",
+   "state": "idle"
+  },
+  "codex--v0171-goal-achieved-warning-probe--w120.txt": {
+   "harness": "codex",
+   "version": "0.171.0",
+   "state": "draft"
+  },
+  "codex--v0172-picker-effort-moved.txt": {
    "harness": "codex",
    "version": "0.172.0",
    "state": "dialog"
   },
-  "codex--v0172-picker-effort-moved.txt": {
+  "codex--v0172-picker-effort.txt": {
    "harness": "codex",
    "version": "0.172.0",
    "state": "dialog"
@@ -2905,20 +3405,15 @@
    "version": "2026.10.14",
    "state": "idle"
   },
-  "cursor--ask-question.txt": {
-   "harness": "cursor",
-   "version": "2026.10.14",
-   "state": "dialog"
-  },
   "cursor--ask-question-moved.txt": {
    "harness": "cursor",
    "version": "2026.10.14",
    "state": "dialog"
   },
-  "cursor--draft.txt": {
+  "cursor--ask-question.txt": {
    "harness": "cursor",
    "version": "2026.10.14",
-   "state": "draft"
+   "state": "dialog"
   },
   "cursor--draft-multiline.txt": {
    "harness": "cursor",
@@ -2926,6 +3421,11 @@
    "state": "draft"
   },
   "cursor--draft-wrapped.txt": {
+   "harness": "cursor",
+   "version": "2026.10.14",
+   "state": "draft"
+  },
+  "cursor--draft.txt": {
    "harness": "cursor",
    "version": "2026.10.14",
    "state": "draft"
@@ -2975,10 +3475,10 @@
    "version": "2026.10.14",
    "state": "dialog"
   },
-  "cursor--working.txt": {
+  "cursor--v20261016-idle-after-queued.txt": {
    "harness": "cursor",
-   "version": "2026.10.14",
-   "state": "running"
+   "version": "2026.10.16",
+   "state": "idle"
   },
   "cursor--working-draft.txt": {
    "harness": "cursor",
@@ -2990,10 +3490,10 @@
    "version": "2026.10.14",
    "state": "running"
   },
-  "cursor--v20261016-idle-after-queued.txt": {
+  "cursor--working.txt": {
    "harness": "cursor",
-   "version": "2026.10.16",
-   "state": "idle"
+   "version": "2026.10.14",
+   "state": "running"
   },
   "grok--ask-color-moved.txt": {
    "harness": "grok",
@@ -3195,16 +3695,6 @@
    "version": "unversioned",
    "state": "other"
   },
-  "grok--welcome-card.txt": {
-   "harness": "grok",
-   "version": "1.0.52",
-   "state": "idle"
-  },
-  "grok--working.txt": {
-   "harness": "grok",
-   "version": "unversioned",
-   "state": "running"
-  },
   "grok--v1.0.77-done--w120.txt": {
    "harness": "grok",
    "version": "1.0.77",
@@ -3274,6 +3764,16 @@
    "harness": "grok",
    "version": "1.0.77",
    "state": "dialog"
+  },
+  "grok--welcome-card.txt": {
+   "harness": "grok",
+   "version": "1.0.52",
+   "state": "idle"
+  },
+  "grok--working.txt": {
+   "harness": "grok",
+   "version": "unversioned",
+   "state": "running"
   },
   "hermes--approval-long-full.txt": {
    "harness": "hermes",
@@ -4065,6 +4565,11 @@
    "version": "unversioned",
    "state": "draft"
   },
+  "muse--draft-multiline-live.txt": {
+   "harness": "muse",
+   "version": "unversioned",
+   "state": "draft"
+  },
   "muse--draft-paste-token.txt": {
    "harness": "muse",
    "version": "unversioned",
@@ -4081,11 +4586,6 @@
    "state": "draft"
   },
   "muse--draft-wrapped.txt": {
-   "harness": "muse",
-   "version": "unversioned",
-   "state": "draft"
-  },
-  "muse--draft-multiline-live.txt": {
    "harness": "muse",
    "version": "unversioned",
    "state": "draft"
@@ -4155,11 +4655,6 @@
    "version": "1.4.8",
    "state": "popup"
   },
-  "muse--queued-input-1410.txt": {
-   "harness": "muse",
-   "version": "1.4.10",
-   "state": "running"
-  },
   "muse--probe-draft-1410.txt": {
    "harness": "muse",
    "version": "1.4.10",
@@ -4179,6 +4674,11 @@
    "harness": "muse",
    "version": "unversioned",
    "state": "idle"
+  },
+  "muse--queued-input-1410.txt": {
+   "harness": "muse",
+   "version": "1.4.10",
+   "state": "running"
   },
   "muse--quoted-dialogs-bare.txt": {
    "harness": "muse",
@@ -4245,15 +4745,15 @@
    "version": "unversioned",
    "state": "dialog"
   },
-  "muse--working.txt": {
-   "harness": "muse",
-   "version": "unversioned",
-   "state": "idle"
-  },
   "muse--turn-running.txt": {
    "harness": "muse",
    "version": "unversioned",
    "state": "running"
+  },
+  "muse--working.txt": {
+   "harness": "muse",
+   "version": "unversioned",
+   "state": "idle"
   },
   "oc--agents-picker.txt": {
    "harness": "opencode",
@@ -4525,22 +5025,27 @@
    "version": "unversioned",
    "state": "dialog"
   },
-  "oc--v211-question--single.txt": {
+  "oc--slash-palette.txt": {
    "harness": "opencode",
    "version": "unversioned",
    "state": "dialog"
   },
-  "oc--v211-question--single--moved.txt": {
+  "oc--update-available.txt": {
    "harness": "opencode",
-   "version": "unversioned",
+   "version": "1.18.34",
    "state": "dialog"
   },
-  "oc--v211-question--multi.txt": {
+  "oc--v1195-paste-600.txt": {
    "harness": "opencode",
-   "version": "unversioned",
+   "version": "1.19.5",
+   "state": "draft"
+  },
+  "oc--v1195-slash-comp.txt": {
+   "harness": "opencode",
+   "version": "1.19.5",
    "state": "dialog"
   },
-  "oc--v211-question--multi--toggled.txt": {
+  "oc--v211-question--multi--free-text.txt": {
    "harness": "opencode",
    "version": "unversioned",
    "state": "dialog"
@@ -4550,7 +5055,22 @@
    "version": "unversioned",
    "state": "dialog"
   },
-  "oc--v211-question--two.txt": {
+  "oc--v211-question--multi--toggled.txt": {
+   "harness": "opencode",
+   "version": "unversioned",
+   "state": "dialog"
+  },
+  "oc--v211-question--multi.txt": {
+   "harness": "opencode",
+   "version": "unversioned",
+   "state": "dialog"
+  },
+  "oc--v211-question--single--moved.txt": {
+   "harness": "opencode",
+   "version": "unversioned",
+   "state": "dialog"
+  },
+  "oc--v211-question--single.txt": {
    "harness": "opencode",
    "version": "unversioned",
    "state": "dialog"
@@ -4565,92 +5085,37 @@
    "version": "unversioned",
    "state": "dialog"
   },
-  "oc--v211-question--multi--free-text.txt": {
+  "oc--v211-question--two.txt": {
    "harness": "opencode",
    "version": "unversioned",
    "state": "dialog"
   },
-  "oc--slash-palette.txt": {
+  "oc--v226-command-palette.txt": {
    "harness": "opencode",
-   "version": "unversioned",
+   "version": "2.2.6",
    "state": "dialog"
-  },
-  "oc--update-available.txt": {
-   "harness": "opencode",
-   "version": "1.18.34",
-   "state": "dialog"
-  },
-  "oc--working.txt": {
-   "harness": "opencode",
-   "version": "unversioned",
-   "state": "running"
   },
   "oc--v226-fresh-idle.txt": {
    "harness": "opencode",
    "version": "2.2.6",
    "state": "idle"
   },
-  "oc--v226-narrow--fresh-idle.txt": {
-   "harness": "opencode",
-   "version": "2.2.6",
-   "state": "idle"
-  },
-  "oc--v232-herdr--esc-again.txt": {
-   "harness": "opencode",
-   "version": "2.3.2",
-   "state": "running"
-  },
-  "oc--v226-session-idle.txt": {
-   "harness": "opencode",
-   "version": "2.2.6",
-   "state": "idle"
-  },
-  "oc--v226-slash-palette.txt": {
-   "harness": "opencode",
-   "version": "2.2.6",
-   "state": "dialog"
-  },
-  "oc--v226-narrow--slash-palette.txt": {
-   "harness": "opencode",
-   "version": "2.2.6",
-   "state": "dialog"
-  },
-  "oc--v226-slash-comp.txt": {
-   "harness": "opencode",
-   "version": "2.2.6",
-   "state": "dialog"
-  },
-  "oc--v226-narrow--slash-comp.txt": {
-   "harness": "opencode",
-   "version": "2.2.6",
-   "state": "dialog"
-  },
-  "oc--v226-slash-compact.txt": {
-   "harness": "opencode",
-   "version": "2.2.6",
-   "state": "popup"
-  },
-  "oc--v226-narrow--slash-compact.txt": {
-   "harness": "opencode",
-   "version": "2.2.6",
-   "state": "popup"
-  },
   "oc--v226-herdr--slash-models.txt": {
    "harness": "opencode",
    "version": "2.2.6",
    "state": "popup"
   },
-  "oc--v226-paste-200.txt": {
+  "oc--v226-models-picker.txt": {
    "harness": "opencode",
    "version": "2.2.6",
-   "state": "draft"
+   "state": "dialog"
+  },
+  "oc--v226-narrow--fresh-idle.txt": {
+   "harness": "opencode",
+   "version": "2.2.6",
+   "state": "idle"
   },
   "oc--v226-narrow--paste-200.txt": {
-   "harness": "opencode",
-   "version": "2.2.6",
-   "state": "draft"
-  },
-  "oc--v226-paste-600.txt": {
    "harness": "opencode",
    "version": "2.2.6",
    "state": "draft"
@@ -4660,25 +5125,60 @@
    "version": "2.2.6",
    "state": "draft"
   },
-  "oc--v226-command-palette.txt": {
+  "oc--v226-narrow--slash-comp.txt": {
    "harness": "opencode",
    "version": "2.2.6",
    "state": "dialog"
   },
-  "oc--v226-models-picker.txt": {
+  "oc--v226-narrow--slash-compact.txt": {
+   "harness": "opencode",
+   "version": "2.2.6",
+   "state": "popup"
+  },
+  "oc--v226-narrow--slash-palette.txt": {
    "harness": "opencode",
    "version": "2.2.6",
    "state": "dialog"
   },
-  "oc--v1195-slash-comp.txt": {
+  "oc--v226-paste-200.txt": {
    "harness": "opencode",
-   "version": "1.19.5",
-   "state": "dialog"
-  },
-  "oc--v1195-paste-600.txt": {
-   "harness": "opencode",
-   "version": "1.19.5",
+   "version": "2.2.6",
    "state": "draft"
+  },
+  "oc--v226-paste-600.txt": {
+   "harness": "opencode",
+   "version": "2.2.6",
+   "state": "draft"
+  },
+  "oc--v226-session-idle.txt": {
+   "harness": "opencode",
+   "version": "2.2.6",
+   "state": "idle"
+  },
+  "oc--v226-slash-comp.txt": {
+   "harness": "opencode",
+   "version": "2.2.6",
+   "state": "dialog"
+  },
+  "oc--v226-slash-compact.txt": {
+   "harness": "opencode",
+   "version": "2.2.6",
+   "state": "popup"
+  },
+  "oc--v226-slash-palette.txt": {
+   "harness": "opencode",
+   "version": "2.2.6",
+   "state": "dialog"
+  },
+  "oc--v232-herdr--esc-again.txt": {
+   "harness": "opencode",
+   "version": "2.3.2",
+   "state": "running"
+  },
+  "oc--working.txt": {
+   "harness": "opencode",
+   "version": "unversioned",
+   "state": "running"
   },
   "omp--answer-editor-empty.txt": {
    "harness": "omp",
@@ -5100,11 +5600,6 @@
    "version": "18.12.2",
    "state": "draft"
   },
-  "omp--v18-6-1-approval-goal--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "dialog"
-  },
   "omp--v18-12-6-approval-bash--w120.txt": {
    "harness": "omp",
    "version": "18.12",
@@ -5115,15 +5610,135 @@
    "version": "18.12",
    "state": "dialog"
   },
+  "omp--v18-12-6-approval-task--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "dialog"
+  },
+  "omp--v18-12-6-ascii-symbols-session-list--w130.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
+  "omp--v18-12-6-ask-freetext--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "dialog"
+  },
+  "omp--v18-12-6-ask-plan-mode--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "dialog"
+  },
+  "omp--v18-12-6-ask-previews--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "dialog"
+  },
+  "omp--v18-12-6-at-popup-two-files--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
+  "omp--v18-12-6-composer-field-idle--w130.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "idle"
+  },
+  "omp--v18-12-6-composer-field-two-lines--w130.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "draft"
+  },
+  "omp--v18-12-6-draft-url-wrapped--w80.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "draft"
+  },
+  "omp--v18-12-6-emoji-popup--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
+  "omp--v18-12-6-hash-end-actions--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
   "omp--v18-12-6-image-chip--w120.txt": {
    "harness": "omp",
    "version": "18.12",
    "state": "draft"
   },
+  "omp--v18-12-6-path-popup--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
+  "omp--v18-12-6-path-popup-partial--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
+  "omp--v18-12-6-path-popup-two-paths--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
+  "omp--v18-12-6-rewind-picker--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "dialog"
+  },
   "omp--v18-12-6-skill-chip--w120.txt": {
    "harness": "omp",
    "version": "18.12",
    "state": "draft"
+  },
+  "omp--v18-12-6-slash-comment-loop-row--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
+  "omp--v18-12-6-slash-help-unlisted--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
+  "omp--v18-12-6-slash-mo-fuzzy--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
+  "omp--v18-12-6-slash-nothere-fuzzy--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "popup"
+  },
+  "omp--v18-12-6-stale-list-row-empty-box--w120.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "idle"
+  },
+  "omp--v18-12-6-status-ascii-draft--w80.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "draft"
+  },
+  "omp--v18-12-6-status-ascii-idle--w130.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "idle"
+  },
+  "omp--v18-12-6-status-full-slash-draft--w80.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "draft"
+  },
+  "omp--v18-12-6-status-full-slash-idle--w80.txt": {
+   "harness": "omp",
+   "version": "18.12.6",
+   "state": "idle"
   },
   "omp--v18-12-band-idle--w130.txt": {
    "harness": "omp",
@@ -5285,6 +5900,11 @@
    "version": "18.17.0",
    "state": "dialog"
   },
+  "omp--v18-17-0-usage-dashboard--w120.txt": {
+   "harness": "omp",
+   "version": "18.17.0",
+   "state": "dialog"
+  },
   "omp--v18-18-0-approval-bash--w250.txt": {
    "harness": "omp",
    "version": "18.18.0",
@@ -5333,11 +5953,6 @@
   "omp--v18-18-0-nerd-switch--w250.txt": {
    "harness": "omp",
    "version": "18.18.0",
-   "state": "dialog"
-  },
-  "omp--v18-17-0-usage-dashboard--w120.txt": {
-   "harness": "omp",
-   "version": "18.17.0",
    "state": "dialog"
   },
   "omp--v18-18-2-ask-batch--w120.txt": {
@@ -5650,6 +6265,146 @@
    "version": "18.4",
    "state": "dialog"
   },
+  "omp--v18-6-1-approval-goal--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "dialog"
+  },
+  "omp--v18-6-1-ascii-symbols-session-list--w130.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-at-popup--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-at-popup-path--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-at-popup-stale--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-draft-cjk-wrapped--w80.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "draft"
+  },
+  "omp--v18-6-1-emoji-popup--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-hash-end-actions--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-hash-popup--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-hash-popup-single--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-hash-popup-stale--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-login-providers--w61.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "dialog"
+  },
+  "omp--v18-6-1-login-url--w61.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "idle"
+  },
+  "omp--v18-6-1-login-url-typed--w61.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "draft"
+  },
+  "omp--v18-6-1-path-popup--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-path-popup-tilde--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-queued-before-stop--w119.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "running"
+  },
+  "omp--v18-6-1-quoted-dialog-draft--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "draft"
+  },
+  "omp--v18-6-1-rewind-picker--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "dialog"
+  },
+  "omp--v18-6-1-slash-help-unlisted--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-slash-mo-fuzzy--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-slash-nothere-fuzzy--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-slash-open-tall--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-1-stale-frame-below-live--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "draft"
+  },
+  "omp--v18-6-1-status-ascii-idle--w80.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "idle"
+  },
+  "omp--v18-6-1-status-full-slash-idle--w80.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "idle"
+  },
+  "omp--v18-6-1-stop-returned--w119.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "draft"
+  },
+  "omp--v18-6-model-selector-empty--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "dialog"
+  },
   "omp--v18-6-queue-after--w120.txt": {
    "harness": "omp",
    "version": "18.6.1",
@@ -5670,22 +6425,42 @@
    "version": "18.6.1",
    "state": "running"
   },
+  "omp--v18-6-settings-screen--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "dialog"
+  },
   "omp--v18-6-skill-chip--w120.txt": {
    "harness": "omp",
    "version": "18.6",
    "state": "draft"
   },
+  "omp--v18-6-slash-mod-partial--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-slash-model-list--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-slash-model-list--w80.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-slash-settings-list--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
+  "omp--v18-6-slash-settings-list--w80.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "popup"
+  },
   "omp--v18-6-steer-after--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "running"
-  },
-  "omp--v18-6-steer-pending-block--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "running"
-  },
-  "omp--v18-6-steer-over-queued--w120.txt": {
    "harness": "omp",
    "version": "18.6.1",
    "state": "running"
@@ -5700,30 +6475,20 @@
    "version": "18.6.1",
    "state": "idle"
   },
-  "omp--v18-6-steer-typed--w120.txt": {
+  "omp--v18-6-steer-over-queued--w120.txt": {
    "harness": "omp",
    "version": "18.6.1",
    "state": "running"
   },
-  "omp--v18-12-6-approval-task--w120.txt": {
+  "omp--v18-6-steer-pending-block--w120.txt": {
    "harness": "omp",
-   "version": "18.12.6",
-   "state": "dialog"
+   "version": "18.6.1",
+   "state": "running"
   },
-  "omp--v18-12-6-ask-freetext--w120.txt": {
+  "omp--v18-6-steer-typed--w120.txt": {
    "harness": "omp",
-   "version": "18.12.6",
-   "state": "dialog"
-  },
-  "omp--v18-12-6-ask-plan-mode--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "dialog"
-  },
-  "omp--v18-12-6-ask-previews--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "dialog"
+   "version": "18.6.1",
+   "state": "running"
   },
   "omp--v18-8-ask-single-described-moved.txt": {
    "harness": "omp",
@@ -5769,6 +6534,56 @@
    "harness": "omp",
    "version": "unversioned",
    "state": "draft"
+  },
+  "omp--v18.11.1-ascii-idle--w120.txt": {
+   "harness": "omp",
+   "version": "18.11.1",
+   "state": "idle"
+  },
+  "omp--v18.11.1-minimal-idle--w120.txt": {
+   "harness": "omp",
+   "version": "18.11.1",
+   "state": "idle"
+  },
+  "omp--v18.11.1-powerline-draft--w120.txt": {
+   "harness": "omp",
+   "version": "18.11.1",
+   "state": "draft"
+  },
+  "omp--v18.11.1-powerline-idle--w120.txt": {
+   "harness": "omp",
+   "version": "18.11.1",
+   "state": "idle"
+  },
+  "omp--v18.11.1-powerline-transparent-draft--w120.txt": {
+   "harness": "omp",
+   "version": "18.11.1",
+   "state": "draft"
+  },
+  "omp--v18.11.1-powerline-transparent-idle--w120.txt": {
+   "harness": "omp",
+   "version": "18.11.1",
+   "state": "idle"
+  },
+  "omp--v18.11.1-slash-idle--w120.txt": {
+   "harness": "omp",
+   "version": "18.11.1",
+   "state": "idle"
+  },
+  "omp--v1861-core-draft--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "draft"
+  },
+  "omp--v1861-core-idle--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "idle"
+  },
+  "omp--v1861-core-working--w120.txt": {
+   "harness": "omp",
+   "version": "18.6.1",
+   "state": "running"
   },
   "omp--v19-0-0-ask-answered--w80.txt": {
    "harness": "omp",
@@ -5825,21 +6640,6 @@
    "version": "19.0.0",
    "state": "dialog"
   },
-  "omp--v19-1-1-ask-multi--w89.txt": {
-   "harness": "omp",
-   "version": "19.1.1",
-   "state": "dialog"
-  },
-  "omp--v19-1-1-ask-multi-composer--w89.txt": {
-   "harness": "omp",
-   "version": "19.1.1",
-   "state": "running"
-  },
-  "omp--v19-1-1-ask-single--w89.txt": {
-   "harness": "omp",
-   "version": "19.1.1",
-   "state": "dialog"
-  },
   "omp--v19-1-1-ask-answered--w120.txt": {
    "harness": "omp",
    "version": "19.1.1",
@@ -5854,6 +6654,16 @@
    "harness": "omp",
    "version": "19.1.1",
    "state": "dialog"
+  },
+  "omp--v19-1-1-ask-multi--w89.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "dialog"
+  },
+  "omp--v19-1-1-ask-multi-composer--w89.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "running"
   },
   "omp--v19-1-1-ask-nodefault--w120.txt": {
    "harness": "omp",
@@ -5876,6 +6686,11 @@
    "state": "dialog"
   },
   "omp--v19-1-1-ask-review-up--w120.txt": {
+   "harness": "omp",
+   "version": "19.1.1",
+   "state": "dialog"
+  },
+  "omp--v19-1-1-ask-single--w89.txt": {
    "harness": "omp",
    "version": "19.1.1",
    "state": "dialog"
@@ -5995,275 +6810,250 @@
    "version": "19.7.0",
    "state": "dialog"
   },
-  "omp--v18-6-slash-model-list--w120.txt": {
+  "omp--v19-9-0-approval-pbash--w114.txt": {
    "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-slash-model-list--w80.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-slash-settings-list--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-slash-settings-list--w80.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-slash-mod-partial--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-1-slash-open-tall--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-1-slash-help-unlisted--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-1-slash-mo-fuzzy--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-1-slash-nothere-fuzzy--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-12-6-slash-help-unlisted--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-12-6-slash-mo-fuzzy--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-12-6-slash-nothere-fuzzy--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-12-6-slash-comment-loop-row--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-12-6-rewind-picker--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
+   "version": "19.9.0",
    "state": "dialog"
   },
-  "omp--v18-6-1-rewind-picker--w120.txt": {
+  "omp--v19-9-0-approval-pbash-footer-rows--w114.txt": {
    "harness": "omp",
-   "version": "18.6.1",
+   "version": "19.9.0",
    "state": "dialog"
   },
-  "omp--v18-6-1-at-popup--w120.txt": {
+  "omp--v19-9-0-approval-pedit--w114.txt": {
    "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-1-at-popup-path--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-1-hash-popup--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-1-hash-popup-single--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-1-hash-popup-stale--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-12-6-emoji-popup--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-6-1-emoji-popup--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-12-6-path-popup-partial--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-6-1-at-popup-stale--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-12-6-at-popup-two-files--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-12-6-hash-end-actions--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-6-1-hash-end-actions--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-1-quoted-dialog-draft--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "draft"
-  },
-  "omp--v18-6-1-path-popup--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-6-1-path-popup-tilde--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-12-6-path-popup--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-12-6-path-popup-two-paths--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-12-6-stale-list-row-empty-box--w120.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "idle"
-  },
-  "omp--v18-12-6-status-full-slash-idle--w80.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "idle"
-  },
-  "omp--v18-12-6-status-full-slash-draft--w80.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "draft"
-  },
-  "omp--v18-6-1-status-full-slash-idle--w80.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "idle"
-  },
-  "omp--v18-6-1-draft-cjk-wrapped--w80.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "draft"
-  },
-  "omp--v18-12-6-draft-url-wrapped--w80.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "draft"
-  },
-  "omp--v18-12-6-composer-field-idle--w130.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "idle"
-  },
-  "omp--v18-12-6-composer-field-two-lines--w130.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "draft"
-  },
-  "omp--v18-12-6-ascii-symbols-session-list--w130.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "popup"
-  },
-  "omp--v18-6-1-ascii-symbols-session-list--w130.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "popup"
-  },
-  "omp--v18-12-6-status-ascii-idle--w130.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "idle"
-  },
-  "omp--v18-12-6-status-ascii-draft--w80.txt": {
-   "harness": "omp",
-   "version": "18.12.6",
-   "state": "draft"
-  },
-  "omp--v18-6-1-status-ascii-idle--w80.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "idle"
-  },
-  "omp--v18-6-model-selector-empty--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
+   "version": "19.9.0",
    "state": "dialog"
   },
-  "omp--v18-6-settings-screen--w120.txt": {
+  "omp--v19-9-0-approval-pedit-footer-rows--w114.txt": {
    "harness": "omp",
-   "version": "18.6.1",
+   "version": "19.9.0",
    "state": "dialog"
   },
-  "omp--v18.11.1-ascii-idle--w120.txt": {
+  "omp--v19-9-0-approval-planmode-footer-rows--w114.txt": {
    "harness": "omp",
-   "version": "18.11.1",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-approval-pwrite--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-approval-pwrite-footer-rows--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check-answered--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
    "state": "idle"
   },
-  "omp--v18.11.1-minimal-idle--w120.txt": {
+  "omp--v19-9-0-ask-check-footer--w114.txt": {
    "harness": "omp",
-   "version": "18.11.1",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check-other--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check-review--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check-review-empty--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-check-ticked--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-deck--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-deck-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-described--w60.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-described-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-long-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-mix-answered--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
    "state": "idle"
   },
-  "omp--v18.11.1-powerline-draft--w120.txt": {
+  "omp--v19-9-0-ask-mix-first--w88.txt": {
    "harness": "omp",
-   "version": "18.11.1",
-   "state": "draft"
+   "version": "19.9.0",
+   "state": "dialog"
   },
-  "omp--v18.11.1-powerline-idle--w120.txt": {
+  "omp--v19-9-0-ask-mix-review--w62.txt": {
    "harness": "omp",
-   "version": "18.11.1",
-   "state": "idle"
+   "version": "19.9.0",
+   "state": "dialog"
   },
-  "omp--v18.11.1-powerline-transparent-draft--w120.txt": {
+  "omp--v19-9-0-ask-mix-review-incomplete--w88.txt": {
    "harness": "omp",
-   "version": "18.11.1",
-   "state": "draft"
+   "version": "19.9.0",
+   "state": "dialog"
   },
-  "omp--v18.11.1-powerline-transparent-idle--w120.txt": {
+  "omp--v19-9-0-ask-mix-second--w88.txt": {
    "harness": "omp",
-   "version": "18.11.1",
-   "state": "idle"
+   "version": "19.9.0",
+   "state": "dialog"
   },
-  "omp--v18.11.1-slash-idle--w120.txt": {
+  "omp--v19-9-0-ask-mix-second-moved--w88.txt": {
    "harness": "omp",
-   "version": "18.11.1",
-   "state": "idle"
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-mix-ticked--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-several-composer--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "running"
+  },
+  "omp--v19-9-0-ask-several-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-several-review--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-several-review-empty--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-single-band--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-single-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-text--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-ask-text-footer--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-menu-login--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-menu-login-footer-rows--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-menu-resume--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-menu-resume-footer-rows--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-plan-review--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-plan-review-footer-rows--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-resume-all-projects--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-resume-moved--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-resume-nomatch--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-resume-scrolled--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-resume-search--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-switch-wide2--w170.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-w-resume--w60.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-w-resume--w90.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-w-switch--w170.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
   },
   "omp--working.txt": {
    "harness": "omp",
@@ -6445,16 +7235,6 @@
    "version": "1.2.0",
    "state": "dialog"
   },
-  "pi--v1100-permission-dialog-moved.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "dialog"
-  },
-  "pi--v1100-permission-dialog.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "dialog"
-  },
   "pi--v085-working-editor.txt": {
    "harness": "pi",
    "version": "0.8.5",
@@ -6479,6 +7259,11 @@
    "harness": "pi",
    "version": "0.87.1",
    "state": "idle"
+  },
+  "pi--v0871-model-selector-empty--w120.txt": {
+   "harness": "pi",
+   "version": "0.87.1",
+   "state": "dialog"
   },
   "pi--v0871-narrow-idle.txt": {
    "harness": "pi",
@@ -6634,11 +7419,6 @@
    "harness": "pi",
    "version": "0.87.1",
    "state": "popup"
-  },
-  "pi--v0871-model-selector-empty--w120.txt": {
-   "harness": "pi",
-   "version": "0.87.1",
-   "state": "dialog"
   },
   "pi--v110-core-selector.txt": {
    "harness": "pi",
@@ -6840,6 +7620,11 @@
    "version": "1.1.0",
    "state": "draft"
   },
+  "pi--v110-stock-idle-quote-rail.txt": {
+   "harness": "pi",
+   "version": "1.1.0",
+   "state": "idle"
+  },
   "pi--v110-stock-idle.txt": {
    "harness": "pi",
    "version": "1.1.0",
@@ -6890,6 +7675,111 @@
    "version": "1.1.0",
    "state": "running"
   },
+  "pi--v1100-opentui-footer-copy-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-footer-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-footer-idle--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-footer-idle--w80.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-footer-multiline-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-footer-slash-model--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "popup"
+  },
+  "pi--v1100-opentui-inline-ascii-idle--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-inline-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-inline-draft--w80.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-inline-extstatus-idle--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-inline-idle--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-inline-idle--w80.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "idle"
+  },
+  "pi--v1100-opentui-inline-model-selector--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "dialog"
+  },
+  "pi--v1100-opentui-inline-multiline-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-inline-rail-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-inline-settings--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "dialog"
+  },
+  "pi--v1100-opentui-inline-slash-model--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "popup"
+  },
+  "pi--v1100-opentui-inline-wrapped-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "draft"
+  },
+  "pi--v1100-opentui-settings-overlay--w120.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "dialog"
+  },
+  "pi--v1100-permission-dialog-moved.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "dialog"
+  },
+  "pi--v1100-permission-dialog.txt": {
+   "harness": "pi",
+   "version": "1.10.0",
+   "state": "dialog"
+  },
   "pi--v120-draft-padded-multiline.txt": {
    "harness": "pi",
    "version": "1.2.0",
@@ -6925,6 +7815,46 @@
    "version": "1.2.0",
    "state": "popup"
   },
+  "pi--v130-core-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-core-idle--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "idle"
+  },
+  "pi--v130-core-question--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-core-question-moved--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-core-question-quote-rail--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-core-working--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "running"
+  },
+  "pi--v130-custom-footer-draft.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-custom-footer-idle.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "idle"
+  },
   "pi--v130-gentle-choice-moved.txt": {
    "harness": "pi",
    "version": "1.3.0",
@@ -6935,17 +7865,92 @@
    "version": "1.3.0",
    "state": "dialog"
   },
-  "pi--v130-custom-footer-draft.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "draft"
-  },
   "pi--v130-gentle-draft-wrapped.txt": {
    "harness": "pi",
    "version": "1.3.0",
    "state": "draft"
   },
-  "pi--v130-custom-footer-idle.txt": {
+  "pi--v130-gentle-review-consent-moved.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-gentle-review-consent.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-login-anthropic-methods--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-login-anthropic-methods-moved--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-login-api-key--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "idle"
+  },
+  "pi--v130-login-api-key-typed--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-login-bad-code--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "idle"
+  },
+  "pi--v130-login-browser-url--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "idle"
+  },
+  "pi--v130-login-browser-url-typed--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-login-headless-pasted-long--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-login-headless-url--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "idle"
+  },
+  "pi--v130-login-methods--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-login-methods-moved--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-login-providers--w61.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-model-selector-empty--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-powerline-editor-idle-footer--w254.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "idle"
+  },
+  "pi--v130-powerline-editor-idle-widget--w120.txt": {
    "harness": "pi",
    "version": "1.3.0",
    "state": "idle"
@@ -6954,6 +7959,26 @@
    "harness": "pi",
    "version": "1.3.0",
    "state": "running"
+  },
+  "pi--v130-powerline-editor-slash-model--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "popup"
+  },
+  "pi--v130-powerline-editor-two-row-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-powerline-editor-two-row-draft-footer--w254.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-powerline-editor-walky-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
   },
   "pi--v130-powerline-goal-widget-idle--w254.txt": {
    "harness": "pi",
@@ -6965,6 +7990,11 @@
    "version": "1.3.0",
    "state": "running"
   },
+  "pi--v130-powerline-model-selector--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
   "pi--v130-powerline-welcome-gone--w254.txt": {
    "harness": "pi",
    "version": "1.3.0",
@@ -6974,41 +8004,6 @@
    "harness": "pi",
    "version": "1.3.0",
    "state": "idle"
-  },
-  "pi--v130-powerline-editor-idle-footer--w254.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "idle"
-  },
-  "pi--v130-powerline-editor-two-row-draft-footer--w254.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "draft"
-  },
-  "pi--v130-powerline-editor-idle-widget--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "idle"
-  },
-  "pi--v130-powerline-editor-two-row-draft--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "draft"
-  },
-  "pi--v130-powerline-editor-walky-draft--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "draft"
-  },
-  "pi--v130-powerline-editor-slash-model--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "popup"
-  },
-  "pi--v130-powerline-model-selector--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
   },
   "pi--v130-queue-after--w120.txt": {
    "harness": "pi",
@@ -7030,6 +8025,36 @@
    "version": "1.3.0",
    "state": "running"
   },
+  "pi--v130-quiet-prompt-settings--w140.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-quiet-prompt-three-line-cursor-up--w140.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-quiet-prompt-three-line-draft--w140.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-quiet-prompt-two-line-draft--w140.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "draft"
+  },
+  "pi--v130-settings-screen--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "dialog"
+  },
+  "pi--v130-slash-mod-partial--w120.txt": {
+   "harness": "pi",
+   "version": "1.3.0",
+   "state": "popup"
+  },
   "pi--v130-slash-model-list--w120.txt": {
    "harness": "pi",
    "version": "1.3.0",
@@ -7050,32 +8075,17 @@
    "version": "1.3.0",
    "state": "popup"
   },
-  "pi--v130-slash-mod-partial--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "popup"
-  },
-  "pi--v130-model-selector-empty--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
-  "pi--v130-settings-screen--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
   "pi--v130-steer-after--w120.txt": {
    "harness": "pi",
    "version": "1.3.0",
    "state": "running"
   },
-  "pi--v130-steer-after-queued--w120.txt": {
+  "pi--v130-steer-after-now--w120.txt": {
    "harness": "pi",
    "version": "1.3.0",
    "state": "running"
   },
-  "pi--v130-steer-after-now--w120.txt": {
+  "pi--v130-steer-after-queued--w120.txt": {
    "harness": "pi",
    "version": "1.3.0",
    "state": "running"
@@ -7090,6 +8100,36 @@
    "version": "1.3.0",
    "state": "running"
   },
+  "pi--v140-gentle-float-dialog--w100.txt": {
+   "harness": "pi",
+   "version": "1.4.0",
+   "state": "dialog"
+  },
+  "pi--v140-gentle-float-dialog-moved--w100.txt": {
+   "harness": "pi",
+   "version": "1.4.0",
+   "state": "dialog"
+  },
+  "pi--v140-gentle-float-draft--w100.txt": {
+   "harness": "pi",
+   "version": "1.4.0",
+   "state": "draft"
+  },
+  "pi--v140-gentle-float-idle--w100.txt": {
+   "harness": "pi",
+   "version": "1.4.0",
+   "state": "idle"
+  },
+  "pi--v140-gentle-float-multiline--w100.txt": {
+   "harness": "pi",
+   "version": "1.4.0",
+   "state": "draft"
+  },
+  "pi--v140-slash-model-arg-list--w120.txt": {
+   "harness": "pi",
+   "version": "1.4.0",
+   "state": "popup"
+  },
   "pi--v140-slash-model-list--w120.txt": {
    "harness": "pi",
    "version": "1.4.0",
@@ -7100,107 +8140,7 @@
    "version": "1.4.0",
    "state": "popup"
   },
-  "pi--v140-slash-model-arg-list--w120.txt": {
-   "harness": "pi",
-   "version": "1.4.0",
-   "state": "popup"
-  },
-  "shell--box-table-vs16-emoji.txt": {
-   "harness": "shell",
-   "version": "unversioned",
-   "state": "screen"
-  },
-  "shell--omp-launch-window.txt": {
-   "harness": "shell",
-   "version": "unversioned",
-   "state": "screen"
-  },
-  "shell--starship-bluefin-motd--w117.txt": {
-   "harness": "shell",
-   "version": "unversioned",
-   "state": "screen"
-  },
-  "pi--v130-gentle-review-consent.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
-  "pi--v130-gentle-review-consent-moved.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-review-consent--w119.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-review-consent-moved--w119.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-review-consent-fullscreen--w129.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-review-consent-fullscreen--w198.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-review-consent-regular--w69.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-review-consent-rail-beside--w198.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-review-consent-rail-tall--w198.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-rail-choice--w198.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-rail-choice-cut--w198.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-rail-confirm--w198.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-rail-no-dialog--w198.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "other"
-  },
-  "pi--v150-gentle-rail-review-consent--w198.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-rail-choice-moved--w198.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-rail-confirm-moved--w198.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "dialog"
-  },
-  "pi--v150-gentle-rail-review-consent-moved--w198.txt": {
+  "pi--v150-core-permission-gate-no-cost--w200.txt": {
    "harness": "pi",
    "version": "1.5.0",
    "state": "dialog"
@@ -7220,122 +8160,82 @@
    "version": "1.5.0",
    "state": "dialog"
   },
-  "omp--v18-6-1-queued-before-stop--w119.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "running"
-  },
-  "omp--v18-6-1-stop-returned--w119.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "draft"
-  },
-  "omp--v18-6-1-stale-frame-below-live--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "draft"
-  },
-  "claude--v21314-core-idle--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "idle"
-  },
-  "claude--v21314-core-idle--w60.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "idle"
-  },
-  "claude--v21314-core-draft--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "draft"
-  },
-  "claude--v21314-core-draft--w60.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "draft"
-  },
-  "claude--v21314-core-draft-two-paragraphs--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "draft"
-  },
-  "claude--v21314-core-working--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "running"
-  },
-  "claude--v21314-core-permission--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "dialog"
-  },
-  "claude--v21314-core-permission--w60.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "dialog"
-  },
-  "claude--v21314-core-ask--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "dialog"
-  },
-  "claude--v21314-core-menu-model--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "dialog"
-  },
-  "claude--v21314-core-slash-list--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.314",
-   "state": "popup"
-  },
-  "claude--v2318-model-picker-usage-notice-edge--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.318",
-   "state": "dialog"
-  },
-  "claude--v2322-macos-agents-panel-focused--w80.txt": {
-   "harness": "claude",
-   "version": "2.1.322",
-   "state": "idle"
-  },
-  "claude--v2322-macos-agents-panel-idle--w80.txt": {
-   "harness": "claude",
-   "version": "2.1.322",
-   "state": "idle"
-  },
-  "claude--v2322-macos-agents-panel-working--w80.txt": {
-   "harness": "claude",
-   "version": "2.1.322",
-   "state": "running"
-  },
-  "pi--v130-core-idle--w120.txt": {
+  "pi--v150-gentle-quiet-two-line-draft.txt": {
    "harness": "pi",
-   "version": "1.3.0",
-   "state": "idle"
-  },
-  "pi--v130-core-draft--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
+   "version": "1.5.0",
    "state": "draft"
   },
-  "pi--v130-core-working--w120.txt": {
+  "pi--v150-gentle-rail-choice--w198.txt": {
    "harness": "pi",
-   "version": "1.3.0",
-   "state": "running"
-  },
-  "pi--v130-core-question--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
+   "version": "1.5.0",
    "state": "dialog"
   },
-  "pi--v130-core-question-moved--w120.txt": {
+  "pi--v150-gentle-rail-choice-cut--w198.txt": {
    "harness": "pi",
-   "version": "1.3.0",
+   "version": "1.5.0",
    "state": "dialog"
   },
-  "pi--v150-core-permission-gate-no-cost--w200.txt": {
+  "pi--v150-gentle-rail-choice-moved--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-confirm--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-confirm-moved--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-no-dialog--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "other"
+  },
+  "pi--v150-gentle-rail-review-consent--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-rail-review-consent-moved--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-review-consent--w119.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-review-consent-fullscreen--w129.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-review-consent-fullscreen--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-review-consent-moved--w119.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-review-consent-rail-beside--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-review-consent-rail-tall--w198.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "dialog"
+  },
+  "pi--v150-gentle-review-consent-regular--w69.txt": {
    "harness": "pi",
    "version": "1.5.0",
    "state": "dialog"
@@ -7344,21 +8244,6 @@
    "harness": "pi",
    "version": "1.5.0",
    "state": "dialog"
-  },
-  "pi--v150-gentle-quiet-two-line-draft.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "draft"
-  },
-  "pi--v150-zentui-idle--w120.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "idle"
-  },
-  "pi--v150-zentui-idle--w80.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "idle"
   },
   "pi--v150-zentui-draft--w120.txt": {
    "harness": "pi",
@@ -7370,25 +8255,20 @@
    "version": "1.5.0",
    "state": "draft"
   },
-  "pi--v150-zentui-multiline-draft--w120.txt": {
+  "pi--v150-zentui-echo-idle--w120.txt": {
    "harness": "pi",
    "version": "1.5.0",
-   "state": "draft"
+   "state": "idle"
   },
-  "pi--v150-zentui-multiline-draft--w80.txt": {
+  "pi--v150-zentui-idle--w120.txt": {
    "harness": "pi",
    "version": "1.5.0",
-   "state": "draft"
+   "state": "idle"
   },
-  "pi--v150-zentui-wrapped-draft--w120.txt": {
+  "pi--v150-zentui-idle--w80.txt": {
    "harness": "pi",
    "version": "1.5.0",
-   "state": "draft"
-  },
-  "pi--v150-zentui-pipe-draft--w80.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "draft"
+   "state": "idle"
   },
   "pi--v150-zentui-model-selector--w120.txt": {
    "harness": "pi",
@@ -7400,7 +8280,22 @@
    "version": "1.5.0",
    "state": "dialog"
   },
-  "pi--v150-zentui-nerd-idle--w120.txt": {
+  "pi--v150-zentui-multiline-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "draft"
+  },
+  "pi--v150-zentui-multiline-draft--w80.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "draft"
+  },
+  "pi--v150-zentui-native-footer-draft--w120.txt": {
+   "harness": "pi",
+   "version": "1.5.0",
+   "state": "draft"
+  },
+  "pi--v150-zentui-native-footer-idle--w120.txt": {
    "harness": "pi",
    "version": "1.5.0",
    "state": "idle"
@@ -7410,930 +8305,35 @@
    "version": "1.5.0",
    "state": "draft"
   },
-  "pi--v150-zentui-echo-idle--w120.txt": {
+  "pi--v150-zentui-nerd-idle--w120.txt": {
    "harness": "pi",
    "version": "1.5.0",
    "state": "idle"
   },
-  "pi--v150-zentui-native-footer-idle--w120.txt": {
-   "harness": "pi",
-   "version": "1.5.0",
-   "state": "idle"
-  },
-  "pi--v150-zentui-native-footer-draft--w120.txt": {
+  "pi--v150-zentui-pipe-draft--w80.txt": {
    "harness": "pi",
    "version": "1.5.0",
    "state": "draft"
   },
-  "pi--v1100-opentui-inline-idle--w120.txt": {
+  "pi--v150-zentui-wrapped-draft--w120.txt": {
    "harness": "pi",
-   "version": "1.10.0",
-   "state": "idle"
-  },
-  "pi--v1100-opentui-inline-idle--w80.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "idle"
-  },
-  "pi--v1100-opentui-inline-ascii-idle--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "idle"
-  },
-  "pi--v1100-opentui-inline-extstatus-idle--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "idle"
-  },
-  "pi--v1100-opentui-inline-draft--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
+   "version": "1.5.0",
    "state": "draft"
   },
-  "pi--v1100-opentui-inline-draft--w80.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "draft"
-  },
-  "pi--v1100-opentui-inline-multiline-draft--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "draft"
-  },
-  "pi--v1100-opentui-inline-wrapped-draft--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "draft"
-  },
-  "pi--v1100-opentui-inline-rail-draft--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "draft"
-  },
-  "pi--v1100-opentui-inline-slash-model--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "popup"
-  },
-  "pi--v1100-opentui-inline-model-selector--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "dialog"
-  },
-  "pi--v1100-opentui-inline-settings--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "dialog"
-  },
-  "pi--v1100-opentui-settings-overlay--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "dialog"
-  },
-  "pi--v1100-opentui-footer-idle--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "idle"
-  },
-  "pi--v1100-opentui-footer-idle--w80.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "idle"
-  },
-  "pi--v1100-opentui-footer-draft--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "draft"
-  },
-  "pi--v1100-opentui-footer-copy-draft--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "draft"
-  },
-  "pi--v1100-opentui-footer-multiline-draft--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "draft"
-  },
-  "pi--v1100-opentui-footer-slash-model--w120.txt": {
-   "harness": "pi",
-   "version": "1.10.0",
-   "state": "popup"
-  },
-  "pi--v130-quiet-prompt-two-line-draft--w140.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "draft"
-  },
-  "pi--v130-quiet-prompt-three-line-draft--w140.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "draft"
-  },
-  "pi--v130-quiet-prompt-three-line-cursor-up--w140.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "draft"
-  },
-  "pi--v130-quiet-prompt-settings--w140.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
-  "omp--v1861-core-idle--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "idle"
-  },
-  "omp--v1861-core-draft--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "draft"
-  },
-  "omp--v1861-core-working--w120.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "running"
-  },
-  "pi--v140-gentle-float-idle--w100.txt": {
-   "harness": "pi",
-   "version": "1.4.0",
-   "state": "idle"
-  },
-  "pi--v140-gentle-float-draft--w100.txt": {
-   "harness": "pi",
-   "version": "1.4.0",
-   "state": "draft"
-  },
-  "pi--v140-gentle-float-multiline--w100.txt": {
-   "harness": "pi",
-   "version": "1.4.0",
-   "state": "draft"
-  },
-  "pi--v140-gentle-float-dialog--w100.txt": {
-   "harness": "pi",
-   "version": "1.4.0",
-   "state": "dialog"
-  },
-  "pi--v140-gentle-float-dialog-moved--w100.txt": {
-   "harness": "pi",
-   "version": "1.4.0",
-   "state": "dialog"
-  },
-  "pi--v110-stock-idle-quote-rail.txt": {
-   "harness": "pi",
-   "version": "1.1.0",
-   "state": "idle"
-  },
-  "pi--v130-core-question-quote-rail--w120.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
-  "claude--v2325-login-methods--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-login-console-methods--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-login-url--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-login-url-in-session--w220.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-login-url-typed--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "draft"
-  },
-  "claude--v2325-login-url-typed--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "draft"
-  },
-  "claude--v2325-login-console-url--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-login-console-url-pasted--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "draft"
-  },
-  "claude--v2325-login-bad-code--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "pi--v130-login-methods--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
-  "pi--v130-login-providers--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
-  "pi--v130-login-anthropic-methods--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
-  "pi--v130-login-browser-url--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "idle"
-  },
-  "pi--v130-login-browser-url-typed--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "draft"
-  },
-  "pi--v130-login-bad-code--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "idle"
-  },
-  "pi--v130-login-headless-url--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "idle"
-  },
-  "pi--v130-login-headless-pasted-long--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "draft"
-  },
-  "pi--v130-login-api-key--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "idle"
-  },
-  "pi--v130-login-api-key-typed--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "draft"
-  },
-  "omp--v18-6-1-login-providers--w61.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "dialog"
-  },
-  "omp--v18-6-1-login-url--w61.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "idle"
-  },
-  "omp--v18-6-1-login-url-typed--w61.txt": {
-   "harness": "omp",
-   "version": "18.6.1",
-   "state": "draft"
-  },
-  "pi--v130-login-methods-moved--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
-  "pi--v130-login-anthropic-methods-moved--w61.txt": {
-   "harness": "pi",
-   "version": "1.3.0",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-theme--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-theme--w40.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-theme-moved--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-methods--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-methods--w40.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-methods--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-methods-moved2--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-methods-moved3--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-console-methods--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-thirdparty-methods--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-url--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-first-run-url--w40.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-first-run-url--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-first-run-url-typed--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "draft"
-  },
-  "claude--v2325-first-run-url-typed--w40.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "draft"
-  },
-  "claude--v2325-first-run-url-pasted--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "draft"
-  },
-  "claude--v2325-first-run-url-pasted--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "draft"
-  },
-  "claude--v2325-first-run-url-fullscreen--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-first-run-url-fullscreen--w80.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-first-run-url-fullscreen--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-first-run-url-fullscreen--w200.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-first-run-url-fullscreen--w219.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-first-run-console-url--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "idle"
-  },
-  "claude--v2325-theme-command--w61.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-theme-command--w40.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-login-ok--w219.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-security-notes--w219.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2325-first-run-trust--w219.txt": {
-   "harness": "claude",
-   "version": "2.1.325",
-   "state": "dialog"
-  },
-  "claude--v2-1-336-at-popup--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "popup"
-  },
-  "claude--v2-1-336-at-popup--w60.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "popup"
-  },
-  "claude--v2-1-336-at-picked--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "popup"
-  },
-  "claude--v2-1-336-at-picked-spaced--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "draft"
-  },
-  "claude--v2-1-336-at-ends-on-form--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "popup"
-  },
-  "claude--v2-1-336-at-ends-on-form-space--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "draft"
-  },
-  "claude--v2-1-336-at-ends-on-form-spaced--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "popup"
-  },
-  "claude--v2-1-336-at-ends-on-form-spaced-space--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "draft"
-  },
-  "claude--v2-1-336-at-start--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "popup"
-  },
-  "claude--v2-1-336-at-start-space--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.336",
-   "state": "draft"
-  },
-  "codex--v0-174-0-at-popup--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "popup"
-  },
-  "codex--v0-174-0-at-popup--w60.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "popup"
-  },
-  "codex--v0-174-0-at-picked--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "draft"
-  },
-  "codex--v0-174-0-at-picked-spaced--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "draft"
-  },
-  "codex--v0-174-0-at-ends-on-form--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "draft"
-  },
-  "codex--v0-174-0-at-paste-file--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "popup"
-  },
-  "codex--v0-174-0-at-paste-file-space--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "draft"
-  },
-  "codex--v0-174-0-at-paste-partial--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "popup"
-  },
-  "codex--v0-174-0-at-paste-partial-space--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "draft"
-  },
-  "codex--v0-174-0-at-paste-folder--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "popup"
-  },
-  "codex--v0-174-0-at-paste-folder-space--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "draft"
-  },
-  "codex--v0-174-0-at-start--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "popup"
-  },
-  "codex--v0-174-0-at-start-space--w120.txt": {
-   "harness": "codex",
-   "version": "0.174.0",
-   "state": "draft"
-  },
-  "agy--v1-5-24-at-popup--w120.txt": {
-   "harness": "agy",
-   "version": "1.5.24",
-   "state": "popup"
-  },
-  "agy--v1-5-24-at-popup--w60.txt": {
-   "harness": "agy",
-   "version": "1.5.24",
-   "state": "popup"
-  },
-  "agy--v1-5-24-at-picked--w120.txt": {
-   "harness": "agy",
-   "version": "1.5.24",
-   "state": "draft"
-  },
-  "agy--v1-5-24-at-picked-spaced--w120.txt": {
-   "harness": "agy",
-   "version": "1.5.24",
-   "state": "draft"
-  },
-  "agy--v1-5-24-at-ends-on-form--w120.txt": {
-   "harness": "agy",
-   "version": "1.5.24",
-   "state": "popup"
-  },
-  "agy--v1-5-24-at-ends-on-form-space--w120.txt": {
-   "harness": "agy",
-   "version": "1.5.24",
-   "state": "draft"
-  },
-  "agy--v1-5-24-at-start--w120.txt": {
-   "harness": "agy",
-   "version": "1.5.24",
-   "state": "popup"
-  },
-  "agy--v1-5-24-at-start-space--w120.txt": {
-   "harness": "agy",
-   "version": "1.5.24",
-   "state": "draft"
-  },
-  "agy--v1526-rail-swarm-idle--w130.txt": {
-   "harness": "agy",
-   "version": "1.5.26",
-   "state": "idle"
-  },
-  "claude--v2-1-339-select-multi-open--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.339",
-   "state": "dialog"
-  },
-  "claude--v2-1-339-select-multi-toggled--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.339",
-   "state": "dialog"
-  },
-  "claude--v2-1-339-select-multi-pointer-field--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.339",
-   "state": "dialog"
-  },
-  "claude--v2-1-339-select-multi-pointer-submit--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.339",
-   "state": "dialog"
-  },
-  "claude--v2-1-339-select-one--w120.txt": {
-   "harness": "claude",
-   "version": "2.1.339",
-   "state": "dialog"
-  },
-  "claude--v2-1-339-core-select-one--w200.txt": {
-   "harness": "claude",
-   "version": "2.1.339",
-   "state": "dialog"
-  },
-  "claude--v2358-ask-tabs-open--w428.txt": {
-   "harness": "claude",
-   "version": "2.1.358",
-   "state": "dialog"
-  },
-  "claude--v2358-ask-tabs-revisit--w428.txt": {
-   "harness": "claude",
-   "version": "2.1.358",
-   "state": "dialog"
-  },
-  "claude--v2358-ask-tabs-open--w56.txt": {
-   "harness": "claude",
-   "version": "2.1.358",
-   "state": "dialog"
-  },
-  "claude--v2358-ask-tabs-field-typed--w56.txt": {
-   "harness": "claude",
-   "version": "2.1.358",
-   "state": "dialog"
-  },
-  "claude--v2358-ask-tabs-multi-option--w56.txt": {
-   "harness": "claude",
-   "version": "2.1.358",
-   "state": "dialog"
-  },
-  "claude--v2358-ask-tabs-multi-field--w56.txt": {
-   "harness": "claude",
-   "version": "2.1.358",
-   "state": "dialog"
-  },
-  "claude--v2358-ask-tabs-multi-advance--w56.txt": {
-   "harness": "claude",
-   "version": "2.1.358",
-   "state": "dialog"
-  },
-  "claude--v2358-ask-tabs-review--w56.txt": {
-   "harness": "claude",
-   "version": "2.1.358",
-   "state": "dialog"
-  },
-  "claude--v2358-ask-tabs-review-unanswered--w428.txt": {
-   "harness": "claude",
-   "version": "2.1.358",
-   "state": "dialog"
-  },
-  "claude--v2358-ask-single-field--w428.txt": {
-   "harness": "claude",
-   "version": "2.1.358",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-menu-login--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-menu-login-footer-rows--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-menu-resume--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-menu-resume-footer-rows--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-resume-all-projects--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-resume-moved--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-resume-nomatch--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-resume-scrolled--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-resume-search--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-w-resume--w60.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-w-resume--w90.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-approval-pbash--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-approval-pbash-footer-rows--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-approval-pedit--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-approval-pedit-footer-rows--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-approval-planmode-footer-rows--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-approval-pwrite--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-approval-pwrite-footer-rows--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-plan-review--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-plan-review-footer-rows--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-switch-wide2--w170.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-w-switch--w170.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-check--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-check-answered--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "idle"
-  },
-  "omp--v19-9-0-ask-check-footer--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-check-review--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-check-review-empty--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-check-ticked--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-deck--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-deck-footer--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-described--w60.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-described-footer--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-long-footer--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-mix-answered--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "idle"
-  },
-  "omp--v19-9-0-ask-mix-first--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-mix-review--w62.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-mix-review-incomplete--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-mix-second--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-mix-second-moved--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-mix-ticked--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-several-composer--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "running"
-  },
-  "omp--v19-9-0-ask-several-footer--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-several-review--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-several-review-empty--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-single-band--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-single-footer--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-check-other--w88.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-text--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
-  },
-  "omp--v19-9-0-ask-text-footer--w114.txt": {
-   "harness": "omp",
-   "version": "19.9.0",
-   "state": "dialog"
+  "shell--box-table-vs16-emoji.txt": {
+   "harness": "shell",
+   "version": "unversioned",
+   "state": "screen"
+  },
+  "shell--omp-launch-window.txt": {
+   "harness": "shell",
+   "version": "unversioned",
+   "state": "screen"
+  },
+  "shell--starship-bluefin-motd--w117.txt": {
+   "harness": "shell",
+   "version": "unversioned",
+   "state": "screen"
   }
  },
  "knownMismatches": {

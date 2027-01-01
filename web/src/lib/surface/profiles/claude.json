@@ -181,6 +181,8 @@
     "newline": ["ctrl+j"],
     "interrupt": ["Escape"],
     "clear": { "key": "Backspace", "slack": 16 },
+    "draftEnd": ["ctrl+e", "Right"],
+    "draftEndNote": "Live 2026-12-29, Claude Code 2.1.354 over tmux: Ctrl+E goes to the end of the typed line, also when it wraps over several rows (End stops at the row's end, Ctrl+End does nothing). Right goes over the line break. Both leave the cursor and the text alone at the end of the draft. One Right per character does not do: after 324 presses in one write, on a draft that needed 300, the probe that followed failed.",
     "navigation": {
       "up": "Up",
       "down": "Down",

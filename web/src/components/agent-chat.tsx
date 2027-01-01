@@ -36,7 +36,7 @@ import { isConnecting } from "@/lib/connection";
 import { canCopyText, copyText } from "@/lib/clipboard";
 import { t, type MessageKey } from "@/lib/i18n";
 import { savedAtLabel } from "@/lib/format";
-import { settleAfterSend } from "@/lib/harness/guard";
+import { SETTLE_DEADLINE_MS, settleAfterSend } from "@/lib/harness/guard";
 import { currentStatus, releaseStatus, setStatus } from "@/lib/status";
 import { setFollowing as publishFollowing } from "@/lib/poll-intent";
 import { useHarnessStatusLineShown } from "@/lib/harness-prefs";
@@ -309,7 +309,8 @@ type Drawer = "switcher" | "paneMenu" | "paneSettings" | "messages" | "display" 
 // terminal mirror (freeze, find highlighting, load-older scrollback), and navigation (the nav hub +
 // swipe-up switcher). The composer cluster — draft, send, keys, quick actions, slash-commands, image
 // upload, display prefs, and the find-in-output trigger — lives in <Composer>; it reaches back here
-// only to re-follow the tail after a send, focus on a mirror tap, and open find (which freezes the tail).
+// only to re-follow the tail after a send, say a key went out (a scrolled-up mirror then takes the screen it
+// produced), focus on a mirror tap, and open find (which freezes the tail).
 export function AgentChat({
   paneId,
   scope,
@@ -1044,8 +1045,34 @@ export function AgentChat({
   // `truncated` rides along: it says whether the text on display has its scrollback cut, which is
   // what offers Load older on a multiplexer that cannot say how deep its scrollback is (herdr-core).
   const [shown, setShown] = useState({ text, revision, logicalText, truncated });
+  // A key press is the one thing that moves a mirror the operator has scrolled up in (#977): they sent it to
+  // change the screen they are reading. After the last key the live pair is taken as it lands, without
+  // following, so the scroll position stays, until SETTLE_DEADLINE_MS has passed AND no read is in flight:
+  // on a slow link the read that carries the redraw lands after the bound. Find and Load older keep holding:
+  // their match positions and older rows would be lost. `null` is no key waiting.
+  const [keyWait, setKeyWait] = useState<{ due: boolean } | null>(null);
   useEffect(() => {
-    if (!following) return;
+    if (keyWait === null || keyWait.due) return;
+    const timer = setTimeout(() => setKeyWait({ due: true }), SETTLE_DEADLINE_MS);
+    return () => clearTimeout(timer);
+  }, [keyWait]);
+  // The read's data and its "idle" arrive in one render, so the copy below still takes that screen.
+  useEffect(() => {
+    if (keyWait?.due && revalidator.state === "idle") setKeyWait(null);
+  }, [keyWait, revalidator.state]);
+  const [findOpen, setFindOpen] = useState(false);
+  // Older rows stay on screen until the operator is back at the tail.
+  const [olderPinned, setOlderPinned] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  useEffect(() => {
+    if (following) setOlderPinned(false);
+  }, [following]);
+  useEffect(() => {
+    if (following || findOpen || olderPinned) setKeyWait(null);
+  }, [following, findOpen, olderPinned]);
+  const takingKeys = keyWait !== null && !findOpen && !olderPinned && !loadingOlder;
+  useEffect(() => {
+    if (!following && !takingKeys) return;
     // Functional update that returns the previous object when nothing changed keeps React's
     // Object.is bailout — no re-render per poll while the pane is quiet.
     setShown((prev) =>
@@ -1053,7 +1080,7 @@ export function AgentChat({
         ? prev
         : { text, revision, logicalText, truncated },
     );
-  }, [text, revision, logicalText, truncated, following]);
+  }, [text, revision, logicalText, truncated, following, takingKeys]);
   const display = shown.text;
   const hasNew = !following && (display !== text || trickWaiting);
 
@@ -1279,7 +1306,6 @@ export function AgentChat({
   // Find-in-output: search the already-fetched buffer. The bar takes over the header while open;
   // AnsiOutput highlights matches and reports the count back here; prev/next scrolls the focused
   // match into view. Opening freezes the tail so matches don't shift under you as polls land.
-  const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [matchCount, setMatchCount] = useState(0);
   const [currentMatch, setCurrentMatch] = useState(0);
@@ -1648,7 +1674,6 @@ export function AgentChat({
   // Load older scrollback: raise the per-pane requested line count and refetch. The enlarged buffer
   // prepends older lines at the top, so we adopt it into the frozen display and re-anchor the scroll
   // position (measure height before, restore after) to keep the content you were reading in place.
-  const [loadingOlder, setLoadingOlder] = useState(false);
   const olderAnchor = useRef<{ height: number; top: number } | null>(null);
   const adoptTarget = useRef<number | null>(null); // the requestedLines a pending grow is waiting on
   const pendingRestore = useRef(false); // re-anchor scroll after the enlarged display paints
@@ -1684,6 +1709,7 @@ export function AgentChat({
       olderAnchor.current = null; // nothing new arrived (buffer shorter than the window)
       return;
     }
+    setOlderPinned(true);
     pendingRestore.current = true;
     setShown({ text, revision, logicalText, truncated });
   }, [requestedLines, text, revision, logicalText, truncated, olderRead, olderNote, display]);
@@ -4142,6 +4168,9 @@ export function AgentChat({
                     onToggle: () => setDrawer(drawer === "display" ? null : "display"),
                   }}
                   onSent={onSent}
+                  onKeysSent={() => {
+                    if (!following && !findOpen && !olderPinned && !loadingOlder) setKeyWait({ due: false });
+                  }}
                   walkyLinked={deliverOffered}
                   onDeliverNow={deliverOffered ? onDeliverNow : undefined}
                   // The held mark above the box (M62 spec 03) opens the Messages sheet, from the top.

@@ -65,20 +65,17 @@ describe("2. the harm cases: an override never answers a question (M102 spec 12)
   // and their review steps, #978) are guarded: 313 pass, 511 are guarded.
   // 2026-12-30, 835: omp 19.9.0's `/resume` picker (nine reads: with and without footer rows, narrow, searched,
   // no match, scrolled, moved, all projects) and `/login` list (two) are guarded: 313 pass, 522 are guarded.
-  // 2026-12-30, 835: omp 19.9.0's tool approvals (seven) pass on their frame with no key; its plan review (two)
-  // and wide `/switch` (two) are guarded: 320 pass, 515 are guarded.
-  // 2026-12-30, 848: omp 19.9.0's Ask forms (24: checkbox, several questions, deck, text field, long list, with
-  // and without footer rows): 10 pass on their frame with no key, 14 are guarded: 323 pass, 525 are guarded.
+  // 2026-12-30, 846: omp 19.9.0's tool approvals (seven) pass on their frame with no key; its plan review (two)
+  // and wide `/switch` (two) are guarded: 320 pass, 526 are guarded.
+  // 2026-12-30, 870: omp 19.9.0's Ask forms (24: checkbox, several questions, deck, text field, long list, with
+  // and without footer rows) with ANCHOR_ROWS = 5 across the combined omp 19.9 captures: 331 pass, 539 are guarded.
   // The walk is split by harness: one test per harness and foreground, each over its own share of the corpus
   // (the biggest, Claude's, is 283 screens). On GitHub's Windows runner the whole walk took 12 s, and once
   // 130 s (2026-11-30, nightly run 46436828006), past bun's limit; a share of a few seconds names the harness
   // that was slow and keeps one stall from costing a whole walk. Every fixture keeps the same checks, and the
   // tally below pins each share: a new capture changes its harness's numbers, and a new harness fails the
-  // coverage test until it gets a row. Measured 2026-12-30 with 835 dialogs, the same for every foreground.
-  // [passed, guarded] per harness; the sum is 313 and 522.
-  // [passed, guarded] per harness; the sum is 320 and 515.
-  // coverage test until it gets a row. Measured 2026-12-30 with 848 dialogs, the same for every foreground.
-  // [passed, guarded] per harness; the sum is 323 and 525.
+  // coverage test until it gets a row. Measured 2026-12-30 with 870 dialogs, the same for every foreground.
+  // [passed, guarded] per harness; the sum is 331 and 539.
   const TALLY = {
     agy: [1, 13],
     claude: [12, 271],

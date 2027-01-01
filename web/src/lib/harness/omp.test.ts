@@ -581,9 +581,6 @@ const DECLINED = new Set([
   "omp--v19-9-0-menu-login-footer-rows--w114.txt",
   "omp--v19-9-0-resume-nomatch--w114.txt",
   "omp--v19-9-0-w-resume--w60.txt",
-  // omp 19's Ask form (issue 866, omp/ask-form.ts) where no card answers it: a form of several questions
-  // and a review page with no answer stay raw under the Escape card; after Ctrl+C the keys are the
-  // composer's; the box collapsed to its answer is the idle composer.
   // omp 19's Ask form (issue 866, omp/ask-form.ts) where no card answers it: a review page
   // with no answer, a text question and a deck of cards stay raw under the Escape card; after Ctrl+C the keys
   // are the composer's; the box collapsed to its answer is the idle composer.

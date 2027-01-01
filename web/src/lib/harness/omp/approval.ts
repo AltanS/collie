@@ -547,6 +547,8 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
     family: "permission",
     signature,
     coreSignature,
+    // Four extension rows under the composer's band and empty prompt row put six non-blank rows
+    // below the panel's bottom border, past DEFAULT_PROMPT_TAIL_LINES (6).
     ...tailUnder(lines, bottom),
   };
   return { model, startLine: titleAt };

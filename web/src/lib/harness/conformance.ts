@@ -609,7 +609,7 @@ export function emittableKeySends(block: Block): KeySend[] | null {
           ...(multi.toggle === "walk" ? sends("commit", ["Space"]) : sends("key", multi.options.map((o) => String(o.n)))),
           ...(multi.escape ? sends("key", [String(multi.escape.n)]) : []),
           ...sends("walk", ["Up", "Down"]),
-          ...sends("commit", ["Enter"]),
+          ...(multi.advanceKeys === undefined || multi.toggle === "pointer" ? sends("commit", ["Enter"]) : []),
           ...sends("key", multi.advanceKeys ?? []),
           ...(multi.field === undefined ? [] : answerFieldSends(String(multi.field.n), false)),
         ];

@@ -137,6 +137,7 @@ const ChatMessageList = React.forwardRef<ChatMessageListHandle, ChatMessageListP
             vertical scrolling from this container — see ansi-output preClass. */}
         <div
           ref={scrollRef}
+          data-slot="message-list-scroll"
           onScroll={onScroll}
           className={cn(
             "h-full min-w-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-4",

@@ -52,7 +52,7 @@ import {
   rememberPending,
   type RowReducer,
 } from "./reduce.ts";
-import { clamp, MAX_RESULT_CHARS, MAX_TEXT_CHARS, oneLine } from "./text.ts";
+import { clamp, fenced, MAX_RESULT_CHARS, MAX_TEXT_CHARS, oneLine } from "./text.ts";
 import type {
   AgentSessionRef,
   JournalAdapter,
@@ -116,20 +116,9 @@ function toolPartOf(id: string, tool: JsonObject, status: string): ToolPart {
   return part;
 }
 
-const ZERO_WIDTH_SPACE = "\u200b";
-
-/**
- * The markdown of one code item: a fenced block, its language after the opening fence when it has one.
- *
- * Chat's markdown reader ends a fenced block at ANY line that starts with three backticks or three tildes, whatever
- * the opening fence was, so a longer fence would not hold the text in. A line of the program's code that starts like a
- * fence gets a zero-width space in front of it instead. It is not whitespace to the reader, so it no longer closes the
- * block, and it draws nothing.
- */
+/** The markdown of one code item: a fenced block ({@link fenced}), its language after the opening fence when it has one. */
 function codeMarkdown(text: string, lang: string | null): string {
-  const info = lang === null ? undefined : langOf(lang);
-  const body = text.replace(/^([ \t]*)(```|~~~)/gm, `$1${ZERO_WIDTH_SPACE}$2`);
-  return `\`\`\`${info ?? ""}\n${body}\n\`\`\``;
+  return fenced(text, (lang === null ? undefined : langOf(lang)) ?? "");
 }
 
 /**
