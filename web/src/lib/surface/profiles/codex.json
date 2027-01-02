@@ -155,7 +155,8 @@
     "note": "M56 spec 01 lab, 2026-10-15, Codex 0.162.1: inert after the type and after Backspace in the permission and picker dialogs on Herdr, tmux and zellij; the box shows it as `› ⌁`; fallback ¤; the live sends of M56 spec 13 passed on 0.150.0, 0.159.2 and 0.163.0 (2026-10-16), so the range is verified through 0.163.0, past the ledger canary row 0.159.2"
   },
   "paste": {
-    "bracketed": true
+    "bracketed": true,
+    "drawnLate": true
   },
   "ask": {
     "lifetimeMs": 5000

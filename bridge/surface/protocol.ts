@@ -398,6 +398,16 @@ export const LATE_PROBE = { reads: 2, ms: 3200, firstGapMs: 1000 } as const;
  */
 export const LATE_READS = { reads: 4, ms: LATE_PROBE.ms, firstGapMs: 200 } as const;
 
+/**
+ * The patience for a written text on a harness that draws a long one late (`paste.drawnLate`). Codex 0.179 on
+ * Windows shows the first characters of a long paste and the rest about a second later, or later still: 800
+ * characters ended S1 with two of them in the box, and the whole text stood there unsent (2027-01-02). The reads go
+ * on only while the box holds the start of the typed text and nothing else ({@link stillArriving}). A person may have
+ * put another draft there meanwhile, so here the box must prove the whole text: literally, or as a fold that
+ * names its exact count of characters ({@link provenWhole}). A fold without a count does not show whose text it is.
+ */
+export const LATE_TYPED = { reads: 6, ms: 6000, firstGapMs: 250 } as const;
+
 /** The session lock's bound: the sum of the step bounds a send can take (the notice wait stands in for S1 and S2). A request past it ends `unknown`. */
 export const LOCK_BOUND_MS = BOUNDS.s0.ms + BOUNDS.probe.ms + BOUNDS.s1.ms + BOUNDS.s2.ms;
 
@@ -3129,6 +3139,22 @@ export function boxMatches(box: string, prefix: string, lines: readonly string[]
 /** Whether a fold token's character count matches `raw` in either UTF-16 units or Unicode code points. */
 function charsMatch(got: number, raw: string): boolean {
   return got === raw.length || got === [...raw].length;
+}
+
+/** Whether the box shows a beginning of the typed text and less than all of it (white space aside): the harness has not drawn the rest yet. */
+export function stillArriving(box: string, prefix: string, lines: readonly string[]): boolean {
+  const seen = wsFree(box);
+  const typed = wsFree(prefix + lines.join(""));
+  return seen.length < typed.length && typed.startsWith(seen);
+}
+
+/** Whether the box itself proves the whole typed text: it holds every character, or one fold that names their exact count. */
+export function provenWhole(box: string, prefix: string, lines: readonly string[], collapse: RegExp | null): boolean {
+  if (wsFree(box) === wsFree(prefix + lines.join(""))) return true;
+  if (collapse === null || lines.length !== 1) return false;
+  const fold = new RegExp(`^(?:${collapse.source})$`, collapse.flags.replace(/[gy]/gu, "")).exec(box.trim());
+  const count = fold?.groups?.chars;
+  return count !== undefined && charsMatch(Number(count), prefix + lines[0]!);
 }
 
 /** {@link boxMatches} for one form of the box: the images taken off (`whole.images`) or none. */
@@ -7834,29 +7860,35 @@ export class SendProtocol {
     let candidate: { key: string; at: number } | null = null;
     // The last read passed and waits for the read that agrees with it.
     let pending = false;
-    const result = await this.poll(
-      state,
-      "s1",
-      BOUNDS.s1,
-      (snap) => {
-        const verdict = strike.settle(judge(snap));
-        pending = settles && verdict === "pass";
-        if (!pending) {
-          candidate = null;
-          return verdict;
-        }
-        const key = settleKey(snap);
-        const at = this.now();
-        if (candidate !== null && candidate.key === key && at - candidate.at >= COMMAND_SETTLE_MS) {
-          state.settledFrom = candidate.at;
-          pending = false;
-          return "pass";
-        }
-        if (candidate?.key !== key) candidate = { key, at };
-        return "again";
-      },
-      COMMAND_SETTLE_MS,
-    );
+    const test = (snap: Snap): Verdict | "again" => {
+      const verdict = strike.settle(judge(snap));
+      pending = settles && verdict === "pass";
+      if (!pending) {
+        candidate = null;
+        return verdict;
+      }
+      const key = settleKey(snap);
+      const at = this.now();
+      if (candidate !== null && candidate.key === key && at - candidate.at >= COMMAND_SETTLE_MS) {
+        state.settledFrom = candidate.at;
+        pending = false;
+        return "pass";
+      }
+      if (candidate?.key !== key) candidate = { key, at };
+      return "again";
+    };
+    let result = await this.poll(state, "s1", BOUNDS.s1, test, COMMAND_SETTLE_MS);
+    const arriving = (snap: Snap | null): boolean => snap !== null && snap.frame !== null && snap.frame.scrolled !== true && stillArriving(boxText(snap.frame), prefix, lines);
+    if (result.verdict === "wait" && !command && why === "mismatch" && state.match?.profile.paste?.drawnLate === true && arriving(result.snap)) {
+      this.stretch(state, LATE_TYPED.ms);
+      result = await this.poll(state, "s1", LATE_TYPED, (snap) => {
+        const verdict = test(snap);
+        if (verdict !== "pass") return verdict === "wait" && why === "mismatch" && !arriving(snap) ? "fail" : verdict;
+        if (snap.frame !== null && provenWhole(boxText(snap.frame), prefix, lines, collapse)) return "pass";
+        why = "mismatch";
+        return "fail";
+      }, COMMAND_SETTLE_MS);
+    }
     if (result.verdict === "pass" && result.snap !== null) {
       this.turnAtS1(state, s0, result.snap);
       return result.snap;

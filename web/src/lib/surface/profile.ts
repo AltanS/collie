@@ -1140,6 +1140,11 @@ export interface Profile {
      */
     readonly settleMs?: number;
     /**
+     * The harness draws a long paste late: the first characters, then the rest a second or more after the write
+     * (Codex 0.179 on Windows). A send then reads on while the box shows only the start of its text. Optional.
+     */
+    readonly drawnLate?: boolean;
+    /**
      * The harness takes ONE bracketed paste of a whole multi-line text and folds a long one into its
      * collapse form, whose `lines` group counts the paste's lines as {@link foldLines} says. Measured
      * per harness in the lab: where it is true and the multiplexer frames a paste itself (`pasteBlock`),
@@ -2254,6 +2259,9 @@ export function parseProfile(raw: JsonValue): Profile {
     if (block === true && bracketed !== true) fail("paste.block", "needs paste.bracketed");
     paste = settleMs === undefined ? { bracketed: bracketed === true } : { bracketed: bracketed === true, settleMs };
     if (block === true) paste = { ...paste, block: true };
+    const drawnLate = pasteNode.drawnLate;
+    if (drawnLate !== undefined && drawnLate !== true && drawnLate !== false) fail("paste.drawnLate", "must be true or false");
+    if (drawnLate === true) paste = { ...paste, drawnLate: true };
     const foldLines = pasteNode.foldLines;
     if (foldLines !== undefined) {
       if (foldLines !== "breaks" && foldLines !== "lines") fail("paste.foldLines", 'must be "breaks" or "lines"');
