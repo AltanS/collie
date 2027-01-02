@@ -13,11 +13,14 @@ export const WIRE_VERSION = 1;
 export const HARNESS = "claude";
 /**
  * What this part can do. No `steer`: a prompt submitted by a mod never joins a running turn.
+ * `command`: it runs a slash command by its name.
  * `draft.state`: it says whether the box holds a draft, a boolean, never the text (spec 05).
  */
-export const CAPABILITIES = ["send", "mail", "draft", "draft.state", "wake"] as const;
+export const CAPABILITIES = ["send", "mail", "command", "draft", "draft.state", "wake"] as const;
 /** The ask kinds this part answers. */
-export const ASK_KINDS = ["permission"] as const;
+export const ASK_KINDS = ["permission", "question"] as const;
+/** The engine's tool that asks the person a question. */
+export const QUESTION_TOOL = "AskUserQuestion";
 
 /**
  * The multiplexer marker variables, the ones Collie's hook emitter reads (Collie's
@@ -89,6 +92,18 @@ export const DRAFT_MAX = 32 * 1024;
 export const COMMAND_TEXT_MAX = 48 * 1024;
 /** The longest wait for a permission answer, whatever a bridge asks. */
 export const ASK_WAIT_MAX_MS = 15 * 60_000;
+/**
+ * A question stays open at the desk for as long as the person takes, so its wait is asked for again each
+ * time it ends: after this long, also for a bridge that stopped or has not heard of this part yet.
+ */
+export const QUESTION_RETRY_MS = 5000;
+/** The most answers one command carries. */
+export const ANSWERS_MAX = 8;
+/**
+ * How long a slash command may still be refused before it is reported as sent. The engine refuses an
+ * unknown name at once, and a command that opens a panel ends only when the person closes it.
+ */
+export const COMMAND_SETTLE_MS = 1000;
 
 /** A hook target file's name: 16 hex characters and `.json`. */
 const TARGET_FILE = /^[0-9a-f]{16}\.json$/u;
@@ -96,6 +111,8 @@ const TARGET_FILE = /^[0-9a-f]{16}\.json$/u;
 const PART_ID = /^[A-Za-z0-9_-]{16,64}$/u;
 /** A command id. */
 const COMMAND_ID = /^[A-Za-z0-9_-]{8,64}$/u;
+/** A slash command's name, without the slash. */
+const COMMAND_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u;
 /** An ask id. */
 const SHORT_ID = /^[A-Za-z0-9_.:-]{1,128}$/u;
 
@@ -209,13 +226,29 @@ export function parseHelloAnswer(status: number, text: string): HelloAnswer | nu
   return row.mine === false ? { mine: false, reason: stringOf(row.reason) ?? "unknown" } : null;
 }
 
+/** The answers of a question: the question's own text to the answer's text. */
+export type Answers = Readonly<Record<string, string>>;
+
+/** The phone's answer to an ask: a decision for a permission, the answers for a question. */
+export type AnswerCommand =
+  | { readonly id: string; readonly kind: "answer"; readonly ask: string; readonly decision: "allow" | "deny" }
+  | { readonly id: string; readonly kind: "answer"; readonly ask: string; readonly answers: Answers };
+
 /** A command from `next`. */
 export type Command =
   | { readonly id: string; readonly kind: "prompt" | "steer"; readonly text: string }
   /** `overDraft`: the person chose Deliver now, so the box is not read and the draft stays (spec 05). */
   | { readonly id: string; readonly kind: "mail"; readonly text: string; readonly overDraft?: true }
-  | { readonly id: string; readonly kind: "answer"; readonly ask: string; readonly decision: "allow" | "deny" }
+  | { readonly id: string; readonly kind: "command"; readonly name: string; readonly args: string }
+  | AnswerCommand
   | { readonly id: string; readonly kind: "draft" };
+
+/** The answers of an `answer` body, or null: 1 to {@link ANSWERS_MAX} texts, none empty. */
+function answersOf(value: Json | undefined): Answers | null {
+  if (value === null || value === undefined || typeof value !== "object" || Array.isArray(value)) return null;
+  const entries = Object.entries(value).filter((entry): entry is [string, string] => entry[0] !== "" && typeof entry[1] === "string" && entry[1] !== "");
+  return entries.length === 0 || entries.length > ANSWERS_MAX || entries.length !== Object.keys(value).length ? null : Object.fromEntries(entries);
+}
 
 /** A command body, or null for anything that is not a well-formed command of this wire. */
 export function parseCommand(text: string): Command | null {
@@ -235,27 +268,48 @@ export function parseCommand(text: string): Command | null {
     const ask = stringOf(row.ask);
     const decision = stringOf(row.decision);
     if (ask === null || !SHORT_ID.test(ask)) return null;
+    if (row.answers !== undefined) {
+      const answers = row.decision === undefined ? answersOf(row.answers) : null;
+      return answers === null ? null : { id, kind, ask, answers };
+    }
     return decision === "allow" || decision === "deny" ? { id, kind, ask, decision } : null;
+  }
+  if (kind === "command") {
+    const name = stringOf(row.name);
+    const args = row.args === undefined ? "" : stringOf(row.args);
+    if (name === null || !COMMAND_NAME.test(name) || args === null || args.length > COMMAND_TEXT_MAX) return null;
+    return { id, kind, name, args };
   }
   return kind === "draft" ? { id, kind } : null;
 }
 
-/** What the part does with a command. */
-export type Action = { readonly do: "submit"; readonly text: string } | { readonly do: "read-draft" } | { readonly do: "refuse"; readonly reason: string };
+/** The person's own words in a command: what a `failed` must never repeat. */
+export function wordsOf(command: Command): string {
+  return "text" in command ? command.text : command.kind === "command" ? command.args : "";
+}
 
-/** The command mapping: a prompt and a mail are submitted as typed; a draft question reads the box. */
+/** What the part does with a command. */
+export type Action =
+  | { readonly do: "submit"; readonly text: string }
+  | { readonly do: "run"; readonly name: string; readonly args: string }
+  | { readonly do: "read-draft" }
+  | { readonly do: "refuse"; readonly reason: string };
+
+/** The command mapping: a prompt and a mail are submitted as typed, a slash command runs by its name, a draft question reads the box. */
 export function actionOf(command: Command): Action {
   switch (command.kind) {
     case "prompt":
     case "mail":
       return { do: "submit", text: command.text };
+    case "command":
+      return { do: "run", name: command.name, args: command.args };
     case "draft":
       return { do: "read-draft" };
     case "steer":
       // Not declared: a submitted prompt waits for the turn to end, it never steers one.
       return { do: "refuse", reason: "unsupported" };
     case "answer":
-      // An answer is read only by the permission hook that waits on its ask, never by the main poll.
+      // An answer is read only by the hook that waits on its ask, never by the main poll.
       return { do: "refuse", reason: "unexpected" };
   }
 }
@@ -277,6 +331,21 @@ export const DRAFT_REFUSAL = "draft";
  * the handling is `error`: for those the contract promises nothing, and the bridge says it may have arrived.
  */
 export const DROPPED = "dropped";
+
+/** The commands that end the program, and with it the word that they were sent. They are typed on the screen. */
+const ENDING: ReadonlySet<string> = new Set(["exit", "quit"]);
+
+/**
+ * Why a slash command is not run by its name, in plain words, or null to run it. Nothing ran then, so the
+ * bridge types it on the screen instead. `listed` is null on a Claude Code that cannot list its commands;
+ * `open` says that a command still runs or holds its panel open, which the next one would wait behind.
+ */
+export function commandHold(name: string, listed: readonly string[] | null, open: boolean): string | null {
+  if (ENDING.has(name)) return "it ends the program";
+  if (listed === null) return "this version runs no command by name";
+  if (!listed.includes(name)) return "no command of that name is listed";
+  return open ? "another command is still open" : null;
+}
 
 /** The longest `detail` a `failed` carries. */
 export const FAIL_DETAIL_MAX = 160;
@@ -375,7 +444,7 @@ export function turnIdOf(turn: string | undefined): string | null {
   return turn !== undefined && SHORT_ID.test(turn) ? turn : null;
 }
 
-// ── Permissions ─────────────────────────────────────────────────────────────────────────────────
+// ── Permissions and questions ─────────────────────────────────────────────────────────────────────────────────
 
 /** What a bridge said to `ask.open`: wait for the phone (and how long), or do not. */
 export function waitOf(status: number, text: string): number | null {
@@ -407,6 +476,6 @@ export function phoneAnswerWord(part: string, cmd: string, deskFirst: boolean): 
 }
 
 /** An ask id: short, unique enough for one session. */
-export function askIdOf(now: number, random: string): string {
-  return `perm-${String(now)}-${random.replace(/[^A-Za-z0-9]/gu, "").slice(0, 12)}`;
+export function askIdOf(kind: "perm" | "quest", now: number, random: string): string {
+  return `${kind}-${String(now)}-${random.replace(/[^A-Za-z0-9]/gu, "").slice(0, 12)}`;
 }

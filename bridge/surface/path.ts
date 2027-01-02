@@ -9,13 +9,16 @@
 //    without it keeps the screen path);
 //  - the request is a plain new message: mode `send`, not a steer, not from an agent view, not for a
 //    sign-in field (that text goes into the field on screen, never to the part as a prompt);
-//  - the text is plain: no reserved lead (`/`, `!`, `@`: a slash command, a shell line, a file
-//    mention) and no uploaded image path anywhere in it (an attachment).
+//  - the text is plain: no shell line or file mention (`!`, `@`) and no uploaded image path anywhere
+//    in it (an attachment);
+//  - a slash command goes by its name to a part that declares `command` and `wake`, and by the screen
+//    to any other part. A text that only starts like one (a path) keeps the screen road.
 //
 // Nothing here names a harness or a multiplexer.
 
 import { pastePieces, isUploadImagePath } from "../../web/src/lib/upload-path.ts";
 import { COMMAND_LEADS } from "../../web/src/lib/send-protocol.ts";
+import { COMMAND_NAME } from "../inside/wire.ts";
 import { reservedLead, startsWithUploadPath, type SendMode, type SendWhen } from "../../web/src/lib/surface/send.ts";
 
 /** The two roads. */
@@ -52,6 +55,21 @@ export interface PathInput {
 /** The capabilities a part must declare for the data road: a phone send, and a WalkyTalky delivery (M99 spec 05). */
 export const DATA_SEND_NEEDS = ["send", "wake"] as const;
 export const DATA_MAIL_NEEDS = ["mail", "wake"] as const;
+/** What a slash command needs of the part. */
+export const DATA_COMMAND_NEEDS = ["command", "wake"] as const;
+
+/** A slash command by its parts: the name without the slash, and what stands after it. */
+export interface SlashCommand {
+  readonly name: string;
+  readonly args: string;
+}
+
+/** The slash command a text is, or null: a `/`, a name, and after a space or a new line its arguments. */
+export function slashCommandOf(text: string): SlashCommand | null {
+  const found = /^\s*\/(\S+)(?:\s+([\s\S]*))?$/u.exec(text);
+  const name = found?.[1];
+  return name === undefined || !COMMAND_NAME.test(name) ? null : { name, args: (found?.[2] ?? "").trimEnd() };
+}
 
 /** Whether a text carries one of Collie's uploaded image paths (an attachment). */
 function hasUpload(text: string): boolean {
@@ -63,6 +81,8 @@ function hasUpload(text: string): boolean {
 export interface PathPick {
   readonly path: SendPath;
   readonly why: PathWhy;
+  /** Set when the data road takes the text as a slash command. */
+  readonly command?: SlashCommand;
 }
 
 const screen = (why: PathWhy): PathPick => ({ path: "screen", why });
@@ -87,7 +107,7 @@ export function sessionRoad(session: PathSession, needs: readonly string[] = DAT
 
 /**
  * Whether a pane is linked (M99 spec 15): the inside wire is on, and a live part of the pane declares
- * what a phone send needs. The pane read's `linked: true`. It does not promise every send: a command,
+ * what a phone send needs. The pane read's `linked: true`. It does not promise every send: a shell line,
  * an attachment and a queued send still take the screen.
  */
 export function isLinked(session: PathSession): boolean {
@@ -110,12 +130,15 @@ export function paneLinkedReader(source: {
 /** The road for one send. Pure. */
 export function pickSendPath(input: PathInput): PathPick {
   const { request } = input;
-  const away = sessionRoad(input, request.mail ? DATA_MAIL_NEEDS : DATA_SEND_NEEDS);
+  // Another agent's message is never run as a command, whatever it starts with.
+  const command = request.mail ? null : slashCommandOf(request.text);
+  const away = sessionRoad(input, request.mail ? DATA_MAIL_NEEDS : command === null ? DATA_SEND_NEEDS : DATA_COMMAND_NEEDS);
   if (away !== null) return screen(away);
   if (request.secret === true) return screen("secret");
-  if (request.mode !== "send" || request.when !== undefined || request.fromView) return screen("not-plain-mode");
+  if ((request.mode !== "send" && (request.mode !== "command" || command === null)) || request.when !== undefined || request.fromView) return screen("not-plain-mode");
   if (request.text.trim() === "") return screen("empty");
-  if (reservedLead(request.text, COMMAND_LEADS) !== null) return screen("command");
+  if (command === null && reservedLead(request.text, COMMAND_LEADS) !== null) return screen("command");
   if (hasUpload(request.text)) return screen("attachment");
+  if (command !== null) return { path: "data", why: "data", command };
   return { path: "data", why: "data" };
 }

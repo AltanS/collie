@@ -196,13 +196,7 @@ export class InsideHub {
       case "ask.open":
         return json(200, this.openAsk(part, event));
       case "ask.close":
-        this.asks.get(part.partId)?.delete(event.ask);
-        // An answer still queued for the closed ask would wait in the pane's queue for nobody.
-        for (const id of this.queue.queued(part.address)) {
-          const command = this.queue.get(id)?.command;
-          if (command?.kind === "answer" && command.ask === event.ask) this.queue.withdraw(id, "ask-closed");
-        }
-        this.tell(part, event);
+        this.closeAsk(part, event);
         return empty(204);
       case "draft.state":
         // A boolean, never the text. From a part that did not declare it, dropped unread.
@@ -217,6 +211,10 @@ export class InsideHub {
         if (!part.capabilities.has("wake")) return empty(204);
         if (older(event.seq, this.turns.get(part.partId))) return empty(204);
         this.turns.set(part.partId, { value: event.kind === "turn.start" ? "running" : "idle", at: this.now(), seq: event.seq });
+        // A turn that ended asks nothing more: an ask whose `ask.close` was lost must not stand on the phone.
+        if (event.kind === "turn.end") {
+          for (const ask of Array.from(this.asks.get(part.partId)?.keys() ?? [])) this.closeAsk(part, { ok: true, kind: "ask.close", part: part.partId, ask, how: "turn-ended" });
+        }
         this.tell(part, event);
         return empty(204);
       case "row": {
@@ -355,6 +353,8 @@ export class InsideHub {
       const kind = this.asks.get(part.partId)?.get(command.ask);
       if (kind === undefined) return { ok: false, reason: "no-ask" };
       if (!part.asks.has(kind)) return { ok: false, reason: "not-declared" };
+      // A decision answers a permission, answers answer a question: never the one for the other.
+      if (("answers" in command) !== (kind === "question")) return { ok: false, reason: "bad" };
     }
     const queued = this.queue.enqueue(address, command);
     return queued.ok ? { ok: true } : { ok: false, reason: queued.reason };
@@ -396,6 +396,16 @@ export class InsideHub {
   }
 
   // ── Inside ────────────────────────────────────────────────────────────────────────────────────
+
+  private closeAsk(part: PartView, event: Extract<WireEvent, { kind: "ask.close" }>): void {
+    this.asks.get(part.partId)?.delete(event.ask);
+    // An answer still queued for the closed ask would wait in the pane's queue for nobody.
+    for (const id of this.queue.queued(part.address)) {
+      const command = this.queue.get(id)?.command;
+      if (command?.kind === "answer" && command.ask === event.ask) this.queue.withdraw(id, "ask-closed");
+    }
+    this.tell(part, event);
+  }
 
   private openAsk(part: PartView, event: Extract<WireEvent, { kind: "ask.open" }>): AskVerdict {
     if (!part.asks.has(event.askKind)) return { wait: false };

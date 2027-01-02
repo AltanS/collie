@@ -303,7 +303,7 @@
 // Rows live only in the short memory ring below; the receipt and the request file hold hashes.
 // No harness name lives here (no-harness-names.test.ts scans this folder).
 
-import { sendByData, type DataDoor, type DataLimits } from "./data-send.ts";
+import { sendByData, type DataCommand, type DataDoor, type DataLimits } from "./data-send.ts";
 import { pickSendPath } from "./path.ts";
 import { SHELL_PROMPT } from "./shell-prompt.ts";
 import { statSync } from "node:fs";
@@ -5280,6 +5280,9 @@ export class SendProtocol {
     // the turn unknown: the screen road reads it and runs the send, as today. So does a `running` word
     // grown old (M100 spec 05): its `turn.end` may have been lost, and the screen holds a turn it sees.
     if (turn === null) return null;
+    // Some commands run inside a turn and a dialog takes none: the screen road knows which, and holds the
+    // rest. A held one comes back here once the turn is over.
+    if (pick.command !== undefined && (turn === "running" || data.door.askOpen(address))) return null;
     if (turn === "running") {
       const end = new Ended("refused", "turn_running");
       if (release) return this.backToQueue(state, end);
@@ -5291,11 +5294,19 @@ export class SendProtocol {
     const commandId = this.deps.store.get(record.id)?.path === undefined ? record.id : retryCommandId(record.id, this.now(), ++this.dataRetries);
     this.deps.store.markPath(record.id, "data");
     // A WalkyTalky delivery goes as `mail`: the text is the envelope the screen road would type (spec 05).
-    const command = { id: commandId, kind: mail ? ("mail" as const) : ("prompt" as const), text: request.text };
+    // A slash command goes by its name: nothing is typed, and a draft in the box stays where it is.
+    const command: DataCommand =
+      pick.command !== undefined
+        ? { id: commandId, kind: "command", ...pick.command }
+        : mail
+          ? over
+            ? { id: commandId, kind: "mail", text: request.text, overDraft: true }
+            : { id: commandId, kind: "mail", text: request.text }
+          : { id: commandId, kind: "prompt", text: request.text };
     // The same hash receipt as the screen road (M102 spec 13): the agent's prompt event settles a data
     // send that may have arrived. It closes again when nothing was submitted by data.
     this.openSend(state);
-    const result = await sendByData(data.door, address, over ? { ...command, overDraft: true } : command, data.limits);
+    const result = await sendByData(data.door, address, command, data.limits);
     if (result.kind === "screen" || result.kind === "draft") this.closeOpen(record.id);
     // Nothing reached the part: a Deliver now leaves the message where it was, and never takes the screen.
     if (result.kind === "screen" && over) return this.overDraftMiss(state, "not-taken");

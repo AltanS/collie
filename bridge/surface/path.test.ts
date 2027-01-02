@@ -30,8 +30,24 @@ describe("pickSendPath", () => {
     expect(pick({ part: null })).toEqual({ path: "screen", why: "no-part" });
   });
 
-  test("the plain text rule: no slash command, no shell line, no mention, no attachment", () => {
-    expect(pick({}, { text: "/compact" }).why).toBe("command");
+  test("a slash command goes by its name to a part that declares command and wake", () => {
+    const part = { capabilities: new Set(["send", "command", "wake"]) };
+    const road = (text: string, mode: "send" | "command" = "command") => pick({ part }, { text, mode });
+    expect(road("/compact")).toEqual({ path: "data", why: "data", command: { name: "compact", args: "" } });
+    expect(road(" /my-plugin:go  fast, \n then slow \n", "send")).toEqual({ path: "data", why: "data", command: { name: "my-plugin:go", args: "fast, \n then slow" } });
+    // A part without the word, an older one: the screen, for the command only.
+    expect(pick({ part: { capabilities: new Set(["send", "wake"]) } }, { text: "/compact", mode: "command" })).toEqual({ path: "screen", why: "not-declared" });
+    expect(pick({ part: { capabilities: new Set(["command"]) } }, { text: "/compact", mode: "command" })).toEqual({ path: "screen", why: "not-declared" });
+    // Only looks like one, or is none at all.
+    for (const text of ["/usr/bin/env is missing", "/", "/ compact"]) expect(road(text, "send")).toEqual({ path: "screen", why: "command" });
+    for (const text of ["!ls", "@notes.md", "compact"]) expect(road(text)).toEqual({ path: "screen", why: "not-plain-mode" });
+    expect(road("/review /home/a/.local/state/collie/uploads/w1-p1-mabc12-0123abcd.png").why).toBe("attachment");
+    expect(pick({ part }, { text: "/compact", mode: "command", when: "steer" }).why).toBe("not-plain-mode");
+    // Another agent's message is never run as a command.
+    expect(pick({ part: { capabilities: new Set(["mail", "command", "wake"]) } }, { text: "/clear", mail: true })).toEqual({ path: "screen", why: "command" });
+  });
+
+  test("the plain text rule: no shell line, no mention, no attachment", () => {
     expect(pick({}, { text: "  !ls -la" }).why).toBe("command");
     expect(pick({}, { text: "@notes.md read this" }).why).toBe("command");
     expect(pick({}, { text: "look /home/a/.local/state/collie/uploads/w1-p1-mabc12-0123abcd.png please" }).why).toBe("attachment");

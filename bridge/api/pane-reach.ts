@@ -82,6 +82,7 @@ export const PANE_REACH = {
   surface: "read",
   hooks: "read",
   hold: "read",
+  question: "read",
   sendProtocol: "read",
   askRoute: "read",
   canStop: "read",

@@ -796,3 +796,42 @@ describe("a program on this machine answers through POST /api/ask (M56 spec 14)"
     expect(await screen.findByText("Another send or answer on this conversation is still running.")).toBeInTheDocument();
   });
 });
+
+describe("an agent's own questions", () => {
+  const colour = { id: "q1", label: "Which colour?", kind: "choice" as const, required: true as const, own: true as const, maxLength: 2000, options: [{ id: "q1.o1", label: "Red", description: "Warm" }, { id: "q1.o2", label: "Blue", preview: "[ blue ]" }] };
+  const pets = { id: "q2", label: "Which pets?", kind: "choice" as const, required: true as const, own: true as const, multiple: true as const, maxLength: 2000, options: [{ id: "q2.o1", label: "Cat" }, { id: "q2.o2", label: "Dog" }] };
+  const asked = (...fields: NonNullable<Ask["fields"]>): Ask => ({ id: "quest-1", kind: "questions", toolCallId: "quest-1", revision: 1, title: "Which colour?", itemId: "", options: [], fields });
+
+  it("one question with one answer: a tap on an option is the whole answer", async () => {
+    const seen = stubAnswer(taken);
+    draw({ ask: asked(colour) });
+    expect(screen.getByText("Warm")).toBeInTheDocument();
+    expect(screen.getByText("[ blue ]")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Blue/u }));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0]?.body).toMatchObject({ askId: "quest-1", revision: 1, values: { q1: "q1.o2" } });
+  });
+
+  it("own words go in place of an option", async () => {
+    const seen = stubAnswer(taken);
+    draw({ ask: asked(colour) });
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox"), "teal{Enter}");
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0]?.body).toMatchObject({ values: { q1: "teal" } });
+  });
+
+  it("several questions: picks only mark, and Send waits for the last answer", async () => {
+    const seen = stubAnswer(taken);
+    draw({ ask: asked(colour, pets) });
+    await userEvent.click(screen.getByRole("button", { name: /^Red/u }));
+    expect(screen.getByRole("button", { name: /^Red/u })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Cat" }));
+    await userEvent.click(screen.getByRole("button", { name: "Dog" }));
+    expect(seen).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0]?.body).toMatchObject({ values: { q1: "q1.o1", q2: ["q2.o1", "q2.o2"] } });
+  });
+});

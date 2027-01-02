@@ -74,7 +74,7 @@ short reason and changes nothing. Unknown fields are ignored everywhere, so a ne
   `HC_TERMINAL_ID` `HC_TERMINAL_SOCKET`. Any other name is dropped unread. A part never shapes a
   marker; the bridge runs the one marker table over these values.
 - `capabilities` lists what the part can do: `send` (a prompt), `steer` (text into a running turn),
-  `mail` (a WalkyTalky message), `draft` (read the input box), `draft.state` (say whether the input
+  `mail` (a WalkyTalky message), `command` (a slash command by its name), `draft` (read the input box), `draft.state` (say whether the input
   box holds a draft), `wake` (turn and row events). `asks`
   lists the ask kinds it answers: `permission`, `question`. An unknown word is dropped. The bridge takes
   the data path only for a declared word; anything absent keeps the screen path.
@@ -159,17 +159,20 @@ receipt. An older bridge ignores the field. The words the bridge acts on:
 
 | reason | for | meaning | the bridge |
 | --- | --- | --- | --- |
-| `dropped` | `prompt` | the agent answered the submit "did not enter" | the screen road runs it once |
+| `dropped` | `prompt`, `command` | nothing was submitted | the screen road runs it once |
 | `draft` | `mail` | the box held a draft; nothing was submitted | holds the message again |
-| `desk` | `answer` | the desk answered first | the hold settles `desk` |
+| `desk` | `answer` | the desk answered first | the hold settles `desk`; a question's tap is too late |
 
 A part says `dropped` only where its agent's contract guarantees the refused submit entered nothing.
 For the Claude Code mod that is the `{ drop }` answer of `$.prompt.submit`, whose contract is "the
 prompt did not enter: a hook's refusal, a settings hook's block beneath, or the engine's own". A submit
 that throws is `submit`, and any other fault while the part handles the command is `error`: the
 contract promises nothing for them, so the bridge reads them as "may have arrived".
+For a `command` a part says `dropped` only while it has not called the agent yet (*Slash commands*
+below).
 
-`ask.close` also withdraws an answer still queued for that ask.
+`ask.close` also withdraws an answer still queued for that ask. A `turn.end` closes every ask the part
+still holds open the same way: a turn that ended asks nothing more, and its `ask.close` may have been lost.
 
 `ask.open` answers `{"wait": false}`, or `{"wait": true, "waitMs": <ms>}` when the bridge wants the
 part's hook to wait for the phone's answer (at most 15 minutes). With no answer in time, the part lets
@@ -185,17 +188,26 @@ poll takes everything but answers. One poll per part and filter: a newer one end
 { "wire": 1, "id": "req-…", "kind": "prompt", "text": "…" }
 { "wire": 1, "id": "req-…", "kind": "mail", "text": "…" }
 { "wire": 1, "id": "req-…", "kind": "steer", "text": "…" }
+{ "wire": 1, "id": "req-…", "kind": "command", "name": "compact", "args": "keep the plan" }
 { "wire": 1, "id": "req-…", "kind": "answer", "ask": "<ask id>", "decision": "allow" }
+{ "wire": 1, "id": "req-…", "kind": "answer", "ask": "<ask id>", "answers": { "Which colour?": "Red" } }
 { "wire": 1, "id": "req-…", "kind": "draft" }
 ```
 
 `id` has the shape of a phone request id (`[A-Za-z0-9_-]{8,64}`). A text is at most 48 KiB.
 
+An `answer` carries exactly one of two things: `decision` for a `permission` ask, or `answers` for a
+`question` ask. The keys of `answers` are the questions' own texts, 1 to 8 of them, and each value is
+the answer as the agent reads it, never empty. The bridge refuses to queue one for the other kind of ask.
+
+A `command` names a slash command without the slash. `args` is what the person typed after it, and may
+be empty.
+
 ## What the bridge sends by data
 
 A phone send goes to a part as `prompt` only when the wire is on, the pane's part declared both `send`
-and `wake`, and the send is a plain new message: no steer, no slash command, shell line or mention
-(`/`, `!`, `@`), no uploaded image (`bridge/surface/path.ts`, `pickSendPath`). Every other send runs
+and `wake`, and the send is a plain new message: no steer, no shell line or mention
+(`!`, `@`), no uploaded image (`bridge/surface/path.ts`, `pickSendPath`). Every other send runs
 the Send Protocol on the screen. The bridge, not the part, holds a send while the part reports a turn
 running, and releases it at the part's `turn.end`; the held card, Cancel and Dismiss are the screen
 road's own. A part that has not reported a turn since it bound (a bridge restart, a reload mid turn)
@@ -208,6 +220,19 @@ receipt's `detail` after a `failed`. One `failed` proves nothing was submitted: 
 and stays on it for the rest of its life (a release from the hold queue included). The send record
 and the audit entry carry `path: "data"`, or `path: "screen"` after a data try that no part took or
 that the agent dropped.
+
+**Slash commands.** A phone send that is a slash command goes as `command` to a part that declared
+`command` and `wake`. A path (`/usr/bin`) is no command and keeps the screen road, and a WalkyTalky
+message is never run as one. While a turn runs or an ask is open, the command goes to the screen road,
+which knows the commands that run inside a turn and holds the rest; one held there goes by data once the
+session is idle. Nothing is typed, so a draft in the input box stays as it is and blocks nothing.
+
+The Claude Code mod looks the name up in the agent's own command list (`$.command.list`) first. It says
+`dropped`, before it calls anything, when the list cannot be read (an older Claude Code), when the name
+is not in it, for `exit` and `quit` (the process would end before the part's word), and while an
+earlier command's panel is still open, since a later one would wait behind it. Otherwise it calls
+`$.command.run` and says `sent`, or `submit` on a rejection. A panel a command opens (`/model`,
+`/status`) is the screen's, and is read from it as before.
 
 **A part shadowed by another agent process** (2026-11-16). The bridge places a part by its pid, which
 must be the pane's foreground. A Claude Code session moved to a background job breaks the pairing: the
@@ -247,10 +272,22 @@ a withdrawal (the ask closed first), voids the hold.
 the `stop` edge (idle), and both poke the session's read now; a `row` only pokes
 (`bridge/inside/wake.ts`). No event of a part is ever an item: the session file gives the rows.
 
-**Questions (AskUserQuestion) stay on the screen road.** Claude Code's types (2.1.323) say a
-`tool.call` hook's `next(e)` opens the desk dialog, and that a hook which returns `{ result }` while
-`next` is still pending aborts what runs beneath. So a hook could leave the desk dialog open and
-still answer from the phone. This is read from the types and not proven live; no code uses it yet.
+**Questions by data** (`bridge/inside/questions.ts`). The Claude Code mod hooks the call of
+`AskUserQuestion`, on the main session only. It lets the desk dialog open at once, and beside it opens
+an ask of kind `question` with the call's own input. The bridge turns the input into the pane's
+`question`, which the phone draws as a card: every question, its choices with their descriptions and
+previews, and a field for the person's own words. A tap names choices by id, and the bridge hands the
+part `answers`. The part returns them as the call's result, which closes the desk dialog. The first
+answer wins: an answer at the desk closes the ask (`how: "desk"`), an Esc there closes it at the turn's end,
+and a tap after either is too late.
+Live on Claude Code 2.1.358 (2027-01-02): a hook that returns `{ result }` while `next(e)` is pending
+closes the dialog, the agent reads the answers, and a draft in the box stays.
+
+An ask whose wait ran out is opened again under the same id, so a question stays answerable for as
+long as it stands. The bridge answers `{"wait": false}` to an input it cannot show whole: a shape it
+does not know, a text past its limit, two questions or two choices that read the same, more than 4
+questions or 7 choices. Such a question stays on the screen road, as does every question of a part that
+does not declare `question`.
 
 ## WalkyTalky by data
 

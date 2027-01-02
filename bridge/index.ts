@@ -260,6 +260,7 @@ import {
   sessionNameFor,
   type ProgramProbe,
   type SessionFactory,
+  type PaneQuestions,
 } from "./sessions.ts";
 import { bootSources, ENV_SOURCE_NAME, planPrograms, PROGRAMS_OFF_LOG, programsOff, sourcesPath, sourceTransportEnv, type DurableSource, type ProgramPlan } from "./sources.ts";
 import { Snooze } from "./snooze.ts";
@@ -350,6 +351,7 @@ import { holdAuditEntry } from "./refusal.ts";
 import type { HoldRequest } from "../web/src/lib/surface/hold.ts";
 import { holdSocketPath } from "./beacon/paths.ts";
 import { PartAsks, type PartAskSession } from "./inside/asks.ts";
+import { PartQuestions } from "./inside/questions.ts";
 import { insideGate, insideWanted, INTERVAL_TIMER, linkReader, watchLink } from "./inside/gate.ts";
 import { linkedHarnesses, partsRoot } from "./inside/links.ts";
 import { ownerHold } from "./inside/owner.ts";
@@ -2007,15 +2009,24 @@ interface InsideSession extends PartAskSession {
 }
 const insideSessions = new Map<string, InsideSession>();
 const partAsks = insideHub === null ? null : new PartAsks({ sessionOf: (session) => insideSessions.get(session), enqueue: (address, command) => insideHub.enqueue(address, command) });
+const partQuestions = insideHub === null ? null : new PartQuestions(insideHub);
 insideHub?.listen({
-  // A permission of a part is today's hold (spec 04), while the wire is on.
-  ask: (part, ask) => (insideOn() ? partAsks?.ask(part, ask) : { wait: false }),
-  gone: (part) => partAsks?.gone(part.partId),
+  // A permission of a part is today's hold (spec 04), a question an ask of its own, while the wire is on.
+  ask: (part, ask) => (insideOn() ? (partAsks?.ask(part, ask) ?? partQuestions?.ask(part, ask)) : { wait: false }),
+  gone: (part) => {
+    partAsks?.gone(part.partId);
+    partQuestions?.gone(part.partId);
+  },
   // An answer command ended: its hold settles from the part's own word (spec 04, review item 5).
   command: (entry) => partAsks?.command(entry),
   event: (part, event) => {
     const session = insideSessions.get(part.address.session);
-    if (event.kind === "ask.close") partAsks?.closed(part.partId, event.ask);
+    if (event.kind === "ask.close") {
+      partAsks?.closed(part.partId, event.ask);
+      partQuestions?.closed(part.partId, event.ask);
+    }
+    // A question that opened or closed changes the pane's row: read it again now, not at the next poll.
+    if (event.kind === "ask.open" || event.kind === "ask.close") session?.wake.poke();
     // Wake and state, never an item (spec 04).
     if (session !== undefined && insideOn()) applyWake(session.wake, part.address.paneId, event, Date.now());
     // The part's turn end releases the pane's oldest held send now; the poll's own rules stay (spec 03).
@@ -2602,7 +2613,16 @@ const makeSession: SessionFactory = (name, endpoint, isPrimary) => {
   const withSurface = surface === undefined ? withPrompt : { ...withPrompt, surface };
   const withSend = send === undefined ? withSurface : { ...withSurface, send };
   const withAsks = asks === undefined ? withSend : { ...withSend, asks };
-  const withHold = hold === undefined ? withAsks : { ...withAsks, hold };
+  const withHeld = hold === undefined ? withAsks : { ...withAsks, hold };
+  // A pane's question by data, while the wire is on; a program session's asks are its adapter's own.
+  const question: PaneQuestions | undefined =
+    partQuestions === null || !edgeTargets.has(name)
+      ? undefined
+      : {
+          askOf: (paneId) => (insideOn() ? partQuestions.askOf({ session: name, paneId }) : null),
+          answerAsk: (paneId, answer) => partQuestions.answer({ session: name, paneId }, answer),
+        };
+  const withHold = question === undefined ? withHeld : { ...withHeld, question };
   // A Stop on a pane with a screen (M68 spec 01). It reads and presses on its own, so it needs neither the
   // request store nor the Send Protocol flag: a terminal session always has it.
   // Its `stopped` receipt is the stop edge the harness may not send (Claude Code fires no Stop hook on Escape).

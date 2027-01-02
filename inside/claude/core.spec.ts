@@ -12,6 +12,7 @@ import {
   ASK_KINDS,
   askIdOf,
   CAPABILITIES,
+  commandHold,
   draftEvent,
   DRAFT_MAX,
   draftStateEvent,
@@ -42,6 +43,7 @@ import {
   turnEvent,
   waitOf,
   WIRE_VERSION,
+  wordsOf,
 } from "./hooks/core.ts";
 
 const PART = "p".repeat(22);
@@ -66,7 +68,7 @@ describe("the mod speaks the bridge's wire", () => {
       env: { HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/run/h.sock", TMUX: "", HOME: "/home/a" },
     });
     const parsed = parseHello(text);
-    expect(parsed).toMatchObject({ ok: true, harness: "claude", pid: 4242, pidStartTime: 77, capabilities: ["send", "mail", "draft", "draft.state", "wake"], asks: ["permission"] });
+    expect(parsed).toMatchObject({ ok: true, harness: "claude", pid: 4242, pidStartTime: 77, capabilities: ["send", "mail", "command", "draft", "draft.state", "wake"], asks: ["permission", "question"] });
     expect(JSON.parse(text).env).toEqual({ HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/run/h.sock" });
   });
 
@@ -114,13 +116,19 @@ describe("the mod speaks the bridge's wire", () => {
       { id: "req-12345678", kind: "mail" as const, text: "[walky-talky wt_1] hi" },
       { id: "req-12345678", kind: "mail" as const, text: "[walky-talky wt_1] hi", overDraft: true as const },
       { id: "req-12345678", kind: "answer" as const, ask: "perm-1-ab", decision: "deny" as const },
+      { id: "req-12345678", kind: "answer" as const, ask: "quest-1-ab", answers: { "Which colour?": "Red", "Which pets?": "Cat, Dog" } },
+      { id: "req-12345678", kind: "command" as const, name: "compact", args: "keep the plan" },
+      { id: "req-12345678", kind: "command" as const, name: "my-plugin:do", args: "" },
       { id: "req-12345678", kind: "draft" as const },
     ];
     for (const command of commands) expect(parseCommand(commandBody(command))).toEqual(command);
     // Deliver now is a literal true on a mail only: a string "true" is a plain mail, which a draft sends back.
     expect(parseCommand('{"wire":1,"id":"req-12345678","kind":"mail","text":"m","overDraft":"true"}')).toEqual({ id: "req-12345678", kind: "mail", text: "m" });
     expect(parseCommand('{"wire":1,"id":"req-12345678","kind":"prompt","text":"m","overDraft":true}')).toEqual({ id: "req-12345678", kind: "prompt", text: "m" });
-    for (const bad of ["", "{}", '{"wire":2,"id":"req-12345678","kind":"draft"}', '{"wire":1,"id":"x","kind":"draft"}', '{"wire":1,"id":"req-12345678","kind":"type"}']) {
+    for (const bad of ["", "{}", '{"wire":2,"id":"req-12345678","kind":"draft"}', '{"wire":1,"id":"x","kind":"draft"}', '{"wire":1,"id":"req-12345678","kind":"type"}',
+      '{"wire":1,"id":"req-12345678","kind":"command","name":"/usr/bin","args":""}', '{"wire":1,"id":"req-12345678","kind":"command","name":"clear","args":7}',
+      '{"wire":1,"id":"req-12345678","kind":"answer","ask":"q","answers":{}}', '{"wire":1,"id":"req-12345678","kind":"answer","ask":"q","answers":{"Which?":""}}',
+      '{"wire":1,"id":"req-12345678","kind":"answer","ask":"q","answers":{"Which?":["a"]}}', '{"wire":1,"id":"req-12345678","kind":"answer","ask":"q","decision":"allow","answers":{"Which?":"a"}}']) {
       expect(parseCommand(bad)).toBeNull();
     }
   });
@@ -171,6 +179,18 @@ describe("the door filter", () => {
 });
 
 describe("the command mapping", () => {
+  test("a slash command runs by its name; what cannot run is held with a reason, and nothing ran", () => {
+    expect(actionOf({ id: "req-12345678", kind: "command", name: "compact", args: "x" })).toEqual({ do: "run", name: "compact", args: "x" });
+    expect(commandHold("compact", ["clear", "compact"], false)).toBeNull();
+    expect(commandHold("compact", ["clear", "compact"], true)).toContain("still open");
+    expect(commandHold("cl", ["clear", "compact"], false)).toContain("no command of that name");
+    expect(commandHold("clear", null, false)).toContain("this version");
+    // It would end the program before the part says what became of it.
+    expect(commandHold("exit", ["exit", "quit"], false)).not.toBeNull();
+    expect(commandHold("quit", ["exit", "quit"], false)).not.toBeNull();
+    expect(wordsOf({ id: "req-12345678", kind: "command", name: "compact", args: "x" })).toBe("x");
+  });
+
   test("a prompt and a mail are submitted as given; a draft reads the box; steer and a stray answer are refused", () => {
     expect(actionOf({ id: "req-12345678", kind: "prompt", text: "hi" })).toEqual({ do: "submit", text: "hi" });
     expect(actionOf({ id: "req-12345678", kind: "mail", text: "m" })).toEqual({ do: "submit", text: "m" });
@@ -238,6 +258,7 @@ describe("the permission answer", () => {
   });
 
   test("an ask id is a wire id", () => {
-    expect(askIdOf(1763000000000, "6f1c2b-x/y")).toMatch(/^perm-1763000000000-6f1c2bxy$/u);
+    expect(askIdOf("perm", 1763000000000, "6f1c2b-x/y")).toBe("perm-1763000000000-6f1c2bxy");
+    expect(askIdOf("quest", 1763000000000, "6f1c2b-x/y")).toBe("quest-1763000000000-6f1c2bxy");
   });
 });

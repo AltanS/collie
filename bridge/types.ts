@@ -602,6 +602,13 @@ export type PaneWire = Omit<AgentView, "agentSession" | "sessionAgent"> & {
    */
   hold?: HoldNote;
   /**
+   * The question the agent asks now, as its plugin handed it over the inside wire (bridge/inside/questions.ts):
+   * an ask of kind `questions`, answered by id through `POST /api/pane/:id/answer`. Present only on a linked
+   * terminal pane while the question is open; the same question's screen card then steps back. Absent from an
+   * older bridge, and wherever the plugin does not answer questions: then the screen card is the one.
+   */
+  question?: Ask;
+  /**
    * Present (and `true`) when this bridge runs the Send Protocol (`COLLIE_SEND_PROTOCOL=1`, M56 spec
    * 05) and the pane carries a Surface: the phone's composer then sends through `POST /api/send`.
    * Absent otherwise, so a bridge without the flag sends the same bytes as before.
@@ -673,9 +680,13 @@ export interface AskOption {
   label: string;
   /** On a `permission` option only. A `choice` option, and an option of a form field, has none. */
   effect?: "allow" | "allow-always" | "deny" | "cancel";
+  /** On an option of a `questions` ask only: what the agent says about it. */
+  description?: string;
+  /** On an option of a `questions` ask only: a sketch of the result, drawn as it is, in a fixed-width font. */
+  preview?: string;
 }
 
-/** One field of a `form` ask (WIRE.md section 7.14). */
+/** One field of a `form` ask (WIRE.md section 7.14), or one question of a `questions` ask (bridge/inside/questions.ts). */
 export interface AskField {
   /** Unique inside its ask. The key of the field's value in the answer. */
   id: string;
@@ -684,8 +695,14 @@ export interface AskField {
   required?: true;
   /** A `choice` field: 1 to 8 options. A pick answers with the option's id. */
   options?: AskOption[];
-  /** A `text` field: 1 to 2000 characters. */
+  /** A `text` field, or the own words of a question: 1 to 2000 characters. */
   maxLength?: number;
+  /** A question only: a word or two that name it. */
+  header?: string;
+  /** A question only: more than one option may be picked. Its answer is a list. */
+  multiple?: true;
+  /** A question only: the person may answer in their own words. A value that is no option's id is those words. */
+  own?: true;
 }
 
 /** The tool call an ask is about, when the program wants it drawn. */
@@ -704,7 +721,8 @@ export interface Ask {
   /** New after every restart of the program, even for the same tool call. */
   id: string;
   /**
-   * `permission`, `choice`, `text` or `form` (WIRE.md section 7.14). A card for any other kind (a program
+   * `permission`, `choice`, `text` or `form` (WIRE.md section 7.14), or `questions`: what an agent's own
+   * question tool asked, one field each (bridge/inside/questions.ts). A card for any other kind (a program
    * newer than this build) is not answerable.
    */
   kind: string;

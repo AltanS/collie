@@ -243,7 +243,7 @@ does not.
 
 With Collie 1.29.0 or later you can link Claude Code. A plain message from the phone then goes into
 Claude Code as data, and no key is typed, when the plugin is connected, Collie knows the state of the
-turn and the message is plain text. Any other send keeps the screen road, so on a linked machine
+turn and the message is plain text or a slash command. Any other send keeps the screen road, so on a linked machine
 many sends can still go by the screen. `collie harness unlink claude` turns the link off.
 
 ```bash
@@ -265,8 +265,13 @@ What linking does:
   plugin also answers `read-draft` requests with the box text when Collie checks the draft.
 - An Allow or Deny tap on a permission card answers the dialog through the plugin. A tap at the desk
   still wins when it comes first.
-- Everything else keeps the screen path: slash commands, shell lines, attachments and steers. So do
-  questions and plans (`AskUserQuestion`, `ExitPlanMode`), a session that started before the link and
+- A question from Claude (`AskUserQuestion`) stands on the phone as a card with every question and
+  choice at once. You can also answer in your own words. The dialog at the desk stays open, and the first
+  answer wins.
+- A slash command runs by its name, so a draft in the box does not stop it. A panel that it opens, such as
+  `/model`, still comes from the screen.
+- Everything else keeps the screen path: shell lines, attachments and steers. So do plans
+  (`ExitPlanMode`), a session that started before the link and
   has not run `/reload-plugins`, and a session that runs as a background job.
 - The plugin never calls a model, never reads a key or a password, and writes no file.
 

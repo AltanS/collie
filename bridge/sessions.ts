@@ -10,14 +10,14 @@ import type { AskAnswerer } from "./surface/ask.ts";
 import type { HoldNote } from "../web/src/lib/surface/hold.ts";
 import type { ProgramDriver } from "./surface/durable-driver.ts";
 import type { EventPoker } from "./event-poker.ts";
-import type { MuxAdapter } from "./mux/types.ts";
+import type { MuxAdapter, MuxAnswerResult, MuxOutcome } from "./mux/types.ts";
 import type { NotificationCoordinator } from "./notifications.ts";
 import type { ModelReading } from "./pane-model.ts";
 import { DURABLE_MUX } from "./mux/durable/adapter.ts";
 import { versionNotice, type VersionRefusal } from "./mux/durable/protocol.ts";
 import { sourceWhere, type DurableSource } from "./sources.ts";
 import type { StateEngine } from "./state-engine.ts";
-import { isErrorBlocked, isQuestionPane, type AgentView, type SessionCard, type SessionEntry, type SessionState, type SessionSummary } from "./types.ts";
+import { isErrorBlocked, isQuestionPane, type AgentView, type AnswerRequest, type Ask, type SessionCard, type SessionEntry, type SessionState, type SessionSummary } from "./types.ts";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Multi-session support. A multiplexer may run several instances on one machine, each
@@ -146,6 +146,14 @@ export interface SessionParts {
   noPromptYet?: (paneId: string) => boolean;
   /** Set with `asks` when the bridge takes holds (M56 spec 12): the pane's hold note for the phone. */
   hold?: (paneId: string) => HoldNote | null;
+  /** Set on a terminal session while the inside wire is built: a pane's open question, and the answer to it. */
+  question?: PaneQuestions;
+}
+
+/** A session's questions by data (bridge/inside/questions.ts). */
+export interface PaneQuestions {
+  askOf(paneId: string): Ask | null;
+  answerAsk(paneId: string, answer: AnswerRequest): Promise<MuxOutcome<MuxAnswerResult>>;
 }
 
 /** A fully-built, running session runtime: its parts plus its identity in the registry. */

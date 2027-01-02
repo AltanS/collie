@@ -16,6 +16,7 @@ import {
   formReady,
   formValues,
   freshCard,
+  questionValues,
   optionTone,
   pickedAfter,
   polled,
@@ -25,11 +26,15 @@ import {
   textLimit,
   textReady,
   visibleOptions,
+  withOwn,
+  withPick,
   type AnswerResult,
   type AskAnswer,
   type AskCardState,
   EMPTY_DRAFT,
+  EMPTY_QUESTION_DRAFT,
   type FormDraft,
+  type QuestionDraft,
 } from "@/lib/ask";
 import { timeLeft } from "@/lib/format";
 import { answerOfAskReply, contractOptionFor, type ProgramContractAsk } from "@/lib/program-ask";
@@ -59,6 +64,10 @@ import { Icon } from "@/components/icons/icon";
 // button. Each is one tap, one request id, one post: the same rule for all four, and the fields'
 // drafts live in a child keyed by the ask's revision, so a changed ask starts with empty fields
 // instead of a stale answer to a question that moved.
+//
+// A FIFTH KIND, `questions`, is what an agent in a terminal asked with its own question tool, handed over by its
+// plugin (bridge/inside/questions.ts). One question with one answer sends on the tap; anything else has
+// rows that toggle and one Send button. Each question also takes the person's own words.
 //
 // STRINGS FROM THE PROGRAM are React text nodes only, as every string in this app is. The bridge
 // cleaned and capped them; a card of a kind this version does not know is drawn with its words and
@@ -228,6 +237,8 @@ export function AskCardFace({ card, program, disabled = false, offline = false, 
           <TextBody key={shown.revision} ask={shown} frozen={frozen} busy={busy} onSend={(answer) => onSend(answer, false)} />
         ) : canAnswer && shown.kind === "form" ? (
           <FormBody key={shown.revision} ask={shown} frozen={frozen} busy={busy} onSend={(answer) => onSend(answer, false)} />
+        ) : canAnswer && shown.kind === "questions" ? (
+          <QuestionsBody key={shown.revision} ask={shown} frozen={frozen} busy={busy} sending={card.answer} onSend={(answer) => onSend(answer, false)} />
         ) : canAnswer ? (
           <div className="flex flex-col gap-1">
             {options.map((option) => {
@@ -300,7 +311,7 @@ function AskExpiry({ expiresAt }: { expiresAt: string }) {
 function lateNote(card: AskCardState): string {
   switch (card.decided?.by) {
     case "program":
-      return t("ask.decidedInProgram");
+      return card.ask.kind === "questions" ? t("chat.hold.desk") : t("ask.decidedInProgram");
     case "timeout":
       return t("ask.timedOut");
     case "phone":
@@ -351,13 +362,16 @@ function SendButton({ ready, frozen, busy, onClick }: { ready: boolean; frozen: 
 }
 
 /** A row that toggles: a pick of a multiple choice. `aria-pressed` says whether it is in the set. */
-function PickRow({ label, on, disabled, onClick }: { label: string; on: boolean; disabled: boolean; onClick: () => void }) {
+function PickRow({ label, description, on, disabled, onClick }: { label: string; description?: string; on: boolean; disabled: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-pressed={on} disabled={disabled} onClick={onClick} className={optionSurface(on ? "selected" : "default")}>
       <span aria-hidden className="mt-px flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-background">
         {on ? <Icon name="selected" className="size-3.5" /> : null}
       </span>
-      <span className="font-content min-w-0 flex-1 text-sm leading-snug font-medium wrap-anywhere text-foreground">{label}</span>
+      <span className="font-content min-w-0 flex-1 wrap-anywhere">
+        <span className="block text-sm leading-snug font-medium text-foreground">{label}</span>
+        {description !== undefined ? <span className="block text-xs leading-snug text-muted-foreground">{description}</span> : null}
+      </span>
     </button>
   );
 }
@@ -536,6 +550,85 @@ function FormField({
       ) : (
         <LineField id={id} label={field.label} value={line} limit={textLimit(field)} disabled={disabled} onChange={onLine} />
       )}
+    </div>
+  );
+}
+
+/** The sketch an agent gave with an option, drawn as it is. */
+function OptionPreview({ text }: { text: string | undefined }) {
+  if (text === undefined) return null;
+  return (
+    <pre data-slot="ask-preview" className="max-h-40 overflow-auto rounded-sm border bg-muted/40 px-2 py-1.5 font-mono text-xs">
+      {text}
+    </pre>
+  );
+}
+
+/** An agent's own questions: each with its options and a line for the person's own words. */
+function QuestionsBody({ ask, frozen, busy, sending, onSend }: BodyProps & { sending: AskAnswer | null }) {
+  const [draft, setDraft] = useState<QuestionDraft>(EMPTY_QUESTION_DRAFT);
+  const fields = formFields(ask);
+  const values = questionValues(ask, draft);
+  const submit = () => {
+    if (values !== null && !frozen) onSend({ values });
+  };
+  // One question with one answer: a tap on an option is the whole answer.
+  const oneTap = fields.length === 1 && fields[0]?.multiple !== true;
+  const inFlight = (field: AskField, option: AskOption) =>
+    busy && sending !== null && "values" in sending && sending.values[field.id] === option.id;
+  return (
+    <div className="flex flex-col gap-2">
+      {fields.map((field) => (
+        <div key={field.id} data-slot="ask-question" role="group" aria-label={field.label} className="flex flex-col gap-1">
+          {fields.length > 1 ? (
+            <p className="font-content pl-0.5 text-sm leading-snug font-medium whitespace-pre-line text-foreground wrap-anywhere">{field.label}</p>
+          ) : null}
+          {field.multiple === true ? (
+            <p data-slot="ask-hint" className="pl-0.5 text-xs leading-snug text-muted-foreground">
+              {t("ask.pickMany")}
+            </p>
+          ) : null}
+          {(field.options ?? []).map((option) => (
+            <div key={option.id} className="flex flex-col gap-1">
+              {oneTap ? (
+                <OptionButton
+                  tone={inFlight(field, option) ? "busy" : "default"}
+                  label={option.label}
+                  description={option.description}
+                  disabled={frozen}
+                  onClick={() => onSend({ values: { [field.id]: option.id } })}
+                  trailing={
+                    inFlight(field, option) ? (
+                      <Icon name="busy" className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground" aria-label={t("prompt.sendingAria")} />
+                    ) : null
+                  }
+                />
+              ) : (
+                <PickRow
+                  label={option.label}
+                  description={option.description}
+                  on={(draft.picked[field.id] ?? []).includes(option.id)}
+                  disabled={frozen}
+                  onClick={() => setDraft((now) => withPick(now, field, option.id))}
+                />
+              )}
+              <OptionPreview text={option.preview} />
+            </div>
+          ))}
+          {field.own === true ? (
+            <LineField
+              label={`${t("asks.own.title")}: ${field.label}`}
+              value={draft.own[field.id] ?? ""}
+              limit={textLimit(field)}
+              placeholder={t("prompt.feedback.answer.placeholder")}
+              disabled={frozen}
+              onChange={(line) => setDraft((now) => withOwn(now, field, line))}
+              onEnter={fields.length === 1 ? submit : undefined}
+            />
+          ) : null}
+        </div>
+      ))}
+      <SendButton ready={values !== null} frozen={frozen} busy={busy} onClick={submit} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { JsonObject } from "../../web/src/lib/json.ts";
 import { MARKER_ENV_NAMES } from "../beacon/env-markers.ts";
 import {
+  ANSWERS_MAX,
   ASK_INPUT_MAX,
   checkCommand,
   commandBody,
@@ -210,15 +211,46 @@ describe("commands", () => {
     expect(checkCommand({ id: "req-12345678", kind: "answer", ask: "a1", decision: "maybe" as "allow" })).toBe("bad decision");
   });
 
+  test("checkCommand holds a slash command's name and arguments, and the answers of a question", () => {
+    const command = (name: string, args = "") => checkCommand({ id: "req-12345678", kind: "command", name, args });
+    expect(command("compact", "keep the plan")).toBeNull();
+    expect(command("my-plugin:do.it_2")).toBeNull();
+    for (const name of ["", "/compact", "usr/bin", "two words", "x".repeat(129)]) expect(command(name)).toBe("bad name");
+    expect(command("compact", "x".repeat(COMMAND_TEXT_MAX + 1))).toBe("text too long");
+    const answers = (given: Record<string, string>) => checkCommand({ id: "req-12345678", kind: "answer", ask: "a1", answers: given });
+    expect(answers({ "Which colour?": "Red" })).toBeNull();
+    expect(answers({})).toBe("bad answers");
+    expect(answers({ "Which colour?": "" })).toBe("bad answers");
+    expect(answers(Object.fromEntries(Array.from({ length: ANSWERS_MAX + 1 }, (_, at) => [`q${String(at)}`, "a"])))).toBe("bad answers");
+    expect(answers({ "Which colour?": "x".repeat(COMMAND_TEXT_MAX) })).toBe("text too long");
+  });
+
   test("parseCommand reads back what commandBody wrote, and refuses anything else", () => {
     const commands = [
       { id: "req-12345678", kind: "prompt" as const, text: "hi" },
       { id: "req-12345678", kind: "mail" as const, text: "hi" },
       { id: "req-12345678", kind: "answer" as const, ask: "a1", decision: "allow" as const },
+      { id: "req-12345678", kind: "answer" as const, ask: "a1", answers: { "Which colour?": "Red", "Which pets?": "Cat, Dog" } },
+      { id: "req-12345678", kind: "command" as const, name: "compact", args: "keep the plan" },
+      { id: "req-12345678", kind: "command" as const, name: "clear", args: "" },
       { id: "req-12345678", kind: "draft" as const },
     ];
     for (const command of commands) expect(parseCommand(commandBody(command))).toEqual(command);
-    for (const bad of [{ wire: 2, id: "req-12345678", kind: "draft" }, { wire: 1, id: "x", kind: "draft" }, { wire: 1, id: "req-12345678", kind: "type" }, { wire: 1, id: "req-12345678", kind: "prompt" }]) {
+    const head = { wire: 1, id: "req-12345678" };
+    for (const bad of [
+      { ...head, wire: 2, kind: "draft" },
+      { ...head, id: "x", kind: "draft" },
+      { ...head, kind: "type" },
+      { ...head, kind: "prompt" },
+      { ...head, kind: "command" },
+      { ...head, kind: "command", name: "/clear" },
+      { ...head, kind: "command", name: "clear", args: 7 },
+      { ...head, kind: "answer", ask: "a1" },
+      { ...head, kind: "answer", ask: "a1", answers: ["Red"] },
+      { ...head, kind: "answer", ask: "a1", answers: { q: 1 } },
+      // A decision and answers at once: no part may have to choose.
+      { ...head, kind: "answer", ask: "a1", decision: "allow", answers: { q: "Red" } },
+    ]) {
       expect(parseCommand(JSON.stringify(bad))).toMatchObject({ ok: false });
     }
   });

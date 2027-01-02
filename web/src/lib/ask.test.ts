@@ -9,6 +9,7 @@ import {
   blockOf,
   decidedOf,
   EMPTY_DRAFT,
+  EMPTY_QUESTION_DRAFT,
   effectKey,
   formFields,
   formReady,
@@ -22,6 +23,7 @@ import {
   pickedAfter,
   polled,
   pressed,
+  questionValues,
   secondaryLabel,
   sent,
   shownAsks,
@@ -29,6 +31,8 @@ import {
   textLimit,
   textReady,
   visibleOptions,
+  withOwn,
+  withPick,
 } from "./ask";
 import { t } from "./i18n";
 import type { Ask, AskOption } from "./types";
@@ -413,5 +417,34 @@ describe("more kinds of ask", () => {
     expect(parseAsk({ ...whole, fields: [{ id: "s", label: "S", kind: "dial" }] })).toBeUndefined();
     expect(parseAsk({ ...whole, fields: [{ id: "q", label: "Q", kind: "choice", options: [{ id: "x" }] }] })).toBeUndefined();
     expect(parseAsk({ ...good, options: [{ id: "x", label: "X", effect: "sudo" }] })).toBeUndefined();
+  });
+});
+
+describe("a questions ask", () => {
+  const colour = { id: "q1", label: "Which colour?", kind: "choice" as const, required: true as const, header: "Colour", own: true as const, maxLength: 10, options: [{ id: "q1.o1", label: "Red", description: "Warm" }, { id: "q1.o2", label: "Blue", preview: "[ blue ]" }] };
+  const pets = { id: "q2", label: "Which pets?", kind: "choice" as const, required: true as const, own: true as const, multiple: true as const, maxLength: 10, options: [{ id: "q2.o1", label: "Cat" }, { id: "q2.o2", label: "Dog" }] };
+  const asked: Ask = { id: "quest-1", kind: "questions", toolCallId: "quest-1", revision: 1, title: "Colour, Pets", itemId: "", options: [], fields: [colour, pets] };
+
+  it("crosses the wire whole, and is answerable while each question has an option", () => {
+    expect(parseAsk(JSON.parse(JSON.stringify(asked)))).toEqual(asked);
+    expect(answerable(asked)).toBe(true);
+    expect(answerable({ ...asked, fields: [] })).toBe(false);
+    expect(answerable({ ...asked, fields: [colour, { ...pets, options: [] }] })).toBe(false);
+  });
+
+  it("sends an id or the own words for one answer, a list for several, and nothing before each question has one", () => {
+    let draft = withPick(EMPTY_QUESTION_DRAFT, colour, "q1.o1");
+    expect(questionValues(asked, draft)).toBeNull();
+    draft = withOwn(withPick(withPick(draft, pets, "q2.o2"), pets, "q2.o1"), pets, " a fish ");
+    expect(questionValues(asked, draft)).toEqual({ q1: "q1.o1", q2: ["q2.o2", "q2.o1", "a fish"] });
+    expect(questionValues(asked, withOwn(draft, pets, "x".repeat(11)))).toBeNull();
+  });
+
+  it("on a question that takes one answer, the newer of a pick and own words stands alone", () => {
+    const typed = withOwn(withPick(EMPTY_QUESTION_DRAFT, colour, "q1.o1"), colour, "teal");
+    expect(typed).toEqual({ picked: { q1: [] }, own: { q1: "teal" } });
+    expect(withPick(typed, colour, "q1.o2")).toEqual({ picked: { q1: ["q1.o2"] }, own: { q1: "" } });
+    // Emptying the line brings no pick back and takes none away.
+    expect(withOwn(withPick(EMPTY_QUESTION_DRAFT, colour, "q1.o1"), colour, " ").picked).toEqual({ q1: ["q1.o1"] });
   });
 });
