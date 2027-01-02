@@ -233,6 +233,7 @@ import { JournalTodos } from "./todos.ts";
 import { JournalJobs } from "./jobs-journal.ts";
 import { parseDurableLog } from "./journal/durable.ts";
 import { MAX_READ_LINES } from "./read-limits.ts";
+import { maskedAsk } from "./inside/questions.ts";
 import { redactText } from "./redact.ts";
 import { maskSurface, surfaceRouteBody, type SurfaceShadow } from "./surface/shadow.ts";
 import type { SurfaceTotals } from "./surface/counters.ts";
@@ -2421,13 +2422,16 @@ export function startServer(opts: {
       const note = surface === undefined || from.driver !== undefined ? null : (from.hold?.(wire.paneId) ?? null);
       // The option labels are screen text too. The hash stays: the hold card's tap carries it.
       const withHold = note === null ? mentioned : { ...mentioned, hold: cfg.redact ? { ...note, input: redactText(note.input), options: note.options.map(redactText) } : note };
-      if (from.send === undefined && from.driver === undefined) return withHold;
+      // A question the agent's plugin handed over as data. Shown text takes the mirror's mask; the ids carry the answer.
+      const asked = from.driver !== undefined ? null : (from.question?.askOf(wire.paneId) ?? null);
+      const withQuestion = asked === null ? withHold : { ...withHold, question: cfg.redact ? maskedAsk(asked, redactText) : asked };
+      if (from.send === undefined && from.driver === undefined) return withQuestion;
       // The pane's held sends (M56 spec 15), only when there is one; the text takes the mirror's mask.
       // A held send is the send queue's, a hold is a permission's (spec 12): both may stand at once.
       const held = from.send?.heldOf(from.name, wire.paneId) ?? [];
       const shown = cfg.redact ? held.map((row) => ({ ...row, text: redactText(row.text) })) : held;
       // M69: a pane the phone may steer says so (paneCanSteer).
-      const steered: PaneWire = paneCanSteer(from, wire.paneId) ? { ...withHold, sendProtocol: true as const, canSteer: true as const } : { ...withHold, sendProtocol: true as const };
+      const steered: PaneWire = paneCanSteer(from, wire.paneId) ? { ...withQuestion, sendProtocol: true as const, canSteer: true as const } : { ...withQuestion, sendProtocol: true as const };
       // M102 spec 14: a terminal pane whose ask book answers a screen card's tap by id says so, so a lead
       // sends this member's card taps by the ask route, with this bridge's checks and record, not raw keys.
       const marked: PaneWire = paneTakesAskRoute(from) ? { ...steered, askRoute: true as const } : steered;
@@ -3301,7 +3305,8 @@ export function startServer(opts: {
         }
         const answered = await answerPane(paneId, body, {
           // A local program's writes take the structured driver's lock, so they never run beside a send.
-          adapter: rt.driver?.lockedWrites(herdr) ?? herdr,
+          // A terminal pane has no asks of its own: its plugin's question is the one an answer can name.
+          adapter: rt.driver?.lockedWrites(herdr) ?? (herdr.answerAsk === undefined && rt.question !== undefined ? rt.question : herdr),
           receipts: answerReceipts,
           audit: audit_,
           device,

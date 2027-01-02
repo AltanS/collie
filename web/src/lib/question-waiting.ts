@@ -65,8 +65,11 @@ function dockReadsNothing(blocks: readonly Block[]): boolean {
  * `unreadDialog` is whether the pane's current Surface says a dialog Collie cannot read holds the
  * keys, or the dock already shows the unread-dialog card. It adds one note, to the newest running
  * question card, and changes no other result.
+ *
+ * `asked` is whether the pane carries the question as data (`AgentView.question`): its card stands below
+ * whatever the screen shows, so it counts as the one question dialog.
  */
-export function waitingQuestionNote(entries: readonly ChatEntry[], blocks: readonly Block[], unreadDialog = false) {
+export function waitingQuestionNote(entries: readonly ChatEntry[], blocks: readonly Block[], unreadDialog = false, asked = false) {
   const running: string[] = [];
   for (const entry of entries) {
     if (entry.abandoned === true) continue;
@@ -78,7 +81,7 @@ export function waitingQuestionNote(entries: readonly ChatEntry[], blocks: reado
   }
   const [only] = running;
   if (only === undefined) return {};
-  const joined = running.length === 1 && blocks.filter(isQuestionDialog).length === 1;
+  const joined = running.length === 1 && (asked || blocks.filter(isQuestionDialog).length === 1);
   if (!joined) return unreadNote(running[running.length - 1]!, blocks, unreadDialog);
   const note = { id: only, note: t("chat.question.answerBelow") } satisfies CardWaiting;
   return { [only]: note };

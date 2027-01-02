@@ -14,11 +14,12 @@ type Wire = { path: string; body: Record<string, unknown> | null }
 /** Event posts the bridge loses: of this kind (and this count, when given), `times` of them, by a time-out or a status. */
 type Lose = { kind: string; seq?: number; how: 'timeout' | number; times: number }
 
-function world(on: Parameters<Parameters<typeof test>[1]>[1], opts: { commands?: string[]; askWait?: boolean; askAnswer?: string; refuse?: boolean; hangAsk?: boolean; draftFails?: boolean; forgetAfterTurn?: 410 | 500; box?: string; lose?: Lose; slow?: { ms: number }; submit?: 'drop' | 'throw'; noProc?: boolean; notMine?: { reason: string | null; times: number } } = {}) {
+function world(on: Parameters<Parameters<typeof test>[1]>[1], opts: { commands?: string[]; askWait?: boolean; askAnswer?: string | Record<string, string>; command?: 'refuse' | 'hang' | 'unlisted'; refuse?: boolean; hangAsk?: boolean; draftFails?: boolean; forgetAfterTurn?: 410 | 500; box?: string; lose?: Lose; slow?: { ms: number }; submit?: 'drop' | 'throw'; noProc?: boolean; notMine?: { reason: string | null; times: number } } = {}) {
   const clock = mock.clock(on)
   mock.env(on, { HOME: '/h', HERDR_PANE_ID: 'w1:p1', HERDR_SOCKET_PATH: '/run/herdr.sock', REX_BLOCK: 'block:01ab', REX_SERVER: 'unix:///run/rex/server.sock' })
   const wire: Wire[] = []
   const submitted: string[] = []
+  const ran: string[] = []
   const commands = [...(opts.commands ?? [])]
   // A bridge that forgets the part once, on the first poll after a turn started (a link down and back).
   let forget = false
@@ -83,7 +84,7 @@ function world(on: Parameters<Parameters<typeof test>[1]>[1], opts: { commands?:
     if (url.pathname === '/v1/next' && url.searchParams.has('ask')) {
       return opts.askAnswer === undefined
         ? answer(204)
-        : answer(200, { wire: 1, id: 'ans-00000001', kind: 'answer', ask: url.searchParams.get('ask'), decision: opts.askAnswer })
+        : answer(200, { wire: 1, id: 'ans-00000001', kind: 'answer', ask: url.searchParams.get('ask'), ...(typeof opts.askAnswer === 'string' ? { decision: opts.askAnswer } : { answers: opts.askAnswer }) })
     }
     const next = commands.shift()
     if (next !== undefined) return answer(200, JSON.parse(next))
@@ -103,10 +104,21 @@ function world(on: Parameters<Parameters<typeof test>[1]>[1], opts: { commands?:
     submitted.push(e.text)
     return { text: e.text }
   })
+  on('command.list', () => {
+    if (opts.command === 'unlisted') throw new Error('no such call')
+    return { value: ['clear', 'compact', 'status', 'exit'].map((name) => ({ name, description: name, source: 'builtin' as const })) }
+  })
+  on('command.run', async (_, e) => {
+    if (opts.command === 'refuse') throw new Error(`cannot run with "${e.args}"`)
+    ran.push(`/${e.command} ${e.args}`.trim())
+    // A panel: the command ends when the person closes it.
+    if (opts.command === 'hang') await clock.sleep(60 * 60_000)
+    return { text: 'done' }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.text }))
-  return { clock, wire, submitted }
+  return { clock, wire, submitted, ran }
 }
 
 const events = (wire: Wire[]) => wire.filter((row) => row.path === '/v1/event').map((row) => row.body)
@@ -126,8 +138,8 @@ describe('the Collie mod', () => {
       pid: 4242,
       pidStartTime: 987654,
       env: { HERDR_PANE_ID: 'w1:p1', HERDR_SOCKET_PATH: '/run/herdr.sock', REX_BLOCK: 'block:01ab', REX_SERVER: 'unix:///run/rex/server.sock' },
-      capabilities: ['send', 'mail', 'draft', 'draft.state', 'wake'],
-      asks: ['permission'],
+      capabilities: ['send', 'mail', 'command', 'draft', 'draft.state', 'wake'],
+      asks: ['permission', 'question'],
     })
   })
 
@@ -295,6 +307,98 @@ describe('the Collie mod', () => {
     await clock.settle()
     expect(events(wire).find((e) => e?.kind === 'ask.close')).toMatchObject({ ask: opened?.ask, how: 'phone' })
     expect(events(wire).find((e) => e?.cmd === 'ans-00000001')).toMatchObject({ kind: 'sent' })
+  })
+
+  const QUESTIONS = [{ question: 'Which colour?', header: 'Colour', multiSelect: false, options: [{ label: 'Red', description: 'warm' }, { label: 'Blue', description: 'cool' }] }]
+  const ofDesk = { result: { questions: QUESTIONS, answers: { 'Which colour?': 'Blue' } } }
+
+  test('the phone\'s answer ends an open question, and the desk dialog was open beside it', async ($, on) => {
+    const { clock, wire } = world(on, { askWait: true, askAnswer: { 'Which colour?': 'Red' } })
+    let desk = 0
+    on('tool.call', async () => {
+      desk += 1
+      await clock.sleep(60 * 60_000)
+      return ofDesk
+    })
+    await $.session.start({ cwd: '/h/project', surface: 'terminal', isInteractive: true })
+    await clock.settle()
+    const result = await $.tool.call({ tool: 'AskUserQuestion', questions: QUESTIONS })
+    expect(result).toMatchObject({ result: { questions: QUESTIONS, answers: { 'Which colour?': 'Red' } } })
+    expect(desk).toBe(1)
+    const opened = events(wire).find((e) => e?.kind === 'ask.open')
+    expect(opened).toMatchObject({ part: PART, askKind: 'question', tool: 'AskUserQuestion', input: { questions: QUESTIONS } })
+    await clock.settle()
+    expect(events(wire).find((e) => e?.kind === 'ask.close')).toMatchObject({ ask: opened?.ask, how: 'phone' })
+    expect(events(wire).find((e) => e?.cmd === 'ans-00000001')).toMatchObject({ kind: 'sent' })
+  })
+
+  test('the desk answers first: its own result goes back and the ask is closed', async ($, on) => {
+    const { clock, wire } = world(on, { askWait: true })
+    on('tool.call', () => ofDesk)
+    await $.session.start({ cwd: '/h/project', surface: 'terminal', isInteractive: true })
+    await clock.settle()
+    expect(await $.tool.call({ tool: 'AskUserQuestion', questions: QUESTIONS })).toMatchObject(ofDesk)
+    for (let i = 0; i < 5; i += 1) await clock.settle()
+    for (const opened of events(wire).filter((e) => e?.kind === 'ask.open')) {
+      expect(events(wire).find((e) => e?.kind === 'ask.close' && e.ask === opened?.ask)).toMatchObject({ how: 'desk' })
+    }
+  })
+
+  test('with no bridge, or one that does not want the question, the desk decides', async ($, on) => {
+    const { clock, wire } = world(on, { askWait: false })
+    on('tool.call', async () => {
+      await clock.sleep(60_000)
+      return ofDesk
+    })
+    await $.session.start({ cwd: '/h/project', surface: 'terminal', isInteractive: true })
+    await clock.settle()
+    const asked = $.tool.call({ tool: 'AskUserQuestion', questions: QUESTIONS })
+    await clock.advance(61_000)
+    expect(await asked).toMatchObject(ofDesk)
+    expect(events(wire).filter((e) => e?.kind === 'ask.open')).toHaveLength(1)
+    expect(events(wire).find((e) => e?.kind === 'ask.close')).toMatchObject({ how: 'no-wait' })
+  })
+
+  test('a slash command runs by its name with its arguments, and is reported sent', async ($, on) => {
+    const command = JSON.stringify({ wire: 1, id: 'req-00000041', kind: 'command', name: 'compact', args: 'keep the plan' })
+    const { clock, wire, ran, submitted } = world(on, { commands: [command] })
+    await $.session.start({ cwd: '/h/project', surface: 'terminal', isInteractive: true })
+    for (let i = 0; i < 5; i += 1) await clock.settle()
+    expect(ran).toEqual(['/compact keep the plan'])
+    expect(submitted).toEqual([])
+    expect(events(wire).filter((e) => e?.cmd === 'req-00000041').map((e) => e?.kind)).toEqual(['taken', 'sent'])
+  })
+
+  test('a command that opens a panel is sent after a second, and the next one is handed back while it stands', async ($, on) => {
+    const one = JSON.stringify({ wire: 1, id: 'req-00000042', kind: 'command', name: 'status', args: '' })
+    const two = JSON.stringify({ wire: 1, id: 'req-00000043', kind: 'command', name: 'clear', args: '' })
+    const { clock, wire, ran } = world(on, { command: 'hang', commands: [one, two] })
+    await $.session.start({ cwd: '/h/project', surface: 'terminal', isInteractive: true })
+    for (let i = 0; i < 5; i += 1) await clock.settle()
+    await clock.advance(1100)
+    for (let i = 0; i < 5; i += 1) await clock.settle()
+    expect(ran).toEqual(['/status'])
+    expect(events(wire).filter((e) => e?.cmd === 'req-00000042').map((e) => e?.kind)).toEqual(['taken', 'sent'])
+    expect(events(wire).find((e) => e?.cmd === 'req-00000043' && e?.kind === 'failed')).toMatchObject({ reason: 'dropped' })
+  })
+
+  for (const [what, name, command] of [['a name the engine does not list', 'cl', undefined], ['a command that ends the program', 'exit', undefined], ['a Claude Code with no command list', 'clear', 'unlisted']] as const) {
+    test(`${what} runs nothing and is handed back to the screen`, async ($, on) => {
+      const { clock, wire, ran } = world(on, { ...(command === undefined ? {} : { command }), commands: [JSON.stringify({ wire: 1, id: 'req-00000044', kind: 'command', name, args: '' })] })
+      await $.session.start({ cwd: '/h/project', surface: 'terminal', isInteractive: true })
+      for (let i = 0; i < 5; i += 1) await clock.settle()
+      expect(ran).toEqual([])
+      expect(events(wire).find((e) => e?.cmd === 'req-00000044' && e?.kind === 'failed')).toMatchObject({ reason: 'dropped' })
+    })
+  }
+
+  test('a command the engine refuses is reported failed, never with the person\'s words', async ($, on) => {
+    const { clock, wire } = world(on, { command: 'refuse', commands: [JSON.stringify({ wire: 1, id: 'req-00000045', kind: 'command', name: 'compact', args: 'keep the secret plan' })] })
+    await $.session.start({ cwd: '/h/project', surface: 'terminal', isInteractive: true })
+    for (let i = 0; i < 5; i += 1) await clock.settle()
+    const failed = events(wire).find((e) => e?.cmd === 'req-00000045' && e?.kind === 'failed')
+    expect(failed?.reason).toBe('submit')
+    expect(JSON.stringify(failed)).not.toContain('secret')
   })
 
   test('a bridge that says do not wait: the permission goes on as if the mod were not there', async ($, on) => {

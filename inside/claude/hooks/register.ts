@@ -4,6 +4,8 @@ import {
   actionOf,
   answerResult,
   askIdOf,
+  COMMAND_SETTLE_MS,
+  commandHold,
   DOWN_RETRY_MS,
   draftEvent,
   draftStateEvent,
@@ -21,6 +23,8 @@ import {
   parseHelloAnswer,
   phoneAnswerWord,
   POLL_WAIT_MS,
+  QUESTION_RETRY_MS,
+  QUESTION_TOOL,
   remember,
   REQUEST_MS,
   RESCAN_MS,
@@ -35,17 +39,22 @@ import {
   turnEvent,
   turnIdOf,
   waitOf,
+  wordsOf,
+  type AnswerCommand,
+  type Answers,
   type Command,
   type TurnWord,
 } from './core'
 
 // The Collie mod (M99 spec 02). It speaks Collie's inside wire to every Collie bridge on this machine:
 // it says hello, takes a prompt or a WalkyTalky message and submits it as the person's own words,
-// reports turns and stored rows as wake events (never their text), and answers an open permission
-// dialog with the phone's decision while the dialog stays open at the desk.
+// runs a slash command by its name, reports turns and stored rows as wake events (never their text), and
+// answers an open permission dialog or an open question with the phone's answer while the dialog stays
+// open at the desk.
 //
 // What it never does: call anything that runs a completion, start a host command, write a file, or hold
-// a tool call in `tool.check` (that hides the desk dialog). Collie's guard test reads this folder for
+// a tool call in `tool.check` (that hides the desk dialog). The one tool call it hears is the agent's own
+// question to the person, and it opens the desk dialog first. Collie's guard test reads this folder for
 // those names. With no bridge, or no answer in time, every hook does exactly what the engine would do.
 
 type $ = EngineInterface
@@ -419,7 +428,7 @@ async function handleSafely($: $, link: Link, part: string, command: Command): P
   try {
     await handle($, link, part, command)
   } catch (cause) {
-    await post($, link, failedEvent(part, command.id, 'error', failDetail(cause, 'text' in command ? command.text : '')))
+    await post($, link, failedEvent(part, command.id, 'error', failDetail(cause, wordsOf(command))))
   }
 }
 
@@ -435,6 +444,60 @@ async function firstTime($: $, id: string): Promise<boolean> {
   return step
 }
 
+/** How many slash commands run or hold a panel open now: the person's own, and the phone's. */
+let openCommands = 0
+
+/**
+ * Run a slash command as the engine runs the person's own: the box and its draft are not touched. One that
+ * cannot run by its name is `dropped` with nothing run, and the bridge types it on the screen. The engine
+ * refuses at once or not at all, so a command still going after {@link COMMAND_SETTLE_MS} is sent.
+ */
+async function runCommand($: $, link: Link, part: string, id: string, command: { readonly name: string; readonly args: string }): Promise<void> {
+  const listed = await listedCommands($)
+  const hold = commandHold(command.name, listed, openCommands > 0)
+  if (hold !== null) {
+    await post($, link, failedEvent(part, id, DROPPED, hold))
+    return
+  }
+  openCommands += 1
+  const run = $.command.run({ command: command.name, args: command.args }).then(
+    () => null,
+    (cause: unknown) => ({ cause }),
+  ).finally(() => {
+    openCommands -= 1
+  })
+  const refused = await Promise.race([run, pause($, COMMAND_SETTLE_MS).then(() => null)])
+  await post($, link, refused === null ? JSON.stringify({ part, kind: 'sent', cmd: id }) : failedEvent(part, id, 'submit', failDetail(refused.cause, command.args)))
+}
+
+/** The names of the commands the person can run now, or null on a Claude Code that cannot list them. */
+async function listedCommands($: $): Promise<readonly string[] | null> {
+  try {
+    return (await $.command.list()).map(({ name }) => name)
+  } catch {
+    return null
+  }
+}
+
+/** Wait on a timer, or until the signal aborts. Not a `$.clock.sleep`: see {@link send}. */
+function pause($: $, ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted === true) {
+      resolve()
+      return
+    }
+    const timer = $.clock.after(ms, () => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    })
+    const onAbort = (): void => {
+      timer.cancel()
+      resolve()
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 /** Act on one command, once. The id is remembered in `$.state`, which a reload keeps. */
 async function handle($: $, link: Link, part: string, command: Command): Promise<void> {
   if (!(await firstTime($, command.id))) return
@@ -442,6 +505,10 @@ async function handle($: $, link: Link, part: string, command: Command): Promise
   const action = actionOf(command)
   if (action.do === 'refuse') {
     await post($, link, JSON.stringify({ part, kind: 'failed', cmd: command.id, reason: action.reason }))
+    return
+  }
+  if (action.do === 'run') {
+    await runCommand($, link, part, command.id, action)
     return
   }
   if (action.do === 'read-draft') {
@@ -517,7 +584,8 @@ function start($: $): void {
   $.clock.after(0, () => rescan($))
 }
 
-async function waitForAnswer($: $, link: Link, part: string, ask: string, waitMs: number, signal: AbortSignal): Promise<'allow' | 'deny' | null> {
+/** Wait on one ask for the phone's answer, for as long as the bridge said. Null for none, or a desk that was first. */
+async function waitForAnswer($: $, link: Link, part: string, ask: string, waitMs: number, signal: AbortSignal): Promise<AnswerCommand | null> {
   const deadline = (await $.clock.now()) + waitMs
   for (let round = 0; round < 64; round += 1) {
     const left = deadline - (await $.clock.now())
@@ -531,13 +599,13 @@ async function waitForAnswer($: $, link: Link, part: string, ask: string, waitMs
     // The desk may have decided while this answer was on its way: then the phone's answer did nothing.
     const word = phoneAnswerWord(part, command.id, signal.aborted)
     void post($, link, word.event)
-    return word.decides ? command.decision : null
+    return word.decides ? command : null
   }
   return null
 }
 
 async function askPhone($: $, tool: string, input: unknown, signal: AbortSignal): Promise<'allow' | 'deny' | null> {
-  const ask = askIdOf(await $.clock.now(), crypto.randomUUID())
+  const ask = askIdOf('perm', await $.clock.now(), crypto.randomUUID())
   for (const link of links.values()) {
     if (link.state !== 'mine' || link.part === null) continue
     const part = link.part
@@ -549,11 +617,48 @@ async function askPhone($: $, tool: string, input: unknown, signal: AbortSignal)
       void post($, link, JSON.stringify({ part, kind: 'ask.close', ask, how: 'no-wait' }))
       continue
     }
-    const decision = await waitForAnswer($, link, part, ask, waitMs, signal)
+    const answer = await waitForAnswer($, link, part, ask, waitMs, signal)
+    const decision = answer !== null && 'decision' in answer ? answer.decision : null
     const how = decision !== null ? 'phone' : signal.aborted ? 'desk' : 'timeout'
     void post($, link, JSON.stringify({ part, kind: 'ask.close', ask, how }))
     return decision
   }
+  return null
+}
+
+/** The bridge that owns this session's pane now, with its part, or null while none is linked. */
+function ownLink(): { readonly link: Link; readonly part: string } | null {
+  for (const link of links.values()) if (link.state === 'mine' && link.part !== null) return { link, part: link.part }
+  return null
+}
+
+/**
+ * Offer an open question to the phone until it is answered there or `signal` says the desk was first. The
+ * ask keeps its id, so a wait that ran out, or a bridge that came back, goes on with the same question.
+ * Null with no answer from the phone: a bridge that does not want the question leaves it to the screen.
+ */
+async function askPhoneQuestion($: $, questions: unknown, signal: AbortSignal): Promise<Answers | null> {
+  const ask = askIdOf('quest', await $.clock.now(), crypto.randomUUID())
+  while (!signal.aborted) {
+    const own = ownLink()
+    if (own !== null) {
+      const { link, part } = own
+      const opened = await post($, link, JSON.stringify({ part, kind: 'ask.open', ask, askKind: 'question', tool: QUESTION_TOOL, input: { questions } }))
+      const lost = opened === null || opened.status === 410 || stateLost(opened.status)
+      const waitMs = opened === null ? null : waitOf(opened.status, opened.text)
+      const answer = waitMs === null ? null : await waitForAnswer($, link, part, ask, waitMs, signal)
+      const answers = answer !== null && 'answers' in answer ? answer.answers : null
+      const how = answers !== null ? 'phone' : signal.aborted ? 'desk' : waitMs === null && !lost ? 'no-wait' : null
+      if (how !== null) {
+        void post($, link, JSON.stringify({ part, kind: 'ask.close', ask, how }))
+        return answers
+      }
+    }
+    await pause($, QUESTION_RETRY_MS, signal)
+  }
+  // After an Esc the engine cuts this hook's calls and the post is lost: the turn's end closes the ask then.
+  const own = ownLink()
+  if (own !== null) void post($, own.link, JSON.stringify({ part: own.part, kind: 'ask.close', ask, how: 'desk' }))
   return null
 }
 
@@ -613,8 +718,34 @@ export const register: Register = (on) => {
   // The open desk dialog stays open while the phone may answer; the first answer wins (decision 9).
   // With no bridge that wants to wait, or no answer in time, the chain goes on as if this hook were not here.
   on('classic.PermissionRequest', async ($, e, next) => {
-    if (e.agent_id !== undefined) return next(e)
+    // A question asks for no permission: the hook below offers it.
+    if (e.agent_id !== undefined || e.tool_name === QUESTION_TOOL) return next(e)
     const decision = await askPhone($, e.tool_name, e.tool_input, next.signal)
     return decision === null ? next(e) : answerResult(decision)
+  }).catch((_$, e, next) => next(e))
+
+  // The agent's question to the person. The desk dialog opens as without this hook and stays open beside the
+  // phone's card; the first answer wins. The desk's own result goes back untouched. A subagent's question
+  // stays at the desk.
+  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
+    const ended = new AbortController()
+    const end = (): void => ended.abort()
+    next.signal.addEventListener('abort', end, { once: true })
+    const desk = next(e).finally(end)
+    const phone = askPhoneQuestion($, e.questions, ended.signal).catch(() => null)
+    const answers = await Promise.race([desk.then(() => null), phone])
+    if (answers === null) return desk
+    return { result: { questions: e.questions, answers } }
+  }).catch((_$, e, next) => next(e))
+
+  // The person's own command: one that runs, or holds its panel open, keeps the phone's next one on the screen.
+  on('command.run', async (_$, e, next) => {
+    openCommands += 1
+    try {
+      return await next(e)
+    } finally {
+      openCommands -= 1
+    }
   }).catch((_$, e, next) => next(e))
 }

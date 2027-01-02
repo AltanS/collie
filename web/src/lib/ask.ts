@@ -18,7 +18,7 @@ import type { Ask, AskDecided, AskField, AskOption, AskTool } from "@/lib/types"
 export const MAX_ASK_OPTIONS = 6;
 
 /** The kinds this version can answer. A card of another kind is shown, with no buttons. */
-const ANSWERABLE_KINDS: ReadonlySet<string> = new Set(["permission", "choice", "text", "form"]);
+const ANSWERABLE_KINDS: ReadonlySet<string> = new Set(["permission", "choice", "text", "form", "questions"]);
 
 /** The most characters a text ask or field takes when the program names no limit. Mirrors the bridge. */
 export const DEFAULT_TEXT_LENGTH = 500;
@@ -94,7 +94,7 @@ export function secondaryLabel(label: string, main: string): string | undefined 
 export function answerable(ask: Ask): boolean {
   if (!ANSWERABLE_KINDS.has(ask.kind)) return false;
   if (ask.kind === "text") return true;
-  if (ask.kind === "form") {
+  if (ask.kind === "form" || ask.kind === "questions") {
     const fields = formFields(ask);
     return fields.length > 0 && fields.every((f) => f.kind !== "choice" || (f.options ?? []).length > 0);
   }
@@ -131,8 +131,11 @@ export function pickedAfter(picked: readonly string[], id: string, multiple: boo
   return picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id];
 }
 
-/** The values a form sends, by field id: a trimmed line, a picked option id, or a toggle's boolean. */
-export type FormValues = Record<string, string | boolean>;
+/**
+ * The values a form sends, by field id: a trimmed line, a picked option id, or a toggle's boolean. A question
+ * that takes several answers sends a list.
+ */
+export type FormValues = Record<string, string | boolean | string[]>;
 
 /** What a form draft holds. `lines` has a text field's line or a choice field's picked option id; `flags` has the toggles. */
 export interface FormDraft {
@@ -159,6 +162,42 @@ export function formValues(ask: Ask, draft: FormDraft) {
     const line = (draft.lines[field.id] ?? "").trim();
     if (field.kind === "toggle") values[field.id] = draft.flags[field.id] === true;
     else if (line !== "") values[field.id] = line;
+  }
+  return values;
+}
+
+/** What the person chose on a `questions` card so far, by question id. */
+export interface QuestionDraft {
+  picked: Record<string, string[]>;
+  own: Record<string, string>;
+}
+
+export const EMPTY_QUESTION_DRAFT: QuestionDraft = { picked: {}, own: {} };
+
+/** The draft after a tap on an option. On a question that takes one answer, the pick replaces the own words. */
+export function withPick(draft: QuestionDraft, field: AskField, optionId: string): QuestionDraft {
+  const multiple = field.multiple === true;
+  const picked = { ...draft.picked, [field.id]: pickedAfter(draft.picked[field.id] ?? [], optionId, multiple) };
+  return { picked, own: multiple ? draft.own : { ...draft.own, [field.id]: "" } };
+}
+
+/** The draft after typing. On a question that takes one answer, own words replace the pick. */
+export function withOwn(draft: QuestionDraft, field: AskField, line: string): QuestionDraft {
+  const own = { ...draft.own, [field.id]: line };
+  const keeps = field.multiple === true || line.trim() === "";
+  return { picked: keeps ? draft.picked : { ...draft.picked, [field.id]: [] }, own };
+}
+
+/** The values a `questions` card sends, or null while a question has no answer or its own words are too long. */
+export function questionValues(ask: Ask, draft: QuestionDraft): FormValues | null {
+  const values: FormValues = {};
+  for (const field of formFields(ask)) {
+    const own = (draft.own[field.id] ?? "").trim();
+    if (own !== "" && !textReady(own, field)) return null;
+    const answers = [...(draft.picked[field.id] ?? []), ...(own === "" ? [] : [own])];
+    const [first] = answers;
+    if (first === undefined) return null;
+    values[field.id] = field.multiple === true ? answers : first;
   }
   return values;
 }
@@ -327,7 +366,14 @@ function optionOf(v: JsonValue | undefined): AskOption | undefined {
   const id = str(o.id);
   const label = str(o.label);
   if (id === undefined || label === undefined) return undefined;
-  if (o.effect === undefined) return { id, label };
+  if (o.effect === undefined) {
+    const option: AskOption = { id, label };
+    const description = str(o.description);
+    if (description !== undefined) option.description = description;
+    const preview = str(o.preview);
+    if (preview !== undefined) option.preview = preview;
+    return option;
+  }
   const effect = EFFECTS.find((e) => e === o.effect);
   return effect === undefined ? undefined : { id, label, effect };
 }
@@ -341,6 +387,10 @@ function fieldOf(v: JsonValue | undefined): AskField | undefined {
   if (id === undefined || label === undefined || kind === undefined) return undefined;
   const field: AskField = { id, label, kind };
   if (o.required === true) field.required = true;
+  if (o.multiple === true) field.multiple = true;
+  if (o.own === true) field.own = true;
+  const header = str(o.header);
+  if (header !== undefined) field.header = header;
   const maxLength = asJsonNumber(o.maxLength);
   if (maxLength !== undefined) field.maxLength = maxLength;
   if (Array.isArray(o.options)) {

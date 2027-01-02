@@ -58,7 +58,7 @@ listen. A pi extension could listen, but two shapes of wire for two programs is 
 6. **Host-local.** Nothing crosses the crew wire. A member chooses the path for its own sessions.
 7. **What goes by data.** A plain phone send (`prompt`, needs `send` and `wake`), a WalkyTalky message
    (`mail`, needs `mail` and `wake`), a permission answer (`answer`, while a live part hold exists for
-   that pane and that dialog) and the box's text (`draft`). A slash command, a shell line, an
+   that pane and that dialog) and the box's text (`draft`). A shell line, an
    attachment, a steer and every send to a session with no part keep the screen path. When the part's
    turn state is unknown, the send takes the screen path.
    A WalkyTalky message also waits for the person's draft, as on the screen (decision of 2026-11-13):
@@ -71,6 +71,11 @@ listen. A pi extension could listen, but two shapes of wire for two programs is 
    hold queue's own release, so it goes at most once, by data only, never while a turn runs or a
    question is open, and its receipt says `overDraft`. The pane read says `linked: true` for a session
    whose part declares what a send needs; the same function picks the road (`isLinked`, M99 spec 15).
+   *Amended 2027-01-02:* a slash command (`command`, needs `command` and `wake`) and the answer to
+   `AskUserQuestion` (`answer` with `answers`, needs the ask kind `question`) go by data too, proven live
+   on Claude Code 2.1.358. The mod therefore hooks one tool call, the agent's own question, and no other:
+   it reads the questions and returns the person's answers, and it never sees or changes another tool's
+   call. The screen path stays for a session with no part, an older Claude Code and a panel a command opens.
 8. **One owner per dialog.** A part owns a permission dialog only while its own hold for that pane and
    that dialog is live. Until then the settings hook hold or the keys ask stays; when a part hold ends
    with no decision while the dialog is still open, the screen reader owns it again. Never zero cards.

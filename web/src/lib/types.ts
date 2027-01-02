@@ -405,6 +405,11 @@ export interface AgentView {
    */
   hold?: HoldNote;
   /**
+   * Mirrors `PaneWire.question`: the question the agent asks now, handed over by its plugin as data, an ask
+   * of kind `questions`. The card answers it by id. Absent when none is open and on an older bridge.
+   */
+  question?: Ask;
+  /**
    * Mirrors `PaneWire.sendProtocol` (M56 spec 05): the bridge runs the Send Protocol for this pane, so
    * the composer sends through it. Absent means sending text is off there (`COLLIE_SEND_PROTOCOL=0`, or
    * a crew member older than the protocol), and the composer says so (M56 spec 06).
@@ -461,9 +466,13 @@ export interface AskOption {
   label: string;
   /** A permission option has one. The options of a choice and of a form's choice field have none. */
   effect?: "allow" | "allow-always" | "deny" | "cancel";
+  /** On an option of a `questions` ask only: what the agent says about it. */
+  description?: string;
+  /** On an option of a `questions` ask only: a sketch of the result, in a fixed-width font. */
+  preview?: string;
 }
 
-/** One field of a form ask. Mirrors `AskField` in bridge/types.ts. */
+/** One field of a form ask, or one question of a `questions` ask. Mirrors `AskField` in bridge/types.ts. */
 export interface AskField {
   id: string;
   label: string;
@@ -471,6 +480,12 @@ export interface AskField {
   required?: true;
   options?: AskOption[];
   maxLength?: number;
+  /** A question only: a word or two that name it. */
+  header?: string;
+  /** A question only: more than one option may be picked. */
+  multiple?: true;
+  /** A question only: the person may answer in their own words. */
+  own?: true;
 }
 
 /** The tool call an ask is about. Mirrors `AskTool` in bridge/types.ts. */

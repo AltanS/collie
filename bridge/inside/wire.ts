@@ -34,12 +34,17 @@ export const NEXT_WAIT_MS = 25_000;
 /** The shortest and longest wait a part may ask for in `next` (`?wait=`). */
 export const NEXT_WAIT_MIN_MS = 1000;
 
-/** What a part may declare it can do. Anything else in the list is dropped (fail closed). */
+/** The most questions one `answer` may carry, and the most options one question may show. */
+export const ANSWERS_MAX = 8;
+
 /**
+ * What a part may declare it can do. Anything else in the list is dropped (fail closed).
+ *
  * `draft.state`: the part tells whether the input box holds a draft, as a boolean, each time that flips
  * and again after each hello (M99 spec 05, decision of 2026-11-13). Never the draft's text.
+ * `command`: the part runs a slash command by its name.
  */
-export const CAPABILITIES = ["send", "steer", "mail", "draft", "draft.state", "wake"] as const;
+export const CAPABILITIES = ["send", "steer", "mail", "command", "draft", "draft.state", "wake"] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 /** The ask kinds a part may declare it answers. */
@@ -51,7 +56,7 @@ export const EVENT_KINDS = ["turn.start", "turn.end", "row", "ask.open", "ask.cl
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 /** What the bridge hands a part. */
-export const COMMAND_KINDS = ["prompt", "mail", "answer", "steer", "draft"] as const;
+export const COMMAND_KINDS = ["prompt", "mail", "command", "answer", "steer", "draft"] as const;
 export type CommandKind = (typeof COMMAND_KINDS)[number];
 
 /** The decisions an `answer` carries. */
@@ -64,6 +69,8 @@ export const PART_ID = /^[A-Za-z0-9_-]{16,64}$/u;
 export const COMMAND_ID = /^[A-Za-z0-9_-]{8,64}$/u;
 /** An ask id, a turn id or a row id a part mints: short, no spaces, no path characters. */
 export const SHORT_ID = /^[A-Za-z0-9_.:-]{1,128}$/u;
+/** A slash command's name, without the slash: a plugin's own carries a `:`. Never a path. */
+export const COMMAND_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u;
 /** A harness name, a door, a reason: a lower-case word. */
 const WORD = /^[a-z][a-z0-9._-]{0,47}$/u;
 /** A version string. */
@@ -144,7 +151,10 @@ export type WireEvent =
   | { readonly ok: true; readonly part: string; readonly kind: "draft.state"; readonly present: boolean; readonly seq: WordSeq }
   | { readonly ok: true; readonly part: string; readonly kind: "bye" };
 
-/** A command the bridge hands a part. `text` for prompt, mail and steer; `ask` and `decision` for an answer. */
+/** The answers to a question ask: the question's own text, and the answer's text as the agent reads it. */
+export type QuestionAnswers = Readonly<Record<string, string>>;
+
+/** A command the bridge hands a part. `text` for prompt, mail and steer; `ask` and its answer for an answer. */
 export type WireCommand =
   | { readonly id: string; readonly kind: "prompt" | "steer"; readonly text: string }
   /**
@@ -152,7 +162,12 @@ export type WireCommand =
    * the box; their draft stays where it is. Absent on every other mail, which a draft sends back.
    */
   | { readonly id: string; readonly kind: "mail"; readonly text: string; readonly overDraft?: true }
+  /** A slash command by its name, without the slash, and what the person typed after it (may be empty). */
+  | { readonly id: string; readonly kind: "command"; readonly name: string; readonly args: string }
+  /** The answer to a `permission` ask. */
   | { readonly id: string; readonly kind: "answer"; readonly ask: string; readonly decision: Decision }
+  /** The answer to a `question` ask. */
+  | { readonly id: string; readonly kind: "answer"; readonly ask: string; readonly answers: QuestionAnswers }
   | { readonly id: string; readonly kind: "draft" };
 
 /** What `next` asks for, parsed off the query string. */
@@ -357,6 +372,24 @@ export function parseEvent(text: string): WireEvent | WireRefusal {
   });
 }
 
+/** The fields of an `answer`: a decision or the answers of a question, never both and never neither. */
+function answerOf(row: JsonObject, id: string): WireCommand {
+  const ask = requiredString(row, "ask", SHORT_ID);
+  if (row.answers === undefined) {
+    const decision = DECISIONS.find((candidate) => candidate === asJsonString(row.decision));
+    if (decision === undefined) throw new Refused("bad decision");
+    return { id, kind: "answer", ask, decision };
+  }
+  const given = asJsonObject(row.answers);
+  if (given === undefined || row.decision !== undefined) throw new Refused("bad answers");
+  const entries = Object.entries(given).map(([question, value]): [string, string] => {
+    const answer = asJsonString(value);
+    if (answer === undefined) throw new Refused("bad answers");
+    return [question, answer];
+  });
+  return { id, kind: "answer", ask, answers: Object.fromEntries(entries) };
+}
+
 /** Parse a command body as a part receives it from `next`. The parts' own copies of this rule mirror it. */
 export function parseCommand(text: string): WireCommand | WireRefusal {
   return total((): WireCommand => {
@@ -367,11 +400,13 @@ export function parseCommand(text: string): WireCommand | WireRefusal {
     if (kind === undefined) throw new Refused("bad kind");
     let command: WireCommand;
     if (kind === "answer") {
-      const decision = DECISIONS.find((candidate) => candidate === asJsonString(row.decision));
-      if (decision === undefined) throw new Refused("bad decision");
-      command = { id, kind, ask: requiredString(row, "ask", SHORT_ID), decision };
+      command = answerOf(row, id);
     } else if (kind === "draft") {
       command = { id, kind };
+    } else if (kind === "command") {
+      const args = row.args === undefined ? "" : asJsonString(row.args);
+      if (args === undefined) throw new Refused("bad args");
+      command = { id, kind, name: requiredString(row, "name", COMMAND_NAME), args };
     } else {
       const commandText = asJsonString(row.text);
       if (commandText === undefined) throw new Refused("bad text");
@@ -399,6 +434,14 @@ export function parseNextQuery(url: URL): NextQuery | WireRefusal {
   return { ok: true, part, ask: askRaw, waitMs };
 }
 
+/** Why the answers of a question are not ones, or null: 1 to {@link ANSWERS_MAX}, no empty text, the text limit in all. */
+function answersFault(answers: QuestionAnswers): string | null {
+  const entries = Object.entries(answers);
+  if (entries.length === 0 || entries.length > ANSWERS_MAX) return "bad answers";
+  if (entries.some(([question, answer]) => question === "" || answer === "")) return "bad answers";
+  return JSON.stringify(answers).length > COMMAND_TEXT_MAX ? "text too long" : null;
+}
+
 /** Whether a command is well formed before it is queued: ids, kinds, decisions and the text limit. */
 export function checkCommand(command: WireCommand): string | null {
   if (!COMMAND_ID.test(command.id)) return "bad id";
@@ -410,7 +453,11 @@ export function checkCommand(command: WireCommand): string | null {
       return command.text.length > COMMAND_TEXT_MAX ? "text too long" : null;
     case "answer":
       if (!SHORT_ID.test(command.ask)) return "bad ask";
+      if ("answers" in command) return answersFault(command.answers);
       return DECISIONS.includes(command.decision) ? null : "bad decision";
+    case "command":
+      if (!COMMAND_NAME.test(command.name)) return "bad name";
+      return command.args.length > COMMAND_TEXT_MAX ? "text too long" : null;
     case "draft":
       return null;
   }
@@ -425,6 +472,8 @@ export function needOf(command: WireCommand): { readonly capability: Capability 
       return { capability: "mail" };
     case "steer":
       return { capability: "steer" };
+    case "command":
+      return { capability: "command" };
     case "draft":
       return { capability: "draft" };
     case "answer":

@@ -1,6 +1,6 @@
 // The guard (M99 spec 02, README decision 13): the Collie mod never calls a completion, never runs a
-// host command, never writes a file, never loads code at run time, and never holds a tool call in
-// `tool.check`. It reads every source file the mod ships, comments removed, for those names.
+// host command, never writes a file, never loads code at run time, never holds a tool call in
+// `tool.check`, and hears no tool call but the agent's own question to the person. It reads every source file the mod ships, comments removed, for those names.
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +19,7 @@ const BANNED: readonly [string, RegExp][] = [
   ["a file write by name", /\bwrite(File|Text)?\b/u],
   ["code loaded at run time", /\bimport\s*\(/u],
   ["a hold in tool.check", /tool\.check/u],
-  ["a tool call hook", /tool\.call/u],
+  ["a tool call hook on any tool but the agent's question", /tool\.call(?!', \{ tool: 'AskUserQuestion' \}, )/u],
   ["eval", /\b(eval|Function)\s*\(/u],
 ];
 
@@ -41,5 +41,9 @@ describe("the Collie mod's source", () => {
     expect(code("// $.model is fine in a comment\nconst y = 1")).not.toMatch(BANNED[0]![1]);
     expect(code("$.process.run(['ls'])")).toMatch(BANNED[1]![1]);
     expect(code("await $.fs.write('/x', 'y')")).toMatch(BANNED[2]![1]);
+    expect(code("on('tool.call', { tool: 'AskUserQuestion' }, async () => {})")).not.toMatch(BANNED[6]![1]);
+    for (const wide of ["on('tool.call', async () => {})", "on('tool.call', { tool: 'Bash' }, async () => {})", "on('tool.call', { tool: ['AskUserQuestion', 'Bash'] }, f)", "await $.tool.call({})"]) {
+      expect(code(wide)).toMatch(BANNED[6]![1]);
+    }
   });
 });

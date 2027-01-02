@@ -148,3 +148,13 @@ describe("waitingQuestionNote over a real opencode screen", () => {
     expect(waitingQuestionNote(waiting, blocksOf("tall14"))).toEqual({});
   });
 });
+
+describe("a question the pane carries as data", () => {
+  it("counts as the one dialog, whatever the screen shows", () => {
+    const one = [entry(1, [{ id: "a", call: ask }])];
+    for (const blocks of [[], [wizard], [wizard, multi]]) expect(waitingQuestionNote(one, blocks, false, true)).toEqual({ a: { id: "a", note: NOTE } });
+    // Two running question cards: which one it is stays open.
+    expect(waitingQuestionNote([entry(1, [{ id: "a", call: ask }, { id: "b", call: ask }])], [], false, true)).toEqual({});
+    expect(waitingQuestionNote([entry(1, [{ id: "a", call: run }])], [], false, true)).toEqual({});
+  });
+});

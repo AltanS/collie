@@ -10,11 +10,12 @@
 //  - one exception, for a WalkyTalky `mail` only: `failed` with the reason `draft` is the part's word
 //    that it found a draft in the box and submitted nothing (M99 spec 05, decision of 2026-11-13). The
 //    caller holds the message again; a later try goes under a new command id.
-//  - one exception, for a phone `prompt` only: `failed` with the reason `dropped` is the part's word that
+//  - one exception, for a phone `prompt` and a `command`: `failed` with the reason `dropped` is the part's word that
 //    the agent's own submit answered "did not enter" (the Claude Code mod API's `{ drop }`: a hook's
 //    refusal, a settings hook's block, or the engine's own). Nothing was submitted by data, so the
 //    screen road runs the same request once, with its own checks (decision of 2026-11-16). Any other
 //    reason, a thrown submit included, promises nothing: it may have arrived. A `mail` keeps its rule.
+//    For a `command` it is the part's word that it ran nothing: the session has no command of that name.
 
 import type { CommandState, PaneAddress } from "../inside/queue.ts";
 import type { EnqueueOutcome } from "../inside/hub.ts";
@@ -67,6 +68,7 @@ export interface DataDoor {
  */
 export type DataCommand =
   | { readonly id: string; readonly kind: "prompt"; readonly text: string }
+  | { readonly id: string; readonly kind: "command"; readonly name: string; readonly args: string }
   | { readonly id: string; readonly kind: "mail"; readonly text: string; readonly overDraft?: true };
 
 /** How a data send ended. `screen`: nothing reached the part, and the screen road may run it once. */
@@ -74,7 +76,7 @@ export type DataResult =
   | { readonly kind: "sent" }
   /** A `mail` the part refused before any submit, because the box held a draft: hold it again. */
   | { readonly kind: "draft" }
-  /** `dropped`: the part took it and the agent answered "did not enter" (a phone `prompt` only). */
+  /** `dropped`: the part took it and the agent answered "did not enter" (a phone `prompt`), or ran nothing (a `command`). */
   | { readonly kind: "screen"; readonly why: "refused" | "not-taken" | "dropped"; readonly reason?: string; readonly detail?: string | null }
   /** `reason` and `detail`: the part's word with its `failed`, when it gave one. */
   | { readonly kind: "unconfirmed"; readonly why: "failed" | "no-word"; readonly reason?: string | null; readonly detail?: string | null };
@@ -105,6 +107,6 @@ export async function sendByData(
   const reason = door.failReasonOf(id);
   const detail = door.failDetailOf?.(id) ?? null;
   if (send.kind === "mail" && reason === DRAFT_REFUSAL) return { kind: "draft" };
-  if (send.kind === "prompt" && reason === DROPPED_REFUSAL) return { kind: "screen", why: "dropped", reason, detail };
+  if (send.kind !== "mail" && reason === DROPPED_REFUSAL) return { kind: "screen", why: "dropped", reason, detail };
   return { kind: "unconfirmed", why: "failed", reason, detail };
 }

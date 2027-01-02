@@ -62,6 +62,7 @@ import { OutputZoom } from "@/components/output-zoom";
 import { CardDock, dockFits, hasDialogCard } from "@/components/card-dock";
 import { detectNoEchoPrompt } from "@/lib/no-echo";
 import { SessionTrickCards, useSessionProposalWaiting } from "@/components/session-trick-card";
+import { AskCard } from "@/components/ask-card";
 import { HookHoldCard } from "@/components/hook-hold-card";
 import { MIRROR_SPACE, MIRROR_INVERT, MUSE_MIRROR, segmentStyle } from "@/components/mirror-space";
 import { AgentsFooter } from "@/components/agents-footer";
@@ -70,6 +71,7 @@ import { cn } from "@/lib/utils";
 import { parseAnsi } from "@/lib/ansi";
 import { splitLines } from "@/lib/blocks";
 import { adapterFor, buildBlocks, rendersNativeMirror } from "@/lib/harness";
+import { withoutQuestionCard } from "@/lib/question-card";
 import { waitingQuestionNote } from "@/lib/question-waiting";
 import { blockOwnsKeyboard } from "@/lib/harness/dialog-contract";
 import { paneSurface } from "@/lib/send-slot";
@@ -1175,12 +1177,16 @@ export function AgentChat({
   // the composer reads the Surface only); it still keeps the queued-keys card and the dialog taps
   // from writing an unbound key into a dialog (below).
   const dialogPresent = useMemo(() => blocks.some(blockOwnsKeyboard), [blocks]);
+  // The question the agent's plugin handed over as data has a card of its own, so the dock leaves out the
+  // card the screen's grammar lifted for the same dialog (lib/question-card.ts).
+  const question = agent?.question;
+  const dockBlocks = useMemo(() => withoutQuestionCard(blocks, question), [blocks, question]);
   const screenLines = useMemo(() => splitLines(parseAnsi(display)), [display]);
   // Hard stop 6b: a screen that asks for a secret gets no "Send past this screen" on the card.
   const unreadSecret = useMemo(() => detectNoEchoPrompt(screenLines) !== null, [screenLines]);
   // The docked card fits the dock (a permission card with subject rows, card-dock.tsx): the reading
   // box's floor turns soft for it, below.
-  const cardFits = useMemo(() => dockFits(blocks), [blocks]);
+  const cardFits = useMemo(() => dockFits(dockBlocks), [dockBlocks]);
   // The composer's Surface (M56 spec 06): the bridge's read, with the facts the phone knows before
   // any read folded in as `composer: unreachable` (lib/send-slot.ts, `paneSurface`).
   const boxOnScreen = useMemo(
@@ -1245,16 +1251,16 @@ export function AgentChat({
   // every answer to it, so the card offers no option and the person answers with the keys. Only over a
   // permission or question card the mirror lifted; the key is the dialog's own words, so the Keys pad
   // opens once for it and stays as the person left it while it is up.
-  const noEdgeKey = composerAsk?.edge === "missing" && blocks.some((b) => b.kind === "prompt-select") ? cardExitKey(blocks) : null;
+  const noEdgeKey = composerAsk?.edge === "missing" && dockBlocks.some((b) => b.kind === "prompt-select") ? cardExitKey(dockBlocks) : null;
   const exitKeysNow = useMemo(() => {
     const keys = new Set<string>();
-    const card = cardExitKey(blocks);
+    const card = cardExitKey(dockBlocks);
     if (card !== null) keys.add(card);
     if (agent?.hold?.state === "held") keys.add(holdExitKey(agent.hold.askId));
     // A dialog the Surface carries and the phone draws no card for (the composer's `answer` slot).
     if (composerAsk !== null && !hasDialogCard(blocks)) keys.add(askExitKey(composerAsk));
     return keys;
-  }, [blocks, agent?.hold, composerAsk]);
+  }, [blocks, dockBlocks, agent?.hold, composerAsk]);
   const exitShown = answerExit !== null && answerExit.pane === paneId && exitKeysNow.has(answerExit.key) ? answerExit : null;
   useEffect(() => {
     if (answerExit !== null && exitShown === null) setAnswerExit(null);
@@ -1478,8 +1484,8 @@ export function AgentChat({
   // `t()` and keys the memo so the sentence follows a language change.
   const questionNotes = useMemo(() => {
     void localeRevision;
-    return waitingQuestionNote(chatFeed.window.entries, blocks, composerSurface.modal === "unreadable");
-  }, [chatFeed.window.entries, blocks, composerSurface.modal, localeRevision]);
+    return waitingQuestionNote(chatFeed.window.entries, blocks, composerSurface.modal === "unreadable", question !== undefined);
+  }, [chatFeed.window.entries, blocks, composerSurface.modal, question, localeRevision]);
   // THE HANDOVER OWNS THE SWAP WHILE A SHELL BECOMES AN AGENT (hooks/use-handover.ts). The bloom
   // and the body swap are one sequence: the swap is held while the layer covers, applies at its
   // rest, and the reveal follows the rest with nothing else to wait for, because the gate above
@@ -3786,7 +3792,22 @@ export function AgentChat({
               onExit={() => raiseExit(holdExitKey(agent.hold?.askId ?? ""), "error")}
             />
           )}
-          {display && olderMemberCards && hasDialogCard(blocks) && (
+          {/* The agent's own question, as data (bridge/inside/questions.ts). It answers by id, no key sent, and
+              it shows over whatever the screen draws. Same place and height as the dock. */}
+          {question !== undefined && (
+            <div data-slot="question-dock" className={cn("min-h-0 shrink overflow-y-auto overscroll-contain border-t border-border bg-background px-3 pt-2 pb-2", composing ? "max-h-[40dvh]" : "max-h-[55dvh]")}>
+              <AskCard
+                key={question.id}
+                ask={question}
+                paneId={paneId}
+                scope={scope}
+                disabled={readOnly || hostBlock !== undefined || gone}
+                offline={savedCopyWrites || connecting}
+                onSettled={() => revalidator.revalidate()}
+              />
+            </div>
+          )}
+          {display && olderMemberCards && hasDialogCard(dockBlocks) && (
             <div className="px-3 pb-1">
               <Notice tone="neutral" variant="box">
                 {t("sent.machine.old", { machine: agent?.host ?? scope?.host ?? "" })}
@@ -3796,7 +3817,7 @@ export function AgentChat({
           {display && (
             <CardDock
               ref={cardDockRef}
-              blocks={blocks}
+              blocks={dockBlocks}
               onPromptAction={handlePromptAction}
               onWizardAction={handleWizardAction}
               onWizardAnswer={handleWizardAnswer}
@@ -4132,7 +4153,7 @@ export function AgentChat({
                   readOnly={readOnly}
                   onAnswerDialog={answerDialog}
                   // The dock draws a dialog card only with a text to draw from (see the CardDock below).
-                  dialogCard={display ? hasDialogCard(blocks) || unreadFallback !== null || exitShown !== null : false}
+                  dialogCard={question !== undefined || (display ? hasDialogCard(dockBlocks) || unreadFallback !== null || exitShown !== null : false)}
                   // An exit's Keys drawer opens once per exit raised, as the unread card's does once per screen.
                   unreadState={display ? (exitShown !== null ? `exit:${exitShown.n}` : noEdgeKey !== null ? `no-edge:${noEdgeKey}` : unreadState) : null}
                   onScreenUnread={(past) => setUnreadOpenedOn({ paneId, agent: paneProgram, revision: composerRevisionRef.current, past })}
@@ -4141,7 +4162,7 @@ export function AgentChat({
                   onCannotTell={setCannotTell}
                   onCannotTellRing={() => setCannotTellRing((n) => n + 1)}
                   // The card shows where no dialog card lifts and the unread card does not stand (see the CardDock above).
-                  cannotTellInView={display ? !hasDialogCard(blocks) && unreadFallback === null && exitShown === null : false}
+                  cannotTellInView={display ? !hasDialogCard(dockBlocks) && unreadFallback === null && exitShown === null : false}
                   text={text}
                   terminalDraft={terminalDraft}
                   rawTerminalDraft={rawTerminalDraft}

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 
 import { DATA_PANE, dataDescribe, dataId, dataRig, type DataRig } from "../inside/data-rig.ts";
 
+const COMMANDS = ["send", "command", "draft.state", "wake"];
 const rigs: DataRig[] = [];
 afterEach(() => {
   for (const made of rigs.splice(0)) made.stop();
@@ -39,7 +40,54 @@ dataDescribe("a send by data", () => {
     expect(r.store.get(id)?.path).toBeUndefined();
   });
 
-  test("a slash command keeps the screen road", async () => {
+  test("a part that runs commands gets a slash command by its name: receipt sent, nothing typed, a draft no matter", async () => {
+    const r = await rig();
+    const part = await r.part({ capabilities: COMMANDS }, { draft: true });
+    const id = dataId();
+    const served = part.serveOnce();
+    const answer = await r.send(id, "/compact keep the plan", { mode: "command" });
+    expect(await served).toEqual({ id, kind: "command", name: "compact", args: "keep the plan" });
+    expect(answer.receipt?.outcome).toBe("sent");
+    expect(r.mux.calls).toEqual([]);
+    expect(r.store.get(id)?.path).toBe("data");
+  });
+
+  test("a command the session does not have (`dropped`) runs once more on the screen road", async () => {
+    const r = await rig();
+    const part = await r.part({ capabilities: COMMANDS });
+    const id = dataId();
+    const served = part.serveOnce({ failReason: "dropped" });
+    await r.send(id, "/nope", { mode: "command" });
+    await served;
+    expect(r.mux.calls.length).toBeGreaterThan(0);
+  });
+
+  test("a command that failed any other way may have run: no key, nothing sent again", async () => {
+    const r = await rig();
+    const part = await r.part({ capabilities: COMMANDS });
+    const id = dataId();
+    const served = part.serveOnce({ failReason: "submit" });
+    const answer = await r.send(id, "/clear", { mode: "command" });
+    await served;
+    expect(answer.receipt?.outcome).toBe("unknown");
+    expect(r.mux.calls).toEqual([]);
+  });
+
+  test("a command while a turn runs, or while the agent asks: the screen road, which knows which ones may run", async () => {
+    for (const busy of ["turn", "ask"] as const) {
+      const r = await rig();
+      const part = await r.part({ capabilities: COMMANDS });
+      r.hub.listen({ ask: () => ({ wait: true }) });
+      if (busy === "turn") await part.event("turn.start", { turn: "t1" });
+      else await part.event("ask.open", { ask: "a1", askKind: "permission", tool: "Bash" });
+      const id = dataId();
+      await r.send(id, "/compact", { mode: "command" });
+      expect({ busy, state: r.hub.stateOf(id) }).toEqual({ busy, state: null });
+      expect(r.mux.calls.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("a part that declares no command: a slash command keeps the screen road", async () => {
     const r = await rig();
     await r.part();
     const id = dataId();
