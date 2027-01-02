@@ -269,6 +269,18 @@ describe("a draft taller than OMP's box (omp gang 2026-10-25)", () => {
     expect(boxMatchesTail(frame.interior.text, "", [frame.interior.text])).toBe(false);
   });
 
+  test("omp 19.9.0's real 4,200-character box: its 16 rows match only the end of the text they show", () => {
+    const rows = splitLines(parseAnsi(surfaceFixture("omp--draft-scrolled-4200-chars--v19.9.0.txt")));
+    const frame = findInputFrame(rows, loadProfiles().get("omp")!.idle)!;
+    const row = (n: number): string => `Row ${String(n)}: sow the beans two fingers deep, water them at dusk and note the date on the label. `;
+    const text = Array.from({ length: 60 }, (_, i) => row(i + 1)).join("").slice(0, 4200);
+    expect(frame.scrolled).toBe(true);
+    expect(boxMatches(frame.interior.text, "", [text], null)).toBe(false);
+    expect(boxMatchesTail(frame.interior.text, "", [text])).toBe(true);
+    expect(boxMatchesTail(frame.interior.text, "", [text.replace("Row 46", "Row 64")])).toBe(false);
+    expect(boxMatchesTail(frame.interior.text, "", [`${text}wo`])).toBe(false);
+  });
+
   test("Discard of a 5,000-character draft Collie typed empties the box in one request, with no more keys than its length and the slack", async () => {
     const pane = new TallOmpPane();
     const { send } = omp({ pane });

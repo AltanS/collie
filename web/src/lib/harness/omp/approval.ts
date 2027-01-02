@@ -140,11 +140,13 @@
 //   * THE SESSION ROW, `Approve <tool> for this session`, grants every later call of that tool for the
 //     rest of the session (`sessionApprovalScope`). It is a button like the others and keeps the screen's
 //     own words, in the position the screen gives it, between Approve and Deny. Tapping it walks one row.
-//   * THE FOOTER is one exact string (the keycaps follow the install's keybindings, symbol preset and
+//   * THE FOOTER is one exact string, whole or cut by omp to a narrow box (`…` at the end, the cut past `⎋ deny`;
+//     `omp--v19-9-0-approval-clipped--w60.txt`) (the keycaps follow the install's keybindings, symbol preset and
 //     platform, so anything else is another dialect and declines). omp 19.9.0 on macOS prints Ctrl as the
 //     keycap `⌃` (`⌃⏎/⌃Q approve`, `⌃O details`; `omp--v19-9-0-approval-pbash--w114.txt`); both spellings
-//     are read, never mixed. Under the box stand only the composer's band, its empty prompt row, and up to
-//     MAX_ROWS_UNDER_PROMPT rows an extension adds under the input box (each EXTENSION_ROW, so output under a stale box
+//     are read, never mixed. Under the box stand only the composer (its band and empty prompt row, or another
+//     composer shape's empty box, composer-bottom.ts), and up to
+//     MAX_FOOTER_ROWS rows an extension adds under the input box (each EXTENSION_ROW, so output under a stale box
 //     is not one). A draft in the composer relabels the Deny row `Deny and send message`
 //     and moves the pointer onto it; that label is no row this grammar knows, so the screen declines.
 //   * The `unicode` and `nerd` presets are captured (omp/keycaps.ts): `❯` or U+F054 as the pointer, and the
@@ -161,6 +163,7 @@
 
 import type { StyledLine } from "../../blocks";
 import { hasHiddenCharacter, MAX_REGION_CHARS } from "../bound-region";
+import { isExtensionRow, MAX_FOOTER_ROWS, readComposerBottom, tailUnder } from "./composer-bottom";
 import { OMP_GLYPH_PRESETS } from "./keycaps";
 import { pointerWalk } from "../menu-hints";
 import type { PromptModel, PromptOption } from "../prompt-model";
@@ -347,7 +350,7 @@ function detectBlankRowApproval(lines: StyledLine[]): ApprovalRegion | null {
 
 // ── The second shape: omp 18.12.6 ────────────────────────────────────────────────────────────────
 
-/** One preset's divided panel: its footer, exactly (see the header), and its pointer with the one space
+/** One preset's divided panel: its footer (whole or cut by omp, see `isFooterOf`), and its pointer with the one space
  *  omp puts before the label. A screen must match both from ONE preset (omp/keycaps.ts). */
 interface DividedPreset {
   footer: string;
@@ -363,6 +366,14 @@ const DIVIDED_PRESETS: readonly DividedPreset[] = OMP_GLYPH_PRESETS.flatMap((p) 
     pointer: `${p.pointer} `,
   })),
 );
+/** Whether `text` is the preset's footer as omp cuts it to a narrow box: a head of the same string ending in `…`. */
+function isCutFooter(text: string, { footer }: DividedPreset): boolean {
+  return text.length > 1 && text.endsWith("…") && footer.startsWith(text.slice(0, -1));
+}
+/** Whether `text` is the preset's footer, whole or cut. The cut must still name the way out: before `deny · ` it declines. */
+function isFooterOf(text: string, preset: DividedPreset): boolean {
+  return text === preset.footer || (isCutFooter(text, preset) && text.includes(" deny · "));
+}
 /** The divider over the footer. */
 const DIVIDER = /^├─+┤$/;
 /** The tool whose summary row is captured as the command itself: the divided shape lifts it whole. */
@@ -397,15 +408,6 @@ const SESSION_LABEL = /^Approve (\S+) for this session$/;
  *  of the composer; a dialog never replaces it, so a shell prompt under a stale box is not one. */
 const BAND_ROW = /^(?:\u{E0B6} |\s?)(?:π|\u{F0D57}|[⠀-⣿]\s+\d+[smh])\s.*(?:▶|\u{E0B0})─.*$/u;
 const EMPTY_PROMPT_ROW = /^╰─$/;
-/** How many rows an extension may add under the input box. Small on purpose: a box left behind by an
- *  exited omp, with a shell's rows under it, must not read as a live dialog. */
-const MAX_ROWS_UNDER_PROMPT = 4;
-/** The one shape of such a row that is known: a status line, its parts split by ` │ `, opening with no
- *  box-drawing character. */
-const EXTENSION_ROW = /^\s*[^\s\u2500-\u257F].* │ /u;
-/** A shell prompt's mark. A row holding one is the shell under a box omp left behind, not a status row. */
-const SHELL_MARK = /[$❯➜](?:\s|$)|(?:^|\s)[%#](?:\s|$)/u;
-
 interface DividedChoice {
   label: string;
   pointed: boolean;
@@ -423,8 +425,8 @@ function readDividedChoice(row: string, preset: DividedPreset): DividedChoice | 
 
 /** The row of the divided panel's bottom border, when the screen's tail is one that panel leaves: the
  *  border last, or over the composer's band and its empty prompt row, with or without an extension's
- *  status rows under that. */
-function dividedBottom(texts: string[]): number | null {
+ *  status rows under that, or over the composer in another shape (composer-bottom.ts). */
+function dividedBottom(lines: StyledLine[], texts: string[]): number | null {
   let end = texts.length - 1;
   while (end >= 0 && isBlank(texts[end]!)) end--;
   if (end < 0) return null;
@@ -432,9 +434,8 @@ function dividedBottom(texts: string[]): number | null {
   let prompt = end;
   while (
     prompt > 0 &&
-    end - prompt < MAX_ROWS_UNDER_PROMPT &&
-    EXTENSION_ROW.test(texts[prompt]!) &&
-    !SHELL_MARK.test(texts[prompt]!)
+    end - prompt < MAX_FOOTER_ROWS &&
+    isExtensionRow(texts[prompt]!)
   ) {
     prompt--;
   }
@@ -443,27 +444,32 @@ function dividedBottom(texts: string[]): number | null {
     // An extension that moves the status line under the box leaves the band row blank; its rows must then be there.
     if (!BAND_ROW.test(texts[prompt - 1]!) && !(isBlank(texts[prompt - 1]!) && end > prompt)) return null;
     bottom = prompt - 2;
+  } else if (!BOTTOM.test(texts[end]!)) {
+    const composer = readComposerBottom(lines);
+    if (composer === null) return null;
+    bottom = composer.top - 1;
   }
   return bottom >= 0 && BOTTOM.test(texts[bottom]!) ? bottom : null;
 }
 
 /**
  * Whether a divided panel is on screen at all, lifted or not: its border at the tail, the divider, and a
- * footer that names `⎋ deny`. A panel the card declines (a clipped command, an unknown tool) still holds
+ * footer that names `⎋ deny`, or one omp cut before those words. A panel the card declines (a clipped command, an unknown tool) still holds
  * the keyboard, so this is what keeps a reply out of it and gets it the unread-dialog card.
  */
 export function dividedApprovalOnScreen(lines: StyledLine[]): boolean {
   const texts = lines.map((l) => rstrip(lineText(l)));
-  const bottom = dividedBottom(texts);
+  const bottom = dividedBottom(lines, texts);
   if (bottom === null || bottom < 2 || !DIVIDER.test(texts[bottom - 2]!)) return false;
-  const footer = BOX_ROW.exec(texts[bottom - 1]!)?.[1];
-  return footer !== undefined && OMP_GLYPH_PRESETS.some((p) => footer.includes(` · ${p.escape} deny · `));
+  const footer = BOX_ROW.exec(texts[bottom - 1]!)?.[1]?.trim();
+  if (footer === undefined) return false;
+  return OMP_GLYPH_PRESETS.some((p) => footer.includes(` · ${p.escape} deny · `)) || DIVIDED_PRESETS.some((p) => isCutFooter(footer, p));
 }
 
 /**
  * The divided panel (omp 18.12.6). Fail closed, as the first shape: the border is the last non-blank
- * row, or sits over exactly the composer's band and empty prompt row; above it the footer (one exact
- * string), the divider, then the choices `Approve`, optionally `Approve <tool> for this session`, and
+ * row, or sits over exactly the composer's band and empty prompt row; above it the footer (one
+ * string, whole or cut to the box), the divider, then the choices `Approve`, optionally `Approve <tool> for this session`, and
  * `Deny` with exactly one pointer; above them one or two body rows (free text like the first shape's, the
  * right side not required, every byte of it in the signature) and the title. The card is
  * `Approve`, the session row when there is one, and `Deny` as Escape; no `clampedEnds` (the list wraps).
@@ -472,14 +478,14 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
   const texts = lines.map((l) => rstrip(lineText(l)));
 
   // 1. The tail (see `dividedBottom`).
-  const bottom = dividedBottom(texts);
+  const bottom = dividedBottom(lines, texts);
   // Title, one body row, two choices, the divider, the footer and the border at the least.
   if (bottom === null || bottom < 6) return null;
 
   // 2. The footer and the divider over it.
   const footerRow = BOX_ROW.exec(texts[bottom - 1]!);
   if (footerRow === null) return null;
-  const preset = DIVIDED_PRESETS.find((p) => footerRow[1]!.trim() === p.footer);
+  const preset = DIVIDED_PRESETS.find((p) => isFooterOf(footerRow[1]!.trim(), p));
   if (preset === undefined || !DIVIDER.test(texts[bottom - 2]!)) return null;
 
   // 3. The choices, read up from the divider: Deny last, then `Approve`, with the session row between
@@ -544,7 +550,6 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
   }
   // Deny is the footer's own `⎋ deny`, not a walk: the list wraps, and Escape denies from any row.
   options.push({ label: "Deny", keys: ["Escape"], keyLabel: "Esc" });
-  const rowsUnder = texts.slice(bottom + 1).filter((t) => !isBlank(t)).length;
   const model: PromptModel = {
     question: [title, ...shown].join("\n"),
     caption: title,
@@ -552,10 +557,10 @@ function detectDividedApproval(lines: StyledLine[]): ApprovalRegion | null {
     family: "permission",
     signature,
     coreSignature,
+    // Four extension rows under the composer's band and empty prompt row put six non-blank rows
+    // below the panel's bottom border, past DEFAULT_PROMPT_TAIL_LINES (6).
+    ...tailUnder(lines, bottom),
   };
-  // Four extension rows under the composer's band and empty prompt row put six non-blank rows
-  // below the panel's bottom border, past DEFAULT_PROMPT_TAIL_LINES (6).
-  if (rowsUnder >= 6) model.bindTail = Math.min(12, rowsUnder + 1);
   return { model, startLine: titleAt };
 }
 

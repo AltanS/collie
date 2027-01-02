@@ -181,3 +181,10 @@ The rule of the 2026-10-21 addendum that an image path outside Collie's uploads 
 that the send stalls when Claude takes it, is replaced by ADR 0198. S1 now also takes the box where
 every image path of the text became a token, and the kept text drops the blank pieces once an image
 is taken. Every other rule of this record holds as written.
+
+## Note 2026-12-31 (omp 19.9.0)
+
+omp 19.9.0 stops its box at 16 draft rows, not the 17 of the 2026-10-25 addendum, so a long draft there was
+compared whole and refused. The profile's `scroll.rows` is now 16. Every box shape omp draws
+scrolls the same way, so each layout of the profile now names it, not the open box alone. A box of an older omp that shows exactly 16
+rows is therefore compared by its last rows too. Every other rule of that addendum holds as written.

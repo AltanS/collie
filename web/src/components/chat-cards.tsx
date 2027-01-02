@@ -50,6 +50,7 @@ import { Card } from "@/components/ui/card";
 import { Collapse } from "@/components/ui/collapse";
 import { CopyableBlock } from "@/components/ui/copyable-block";
 import { DividedLine } from "@/components/ui/divided-line";
+import { Notice as NoticeBox } from "@/components/ui/notice";
 import { OneOf } from "@/components/ui/one-of";
 import { SectionLabel } from "@/components/ui/section-label";
 import { useLocale } from "@/hooks/use-locale";
@@ -58,6 +59,7 @@ import { useChatLook, type ChatLook } from "@/lib/chat-look";
 import { findFilePaths } from "@/lib/file-paths";
 import type { PendingState } from "@/lib/durable-pending";
 import { clockTime, clockTimeOf } from "@/lib/format";
+import { editWord } from "@/lib/message-pins";
 import { t, tn, type PluralKey } from "@/lib/i18n";
 import { useViewTurnText } from "@/lib/agent-view/store";
 import { useScope } from "@/lib/session";
@@ -347,7 +349,7 @@ export const ToolGroup = memo(
       );
     }
     const last = tools[tools.length - 1];
-    const step = last ? stepLine(last.tool) : null;
+    const step = last ? stepLine(last.tool, last.status) : null;
     return (
       <button
         type="button"
@@ -392,11 +394,11 @@ export interface StepLine {
   mono: boolean;
 }
 
-/** One step, in a few words, for a folded run and for a host's own chrome. */
-export function stepLine(call: ChatToolCall): StepLine {
+/** One step, in a few words, for a folded run and for a host's own chrome. An edit that has not landed is not `Edited`. */
+export function stepLine(call: ChatToolCall, status: ChatToolStatus = "done"): StepLine {
   switch (call.kind) {
     case "edit":
-      return { verb: t(call.created ? "chat.step.created" : "chat.step.edited"), subject: shortPath(call.path), mono: true };
+      return { verb: editWord(call.created === true, status), subject: shortPath(call.path), mono: true };
     case "execute":
       return call.description
         ? { verb: "", subject: call.description, mono: false }
@@ -528,10 +530,17 @@ const NOTICE_FOLD_CHARS = 160;
 /**
  * A notice, set apart from speech. A machine note can be a pasted skill or reminder, so a long one
  * folds behind its label, left-aligned like every other block of prose; a short one stays a centred
- * status line.
+ * status line. The error a turn ended on never folds: it is why the agent stopped.
  */
 function Notice({ item }: { item: Extract<ChatItem, { kind: "notice" }> }) {
   const divided = useChatLook().quiet === "divided";
+  if (item.failed === true) {
+    return (
+      <NoticeBox tone="danger" variant="box">
+        <span className="whitespace-pre-wrap break-words">{item.text}</span>
+      </NoticeBox>
+    );
+  }
   const folds = item.note === true && (item.text.length > NOTICE_FOLD_CHARS || item.text.includes("\n"));
   if (!folds && divided) return <DividedLine partial={item.partial === true}>{item.text}</DividedLine>;
   if (!folds) {

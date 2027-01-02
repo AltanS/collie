@@ -518,6 +518,26 @@ describe("SessionStream", () => {
     expect(rows.at(-1)?.getAttribute("data-slot")).toBe("stream-question-pending");
   });
 
+  it("says the agent waits to retry in place of the working line, and only while it works", () => {
+    const stream = (working: boolean) => (
+      <SessionStream
+        feed={feedOf({ status: { kind: "live" }, entries: [entry("a", BASE, "hi")] })}
+        address="w1:p1"
+        working={working}
+        retryWaiting
+        showToolCalls
+        showCompactions={false}
+        fontSize={14}
+        listRef={createRef<ChatMessageListHandle>()}
+      />
+    );
+    const { container, rerender } = render(stream(true));
+    expect(container.querySelector("[data-slot='stream-live']")).toHaveTextContent("Waiting to retry…");
+    expect(screen.queryByText("Still working…")).not.toBeInTheDocument();
+    rerender(stream(false));
+    expect(screen.queryByText("Waiting to retry…")).not.toBeInTheDocument();
+  });
+
   it("stands at the END of the thread, where the answer will arrive", () => {
     const { container } = renderStream(
       feedOf({ status: { kind: "live" }, entries: [entry("a", BASE, "hi")] }),

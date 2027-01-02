@@ -35,10 +35,12 @@
 // Prompt-style input forwards both to pi-tui's `Editor`: `ctrl+k` is `tui.editor.deleteToLineEnd`,
 // and Backspace deletes one character. Neither is a submit, cancel or app key in this widget.
 //
-// Conservatism contract, same as chrome.ts: every step can only reject, the title is never read, the
+// Conservatism contract, same as chrome.ts: every step can only reject, the title never decides WHERE the
+// box is (`commandEditorOnScreen` reads it only to tell a command's editor from the agent's question), the
 // answer text never decides the match, and anything short of the full shape at the tail returns null.
 
 import type { StyledLine } from "../../blocks";
+import { overFooter } from "./composer-bottom";
 import { isBlank, lineText, rstrip } from "./markers";
 
 /** The editor located at the buffer's tail. Every index is into the ORIGINAL `lines` array. */
@@ -123,6 +125,31 @@ export function locateAnswerEditor(lines: StyledLine[]): AnswerEditor | null {
   if (top < 0 || top === first - 1 || !BOX_TOP.test(texts[top]!)) return null;
 
   return { firstInputRow: first, lastInputRow };
+}
+
+/** Titles of the prompt-style editors a COMMAND opens: `/goal`, its budget, and `/review`'s custom target; the answer box's `top` in surface/profiles/omp.json leaves the same ones out. */
+const COMMAND_TITLE = /^╭─ (?:Goal objective|Goal budget \(|Enter custom review instructions)[\s\S]*╮$/;
+
+/** The hook-style hint: its submit keys are joined with `/`, never ` or `, and plain Enter types a newline. */
+const HOOK_HINT = /^│ (?!.* or .* submit)\S.*? submit {2}(?:⎋|esc|\u{F12B7}) cancel(?: {2}\S.*)?│$/iu;
+
+/**
+ * Whether the editor at the tail holds the keys for something other than an answer to the agent: one a
+ * command opened, told from the `ask` tool's by its title, or any hook-style one, where Enter submits
+ * nothing. Escape closes both, so the unread-dialog card stands over them (modal.ts). omp's status row or an
+ * extension's rows may stand under the box ({@link overFooter}); any other row there and it is no editor.
+ */
+export function commandEditorOnScreen(lines: StyledLine[]): boolean {
+  const texts = lines.map((l) => rstrip(lineText(l)));
+  let row = texts.length - 1;
+  while (row >= 0 && isBlank(texts[row]!)) row--;
+  row = overFooter(lines, texts, row);
+  if (row < 3 || !BOX_BOTTOM.test(texts[row]!)) return false;
+  const hook = BODY_BLANK.test(texts[row - 1]!) && HOOK_HINT.test(texts[row - 2]!);
+  if (!hook && locateAnswerEditor(lines.slice(0, row + 1)) === null) return false;
+  let top = row - 3;
+  while (top >= 0 && BODY_ROW.test(texts[top]!)) top--;
+  return top >= 0 && (hook ? BOX_TOP : COMMAND_TITLE).test(texts[top]!);
 }
 
 /**

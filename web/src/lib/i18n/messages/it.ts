@@ -863,6 +863,7 @@ export const it: Dictionary = {
   "chat.empty.sharedFolder":
     "Due sessioni di {harness} condividono questa cartella, quindi Collie non può sapere quale sia quella di questo riquadro. Avvia l'agent con il suo comando di ripresa e l'ID della sessione, e Collie leggerà quella giusta.",
   "chat.stream.working": "Ancora in corso…",
+  "chat.stream.retryWaiting": "In attesa di riprovare…",
   "chat.stream.questionPending": "Una domanda è in attesa nel terminale. Il Suo prossimo messaggio le risponde.",
   "chat.stream.queued": "In attesa di invio",
   "chat.pin.label": "Il tuo messaggio",

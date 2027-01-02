@@ -27,6 +27,8 @@ export interface PopupRead {
    * name of a text that starts with `/` (a rule with `closedWhenTyped`). Absent otherwise.
    */
   readonly submitsAsTyped?: true;
+  /** The pointed entry is the text's last name (a rule with `closedWhenTyped`). Absent otherwise. */
+  readonly named?: true;
   /**
    * Over a layout's footer rows ({@link PopupFooter}): how many of the popup's last rows may be footer rows
    * instead, since they have both shapes. Absent when none does.
@@ -34,10 +36,15 @@ export interface PopupRead {
   readonly loose?: number;
 }
 
-/** The rows that always stand under an open box (`idle.frame.under`), at most `maxRows` of them. */
+/**
+ * The rows that stand under a popup, at most `maxRows` of them: an open box's own (`idle.frame.under`), which
+ * are always there, or an extension's (`idle.frame.popupFooter`), which are there only with that extension.
+ */
 export interface PopupFooter {
   readonly pattern: RegExp;
   readonly maxRows: number;
+  /** The popup may also stand with none of these rows under it. */
+  readonly optional?: true;
 }
 
 interface CompiledRule {
@@ -54,6 +61,17 @@ function compiled(popups: PopupRows): readonly CompiledRule[] {
   const made = popups.rules.map((rule) => ({ rule, text: new RegExp(rule.text, "u"), rows: new RegExp(rule.rows, "u") }));
   compiledRules.set(popups, made);
   return made;
+}
+
+/** Whether the text's last words, joined as one name the box wrapped, open the popup; the words before them keep their space. */
+function opensUnwrapped(text: string, opens: RegExp): boolean {
+  let name = "";
+  const words = text.split(/\s+/u);
+  for (let i = words.length - 1; i >= 0; i--) {
+    name = words[i]! + name;
+    if (opens.test(name)) return true;
+  }
+  return false;
 }
 
 /**
@@ -76,7 +94,7 @@ export function popupUnder(texts: readonly string[], bottom: number, text: strin
   const footerRows = footer?.maxRows ?? 0;
   while (tail > first && end + 1 - tail < footerRows && footer?.pattern.test(texts[tail - 1]!.trimEnd()) === true) tail--;
   // When a layout names its own footer rows under the popup, at least one footer row must be present.
-  if (footer !== undefined && tail > end) return null;
+  if (footer !== undefined && footer.optional !== true && tail > end) return null;
   if (end < first || tail - first > popups.maxRows) return null;
   const empty = text.trim().length === 0;
   const trimmed = text.trimEnd();
@@ -103,21 +121,28 @@ export function popupUnder(texts: readonly string[], bottom: number, text: strin
     if (!all || pointed < 0) continue;
     // The pointed entry is the text's last name. White space is ignored only inside a single-column entry
     // (a box wraps a long path mid-name and puts a space in it); a two-column menu row (`foo   bar`) is never
-    // a single entry, and `opens` must still match the raw or unwrapped text so a slash command never bypasses it.
+    // a single entry, and `opens` must still match the raw text or its unwrapped end so a slash command never bypasses it.
     const named =
       rule.closedWhenTyped === true &&
       entry !== undefined &&
       !/\s{2,}/u.test(entry) &&
       compact.endsWith(`/${entry.replace(/\s+/gu, "")}`);
-    const opened = opens.test(trimmed) || (named && opens.test(compact));
+    const opened = opens.test(trimmed) || (named && opensUnwrapped(trimmed, opens));
     if (!empty && !opened) continue;
     const loose = last + 1 - Math.max(tail, pointed + 1);
     // A popup that completes the last word lets the command key through once that word already is the pointed
     // entry, in a leading-slash text only; anywhere else the key applies the row and submits nothing.
     const typed = named && text.trimStart().startsWith("/") && !text.includes("\n");
-    const plain: PopupRead = { name: rule.name, first, last, pointed, stale: empty };
-    const read: PopupRead = typed ? { ...plain, submitsAsTyped: true } : plain;
-    return loose > 0 ? { ...read, loose } : read;
+    return {
+      name: rule.name,
+      first,
+      last,
+      pointed,
+      stale: empty,
+      named: named ? true : undefined,
+      submitsAsTyped: typed ? true : undefined,
+      loose: loose > 0 ? loose : undefined,
+    };
   }
   return null;
 }

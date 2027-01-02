@@ -189,6 +189,8 @@ export type MultiSelectModel =
        * comparisons.
        */
       regionSignature: string;
+      /** As `PromptModel.bindTail`: the tail window the region may end in, when wider than the default. */
+      bindTail?: number;
     }
   | ({
       phase: "review";
@@ -228,6 +230,8 @@ export type MultiSelectModel =
        * independent identity used by client comparisons.
        */
       regionSignature: string;
+      /** As `PromptModel.bindTail`: the tail window the region may end in, when wider than the default. */
+      bindTail?: number;
     } & MultiSelectReviewSubmit);
 
 /** The review phase on its own, for the comparator legs and the renderer. */

@@ -24,6 +24,8 @@
 //           A command on a harness whose profile declares a command list needs two such reads, at
 //           least COMMAND_SETTLE_MS (160 ms) apart, that agree on the rows under the box: a list drawn
 //           late is never what Enter acts on (`commandSettle` in gapsMs)
+//           A box that still holds only a part of the text, or that no read showed, on a harness that draws a long one bit by bit
+//           (`paste.drawsLate`), reads on for LATE_READS (4, 3200) and must pass the same test
 //   commit  the profile's submit keys through the gate with a 150 ms token minted after `submit-sent` is on disk (a slow write must not spend the token's lifetime)
 //   S2      (6, 3000) read until the box is empty or a running sign shows: `sent`; else `unknown`. A command
 //           that found nothing reads once more (6, 3000): its own screen may be slow to draw
@@ -149,7 +151,7 @@
 // above the box may lose text (go blank, or move because rows vanished) but never gain any, and a
 // modal cue that shows still fails.
 //
-// A box that scrolls its draft (`idle.frame.scroll`; OMP keeps the last 17 rows in view): once it stands
+// A box that scrolls its draft (`idle.frame.scroll`; OMP keeps the last 16 or 17 rows in view): once it stands
 // at that height (Frame.scrolled) the head of a long text is out of view. S1, and Submit and Discard's
 // own check, then compare the rows in view with the END of the typed text (boxHolds), as strictly as a
 // box that fits; a box under that height, and a text written as one paste, are compared in full. The
@@ -1054,6 +1056,8 @@ interface Snap {
   readonly frame: Frame | null;
   /** The profile's `idle.volatile.above.ticks`: the rows above the box are read through {@link tickMarked}. */
   readonly ticks: boolean;
+  /** The profile's `idle.volatile.above.scrollbar`: the rows above the box are read without that column ({@link scrollbarOver}). */
+  readonly scrollbar: boolean;
   /** The profile's `idle.volatile.above.snow`: the rows above the box are read through {@link snowless}. */
   readonly snow: boolean;
   readonly surface: Surface;
@@ -1084,6 +1088,8 @@ interface Snap {
   readonly otherScreen: string | null;
   /** The typeahead popup the box's text opened ({@link popupAt}), its rows left out of every count and cue read; null with none. */
   readonly popup: PopupRead | null;
+  /** The profile's `idle.volatile.below.popups.hides`: the row under the box that goes while a popup is open ({@link footerInPopup}). */
+  readonly popupHides: string | undefined;
   /** The profile's command list at the frame and the command its pointer rests on ({@link commandListAt}); null with none. */
   readonly commandList: CommandListRead | null;
   /** The same list read whatever the box's text is ({@link commandListAnyText}): what a pointer under a path-like text rests on. */
@@ -1809,13 +1815,17 @@ function firstGlyph(row: string | undefined): string | undefined {
  * How many rows the count of `after` misses against `before` because a popup took them: over the footer
  * rows a layout names, a popup's last rows may be footer rows (`PopupRead.loose`), and one read cannot say.
  * The other read can: the rows are the footer's when they make its count and each starts with the glyph of
- * the other read's row in its place. Negative when `before` is the read with the popup; 0 when nothing is proven.
+ * the other read's row in its place. A harness may also leave its one status row out while a popup is open
+ * (`popups.hides`): that row, alone under the other read's box, is missing by the popup too. Negative when `before` is the read with the popup; 0 when nothing is proven.
  */
 function footerInPopup(before: Snap, after: Snap, count: number): number {
   const missing = before.below - count;
   const [short, long] = missing > 0 ? [after, before] : [before, after];
   const n = Math.abs(missing);
-  if (short.popup === null || n > (short.popup.loose ?? 0)) return 0;
+  if (short.popup === null) return 0;
+  const alone = long.belowRows.counted;
+  if (short.popupHides !== undefined && short.below === 0 && alone.length === 1 && new RegExp(short.popupHides, "u").test(alone[0]!)) return missing;
+  if (n > (short.popup.loose ?? 0)) return 0;
   const rows = short.texts.slice(short.popup.last + 1 - n, short.popup.last + 1);
   return rows.every((row, i) => firstGlyph(row) === firstGlyph(long.belowRows.counted[i])) ? missing : 0;
 }
@@ -1967,16 +1977,38 @@ function otherScreenOf(texts: readonly string[], frame: Frame | null, screens: r
 }
 
 /**
+ * Whether a full-screen transcript's scrollbar ends the first `end` of the rows above a box: every one of
+ * them ends in a track or a thumb cell, and a thumb stands on one of the rows down to the box (a card whose
+ * edge fills the view has none).
+ */
+function scrollbarOver(rows: readonly string[], end: number): boolean {
+  return end > 0 && rows.slice(0, end).every((row) => /[│┃]$/u.test(row)) && rows.some((row) => row.endsWith("┃"));
+}
+
+/** Where the rows above a frame end: the volatile band over the top edge and a list over the box left out. */
+function aboveEnd(snap: Snap, frame: Frame): number {
+  const band = frame.volatile.above === null ? frame.top : frame.volatile.above.first;
+  // The command list over the box starts above the volatile band: it cuts higher than the band does.
+  return snap.ownList?.side === "above" ? Math.min(band, snap.ownList.first) : band;
+}
+
+/** Whether this read shows a full-screen transcript's scrollbar over its box, on a profile that names one. */
+function scrollbarAbove(snap: Snap, frame: Frame): boolean {
+  return snap.scrollbar && scrollbarOver(snap.texts.slice(0, frame.top), aboveEnd(snap, frame));
+}
+
+/**
  * The rows above a frame, the volatile band over the top edge left out, trailing blanks cut. The typed
  * command's own list over the box ({@link ownCommandList}) is no transcript either: a tall pane draws
  * it there once the command is typed, and it may reach past the band.
  */
 function transcriptAbove(snap: Snap, frame: Frame): string[] {
-  const band = frame.volatile.above === null ? frame.top : frame.volatile.above.first;
-  const end = snap.ownList?.side === "above" ? Math.min(band, snap.ownList.first) : band;
+  const end = aboveEnd(snap, frame);
   // A profile whose rows above may tick in place or carry falling snow (`idle.volatile.above.ticks`, `snow`):
   // a counter or a flake that moved is no moved screen.
-  const rows = snap.texts.slice(0, end).map((t) => aboveRow(t, snap).trimEnd());
+  const above = snap.texts.slice(0, end);
+  const bar = scrollbarAbove(snap, frame);
+  const rows = above.map((t) => aboveRow(bar ? t.slice(0, -1) : t, snap).trimEnd());
   while (rows.length > 0 && rows[rows.length - 1]!.length === 0) rows.pop();
   return rows;
 }
@@ -2811,7 +2843,7 @@ const HOLD_TRIES = 5;
  * the typed text: nothing opened, the box shape could not be read. The known case is a draft of two lines under a composer shape
  * whose prompt glyph stands on the first row (omp's `claude` shape, omp-gang 04-readers, 2026-10-26).
  */
-const BOX_UNREADABLE_DRAFT = "The box shape could not be read: the rows of the box look like a list, though nothing opened. A draft of two or more lines in a composer shape that puts a prompt glyph on its first row is a known gap. Enter was not pressed.";
+const BOX_UNREADABLE_DRAFT = "The box shape could not be read: the rows of the box look like a list, though nothing opened. A draft of two or more lines in a composer shape that puts a prompt glyph on its first row is a known gap when the screen is read without its colours. Enter was not pressed.";
 /** The detail of a send into a turn refused because something is open at the box (a popup over or under it). */
 const OPEN_AT_BOX = "Something is open at the input box.";
 /**
@@ -2887,7 +2919,10 @@ function aboveUnchanged(before: Snap, after: Snap, scroll = 0): boolean {
   for (let shift = 0; shift <= Math.max(0, grew) + 1 + scroll; shift++) {
     const tail = a.slice(shift);
     if (tail.length === b.length && tail.every((row, i) => row === b[i])) return true;
-    const lost = tail.length - b.length;
+    // Over a full-screen transcript (`idle.volatile.above.scrollbar`) the blank rows between what stays and
+    // what the band took were cut off the end of `b` with it: they were there before and are no lost row.
+    const blanks = scrollbarAbove(after, after.frame) && tail.length > b.length ? tail.slice(b.length).findIndex((row) => row.length > 0) : 0;
+    const lost = tail.length - b.length - Math.max(0, blanks);
     if (bandMoved && lost > 0 && lost <= bandRows && b.some((row) => row.length > 0) && b.every((row, i) => row === tail[i])) return true;
     if (shift > 0 && pinnedScroll(a, b, shift)) return true;
   }
@@ -3087,6 +3122,11 @@ function boxHolds(frame: Frame, prefix: string, lines: readonly string[], collap
   if (frame.scrolled === true && wsFree(box).length === 0) return null;
   if (boxMatches(box, prefix, lines, collapse, whole)) return "all";
   return frame.scrolled === true && (whole === null || whole.images === 0) && boxMatchesTail(box, prefix, lines) ? "tail" : null;
+}
+
+/** Whether the box holds nothing yet, or one unbroken part of the typed text: the harness may still be drawing the rest. */
+function boxHoldsPart(frame: Frame, prefix: string, lines: readonly string[]): boolean {
+  return wsFree(prefix + lines.join("")).includes(wsFree(boxText(frame)));
 }
 
 /**
@@ -7108,7 +7148,7 @@ export class SendProtocol {
     const plainRaw = rows.map(plainOf);
     const signs = (idle?.runningRows ?? []).map((source) => new RegExp(source, "u"));
     const plain = plainRaw.map((row) => steadyRow(row, signs));
-    const above = { ticks: idle?.volatile.above.ticks === true, snow: idle?.volatile.above.snow === true };
+    const above = { ticks: idle?.volatile.above.ticks === true, scrollbar: idle?.volatile.above.scrollbar === true, snow: idle?.volatile.above.snow === true };
     // The rows a person checks, with the rows above the box read as the compares read them: a counter that
     // ticked or a flake that fell over the box between the look and the tap is no screen the person did not see.
     // The chrome rows under the box (an agents panel whose timers tick each second) are no screen the person
@@ -7171,6 +7211,7 @@ export class SendProtocol {
       chrome,
       otherScreen: otherScreenOf(texts, frame, idle?.volatile.below.otherScreens ?? []),
       popup,
+      popupHides: idle?.volatile.below.popups?.hides,
       commandList: frame === null ? null : commandListAt(texts, frame, idle?.volatile.below.commandList, rows),
       listAnyText: frame === null ? null : commandListAnyText(texts, frame, idle?.volatile.below.commandList, rows),
       ownList,
@@ -7797,29 +7838,32 @@ export class SendProtocol {
     let candidate: { key: string; at: number } | null = null;
     // The last read passed and waits for the read that agrees with it.
     let pending = false;
-    const result = await this.poll(
-      state,
-      "s1",
-      BOUNDS.s1,
-      (snap) => {
-        const verdict = strike.settle(judge(snap));
-        pending = settles && verdict === "pass";
-        if (!pending) {
-          candidate = null;
-          return verdict;
-        }
-        const key = settleKey(snap);
-        const at = this.now();
-        if (candidate !== null && candidate.key === key && at - candidate.at >= COMMAND_SETTLE_MS) {
-          state.settledFrom = candidate.at;
-          pending = false;
-          return "pass";
-        }
-        if (candidate?.key !== key) candidate = { key, at };
-        return "again";
-      },
-      COMMAND_SETTLE_MS,
-    );
+    const test = (snap: Snap): Verdict | "again" => {
+      const verdict = strike.settle(judge(snap));
+      pending = settles && verdict === "pass";
+      if (!pending) {
+        candidate = null;
+        return verdict;
+      }
+      const key = settleKey(snap);
+      const at = this.now();
+      if (candidate !== null && candidate.key === key && at - candidate.at >= COMMAND_SETTLE_MS) {
+        state.settledFrom = candidate.at;
+        pending = false;
+        return "pass";
+      }
+      if (candidate?.key !== key) candidate = { key, at };
+      return "again";
+    };
+    let result = await this.poll(state, "s1", BOUNDS.s1, test, COMMAND_SETTLE_MS);
+    // The box still holds only a part of the text, or no read came back in time: it may still be drawn, so
+    // the same test reads on once.
+    const drawn = result.snap === null ? "unread" : result.snap.frame;
+    if (boxOnly && result.verdict === "wait" && !strike.holding() && drawn !== null && state.match?.profile.paste?.drawsLate === true && (drawn === "unread" || boxHoldsPart(drawn, prefix, lines))) {
+      this.stretch(state, LATE_READS.ms);
+      const late = await this.poll(state, "s1", LATE_READS, test);
+      result = { ...late, snap: late.snap ?? result.snap };
+    }
     if (result.verdict === "pass" && result.snap !== null) {
       this.turnAtS1(state, s0, result.snap);
       return result.snap;

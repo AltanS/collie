@@ -7050,6 +7050,66 @@
    "version": "19.9.0",
    "state": "dialog"
   },
+  "omp--v19-9-0-approval-clipped--w60.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-approval-clipped--w64.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-approval-clipped--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-agent-hub--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-branch--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-copy--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-extensions--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-tree--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-tree--w60.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-retry-wait--w88.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "running"
+  },
+  "omp--v19-9-0-goal-editor--w114.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
+  "omp--v19-9-0-goal-editor--w60.txt": {
+   "harness": "omp",
+   "version": "19.9.0",
+   "state": "dialog"
+  },
   "omp--v19-9-0-w-switch--w170.txt": {
    "harness": "omp",
    "version": "19.9.0",

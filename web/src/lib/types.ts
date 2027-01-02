@@ -1758,6 +1758,8 @@ export interface TranscriptEntry {
    * job (`bridge/journal/types.ts` carries the long reasoning).
    */
   abandoned?: true;
+  /** This note is the error the turn ended on. Shown as an error, never folded. Absent when false (`bridge/journal/types.ts`). */
+  failed?: true;
   /**
    * The text of this turn is still growing, and the program will rewrite it under the same id. Draw a cursor and
    * no time until it goes. Absent when false. Only a durable pane sets it (WIRE.md 7.15).

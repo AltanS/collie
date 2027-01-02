@@ -181,6 +181,16 @@ const MODALS_WITH_A_WAY_OUT = [
   // omp 19.9.0's `/switch` on macOS, its toggle printed `⌥P task model`.
   "omp--v19-9-0-switch-wide2--w170.txt",
   "omp--v19-9-0-w-switch--w170.txt",
+  // omp 19.9.0 screens that name no way out or clip it: the whole titled frame is the evidence. And the editor a
+  // bare `/goal` opens, which holds the keys and is no answer to the agent.
+  "omp--v19-9-0-agent-hub--w114.txt",
+  "omp--v19-9-0-branch--w114.txt",
+  "omp--v19-9-0-copy--w114.txt",
+  "omp--v19-9-0-extensions--w114.txt",
+  "omp--v19-9-0-tree--w114.txt",
+  "omp--v19-9-0-tree--w60.txt",
+  "omp--v19-9-0-goal-editor--w114.txt",
+  "omp--v19-9-0-goal-editor--w60.txt",
   // The divided approval (18.12.6 on): its footer ends on no way out, so it counts by its shape.
   ...ALL.filter((f) => /^omp--v(?:18-12-6|18-18-0(?:-nerd)?|19-9-0)-approval-/.test(f)),
   // omp 19.9.0 (the live lab of 2026-12-30): every form that holds the keys, read or not.
@@ -210,8 +220,8 @@ const MODALS_WITH_A_WAY_OUT = [
   "omp--v19-9-0-ask-text-footer--w114.txt",
 ];
 
-// The `/tree` picker is a modal that prints NO way out: omp clips its hint row and neither capture
-// holds an Esc segment. It is the one omp modal this gate does not see, on purpose (modal.ts header).
+// The `/tree` picker is a modal that prints NO way out: omp 18 clips its hint row and neither
+// capture holds an Esc segment. It is the one omp modal this gate does not see, on purpose (modal.ts header).
 const TREE = ["omp--tree.txt", "omp--v18-4-tree.txt"];
 
 const NO_WAY_OUT = [...TREE, ...CLIPPED];
@@ -257,6 +267,68 @@ describe("ompModalOnScreen on the omp corpus", () => {
       const lines = fixtureLines(name);
       if (ompAdapter.composerReady!(lines)) expect(ompModalOnScreen(lines), name).toBe(false);
     }
+  });
+});
+
+describe("omp 19.9.0 screens that count by their whole frame", () => {
+  const rowsOf = (name: string): string[] => fixtureLines(name).map(lineText);
+  const seen = (rows: string[]): boolean => ompModalOnScreen(linesOf(rows));
+  const at = (rows: string[], needle: string): number => {
+    const i = rows.findLastIndex((r) => r.includes(needle));
+    expect(i, needle).toBeGreaterThan(-1);
+    return i;
+  };
+
+  it.each([
+    ["omp--v19-9-0-tree--w60.txt", "╭─ Session Tree "],
+    ["omp--v19-9-0-agent-hub--w114.txt", "╭─ Agent Hub "],
+    ["omp--v19-9-0-extensions--w114.txt", "╭─ Extension Control Center "],
+    ["omp--v19-9-0-branch--w114.txt", " Rewind · "],
+    ["omp--v19-9-0-copy--w114.txt", " Copy · "],
+  ])("%s: gone with its title row, and with a composer or a shell line under it", (name, title) => {
+    const rows = rowsOf(name);
+    expect(seen(rows)).toBe(true);
+    // A way out that is cut off still leaves the frame.
+    expect(seen(rows.map((r) => r.replace(/⎋(?=[: ])/, "x")))).toBe(true);
+    const cut = rows.map((r) => r.replace(/⎋(?=[: ])/, "x"));
+    expect(seen(cut.with(at(cut, title), "some output"))).toBe(false);
+    expect(seen([...rows, "", "$ ls", "", "README.md"])).toBe(false);
+    expect(seen([...cut, "╭── π > ⬢ Lab ──╮", "╰─ draft"])).toBe(false);
+  });
+
+  it("a tree whose help omp cut off, or with a row out of the frame, is not whole evidence", () => {
+    const rows = rowsOf("omp--v19-9-0-tree--w60.txt");
+    expect(seen(rows.map((r) => r.replace("search", "sear… ")))).toBe(false);
+    expect(seen(rows.with(at(rows, "├─"), "plain text"))).toBe(false);
+  });
+
+  it("the filter row of the rewind picker still counts, another row over the last rule does not", () => {
+    const rows = rowsOf("omp--v19-9-0-branch--w114.txt");
+    const foot = at(rows, "↑/↓ step");
+    expect(seen(rows.with(foot, " filter: basil▏  2/11  ↑/↓ step  ←/→ user turns  ⏎ rewind  ⎋ show all"))).toBe(true);
+    expect(seen(rows.with(foot, " 11 of 11 beds watered"))).toBe(false);
+  });
+});
+
+describe("the editors a command opens", () => {
+  const editor = (title: string, hint: string): boolean =>
+    ompModalOnScreen(linesOf([`╭─ ${title} ─────╮`, "│          │", "│ > water  │", "│          │", `│ ${hint} │`, "│          │", "╰──────────╯"]));
+  const PROMPT = "⏎ or ⌃Q submit  ⎋ cancel  ⌃G external editor";
+  const HOOK = "⌃Q/⌃⏎ submit  ⎋ cancel  ⌃G external editor";
+
+  it.each([
+    ["Goal objective", PROMPT, true],
+    ["Goal budget (number, `off`, or empty to cancel)", PROMPT, true],
+    ["Enter custom review instructions", PROMPT, true],
+    // Hook-style: plain Enter types a newline, so no title makes it an answer box.
+    ["Custom summarization instructions", HOOK, true],
+    ["Custom answer: Which bed?", HOOK, true],
+    // The `ask` tool's own boxes answer the agent: the composer types into them, no card.
+    ["Custom answer: Which bed?", PROMPT, false],
+    ["Note for Goal objective: Which bed?", PROMPT, false],
+    ["Goal objective", "⏎ select", false],
+  ])("%s, `%s` ⇒ %s", (title, hint, modal) => {
+    expect(editor(title, hint)).toBe(modal);
   });
 });
 

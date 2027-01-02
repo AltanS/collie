@@ -52,7 +52,8 @@ export type ChatItem =
   | { id: string; ts?: string; kind: "reply"; text: string; partial?: true; recap?: true }
   // `update`: the harness prints this to the person as a progress line, so it draws as speech, outside any fold.
   | { id: string; ts?: string; kind: "thinking"; text: string; partial?: true; update?: true }
-  | { id: string; ts?: string; kind: "notice"; text: string; note?: true; partial?: true }
+  // `failed`: the error a turn ended on, drawn as an error and never folded.
+  | { id: string; ts?: string; kind: "notice"; text: string; note?: true; failed?: true; partial?: true }
   // A compaction. `text` is the agent's recap of its own history and is present only when the reader
   // asked for it (Settings → Look and feel → Compaction summaries); without it the item is a one-line
   // marker, so the recap's thousands of characters are never built into a block at all.
@@ -188,7 +189,8 @@ export function itemsOf(entry: TranscriptEntry, showCompactions = false): ChatIt
         }
         firstText = false;
         if (said === "notice") {
-          items.push({ id, ts, kind: said, text: part.text, note: true, ...grows });
+          const failed = entry.failed === true ? ({ failed: true } as const) : {};
+          items.push({ id, ts, kind: said, text: part.text, note: true, ...failed, ...grows });
           return;
         }
         const reply: Extract<ChatItem, { kind: "reply" }> = { id, ts, kind: said, text: part.text, ...grows };

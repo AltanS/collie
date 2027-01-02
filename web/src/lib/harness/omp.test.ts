@@ -130,6 +130,10 @@ const LIFTED = new Set([
   "omp--v19-9-0-resume-search--w114.txt",
   "omp--v19-9-0-w-resume--w90.txt",
   // omp 19.9.0: approvals with keycap footers, the four-option plan review, `/switch` with `⌥P`.
+  // The same approval on narrow and short panes, its footer cut by omp with `…`.
+  "omp--v19-9-0-approval-clipped--w60.txt",
+  "omp--v19-9-0-approval-clipped--w64.txt",
+  "omp--v19-9-0-approval-clipped--w88.txt",
   "omp--v19-9-0-approval-pbash--w114.txt",
   "omp--v19-9-0-approval-pbash-footer-rows--w114.txt",
   "omp--v19-9-0-approval-pedit--w114.txt",
@@ -353,7 +357,7 @@ const STATUS_ROWS = [
 // the box draws its cursor as `>`. Composers, the list is composer chrome.
 // Drafts the box wraps by cutting a token (omp-gang 11-geometry W4): a CJK run at 80 columns and a URL wider than a row.
 // omp 18.12.6 with `composer.shape: field` (omp-gang 11-geometry W5): a borderless box of ▐ rows, empty and with two draft lines.
-// The Surface reads it (idle.frameAlternates); the older chrome walk of this adapter does not, so composerReady stays false here.
+// The adapter reads it through the profile (idle.frameAlternates), as the bridge does.
 const BORDERLESS_FIELD_COMPOSERS = ["omp--v18-12-6-composer-field-idle--w130.txt", "omp--v18-12-6-composer-field-two-lines--w130.txt"];
 const TOKEN_WRAPPED_DRAFTS = ["omp--v18-6-1-draft-cjk-wrapped--w80.txt", "omp--v18-12-6-draft-url-wrapped--w80.txt"];
 const ASCII_SYMBOL_LISTS = ["omp--v18-12-6-ascii-symbols-session-list--w130.txt", "omp--v18-6-1-ascii-symbols-session-list--w130.txt"];
@@ -580,6 +584,16 @@ const DECLINED = new Set([
   "omp--v19-9-0-menu-login--w114.txt",
   "omp--v19-9-0-menu-login-footer-rows--w114.txt",
   "omp--v19-9-0-resume-nomatch--w114.txt",
+  // omp 19.9.0 full-screen pickers and the editor `/goal` opens: raw, under the Escape card.
+  "omp--v19-9-0-agent-hub--w114.txt",
+  "omp--v19-9-0-branch--w114.txt",
+  "omp--v19-9-0-copy--w114.txt",
+  "omp--v19-9-0-extensions--w114.txt",
+  "omp--v19-9-0-retry-wait--w88.txt",
+  "omp--v19-9-0-tree--w114.txt",
+  "omp--v19-9-0-tree--w60.txt",
+  "omp--v19-9-0-goal-editor--w114.txt",
+  "omp--v19-9-0-goal-editor--w60.txt",
   "omp--v19-9-0-w-resume--w60.txt",
   // omp 19's Ask form (issue 866, omp/ask-form.ts) where no card answers it: a review page
   // with no answer, a text question and a deck of cards stay raw under the Escape card; after Ctrl+C the keys
@@ -962,6 +976,10 @@ describe("the omp corpus", () => {
     "omp--v19-7-0-switch-task--w160.txt",
     "omp--v19-7-0-switch-thinking-off--w160.txt",
     "omp--v19-7-0-switch-thinking-on--w160.txt",
+    "omp--v19-9-0-agent-hub--w114.txt",
+    "omp--v19-9-0-approval-clipped--w60.txt",
+    "omp--v19-9-0-approval-clipped--w64.txt",
+    "omp--v19-9-0-approval-clipped--w88.txt",
     "omp--v19-9-0-approval-pbash--w114.txt",
     "omp--v19-9-0-approval-pbash-footer-rows--w114.txt",
     "omp--v19-9-0-approval-pedit--w114.txt",
@@ -996,6 +1014,11 @@ describe("the omp corpus", () => {
     "omp--v19-9-0-ask-single-footer--w114.txt",
     "omp--v19-9-0-ask-text--w114.txt",
     "omp--v19-9-0-ask-text-footer--w114.txt",
+    "omp--v19-9-0-branch--w114.txt",
+    "omp--v19-9-0-copy--w114.txt",
+    "omp--v19-9-0-extensions--w114.txt",
+    "omp--v19-9-0-goal-editor--w114.txt",
+    "omp--v19-9-0-goal-editor--w60.txt",
     "omp--v19-9-0-menu-login--w114.txt",
     "omp--v19-9-0-menu-login-footer-rows--w114.txt",
     "omp--v19-9-0-menu-resume--w114.txt",
@@ -1007,7 +1030,10 @@ describe("the omp corpus", () => {
     "omp--v19-9-0-resume-nomatch--w114.txt",
     "omp--v19-9-0-resume-scrolled--w114.txt",
     "omp--v19-9-0-resume-search--w114.txt",
+    "omp--v19-9-0-retry-wait--w88.txt",
     "omp--v19-9-0-switch-wide2--w170.txt",
+    "omp--v19-9-0-tree--w114.txt",
+    "omp--v19-9-0-tree--w60.txt",
     "omp--v19-9-0-w-resume--w60.txt",
     "omp--v19-9-0-w-resume--w90.txt",
     "omp--v19-9-0-w-switch--w170.txt",
@@ -1078,6 +1104,7 @@ describe("ompBuildBlocks emits nothing but raw, bar the four lifted screens", ()
         "draftIsOpaque", // never take over an opaque paste chip as literal text
         "extractInputDraft", // the stranded-draft preview + the type-then-verify half
         "extractStatusLines", // the statusline the strip peels off the mirror
+        "retryWaiting", // the working row's word for a wait before a retry, read only
         "newlineSubmits", // the pre-flight's refusal of a multi-line message
       ].toSorted(),
     );
@@ -1106,6 +1133,7 @@ const ANSWER_EDITOR_FIXTURES = [
   "omp--v18-16-0-note-editor-empty--w200.txt",
 ];
 const COMPOSER_FIXTURES = [
+  "omp--v19-9-0-retry-wait--w88.txt",
   "omp--done--tool-result.txt",
   "omp--done.txt",
   "omp--draft-ghost-suggestion.txt",
@@ -1257,6 +1285,7 @@ const COMPOSER_FIXTURES = [
   "omp--v19-9-0-ask-check-answered--w88.txt",
   "omp--v19-9-0-ask-mix-answered--w88.txt",
   "omp--v19-9-0-ask-several-composer--w88.txt",
+  ...BORDERLESS_FIELD_COMPOSERS,
 ];
 
 describe("composerReady — the gate the reply path pre-flights on", () => {
@@ -1739,5 +1768,40 @@ describe("omp mobile display cleanup", () => {
     expect(block.lines.some((line) => line.segments.some((segment) => segment.mobileTransparentBg))).toBe(
       true,
     );
+  });
+});
+
+// omp prints the wait between two attempts of a failed request over its working row (omp/retry-wait.ts).
+describe("retryWaiting", () => {
+  const RETRY = "omp--v19-9-0-retry-wait--w88.txt";
+  const row = "429 · retry 3/5 in 1m54s";
+  const withRow = (text: string) => {
+    const lines = fixtureLines(RETRY);
+    const at = lines.findIndex((line) => line.segments.some((s) => s.text === row));
+    return lines.with(at, { segments: lines[at]!.segments.map((s) => (s.text === row ? { text, fg: s.fg, style: s.style, muted: s.muted } : s)) });
+  };
+
+  it("is said by the one capture that shows the row, out of every omp capture", () => {
+    expect(allOmpFixtures.filter((name) => ompAdapter.retryWaiting?.(fixtureLines(name)))).toEqual([RETRY]);
+  });
+
+  it.each([
+    ["429 · retry 1/5 in 9s", true],
+    ["retry 2/5 in 2h 3m", true],
+    ["429 · retry 3/5 due", false],
+    ["429 · retry 3/5 in 1m54s and more", false],
+    ["", false],
+  ])("a row that reads `%s`: %s", (text, says) => {
+    expect(ompAdapter.retryWaiting?.(withRow(text))).toBe(says);
+  });
+
+  it("is not said by the same words unpainted, off the working row, or with no composer", () => {
+    const lines = fixtureLines(RETRY);
+    const at = lines.findIndex((line) => line.segments.some((s) => s.text === row));
+    const plain = lines.map((line, i) => (i === at ? { ...line, segments: line.segments.map((s) => ({ text: s.text, style: {}, muted: false })) } : line));
+    expect(ompAdapter.retryWaiting?.(plain)).toBe(false);
+    expect(ompAdapter.retryWaiting?.([...lines.slice(0, at + 1), { segments: [{ text: "An answer.", style: {}, muted: false }] }, ...lines.slice(at + 1)])).toBe(false);
+    expect(ompAdapter.retryWaiting?.(lines.slice(0, at + 1))).toBe(false);
+    expect(ompAdapter.retryWaiting?.([])).toBe(false);
   });
 });

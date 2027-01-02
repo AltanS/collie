@@ -932,6 +932,7 @@ export const de: Dictionary = {
   "chat.empty.sharedFolder":
     "Zwei {harness}-Sitzungen teilen sich diesen Ordner, daher kann Collie nicht erkennen, welche zu diesem Pane gehört. Den Agenten mit seinem Resume-Befehl und der Sitzungs-ID starten, dann liest Collie die richtige.",
   "chat.stream.working": "Arbeitet noch…",
+  "chat.stream.retryWaiting": "Wartet auf den nächsten Versuch…",
   "chat.stream.questionPending": "Im Terminal wartet eine Frage. Deine nächste Nachricht beantwortet sie.",
   "chat.stream.queued": "Wartet auf Senden",
   "chat.pin.label": "Deine Eingabe",

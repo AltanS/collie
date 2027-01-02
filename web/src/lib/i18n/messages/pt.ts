@@ -859,6 +859,7 @@ export const pt: Dictionary = {
   "chat.empty.sharedFolder":
     "Duas sessões do {harness} compartilham esta pasta, então o Collie não consegue saber qual é a deste painel. Inicie o agente com o comando de retomar e o ID da sessão, e o Collie lerá a certa.",
   "chat.stream.working": "Ainda trabalhando…",
+  "chat.stream.retryWaiting": "Aguardando para tentar novamente…",
   "chat.stream.questionPending": "Uma pergunta está aguardando no terminal. Sua próxima mensagem a responde.",
   "chat.stream.queued": "Aguardando para enviar",
   "chat.pin.label": "Sua mensagem",

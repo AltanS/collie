@@ -137,6 +137,12 @@ describe("the profile fields (#749)", () => {
     expect(() => parseProfile(withList({ pointerBold: true }))).toThrow(ProfileError);
   });
 
+  it("paste.drawsLate is true or absent", () => {
+    expect(parseProfile(withPaste({ bracketed: true, drawsLate: true })).paste?.drawsLate).toBe(true);
+    expect(parseProfile(withPaste({ bracketed: true })).paste?.drawsLate).toBeUndefined();
+    expect(() => parseProfile(withPaste({ bracketed: true, drawsLate: false }))).toThrow(ProfileError);
+  });
+
   it("paste.foldLines is breaks or lines, and only with paste.block", () => {
     expect(parseProfile(withPaste({ bracketed: true, block: true, foldLines: "breaks" })).paste?.foldLines).toBe("breaks");
     expect(() => parseProfile(withPaste({ bracketed: true, block: true, foldLines: "rows" }))).toThrow(ProfileError);

@@ -132,6 +132,13 @@ export interface HarnessAdapter {
    */
   questionPending?(lines: StyledLine[]): boolean;
   /**
+   * The harness says on screen that a request failed and that it waits to send it again (omp/retry-wait.ts). Chat's
+   * working line then says so instead of `Still working…` (session-stream.tsx).
+   *
+   * OPTIONAL. Absent means no harness signal of this kind, and the working line stays as it is.
+   */
+  retryWaiting?(lines: StyledLine[]): boolean;
+  /**
    * The answer the newest closed dialog echoes at the tail of the screen: omp 19's Ask box collapsed to
    * `✔ <label>` (omp/ask-form.ts `detectAskFormEcho`). `""` when the echo says no answer went (omp's
    * `(no answer)`); null when the screen shows no echo this adapter reads.

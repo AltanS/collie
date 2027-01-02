@@ -7,7 +7,7 @@
 
 import { apiErrorFields, apiErrorStatus } from "./api";
 import { describeThrownError } from "./api-error-message";
-import type { ChatItem } from "./chat-items";
+import type { ChatItem, ChatToolStatus } from "./chat-items";
 import { t } from "./i18n";
 import { compareSemver } from "./semver";
 import type { PinFull, PinKind, PinRow, ToolCall } from "./types";
@@ -70,8 +70,14 @@ export function pinKindOf(item: ChatItem): PinKind {
   return item.kind;
 }
 
+/** An edit's word: done only once it is, so one that waits for an approval, was denied or failed is `Edit`. */
+export function editWord(created: boolean, status: ChatToolStatus): string {
+  if (status === "done") return t(created ? "chat.step.created" : "chat.step.edited");
+  return t(created ? "chat.card.create" : "chat.card.edit");
+}
+
 /** A tool call's name in a few words, for a sheet title: the tool's own word where the call has one. */
-export function toolNameOf(call: ToolCall): string {
+export function toolNameOf(call: ToolCall, status: ChatToolStatus = "done"): string {
   switch (call.kind) {
     case "other":
     case "question":
@@ -82,7 +88,7 @@ export function toolNameOf(call: ToolCall): string {
     case "execute":
       return call.command.trim().split(/\s+/)[0] ?? call.command;
     case "edit":
-      return t(call.created ? "chat.step.created" : "chat.step.edited");
+      return editWord(call.created === true, status);
     case "read":
       return t("chat.step.read");
     case "search":
@@ -127,7 +133,7 @@ function toolTitle(name: string): string {
 
 /** The title of a block's actions sheet: what the block is, in words. */
 export function itemTitle(item: ChatItem): string {
-  if (item.kind === "tool") return toolTitle(toolNameOf(item.tool));
+  if (item.kind === "tool") return toolTitle(toolNameOf(item.tool, item.status));
   return t(`pins.sheet.kind.${pinKindOf(item)}`, { name: "" });
 }
 
@@ -145,7 +151,7 @@ export function itemCopyText(item: ChatItem): string {
       return "";
     case "tool": {
       const printed = "output" in item.tool && item.tool.output !== undefined ? item.tool.output : "";
-      return [`${toolNameOf(item.tool)}: ${toolGist(item.tool)}`, printed].filter((part) => part !== "").join("\n");
+      return [`${toolNameOf(item.tool, item.status)}: ${toolGist(item.tool)}`, printed].filter((part) => part !== "").join("\n");
     }
   }
 }

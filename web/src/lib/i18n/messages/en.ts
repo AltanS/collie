@@ -1032,6 +1032,7 @@ export const en = {
   "chat.empty.sharedFolder":
     "Two {harness} sessions share this folder, so Collie cannot tell which one is this pane's. Start the agent with the flag that names its session id, then Collie reads the right one.",
   "chat.stream.working": "Still working…",
+  "chat.stream.retryWaiting": "Waiting to retry…",
   "chat.stream.questionPending": "A question is waiting in the terminal. Your next message answers it.",
   "chat.stream.queued": "Waiting to send",
   "chat.pin.label": "Your prompt",
