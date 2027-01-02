@@ -1267,4 +1267,19 @@ describe("walk mode (omp 19's Ask form): arrows once, a fresh read, then Space",
     expect(keysSent()).toEqual(keys);
     expect(regionsSent()).toEqual(keys.map(() => ompModel(text).regionSignature));
   });
+
+  // An extension's shape: six rows stand under the form, one more than the bridge looks past by default.
+  it("over an extension's footer rows every key goes out with the form's own tail window", async () => {
+    const text = readFileSync(join(import.meta.dirname, "..", "fixtures", "surface", "omp--v19-9-0-shape-footer-rule-ask-checkbox--w114.txt"), "utf8");
+    const m = ompModel(text);
+    const pointer = m.phase === "checkbox" ? m.pointerRow! : 0;
+    script(text);
+    expect(await run(text, { kind: "toggle", n: pointer })).toEqual({ status: "sent" });
+    const ticked = text.replace("☐", "☑");
+    script(ticked);
+    expect(await run(ticked, { kind: "advance" })).toEqual({ status: "sent" });
+    expect(keysSent()).toEqual([["Space"], ["Enter"]]);
+    expect(mockSendKeys.mock.calls.map((c) => c[6])).toEqual([m.bindTail, m.bindTail]);
+    expect(m.bindTail).toBeGreaterThan(5);
+  });
 });

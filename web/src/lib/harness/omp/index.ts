@@ -5,6 +5,7 @@
 // single-select grammar is ask.ts, the tool-approval grammar is approval.ts, the compact model picker
 // grammar is switch.ts, the plan-mode review grammar is plan-review.ts, and the modal gate that lets
 // the unread-dialog card stand over every other omp modal is modal.ts.
+// The empty composer under a form or an approval, in every `composer.shape`, is read by composer-bottom.ts.
 // omp 19's Ask form, which prints no key, is read by ask-form.ts. A one-question, single-choice form is
 // the question card, a walk, a read back and Enter, which on omp 19.1.1 submits it; on 19.0.0, and past
 // `Other`, the review page's card follows with its Submit (issue 866, ADR 0151 rule 3h, keys from live
@@ -107,7 +108,7 @@
 // `borderless` has no rule, so it takes only the `❯` rows directly above a styled status row that is the
 // last non-blank row. Each declines on any modal and on every other shape's tail.
 
-import { trimTrailingBlank, type Block, type StyledLine } from "../../blocks";
+import { isBlank, lineText, trimTrailingBlank, type Block, type StyledLine } from "../../blocks";
 import type { DialogDetector, HarnessAdapter } from "../types";
 import { locatePiComposer, piComposerPrompt, piDraft } from "./pi-shape";
 import {
@@ -132,6 +133,7 @@ import {
   ruleComposerPrompt,
   stripRuleChrome,
 } from "./rule";
+import { rstrip } from "./markers";
 import { answerEditorDraft, answerEditorPrompt, locateAnswerEditor } from "./answer-editor";
 import { decorateOmpDisplay, prepareOmpDisplay } from "./display";
 import { ompModalOnScreen } from "./modal";
@@ -141,7 +143,10 @@ import { askFormHasKeys, detectAskFormEcho, detectAskFormMultiRegion, detectAskF
 import { detectResumePickerRegion } from "./resume";
 import { detectSwitchPickerRegion } from "./switch";
 import { detectPlanReviewRegion } from "./plan-review";
+import { surfaceOfScreen } from "../../surface/fold";
+import type { Frame } from "../../surface/frame";
 import { requireProfile } from "../../surface/profile";
+import { tailLinesFor } from "../../tail-lines";
 import { detectSignInCard } from "../sign-in-card";
 
 /**
@@ -219,6 +224,32 @@ export function ompBuildBlocks(lines: StyledLine[]): Block[] {
   return [{ kind: "raw", lines: decorateOmpDisplay(stripChrome(lines)) }];
 }
 
+/**
+ * The composer in a shape no scanner above reads (`field`, `rail`, an extension's rules with its own footer
+ * rows), as omp's profile finds it. The bridge types into the box by that same reading, so the phone and the
+ * bridge agree on it. Null unless the screen reads as a box with no dialog over it.
+ */
+function profileComposer(lines: StyledLine[]): Frame | null {
+  // Five readers ask about one screen's rows; the surface is read once for them.
+  let frame = composers.get(lines);
+  if (frame === undefined) composers.set(lines, (frame = readProfileComposer(lines)));
+  return frame;
+}
+
+const composers = new WeakMap<StyledLine[], Frame | null>();
+
+function readProfileComposer(lines: StyledLine[]): Frame | null {
+  const { surface, frame } = surfaceOfScreen({ seq: 0, source: "screen", at: 0, revision: 0, rows: lines, ask: null }, OMP_IDLE);
+  if (surface.modal !== "none" || frame === null || frame.answers === true || frame.secret !== undefined) return null;
+  // A whole rule under the box is another box's: this one is a card of the transcript.
+  if (lines.slice(frame.bottom + 1).some((line) => /^─+\s*$/.test(lineText(line)))) return null;
+  // `band` and `pi` have their own scanners (chrome.ts, pi-shape.ts), and what those decline stays declined;
+  // `pi`'s knows no popup but the slash palette, so a box with one under it is read here.
+  const prompt = lineText(lines[frame.interior.prompt]!);
+  const declined = /^╰─(?!.*╯\s*$)/.test(prompt) || (frame.popup === undefined && !/^[╰❯\u{F054}>▎▐]/u.test(prompt));
+  return declined || ompModalOnScreen(lines) ? null : frame;
+}
+
 export function extractStatusLines(lines: StyledLine[]): StyledLine[] {
   const pi = locatePiComposer(lines);
   // The slash palette stands in the status row's place while it is up (pi-shape.ts), so there is no
@@ -229,7 +260,11 @@ export function extractStatusLines(lines: StyledLine[]): StyledLine[] {
   if (rule !== null) return decorateOmpDisplay(extractRuleStatusLines(lines, rule));
   const glyph = locateGlyphComposer(lines);
   if (glyph !== null) return decorateOmpDisplay(extractGlyphStatusLines(lines, glyph));
-  return decorateOmpDisplay(extractBoxStatusLines(lines));
+  if (hasBoxComposer(lines)) return decorateOmpDisplay(extractBoxStatusLines(lines));
+  const frame = profileComposer(lines);
+  // Under an open popup the rows are the popup's, as with the slash palette above.
+  if (frame === null || frame.popup !== undefined) return [];
+  return decorateOmpDisplay(lines.slice(frame.bottom + 1).filter((line) => !isBlank(lineText(line))));
 }
 
 export function extractInputDraft(lines: StyledLine[]): string | null {
@@ -238,7 +273,10 @@ export function extractInputDraft(lines: StyledLine[]): string | null {
   const rule = locateRuleComposer(lines);
   if (rule !== null) return extractRuleInputDraft(lines, rule);
   const glyph = locateGlyphComposer(lines);
-  return glyph === null ? extractBoxInputDraft(lines) : extractGlyphInputDraft(lines, glyph);
+  if (glyph !== null) return extractGlyphInputDraft(lines, glyph);
+  if (hasBoxComposer(lines)) return extractBoxInputDraft(lines);
+  const frame = profileComposer(lines);
+  return frame === null || frame.placeholder || frame.interior.text === "" ? null : frame.interior.text;
 }
 
 export function stripChrome(lines: StyledLine[]): StyledLine[] {
@@ -247,13 +285,18 @@ export function stripChrome(lines: StyledLine[]): StyledLine[] {
   const rule = locateRuleComposer(lines);
   if (rule !== null) return stripRuleChrome(lines, rule);
   const glyph = locateGlyphComposer(lines);
-  return glyph === null ? stripBoxChrome(lines) : stripGlyphChrome(lines, glyph);
+  if (glyph !== null) return stripGlyphChrome(lines, glyph);
+  const frame = hasBoxComposer(lines) ? null : profileComposer(lines);
+  if (frame === null) return stripBoxChrome(lines);
+  // `field` and `rail` draw no edge: the row over them is blank, or the transcript's last one.
+  const edgeless = /^[▎▐]/.test(lineText(lines[frame.interior.prompt]!));
+  return trimTrailingBlank(lines.slice(0, edgeless ? frame.interior.first : frame.top));
 }
 
 export function hasComposer(lines: StyledLine[]): boolean {
   if (locatePiComposer(lines)) return true;
   if (locateRuleComposer(lines) !== null) return true;
-  return locateGlyphComposer(lines) !== null || hasBoxComposer(lines);
+  return locateGlyphComposer(lines) !== null || hasBoxComposer(lines) || profileComposer(lines) !== null;
 }
 
 export function composerPrompt(lines: StyledLine[]): string | null {
@@ -262,7 +305,12 @@ export function composerPrompt(lines: StyledLine[]): string | null {
   const rule = locateRuleComposer(lines);
   if (rule !== null) return ruleComposerPrompt(lines, rule);
   const glyph = locateGlyphComposer(lines);
-  return glyph === null ? boxComposerPrompt(lines) : glyphComposerPrompt(lines, glyph);
+  if (glyph !== null) return glyphComposerPrompt(lines, glyph);
+  if (hasBoxComposer(lines)) return boxComposerPrompt(lines);
+  const frame = profileComposer(lines);
+  // With more rows under the box than the bridge's tail window holds (a tall popup), no region can bind.
+  if (frame === null || tailLinesFor(lines.slice(frame.interior.last + 1).filter((line) => !isBlank(lineText(line))).length) !== undefined) return null;
+  return lines.slice(frame.interior.prompt, frame.interior.last + 1).map((line) => rstrip(lineText(line))).join("\n");
 }
 
 // Two inputs a phone reply can land in: the composer (boxed, rule or pi-shaped), and the `ask` tool's

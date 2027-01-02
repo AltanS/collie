@@ -37,7 +37,7 @@
 
 import type { StyledLine } from "../../blocks";
 import { readIsUnstyled } from "../../surface/frame";
-import { draftGhost, draftPlaceholder, isBlank, lineText, opensBox, rstrip } from "./markers";
+import { draftGhost, draftPlaceholder, isBlank, isStatusRow, lineText, rstrip } from "./markers";
 import { ompModalOnScreen } from "./modal";
 
 const PROMPT = /^❯(?: ([\s\S]*))?$/;
@@ -52,10 +52,6 @@ const CONTINUATION_TEXT = /^ {2}[\s\S]*\S$/;
  */
 const TOP_RULE = /^─{8,}/;
 const BOTTOM_RULE = /^─{8,}$/;
-/** omp indents its status row by exactly one space. A palette row or a draft row has two. */
-const STATUS_LEAD = /^ \S/;
-/** One separator glyph, painted as a segment of its own: the `statusLine.separator` presets. */
-const SEPARATOR = /^[·|/>›»│\u{e0b0}-\u{e0b3}]$/u;
 const MAX_DRAFT_ROWS = 100;
 
 export interface GlyphComposer {
@@ -71,18 +67,6 @@ function lastNonBlank(lines: StyledLine[]): number {
   let row = lines.length - 1;
   while (row >= 0 && isBlank(lineText(lines[row]!))) row--;
   return row;
-}
-
-/**
- * The renderer's own status row: a single leading space, then styled fields joined by a separator
- * glyph that is a segment of its own. A transcript line, a shell prompt, a palette row or a hint
- * footer is not painted that way, which is what keeps a `❯` above one of them from reading as a
- * composer.
- */
-function isStatusRow(line: StyledLine): boolean {
-  const text = rstrip(lineText(line));
-  if (!STATUS_LEAD.test(text) || opensBox(text)) return false;
-  return line.segments.some((s) => s.fg !== undefined && SEPARATOR.test(s.text.trim()));
 }
 
 function ruleColour(line: StyledLine): string | undefined {

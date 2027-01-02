@@ -838,6 +838,14 @@ describe("the frame schema of the interior walk (M56 spec 14)", () => {
     ["an ownPrompt flag that is no boolean", ["idle", "frame", "ownPrompt"], "yes", "idle.frame.ownPrompt"],
     ["a draftLines flag that is no boolean", ["idle", "frame", "draftLines"], "yes", "idle.frame.draftLines"],
     ["a draftCaret flag that is no boolean", ["idle", "frame", "draftCaret"], "yes", "idle.frame.draftCaret"],
+    ["a draftInk flag that is no boolean", ["idle", "frame", "draftInk"], "yes", "idle.frame.draftInk"],
+    ["a popupFooter that is no object", ["idle", "frame", "popupFooter"], "yes", "idle.frame.popupFooter"],
+    ["a popupFooter row that is no expression", ["idle", "frame", "popupFooter"], { pattern: "[unclosed", maxRows: 4 }, "idle.frame.popupFooter.pattern"],
+    ["a popupFooter with no row count", ["idle", "frame", "popupFooter"], { pattern: "^ {2}" }, "idle.frame.popupFooter.maxRows"],
+    ["a popupFooter only flag that is no boolean", ["idle", "frame", "popupFooter"], { pattern: "^ {2}", maxRows: 4, only: "yes" }, "idle.frame.popupFooter.only"],
+    ["a popupFooter only flag on a box that is not open", ["idle", "frame", "popupFooter"], { pattern: "^ {2}", maxRows: 4, only: true }, "idle.frame.popupFooter.only"],
+    ["a flush row over an edge that is not blank", ["idle", "frame", "top", "flush"], "^ x$", "idle.frame.top.flush"],
+    ["a scrollbar flag that is not true", ["idle", "volatile", "above", "scrollbar"], false, "idle.volatile.above.scrollbar"],
     ["a layout placeholder pattern list that is no list", ["idle", "frame", "placeholderPatterns"], "^Try", "idle.frame.placeholderPatterns"],
     ["an empty layout placeholder pattern list", ["idle", "frame", "placeholderPatterns"], [], "idle.frame.placeholderPatterns"],
     ["a layout placeholder pattern that is no expression", ["idle", "frame", "placeholderPatterns"], ["[unclosed"], "idle.frame.placeholderPatterns[0]"],
@@ -954,8 +962,8 @@ describe("the frame schema of the interior walk (M56 spec 14)", () => {
     const raw = parseJsonObject(readFileSync(join(PROFILES_DIR, "omp.json"), "utf8"))!;
     expect(failure(change(raw, ["idle", "frameAlternates", 2, "bottom", "pattern"], "[unclosed")).path).toBe("idle.frameAlternates[2].bottom.pattern");
     expect(failure(change(raw, ["idle", "frameAlternates"], "no list")).path).toBe("idle.frameAlternates");
-    // Seven box shapes and the `/login` sign-in field.
-    expect(parseProfile(raw).idle.frameAlternates).toHaveLength(8);
+    // Eight box shapes, two of them once more under an open popup, and the `/login` sign-in field.
+    expect(parseProfile(raw).idle.frameAlternates).toHaveLength(11);
   });
 
   it("omp 18.11 (issue 497): the chips of every symbol preset collapse, the Nerd Font pointer points, and a skill is listed under its namespace", () => {
@@ -974,7 +982,7 @@ describe("the frame schema of the interior walk (M56 spec 14)", () => {
     expect(pointer.test("  session     Session management commands")).toBe(false);
     expect(list.namespaces).toEqual(["skill:"]);
     expect(list.argumentList).toBe(true);
-    expect(omp.idle.inlineHint).toEqual({ fg: ["rgb(107,114,128)"] });
+    expect(omp.idle.inlineHint).toEqual({ fg: ["rgb(107,114,128)", "rgb(141,148,163)", "rgb(115,148,153)"] });
   });
 
   it("muse (issue 510): the placeholder is named by its colour as well as its texts", () => {
@@ -1112,6 +1120,7 @@ describe("parseProfile names the failing field", () => {
     ["typeahead popups that are no object", ["idle", "volatile", "below", "popups"], "yes", "idle.volatile.below.popups"],
     ["typeahead popups whose submit key does not ignore them", ["idle", "volatile", "below", "popups"], { submitIgnores: false, maxRows: 4, rules: [{ name: "x", text: "@$", rows: "^(?<pointer>❯) \\S" }] }, "idle.volatile.below.popups.submitIgnores"],
     ["typeahead popups of no rows", ["idle", "volatile", "below", "popups"], { submitIgnores: true, maxRows: 0, rules: [{ name: "x", text: "@$", rows: "^(?<pointer>❯) \\S" }] }, "idle.volatile.below.popups.maxRows"],
+    ["typeahead popups that hide a blank row", ["idle", "volatile", "below", "popups"], { submitIgnores: true, maxRows: 4, hides: "^\\s*", rules: [{ name: "x", text: "@$", rows: "^(?<pointer>❯) \\S" }] }, "idle.volatile.below.popups.hides"],
     ["typeahead popups with no rule", ["idle", "volatile", "below", "popups"], { submitIgnores: true, maxRows: 4, rules: [] }, "idle.volatile.below.popups.rules"],
     ["a popup rule named twice", ["idle", "volatile", "below", "popups"], { submitIgnores: true, maxRows: 4, rules: [{ name: "x", text: "@$", rows: "^(?<pointer>❯) \\S" }, { name: "x", text: "@$", rows: "^(?<pointer>❯) \\S" }] }, "idle.volatile.below.popups.rules[1].name"],
     ["a popup rule whose text matches an empty text", ["idle", "volatile", "below", "popups"], { submitIgnores: true, maxRows: 4, rules: [{ name: "x", text: "^\\s*", rows: "^(?<pointer>❯) \\S" }] }, "idle.volatile.below.popups.rules[0].text"],

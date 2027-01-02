@@ -210,7 +210,7 @@ and `modes/controllers/extension-ui-controller.ts` (`showCollabAwareApproval`). 
 | Enter and Ctrl+Q are ignored for 500 ms after the panel mounts (`APPROVE_ARM_MS`) | source only |
 | A draft in the composer relabels Deny `Deny and send message`, moves the pointer onto it, and the footer starts `⏎ deny and send` | source only |
 | The body is the COMPACT prompt: details cut to their first line, ` …` for more lines, each row clipped with `…` | source only; the capture's command is short |
-| The composer band (`⠙ 4s > … ▶──6%──┃─────200K─` and `╰─`) stays drawn under the box | capture |
+| The composer band (`⠙ 4s > … ▶──6%──┃─────200K─` and `╰─`) stays drawn under the box; in the other composer shapes (`composer.shape`) that shape's own empty composer does, read by `composer-bottom.ts` | capture, omp 19.9.0 for the other shapes |
 
 What a tap sends. `Approve` and the session row walk from the pointer and commit with a bare `Enter` on a
 verified read. `Deny` is `Escape`, because the list wraps and no walk-and-Enter is safe from every row. No

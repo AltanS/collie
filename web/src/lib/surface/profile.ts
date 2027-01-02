@@ -133,6 +133,12 @@ export interface FrameAnchor {
   /** The edge is a blank row. Only the top and bottom anchors may be blank. */
   readonly blank?: true;
   /**
+   * The blank top anchor only: a row of the transcript that may stand straight over the box, with no blank
+   * row between them (omp 19.9.0 full screen: its `※ recap:` line, or a row the scrollbar ends). It must match
+   * no row of an open card.
+   */
+  readonly flush?: string;
+  /**
    * The bottom anchor only, on the interior walk: the box has no bottom edge and ends on the last
    * non-blank row of the screen. The anchor's pattern is not read.
    */
@@ -365,6 +371,12 @@ export interface PopupRows {
   readonly submitIgnores: true;
   /** The popup's most rows. */
   readonly maxRows: number;
+  /**
+   * The one row under the box that the harness leaves out while a popup is open (OMP 19.9.0 draws its
+   * own status row under some composer shapes, and the popup stands in that row's place). A regular
+   * expression source that cannot match a blank row. Optional.
+   */
+  readonly hides?: string;
   readonly rules: readonly PopupRule[];
 }
 
@@ -409,6 +421,15 @@ export interface FrameTrailer {
   readonly hint?: true;
 }
 
+/** The rows that may stand under a popup the box's text opened ({@link FrameLayout.popupFooter}). */
+export interface PopupFooterRows {
+  /** A regular expression source every such row matches. */
+  readonly pattern: string;
+  readonly maxRows: number;
+  /** The layout is the box over an open popup or command list only. */
+  readonly only?: true;
+}
+
 /** One shape of the input box: its anchors, bounds and the fields of its walk (`idle.frame`). */
 export interface FrameLayout {
   readonly top: FrameAnchor;
@@ -447,6 +468,24 @@ export interface FrameLayout {
    * `renderFakeCursor`) and an extension may put `❯` in front of it (#722). Optional.
    */
   readonly draftCaret?: boolean;
+  /**
+   * The form of `draftLines` for a harness whose editor draws no cursor cell and whose menus point with the
+   * prompt glyph: true when a menu paints the entry its pointer is on in another colour than the rest. A
+   * draft typed with newlines then reads as the box's own lines only while all its text is in one colour, on
+   * every row, and no row is an option row, key hint or named command list (cues.ts `draftWrap`). A read
+   * with no colour stays a list: the safe side. Named on the profile's main shape, it holds for every shape
+   * whose prompt row opens on a pointer glyph. Optional.
+   */
+  readonly draftInk?: boolean;
+  /**
+   * The rows that may stand under the typeahead popup or command list the box's text opened, for a box whose
+   * place on the screen such a popup changes. The box is then also found over a popup taller than
+   * `maxTailRows`, and only when every row under it is that popup's or, at most `maxRows` of them under the
+   * popup, matches `pattern` (an extension's own footer). `only`: this layout is the box while a popup or
+   * list is open and at no other time (OMP's rule and borderless shapes drop their status row then), so it is
+   * an open box with nothing under it but the popup, and two rows it could end on are no box. Optional.
+   */
+  readonly popupFooter?: PopupFooterRows;
   /**
    * More placeholder shapes (`idle.placeholders.patterns`, the same plain-read-only fallback) that hold
    * for THIS layout alone. A profile with several layouts (`idle.frameAlternates`) whose hints differ
@@ -769,6 +808,11 @@ export interface Profile {
          * or a new row, still moves the screen. Optional.
          */
         readonly ticks?: true;
+        /**
+         * A full-screen transcript carries a scrollbar in its last column (`│` track, `┃` thumb), and the thumb
+         * moves when a list under the box takes rows from the transcript: read without that column.
+         */
+        readonly scrollbar?: true;
         /**
          * Snow may fall over the rows above the box (Claude Code over a fresh chat): lone one-dot
          * braille, `*` and `✻` marks, and the hint that turns it off. The Send Protocol then reads
@@ -1488,12 +1532,14 @@ function anchor(value: JsonValue | undefined, path: string, needsGroup: string |
     if (node.open !== true) fail(`${path}.open`, "must be true when present");
     return { ...withCells, open: true };
   }
+  if (node.flush !== undefined && (node.blank !== true || !path.endsWith(".top"))) fail(`${path}.flush`, "needs a blank top anchor");
   if (node.blank === undefined) return withCells;
   if (node.blank !== true) fail(`${path}.blank`, "must be true when present");
   if (!mayBeBlank) fail(`${path}.blank`, "only the top and bottom anchors may be blank");
   if (!compiled.test("")) fail(`${path}.pattern`, "of a blank anchor must match the empty string");
   if (column !== 0) fail(`${path}.column`, "of a blank anchor must be 0");
-  return { ...withCells, blank: true };
+  const blank: FrameAnchor = { ...withCells, blank: true };
+  return node.flush === undefined ? blank : { ...blank, flush: pattern(node.flush, `${path}.flush`).source };
 }
 
 function parseVersions(value: JsonValue | undefined, path: string): [VersionRange, ...VersionRange[]] {
@@ -1525,15 +1571,17 @@ function parseVersions(value: JsonValue | undefined, path: string): [VersionRang
  * problem throws a {@link ProfileError} that names the field path.
  */
 
-/** `idle.volatile.above`: its row count, and `losesText`, `ticks` and `snow` only when the profile sets them (each may only be true). */
+/** `idle.volatile.above`: its row count, and `losesText`, `ticks`, `scrollbar` and `snow` only when the profile sets them (each may only be true). */
 function volatileAbove(node: JsonObject): Profile["idle"]["volatile"]["above"] {
   const maxRows = whole(field(node, "maxRows", "idle.volatile.above"), "idle.volatile.above.maxRows", 0);
   if (node.losesText !== undefined && node.losesText !== true) fail("idle.volatile.above.losesText", "must be true when present");
   if (node.ticks !== undefined && node.ticks !== true) fail("idle.volatile.above.ticks", "must be true when present");
+  if (node.scrollbar !== undefined && node.scrollbar !== true) fail("idle.volatile.above.scrollbar", "must be true when present");
   if (node.snow !== undefined && node.snow !== true) fail("idle.volatile.above.snow", "must be true when present");
   let above: Profile["idle"]["volatile"]["above"] = { maxRows };
   if (node.losesText === true) above = { ...above, losesText: true };
   if (node.ticks === true) above = { ...above, ticks: true };
+  if (node.scrollbar === true) above = { ...above, scrollbar: true };
   if (node.snow === true) above = { ...above, snow: true };
   return above;
 }
@@ -1718,7 +1766,10 @@ function popupRows(value: JsonValue): PopupRows {
     );
   });
   if (rules.length === 0) fail(`${path}.rules`, "must name at least one rule");
-  return { submitIgnores: true, maxRows, rules };
+  if (node.hides === undefined) return { submitIgnores: true, maxRows, rules };
+  const hides = pattern(node.hides, `${path}.hides`);
+  if (hides.test("") || hides.test(" ")) fail(`${path}.hides`, "must not match a blank row");
+  return { submitIgnores: true, maxRows, hides: hides.source, rules };
 }
 /** `idle.notices`: each an object whose head pattern compiles and cannot match a blank row, and whose `body` and `letters`, when named, are true. */
 function parseNotices(value: JsonValue | undefined): NoticeHead[] {
@@ -1887,6 +1938,17 @@ function parseScroll(value: JsonValue, maxDraftRows: number): FrameScroll {
 /** The most rows `idle.frame.bottomWraps` may name: each one is a row of the bottom edge's shape the walk passes. */
 export const MAX_BOTTOM_WRAPS = 2;
 
+/** `idle.frame.popupFooter`: `{ pattern, maxRows }`, or with `only` true. */
+function parsePopupFooter(value: JsonValue): PopupFooterRows {
+  const node = object(value, "idle.frame.popupFooter");
+  const read = {
+    pattern: pattern(field(node, "pattern", "idle.frame.popupFooter"), "idle.frame.popupFooter.pattern").source,
+    maxRows: whole(field(node, "maxRows", "idle.frame.popupFooter"), "idle.frame.popupFooter.maxRows", 0),
+  };
+  if (node.only !== undefined && node.only !== true && node.only !== false) fail("idle.frame.popupFooter.only", "must be true or false");
+  return node.only === true ? { ...read, only: true } : read;
+}
+
 /** `idle.frame`: the three anchors, the bounds, and the interior walk's own fields when the profile names that walk. */
 function parseFrame(frameNode: JsonObject): FrameLayout {
   const walk = frameNode.walk === undefined ? "edges" : oneOf(frameNode.walk, "idle.frame.walk", FRAME_WALKS);
@@ -1905,16 +1967,21 @@ function parseFrame(frameNode: JsonObject): FrameLayout {
   const withLines = frameNode.draftLines === true ? { ...withIndent, draftLines: true } : withIndent;
   if (frameNode.draftCaret !== undefined && frameNode.draftCaret !== true && frameNode.draftCaret !== false) fail("idle.frame.draftCaret", "must be true or false");
   const withCaretCell = frameNode.draftCaret === true ? { ...withLines, draftCaret: true } : withLines;
+  if (frameNode.draftInk !== undefined && frameNode.draftInk !== true && frameNode.draftInk !== false) fail("idle.frame.draftInk", "must be true or false");
+  const withInk = frameNode.draftInk === true ? { ...withCaretCell, draftInk: true } : withCaretCell;
+  const popupFooter = frameNode.popupFooter === undefined ? undefined : parsePopupFooter(frameNode.popupFooter);
+  const withPopup = popupFooter === undefined ? withInk : { ...withInk, popupFooter };
   const withHints =
     frameNode.placeholderPatterns === undefined
-      ? withCaretCell
-      : { ...withCaretCell, placeholderPatterns: textList(frameNode.placeholderPatterns, "idle.frame.placeholderPatterns", 1).map((item, i) => pattern(item, `idle.frame.placeholderPatterns[${String(i)}]`).source) };
+      ? withPopup
+      : { ...withPopup, placeholderPatterns: textList(frameNode.placeholderPatterns, "idle.frame.placeholderPatterns", 1).map((item, i) => pattern(item, `idle.frame.placeholderPatterns[${String(i)}]`).source) };
   const scrolled = frameNode.scroll === undefined ? withHints : { ...withHints, scroll: parseScroll(frameNode.scroll, maxDraftRows) };
   const base = { ...scrolled, ...parseAnswerBox(frameNode) };
   if (walk === "edges") {
     for (const key of ["rows", "trailer", "continuation", "ownPrompt", "maxWidgetRows", "secret"] as const) {
       if (frameNode[key] !== undefined) fail(`idle.frame.${key}`, "belongs to the interior walk");
     }
+    if (popupFooter?.only === true) fail("idle.frame.popupFooter.only", "belongs to an open box");
     const edgeBottom = anchor(field(frameNode, "bottom", "idle.frame"), "idle.frame.bottom", null, true);
     if (edgeBottom.open === true) fail("idle.frame.bottom.open", "belongs to the interior walk");
     const typedPrompt = frameNode.typedPrompt === undefined ? undefined : pattern(frameNode.typedPrompt, "idle.frame.typedPrompt").source;
@@ -1930,6 +1997,7 @@ function parseFrame(frameNode: JsonObject): FrameLayout {
   if (frameNode.bottomWraps !== undefined) fail("idle.frame.bottomWraps", "belongs to the edges walk");
   if (frameNode.typedPrompt !== undefined) fail("idle.frame.typedPrompt", "belongs to the edges walk");
   const interior = { ...base, bottom: anchor(field(frameNode, "bottom", "idle.frame"), "idle.frame.bottom", null, true), walk };
+  if (popupFooter?.only === true && interior.bottom.open !== true) fail("idle.frame.popupFooter.only", "belongs to an open box");
   if (maxWidgetRows !== undefined) {
     if (interior.bottom.open !== true) fail("idle.frame.maxWidgetRows", "belongs to an open box");
     if (maxWidgetRows <= anchors.maxTailRows) fail("idle.frame.maxWidgetRows", "must be more than maxTailRows");

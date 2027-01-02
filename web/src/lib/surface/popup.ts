@@ -34,10 +34,15 @@ export interface PopupRead {
   readonly loose?: number;
 }
 
-/** The rows that always stand under an open box (`idle.frame.under`), at most `maxRows` of them. */
+/**
+ * The rows that stand under a popup, at most `maxRows` of them: an open box's own (`idle.frame.under`), which
+ * are always there, or an extension's (`idle.frame.popupFooter`), which are there only with that extension.
+ */
 export interface PopupFooter {
   readonly pattern: RegExp;
   readonly maxRows: number;
+  /** The popup may also stand with none of these rows under it. */
+  readonly optional?: true;
 }
 
 interface CompiledRule {
@@ -76,7 +81,7 @@ export function popupUnder(texts: readonly string[], bottom: number, text: strin
   const footerRows = footer?.maxRows ?? 0;
   while (tail > first && end + 1 - tail < footerRows && footer?.pattern.test(texts[tail - 1]!.trimEnd()) === true) tail--;
   // When a layout names its own footer rows under the popup, at least one footer row must be present.
-  if (footer !== undefined && tail > end) return null;
+  if (footer !== undefined && footer.optional !== true && tail > end) return null;
   if (end < first || tail - first > popups.maxRows) return null;
   const empty = text.trim().length === 0;
   const trimmed = text.trimEnd();
