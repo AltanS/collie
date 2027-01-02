@@ -1,0 +1,20 @@
+  Tip: Maximize usage with GPT-6.1 Sol. Try it on complex work for near-Astra performance at a lower cost.
+
+
+› Review the sample
+
+
+◦ Working (3s • esc to interrupt)
+
+• Queued follow-up inputs
+  ↳ First follow-up
+  ↳ Second follow-up
+    shift+← edit last queued message
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ← for agents · ? for shortcuts                                                                     100% context left
+
+
+
+

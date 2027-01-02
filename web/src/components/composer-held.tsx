@@ -115,6 +115,8 @@ interface HeldCardProps {
    * Absent reads as true.
    */
   canSend?: boolean;
+  canActOnDraft?: boolean;
+  onTerminal?: (() => void) | undefined;
   /** A send from the composer is running; Resend waits so two requests do not race for the box. */
   sending: boolean;
   /** Send for an ended row: again by its id (`resend`), or its text in the box submitted or discarded. True when the bridge took it. */
@@ -144,7 +146,7 @@ function HeldScreen({ lines, wrap }: { lines: StyledLine[]; wrap: boolean }) {
 const CLAMP_ONE = "line-clamp-3";
 const CLAMP_COLLAPSED = "line-clamp-2";
 
-export function HeldCard({ paneId, scope, rows, canAct, canSend = true, sending, onSend, onChanged, onReturn, screen, onSendNow }: HeldCardProps) {
+export function HeldCard({ paneId, scope, rows, canAct, canSend = true, canActOnDraft = true, onTerminal, sending, onSend, onChanged, onReturn, screen, onSendNow }: HeldCardProps) {
   useLocale();
   // The request whose call is in flight: its buttons wait, the others stay live.
   const [busy, setBusy] = useState<string | null>(null);
@@ -221,12 +223,17 @@ export function HeldCard({ paneId, scope, rows, canAct, canSend = true, sending,
     if (row.state !== "ended") return null;
     return (
       <span className="flex items-center gap-1">
-        {canSend && canResend(row) && (
+        {canSend && row.terminalOnly !== true && canResend(row) && (
           <Button type="button" variant="outline" size="sm" className={QUEUED_BUTTON} disabled={disabled || sending} aria-label={t("composer.held.resendAria")} onClick={() => void resend(row)}>
             {t("composer.held.resend")}
           </Button>
         )}
-        {canSend && row.outcome === "typed_not_submitted" && (
+        {row.outcome === "typed_not_submitted" && (!canActOnDraft || row.terminalOnly === true) && onTerminal !== undefined && (
+          <Button type="button" variant="outline" size="sm" className={QUEUED_BUTTON} onClick={onTerminal}>
+            {t("chat.mode.terminal")}
+          </Button>
+        )}
+        {canSend && canActOnDraft && row.terminalOnly !== true && row.outcome === "typed_not_submitted" && (
           <>
             <Button type="button" variant="outline" size="sm" className={QUEUED_BUTTON} disabled={disabled || sending} aria-label={t("composer.held.submitAria")} onClick={() => void settle(row, "submit")}>
               {t("composer.held.submit")}

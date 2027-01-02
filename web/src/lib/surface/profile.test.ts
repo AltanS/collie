@@ -246,7 +246,9 @@ describe("the codex profile (M56 spec 13)", () => {
     expect(nameOf("  ? for shortcuts")).toBeNull();
     expect(nameOf("  ⏵⏵ bypass permissions on (shift+tab to cycle) · 2 background tasks · ↓ to view · ← 11 agents")).toBeNull();
     // Codex names none: its box is not affected.
-    expect(parseProfile(rawCodex()).idle.volatile.below.otherScreens).toBeUndefined();
+    expect(parseProfile(rawCodex()).idle.volatile.below.otherScreens).toEqual([
+      { name: "history search", pattern: "^ {2}reverse-i-search:" },
+    ]);
   });
 
   it("claude: the slash list under the box names its pointed command, in the 2.1.291 and the 2.1.302 layout (field case 2026-10-17)", () => {
@@ -266,7 +268,13 @@ describe("the codex profile (M56 spec 13)", () => {
     expect(pointer.test("❯ /model")).toBe(false);
     expect(pointer.test(" ❯ 1. Yes")).toBe(false);
     expect(entry.test("  model · ctx 3%")).toBe(false);
-    expect(parseProfile(rawCodex()).idle.volatile.below.commandList).toBeUndefined();
+  });
+
+  it("codex: the slash list is anchored to the upper rule", () => {
+    expect(parseProfile(rawCodex()).idle.volatile.below.commandList).toMatchObject({
+      sides: ["above"],
+      aboveEdge: "^─{12,}$",
+    });
   });
 
   it("pi and omp: the slash list under the box names its command without the lead (field case 2026-10-17, 1.22.5)", () => {

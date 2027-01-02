@@ -310,6 +310,7 @@ function parseReceipt(value: JsonValue | undefined): SendReceipt | undefined {
   // `menuSign` is lenient like `late`: a kind this module did not write, or a row that is no index, drops it.
   const menu = menuSignOf(node.menuSign);
   if (menu !== undefined) whole.menuSign = menu;
+  if (node.terminalOnly === true) whole.terminalOnly = true;
   if (node.textAlreadyTyped === true) whole.textAlreadyTyped = true;
   // `foreground` is lenient like `late`: any other value is dropped, and the receipt stays.
   if (node.foreground === "shell") whole.foreground = "shell";

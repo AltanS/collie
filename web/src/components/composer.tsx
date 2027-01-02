@@ -113,7 +113,7 @@ import { isSelfEcho, normalizeDraft } from "@/hooks/use-terminal-draft";
 import { adapterFor } from "@/lib/harness";
 import { useLive } from "@/lib/liveness";
 import { useCatchingUp, useLocked } from "@/lib/idle";
-import { ClearNotice, OfflineDraftNote, TerminalDraftPreview } from "@/components/terminal-draft-preview";
+import { ClearNotice, OfflineDraftNote, TerminalDraftPreview, TerminalOnlyDraft } from "@/components/terminal-draft-preview";
 import { ReportCard } from "@/components/report-card";
 import { SEND_SLOW_MS, SendToast, useHeldThroughExit, useSendToastFade } from "@/components/send-toast";
 import { textToKeySequence } from "@/lib/key-queue";
@@ -375,6 +375,8 @@ interface ComposerProps {
    * polls (useStableTerminalDraft) — non-null only once the same text has held for ~1.5s. Gates the
    * APPEARANCE of the read-only draft preview, so a one-poll blip or an in-flight send never flashes it. */
   terminalDraft: string | null;
+  /** Defined when the shared ruled-frame policy applies. The value reports draft occupancy. */
+  ruledDraft?: boolean | undefined;
   /** The SAME draft, but the RAW per-poll value (pre-stabilisation). Once the preview is showing, its
    * text tracks this live so host typing streams into it, and it unmounts the preview when it goes
    * null. Never written into the input, and never swept by the phone: since M56 spec 06 the bridge
@@ -773,7 +775,7 @@ function lockWordsFor(slot: SendSlot, unreachableWords: string): string | null {
 }
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { paneId, instance, surface, starting = false, unreachableNote, scope, stopOffered = false, agent, canSteer, returnedDraft = false, isShell, cwd, filesDir, mention, onTokenStrip, gone, readOnly, composing, onAnswerDialog, dialogCard = false, text, terminalDraft, rawTerminalDraft, prefs, display, onSent, onKeysSent, onOpenMessages, walkyLinked = false, onDeliverNow, held: heldRows, chatEntries, pullHandle, draftNoticeSlot, expandArea, changesPill, zoomPill, stale, hand = "right", layout = "field", aboveBelt, beltMarks, floatingHint, screen, todos, subagents, jobs, pins, agentView, onViewRequest, unreadState = null, onScreenUnread, onAnswerUnseen, onCannotTell, onCannotTellRing, cannotTellInView, heldScreen, olderMember },
+  { paneId, instance, surface, starting = false, unreachableNote, scope, stopOffered = false, agent, canSteer, returnedDraft = false, isShell, cwd, filesDir, mention, onTokenStrip, gone, readOnly, composing, onAnswerDialog, dialogCard = false, text, terminalDraft, ruledDraft, rawTerminalDraft, prefs, display, onSent, onKeysSent, onOpenMessages, walkyLinked = false, onDeliverNow, held: heldRows, chatEntries, pullHandle, draftNoticeSlot, expandArea, changesPill, zoomPill, stale, hand = "right", layout = "field", aboveBelt, beltMarks, floatingHint, screen, todos, subagents, jobs, pins, agentView, onViewRequest, unreadState = null, onScreenUnread, onAnswerUnseen, onCannotTell, onCannotTellRing, cannotTellInView, heldScreen, olderMember },
   ref,
 ) {
   const revalidator = useRevalidator();
@@ -865,7 +867,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   lockedRef.current = locked;
   // Clear (ADR 0116) is offered while the box holds a draft and no dialog owns the keys. The Surface's own
   // words, so a stale or unreadable read greys it; the keys door and the link are `way.keysSendable`.
-  const clearOffered = way.keysSendable && shownSurface.composer === "draft" && shownSurface.modal === "none";
+  const emptyOnly = ruledDraft !== undefined;
+  const clearOffered = !emptyOnly && way.keysSendable && shownSurface.composer === "draft" && shownSurface.modal === "none";
   const offlineRef = useRef(offline);
   offlineRef.current = offline;
   // The one-line note while Send is off for want of a live read: what happens to the words already
@@ -1102,7 +1105,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // render's fresh closure — the latest-value ref says that outright, as `noticeNoEchoRef` does.
   const clearComposedDraftRef = useRef(clearComposedDraft);
   clearComposedDraftRef.current = clearComposedDraft;
-  const [protocolOffer, setProtocolOffer] = useState<{ text: string; isDraft: boolean; rowsHash: string | null; offers: readonly SendOffer[]; capAck: boolean; draft: OfferDraft | null } | null>(null);
+  const [storedOffer, setProtocolOffer] = useState<{ text: string; isDraft: boolean; rowsHash: string | null; offers: readonly SendOffer[]; capAck: boolean; draft: OfferDraft | null } | null>(null);
   const [uploading, setUploading] = useState(false);
   const activeUploadsRef = useRef(0);
   // Pending-send preview: set when a confirmed send is still not echoed `SEND_SLOW_MS` after the tap, cleared when the
@@ -1325,6 +1328,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // send notice under the box: a notice that came and went there moved the composer and the belt (Altan's
   // phone, 2026-10-24). A `cleared` receipt carries the text it cleared, and the notice offers Restore.
   async function clearBox(): Promise<void> {
+    if (emptyOnly) return;
     const requestId = mintRequestId();
     try {
       const receipt = await api.clearPane(paneId, { requestId }, scope);
@@ -1344,17 +1348,17 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const [restoring, setRestoring] = useState(false);
   async function restoreDraft(): Promise<void> {
     const note = clearNote;
-    if (note === null || note.draft === null || restoring) return;
+    if (emptyOnly || note === null || note.draft === null || restoring) return;
     const keys = textToKeySequence(note.draft.replace(/[\r\n\t]+/gu, " "));
     setRestoring(true);
     setClearNote({ ...note, draft: null });
     try {
-      const res = await api.sendKeys(paneId, keys, scope);
+      const res = await api.sendKeys(paneId, keys, scope, undefined, undefined, undefined, undefined, "restore_draft");
       if (res.ok) {
         setClearNote(null);
         onSent();
       } else {
-        setClearNote((now) => (now === null ? now : { ...now, draft: note.draft }));
+        if (res.code !== "keys.terminal_draft") setClearNote((now) => (now === null ? now : { ...now, draft: note.draft }));
         setStatus(describeApiError(res), "error");
       }
     } catch (e) {
@@ -1712,8 +1716,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // effectiveStable gates the preview's APPEARANCE (stabilised value); effectiveRaw is the live line
   // its text tracks.
   // A sign-in field's text is no draft to take over: it is a secret, and the field may show only its mask.
-  const effectiveStable = secretField ? null : suppressEcho(terminalDraft);
-  const effectiveRaw = secretField ? null : suppressEcho(rawTerminalDraft);
+  const effectiveStable = secretField || emptyOnly ? null : suppressEcho(terminalDraft);
+  const effectiveRaw = secretField || emptyOnly ? null : suppressEcho(rawTerminalDraft);
 
   const startMessage = walky.startMessage;
   // The latest `send`, for the handle's `sendViewTap`: the handle is made once per `startMessage`, and a
@@ -1875,7 +1879,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // `floating` below puts it in the pane view's slot when there is one; otherwise it floats above
   // this composer's own top edge.
   const draftNotice =
-    showPreview && !previewDismissed && effectiveRaw !== null ? (
+    ruledDraft === true && !gone && !screen?.on ? (
+      <div data-slot="terminal-draft-notice" className="pointer-events-none">
+        <TerminalOnlyDraft onOpen={screen?.onToggle} />
+      </div>
+    ) : showPreview && !previewDismissed && effectiveRaw !== null ? (
       <div data-slot="terminal-draft-notice" className="pointer-events-none">
         <TerminalDraftPreview
           text={effectiveRaw}
@@ -1920,6 +1928,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         rows={drawnHeld}
         canAct={!locked}
         canSend={isLead(scope)}
+        canActOnDraft={!emptyOnly}
+        onTerminal={!screen?.on ? screen?.onToggle : undefined}
         sending={sending || starting}
         onSend={resendHeld}
         onChanged={onSent}
@@ -1949,7 +1959,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // while the cleared text is kept, the box reads empty and no dialog owns the keys, so the text is never
   // typed into a dialog or onto a draft.
   const restoreOpen =
-    clearNote !== null && clearNote.draft !== null && clearNote.seenEmpty && way.keysSendable && shownSurface.composer === "empty" && shownSurface.modal === "none";
+    !emptyOnly && clearNote !== null && clearNote.draft !== null && clearNote.seenEmpty && way.keysSendable && shownSurface.composer === "empty" && shownSurface.modal === "none";
   const clearCard =
     clearNote !== null && clearNote.paneId === paneId ? (
       <ClearNotice refusal={clearNote.refusal} onRestore={restoreOpen ? () => void restoreDraft() : null} restoring={restoring} onDismiss={() => setClearNote(null)} />
@@ -2629,7 +2639,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       if (isDraft && !secret && resend === undefined && view === undefined && t.trim() !== "" && composeLine(draftAtSend, sentFrom.chips, isShell).trim() === t.trim() && !secretDraftRef.current && noEchoRef.current === null) {
         calm = startCalm(sentFrom, t, mode, seenUserUuids, sentAt);
       }
-      const plainSend = mode === "send" && rowsHash === null && !capAck && !override && !secret && resend === undefined && view === undefined && when === undefined;
+      const plainSend = !emptyOnly && mode === "send" && rowsHash === null && !capAck && !override && !secret && resend === undefined && view === undefined && when === undefined;
       // The last tap submitted this text from the box and no answer came: this tap asks for that request again.
       const unanswered = plainSend ? unansweredSubmit(base.held, t) : null;
       let res = await sendText(view === undefined ? (unanswered === null ? base : { ...base, mode: "submit", rowsHash: unanswered }) : { ...base, view });
@@ -2665,11 +2675,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         return false;
       }
       const { reply, reading } = res;
-      if (view !== undefined) viewAnswerRef.current = { line: reply.viewLine ?? null, code: null };
+      if (view !== undefined && reply.reason === "terminal_draft") viewAnswerRef.current = { line: null, code: reply.reason };
+      else if (view !== undefined) viewAnswerRef.current = { line: reply.viewLine ?? null, code: null };
       // A send from a view the protocol refused (over the person's draft, at a question, a pane with no
       // profile, a turn, a screen that moved): one quiet line in Collie's words and no offer. The draft in
       // the session's box and the text in this box stay as they are; nothing retries.
-      if (view !== undefined && reply.outcome === "refused") {
+      if (view !== undefined && reply.outcome === "refused" && reading.step !== "terminal") {
         viewAnswerRef.current = { line: null, code: reply.reason };
         setProtocolOffer(null);
         const words = phoneRefusal(translate(viewRefusalKey(reply.reason, reply.detail)));
@@ -2765,7 +2776,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // the box holds). Never a draft, so the box keeps whatever the person is typing now. True when the
   // bridge took it.
   function resendHeld(row: HeldRow, action: HeldAction): Promise<boolean> {
-    if (starting || sending || locked) return Promise.resolve(false);
+    if (starting || sending || locked || row.terminalOnly === true || (emptyOnly && action !== "resend")) return Promise.resolve(false);
     if (action === "resend") return sendThroughProtocol("", false, row.mode, null, false, { oldId: row.requestId, shown: row.text });
     return sendThroughProtocol(row.text, false, action, null);
   }
@@ -2818,6 +2829,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (!sent) returnHeldWords(row.text, paneId);
     return sent;
   }
+
+  const protocolOffer = emptyOnly && storedOffer?.offers.some((offer) => offer === "replace" || offer === "append" || offer === "submit" || offer === "discard")
+    ? null
+    : storedOffer;
 
   // A tap on an offer the last answer made: a new request with a new id, or nothing (`cancel`).
   function onProtocolOffer(offer: SendOffer) {
@@ -2982,7 +2997,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   // something: the Screen when it is not showing, the Keys dock when it can open and is not open.
   const refusalCard = sendRefusal?.toCard === true && onAnswerDialog !== undefined && dialogCard;
   const refusalScreen = sendRefusal?.screen === true && screen !== undefined && !screen.on;
-  const refusalKeys = way.keysOpen && drawer !== "keys";
+  const refusalKeys = sendRefusal?.step !== "terminal" && way.keysOpen && drawer !== "keys";
   // The sign-in field the person closed is one tap away again, from the notice that says it is closed.
   const refusalSecret = secretField && secretClosed;
   const secretOpen = secretField && !secretClosed && !direct.active;
@@ -3008,7 +3023,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         ? stopOffered
         : refusalStep === "emptyBox"
           ? way.keysSendable
-          : refusalStep === "screen" && screen !== undefined && !screen.on;
+          : (refusalStep === "screen" || refusalStep === "terminal") && screen !== undefined && !screen.on;
   // A code's Send again is "Enter it again": nothing of it was kept to send (the M102 review, A).
   const stepWord = refusalStep === "sendAgain" && lastSendRef.current?.secret === true ? translate("cannotTell.enterAgain") : stepLabel(refusalStep);
   function onRefusalStep(): void {
@@ -3020,7 +3035,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       void clearBox();
       return;
     }
-    if (refusalStep === "screen") {
+    if (refusalStep === "screen" || refusalStep === "terminal") {
       screen?.onToggle();
       return;
     }
@@ -4133,7 +4148,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               presets={keyPresets}
               board={keyBoard}
               // `unavailable` is the word a tap on a greyed Clear answers with (M102 spec 11): a dialog, else no draft.
-              clearBox={{ available: clearOffered, unavailable: shownSurface.modal === "none" || shownSurface.modal === "unknown" ? "empty" : "dialog", onClear: clearBox }}
+              {...(emptyOnly ? {} : { clearBox: { available: clearOffered, unavailable: shownSurface.modal === "none" || shownSurface.modal === "unknown" ? "empty" : "dialog", onClear: clearBox } })}
               onQueueChange={setQueuedKeys}
               // While the card of a screen Collie cannot read is open, Enter asks a second tap (M102 spec 03).
               confirmEnter={unreadState !== null}

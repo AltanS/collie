@@ -1,0 +1,16 @@
+eview the sample checklist and keep the summary 
+short and in order
+
+  >_ OpenAI Codex (v0.179.0)
+
+  >_ OpenAI Codex (v0.179.0)
+     C:\work\…\sample-project\checklist-folder
+
+  Tip: Maximize usage with GPT-6.1 Sol. Try it
+  on complex work for near-Astra performance at
+  a lower cost.
+
+────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────
+  ← for agents               100% context left

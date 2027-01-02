@@ -5317,6 +5317,39 @@ describe("outcome at the thumb", () => {
   const refusalText = () => document.querySelector('[data-slot="composer-refusal"]')?.textContent ?? "";
   const header = () => screen.getByTestId("status").textContent ?? "";
 
+  it("offers the terminal for a ruled draft and keeps the phone text", async () => {
+    const openTerminal = vi.fn();
+    const user = await send(() => sendAnswer("x", "refused", "terminal_draft"), {
+      ruledDraft: true,
+      terminalDraft: "terminal text",
+      rawTerminalDraft: "terminal text",
+      screen: { on: false, onToggle: openTerminal },
+    });
+    const notice = screen.getByText("Draft in terminal").parentElement!;
+    expect(notice).not.toHaveTextContent("terminal text");
+    await waitFor(() => expect(refusalText()).toContain("There is already text in the terminal box"));
+    expect(screen.getByRole("textbox")).toHaveValue("hello there");
+    expect(recordedSends()).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Take over|Replace|Submit|Discard|Restore/u })).toBeNull();
+    await user.click(within(notice).getByRole("button", { name: "Terminal view" }));
+    expect(openTerminal).toHaveBeenCalledOnce();
+  });
+
+  it("leaves typed_not_submitted text for the terminal without a second request", async () => {
+    const openTerminal = vi.fn();
+    const user = await send(() => sendAnswer("x", "typed_not_submitted", "changed", { terminalOnly: true }), {
+      ruledDraft: false,
+      screen: { on: false, onToggle: openTerminal },
+    });
+    await waitFor(() => expect(refusalText()).toContain("Your text is still in the terminal box"));
+    expect(screen.getByRole("textbox")).toHaveValue("hello there");
+    expect(screen.queryByRole("button", { name: /Submit|Discard/u })).toBeNull();
+    const notice = screen.getByText("Your text is still in the terminal box. Open the terminal view to send or clear it.").closest<HTMLElement>('[data-slot="notice"]')!;
+    await user.click(within(notice).getByRole("button", { name: "Terminal view" }));
+    expect(openTerminal).toHaveBeenCalledOnce();
+    expect(recordedSends()).toHaveLength(1);
+  });
+
   it("sent: the draft goes, the check flashes, and the header says only Sent", async () => {
     await send(() => sendAnswer("x", "sent"));
     await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue(""));

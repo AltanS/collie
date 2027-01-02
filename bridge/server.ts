@@ -237,6 +237,9 @@ import { redactText } from "./redact.ts";
 import { maskSurface, surfaceRouteBody, type SurfaceShadow } from "./surface/shadow.ts";
 import type { SurfaceTotals } from "./surface/counters.ts";
 import { SURFACE_VERSION } from "../web/src/lib/surface/surface.ts";
+import { ruledComposerFrame } from "../web/src/lib/harness/codex/chrome.ts";
+import { emptyBoxRefusal } from "../web/src/lib/surface/frame.ts";
+import { readRows } from "../web/src/lib/surface/split.ts";
 import { gateFor, isPaneBusy } from "./surface/key-gate.ts";
 import { PANE_BUSY } from "./surface/pane-lock.ts";
 import { BOX_CHANGED, SEND_READ_LINES, type SendProtocol, type SendRequest } from "./surface/protocol.ts";
@@ -3260,7 +3263,7 @@ export function startServer(opts: {
       if (action === "keys" && req.method === "POST") {
         const unbound = await doorKeysUnbound(req, rt.engine, paneId);
         if (unbound !== null) return unbound;
-        return afterPaneInput(rt.engine, await keysPane(herdr, cfg, paneId, req, audit_, device, session, paneReadHint(rt.engine, paneId)));
+        return afterPaneInput(rt.engine, await keysPane(herdr, cfg, paneId, req, audit_, device, session, paneReadHint(rt.engine, paneId), rt.engine.current().agents.find((agent) => agent.paneId === paneId)?.agent));
       }
       if (action === "upload" && req.method === "POST") return uploadPane(cfg, paneId, req, audit_, device, session);
       if (action === "close" && req.method === "POST") {
@@ -7647,6 +7650,7 @@ export async function keysPane(
   device: string | null,
   session: string,
   hint?: MuxReadHint,
+  harness?: string,
 ): Promise<Response> {
   let body: JsonValue;
   try {
@@ -7681,6 +7685,14 @@ export async function keysPane(
       detail: { keys, promptBinding: binding.audit },
     });
     return promptBindingFailure(binding, ae);
+  }
+  if (fields.intent === "restore_draft" && (harness === "codex" || harness === undefined)) {
+    const read = await herdr.readGrid(paneId, { scope: "viewport", lines: SEND_READ_LINES, styling: "preserve" });
+    if (!read.ok || read.value.partial === true) {
+      return json({ ok: false, ...apiError("prompt.read_failed", { mux: herdr.mux, detail: read.ok ? "partial screen" : read.detail }) } satisfies ActionResponse, ae);
+    }
+    const reason = emptyBoxRefusal(ruledComposerFrame(readRows(read.value.text)), "restore");
+    if (reason !== null) return json({ ok: false, ...apiError("keys.terminal_draft"), reason }, ae);
   }
   const keysDetail: AuditDetail = { keys };
   // Assigned, never conditionally spread: an unbound send records no `promptBinding` key.

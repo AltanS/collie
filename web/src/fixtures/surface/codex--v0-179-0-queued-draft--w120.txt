@@ -1,0 +1,10 @@
+• Working (4s • esc to interrupt)
+
+• Queued follow-up inputs
+  ↳ Second message
+    shift+← edit last queued message
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Third message
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2-Sol medium · C:\sample · Review the checklist
+  tab to queue message

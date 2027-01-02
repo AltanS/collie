@@ -88,6 +88,7 @@ export interface SendReply {
    * typed again and no key went out. The person presses Enter on the Keys pad.
    */
   readonly textAlreadyTyped?: true;
+  readonly terminalOnly?: true;
   /**
    * On a `draft_present` refusal: the box's text as the bridge read it, in the read its `rowsHash` covers
    * (ADR 0166), masked. Absent when the bridge could not read the box whole, on a sign-in field, and from
@@ -162,7 +163,7 @@ export function readSendReply(body: JsonValue | undefined): SendReply | null {
     const known = pick(offer, OFFERS);
     return known === null ? [] : [known];
   });
-  return {
+  const reply = {
     outcome: pick(receipt?.outcome, SEND_OUTCOMES),
     reason: pick(receipt?.reason, SEND_REASONS),
     offers,
@@ -180,6 +181,7 @@ export function readSendReply(body: JsonValue | undefined): SendReply | null {
     ...alreadyTypedOf(receipt?.textAlreadyTyped),
     ...draftTextOf(node.draftText, node.draftCut),
   };
+  return receipt?.terminalOnly === true ? { ...reply, terminalOnly: true } : reply;
 }
 
 /** The receipt's `awaitingEventUntil` as the field to spread: a positive finite number of epoch milliseconds, else nothing. */
@@ -303,6 +305,8 @@ export function readHeldCancelAnswer(body: JsonValue | undefined): HeldCancelAns
 
 /** The sentence an answer gets: a key under `composer.protocol.*`. */
 export type SendNote =
+  | "terminalDraft"
+  | "terminalTyped"
   | "sent"
   | "queued"
   | "steered"
@@ -410,10 +414,10 @@ export interface SendReading {
  * breaks a one-line box cannot take, a new sign-in code), and the sentence says what to change.
  * `screen` is the step of a screen Collie cannot read: the person reads it, then uses the Keys pad.
  */
-export type NextStep = "offers" | "card" | "sendAgain" | "stop" | "emptyBox" | "screen" | "field";
+export type NextStep = "offers" | "card" | "sendAgain" | "stop" | "emptyBox" | "screen" | "terminal" | "field";
 
 /** The steps that draw a button of their own in the notice. `offers`, `card` and `field` have theirs already. */
-export const STEP_BUTTONS = ["sendAgain", "stop", "emptyBox", "screen"] as const satisfies readonly NextStep[];
+export const STEP_BUTTONS = ["sendAgain", "stop", "emptyBox", "screen", "terminal"] as const satisfies readonly NextStep[];
 export type StepButton = (typeof STEP_BUTTONS)[number];
 
 /**
@@ -436,6 +440,8 @@ function refusalNote(reason: SendReason | null): SendNote {
       return "bound";
     case "draft_present":
       return "draft";
+    case "terminal_draft":
+      return "terminalDraft";
     case "probe_failed":
       return "probeFailed";
     case "reserved_lead":
@@ -505,7 +511,8 @@ export function sendNote(outcome: SendOutcome | null, reason: SendReason | null)
  * (`sendReceipts.outcome.steered`), as its other outcomes do.
  */
 export type NoteKey =
-  | `composer.protocol.${Exclude<SendNote, "steered" | "steerUnsupported" | "steerNotAllowed" | "unconfirmed" | "noticeKey" | "capConfirm">}`
+  | `composer.protocol.${Exclude<SendNote, "terminalDraft" | "steered" | "steerUnsupported" | "steerNotAllowed" | "unconfirmed" | "noticeKey" | "capConfirm">}`
+  | "apiError.keys.terminal_draft"
   | "composer.protocol.unconfirmedPast"
   | "composer.protocol.capConfirmPast"
   | "composer.protocol.noticeKeyPast"
@@ -514,6 +521,7 @@ export type NoteKey =
   | "composer.steer.steered";
 
 export function noteKey(note: SendNote): NoteKey {
+  if (note === "terminalDraft") return "apiError.keys.terminal_draft";
   switch (note) {
     case "steered":
       return "composer.steer.steered";
@@ -640,6 +648,10 @@ function withOverride(reply: SendReply, offers: readonly SendOffer[], mode: Send
 
 /** What an answer means. `mode` is the request's: a Submit's answer never offers the override. */
 export function readSend(reply: SendReply, mode: SendMode = "send"): SendReading {
+  if (reply.reason === "terminal_draft" || reply.terminalOnly === true) {
+    const note = reply.outcome === "typed_not_submitted" ? "terminalTyped" : "terminalDraft";
+    return { note, clear: false, offers: [], surface: null, detail: null, toCard: false, cap: null, step: "terminal", waits: false };
+  }
   const offers = withOverride(
     reply,
     reply.offers.filter((offer) => offer !== "keys"),
@@ -666,6 +678,7 @@ export function nextStep(reply: SendReply, verdict: Verdict, toCard: boolean, su
   const { outcome, reason } = reply;
   if (outcome === "discarded" || outcome === "held" || outcome === "expired" || outcome === "cancelled") return null;
   // The strip's own buttons are the step: Add, Replace, Cancel; Submit, Discard; Send anyway.
+  if (reason === "terminal_draft" || reply.terminalOnly === true) return "terminal";
   if (verdict.offers.length > 0) return "offers";
   if (toCard) return "card";
   if (outcome === "typed_not_submitted") return "screen";

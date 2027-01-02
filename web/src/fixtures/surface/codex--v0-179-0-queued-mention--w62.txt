@@ -1,0 +1,24 @@
+
+• Working (4s • esc to interrupt)
+  Mentions
+  Files, directories, plugins, skills and tasks
+
+   All Results   Filesystem Only   Plugins
+
+  REVIEW
+
+› Review Agent          Find actionable bugs in code …  Skill
+  Review the checklist  C:\workspace\project\sample…  Task
+  review-agent          workspace-sample\skills\.syst…  Dir
+  SKILL.md              workspace-sample\skills\.syst…  File
+  agents                workspace-sample\skills\.syst…  Dir
+  openai.yaml           workspace-sample\skills\.syst…  File
+
+
+
+  enter/tab insert · esc close · ↑/↓ select · ←/→ filter
+──────────────────────────────────────────────────────────────
+› @REVIEW
+──────────────────────────────────────────────────────────────
+  GPT-6.2-Sol medium · C:\workspace\project\sample\cache ·
+  Review the checklist

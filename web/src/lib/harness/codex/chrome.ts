@@ -1,7 +1,6 @@
-// Codex's chrome is boxless: a `› ` prompt row (wrapping onto two-space-indented continuation
-// rows) with the dot-separated status row beneath, sitting at the buffer tail. The dialogs
-// (trust / approval / ask) REPLACE that pair entirely — their own footer becomes the tail — so
-// locating the composer is also the composer-vs-modal discriminator. Pure; no pane access.
+// Codex 0.174 and 0.179 draw a pair of rules around the prompt. That layout uses the Surface
+// profile's frame and modal cues. The older layout has a bare prompt and a status row below it.
+// The older tail walk is described below. Pure; no pane access.
 //
 // THE COMPOSER IS FOUND BY ITS OWN MARKS, NOT BY COUNTING THE ROWS BETWEEN THEM (the rule ADR 0048
 // set for Claude's box, applied here). The two marks are the status row as the last non-blank row
@@ -17,8 +16,9 @@
 // an echo if the live prompt row is ever missing. MAX_DRAFT_ROWS is a defence bound on how far the
 // walk reaches, not the thing that decides whether the composer exists.
 
-import { trimTrailingBlank, type StyledLine } from "../../blocks";
-import { findInputFrame, readIsUnstyled } from "../../surface/frame";
+import { sliceStyledLine, trimTrailingBlank, type StyledLine } from "../../blocks";
+import { readCuesFor } from "../../surface/cues";
+import { coveredFrame, findInputFrame, frameEdge, otherScreenUnder, readIsUnstyled, type Frame, type FrameRow } from "../../surface/frame";
 import { requireProfile } from "../../surface/profile";
 import {
   isBlank,
@@ -35,7 +35,7 @@ import {
 } from "./markers";
 
 export interface ComposerBox {
-  /** First row of the composer band: the prompt row, or the starfield rows directly above it. */
+  /** First row of the composer band, including its top rule or starfield when present. */
   top: number;
   /** The `› ` prompt row. */
   promptRow: number;
@@ -45,10 +45,20 @@ export interface ComposerBox {
   /** The last row the status row wrapped onto on a narrow pane (#838, {@link wrappedStatus}). Absent
    *  on a status row of one row. */
   statusLast?: number;
+  /** The shared frame for the layout that puts its status below the lower rule. */
+  framed?: Frame;
 }
 
 /** The Codex profile's idle block: the frame module reads the same screen with it. */
 const CODEX_IDLE = requireProfile("codex").idle;
+const RULE_FRAME = CODEX_IDLE.frameAlternates?.find((frame) => frame.ruledHint !== undefined);
+const RULE_HINT = RULE_FRAME?.ruledHint === undefined ? null : new RegExp(RULE_FRAME.ruledHint, "du");
+const RULE_IDLE = RULE_FRAME === undefined ? null : { ...CODEX_IDLE, frame: RULE_FRAME, frameAlternates: undefined };
+
+/** Read the ruled box even when a popup or history search owns the keys. */
+export function ruledComposerFrame(rows: readonly FrameRow[]): Frame | null {
+  return RULE_IDLE === null ? null : findInputFrame(rows, RULE_IDLE);
+}
 
 /**
  * The first row of the status row that ends at `last`, when it wrapped there on a narrow pane (#838), or
@@ -116,6 +126,16 @@ const POINTED_OPTION = /^\d{1,2}\. /u;
 
 /** The composer at the buffer tail, or null (a dialog owns the screen, or the frame is torn). */
 export function locateComposer(lines: StyledLine[]): ComposerBox | null {
+  if (RULE_IDLE !== null) {
+    const framed = ruledComposerFrame(lines);
+    if (framed !== null) {
+      if (coveredFrame(lines, framed, RULE_IDLE) || otherScreenUnder(lines, framed, RULE_IDLE)) return null;
+      if (readCuesFor(lines, framed, RULE_IDLE).strength !== "none") return null;
+      const footer = framed.volatile.footer;
+      return { top: framed.top, promptRow: framed.interior.prompt, framed, statusRow: framed.bottom + 1, statusLast: footer?.last ?? framed.bottom };
+    }
+  }
+
   const clean = lines.map(withoutSparkles);
   const texts = clean.map((l) => rstrip(lineText(l)));
   // A read with no styling anywhere (herdr-core): the status and hint rows are read by their text.
@@ -133,6 +153,10 @@ export function locateComposer(lines: StyledLine[]): ComposerBox | null {
     const body = promptText(t);
     if (body !== null) {
       if (plain && POINTED_OPTION.test(body)) return null;
+      // A bare transcript rule may touch a legacy prompt. When it does, the old gap above the
+      // status and the unpainted rule distinguish it from a torn box on a styled read.
+      if (RULE_IDLE !== null && i > 0 && frameEdge(texts[i - 1]!, RULE_IDLE) === "bottom" &&
+          (plain || !readIsUnstyled([lines[i - 1]!]) || !isBlank(texts[statusRow - 1]!))) return null;
       const box = { top: bandTop(lines, texts, i), promptRow: i, statusRow };
       return statusRow === statusLast ? box : { ...box, statusLast };
     }
@@ -183,7 +207,17 @@ export function stripChrome(lines: StyledLine[]): StyledLine[] {
 export function extractStatusLines(lines: StyledLine[]): StyledLine[] {
   const box = locateComposer(lines);
   if (box === null) return [];
-  return lines.slice(box.statusRow, (box.statusLast ?? box.statusRow) + 1).map(withoutSparkles);
+  const status: StyledLine[] = [];
+  for (const line of lines.slice(box.statusRow, (box.statusLast ?? box.statusRow) + 1)) {
+    const hint = box.framed === undefined || RULE_HINT === null ? null : RULE_HINT.exec(rstrip(lineText(line)));
+    if (hint === null) {
+      status.push(withoutSparkles(line));
+      continue;
+    }
+    const right = hint.indices?.groups?.status;
+    if (right !== undefined) status.push(withoutSparkles(sliceStyledLine(line, ...right)));
+  }
+  return status;
 }
 
 /**
@@ -197,7 +231,7 @@ export function extractStatusLines(lines: StyledLine[]): StyledLine[] {
  */
 export function extractInputDraft(lines: StyledLine[]): string | null {
   const box = locateComposer(lines);
-  if (box === null) return null;
+  if (box === null || box.framed?.emptyOnly === true) return null;
   const clean = lines.map(withoutSparkles);
   const texts = clean.map((l) => rstrip(lineText(l)));
   const first = promptText(texts[box.promptRow]!) ?? "";
@@ -212,7 +246,7 @@ export function extractInputDraft(lines: StyledLine[]): string | null {
   return draft;
 }
 
-/** Typing reaches the composer only when the composer is on screen — every dialog replaces it. */
+/** Typing needs a complete composer whose keyboard is free of dialogs. */
 export function composerReady(lines: StyledLine[]): boolean {
   return locateComposer(lines) !== null;
 }
@@ -226,10 +260,10 @@ export function composerReady(lines: StyledLine[]): boolean {
 export function composerPrompt(lines: StyledLine[]): string | null {
   const box = locateComposer(lines);
   if (box === null) return null;
-  for (let i = box.promptRow; i < box.statusRow; i++) {
+  let end = box.framed?.bottom ?? box.statusRow;
+  for (let i = box.promptRow; i < end; i++) {
     if (lines[i]!.segments.some(isSparkle)) return null;
   }
-  let end = box.statusRow;
   while (end > box.promptRow + 1 && isBlank(lineText(lines[end - 1]!))) end--;
   return lines
     .slice(box.promptRow, end)

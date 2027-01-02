@@ -1,0 +1,16 @@
+  Tip: Maximize usage with GPT-6.1 Sol. Try it on complex work
+  for near-Astra performance at a lower cost.
+
+
+› Review the sample
+
+
+• Working (2s • esc to interrupt)
+
+• Queued follow-up inputs
+  ↳ First follow-up
+    shift+← edit last queued message
+──────────────────────────────────────────────────────────────
+› Second follow-up
+──────────────────────────────────────────────────────────────
+  tab to queue message                     100% context left

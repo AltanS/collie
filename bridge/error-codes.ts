@@ -56,6 +56,7 @@ export const ERROR_CODES = {
   "reply.send_failed": "{reason}",
   /** The multiplexer refused the key batch. */
   "keys.send_failed": "{reason}",
+  "keys.terminal_draft": "There is already text in the terminal box. Open the terminal view to send or clear it.",
   /**
    * The keys left, and the multiplexer did not confirm them in time: they may still land. NOT a
    * failure, and the phone must not resend on it; the next read of the pane shows what happened.

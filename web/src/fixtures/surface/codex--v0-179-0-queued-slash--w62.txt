@@ -1,0 +1,14 @@
+
+• Working (3s • esc to interrupt)
+
+• Queued follow-up inputs
+  ↳ Second message
+    shift+← edit last queued message
+› /status      show current session configuration and token
+               usage
+  /statusline  configure which items appear in the status line
+──────────────────────────────────────────────────────────────
+› /status
+──────────────────────────────────────────────────────────────
+  GPT-6.2-Sol medium · C:\workspace\project\sample\cache ·
+  Review the checklist

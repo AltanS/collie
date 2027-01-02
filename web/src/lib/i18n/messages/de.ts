@@ -638,6 +638,7 @@ export const de: Dictionary = {
   "composer.protocol.draft": "Im Feld steht schon ein Entwurf. Ergänzen, ersetzen oder abbrechen.",
   "composer.protocol.draftIsReturned": "Deine wartende Nachricht ist als Entwurf zurück im Agenten. Nutze ihre Karte.",
   "composer.protocol.draftCommand": "Das Feld enthält bereits einen Entwurf. Ersetze ihn oder brich ab.",
+  "composer.protocol.terminalTyped": "Dein Text steht noch im Eingabefeld des Terminals. Öffne die Terminalansicht, um ihn zu senden oder zu löschen.",
   "composer.protocol.typed": "Dein Text steht im Feld, aber Enter wurde nicht gedrückt. Absenden oder verwerfen.",
   "composer.protocol.unconfirmed": "Collie kann diesen Bildschirm nicht lesen. Prüfe den Bereich und tippe dann auf Hier tippen.",
   "composer.protocol.unconfirmedPast": "Collie kann diesen Bildschirm nicht lesen. Prüfe das Pane und tippe dann auf Trotzdem senden.",
@@ -2042,6 +2043,7 @@ export const de: Dictionary = {
   "apiError.reply.not_submitted":
     "Nachricht wurde in das Pane eingefügt, aber nicht gesendet. Bitte Pane vor erneutem Senden prüfen.",
   "apiError.reply.send_failed": "Nachricht konnte nicht gesendet werden: {reason}",
+  "apiError.keys.terminal_draft": "Im Eingabefeld des Terminals steht bereits Text. Öffne die Terminalansicht, um ihn zu senden oder zu löschen.",
   "apiError.keys.send_failed": "Tasteneingaben konnten nicht gesendet werden: {reason}",
   "apiError.keys.unconfirmed": "Die Tasteneingaben wurden nicht rechtzeitig bestätigt und können noch ankommen. Bitte Pane vor erneutem Senden prüfen.",
   "apiError.prompt_changed":

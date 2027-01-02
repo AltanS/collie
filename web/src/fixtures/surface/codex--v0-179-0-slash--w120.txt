@@ -1,0 +1,12 @@
+[1m[22m[1m[22m[1m[7m› /model         [0m[1m[22m[1m[22m[1m[7m[22mGPT-6.2-Sol · choose model and reasoning effort[0m
+  [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m/fast[0m          [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m2x speed, increased usage[0m
+  [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m/presets[0m       [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2mrun or save reusable prompts and slash commands[0m
+  [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m/ide[0m           [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m[2minclude current selection, open files, and other context from your IDE[0m
+  [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m[2m[22m/permissions[0m   [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m[2m[22m[2mchoose what Codex is allowed to do[0m
+  [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m[2m[22m[2m[22m/keymap[0m        [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m[2m[22m[2m[22m[2mremap TUI shortcuts[0m
+  [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m[2m[22m[2m[22m[2m[22m/vim[0m           [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m[2m[22m[2m[22m[2m[22m[2mtoggle Vim mode for the composer[0m
+  [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m[2m[22m[2m[22m[2m[22m[2m[22m/experimental[0m  [1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m[2m[22m[2m[22m[2m[22m[2m[22m[2mtoggle experimental features[0m
+[1m[22m[2m[22m[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+[1m›[0m[1m[22m [0m[1m[22m[1m[22m[1m[7m[22m[1m[22m[27m[2m[22m[2m[22m[2m[22m[2m[22m[2m[22m[2m[22m[2m[22m/[0m
+[1m[22m[2m[22m[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[0m
+  [38;5;223mGPT-6.2-Sol medium [0m· [38;5;151mC:\sample[0m

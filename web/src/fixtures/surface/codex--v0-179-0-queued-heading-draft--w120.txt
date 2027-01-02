@@ -1,0 +1,16 @@
+
+• Working (2s • esc to interrupt)
+
+• Queued follow-up inputs
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Line zero
+  Line one
+  Line two
+  Line three
+  Line four
+  Line five
+  Line six
+  Line seven
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2-Sol medium · C:\workspace\examples\demo-capture · Review the checklist
+  tab to queue message

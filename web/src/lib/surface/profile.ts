@@ -282,6 +282,8 @@ export interface CommandListRows {
    * is read and rests on the typed command. Needs the side `above`. Optional.
    */
   readonly inEdgeRun?: boolean;
+  /** Top edge for an attached list. A blank row must bound its complete run above the edge. */
+  readonly aboveEdge?: string;
   /**
    * The harness paints a bracketed argument hint (` [<model-id>]`) after a complete command in
    * the box, in the bottom rule's colour, and takes it away the moment an argument is typed: it
@@ -516,6 +518,10 @@ export interface FrameLayout {
    * every one must match: an extension's footer under a blank-topped prompt row. Optional.
    */
   readonly under?: string;
+  /** A closed ruled box with an indented footer. This exact key hint can replace the blank row above. */
+  readonly ruledHint?: string;
+  /** Only Send and Command may start typing here, from an empty box. */
+  readonly emptyOnly?: true;
   /**
    * The interior walk only, with `under`. True when a PAINTED footer passes the `under` test too,
    * whatever its words: a row straight under the bottom edge whose first visible run has a foreground
@@ -1623,10 +1629,12 @@ function commandList(value: JsonValue | undefined): CommandListRows {
   const withStaleOnly = node.staleWhenEmpty === true ? { ...withLeadOpens, staleWhenEmpty: true } : withLeadOpens;
   const withFill = node.pointerFill === true ? { ...withStaleOnly, pointerFill: true } : withStaleOnly;
   const withStale = node.inEdgeRun === true ? { ...withFill, inEdgeRun: true } : withFill;
-  if (node.notForText === undefined) return withStale;
+  const withEdge: CommandListRows = node.aboveEdge === undefined ? withStale : { ...withStale, aboveEdge: pattern(node.aboveEdge, `${path}.aboveEdge`).source };
+  if (withEdge.aboveEdge !== undefined && !(withSides.sides ?? ["under", "above"]).includes("above")) fail(`${path}.aboveEdge`, 'needs the side "above"');
+  if (node.notForText === undefined) return withEdge;
   const notFor = pattern(node.notForText, `${path}.notForText`);
   if (notFor.test("")) fail(`${path}.notForText`, "must not match an empty text");
-  return { ...withStale, notForText: notFor.source };
+  return { ...withEdge, notForText: notFor.source };
 }
 
 /** `commandList.namespaces`: unique words with no space in them. */
@@ -1912,7 +1920,7 @@ function parseFrame(frameNode: JsonObject): FrameLayout {
   const scrolled = frameNode.scroll === undefined ? withHints : { ...withHints, scroll: parseScroll(frameNode.scroll, maxDraftRows) };
   const base = { ...scrolled, ...parseAnswerBox(frameNode) };
   if (walk === "edges") {
-    for (const key of ["rows", "trailer", "continuation", "ownPrompt", "maxWidgetRows", "secret"] as const) {
+    for (const key of ["rows", "trailer", "continuation", "ruledHint", "emptyOnly", "ownPrompt", "maxWidgetRows", "secret"] as const) {
       if (frameNode[key] !== undefined) fail(`idle.frame.${key}`, "belongs to the interior walk");
     }
     const edgeBottom = anchor(field(frameNode, "bottom", "idle.frame"), "idle.frame.bottom", null, true);
@@ -1936,7 +1944,11 @@ function parseFrame(frameNode: JsonObject): FrameLayout {
   }
   const withRows = frameNode.rows === undefined ? interior : { ...interior, rows: pattern(frameNode.rows, "idle.frame.rows").source };
   const withTrailer = frameNode.trailer === undefined ? withRows : { ...withRows, trailer: parseTrailer(frameNode.trailer) };
-  const withUnder = frameNode.under === undefined ? withTrailer : { ...withTrailer, under: pattern(frameNode.under, "idle.frame.under").source };
+  const ruledHint = frameNode.ruledHint === undefined ? undefined : pattern(frameNode.ruledHint, "idle.frame.ruledHint").source;
+  if (ruledHint !== undefined && (interior.bottom.open === true || frameNode.under !== undefined)) fail("idle.frame.ruledHint", "needs a closed box without under");
+  const withRule: FrameLayout = ruledHint === undefined ? withTrailer : { ...withTrailer, ruledHint };
+  const withPolicy = frameNode.emptyOnly === true ? { ...withRule, emptyOnly: true as const } : withRule;
+  const withUnder = frameNode.under === undefined ? withPolicy : { ...withPolicy, under: pattern(frameNode.under, "idle.frame.under").source };
   if (frameNode.underPainted !== undefined && frameNode.underPainted !== true && frameNode.underPainted !== false) {
     fail("idle.frame.underPainted", "must be true or false");
   }

@@ -34,6 +34,7 @@ export const SEND_REASONS = [
   "busy",
   "not_free",
   "draft_present",
+  "terminal_draft",
   "probe_failed",
   "reserved_lead",
   "unconfirmed",
@@ -306,6 +307,8 @@ export interface SendReceipt {
    * time. The person presses Enter on the key pad. Absent otherwise.
    */
   readonly textAlreadyTyped?: true;
+  /** The text stayed in a box that only takes automated sends from empty. */
+  readonly terminalOnly?: true;
   /**
    * Set on a blind send (no profile) whose screen showed an agent's input box or footer that a dead agent
    * left, and that went in as a shell send because the multiplexer's live foreground read named the pane's
@@ -485,6 +488,7 @@ export const HELD_CAUSES = ["turn_running", "not_free", "bound", "draft_present"
 export type HeldCause = (typeof HELD_CAUSES)[number];
 
 export interface HeldRow {
+  readonly terminalOnly?: true;
   readonly requestId: string;
   readonly mode: SendMode;
   readonly text: string;
@@ -607,6 +611,7 @@ export const STALE_SCREEN = "The screen shows an input box that does not take ke
  * A command onto a draft (`command`) is offered Replace and Cancel only: Add would send the draft with the command at its end.
  */
 export function offersFor(outcome: SendOutcome, reason: SendReason | undefined, framed: boolean, command = false): SendOffer[] {
+  if (reason === "terminal_draft") return [];
   // An override typed on a screen Collie could not read (M102 spec 12): Collie presses no key there, Enter included.
   if (outcome === "typed_not_submitted" && reason === "override") return ["keys"];
   if (outcome === "refused" && reason === "draft_present") return framed ? (command ? ["replace", "cancel"] : ["append", "replace", "cancel"]) : ["keys"];

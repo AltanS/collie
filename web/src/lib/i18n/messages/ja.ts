@@ -620,6 +620,7 @@ export const ja: Dictionary = {
   "composer.protocol.draft": "入力欄にはすでに下書きがあります。追加、置換、またはキャンセルしてください。",
   "composer.protocol.draftIsReturned": "キューのメッセージが下書きとしてエージェントに戻っています。そのカードを使ってください。",
   "composer.protocol.draftCommand": "入力欄にはすでに下書きがあります。置き換えるか、キャンセルしてください。",
+  "composer.protocol.terminalTyped": "入力したテキストはターミナルの入力欄に残っています。送信または消去するには、ターミナルビューを開いてください。",
   "composer.protocol.typed": "テキストは入力欄にありますが、Enter は押されていません。送信するか破棄してください。",
   "composer.protocol.unconfirmed": "Collie はこの画面を読めません。ペインを確認してから「ここに入力」をタップしてください。",
   "composer.protocol.unconfirmedPast": "Collie はこの画面を読み取れません。ペインを確認してから「それでも送信」をタップしてください。",
@@ -2017,6 +2018,7 @@ export const ja: Dictionary = {
   "apiError.reply.not_submitted":
     "メッセージはペインに入力されましたが送信されていません。再送前にペインを確認してください。",
   "apiError.reply.send_failed": "メッセージの送信に失敗しました: {reason}",
+  "apiError.keys.terminal_draft": "ターミナルの入力欄にはすでにテキストがあります。送信または消去するには、ターミナルビューを開いてください。",
   "apiError.keys.send_failed": "キーの送信に失敗しました: {reason}",
   "apiError.keys.unconfirmed": "キーの送信が時間内に確認できませんでした。まだ届く可能性があります。再送前にペインを確認してください。",
   "apiError.prompt_changed": "送信前に画面が変更されました。ペインを確認してください。",

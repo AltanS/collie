@@ -324,7 +324,7 @@ import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
 import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { snowless } from "../../web/src/lib/surface/snow.ts";
-import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
+import { boxInk, emptyBoxRefusal, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
 import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInPending, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
 import { liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
 import type { AboveNotice } from "../../web/src/lib/surface/notice.ts";
@@ -1114,8 +1114,9 @@ function plainOf(row: FrameRow): string {
   return out.trimEnd();
 }
 
-/** The rows with each row the profile names as a footer row (`frame.volatile.named`) read as blank. */
+/** Without the ruled footer or the profile's named footer rows. */
 function withoutNamedRows(rows: readonly FrameRow[], frame: Frame | null): readonly FrameRow[] {
+  if (frame?.ruled === true) return rows.slice(0, frame.bottom + 1);
   if (frame === null || frame.volatile.named.length === 0) return rows;
   const named = new Set(frame.volatile.named.map((hit) => hit.row));
   return rows.map((row, i) => (named.has(i) ? { segments: [] } : row));
@@ -1282,13 +1283,14 @@ function framedCueGrew(before: Snap, after: Snap): boolean {
  * The cue check of a `command`, in a turn or not. Its popup fills the rows under the box and reads as a
  * pointer list there (the generic cues of the rows under the frame and of the bare cluster), while the
  * Surface claims no modal and the cue read with the frame stays put (lab fixtures
- * claude--autocomplete-slash-short, claude-lab--working-popup-open--w82). So only those rows are
- * excused: the Surface's claim of a modal over a found box, and a cue that grew inside the frame, still
- * fail. A dialog drawn under the box makes the Surface claim it.
+ * claude--autocomplete-slash-short, claude-lab--working-popup-open--w82). A verified attached list
+ * above the box accounts for the Surface's unreadable modal alone. A different screen or a cue
+ * that grew inside the frame still stops the command.
  */
-function commandCueGrew(before: Snap, after: Snap): boolean {
+function commandCueGrew(before: Snap, after: Snap, ownAttachedList: boolean): boolean {
   if (commandPopup(after)) return false;
-  return modalAtBox(after) || CUE_RANK[after.cueStrength] > CUE_RANK[before.cueStrength];
+  const modal = modalAtBox(after) && !(ownAttachedList && after.surface.modal === "unreadable" && after.otherScreen === null);
+  return modal || CUE_RANK[after.cueStrength] > CUE_RANK[before.cueStrength];
 }
 
 /**
@@ -1915,7 +1917,8 @@ const NO_BELOW: BelowRows = { count: 0, hints: [], counted: [] };
  * The hint rows and the rows that count are kept by text, for {@link belowCount}.
  */
 function readBelow(texts: readonly string[], frame: Frame | null, hints: readonly RegExp[], list: CommandListRead | null = null, popup: PopupRead | null = null, chrome: ReadonlySet<number> = new Set()): BelowRows {
-  if (frame === null) return NO_BELOW;
+  // A ruled footer can rewrap as soon as typing replaces the hint. The frame already checked its shape.
+  if (frame === null || frame.ruled === true) return NO_BELOW;
   const hinted: string[] = [];
   const counted: string[] = [];
   for (let i = frame.bottom + 1; i < texts.length; i++) {
@@ -1972,7 +1975,10 @@ function otherScreenOf(texts: readonly string[], frame: Frame | null, screens: r
  * it there once the command is typed, and it may reach past the band.
  */
 function transcriptAbove(snap: Snap, frame: Frame): string[] {
-  const band = frame.volatile.above === null ? frame.top : frame.volatile.above.first;
+  // A ruled box's blank separator already marks the end of the transcript. Keep the row before
+  // it so the same transcript still matches when an attached list appears over the box.
+  const blankBoundary = frame.ruled === true && snap.texts[frame.top - 1]?.trim() === "";
+  const band = blankBoundary ? frame.top : (frame.volatile.above?.first ?? frame.top);
   const end = snap.ownList?.side === "above" ? Math.min(band, snap.ownList.first) : band;
   // A profile whose rows above may tick in place or carry falling snow (`idle.volatile.above.ticks`, `snow`):
   // a counter or a flake that moved is no moved screen.
@@ -2663,6 +2669,7 @@ const LIST_ELSEWHERE = "The command list at the box pointed at another command, 
 const SUBMIT_ELSEWHERE = "The command list at the box points at another command, so Enter was not pressed. Discard the text, or pick the command with the keys.";
 /** The detail of a typed command with a typeahead popup open under the box: Enter would act on the popup. */
 const POPUP_AT_ENTER = "A popup is open under the box, and Enter would act on it, so Enter was not pressed. Submit the text, or discard it.";
+const OCCUPIED_ABOVE = "The rows above the input box do not prove that it has the keys. Check the terminal.";
 /** The detail of a send whose S1 read showed a turn that started after S0, one the turn rule would refuse or hold (PR 491). */
 const TURN_STARTED = "A turn started while the text was typed, so Enter was not pressed. The text is in the box. Submit it when the turn ends.";
 
@@ -4196,7 +4203,7 @@ export class SendProtocol {
     if (stored !== undefined) {
       // A command's draft refusal offers no Add on a replay either: the same rule, read from the same request.
       const command = stored.reason === "draft_present" && draftCommand(request, await this.deps.profile(target.harness, target.paneId));
-      const replay: SendAnswer = { receipt: stored, offers: offersFor(stored.outcome, stored.reason, stored.profileId !== null, command), replayed: true };
+      const replay: SendAnswer = { receipt: stored, offers: stored.terminalOnly === true ? [] : offersFor(stored.outcome, stored.reason, stored.profileId !== null, command), replayed: true };
       // A send a crash cut short: read the pane now and report it beside the stored receipt. One cut
       // short after its first key (`interrupted`, M102 spec 16) also carries the rows now: text may be in the box.
       if (stored.outcome !== "unknown" || (stored.reason !== "crash" && stored.reason !== "interrupted")) return replay;
@@ -4441,7 +4448,10 @@ export class SendProtocol {
 
   /** The phone's rows for a pane's held requests, oldest first (the snapshot carries them). */
   heldOf(session: string, paneId: string): HeldRow[] {
-    return this.deps.holds?.list(session, paneId).map((entry) => heldRow(entry, this.now())) ?? [];
+    return this.deps.holds?.list(session, paneId).map((entry) => {
+      const row = heldRow(entry, this.now());
+      return this.deps.store.get(entry.id)?.receipt?.terminalOnly === true ? Object.assign(row, { terminalOnly: true as const }) : row;
+    }) ?? [];
   }
 
   /** The hold queue's view of a pane, made on first use. */
@@ -5119,6 +5129,7 @@ export class SendProtocol {
     if (state.overrode) receipt.word = "override";
     if (state.draftSeen === true) receipt.draftSeen = true;
     if (state.textAlreadyTyped === true) receipt.textAlreadyTyped = true;
+    if (outcome === "typed_not_submitted" && state.marks.s0?.frame?.emptyOnly === true) receipt.terminalOnly = true;
     if (outcome === "refused" && note?.menuSign !== undefined) receipt.menuSign = note.menuSign;
     else if (state.pastSign !== undefined) receipt.menuSign = { kind: state.pastSign.kind, row: state.pastSign.row };
     // The agent's own word may still settle an `unknown` (M102 spec 13): its window, when one is open.
@@ -5504,7 +5515,7 @@ export class SendProtocol {
     }
     this.count(state, receipt, end.extra.surface);
     const framed = end.extra.framed ?? (state.marks.s0?.frame ?? null) !== null;
-    return answerWith({ receipt, offers: end.extra.offers ?? offersOf(outcome, receipt.reason, framed, end.extra.surface) }, end.extra);
+    return answerWith({ receipt, offers: receipt.terminalOnly === true ? [] : end.extra.offers ?? offersOf(outcome, receipt.reason, framed, end.extra.surface) }, end.extra);
   }
 
   /**
@@ -5602,9 +5613,11 @@ export class SendProtocol {
    * the start of the typed text and shorter than before. Any other read stops it at once, with what it
    * did so far. A dialog that ended the send (`modal_cue`) gets no key. An empty box ends the send
    * `refused` (`changed`): nothing of it stayed, and the message waits in the inbox.
+   * A box Collie sends into only while it is empty (`emptyOnly`) gets no key: its text may be edited there,
+   * and the comparison ignores white space.
    */
   private async takeMailBack(state: RunState, end: Ended): Promise<Ended> {
-    if (end.reason === "modal_cue" || state.match === null) return end;
+    if (end.reason === "modal_cue" || state.match === null || state.marks.s0?.frame?.emptyOnly === true) return end;
     const typed = wsFree(sendLines(state.request.text).join(""));
     const key = state.match.profile.keys.clear.key;
     this.stretch(state, CLEAR_BOUND.ms);
@@ -6129,6 +6142,12 @@ export class SendProtocol {
 
   /** What every S0 read is held to before the mode's own rule: a held request's answer box, the manual Send's turn rule, the pane's generation. */
   private atS0(state: RunState, s0: Snap): void {
+    this.requireEmptyBox(state, s0);
+
+    if (s0.frame?.emptyOnly === true && (s0.otherScreen !== null || s0.surface.modal !== "none")) throw notFree(state, s0);
+    if (s0.frame?.coveredAbove === true) {
+      throw new Ended("refused", "not_free", { surface: s0.surface, framed: true, rowsHash: s0.rowsHash, detail: OCCUPIED_ABOVE });
+    }
     // A held request is a message for the agent, in every mode a release runs (a send, a command, a
     // Replace): a box that answers the agent's question would take it as the answer. It waits. So does
     // every request that is no person's own send from the phone (a walky talky message, a hook, the
@@ -7442,7 +7461,7 @@ export class SendProtocol {
           : state.manual
             ? manualOutsideUnchanged(s0, snap)
             : outsideUnchanged(s0, snap, aboveLosesText(state)) || this.aboveMovedInTurn(state, s0, snap);
-        if (!holdsProbe) return "fail";
+        if (!holdsProbe || (snap.frame?.ruled === true && snap.otherScreen !== null)) return "fail";
         if (outside) return "pass";
         // A cue or another count of rows under the box may be one frame; rows above that moved are not.
         return inBox && (cueAppeared(s0, snap) || !belowKept(s0, snap)) ? strike(snap) : "fail";
@@ -7518,6 +7537,7 @@ export class SendProtocol {
     const gone = (snap: Snap): Verdict => {
       if (s0.frame !== null) {
         if (snap.frame === null) return "wait";
+        if (snap.frame.ruled === true && snap.otherScreen !== null) return "fail";
         return boxText(snap.frame) === boxText(s0.frame) ? "pass" : "wait";
       }
       return snap.plain.join("\n") === s0.plain.join("\n") ? "pass" : "wait";
@@ -7529,6 +7549,13 @@ export class SendProtocol {
       throw failed(unproven ? unconfirmedClean(probe) : "Backspace did not give the box back as it was.", back.snap);
     }
     return { landing, base: s0 };
+  }
+
+  private requireEmptyBox(state: RunState, snap: Snap): void {
+    const reason = emptyBoxRefusal(snap.frame, state.request.mode);
+    if (reason !== null) {
+      throw new Ended("refused", reason, { surface: snap.surface, framed: true, rowsHash: snap.rowsHash });
+    }
   }
 
   /**
@@ -7547,6 +7574,7 @@ export class SendProtocol {
       if (err instanceof Ended && err.outcome === "refused") return null;
       throw err;
     }
+    this.requireEmptyBox(state, fresh);
     if (fresh.frame === null || fresh.surface.turn !== "idle" || fresh.surface.modal !== "none") return null;
     if (boxText(fresh.frame) !== boxText(s0.frame)) return null;
     if (cueAppeared(s0, fresh) || belowCount(s0, fresh) > s0.below) return null;
@@ -7693,6 +7721,15 @@ export class SendProtocol {
     const judge = (snap: Snap): Verdict => {
       if (belowMovedAlone(earlier, snap)) state.belowMoved = true;
       earlier = snap;
+      const occupiedAbove = snap.frame?.coveredAbove === true;
+      const ownAttachedList = occupiedAbove && snap.otherScreen === null &&
+        state.request.mode === "command" && s0.frame !== null && isFree(s0.surface) &&
+        snap.commandList?.side === "above" && snap.commandList.pointed === prefix + lines.join("");
+      if (occupiedAbove && !ownAttachedList) {
+        why = "modal_cue";
+        elsewhere = popupOpen = false;
+        return "wait";
+      }
       if (boxOnly) {
         const verdict = typedBoxVerdict(s0, snap, prefix, lines, collapse, state.whole);
         if (verdict === "other_screen") {
@@ -7728,11 +7765,11 @@ export class SendProtocol {
       }
       // In a turn: the cue read inside the frame and the Surface's claim only (framedCueGrew says why).
       // A frameless cue that grew while the rows above moved is the turn's own list (aboveMovedInTurn).
-      // A command: only its own popup is excused, the generic cues of the rows under the box. The
-      // Surface's claim of a modal and a cue read inside the frame still fail it (review of spec 15: a
+      // A command: its own popup accounts for cues under the box, and its own attached list for
+      // an unreadable modal. An independent modal or cue inside the frame still stops it (spec 15: a
       // permission dialog drawn under the box after the write got the Enter).
       const cueGrew = command
-        ? commandCueGrew(s0, snap)
+        ? commandCueGrew(s0, snap, ownAttachedList)
         : state.queued || state.streamed
           ? framedCueGrew(s0, snap) || modalAtBox(snap)
           : cueAppeared(s0, snap) && !this.aboveMovedInTurn(state, s0, snap);
@@ -7857,6 +7894,7 @@ export class SendProtocol {
     if (popupAtEnter) note.detail = POPUP_AT_ENTER;
     if (unsettled) note.detail = LIST_MOVING;
     const last = result.snap;
+    if (note.detail === undefined && why === "modal_cue" && last?.frame?.coveredAbove === true) note.detail = OCCUPIED_ABOVE;
     if (note.detail === undefined && why === "modal_cue" && last !== null && last.frame !== null && cuesInsideFrame(last, last.frame) && boxHolds(last.frame, prefix, lines, collapse, state.whole) !== null) note.detail = BOX_UNREADABLE_DRAFT;
     throw new Ended("typed_not_submitted", why, sawNote(result.snap, note));
   }
@@ -8392,6 +8430,7 @@ function textRefusal(request: SendRequest, match: ProfileMatch | null): Ended | 
  * the key pad everywhere else.
  */
 function prepareOffers(snap: Snap): SendOffer[] {
+  if (emptyBoxRefusal(snap.frame, "send") !== null) return [];
   const { surface } = snap;
   if (isFree(surface)) return [];
   if (takesManualSend(surface)) return ["commit", "keys"];

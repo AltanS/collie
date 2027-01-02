@@ -55,7 +55,7 @@ import { readRows } from "../../web/src/lib/surface/split.ts";
 import { wsFree } from "../../web/src/lib/surface/send.ts";
 import { frameImageKey } from "../../web/src/lib/surface/surface.ts";
 import { boundedDraft, type ClearReason, type ClearReceipt } from "../../web/src/lib/surface/clear.ts";
-import { boxInk, findInputFrame, readIsUnstyled, rowText, wholeDraft, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
+import { boxInk, emptyBoxRefusal, findInputFrame, readIsUnstyled, rowText, wholeDraft, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { liftAsk, readerBlocks } from "../../web/src/lib/surface/lift.ts";
 import type { ProfileMatch } from "../../web/src/lib/surface/profile.ts";
@@ -170,6 +170,8 @@ function refusal(requestId: string, reason: ClearReason, pressed: boolean): Sett
  */
 function refusalOf(look: Look): ClearReason | null {
   const { surface, frame } = look;
+  const refused = emptyBoxRefusal(frame, "clear");
+  if (refused !== null) return refused;
   // A dialog Collie could not read, whose only cues stand on the box's own rows, may be no dialog at all: the
   // box shape could not be read, and that is what the receipt says. A dialog it lifted (an ask) is one.
   if (surface.modal !== "none" && surface.modal !== "unknown") return surface.modal === "unreadable" && look.cuesInBox ? "unreadable" : "dialog_open";
@@ -443,6 +445,6 @@ export class ClearService {
     const box = findInputFrame(rows, match.profile.idle);
     const cues = read.cues?.cues ?? [];
     const cuesInBox = box !== null && !box.placeholder && box.interior.text.length > 0 && cues.length > 0 && cues.every((cue) => cue.row >= box.top && cue.row <= box.bottom);
-    return { surface: read.surface, frame: read.frame, texts: rows.map((row) => rowText(row)), rows, cuesInBox };
+    return { surface: read.surface, frame: box?.emptyOnly === true ? box : read.frame, texts: rows.map((row) => rowText(row)), rows, cuesInBox };
   }
 }

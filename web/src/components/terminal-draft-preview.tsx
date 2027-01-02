@@ -72,6 +72,21 @@ export function TerminalDraftPreview({ text, onTakeOver, onDismiss }: TerminalDr
   );
 }
 
+export function TerminalOnlyDraft({ onOpen }: { onOpen?: (() => void) | undefined }) {
+  useLocale();
+  return (
+    <div className={FLOATING_CARD}>
+      <Icon name="terminal-draft" className="mt-0.5 size-3 shrink-0" />
+      <span className="min-w-0 flex-1 self-center">{t("composer.draftPreview.title")}</span>
+      {onOpen !== undefined && (
+        <Button type="button" variant="ghost" size="sm" className={NOTICE_ACTION} onClick={onOpen}>
+          {t("chat.mode.terminal")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /**
  * The offline draft note, in the same floating slot and the same card as the terminal-draft notice
  * (ADR 0061): while Send is off for want of a live read, what happens to the words already typed.

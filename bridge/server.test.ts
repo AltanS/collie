@@ -6571,7 +6571,7 @@ describe("the send and abort routes", () => {
     const refusal = src.indexOf("const refusal = rawInputRefusal(herdr);");
     expect(refusal).toBeGreaterThan(0);
     expect(refusal).toBeLessThan(src.indexOf("await replyPane(herdr, cfg, paneId, req, audit_, device, session, { ...replySendOf(rt)"));
-    expect(refusal).toBeLessThan(src.indexOf("await keysPane(herdr, cfg, paneId, req, audit_, device, session, paneReadHint(rt.engine, paneId))"));
+    expect(refusal).toBeLessThan(src.indexOf("await keysPane(herdr, cfg, paneId, req, audit_, device, session, paneReadHint(rt.engine, paneId),"));
   });
 
   test("turnId: no existing pane gains one; the durable adapter names none before the program was read", () => {

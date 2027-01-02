@@ -1,0 +1,16 @@
+
+◦ Working (9s • esc to interrupt)
+
+• Queued follow-up inputs
+  ↳ Second message
+  ↳ At a later time...
+  ↳ A longer queued message A longer queued message A longer
+    queued message A longer queued message A longer queued
+    message A longer queued message A longer queued message A
+    …
+    shift+← edit last queued message
+──────────────────────────────────────────────────────────────
+› Fifth message
+──────────────────────────────────────────────────────────────
+  GPT-6.2-Sol medium · C:\workspace\project\sample\cache · R…
+  tab to queue message

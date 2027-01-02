@@ -1342,6 +1342,7 @@ export function sendKeys(
   expectedStyled?: string,
   expectedColumns?: ColumnRange,
   expectedTailLines?: number,
+  intent?: "restore_draft",
 ): Promise<ActionResponse> {
   stampSend(paneId);
   // Snapshot what the client has seen NOW, before the key can change anything: `settleAfterSend`
@@ -1363,6 +1364,7 @@ export function sendKeys(
         // its default window, so a tap that needed either is refused rather than passed.
         body: JSON.stringify({
           keys,
+          intent,
           expected_prompt: expectedPrompt,
           expected_styled: expectedStyled,
           expected_columns: expectedColumns,

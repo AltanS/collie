@@ -57,6 +57,7 @@ const STEP_LABELS = {
   stop: "composer.step.stop",
   emptyBox: "composer.step.emptyBox",
   screen: "composer.controls.screen",
+  terminal: "chat.mode.terminal",
 } as const satisfies Record<StepButton, MessageKey>;
 
 /** The button word of a step, or null for a step whose button is the strip's, the card's or the field. */
@@ -66,6 +67,7 @@ export function stepLabel(step: NextStep | null | undefined): string | null {
     case "stop":
     case "emptyBox":
     case "screen":
+    case "terminal":
       return translate(STEP_LABELS[step]);
     default:
       return null;
@@ -124,6 +126,7 @@ function withReturned(sentence: string, receipt: StopReceipt): string {
 const CLEAR_REFUSALS = {
   no_profile: "keys.clear.receipt.refused.noProfile",
   no_draft: "keys.clear.receipt.refused.noDraft",
+  terminal_draft: "apiError.keys.terminal_draft",
   dialog_open: "keys.clear.receipt.refused.dialogOpen",
   unreadable: "keys.clear.receipt.refused.unreadable",
   press_failed: "keys.clear.receipt.refused.pressFailed",

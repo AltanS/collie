@@ -42,6 +42,7 @@ interface CompiledCommandList {
   readonly pointerBold: boolean;
   readonly pointerFill: boolean;
   readonly inEdgeRun: boolean;
+  readonly aboveEdge: RegExp | null;
   readonly header: { readonly pattern: RegExp; readonly maxRows: number } | null;
   readonly footer: { readonly pattern: RegExp; readonly maxRows: number } | null;
   readonly notForText: RegExp | null;
@@ -65,6 +66,7 @@ function listPatterns(list: CommandListRows): CompiledCommandList {
     pointerBold: list.pointerBold === true,
     pointerFill: list.pointerFill === true,
     inEdgeRun: list.inEdgeRun === true,
+    aboveEdge: list.aboveEdge === undefined ? null : new RegExp(list.aboveEdge, "u"),
     header: list.header === undefined ? null : { pattern: new RegExp(list.header.pattern, "u"), maxRows: list.header.maxRows },
     footer: list.footer === undefined ? null : { pattern: new RegExp(list.footer.pattern, "u"), maxRows: list.footer.maxRows },
     notForText: list.notForText === undefined ? null : new RegExp(list.notForText, "u"),
@@ -246,13 +248,16 @@ function listUnder(texts: readonly string[], bottom: number, patterns: CompiledC
  */
 function listAbove(texts: readonly string[], top: number, patterns: CompiledCommandList, styled?: readonly FrameRow[], fill?: FrameRow): CommandListRead | null {
   const rows: { at: number; row: Exclude<ListRow, null> }[] = [];
-  for (let i = top - 1; i >= 0; i--) {
+  let i = top - 1;
+  for (; i >= 0; i--) {
     const text = texts[i]!.trimEnd();
     if (isBlank(text)) break;
     const row = listRow(text, patterns, styled?.[i], fill);
     if (row === null) break;
     rows.unshift({ at: i, row });
   }
+  // An attached list must be visible in full. An unknown row or a clipped viewport may hide its pointer.
+  if (patterns.aboveEdge !== null && (i < 0 || !isBlank(texts[i]!) || rows[0]?.row.kind === "wrapped")) return null;
   while (rows.length > 0 && rows[0]!.row.kind === "wrapped") rows.shift();
   if (rows.length === 0) return null;
   const pointers = rows.flatMap(({ row }) => (row.kind === "pointer" ? [row] : []));
@@ -348,7 +353,8 @@ export function commandListNear(
   if (under !== null && under.pointed !== null) return under;
   const inside = patterns.inside && prompt !== undefined ? listInside(texts, prompt, bottom, patterns, rows, fill) : null;
   if (inside !== null && inside.pointed !== null) return inside;
-  return (patterns.above ? listAbove(texts, top, patterns, rows, fill) : null) ?? inside ?? under;
+  const above = patterns.above && (patterns.aboveEdge === null || patterns.aboveEdge.test(texts[top]!.trimEnd()));
+  return (above ? listAbove(texts, top, patterns, rows, fill) : null) ?? inside ?? under;
 }
 
 /**

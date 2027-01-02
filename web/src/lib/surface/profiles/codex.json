@@ -37,6 +37,21 @@
       "maxTailRows": 4,
       "bottomWraps": 1
     },
+    "frameAlternates": [
+      {
+        "walk": "interior",
+        "emptyOnly": true,
+        "top": { "pattern": "^─{12,}$", "column": 0 },
+        "prompt": { "pattern": "^[›»](?: (?<draft>.*))?$", "column": 0 },
+        "bottom": { "pattern": "^─{12,}$", "column": 0 },
+        "rows": "^(?:─{12,}|[›»](?: .*)?| {2}.*)?$",
+        "continuation": "^ {2}(?<text>.*)$",
+        "continuationIndent": 2,
+        "ruledHint": "^ {2}(?:tab to queue message|\\? for shortcuts|← for agents · \\? for shortcuts|← for agents)(?: {2,}(?<status>.*))?$",
+        "maxDraftRows": 102,
+        "maxTailRows": 3
+      }
+    ],
     "placeholders": {
       "texts": [],
       "patterns": [
@@ -53,6 +68,14 @@
         "maxRows": 2,
         "footerMaxRows": 2,
         "losesText": true,
+        "commandList": {
+          "sides": ["above"],
+          "aboveEdge": "^─{12,}$",
+          "pointer": "^[›»] (?<command>/[a-z][a-z0-9-]*)(?: {2,}\\S.*)?$",
+          "entry": "^ {2}(?<command>/[a-z][a-z0-9-]*)(?: {2,}\\S.*)?$",
+          "wrapped": "^ {14,}\\S.*$"
+        },
+        "otherScreens": [{ "name": "history search", "pattern": "^ {2}reverse-i-search:" }],
         "hints": [
           "^\\s*← for agents · \\? for shortcuts(?:\\s{2,}\\S.*)?$",
           "^\\s*\\? for shortcuts(?:\\s{2,}\\S.*)?$",
@@ -166,6 +189,6 @@
     "opens": "@",
     "quote": "double",
     "end": "space",
-    "note": "Recorded on Codex 0.174.0 with scripts/mention-proof.ts (ADR 0208), no model turn. Form: Tab on Codex's own list, which @ opens (opens), replaces @ and the partial name with the plain path relative to the project folder (codex--v0-174-0-at-picked--w120.txt), so lead is empty, and with \"path\" for a name with white space (codex--v0-174-0-at-picked-spaced--w120.txt). The list, typed: codex--v0-174-0-at-popup--w120.txt and codex--v0-174-0-at-popup--w60.txt, footer `enter/tab insert`, so Tab, this profile's submit key, would take the list's highlight. End: a text written as one bracketed paste, as the Send Protocol writes it, that ends on @README.md (codex--v0-174-0-at-paste-file--w120.txt), on @READ (codex--v0-174-0-at-paste-partial--w120.txt) or on @src/ (codex--v0-174-0-at-paste-folder--w120.txt) opens the list above the box, and the same text with one space in the same paste leaves no list and keeps the text (codex--v0-174-0-at-paste-file-space--w120.txt, codex--v0-174-0-at-paste-partial-space--w120.txt, codex--v0-174-0-at-paste-folder-space--w120.txt). A text that ends on the plain path opens no list (codex--v0-174-0-at-ends-on-form--w120.txt). Start: @README.md alone, pasted, opens the same list, and one space closes it (codex--v0-174-0-at-start--w120.txt, codex--v0-174-0-at-start-space--w120.txt); reservedLeads does not hold @, so such a text is a message. 0.174.0 is above the profile's range, and this profile's frame does not read that version's box yet."
+    "note": "Recorded on Codex 0.174.0 with scripts/mention-proof.ts (ADR 0208), no model turn. Form: Tab on Codex's own list, which @ opens (opens), replaces @ and the partial name with the plain path relative to the project folder (codex--v0-174-0-at-picked--w120.txt), so lead is empty, and with \"path\" for a name with white space (codex--v0-174-0-at-picked-spaced--w120.txt). The list, typed: codex--v0-174-0-at-popup--w120.txt and codex--v0-174-0-at-popup--w60.txt, footer `enter/tab insert`, so Tab, this profile's submit key, would take the list's highlight. End: a text written as one bracketed paste, as the Send Protocol writes it, that ends on @README.md (codex--v0-174-0-at-paste-file--w120.txt), on @READ (codex--v0-174-0-at-paste-partial--w120.txt) or on @src/ (codex--v0-174-0-at-paste-folder--w120.txt) opens the list above the box, and the same text with one space in the same paste leaves no list and keeps the text (codex--v0-174-0-at-paste-file-space--w120.txt, codex--v0-174-0-at-paste-partial-space--w120.txt, codex--v0-174-0-at-paste-folder-space--w120.txt). A text that ends on the plain path opens no list (codex--v0-174-0-at-ends-on-form--w120.txt). Start: @README.md alone, pasted, opens the same list, and one space closes it (codex--v0-174-0-at-start--w120.txt, codex--v0-174-0-at-start-space--w120.txt); reservedLeads does not hold @, so such a text is a message. The rule-framed layout reads these recordings. 0.174.0 remains outside the verified range."
   }
 }
