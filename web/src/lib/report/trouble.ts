@@ -66,6 +66,7 @@ const REASONS = {
   id_reused: "ignore",
   busy: "ignore",
   draft_present: "ignore",
+  terminal_draft: "ignore",
   reserved_lead: "ignore",
   pane_gone: "ignore",
   multiline: "ignore",

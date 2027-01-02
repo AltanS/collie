@@ -1,0 +1,16 @@
+  on complex work for near-Astra performance at
+  a lower cost.
+
+
+› Review the sample
+
+
+◦ Working (1s • esc to interrupt)
+
+• Queued follow-up inputs
+  ↳ First follow-up
+    shift+← edit last queued message
+────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────
+  ← for agents               100% context left

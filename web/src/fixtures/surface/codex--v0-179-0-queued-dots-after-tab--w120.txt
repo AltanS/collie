@@ -1,0 +1,12 @@
+
+◦ Working (3s • esc to interrupt)
+
+• Queued follow-up inputs
+  ↳ At a later time...
+  ↳ More context
+    shift+← edit last queued message
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2-Sol medium · C:\workspace\project\sample\cache · Review the checklist
+  ← for agents · ? for shortcuts

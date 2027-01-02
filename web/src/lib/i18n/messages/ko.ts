@@ -621,6 +621,7 @@ export const ko: Dictionary = {
   "composer.protocol.draft": "입력란에 이미 초안이 있습니다. 추가, 교체 또는 취소하세요.",
   "composer.protocol.draftIsReturned": "대기 중이던 메시지가 초안으로 에이전트에 돌아왔습니다. 해당 카드를 사용하세요.",
   "composer.protocol.draftCommand": "상자에 이미 작성 중인 내용이 있습니다. 바꾸거나 취소하십시오.",
+  "composer.protocol.terminalTyped": "입력한 글이 터미널 입력란에 남아 있습니다. 보내거나 지우려면 터미널 보기를 여세요.",
   "composer.protocol.typed": "텍스트를 입력했지만 Enter는 누르지 않았습니다. 제출하거나 삭제하세요.",
   "composer.protocol.unconfirmed": "Collie가 이 화면을 읽을 수 없습니다. 창을 확인한 뒤 ‘여기에 입력’을 누르세요.",
   "composer.protocol.unconfirmedPast": "Collie가 이 화면을 읽을 수 없습니다. 창을 확인한 뒤 ‘그래도 전송’을 누르세요.",
@@ -2012,6 +2013,7 @@ export const ko: Dictionary = {
   "apiError.reply.not_submitted":
     "메시지가 창에 입력되었으나 전송되지 않았습니다. 재전송 전에 창을 확인하세요.",
   "apiError.reply.send_failed": "메시지를 전송하지 못했습니다: {reason}",
+  "apiError.keys.terminal_draft": "터미널 입력란에 이미 글이 있습니다. 보내거나 지우려면 터미널 보기를 여세요.",
   "apiError.keys.send_failed": "키 입력을 전송하지 못했습니다: {reason}",
   "apiError.keys.unconfirmed": "키 입력이 제때 확인되지 않았으며 아직 도착할 수 있습니다. 다시 보내기 전에 창을 확인하세요.",
   "apiError.prompt_changed": "전송 전에 화면 상태가 변경되었습니다. 창을 확인하세요.",

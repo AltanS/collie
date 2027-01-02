@@ -635,6 +635,7 @@ export const es: Dictionary = {
   "composer.protocol.draft": "El cuadro ya tiene un borrador. Añade, reemplaza o cancela.",
   "composer.protocol.draftIsReturned": "Tu mensaje en cola volvió al agente como borrador. Usa su tarjeta.",
   "composer.protocol.draftCommand": "El cuadro ya contiene un borrador. Reemplácelo o cancele.",
+  "composer.protocol.terminalTyped": "Tu texto sigue en el cuadro del terminal. Abre la vista del terminal para enviarlo o borrarlo.",
   "composer.protocol.typed": "Tu texto está en el cuadro, pero no se pulsó Intro. Envíalo o descártalo.",
   "composer.protocol.unconfirmed": "Collie no puede leer esta pantalla. Revisa el panel y toca Escribir aquí.",
   "composer.protocol.unconfirmedPast": "Collie no puede leer esta pantalla. Revisa el panel y luego toca Enviar de todos modos.",
@@ -2040,6 +2041,7 @@ export const es: Dictionary = {
   "apiError.reply.not_submitted":
     "El mensaje se escribió en el panel pero no se envió. Revise el panel antes de reintentar.",
   "apiError.reply.send_failed": "Error al enviar el mensaje: {reason}",
+  "apiError.keys.terminal_draft": "Ya hay texto en el cuadro del terminal. Abre la vista del terminal para enviarlo o borrarlo.",
   "apiError.keys.send_failed": "Error al enviar las pulsaciones de teclado: {reason}",
   "apiError.keys.unconfirmed": "Las pulsaciones de teclado no se confirmaron a tiempo y aún pueden llegar. Revise el panel antes de enviarlas de nuevo.",
   "apiError.prompt_changed": "El estado del terminal cambió antes de enviar. Revise el panel.",

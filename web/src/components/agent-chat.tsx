@@ -78,6 +78,8 @@ import { answerAsk, cardHashOf, type AskTapResult } from "@/lib/dialog-ask";
 import { askExitKey, cardExitKey, dialogExitKey, EXIT_SENTENCE, exitOfAsk, exitOfGuard, holdExitKey, type AnswerExitWhy } from "@/lib/answer-exit";
 import { holdAskOfNote, screenCardMayAnswer } from "@/lib/surface/hold";
 import { readRows } from "@/lib/surface/split";
+import { ruledComposerFrame } from "@/lib/harness/codex/chrome";
+import { emptyBoxRefusal } from "@/lib/surface/frame";
 import { askOptionFor } from "@/lib/ask-reply";
 import { apiErrorStatus, cancelHeldSend, cancelWalky, deliverWalky, dequeuePane, dropWalky, isApiErrorStatus, refreshNow, setWalkyOff } from "@/lib/api";
 import { dequeueMove } from "@/lib/dequeue-words";
@@ -1130,6 +1132,11 @@ export function AgentChat({
   // the composer as a read-only preview the user can deliberately Take over — the input is otherwise
   // exclusively phone-owned. Same parse source + same adapter as the statusline, so the two can't
   // drift; null when raw-terminal is on, there's no adapter, no box is at the tail, or the line is empty.
+  const ruledDraft = useMemo(() => {
+    if (agent?.agent !== "codex") return undefined;
+    const frame = ruledComposerFrame(readRows(display));
+    return frame?.emptyOnly === true ? emptyBoxRefusal(frame, "send") === "terminal_draft" : undefined;
+  }, [agent?.agent, display]);
   const rawTerminalDraft = useMemo(
     () =>
       grammarsOn
@@ -4144,6 +4151,7 @@ export function AgentChat({
                   cannotTellInView={display ? !hasDialogCard(blocks) && unreadFallback === null && exitShown === null : false}
                   text={text}
                   terminalDraft={terminalDraft}
+                  ruledDraft={ruledDraft}
                   rawTerminalDraft={rawTerminalDraft}
                   prefs={prefs}
                   // Settings → Hand: which thumb the belt and the reply box are laid out for.

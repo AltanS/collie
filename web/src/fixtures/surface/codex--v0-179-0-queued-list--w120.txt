@@ -1,0 +1,11 @@
+• Working (2s • esc to interrupt)
+
+• Queued follow-up inputs
+  ↳ Second message
+    shift+← edit last queued message
+› /permissions  choose what Codex is allowed to do
+  /persistent   enable persistent mode
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› /per
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2-Sol medium · C:\sample

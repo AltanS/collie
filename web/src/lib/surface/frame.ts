@@ -76,6 +76,12 @@ export interface Frame {
    *  in the placeholder's SGR attribute, or nothing but runs in one of its foreground colours.
    *  An empty interior is not a placeholder. */
   readonly placeholder: boolean;
+  /** The layout requires a blank row immediately above the frame, and that row is filled or out of view. */
+  readonly coveredAbove?: true;
+  /** The closed rule layout owns the entire indented run below its bottom edge. */
+  readonly ruled?: true;
+  /** Automated input may only start in an empty box. */
+  readonly emptyOnly?: true;
   /** Rows a fold must ignore when it compares two reads. `above` is the band over the top edge;
    *  `status` and `footer` are the run under the bottom edge, when the rows there walk as one.
    *  `named` lists the rows of the profile's named footer run (`idle.volatile.below.footerRows`) on a
@@ -156,6 +162,7 @@ interface CompiledInterior {
   readonly maxPad: number;
   readonly continuation: RegExp | null;
   readonly under: RegExp | null;
+  readonly ruledHint: RegExp | null;
   readonly underPainted: boolean;
 }
 
@@ -222,6 +229,7 @@ function compile(idle: IdleProfile): Compiled {
       // `d` gives the text group's offset, so the ghost text test reads the runs under it.
       continuation: continuation === undefined ? null : new RegExp(continuation, "du"),
       under: under === undefined ? null : new RegExp(under, "u"),
+      ruledHint: idle.frame.ruledHint === undefined ? null : new RegExp(idle.frame.ruledHint, "u"),
       underPainted: idle.frame.underPainted === true,
     },
     hint: idle.inlineHint === undefined ? null : new Set(idle.inlineHint.fg),
@@ -1015,6 +1023,11 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   if (bottomText === undefined) return null;
   const open = c.bottom.open;
   if (!open && anchored(bottomText, c.bottom) === null) return null;
+  let end = texts.length;
+  while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
+  const ruledHint = c.interior.ruledHint;
+  const tail = ruledHint === null ? [] : texts.slice(bottom + 1, end).map((text) => text.trimEnd());
+  if (ruledHint !== null && (tail.length > idle.frame.maxTailRows || tail.some((text) => !text.startsWith("  ")))) return null;
   // Set when the row under the box is not the harness's own: the box then stands only over the typed
   // command's own list (`idle.volatile.below.commandList`), checked once the box's text is read.
   let listed = false;
@@ -1023,8 +1036,6 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   if (c.interior.under !== null && open) {
     // An open box that names its footer: rows stand under it, and each of them is one of the footer's, or
     // of the popup or command list the box's text opened over the footer, checked once that text is read.
-    let end = texts.length;
-    while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
     const under = c.interior.under;
     if (end === bottom + 1) return null;
     if (!texts.slice(bottom + 1, end).every((t) => under.test(t.trimEnd()))) footer = { pattern: under, maxRows: idle.frame.maxTailRows };
@@ -1088,6 +1099,8 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   }
   const topMatch = anchored(texts[top]!, c.top);
   if (topMatch === null) return null;
+  const rowAbove = texts[top - 1];
+  const coveredAbove = ruledHint !== null && (rowAbove === undefined || !isBlank(rowAbove)) && !tail.some((text) => ruledHint.test(text));
 
   let prompt = -1;
   let promptMatch: RegExpExecArray | null = null;
@@ -1100,6 +1113,8 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
     }
   }
   if (prompt < 0 || promptMatch === null) return null;
+  if (ruledHint !== null && (texts[top]!.trimEnd() !== bottomText.trimEnd() || prompt !== top + 1 ||
+      texts.slice(prompt + 1, bottom).some((text) => !isBlank(text) && !text.startsWith("  ")))) return null;
   // A sign-in field (`secret`): its label, when it stands over the field, is the row right over the
   // prompt row, and only the prompt row and the rows under it hold what was typed. The rows above
   // are the agent's own words (a login address, the steps), never the draft.
@@ -1131,8 +1146,6 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, last, text, idle, c.placeholderFg, c.placeholderPatterns, c.flushRight, anchorsHit);
 
   const popup = footer === null ? null : popupUnder(texts, bottom, placeholder ? "" : text, idle.volatile.below.popups, footer);
-  let end = texts.length;
-  while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
   if (footer !== null && popup === null) {
     // No popup: only the typed command's own list may stand there, and under it the footer rows and nothing else.
     const list = openListUnder(texts, bottom, text, idle.volatile.below.commandList);
@@ -1141,10 +1154,12 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
     if (rest.length === 0 || rest.length > footer.maxRows || !rest.every((t) => footer.pattern.test(t.trimEnd()))) return null;
   }
   // An open box has no edge to walk a statusline from: rows under it (a widget) stay in the cues' sight.
-  const { status, footer: walked, named } = open ? { status: null, footer: null, named: [] } : walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
+  const { status, footer: walked, named } = ruledHint !== null || open
+    ? { status: null, footer: tail.length === 0 ? null : { first: bottom + 1, last: end - 1 }, named: [] }
+    : walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   const above = bandAbove(texts, top, idle);
 
-  const baseFrame: Frame = {
+  const baseFrame: FrameDraft = {
     top,
     bottom,
     label: label.length > 0 ? label : null,
@@ -1153,6 +1168,9 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
     volatile: { above, status, footer: walked, named },
     anchorsHit,
   };
+  if (coveredAbove) baseFrame.coveredAbove = true;
+  if (ruledHint !== null) baseFrame.ruled = true;
+  if (idle.frame.emptyOnly === true) baseFrame.emptyOnly = true;
   const read: Frame = popup === null ? baseFrame : { ...baseFrame, popup };
   const frame: Frame = promptScrolled ? { ...read, scrolled: true } : read;
   const hinted = hint === null ? frame : { ...frame, hint };
@@ -1248,12 +1266,14 @@ function overlayPatterns(idle: IdleProfile): readonly RegExp[] {
 }
 
 /**
- * Whether a dialog is drawn over the screen above the frame: a row above the top edge matches one of
+ * Whether a dialog is drawn over the screen above the frame: the layout requires a blank row above the box
+ * and has none, or a row above the top edge matches one of
  * the profile's `overlayRows`, or is the title of its `unfocusedForm` and that form may hold the keys. The
  * box stays on screen under such a dialog, so the frame alone would read free. False for a profile with
  * neither.
  */
-export function coveredFrame(rows: readonly FrameRow[], frame: Pick<Frame, "top">, idle: IdleProfile): boolean {
+export function coveredFrame(rows: readonly FrameRow[], frame: Pick<Frame, "top" | "coveredAbove">, idle: IdleProfile): boolean {
+  if (frame.coveredAbove === true) return true;
   const patterns = overlayPatterns(idle);
   const form = formPatterns(idle);
   if (patterns.length === 0 && form === undefined) return false;
@@ -1308,7 +1328,15 @@ export function findInputFrame(rows: readonly FrameRow[], idle: IdleProfile): Fr
   return null;
 }
 
-/** A {@link Frame} while {@link answerBox} adds its layout's answer fields. */
+/** Gate automated writes at their initial read. Post-write proofs and a person's raw keys are separate. */
+export function emptyBoxRefusal(frame: Frame | null, action: string): "terminal_draft" | null {
+  if (frame?.emptyOnly !== true) return null;
+  // Plain-text reads cannot distinguish the hint from identical user input.
+  const occupied = !frame.anchorsHit.includes("placeholder-sgr") && !frame.anchorsHit.includes("placeholder-fg");
+  return occupied || (action !== "send" && action !== "command") ? "terminal_draft" : null;
+}
+
+/** A {@link Frame} while the reader adds its optional layout fields. */
 type FrameDraft = { -readonly [K in keyof Frame]: Frame[K] };
 
 /** The frame with what its layout says a box that answers a question takes (`answers`, `submit`, `newlineSubmits`, `secret`). */

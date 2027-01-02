@@ -360,7 +360,8 @@ export function surfaceOfScreen(input: ScreenInput, idle: IdleProfile | null, st
 
   // A dialog the profile names drawn over the screen above a live box (`idle.overlayRows`), or a command
   // list in the box's edge run that is not the box's own typeahead: Enter acts on it (`commandList.inEdgeRun`).
-  const covered = frame !== null && idle !== null && (coveredFrame(rows, frame, idle) || edgeListHolds(rows.map(rowText), frame, idle, rows));
+  const texts = frame === null ? [] : rows.map(rowText);
+  const covered = frame !== null && idle !== null && (coveredFrame(rows, frame, idle) || edgeListHolds(texts, frame, idle, rows));
   const unreadDialog = frame === null && found === null && idle !== null && dialogRowShown(rows, idle);
   // A row under the box the profile names as another screen's (`idle.volatile.below.otherScreens`): the keys
   // do not reach the conversation's box, so the screen is never free (the protocol refuses there at S0).

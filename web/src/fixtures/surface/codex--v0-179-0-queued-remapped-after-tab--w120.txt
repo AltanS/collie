@@ -1,0 +1,11 @@
+• Working (3s • esc to interrupt)
+
+• Queued follow-up inputs
+  ↳ A queued follow-up
+  ↳ Third message
+    alt+↑ edit last queued message
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2-Sol medium · C:\workspace\examples\demo-capture · Review a checklist
+  ← for agents · ? for shortcuts

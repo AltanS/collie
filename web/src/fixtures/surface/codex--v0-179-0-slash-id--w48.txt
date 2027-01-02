@@ -1,0 +1,8 @@
+  a lower cost.
+
+› /ide  include current selection, open files,
+        and other context from your IDE
+────────────────────────────────────────────────
+› /id
+────────────────────────────────────────────────
+  GPT-6.2-Sol medium · D:\sample

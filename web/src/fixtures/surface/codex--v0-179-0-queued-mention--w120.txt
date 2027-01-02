@@ -1,0 +1,23 @@
+
+• Working (5s • esc to interrupt)
+  Mentions
+  Files, directories, plugins, skills and tasks
+
+   All Results   Filesystem Only   Plugins
+
+  REVIEW
+
+› Review Agent  Find actionable bugs in code changes                                                              Skill
+  review-agent  workspace-sample\skills\.system\                                                                  Dir
+  SKILL.md      workspace-sample\skills\.system\review-agent\                                                     File
+  agents        workspace-sample\skills\.system\review-agent\                                                     Dir
+  openai.yaml   workspace-sample\skills\.system\review-agent\agents\                                              File
+
+
+
+
+  enter/tab insert · esc close · ↑/↓ select · ←/→ filter
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› @REVIEW
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2-Sol medium · C:\workspace\project\sample\cache · Review the checklist

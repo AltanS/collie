@@ -685,6 +685,7 @@ export const en = {
   "composer.protocol.draft": "The box already holds a draft. Add to it, replace it, or cancel.",
   "composer.protocol.draftIsReturned": "Your queued message is back in the agent as a draft. Use its card.",
   "composer.protocol.draftCommand": "The box already holds a draft. Replace it, or cancel.",
+  "composer.protocol.terminalTyped": "Your text is still in the terminal box. Open the terminal view to send or clear it.",
   "composer.protocol.typed": "Your text is in the box, but Enter was not pressed. Submit it or discard it.",
   "composer.protocol.unconfirmed": "Collie cannot read this screen. Check the pane, then tap Type here.",
   // The words before the tap promise nothing about Enter (the M102 review, pass 2): the receipt says what happened.
@@ -2199,6 +2200,7 @@ export const en = {
   "apiError.reply.not_submitted":
     "Your message was typed into the pane but not sent. Check the pane before sending it again.",
   "apiError.reply.send_failed": "The message couldn't be sent: {reason}",
+  "apiError.keys.terminal_draft": "There is already text in the terminal box. Open the terminal view to send or clear it.",
   "apiError.keys.send_failed": "Those keys couldn't be sent: {reason}",
   "apiError.keys.unconfirmed": "Those keys weren't confirmed in time and may still arrive. Check the pane before you send them again.",
   "apiError.prompt_changed": "The screen changed before that could be sent. Check the pane.",

@@ -93,6 +93,15 @@ describe("readSurface", () => {
 });
 
 describe("readSend", () => {
+  it.each([
+    [{ outcome: "refused", reason: "terminal_draft" }, "terminalDraft"],
+    [{ outcome: "typed_not_submitted", reason: "modal_cue", terminalOnly: true }, "terminalTyped"],
+  ] as const)("keeps phone input and offers only the terminal for %j", (receipt, note) => {
+    const reply = readSendReply({ receipt, offers: ["submit", "discard", "keys"] });
+    expect(reply).not.toBeNull();
+    expect(readSend(reply!)).toMatchObject({ note, clear: false, offers: [], step: "terminal" });
+  });
+
   const reply = (outcome: string | null, reason: string | null, offers: string[] = [], extra: { surface?: Surface; detail?: string } = {}) => {
     const body: JsonObject = { receipt: { outcome, reason }, offers };
     if (extra.surface !== undefined) body.surface = parseJsonObject(JSON.stringify(extra.surface)) ?? {};

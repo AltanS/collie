@@ -216,18 +216,17 @@ describe("Restore after a Clear", () => {
     expect(button.className).toContain("before:-inset-y-[11px]");
   });
 
-  it("types the text back through the keys route as a person's taps, with no Enter, once", async () => {
+  it("marks a Restore on the keys route and types the text once without Enter", async () => {
     const user = userEvent.setup();
     const keys = serveKeys();
     await clearIt(user);
     act(() => moveSurface({ ...FREE, revision: 3 }));
     await user.click(await screen.findByRole("button", { name: "Type the cleared text back into the box" }));
     await waitFor(() => expect(keys).toHaveLength(1));
-    expect(keys[0]).toEqual({ keys: expect.any(Array) });
-    // SAFETY: the line above checked the body is `{ keys: [...] }`; the phone sends key strings only.
-    const sent = (keys[0] as { keys: string[] }).keys;
-    expect(sent.join("")).toBe("aSpacelongSpacethoughtSpacewithSpaceaSpacebreak");
-    expect(sent).not.toContain("Enter");
+    expect(keys[0]).toEqual({
+      intent: "restore_draft",
+      keys: ["a", "Space", ..."long", "Space", ..."thought", "Space", ..."with", "Space", "a", "Space", ..."break"],
+    });
     // One Restore per Clear: the notice and its offer are gone.
     await waitFor(() => expect(screen.queryByText("Box cleared.")).toBeNull());
     expect(restore()).toBeNull();

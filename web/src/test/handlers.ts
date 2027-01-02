@@ -618,6 +618,7 @@ export interface SendAnswerParts {
   readonly draftSeen?: boolean;
   /** The receipt's `textAlreadyTyped` (M102 spec 12): the box already held this text; nothing typed again. */
   readonly textAlreadyTyped?: boolean;
+  readonly terminalOnly?: boolean;
 }
 
 /** An answer body the way the bridge writes one: a receipt with the outcome and reason, then the offers. */
@@ -629,6 +630,7 @@ export function sendAnswer(id: string, outcome: string | null, reason?: string, 
     if (parts.awaitingEventUntil !== undefined) receipt.awaitingEventUntil = parts.awaitingEventUntil;
     if (parts.draftSeen === true) receipt.draftSeen = true;
     if (parts.textAlreadyTyped === true) receipt.textAlreadyTyped = true;
+    if (parts.terminalOnly === true) receipt.terminalOnly = true;
     body.receipt = receipt;
   }
   if (parts.rowsHash !== undefined) body.rowsHash = parts.rowsHash;

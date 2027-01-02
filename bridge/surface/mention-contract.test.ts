@@ -45,8 +45,6 @@ interface Row {
   readonly start?: Pair;
   /** The mode a `command` that starts with `opens` takes: `command` where the sign is reserved, else `send`. */
   readonly startMode: SendRequest["mode"];
-  /** Whether the profile's own reader reads this version's box; Codex 0.174.0's it does not (ADR 0208). */
-  readonly reads: boolean;
 }
 
 const at = (id: string, version: string, name: string): string => `${id}--v${version.replaceAll(".", "-")}-at-${name}--w120.txt`;
@@ -59,7 +57,6 @@ const ROWS: readonly Row[] = [
     list: { name: "omp--v18-6-1-at-popup--w120.txt", typed: "please read @READ", file: "README.md" },
     pairs: [],
     startMode: "send",
-    reads: true,
   },
   {
     id: "claude",
@@ -73,7 +70,6 @@ const ROWS: readonly Row[] = [
     ],
     start: { text: "@README.md", file: "README.md", open: at("claude", "2.1.336", "start"), closed: at("claude", "2.1.336", "start-space"), listOnPaste: true },
     startMode: "command",
-    reads: true,
   },
   {
     id: "agy",
@@ -84,7 +80,6 @@ const ROWS: readonly Row[] = [
     pairs: [{ text: "please read @README.md", file: "README.md", open: at("agy", "1.5.24", "ends-on-form"), closed: at("agy", "1.5.24", "ends-on-form-space"), listOnPaste: true }],
     start: { text: "@README.md", file: "README.md", open: at("agy", "1.5.24", "start"), closed: at("agy", "1.5.24", "start-space"), listOnPaste: true },
     startMode: "command",
-    reads: true,
   },
   {
     id: "codex",
@@ -99,7 +94,6 @@ const ROWS: readonly Row[] = [
     ],
     start: { text: "@README.md", file: "README.md", open: at("codex", "0.174.0", "start"), closed: at("codex", "0.174.0", "start-space"), listOnPaste: true },
     startMode: "send",
-    reads: false,
   },
 ];
 
@@ -197,7 +191,6 @@ for (const row of ROWS) {
         expect(listRows(pair.open, pair.text, pair.file).length > 0).toBe(pair.listOnPaste);
         expect(listRows(pair.closed, pair.text, pair.file)).toEqual([]);
         expect(boxHolds(pair.closed, pair.text)).toBe(true);
-        if (!row.reads) return;
         const after = read(row.id, pair.closed);
         expect({ turn: after.surface.turn, modal: after.surface.modal, composer: after.surface.composer }).toEqual({ turn: "idle", modal: "none", composer: "draft" });
         expect(after.frame?.interior.text).toBe(pair.text);
@@ -211,7 +204,6 @@ for (const row of ROWS) {
         expect(listRows(start.open, start.text, start.file).length > 0).toBe(start.listOnPaste);
         expect(listRows(start.closed, start.text, start.file)).toEqual([]);
         expect(boxHolds(start.closed, start.text)).toBe(true);
-        if (!row.reads) return;
         const after = read(row.id, start.closed);
         expect({ turn: after.surface.turn, modal: after.surface.modal, composer: after.surface.composer }).toEqual({ turn: "idle", modal: "none", composer: "draft" });
         expect(after.frame?.interior.text).toBe(start.text);
